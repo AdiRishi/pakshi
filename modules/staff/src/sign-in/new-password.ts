@@ -12,7 +12,6 @@ import {
   type Limit,
   log,
 } from "@repo/module/runtime";
-import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -24,7 +23,7 @@ import type { signIn, team } from "../contract/index.ts";
 import { passwordEmail } from "../emails.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { copiedPasswordLinkLasts, emailedPasswordLinkLasts, linkIsOver, linkTo } from "./links.ts";
-import { checkNewPassword, replacePassword } from "./password.ts";
+import { checkNewPassword, newHash, replacePassword } from "./password.ts";
 import { signInWithPassword } from "./sign-in.ts";
 
 /** Makes a link with which somebody chooses a new password. Earlier links go on working. */
@@ -101,7 +100,7 @@ const findLink = SqlSchema.findOneOption({
     ),
 });
 
-const openLink = Effect.fnUntraced(function* (token: string) {
+export const openLink = Effect.fnUntraced(function* (token: string) {
   const tokenHash = yield* hash(token);
   const found = yield* findLink({ tokenHash, now: yield* Clock.currentTimeMillis });
   if (Option.isNone(found)) return yield* linkIsOver();
@@ -121,10 +120,7 @@ export const setPassword = Effect.fnUntraced(function* ({
   password,
 }: InputOf<typeof signIn, "set_password">) {
   yield* checkNewPassword(password);
-  // Before the slow hash, so that a link that is over costs nothing.
-  yield* openLink(token);
-  const next = yield* Effect.promise(() => hashPassword(password));
-  // Somebody can have used it meanwhile.
+  const next = yield* newHash;
   const use = Effect.tap(openLink(token), ({ id }) => replacePassword(id, next));
   const { email } = yield* transaction(use);
   return yield* signInWithPassword(email, password);

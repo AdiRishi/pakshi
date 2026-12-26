@@ -4,7 +4,7 @@ import { productsCollection, type Fields, type SiteDefinition } from "@repo/defi
 import { WireDate } from "@repo/definition/schema";
 import { keyOf, textOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs } from "@repo/module/runtime";
+import { Call, Database, Jobs, letOthersIn } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -82,7 +82,7 @@ const describe = Effect.fnUntraced(function* (row: Row, language: string) {
 });
 
 export const writeTerms = Effect.fn("shop.writeTerms")(function* () {
-  while (yield* again(writeSome));
+  while (yield* again(writeSome)) yield* letOthersIn;
 });
 
 /** Puts every product on the list if a release finds them by other texts, or by none. */

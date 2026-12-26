@@ -11,7 +11,6 @@ import {
   staffRefusal,
   transaction,
 } from "@repo/module/runtime";
-import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -26,7 +25,7 @@ import { colleagueEmail } from "../emails.ts";
 import { cleanName } from "../own/name.ts";
 import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { findMember } from "../sign-in/new-password.ts";
-import { checkNewPassword } from "../sign-in/password.ts";
+import { checkNewPassword, newHash } from "../sign-in/password.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { nameRole, readRoles } from "./roles.ts";
 import { checkRole, signedInStaff } from "./team.ts";
@@ -106,7 +105,7 @@ const findInvitation = SqlSchema.findOneOption({
     ),
 });
 
-const openInvitation = Effect.fnUntraced(function* (token: string) {
+export const openInvitation = Effect.fnUntraced(function* (token: string) {
   const tokenHash = yield* hash(token);
   const now = yield* Clock.currentTimeMillis;
   const found = yield* findInvitation({ tokenHash, now });
@@ -130,13 +129,10 @@ export const acceptInvitation = Effect.fnUntraced(function* (
   const { ask, language } = yield* Browser;
   const name = yield* cleanName(input.name);
   yield* checkNewPassword(input.password);
-  // Before the slow hash, so that a link that is over costs nothing.
-  yield* openInvitation(input.token);
-  const password = yield* Effect.promise(() => hashPassword(input.password));
+  const password = yield* newHash;
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   const id = crypto.randomUUID();
   const join = Effect.gen(function* () {
-    // Somebody can have used it meanwhile.
     const { email, role } = yield* openInvitation(input.token);
     // The link came to this address, or an owner gave it to the person by hand.
     yield* sql`INSERT INTO staff_users

@@ -22,6 +22,9 @@ const write = (cell: Cell) => {
   return /[",\r\n;]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
-/** The first character tells Excel that this is UTF-8. */
-export const toCsv = (rows: readonly (readonly Cell[])[]) =>
-  `\uFEFF${rows.map((row) => row.map(write).join(",")).join("\r\n")}\r\n`;
+/** Tells Excel that this is UTF-8. */
+export const startOfCsv = "\uFEFF";
+export const linesOf = (rows: readonly (readonly Cell[])[]) =>
+  rows.map((row) => `${row.map(write).join(",")}\r\n`).join("");
+
+export const toCsv = (rows: readonly (readonly Cell[])[]) => startOfCsv + linesOf(rows);

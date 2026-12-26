@@ -20,7 +20,6 @@ export { digestOf, readSeen, rowKey } from "./lists/seen.ts";
 export { type Many, ManyAsked, ManyDone, doneOnce, mostChosen } from "./lists/selection.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";
-export { withStoredBody } from "./files/stored-body.ts";
 export { logOnly } from "./log/logger.ts";
 export { answerAndLog, logRoutes } from "./log/request.ts";
 export { answerBroken, requestIdOf } from "./log/request-id.ts";

@@ -3,6 +3,7 @@ import type {
   DurableObjectNamespace,
   DurableObjectState,
   Fetcher,
+  ImagesBinding,
   MessageBatch,
   R2Bucket,
 } from "@cloudflare/workers-types";
@@ -10,11 +11,20 @@ import {
   deadQueueEnding,
   deployPath,
   siteObjectName,
+  staffCallPath,
+  staffSignInPath,
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
-import { answerBroken, requestIdOf, withStoredBody } from "@repo/module/host";
+import { withStoredBody } from "@repo/files/runtime";
+import { answerBroken, requestIdOf } from "@repo/module/host";
 import { problemOf, writeLine } from "@repo/module/log";
+import {
+  madeKeysHeader,
+  mostWithPassword,
+  wantedKeysHeader,
+  withMadeKeys,
+} from "@repo/staff/runtime";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
 import { againHeader, doorHeader, type Door } from "./door.ts";
@@ -37,8 +47,8 @@ import { studioAssets, studioFile } from "./studio-files.ts";
  * newest version in the script, and an older Runtime runs inside it until a deployment has
  * switched. So nothing here may go away or change its meaning, and a new member has to be
  * optional for a Runtime that doesn't know it. The same holds for the header that says the door,
- * for the addresses `/job` and `/clock` that the Worker asks, for the header that names a stored
- * file, and for the one that says that a question comes a second time.
+ * for the addresses `/job` and `/clock` that the Worker asks, and for the headers that name a stored
+ * file, that say that a question comes a second time, and that ask for the keys of passwords.
  */
 export interface Host<Bound> {
   /** The object's database. */
@@ -83,6 +93,8 @@ interface ShellBound {
   readonly LOCATION_HINT?: DurableObjectLocationHint;
   /** The site's bucket. The object says which file an answer is, and the Worker sends it. */
   readonly FILES: R2Bucket;
+  /** Makes the smaller copies of photos. */
+  readonly IMAGES: ImagesBinding;
   /** Studio's files. */
   readonly STUDIO?: Fetcher;
   readonly SITE_ADDRESS: string;
@@ -113,10 +125,39 @@ const isCall = ({ method, url, headers }: Request, { door }: Door) =>
   new URL(url).pathname === "/call" &&
   headers.get("Content-Type") === "application/json";
 
+/**
+ * What staff ask, which can have a password in it. An upload comes as a form, and goes through as it
+ * is. The object knows more ways to write these addresses. It refuses a password that came by one.
+ */
+const mayHavePassword = ({ method, url, headers }: Request, { door }: Door) =>
+  door === undefined &&
+  method === "POST" &&
+  [staffSignInPath, staffCallPath].includes(new URL(url).pathname) &&
+  !headers.get("Content-Type")?.startsWith("multipart/form-data");
+
+/** The text of a short body, or `null` for a longer one, which can still be sent on as it is. */
+async function readShort(request: Request, most: number) {
+  const reader = request.clone().body?.getReader();
+  if (!reader) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (let { done, value } = await reader.read(); !done; { done, value } = await reader.read()) {
+    size += value?.byteLength ?? 0;
+    if (size > most) {
+      await reader.cancel();
+      return null;
+    }
+    if (value) parts.push(value);
+  }
+  return new Blob(parts).text();
+}
+
 interface Sending {
   /** The text of a call, which can be sent more than once. */
   readonly body?: string;
   readonly isAgain?: boolean;
+  /** What the Worker made of the passwords in it. */
+  readonly madeKeys?: string;
 }
 
 export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
@@ -130,11 +171,13 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
    * that somebody may have it.
    */
   class Entrance extends WorkerEntrypoint<Bound, Door> {
-    #send(request: Request, door: Door, { body, isAgain }: Sending = {}) {
+    #send(request: Request, door: Door, { body, isAgain, madeKeys }: Sending = {}) {
       const headers = new Headers(request.headers);
       headers.set(doorHeader, JSON.stringify(door));
       if (isAgain) headers.set(againHeader, "1");
       else headers.delete(againHeader);
+      if (madeKeys) headers.set(madeKeysHeader, madeKeys);
+      else headers.delete(madeKeysHeader);
       const { OBJECT, LOCATION_HINT: locationHint } = this.env;
       return OBJECT.get(OBJECT.idFromName(siteObjectName), {
         ...(locationHint && { locationHint }),
@@ -143,9 +186,16 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     /**
      * Asks the site's object, and asks again if it started again in the middle. That is safe for a
-     * page or a file. A call that comes again is refused by the Runtime if it changes something.
+     * page or a file. A call that comes again is refused by the Runtime if it changes something. What
+     * staff send comes again only with the keys that the object asked for, before it did anything.
      */
     async #ask(request: Request, door: Door) {
+      if (mayHavePassword(request, door)) {
+        const body = await readShort(request, mostWithPassword);
+        // Nothing so long has a password in it, and the object asks who sends it before it reads it.
+        if (body === null) return this.#send(request, door);
+        return withMadeKeys((madeKeys) => this.#send(request, door, { body, madeKeys }));
+      }
       const isLook = request.method === "GET" || request.method === "HEAD";
       if (!isLook && !isCall(request, door)) return this.#send(request, door);
       const sending = isLook ? {} : { body: await request.text() };
@@ -162,11 +212,16 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     override async fetch(request: Request) {
       const { props } = this.ctx;
       const { pathname } = new URL(request.url);
-      const { FILES, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
+      const { FILES: bucket, IMAGES: images, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
         return studioFile(STUDIO, { request, path: pathname, siteAddress });
       try {
-        return await withStoredBody(FILES, request, await this.#ask(request, props));
+        const answer = await this.#ask(request, props);
+        // It has the salt of somebody's password in it. The object only asks whoever can answer, and
+        // this holds also if it is wrong about that.
+        if (answer.headers.has(wantedKeysHeader))
+          throw new Error("Nobody is there to make the keys that the object wants.");
+        return await withStoredBody({ bucket, images }, request, answer);
       } catch (error) {
         const id = requestIdOf(request);
         // The object writes the line of each request, and this one never got an answer from it.

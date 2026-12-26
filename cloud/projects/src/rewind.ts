@@ -92,7 +92,7 @@ export const rewind = Effect.fn("rewind")(function* (
       return { problem };
     });
     if (before && before.problem !== null) return yield* end(before.problem);
-    const problem = yield* rewindDatabase(open, { at, bookmark, wayBack }).pipe(
+    const problem = yield* rewindDatabase(open, { id, at, bookmark, wayBack }).pipe(
       Effect.as(null),
       Effect.catch(
         Effect.fnUntraced(function* (error) {

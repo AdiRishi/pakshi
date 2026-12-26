@@ -54,12 +54,11 @@ export const filesModule = defineModule(files, {
 
 export interface FilesOptions {
   readonly bucket: R2Bucket;
-  readonly images: ImagesBinding;
   /** The addresses of private files are signed with a key that is made from it. */
   readonly secret: Redacted.Redacted;
 }
 
-export const filesLayer = ({ bucket, images, secret }: FilesOptions) =>
+export const filesLayer = ({ bucket, secret }: FilesOptions) =>
   filesServiceLayer.pipe(
-    Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket, images), Addresses.layer(secret))),
+    Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket), Addresses.layer(secret))),
   );
