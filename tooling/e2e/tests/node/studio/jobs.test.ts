@@ -221,7 +221,7 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await page.getByPlaceholder("Search by name").fill("moreau");
   await expect(page.getByRole("link", { name: "Tom Baker" })).toBeHidden();
   await page.getByRole("link", { name: "Ines Moreau" }).click();
-  await expect(page.getByRole("link", { name: "+44 20 7946 0000" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "+442079460000" })).toBeVisible();
 
   await page.getByRole("button", { name: "Give access" }).click();
   const dialog = page.getByRole("dialog");
@@ -265,7 +265,7 @@ it("opens what somebody clicks while their search is still on its way", async ()
   await page.clock.runFor(1_000);
   arrived.resolve(undefined);
   await page.clock.resume();
-  await expect(page.getByRole("link", { name: "+44 20 7946 0001" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "+442079460001" })).toBeVisible();
 });
 
 it("offers nobody new while Find can't ask for the people", async () => {
