@@ -124,6 +124,13 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
   return { ...nothingFound, problems, missing };
 });
 
+const checkPerson = Effect.fnUntraced(function* (entry: ImportedEntry) {
+  let isSame = false;
+  const saving = Effect.map(savePerson(entry), (saved) => void (isSame = saved.isSame));
+  yield* onlyCheck(saving);
+  return { ...nothingFound, isSame };
+});
+
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /** Says which of these point at nothing, also in a collection that staff don't see. */
@@ -180,10 +187,7 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
       : Effect.forEach(
           entries,
           (entry) =>
-            (collection
-              ? checkRow(collection, entry)
-              : Effect.as(onlyCheck(savePerson(entry)), nothingFound)
-            ).pipe(
+            (collection ? checkRow(collection, entry) : checkPerson(entry)).pipe(
               Effect.catchTag("Refusal", (refusal) =>
                 Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
               ),

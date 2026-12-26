@@ -35,7 +35,7 @@ export interface Converted {
   /** As the Runtime takes it. */
   readonly entry: {
     readonly id: string;
-    readonly account?: string;
+    readonly account?: string | null;
     readonly languages: readonly InOneLanguage[];
   };
   readonly publishedAt: number | null;
@@ -96,7 +96,7 @@ export function convertEntry(
     };
   });
 
-  if (account === undefined ? owner === "required" : !isEmailAddress(account))
+  if (account === null ? owner === "required" : account !== undefined && !isEmailAddress(account))
     own("account", "needs the email address of whom this belongs to.");
 
   const written = entry.publishedAt;

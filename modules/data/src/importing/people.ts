@@ -71,11 +71,12 @@ const readAccounts = rowsOf(Schema.Struct({ account: Schema.String }));
 
 /**
  * Saves the person of a row, and gives their ID. A row that was imported before is still about whom it
- * was about then, whatever address they and others have by now.
+ * was about then, whatever address they and others have by now. `isSame` says that nothing changed
+ * about them.
  */
 export const savePerson = Effect.fnUntraced(function* ({ id, languages: [row] }: ImportedEntry) {
   const { sql } = yield* Database;
-  const { bringIn, describe } = yield* Accounts;
+  const { bringIn, describe, versionOf } = yield* Accounts;
   const [known] = yield* readAccounts(sql`SELECT account_id AS account FROM pakshi_imported
     WHERE collection = ${people} AND entry = ${id}`);
   if (known && !(yield* describe([known.account])).has(known.account))
@@ -83,7 +84,9 @@ export const savePerson = Effect.fnUntraced(function* ({ id, languages: [row] }:
       code: "condition",
       message: "Somebody has deleted this person since they were imported, so they stay away.",
     });
-  return yield* bringIn(row?.values ?? {}, known?.account);
+  const before = known ? yield* versionOf(known.account) : null;
+  const account = yield* bringIn(row?.values ?? {}, known?.account);
+  return { account, isSame: before !== null && before === (yield* versionOf(account)) };
 });
 
 export const savePeople = Effect.fnUntraced(function* (
@@ -92,9 +95,9 @@ export const savePeople = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   for (const { entry, source } of toSave) {
-    const id = yield* savePerson(entry);
+    const { account } = yield* savePerson(entry);
     yield* sql`INSERT INTO pakshi_imported (collection, entry, source, saved_at, account_id)
-      VALUES (${people}, ${entry.id}, ${source}, ${now}, ${id})
+      VALUES (${people}, ${entry.id}, ${source}, ${now}, ${account})
       ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at,
         account_id = excluded.account_id`;
   }
@@ -108,6 +111,13 @@ export function ownerIn({
   return whenAccountDeleted === "keep" ? "optional" : "required";
 }
 
+/** What an earlier import left of a row. */
+export interface Before {
+  readonly isThere: boolean;
+  /** Whom it named then. */
+  readonly named?: NamedPeople | undefined;
+}
+
 /** How `NamedPeople` calls the owner of a record. No field has this name. */
 const owner = "accountId";
 
@@ -115,12 +125,12 @@ const owner = "accountId";
  * Whom a row names, with their IDs in the place of their addresses. Call it in the transaction that
  * saves the record, so that nobody is added without one. `before` is whom it named last time. A cell
  * that still says the same is left out, because nobody has changed anything there: the person can have
- * another address by now, or be gone.
+ * another address by now, or be gone. So is a column that the file doesn't have.
  */
 export const readPeople = Effect.fnUntraced(function* (
   collection: Collection,
   { account, languages: [row] }: ImportedEntry,
-  before: NamedPeople = {},
+  { isThere, named: before = {} }: Before,
 ) {
   const values = row?.values ?? {};
   const named = [...collection.fields.values()].flatMap(({ name, field }) => {
@@ -137,13 +147,14 @@ export const readPeople = Effect.fnUntraced(function* (
         : [problemAt(inside([], name, field), { is: "badly written", format: "email" })],
     ),
   );
-  if (account !== undefined && !isEmailAddress(account))
+  if (Predicate.isString(account) && !isEmailAddress(account))
     return yield* new Refusal({
       code: "invalid",
       message: `"${account}" is no email address.`,
       collection: collection.name,
     });
-  if (account === undefined && ownerIn(collection) === "required")
+  const isLeftOpen = account === undefined && isThere;
+  if (!account && !isLeftOpen && ownerIn(collection) === "required")
     return yield* new Refusal({
       code: "invalid",
       message:
@@ -153,7 +164,7 @@ export const readPeople = Effect.fnUntraced(function* (
   const key = yield* importKey;
   const cells = [
     ...named.map(({ name, address }) => ({ name, address })),
-    ...(account === undefined ? [] : [{ name: owner, address: account }]),
+    ...(account ? [{ name: owner, address: account }] : []),
   ].map((cell) => ({
     ...cell,
     hash: sign(key, JSON.stringify(["person", cell.address.toLowerCase()])),
@@ -164,10 +175,15 @@ export const readPeople = Effect.fnUntraced(function* (
   for (const { name, address, hash } of cells)
     if (!isSame(name, hash)) ids.set(name, yield* bringIn({ email: address }));
   const said: NamedPeople = Object.fromEntries(cells.map(({ name, hash }) => [name, hash]));
+  const isInFile = (name: string) => (name === owner ? account !== undefined : name in values);
   return {
-    said,
+    // What the file doesn't have now can come back with the next one.
+    named: {
+      ...Object.fromEntries(Object.entries(before).filter(([name]) => !isInFile(name))),
+      ...said,
+    } satisfies NamedPeople,
     /** `undefined` if it stays with whom it belongs to. */
-    owner: isSame(owner, said[owner]) ? undefined : (ids.get(owner) ?? null),
+    owner: isLeftOpen || isSame(owner, said[owner]) ? undefined : (ids.get(owner) ?? null),
     values: Object.fromEntries(
       Object.entries(values).flatMap(([name, value]) => {
         if (said[name] === undefined) return [[name, value] as const];

@@ -44,7 +44,12 @@ const sourceOf = (
 ) =>
   createHmac("sha256", key)
     .update(
-      JSON.stringify([entry, files.map(({ file }) => found.get(file)?.hash ?? null), account]),
+      JSON.stringify([
+        entry,
+        files.map(({ file }) => found.get(file)?.hash ?? null),
+        // An empty cell says something else than no column.
+        ...(account === undefined ? [] : [account]),
+      ]),
     )
     .digest("hex");
 
@@ -280,9 +285,12 @@ export const importFolder = Effect.fn("importFolder")(function* (
 
   const namesOf = (some: readonly ToImport[]) =>
     some.map(({ converted }) => converted.name).filter((name) => !left.has(name));
+  /** The file says something else, and what is there stays. */
+  const isSame = ({ converted, plan }: ToImport) =>
+    plan === "changed" && checked.same.has(converted);
   const bringsPeople =
     target.made === "people" ||
-    all.some(({ converted: { entry } }) => entry.account !== undefined) ||
+    all.some(({ converted: { entry } }) => entry.account) ||
     Object.values(target.fields).some(({ kind }) => kind === "account");
   const uninvited =
     bringsPeople && !dryRun ? yield* ask(() => staff.call("import.uninvited", {})) : 0;
@@ -291,8 +299,8 @@ export const importFolder = Effect.fn("importFolder")(function* (
     uninvited,
     moderated: target.moderated,
     new: namesOf(all.filter(({ plan }) => plan === "new")),
-    changed: namesOf(all.filter(({ plan }) => plan === "changed")),
-    same: namesOf(all.filter(({ plan }) => plan === "same")),
+    changed: namesOf(all.filter((one) => one.plan === "changed" && !isSame(one))),
+    same: namesOf(all.filter((one) => one.plan === "same" || isSame(one))),
     left: [...left],
     published: namesOf(toPublish),
     remarks: [...leftOut, ...checked.remarks],

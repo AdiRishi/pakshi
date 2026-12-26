@@ -559,6 +559,13 @@ it("knows people by their addresses, and says how many can't sign in yet", async
     ...listing,
   });
   expect(items.find(({ title }) => title === "Rope")?.account?.email).toBe("tom@home.example");
+  // A small file can correct one thing. What it has no column for stays, also whose it is.
+  await folder.write("moved/loans.csv", "id,tool\n7,Long rope\n");
+  expect(await run("loans", "moved")).toMatchObject({ changed: ["7"] });
+  const after = await staff.call("records.list", { collection: "loans", show: "all", ...listing });
+  expect(after.items.find(({ title }) => title === "Long rope")?.account?.email).toBe(
+    "tom@home.example",
+  );
 
   await table(
     "asha,Axe,",
@@ -575,6 +582,16 @@ it("knows people by their addresses, and says how many can't sign in yet", async
     "loans.csv line 6: has the same account and tool as line 5",
   ])
     expect(stderr).toContain(mistake);
+});
+
+it("says once what is wrong in the same way in many rows", async () => {
+  const rows = Array.from({ length: 12 }, (_, place) => `Tin ${place},1,yes,nowhere`);
+  await folder.write("many/supplies.csv", ["name,left,fresh,shelfId", ...rows].join("\n"));
+  const { stderr } = await folder.pakshi("import", "supplies", "many", "--local");
+  expect(stderr).toContain(
+    'shelfId names what isn\'t in shelves: "nowhere". That is so 12 times. The first are supplies.csv line 2, supplies.csv line 3, supplies.csv line 4. Import shelves first.',
+  );
+  expect(stderr).not.toContain("line 5");
 });
 
 it("refuses a spreadsheet in another encoding, before it loses a letter", async () => {

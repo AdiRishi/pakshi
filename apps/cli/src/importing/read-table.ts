@@ -134,11 +134,6 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
     return [{ file, text: `has a column "${name}", which isn't a field. There are ${known}.` }];
   });
 
-  if (owner === "required" && !names.includes(ownerColumn))
-    mistakes.push({
-      file,
-      text: `needs a column "${ownerColumn}" with the email address of whom each record belongs to.`,
-    });
   /** One person can be written in small and in large letters. */
   const isAddress = (column: string) => {
     const field = Object.hasOwn(fields, column) ? fields[column] : undefined;
@@ -172,14 +167,14 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
       // Without a value, a required field is reported or gets its default.
       return "optional" in field && field.optional ? [[column, null]] : [];
     });
-    const account = owner === null ? "" : cleanAddress(cellOf(ownerColumn));
+    const account = cleanAddress(cellOf(ownerColumn)) || null;
     return [
       {
         name,
         ...(key.some(isAddress) && { shownAs: place }),
         file: place,
         entry: { fields: Object.fromEntries(values) },
-        ...(account && { account }),
+        ...(owner !== null && names.includes(ownerColumn) && { account }),
       },
     ];
   });

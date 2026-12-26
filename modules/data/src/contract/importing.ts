@@ -8,8 +8,11 @@ import { Time, Values } from "./staff/shared.ts";
 const Entry = Schema.Struct({
   /** The same whenever the same entry is imported. */
   id: Schema.String,
-  /** The email address of whom a record belongs to, in a collection with accounts. */
-  account: Schema.optionalKey(Schema.String),
+  /**
+   * The email address of whom a record belongs to, in a collection with accounts. `null` says that it is
+   * nobody's. Without it, the file doesn't say whose it is, and a record that is there stays theirs.
+   */
+  account: Schema.optionalKey(Schema.NullOr(Schema.String)),
   languages: Schema.Array(
     Schema.Struct({
       language: Schema.String,
@@ -110,6 +113,8 @@ export const importing = contract("import", {
           ),
           /** What an import leaves as staff have it, each as a sentence. It stops nothing. */
           remarks: Schema.Array(Schema.String),
+          /** The person has all of this already, or something else that stays. Nothing would change. */
+          isSame: Schema.optionalKey(Schema.Boolean),
           /** What it points at and isn't there. It can still come with the same import. */
           missing: Schema.Array(Schema.Struct({ to: Schema.String, id: Schema.String })),
         }),

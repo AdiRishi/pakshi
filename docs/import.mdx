@@ -186,6 +186,8 @@ npx pakshi import loans club --local
 - An account field that is required can be missing in the file. The site asks for it when they first sign in, also after an invitation. If the person may not fill it in themselves, staff do that before they invite them.
 - Write an address in small or large letters. It is the same person.
 - `account` can be left empty only in a collection with `whenAccountDeleted: "keep"`. The record then belongs to nobody.
+- **A column that isn't in the file changes nothing,** also for `account`. So a small file with `id` and `note` can correct notes, and each record stays with its owner.
+- **With a column `id` in `accounts.csv`, you can correct an address there.** Once the person has signed in, only they or staff can change it, and the row is a mistake.
 - `field.account()` takes an address in its cell too.
 - **A `unique` rule with `accountId` finds a row again** by the columns `account` and the others of the rule. With a column `id` instead, a row can go to somebody else later, as long as the rules of the collection allow it. Rows with an empty `account` need that column too.
 

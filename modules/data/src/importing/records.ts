@@ -5,25 +5,19 @@ import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
 import type { Collection } from "../schema/layout.ts";
 import type { AskedChange } from "../writing/read-change.ts";
 import { write } from "../writing/write.ts";
-import { readPeople } from "./people.ts";
-import { findImported, findNamed, type NamedPeople, rememberImported } from "./standing.ts";
-
-interface Before {
-  /** Whether an earlier import made it. */
-  readonly isThere: boolean;
-  readonly named?: NamedPeople | undefined;
-}
+import { type Before, readPeople } from "./people.ts";
+import { findImported, findNamed, rememberImported } from "./standing.ts";
 
 /** One row of a spreadsheet as a change, and whom it names. */
 const changeFor = Effect.fnUntraced(function* (
   collection: Collection,
   entry: ImportedEntry,
-  { isThere, named }: Before,
+  before: Before,
 ) {
   const { name, definition } = collection;
-  const { said, owner, values } = yield* readPeople(collection, entry, named);
+  const { named, owner, values } = yield* readPeople(collection, entry, before);
   const target = { collection: name, id: entry.id };
-  const change: AskedChange = isThere
+  const change: AskedChange = before.isThere
     ? {
         ...target,
         change: "update",
@@ -36,7 +30,7 @@ const changeFor = Effect.fnUntraced(function* (
         change: "create",
         values: definition.owned ? { ...values, accountId: owner ?? null } : values,
       };
-  return { said, change };
+  return { named, change };
 });
 
 export const saveRecords = (
@@ -54,7 +48,7 @@ export const saveRecords = (
             isThere: known.has(entry.id),
             named: named.get(entry.id),
           }),
-          ({ said, change }) => ({ change, saved: { id: entry.id, source, people: said } }),
+          (row) => ({ change: row.change, saved: { id: entry.id, source, people: row.named } }),
         ),
       );
       const saved = rows.map((row) => row.saved);

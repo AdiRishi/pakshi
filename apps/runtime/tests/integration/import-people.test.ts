@@ -159,6 +159,12 @@ const club = siteOf({
         helperId: { kind: "account", optional: true },
       },
     },
+    keys: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "keep",
+      fields: { door: { kind: "text" } },
+    },
     cards: {
       made: "records",
       owned: true,
@@ -255,6 +261,43 @@ it("brings nobody back who was erased, when their row in another file changes", 
   expect(await rows('SELECT "tool:text" AS tool FROM records_loans')).toEqual([
     { tool: "Big drill" },
   ]);
+});
+
+it("leaves a record with its owner if the file has no column for them", async () => {
+  const { ask, save } = await openClub();
+  const saveKey = (account: { account?: string | null }, door: string) =>
+    ask("import.save", {
+      run,
+      collection: "keys",
+      entries: [{ entry: { id: "1", languages: row({ door }), ...account }, source: door }],
+    });
+  const owner = () =>
+    rows("SELECT a.email FROM records_keys r LEFT JOIN accounts a ON a.id = r.account_id");
+  await save("keys", ["1", old, { door: "Front" }]);
+  expect(await saveKey({}, "Back")).toEqual([null]);
+  expect(await owner()).toEqual([{ email: old }]);
+  // An empty cell says that it is nobody's.
+  expect(await saveKey({ account: null }, "Side")).toEqual([null]);
+  expect(await owner()).toEqual([{ email: null }]);
+});
+
+it("corrects the address of a row, and refuses it once they have signed in with the old one", async () => {
+  const { ask, people } = await openClub();
+  const savePerson = (email: string) =>
+    ask("import.save", {
+      run,
+      collection: "accounts",
+      entries: [{ entry: { id: "7", languages: row({ email, city: "Leeds" }) }, source: email }],
+    });
+  await savePerson("asah@home.example");
+  expect(await savePerson("asha@home.example")).toEqual([null]);
+  // The first file again, which is older than what they have.
+  expect(await savePerson("asah@home.example")).toEqual([null]);
+  expect(await people()).toEqual(["asha@home.example"]);
+
+  await rows("UPDATE accounts SET email_proven = 1, may_sign_in = 1");
+  expect(await savePerson("other@home.example")).toMatchObject([{ isStaffs: false }]);
+  expect(await people()).toEqual(["asha@home.example"]);
 });
 
 it("checks the rules of a person when a row goes to them", async () => {
