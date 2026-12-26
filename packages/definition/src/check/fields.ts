@@ -41,7 +41,7 @@ export function checkFields(
         ...checkField(place, field, fields, collections, made),
         ...checkRenamed(path, key, field, fields),
         ...checkLanguagesOf(place, field, languages, made, parted),
-        ...(where ? checkNested(place, field, where) : []),
+        ...(where ? checkNested(place, field, where, name === "accounts" && made === null) : []),
         ...("changeNeeds" in field && !(name === "accounts" && made === null)
           ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
           : []),
@@ -293,18 +293,19 @@ function checkLanguagesOf(
   ];
 }
 
-function checkNested(place: string, field: FieldDefinition, where: Where) {
+function checkNested(place: string, field: FieldDefinition, where: Where, isOfAccount: boolean) {
   if (field.kind === "slug" || field.kind === "privateLink")
     return [
       `${place} is a ${field.kind}, which doesn't work ${where}. Put it into a collection, beside its lists.`,
     ];
-  if (
-    field.kind === "reference" &&
-    field.whenDeleted !== undefined &&
-    field.whenDeleted !== "refuse"
-  )
-    return [
-      `${place} has whenDeleted: "${field.whenDeleted}", which doesn't work ${where}. Put the reference into a collection, beside its lists, or leave whenDeleted out.`,
-    ];
-  return [];
+  if (field.kind !== "reference" || (field.whenDeleted ?? "refuse") === "refuse") return [];
+  if (isOfAccount && where === "outside a collection")
+    return field.whenDeleted === "delete"
+      ? [
+          `${place} has whenDeleted: "delete", and a person never goes with an entry. Write "refuse" or "clear".`,
+        ]
+      : [];
+  return [
+    `${place} has whenDeleted: "${field.whenDeleted}", which doesn't work ${where}. Put the reference into a collection, beside its lists, or leave whenDeleted out.`,
+  ];
 }
