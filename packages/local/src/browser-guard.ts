@@ -2,28 +2,10 @@ import { relative } from "node:path";
 
 import { Visitor, type ESTree, type Plugin } from "vite";
 
-type Statement = ESTree.Program["body"][number];
-interface Code {
-  readonly start: number;
-  readonly end: number;
-}
+import { type Code, declaredBy, nameOf } from "./statements.ts";
 
 /** Their code needs the server. A browser that gets it stops, and the page looks right but is dead. */
 const serverPackages = new Set(["pakshi", "@pakshi/module"]);
-
-const nameOf = (name: ESTree.ModuleExportName) =>
-  name.type === "Identifier" ? name.name : name.value;
-
-/** What a statement declares at the top of a file, with the code of each name. */
-function declaredBy(statement: Statement): { readonly id: Code; readonly code: Code }[] {
-  if (statement.type === "ExportNamedDeclaration" && statement.declaration)
-    return declaredBy(statement.declaration);
-  if (statement.type === "VariableDeclaration")
-    return statement.declarations.map((one) => ({ id: one.id, code: one }));
-  if (statement.type === "FunctionDeclaration" || statement.type === "ClassDeclaration")
-    return statement.id ? [{ id: statement.id, code: statement }] : [];
-  return [];
-}
 
 /** The exports of a file that need one of these imports, directly or through other code in the file. */
 function exportsThatUse(imported: ReadonlySet<string>, program: ESTree.Program) {
@@ -31,7 +13,7 @@ function exportsThatUse(imported: ReadonlySet<string>, program: ESTree.Program) 
   new Visitor({ Identifier: (identifier) => void mentioned.push(identifier) }).visit(program);
   const namesIn = ({ start, end }: Code) =>
     mentioned.filter((one) => one.start >= start && one.end <= end).map(({ name }) => name);
-  const named = (statement: Statement) =>
+  const named = (statement: ESTree.Program["body"][number]) =>
     declaredBy(statement).flatMap(({ id, code }) => namesIn(id).map((name) => ({ name, code })));
 
   const declared = new Map(program.body.flatMap(named).map(({ name, code }) => [name, code]));
@@ -59,7 +41,7 @@ function exportsThatUse(imported: ReadonlySet<string>, program: ESTree.Program) 
 }
 
 const adviceFor = (names: readonly string[], file: string, from: string) =>
-  `${names.length ? names.map((name) => `"${name}"`).join(" and ") : "Code"} in ${file} uses "${from}", which only works on the server, and a page takes this file to the browser. Move it to another file, which only server functions and src/handlers use. In a loader or a component, call a server function instead.`;
+  `${names.length ? names.map((name) => `"${name}"`).join(" and ") : "Code"} in ${file} uses "${from}", which only works on the server, and a page takes this file to the browser. Move it to another file, which only queries, actions and src/handlers use. In a loader or a component, call a query or an action instead.`;
 
 /**
  * Stops the site when a file takes Pakshi's server code to the browser. TanStack Start has already

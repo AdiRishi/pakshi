@@ -76,7 +76,7 @@ export const findFunction =
   <Found>(find: FindFunction<Found>): FindFunction<Found> =>
   async (id, access) => {
     const notFound = () => new Response("Not found", { status: 404 });
-    if (id in Object.prototype) throw notFound();
+    if (!id || id in Object.prototype) throw notFound();
     try {
       return await find(id, access);
     } catch (thrown) {
@@ -87,6 +87,12 @@ export const findFunction =
 interface Asked<Answer> {
   readonly next: () => Promise<Answer>;
   readonly serverFnMeta?: { readonly name?: string };
+}
+
+/** The plugin's own server functions are queries here, because an action answers with what went wrong. */
+function handlerOf(name: string) {
+  const [, query] = /^(.+)__page$/u.exec(name) ?? [];
+  return query === undefined ? `function:${name}` : `query:${query}`;
 }
 
 /** The global middleware for server functions that writes a line for what one of them throws. */
@@ -101,7 +107,7 @@ export async function watchFunction<Answer>({ next, serverFnMeta }: Asked<Answer
       tellFailure(
         "A server function failed",
         work,
-        name === undefined ? {} : { handler: `function:${name}` },
+        name === undefined ? {} : { handler: handlerOf(name) },
         thrown,
         isRefusal(thrown) ? "warn" : "error",
       );

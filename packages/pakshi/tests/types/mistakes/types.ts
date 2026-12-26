@@ -717,3 +717,29 @@ await paper.data.articles.list({
   },
   limit: 5,
 });
+// What a page passes, and what it gets back
+import { notFound } from "@tanstack/react-router";
+import { action, go, query } from "pakshi";
+const oneCourse = query({
+  input: { slug: field.text(), page: field.number({ optional: true }) },
+  run: async ({ input }) => (await school.data.courses.get({ slug: input.slug })) ?? notFound(),
+});
+is<
+  Same<Parameters<typeof oneCourse>[0], { readonly slug: string; readonly page?: number | null }>
+>();
+is<Same<Awaited<ReturnType<typeof oneCourse>>["title"], string>>();
+// `all()` only reads once somebody waits for it.
+const allCourses = query(() => school.data.courses.all());
+is<Same<Awaited<ReturnType<typeof allCourses>>[number]["title"], string>>();
+const book = action({
+  input: { photo: field.image({ optional: true }), home: field.address() },
+  refusals: { too_late: "Booking closes the day before." },
+  run: ({ input, refuse }) => {
+    is<Same<typeof input.photo, File | null>>();
+    if (input.home.city === "") return refuse("too_late");
+    return input.photo ? { bytes: input.photo.size } : go("/thanks");
+  },
+});
+const booked = await book({ home: { line1: "1 High Street", city: "Leeds", country: "GB" } });
+if (booked.ok) is<Same<typeof booked.value, { bytes: number }>>();
+else if (booked.code === "too_late") look(booked.message);

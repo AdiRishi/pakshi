@@ -31,6 +31,8 @@ import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { formRoutes } from "./forms/routes.ts";
 import { importHandlers } from "./importing/handlers.ts";
+import { readInput } from "./input/read-input.ts";
+import { sayWhy } from "./input/say-why.ts";
 import { getMenu } from "./menus/get.ts";
 import { menuRemarks } from "./menus/remarks.ts";
 import { menuThing } from "./menus/staff.ts";
@@ -139,6 +141,8 @@ const CallsLayer = DataCalls.toLayer(
     "data.find_moved": handle(findMoved),
     "menus.get": handle(reading(getMenu)),
     "events.emit": handle(emit),
+    "data.read_input": handle(readInput),
+    "data.say_why": handle(sayWhy),
     "forms.questions": handle(questionsOf),
   })),
 );
