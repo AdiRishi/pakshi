@@ -11,12 +11,11 @@ export const openProjectToBackUp = Effect.fnUntraced(function* ({
   cloud,
   params,
 }: CloudProject) {
-  const { release, bytes, secrets } = yield* cloud.data.planBackup({ params });
+  const { release, secrets } = yield* cloud.data.planBackup({ params });
+  const runtime = yield* openBackupCalls(patiently(cloud.data.openBackupDoor({ params })));
   return {
     from: { account: new URL(site).host, site: name, release, secrets },
-    bytes,
-    runtime: yield* openBackupCalls(patiently(cloud.data.openBackupDoor({ params }))),
-    listFiles: () => cloud.data.listFiles({ params }),
-    exportNow: patiently(cloud.data.exportDatabase({ params })),
+    bytes: yield* runtime.databaseSize,
+    runtime,
   };
 });

@@ -26,16 +26,16 @@ const copy = Effect.fnUntraced(function* <E extends KnownError, R>(
 ) {
   const { site: name } = site.from;
   const size = `${(site.bytes / 1_000_000).toFixed(1)} MB`;
-  const { seconds, showsErrors } = pauseOf(site);
-  if (showsErrors)
+  const { seconds, isLong } = pauseOf(site);
+  if (isLong)
     yield* confirmWith(confirm, {
       site: name,
       command: `npx pakshi backup ${folder}`,
-      what: `stop ${name} for about ${seconds} seconds, while Cloudflare exports its database of ${size}. Visitors and staff will see errors, so choose a quiet hour`,
+      what: `stop ${name} for about ${seconds} seconds, while it copies its database of ${size}. Visitors and staff will wait that long, so choose a quiet hour`,
     });
   else
     yield* (yield* Progress)(
-      `The database has ${size}. While Cloudflare exports it, visitors and staff wait for up to ${seconds} seconds`,
+      `The database has ${size}. While the site copies it, visitors and staff wait for up to ${seconds} seconds`,
     );
   const { takenAt, files, missingFiles, secrets, workflows } = yield* backUp(site, folder);
   const at = DateTime.formatIso(DateTime.makeUnsafe(takenAt));

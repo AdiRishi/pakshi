@@ -7,9 +7,9 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { askDatabase, readAs, travelTo } from "../cloudflare/database.ts";
 import { Progress } from "../progress.ts";
 import { type KnownError, NotTakenBack } from "./errors.ts";
+import { type AskDatabase, readAs } from "./progress.ts";
 import { quoted } from "./tables.ts";
 
 const readReleases = readAs(
@@ -18,41 +18,35 @@ const readReleases = readAs(
 const readNumbers = readAs(Schema.Tuple([Schema.Int]));
 const decodeDefinition = Schema.decodeEffect(Schema.fromJsonString(SiteDefinitionSchema));
 
-/** What a rewind asks the live Runtime. */
+/** What a rewind asks the live Runtime, which alone can open the site's database. */
 interface RuntimeToRewind<E, R> {
   readonly about: Effect.Effect<typeof AboutRuntime.Type, E, R>;
   readonly prepare: (definition: SiteDefinition) => Effect.Effect<number, E, R>;
+  readonly askDatabase: AskDatabase<E, R>;
+  readonly goTo: (bookmark: string) => Effect.Effect<void, E, R>;
 }
 
 /**
- * Takes a database back to a state that D1 still has. The site's code stays, so the older database
- * has to learn the releases that came later. If that fails, today's records come back. It fails with
- * `NotTakenBack` if they didn't, and then somebody has to go to `wayBack` again.
+ * Takes a database back to a moment that Cloudflare still has. The site's code stays, so the older
+ * database has to learn the releases that came later. If that fails, today's records come back. It
+ * fails with `NotTakenBack` if they didn't, and then somebody has to go to `wayBack` again.
  */
-export const rewindDatabase = Effect.fn("rewindDatabase")(function* <
-  E extends KnownError,
-  R,
-  E2 extends KnownError,
-  R2,
->(
-  database: string,
+export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends KnownError, R>(
+  { about, prepare, askDatabase, goTo }: RuntimeToRewind<E, R>,
   {
     at,
     bookmark,
     wayBack,
-    openRuntime,
   }: {
     readonly at: Date;
-    /** The state of the database at that time, from `findState`. */
+    /** The moment of that time. */
     readonly bookmark: string;
-    /** Its state now, from `currentBookmark`. */
+    /** The moment of now. */
     readonly wayBack: string;
-    /** With a new key each time, because the key from before isn't in the older database. */
-    readonly openRuntime: Effect.Effect<RuntimeToRewind<E, R>, E2, R2>;
   },
 ) {
-  const { rules } = yield* (yield* openRuntime).about;
-  const [before] = yield* askDatabase(database, [
+  const { rules } = yield* about;
+  const [before] = yield* askDatabase([
     { sql: `SELECT number, definition, prepared_at, live_at FROM pakshi_releases ORDER BY number` },
   ]);
   const releases = yield* readReleases(before);
@@ -60,10 +54,9 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <
 
   const work = Effect.gen(function* () {
     yield* report("Taking the database back");
-    yield* travelTo(database, bookmark);
+    yield* goTo(bookmark);
     yield* report("Making it fit the site's releases");
-    const { prepare } = yield* openRuntime;
-    const [rows] = yield* askDatabase(database, [{ sql: `SELECT number FROM pakshi_releases` }]);
+    const [rows] = yield* askDatabase([{ sql: `SELECT number FROM pakshi_releases` }]);
     const known = (yield* readNumbers(rows)).flat();
     const later = releases.filter(([number]) => !known.includes(number));
     const live = releases.filter(([, , , liveAt]) => liveAt !== null).slice(-1);
@@ -78,7 +71,7 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <
           () => Effect.void,
         ),
       );
-    yield* askDatabase(database, [
+    yield* askDatabase([
       { sql: `DELETE FROM pakshi_releases` },
       ...releases.map((params) => ({
         sql: `INSERT INTO pakshi_releases (number, definition, prepared_at, live_at)
@@ -93,7 +86,7 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <
       },
     ]);
   });
-  const goBack = travelTo(database, wayBack);
+  const goBack = goTo(wayBack);
   yield* work.pipe(
     Effect.onInterrupt(() => Effect.ignore(goBack)),
     // Also if the first request failed, because only its answer can have been lost.

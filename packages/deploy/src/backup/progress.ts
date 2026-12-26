@@ -1,8 +1,8 @@
 import { restoringTable } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 
-import type { DatabaseStatement } from "../cloudflare/database.ts";
+import type { DatabaseStatement } from "../site/asking/runtime-client.ts";
 import { RestoreRefused } from "./errors.ts";
 import { readSchemaSql } from "./tables.ts";
 
@@ -21,8 +21,7 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
 ) {
   const [found = []] = yield* ask([{ sql: readSchemaSql }]);
   const tables = found.flatMap(([type, name]) => (type === "table" ? [name] : []));
-  // The command itself makes this one, to prove who it is.
-  if (tables.every((name) => name === "pakshi_deployers")) return null;
+  if (tables.length === 0) return null;
   if (tables.includes(restoringTable)) {
     const [[row] = []] = yield* ask([{ sql: `SELECT id, step FROM ${restoringTable}` }]);
     if (row?.[0] === backup) return Number(row[1]);
@@ -42,3 +41,9 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
       "This site already has a database, and a restore never overwrites one. Choose another name in pakshi.json, or delete the site and its data with `npx pakshi destroy`.",
   });
 });
+
+/** Reads rows whose columns are known. Anything else is a mistake of ours. */
+export const readAs = <Row>(row: Schema.Codec<Row, unknown>) => {
+  const decode = Schema.decodeUnknownEffect(Schema.Array(row));
+  return (rows: readonly (readonly Schema.Json[])[] = []) => Effect.orDie(decode(rows));
+};

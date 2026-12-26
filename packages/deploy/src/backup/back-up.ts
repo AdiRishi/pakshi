@@ -1,15 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-import type { BackupRules } from "@repo/definition/deployment-api";
-import { exportWaitSeconds } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
 import { Account } from "../cloudflare/account.ts";
-import { readDatabaseSize } from "../cloudflare/database.ts";
 import { Progress } from "../progress.ts";
 import { type BackupCalls, openRuntime } from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
@@ -18,8 +15,11 @@ import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
 import { loadExport } from "./load-export.ts";
-import { exportNow, listFiles, WantedFile } from "./read-database.ts";
 import { quoted } from "./tables.ts";
+
+/** A file that the records of a site name. */
+const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });
+type WantedFile = typeof WantedFile.Type;
 
 const InCopy = Schema.Struct({
   wanted: Schema.Array(WantedFile),
@@ -79,24 +79,30 @@ export interface SiteToBackUp<E, R> {
   readonly from: Pick<Backup, "account" | "site" | "release" | "secrets">;
   /** The size of the database. */
   readonly bytes: number;
-  readonly runtime: Pick<BackupCalls<E, R>, "about" | "readFile">;
-  readonly listFiles: (rules: BackupRules) => Effect.Effect<readonly WantedFile[], E, R>;
-  /** Stops the site while Cloudflare copies its database. */
-  readonly exportNow: Effect.Effect<{ readonly takenAt: number; readonly address: string }, E, R>;
+  readonly runtime: Pick<
+    BackupCalls<E, R>,
+    "about" | "listFiles" | "readFile" | "copyDatabase" | "dropCopy"
+  >;
 }
 
-/** How long visitors wait while Cloudflare exports a database of this size. */
+/** Above this many seconds, somebody should choose a quiet hour. */
+const longPause = 10;
+
+/**
+ * How long visitors and staff wait while the site's object writes a copy of a database of this size
+ * into the bucket. Measured on 26 Dec 2026 with 200 MB: about a second for each 4 MB.
+ */
 export function pauseOf({ bytes }: Pick<SiteToBackUp<never, never>, "bytes">) {
-  // Measured on 25 Dec 2026 with 5 to 310 MB: up to four seconds, and one for each 10 to 20 MB.
-  const seconds = Math.ceil(4 + bytes / 10_000_000);
-  return { seconds, showsErrors: seconds > exportWaitSeconds };
+  const seconds = Math.ceil(1 + bytes / 4_000_000);
+  return { seconds, isLong: seconds > longPause };
 }
 
 const ownNames = (names: readonly string[]) => names.filter((name) => !isOwnSecret(name));
 
 export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
-  const { site, runtime, database, release } = yield* lookAtLiveSite(name);
+  const { site, runtime, bucket, release } = yield* lookAtLiveSite(name);
   const { id: account } = yield* Account;
+  const live = (yield* openRuntime(runtime, bucket))();
   return {
     from: {
       account,
@@ -107,10 +113,8 @@ export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
         runtime: ownNames(secretNames(runtime.live)),
       },
     },
-    bytes: yield* readDatabaseSize(database),
-    runtime: (yield* openRuntime(runtime, database))(runtime.live),
-    listFiles: (rules: BackupRules) => listFiles(database, rules),
-    exportNow: exportNow(database),
+    bytes: yield* live.databaseSize,
+    runtime: live,
   };
 });
 
@@ -124,14 +128,19 @@ export const backUp = Effect.fn("backUp")(
 
     // Before the rows, because a file can be deleted soon after they are copied.
     yield* report("Downloading files");
-    yield* downloadFiles(at, site.runtime, yield* site.listFiles(rules));
+    yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
 
     const unfinished = `${at.database}.part`;
     const id = randomUUID();
-    yield* report("Cloudflare exports the database, and the site waits");
-    const { takenAt, address } = yield* site.exportNow;
+    yield* report("The site copies its database, and waits meanwhile");
+    const { takenAt, key } = yield* site.runtime.copyDatabase;
     yield* report("The site goes on. Downloading the records");
-    yield* loadExport(address, unfinished);
+    const sql = `${unfinished}.sql`;
+    yield* site.runtime
+      .readFile(key, sql)
+      .pipe(Effect.ensuring(Effect.ignore(site.runtime.dropCopy(key))));
+    yield* loadExport(sql, unfinished);
+    yield* (yield* FileSystem.FileSystem).remove(sql);
     const { wanted, definition } = yield* Effect.sync(() => {
       const copy = new DatabaseSync(unfinished);
       // What is deleted here must not stay in the file.

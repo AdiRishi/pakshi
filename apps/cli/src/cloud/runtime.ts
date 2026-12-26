@@ -1,5 +1,5 @@
 import { deployerKeyMinutes } from "@repo/definition/hosting";
-import { backupCalls } from "@repo/deploy";
+import { backupCalls, databaseCalls } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import type { Door } from "../local-site.ts";
@@ -12,9 +12,10 @@ export const renewed = <E, R>(open: Effect.Effect<Door, E, R>) =>
 export const openBackupCalls = Effect.fnUntraced(function* <E, R>(open: Effect.Effect<Door, E, R>) {
   const door = yield* renewed(open);
   const { url } = yield* door;
-  return backupCalls({
+  const runtime = {
     who: "Pakshi's Runtime",
     url,
     headers: Effect.map(door, ({ headers }) => headers),
-  });
+  };
+  return { ...backupCalls(runtime), askDatabase: databaseCalls(runtime).askDatabase };
 });

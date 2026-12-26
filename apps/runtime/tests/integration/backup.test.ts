@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { backupRules } from "../../src/modules.ts";
+import { inDatabase, rows } from "../support/database.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
@@ -18,7 +19,7 @@ const definition: SiteDefinition = {
 };
 
 it("only has rules for a backup that fit the tables of the modules", async () => {
-  const { get, post } = await openDeployer();
+  const { post } = await openDeployer();
   await post("/deploy/prepare", JSON.stringify(definition));
   const { without, files, afterwards, withoutKey } = backupRules;
   const statements = [
@@ -27,9 +28,8 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
     ...afterwards.map((sql) => sql.replaceAll("$moment", "0")),
     ...withoutKey,
   ];
-  const answers = await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
-  expect(answers.every(({ success }) => success)).toBe(true);
-  expect((await get("/deploy/backup")).status).toBe(404);
+  const run = inDatabase((sql) => statements.forEach((statement) => sql.exec(statement)));
+  await expect(run).resolves.toBeUndefined();
 });
 
 it("gives and takes the files of a backup", async () => {
@@ -44,11 +44,11 @@ it("gives and takes the files of a backup", async () => {
 it("prepares no release while a restore isn't finished", async () => {
   const { post } = await openDeployer();
   const prepare = () => post("/deploy/prepare", JSON.stringify(definition));
-  await env.DB.exec("CREATE TABLE pakshi_restoring (id TEXT, step INTEGER)");
+  await rows("CREATE TABLE pakshi_restoring (id TEXT, step INTEGER)");
   const refused = await prepare();
   expect(refused.status).toBe(422);
   expect(await refused.text()).toContain("npx pakshi restore");
-  await env.DB.exec("DROP TABLE pakshi_restoring");
+  await rows("DROP TABLE pakshi_restoring");
   expect((await prepare()).status).toBe(200);
 });
 
