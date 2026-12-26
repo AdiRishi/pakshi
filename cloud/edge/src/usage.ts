@@ -27,8 +27,7 @@ export class Usage extends DurableObject<Bindings> {
   /** The object lives on after `deleteAll`, so the tables are made when somebody needs them. */
   get #sql() {
     const { sql } = this.ctx.storage;
-    if (!this.#hasTables)
-      sql.exec("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY)");
+    if (!this.#hasTables) sql.exec("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY)");
     this.#hasTables = true;
     return sql;
   }

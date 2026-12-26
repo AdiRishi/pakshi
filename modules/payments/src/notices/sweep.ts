@@ -1,4 +1,4 @@
-import { Call } from "@repo/module/runtime";
+import { Call, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -114,6 +114,6 @@ const forgetCards = Effect.gen(function* () {
 }).pipe(
   // It tries again in an hour.
   Effect.catchTag("ProviderUnclear", (error) =>
-    Effect.logWarning("A provider still keeps a card that nothing needs", error),
+    log.warning("A provider still keeps a card that nothing needs", error),
   ),
 );

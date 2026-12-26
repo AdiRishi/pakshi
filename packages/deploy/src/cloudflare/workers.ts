@@ -1,3 +1,4 @@
+import { observability } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -117,7 +118,7 @@ export const createWorker = Effect.fn("createWorker")(function* (name: string, m
       name,
       tags: [mark],
       subdomain: { enabled: true, previews_enabled: false },
-      observability: { enabled: true },
+      observability,
     },
     answer: Worker,
   });

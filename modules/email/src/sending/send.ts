@@ -1,5 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
-import { Call, Database, hash, Jobs, Refusal, studioLanguage } from "@repo/module/runtime";
+import { Call, Database, hash, Jobs, Refusal, studioLanguage, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -57,9 +57,7 @@ const make = Effect.gen(function* () {
     function* <About>(sending: Sending, about: About, letters: readonly CheckedEmail[]) {
       const { secret } = sending;
       if (!letters.length)
-        return yield* Effect.logWarning(
-          "Nobody of the staff gets emails, so this one has no reader",
-        );
+        return yield* log.warning("Nobody of the staff gets emails, so this one has no reader");
       const name = yield* nameOf(sending, about);
       // One job for each person, so that one bad address doesn't hold up the others.
       const deliveries = letters.map((letter) => ({

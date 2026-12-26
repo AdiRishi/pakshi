@@ -1,4 +1,4 @@
-import { Call, Jobs } from "@repo/module/runtime";
+import { Call, Jobs, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -52,10 +52,7 @@ export const compareAll = Effect.gen(function* () {
       Effect.as(null),
       Effect.catchTag("ProviderUnclear", (error) =>
         // Its time stays as it was, so the next run looks at everything since then.
-        Effect.as(
-          Effect.logWarning("Pakshi couldn't compare its books with a provider", error),
-          error,
-        ),
+        Effect.as(log.warning("Pakshi couldn't compare its books with a provider", error), error),
       ),
     );
     if (compared === null) yield* save(together(yield* solved(`keys:${name}`)));
@@ -108,7 +105,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
     // An older database has lost the secret that the provider signs its notices with.
     yield* connectProvider(name).pipe(
       Effect.catchTag(["ProviderRefused", "ProviderUnclear"], (error) =>
-        Effect.logWarning("A provider may not send its notices", error),
+        log.warning("A provider may not send its notices", error),
       ),
     );
     // It also forgot which refunds a bank has sent back since, and no provider lists those.

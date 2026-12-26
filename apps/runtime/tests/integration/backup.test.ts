@@ -37,6 +37,9 @@ it("gives and takes the files of a backup", async () => {
   await put("/deploy/file?key=files%2Fone", "a photo");
   expect(await (await get("/deploy/file?key=files%2Fone")).text()).toBe("a photo");
   expect((await get("/deploy/file?key=files%2Ftwo")).status).toBe(410);
+  // Such a file would let whoever wrote it into a backup open the restored site.
+  const planted = await put("/deploy/file?key=pakshi%2Fdeployers%2F4102444800.abc", "");
+  expect(planted.status).toBe(422);
   const known = await post("/deploy/files/known", JSON.stringify(["files/one", "files/two"]));
   expect(await known.json()).toEqual(["files/one"]);
 });

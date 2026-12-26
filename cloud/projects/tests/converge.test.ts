@@ -22,7 +22,7 @@ it("deploys a project, changes it and goes back", async () => {
   expect(await walks.page()).toEqual(online("one", 1));
   expect(await isTaken()).toBe(true);
   expect(walks.boundTo("LOCATION_HINT")?.text).toBe("oc");
-  expect([...walks.account.directory.keys()]).toEqual(["project:walks"]);
+  expect([...walks.account.directory.keys()]).toEqual(["online:walks"]);
 
   expect(await walks.deploy(buildOf("two"), "second")).toEqual(done(2));
   expect(await walks.page()).toEqual(online("two", 2));
@@ -194,7 +194,10 @@ it("asks for a secret before it changes anything, and keeps it from then on", as
   expect(await walks.converge()).toEqual({ status: "done", state: "offline", release: null });
   expect(walks.account.visit("walks").status).toBe(503);
   expect(walks.account.directory.size).toBe(0);
+  const rests = () => Array.from(walks.account.databases.values(), ({ isResting }) => isResting);
+  expect(rests()).toEqual([true]);
   await walks.deploy(build("two"));
+  expect(rests()).toEqual([false]);
   expect(await walks.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "b" } });
 });
 

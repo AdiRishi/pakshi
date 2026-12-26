@@ -135,7 +135,7 @@ it("refuses a release with a schedule that nobody can read", async () => {
 it("logs why a request failed", async () => {
   await deploy();
   const { post } = await openDeployer();
-  const log = vi.spyOn(console, "log");
+  const log = vi.spyOn(console, "error");
   await rows("DROP TABLE pakshi_migrations");
   await rows("CREATE VIEW pakshi_migrations AS SELECT 1 AS x");
   expect((await post("/deploy/prepare", JSON.stringify(definition([])))).status).toBe(500);

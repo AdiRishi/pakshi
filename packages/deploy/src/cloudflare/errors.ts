@@ -36,7 +36,7 @@ export class PermissionMissing extends Schema.TaggedError<
   permission: Schema.String,
 }) {
   override get message() {
-    return `Your Cloudflare sign-in isn't allowed to ${this.doing}. Give the API token the permission "${this.permission}" for this account, or sign in with \`cf auth login\`, and run the command again.`;
+    return `Your Cloudflare sign-in isn't allowed to ${this.doing}. Give the API token the permission "${this.permission}" for this account, on https://dash.cloudflare.com/profile/api-tokens, or sign in with \`cf auth login\`, and run the command again.`;
   }
 }
 

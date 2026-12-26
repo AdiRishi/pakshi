@@ -1,10 +1,12 @@
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { restoringTable, rewindingTable } from "@repo/definition/hosting";
+import { sha256 } from "@repo/definition/values";
 import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Redacted from "effect/Redacted";
 
 import { SiteObject } from "../bindings.ts";
 import { hasTable } from "../has-table.ts";
@@ -44,13 +46,14 @@ export const databaseCalls = HttpApiBuilder.group(DeploymentApi, "database", (ca
     .handle("ask", ({ payload }) => ask(payload.batch))
     .handle("now", () =>
       Effect.gen(function* () {
-        const { storage } = yield* SiteObject;
+        const { storage, key } = yield* SiteObject;
         const at = yield* Clock.currentTimeMillis;
         const unfinished = yield* findUnfinished;
         return {
           bookmark: yield* Effect.promise(() => storage.getCurrentBookmark()),
           at,
           unfinished,
+          key: yield* Effect.promise(() => sha256(Redacted.value(key))),
         };
       }),
     )

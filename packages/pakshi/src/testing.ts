@@ -26,6 +26,7 @@ import { type PutOnline, shopAsStaff, type TestShop } from "./testing/shop.ts";
 import { WorkflowRuns } from "./testing/workflow-runs.ts";
 import { moveClock, now, startOf } from "./time.ts";
 import { createSiteWorker, type SiteBindings } from "./worker.ts";
+import { beginWork } from "./worker/log.ts";
 
 type DefinitionOf<S> = S extends Site<infer D> ? D : never;
 type DataOf<S> = DefinitionOf<S>["data"];
@@ -226,6 +227,7 @@ export async function startTestSite<S extends AnySite>(
   }
 
   const surroundings = contextOf({
+    work: beginWork(crypto.randomUUID(), false),
     askRuntime,
     findSecret: (name) => secrets.get(name),
     workflows: runs.binding,

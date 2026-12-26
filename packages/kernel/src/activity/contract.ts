@@ -66,6 +66,8 @@ export const activity = contract("activity", {
                 ),
                 before: LoggedValue,
                 after: LoggedValue,
+                /** Both are `null` because somebody erased them, and not because they were empty. */
+                isForgotten: Schema.Boolean,
               }),
             ),
           }),

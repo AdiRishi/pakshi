@@ -4,6 +4,7 @@ import {
   Call,
   defineModule,
   letOthersIn,
+  log,
   mayDo,
   type Module,
   staffReader,
@@ -37,7 +38,7 @@ const findIn = <Services>(modules: readonly Module<Services>[]) =>
           })),
           // What the others found is worth more than an error.
           Effect.catchCause((cause) =>
-            Effect.as(Effect.logError("A part of the search failed", cause), {
+            Effect.as(log.error("A part of the search failed", cause), {
               hasFailed: true,
               items: [],
             }),

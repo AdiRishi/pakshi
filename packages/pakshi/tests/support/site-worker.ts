@@ -15,6 +15,8 @@ interface Surroundings {
   readonly answer?: (call: Received) => Json | Problem | Promise<Json | Problem>;
   /** Whether the Runtime says that it kept something for this browser. */
   readonly remembersGuest?: boolean;
+  /** As Cloudflare runs it, and not a developer's computer. */
+  readonly isOnline?: boolean;
   /** The site's pages, where a test needs real ones. */
   readonly pages?: (request: Request) => Promise<Response>;
 }
@@ -39,7 +41,7 @@ const isProblem = (answer: Json | Problem): answer is Problem =>
 /** A site's Worker, with a Runtime that remembers what it was asked. */
 export function openSite(
   site: Site,
-  { answer = () => null, remembersGuest = false, pages }: Surroundings = {},
+  { answer = () => null, remembersGuest = false, isOnline = false, pages }: Surroundings = {},
 ) {
   const calls: Received[] = [];
   const forwarded: string[] = [];
@@ -67,7 +69,11 @@ export function openSite(
     if (remembersGuest) headers.set("Pakshi-Remember-Guest", "1");
     return Response.json(isProblem(answered) ? answered : { ok: answered }, { headers });
   };
-  const env = { PAKSHI: { fetch: askRuntime }, SMS_KEY: "sms-1" };
+  const env = {
+    PAKSHI: { fetch: askRuntime },
+    SMS_KEY: "sms-1",
+    ...(isOnline && { VERSION: { id: "v1" } }),
+  };
   const open = (path: string, init?: RequestInit, caller?: SiteCaller) =>
     worker.fetch(new Request(`https://saanjh.example${path}`, init), env, caller);
 

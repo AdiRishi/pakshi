@@ -3,11 +3,11 @@ import type { SiteDefinition } from "@repo/definition";
 import { deployPath, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
-import { asStaff, Call } from "@repo/module/runtime";
+import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
+import { asStaff, Call, CurrentWork } from "@repo/module/runtime";
 import { sayClosed } from "@repo/pages";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
-import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -34,18 +34,7 @@ import { servicesOf, type Services } from "./services.ts";
 import type { Host as ObjectHost } from "./shell.ts";
 import { readVisitor } from "./visitor.ts";
 
-// Cloudflare logs every request itself, but not why one failed.
 const options = { disableLogger: true };
-const isRouteNotFound = Schema.is(
-  Schema.Struct({ reason: Schema.TaggedStruct("RouteNotFound", {}) }),
-);
-const logFailures = HttpRouter.middleware(
-  Effect.tapCause((cause) =>
-    // Anybody can ask for an address that doesn't exist.
-    isRouteNotFound(Cause.squash(cause)) ? Effect.void : Effect.logError("A request failed", cause),
-  ),
-  { global: true },
-);
 
 const readDoor = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -88,7 +77,7 @@ export function open(host: ObjectHost<Bound>) {
   const { storage, env: bound, version, versions } = host;
   /** What goes on after an answer can save a job. */
   const state = {
-    waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => work.plan())),
+    waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
   };
   const key = Redacted.make(host.key);
   const services = servicesOf(bound, storage, key).pipe(
@@ -100,7 +89,7 @@ export function open(host: ObjectHost<Bound>) {
     ),
   );
   const context = Effect.runSync(Layer.buildWithScope(services, Scope.makeUnsafe()));
-  const base = Layer.mergeAll(Layer.succeedContext(context), logFailures);
+  const base = Layer.mergeAll(Layer.succeedContext(context), logRoutes);
   // One router for each door, so that nobody reaches through one what belongs to another.
   const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
   /** For whoever loads the page again after the records are back. */
@@ -142,8 +131,9 @@ export function open(host: ObjectHost<Bound>) {
     options,
   );
 
-  const hostFor = (release: number | null = null, onlyReads = false) =>
-    Context.make(Host, { context: state, release, onlyReads });
+  /** `work` is the request, or `null` for what the site does by itself. */
+  const hostFor = (work: Work | null, release: number | null = null, onlyReads = false) =>
+    Context.make(Host, { context: state, release, onlyReads }).pipe(Context.add(CurrentWork, work));
   const run = <A, E>(
     work: Effect.Effect<A, E, Services | Versions | SiteObject | Host>,
     host: Context.Context<Host>,
@@ -188,7 +178,7 @@ export function open(host: ObjectHost<Bound>) {
         Effect.map(({ definition }) => definition),
         Effect.catchCause(() => Effect.succeed(null)),
       ),
-      hostFor(),
+      hostFor(null),
     );
 
   const isBeingFilled = () =>
@@ -198,51 +188,55 @@ export function open(host: ObjectHost<Bound>) {
   // Half of a site's data looks like all of it. Only a deployer begins and ends this.
   let isClosed = isBeingFilled();
 
-  const work = openWork({
+  const jobs = openWork({
     storage,
     life: host.life,
     waitUntil: host.waitUntil,
     wakeAt: host.wakeAt,
-    run: (one) => run(one, hostFor()),
+    run: (one) => run(one, hostFor(null)),
     // Without tables there is nothing to do. A test and a developer's computer move the time themselves.
-    isOpen: () =>
-      !isClosed && !host.resting.get() && bound.SIMULATED === undefined && hasTables(),
+    isOpen: () => !isClosed && !host.resting.get() && bound.SIMULATED === undefined && hasTables(),
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
 
-  async function answer(request: Request): Promise<Response> {
-    const door: Door = readDoor(request.headers.get(doorHeader) ?? "{}");
+  async function answer(request: Request, door: Door, work: Work): Promise<Response> {
     const { pathname } = new URL(request.url);
+    const ours = hostFor(work);
     if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
       try {
-        return await own.handler(request, hostFor());
+        return await own.handler(request, ours);
       } finally {
         isClosed = isBeingFilled();
         // A deployment can change what is planned, and a command can have opened the site again.
-        if (request.method !== "GET") work.soon();
+        if (request.method !== "GET") jobs.soon();
       }
     if (isClosed) return answerWhileClosed(request, door, await findDefinition());
     if (door.door === "site" || door.door === "preview") {
       const onlyReads = door.door === "preview";
-      const host = hostFor(door.release, onlyReads);
+      const host = hostFor(work, door.release, onlyReads);
       if (pathname === "/call") return calls.handler(request, host);
       const page = showPage(request, host, onlyReads ? previewed : pages);
       return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
     }
     if (pathname.startsWith("/pakshi/files/"))
-      return run(calling({ actor: "visitor" }, showFileToStaff(request, hostFor())), hostFor());
-    return own.handler(request, hostFor());
+      return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);
+    return own.handler(request, ours);
   }
 
   return {
     async fetch(request: Request): Promise<Response> {
+      const door: Door = readDoor(request.headers.get(doorHeader) ?? "{}");
       try {
-        return await answer(request);
+        return await answerAndLog(
+          request,
+          { door: door.door ?? "studio", isQuiet: Boolean(bound.SIMULATED) },
+          (work) => answer(request, door, work),
+        );
       } finally {
-        work.plan();
+        jobs.plan();
       }
     },
     /** The object calls it at the time that `wakeAt` said. */
-    wake: () => work.wake(),
+    wake: () => jobs.wake(),
   };
 }

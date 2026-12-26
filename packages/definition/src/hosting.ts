@@ -4,6 +4,7 @@ export {
   deployerFileOf,
   deployerKeyEnd,
   deployersFolder,
+  ownFolder,
   isOldDeployerFile,
   newDeployerKey,
   versionHeaderName,
@@ -26,4 +27,10 @@ export { fromPakshi, type SiteCaller } from "./hosting/site-caller.ts";
 export { siteObjectName } from "./hosting/site-object.ts";
 export { nameOfPlace, type Place, placeNames, places } from "./hosting/places.ts";
 export { ownBindings } from "./hosting/own-bindings.ts";
-export { embedding, jobRetries, workerCompatibility } from "./hosting/workers.ts";
+export {
+  embedding,
+  jobRetries,
+  observability,
+  requestHeaderName,
+  workerCompatibility,
+} from "./hosting/workers.ts";

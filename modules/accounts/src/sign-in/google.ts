@@ -1,5 +1,5 @@
 import { signInPage } from "@repo/definition/wire";
-import { Call, Settings } from "@repo/module/runtime";
+import { Call, log, note, Settings } from "@repo/module/runtime";
 import type { Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -43,6 +43,21 @@ export const goToGoogle = Effect.fnUntraced(function* (visit: Visit, returnTo: s
   return { address: new URL(url), cookies: answer.headers.getSetCookie() };
 });
 
+/** Why it didn't work, as Google or Better Auth say it. Anybody can write another one into the address. */
+const reasons = new Set([
+  "access_denied",
+  "email_not_found",
+  "invalid_callback_request",
+  "invalid_code",
+  "no_code",
+  "oauth_provider_not_found",
+  "state_mismatch",
+  "state_not_found",
+  "state_security_mismatch",
+  "unable_to_get_user_info",
+  "unable_to_link_account",
+]);
+
 /**
  * What came of it. `returnTo` is missing if the answer belongs to another browser. Google may name an
  * address that it isn't certain about, and then its owner has to prove it with a code.
@@ -67,8 +82,10 @@ export const backFromGoogle = Effect.fnUntraced(function* (visit: Visit) {
   leadsTo.searchParams.delete("error_description");
   const isOver = leadsTo.pathname === `${authPath}/error`;
   const cookies = answer.headers.getSetCookie();
-  if (accountId === null && error !== null)
-    yield* Effect.logInfo("Google didn't sign somebody in", { error });
+  if (accountId === null && error !== null) {
+    yield* note({ code: reasons.has(error) ? error : "other" });
+    yield* log.warning("Google didn't sign somebody in");
+  }
   const { join } = (yield* Call).release.definition.accounts ?? {};
   return {
     accountId,

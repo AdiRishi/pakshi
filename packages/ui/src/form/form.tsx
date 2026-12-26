@@ -1,5 +1,6 @@
 import { FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -11,7 +12,12 @@ import {
 
 import { TheirChange, type FieldProps } from "./field.tsx";
 import { useSaving } from "./saving.tsx";
-import { findUnreadable, TriedContext } from "./unreadable.tsx";
+import {
+  findUnreadable,
+  IsReceivingContext,
+  ReceivingContext,
+  TriedContext,
+} from "./unreadable.tsx";
 import type { FormHandle } from "./use-form.ts";
 
 interface FormProps {
@@ -43,10 +49,16 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
   const element = useRef<HTMLFormElement>(null);
   const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
+  const [files, setFiles] = useState(0);
+  const receive = useCallback(() => {
+    setFiles((now) => now + 1);
+    return () => setFiles((now) => now - 1);
+  }, []);
 
   const complete = useMemo<FormHandle>(
     () => ({
       ...form,
+      isReceiving: files > 0,
       check() {
         const isRight = form.check();
         const unreadable = findUnreadable(element.current);
@@ -55,7 +67,7 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
         return isRight && !unreadable;
       },
     }),
-    [form],
+    [form, files],
   );
   // Before the browser draws, so that an agent finds the button that saves right after its change.
   useLayoutEffect(() => onForm?.(complete), [onForm, complete]);
@@ -77,7 +89,11 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
         onSubmit(complete);
       }}
     >
-      <TriedContext value={hasTried}>{children}</TriedContext>
+      <ReceivingContext value={receive}>
+        <IsReceivingContext value={files > 0}>
+          <TriedContext value={hasTried}>{children}</TriedContext>
+        </IsReceivingContext>
+      </ReceivingContext>
     </form>
   );
 }

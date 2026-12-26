@@ -34,10 +34,16 @@ it("tries a failing job again later, and shows it to staff until it succeeds", a
   expect(await kitchen.rows("SELECT status, error FROM pakshi_jobs_failed")).toEqual([
     { status: "retrying", error: "The stove is off." },
   ]);
+  const request = () => kitchen.rows("SELECT request FROM pakshi_jobs_failed");
+  const first = await request();
+  vi.setSystemTime(new Date("2027-01-01T00:00:20Z"));
+  await kitchen.work();
+  // Studio shows it, and it finds every attempt in the log.
+  expect(await request()).toEqual(first);
   kitchen.breakStove(false);
   await kitchen.work();
   expect(kitchen.cooked).toEqual([]);
-  vi.setSystemTime(new Date("2027-01-01T00:00:20Z"));
+  vi.setSystemTime(new Date("2027-01-01T00:01:00Z"));
   await kitchen.work();
   expect(kitchen.cooked).toEqual(["dal"]);
   expect(await kitchen.rows("SELECT id FROM pakshi_jobs_failed")).toEqual([]);

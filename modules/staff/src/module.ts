@@ -29,8 +29,6 @@ export const staffModule = defineModule(team, {
       "staff_password_links",
       "staff_code_attempts",
       "staff_used_codes",
-      "staff_work",
-      "staff_work_items",
     ],
     // The key locks the secrets of authenticator apps. Staff keep their passwords.
     withoutKey: [
@@ -68,7 +66,7 @@ export const staffModule = defineModule(team, {
 
 export interface StaffOptions {
   readonly storage: SiteStorage;
-  /** Signs what browsers keep and locks the secrets of authenticator apps. It must never change. */
+  /** Signs what browsers keep and locks the secrets of authenticator apps. */
   readonly secret: Redacted.Redacted;
 }
 

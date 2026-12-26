@@ -213,10 +213,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   }
 
   const [{ client, release }, { proof, kept }] = yield* Effect.all(
-    [
-      prepareRelease(plan, workers, storage, fill),
-      uploadFiles(site, build.assets),
-    ],
+    [prepareRelease(plan, workers, storage, fill), uploadFiles(site, build.assets)],
     { concurrency: "unbounded" },
   );
 

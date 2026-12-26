@@ -15,6 +15,6 @@ export const cleanUp = Effect.gen(function* () {
     sql`DELETE FROM staff_invitations WHERE expires_at < ${now}`,
     sql`DELETE FROM staff_password_links WHERE expires_at < ${now}`,
     sql`DELETE FROM staff_used_codes WHERE until < ${now}`,
-    sql`DELETE FROM staff_work WHERE began_at < ${now - aDay}`,
+    sql`DELETE FROM pakshi_work WHERE began_at < ${now - aDay}`,
   ]);
 }).pipe(transaction);

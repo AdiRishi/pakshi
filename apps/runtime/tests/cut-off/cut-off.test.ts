@@ -19,9 +19,12 @@ it("answers a visitor whose request was cut off by new code", async () => {
 });
 
 it("never sends a form twice", async () => {
-  await expect(post("/pakshi/forms/questions", "question=Why", "text/plain")).rejects.toThrow(
-    "It starts again",
-  );
+  const cutOff = await post("/pakshi/forms/questions", "question=Why", "text/plain");
+  // Nobody knows whether it was saved.
+  expect([cutOff.status, await cutOff.json()]).toEqual([
+    503,
+    { failed: expect.stringContaining("Something went wrong"), request: expect.any(String) },
+  ]);
   const later = await post("/pakshi/forms/questions", "question=How", "text/plain");
   expect(await later.json()).toEqual({ times: 2, body: "question=How", isAgain: false });
 });

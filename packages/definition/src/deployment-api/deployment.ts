@@ -76,7 +76,10 @@ const deployment = HttpApiGroup.make("deployment")
      * Gives the site another key for what it signs. Everybody has to sign in again, and staff
      * connect their authenticator app again.
      */
-    HttpApiEndpoint.post("renewKey", "/key"),
+    HttpApiEndpoint.post("renewKey", "/key", {
+      /** Only the rewind itself renews it while the records are from an earlier time. */
+      payload: Schema.Struct({ duringRewind: Schema.Boolean }),
+    }),
     /** A link with which somebody becomes the first owner, or gets back into their account. */
     HttpApiEndpoint.post("linkForOwner", "/owner", {
       payload: Schema.Struct({ email: Schema.String }),
@@ -176,6 +179,8 @@ const database = HttpApiGroup.make("database")
         at: Schema.Int,
         /** What hasn't finished yet, so that the records of this moment aren't whole. */
         unfinished: Schema.NullOr(Schema.Literals(["restore", "rewind"])),
+        /** Names the key that the site signs with, and says nothing about it. */
+        key: Schema.String,
       }),
     }).annotate(AlsoFor, ["backup"]),
     /** The moment of a time. It answers 410 for a time that the database has no history of. */

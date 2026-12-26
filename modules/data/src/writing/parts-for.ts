@@ -1,6 +1,6 @@
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, forgetInActivity } from "@repo/module/runtime";
+import { Database, forgetNames } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -11,6 +11,7 @@ import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { isPaidFor, refuseWithoutAccount, wasPaidFor } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
+import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
 import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
@@ -22,6 +23,7 @@ import {
   expireHolds,
   releaseHold,
 } from "./deleting.ts";
+import { refuseLostPrivate } from "./lost-private.ts";
 import { type Part, toPart } from "./parts.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
@@ -53,9 +55,13 @@ export const partsFor = Effect.fnUntraced(function* (
   const before: readonly Step[] = [
     ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
     ...changes.flatMap((change) => rememberPlaces(collections, change)),
-    ...changes.flatMap((change) => stepsOf(change, now)),
-    ...followed.steps,
   ];
+  const making = changes.flatMap((change): readonly Part[] => [
+    ...("given" in change
+      ? [{ look: refuseLostPrivate(change.collection, change.target, change.given) }]
+      : []),
+    ...stepsOf(change, now).map(run),
+  ]);
   const after: readonly Step[] = [
     ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
       savingRules(collections, collection, addedTo(collection, changes)),
@@ -78,14 +84,18 @@ export const partsFor = Effect.fnUntraced(function* (
     const files = yield* Files;
     const erased = eraseRecords(collections, followed.names);
     const idsOf = (name: string) => sql.unsafe<object>(`SELECT id FROM ${erasedOf(name)}`);
-    const uses = yield* Effect.forEach(erased, ({ name }) => files.erase(name, idsOf(name)));
-    const lines = yield* Effect.forEach(erased, ({ name }) =>
-      forgetInActivity({ collection: name, ids: idsOf(name) }),
+    const uses = yield* Effect.forEach(erased, ({ collection: { name } }) =>
+      files.erase(name, idsOf(name)),
     );
+    const lines = yield* Effect.forEach(erased, ({ collection }) => {
+      const { name } = collection;
+      const addresses = sql.unsafe<object>(selectEmails(collection, erasedOf(name)));
+      return forgetNames({ collection: name, ids: idsOf(name), addresses });
+    });
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
       ...uses.flat(),
-      ...lines,
+      ...lines.flat(),
       ...erased.map(({ last }) => run(last)),
       run({ text: "DELETE FROM pakshi_erased" }),
     ];
@@ -95,6 +105,8 @@ export const partsFor = Effect.fnUntraced(function* (
       withoutAccount(id, kept && sql.unsafe<object>(kept.text, [...kept.values])),
     ),
     ...before.map(run),
+    ...making,
+    ...followed.steps.map(run),
     ...(yield* stillNeeded(changes)).map(run),
     ...(deletions.length ? yield* yield* AfterDeleting : []),
     ...after.map(run),

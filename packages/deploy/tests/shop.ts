@@ -32,11 +32,14 @@ import {
   openToBackUp,
   openLiveRuntime,
   planDeployment,
+  readFailures,
+  readRequest,
   removeDomain,
   restoreSite,
   rewindSite,
   rollBack,
   runtimeBuildOf,
+  renewKey,
   setSecret,
   type SiteBuild,
 } from "../src/index.ts";
@@ -218,7 +221,10 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       fiber.interruptUnsafe();
       return result;
     },
+    renewKey: () => run(renewKey(name)),
     rollBack: (release: number | null = null) => run(rollBack(name, release)),
+    failures: (most = 20) => run(readFailures(name, most)),
+    requestLines: (id: string) => run(readRequest(name, id)),
     setSecret: async (secret: string, value: string, ofSite: readonly string[] = []) => {
       await run(setSecret(name, { name: secret, value: Redacted.make(value) }, ofSite));
     },

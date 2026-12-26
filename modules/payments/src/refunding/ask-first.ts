@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/module/runtime";
+import { Refusal, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -49,7 +49,7 @@ export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
     yield* compareTakenBack(attempt).pipe(
       // The refund waits for the same provider, and asks once more before it goes out.
       Effect.catchTag("ProviderUnclear", (error) =>
-        Effect.logWarning("Pakshi doesn't know what went back before a refund", error),
+        log.warning("Pakshi doesn't know what went back before a refund", error),
       ),
     );
 });

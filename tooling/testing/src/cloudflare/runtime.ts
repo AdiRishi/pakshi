@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import {
+  createRewinding,
   type DeployerPurpose,
   deployerFileOf,
   restoredTable,
@@ -27,6 +29,7 @@ export interface FakeDatabase {
     readonly at: number;
     readonly content: Uint8Array;
     readonly liveRuntime: string | null;
+    readonly key: string;
   }[];
   /** The newest moment that somebody asked for, while Cloudflare's own copy doesn't have it yet. */
   notExportedYet?: number | null;
@@ -34,6 +37,8 @@ export interface FakeDatabase {
   live: number | null;
   /** The row of the site's object that names the version of the Runtime for visitors. */
   liveRuntime: string | null;
+  /** What the site signs with. */
+  key: string;
   /** The version of the Runtime that connected the site's payment providers last. */
   activatedBy?: string;
   /** What `disconnect` answers. */
@@ -50,6 +55,7 @@ export const noteState = (database: FakeDatabase, at = Infinity) =>
     at,
     content: database.sql.serialize(),
     liveRuntime: database.liveRuntime,
+    key: database.key,
   }) - 1;
 
 /** What a module would say about the tables in `packages/deploy/tests/shop-data.ts`. */
@@ -62,9 +68,7 @@ const shopRules = {
 
 /** What the tests upload as one version of the Runtime. */
 export const runtimeCode = (note: string) =>
-  Buffer.from(
-    `export const shell = () => ({}); export class Runtime { fetch() {} } // ${note}`,
-  );
+  Buffer.from(`export const shell = () => ({}); export class Runtime { fetch() {} } // ${note}`);
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
 /** The versions of the Runtime that a script has, in the order of its entry. */
@@ -214,6 +218,7 @@ export async function fakeRuntime(
         bookmark: bookmarkOf(index),
         at: Date.now(),
         unfinished: unfinishedIn(database),
+        key: `the name of ${database.key}`,
       });
     }
     case "/deploy/database/moment": {
@@ -223,13 +228,12 @@ export async function fakeRuntime(
         : Response.json({ bookmark: bookmarkOf(found) });
     }
     case "/deploy/database/go": {
-      const { bookmark, wayBack } = await Schema.decodeUnknownPromise(
-        GoTo,
-      )(await request.json());
+      const { bookmark, wayBack } = await Schema.decodeUnknownPromise(GoTo)(await request.json());
       const state = database.past[Number(bookmark)];
       if (!state) return new Response("There is no such moment.", { status: 500 });
       database.sql.deserialize(state.content);
       database.liveRuntime = state.liveRuntime;
+      database.key = state.key;
       // As the object does with its note, before it answers anybody again.
       if (wayBack) {
         database.sql.exec(`DROP TABLE IF EXISTS ${rewindingTable}`);
@@ -284,6 +288,7 @@ export async function fakeRuntime(
     case "/deploy/disconnect":
       return Response.json({ webhooks: database.webhooks ?? [] });
     case "/deploy/key":
+      database.key = randomUUID();
       return new Response(null, { status: 204 });
     case "/deploy/owner": {
       const url = new URL("/studio/new-password#only-once", request.url).href;

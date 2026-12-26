@@ -1,7 +1,7 @@
 import { type Json } from "@repo/definition/wire";
 import { runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
 import { dispatcherOf } from "@repo/module/host";
-import { Call, type SiteStorage } from "@repo/module/runtime";
+import { Call, log, type SiteStorage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { calling } from "./calling.ts";
@@ -21,13 +21,13 @@ export const startSchedules = calling(
     const { definition } = (yield* Call).release;
     yield* tick(modules.flatMap(({ schedules }) => schedules?.(definition) ?? []));
   }),
-).pipe(Effect.catchTag("Refusal", ({ message }) => Effect.logDebug(message)));
+).pipe(Effect.catchTag("Refusal", () => Effect.void));
 
 /** One attempt of a job, for the live release. */
 export const runJob = (job: Taken) =>
   calling({ actor: "business", run: job.id }, runTaken(job, run)).pipe(
     // The table still has it as running, and the next life of the object tries it again.
-    Effect.catchCause((cause) => Effect.logError("A job could not run", cause)),
+    Effect.catchCause((cause) => log.error("A job could not run", cause)),
   );
 
 /** More would hold up the visitors of the site, whose object does all of it. */

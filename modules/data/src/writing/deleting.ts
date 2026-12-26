@@ -214,7 +214,11 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
 export function eraseRecords(
   collections: SiteCollections,
   names: readonly string[],
-): readonly { readonly name: string; readonly steps: readonly Step[]; readonly last: Step }[] {
+): readonly {
+  readonly collection: Collection;
+  readonly steps: readonly Step[];
+  readonly last: Step;
+}[] {
   const pointers = pointersOf(collections).filter(({ whenDeleted }) => whenDeleted === "delete");
   return names.flatMap((name) => {
     const collection = collections.get(name);
@@ -236,7 +240,9 @@ export function eraseRecords(
             SELECT ${literal(name)}, id FROM gone WHERE true ON CONFLICT DO NOTHING`,
       })),
     ];
-    return [{ name, steps, last: { text: `DELETE FROM ${table} WHERE id IN ${erasedOf(name)}` } }];
+    return [
+      { collection, steps, last: { text: `DELETE FROM ${table} WHERE id IN ${erasedOf(name)}` } },
+    ];
   });
 }
 

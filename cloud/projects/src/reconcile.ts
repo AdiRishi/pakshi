@@ -157,7 +157,11 @@ export const reconcile = Effect.fn("reconcile")(function* (
         })),
       ),
       Effect.map(listOnline, (names) =>
-        names.map((name): Thing => ({ kind: "online mark", name, owner: byName.get(name)?.id ?? null })),
+        names.map((name): Thing => ({
+          kind: "online mark",
+          name,
+          owner: byName.get(name)?.id ?? null,
+        })),
       ),
       Effect.map(listFolderOwners, (ids) =>
         ids.map((id): Thing => ({ kind: "builds", name: id, owner: id })),

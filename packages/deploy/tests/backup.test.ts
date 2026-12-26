@@ -1,8 +1,9 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { newDeployerKey } from "@repo/definition/hosting";
 import { fakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it, onTestFinished } from "vitest";
@@ -70,17 +71,44 @@ it("copies one moment of a site that people go on using", async () => {
   expect(copy.prepare("SELECT id FROM work").all()).toEqual([{ id: "in a year" }]);
 });
 
+const siteKey = "the key that only the object has";
+/** As Cloudflare keeps the values of an object, and has them in its export. */
+function keepSiteKey(sql: DatabaseSync) {
+  sql.exec("CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID");
+  sql.prepare("INSERT INTO _cf_KV VALUES ('pakshi/key', ?)").run(siteKey);
+}
+async function filesWithSiteKey(folder: string) {
+  const files = await readdir(folder, { recursive: true, withFileTypes: true });
+  const texts = files
+    .filter((one) => one.isFile())
+    .map(async ({ parentPath, name }) => ({
+      name,
+      text: await readFile(join(parentPath, name), "latin1"),
+    }));
+  return (await Promise.all(texts)).flatMap(({ name, text }) =>
+    text.includes(siteKey) ? [name] : [],
+  );
+}
+
 it("has nothing in it of the key with which the site signs sessions", async () => {
   const shop = await openBusyShop(5);
-  const key = "the key that only the object has";
-  // As Cloudflare keeps the values of an object, and has them in its export.
-  shop.sql.exec("CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID");
-  shop.sql.prepare("INSERT INTO _cf_KV VALUES ('pakshi/key', ?)").run(key);
+  keepSiteKey(shop.sql);
   const folder = await openFolder();
   await shop.backUp(folder);
-  const files = await readdir(folder, { recursive: true, withFileTypes: true });
-  for (const file of files.filter((one) => one.isFile()))
-    expect(await readFile(join(file.parentPath, file.name), "utf8")).not.toContain(key);
+  expect(await filesWithSiteKey(folder)).toEqual([]);
+});
+
+it("takes nothing from a folder in which somebody has put a key for the new site", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const { file } = await newDeployerKey(Date.UTC(2100, 0));
+  await writeFile(join(folder, "files", encodeURIComponent(file)), "");
+  const account = fakeAccount();
+  await expect(openShop(account, "second").restore(folder, buildOf("copy"))).rejects.toThrow(
+    "which no backup has",
+  );
+  expect(account.workers.size).toBe(0);
 });
 
 it("restores into another site, and only into one without data", async () => {
@@ -119,7 +147,7 @@ it.each([
     ask: (url: string) => url.replace(/bookmark=\d+/u, "bookmark=0"),
     change: () => {},
   },
-])("takes no copy of the records $copy", async ({ reason, ask, change }) => {
+])("takes no copy of the records $copy, and leaves none of it", async ({ reason, ask, change }) => {
   const account = fakeAccount();
   const onItsWay = async (...asked: Parameters<typeof fetch>) => {
     const { url, headers, method } = new Request(...asked);
@@ -135,8 +163,11 @@ it.each([
   await shop.deploy(build, "new");
   const database = findDatabase(account, "shop");
   fillShop(database.sql, account.files, 50, build.definition);
+  keepSiteKey(database.sql);
   noteState(database);
-  await expect(shop.backUp(await openFolder())).rejects.toThrow(reason);
+  const folder = await openFolder();
+  await expect(shop.backUp(folder)).rejects.toThrow(reason);
+  expect(await filesWithSiteKey(folder)).toEqual([]);
 });
 
 it.each([false, true])("goes on with a backup that stopped anywhere (%s)", async (applied) => {
@@ -192,6 +223,17 @@ it("goes back to earlier records, and keeps the releases that came since", async
   ]);
   expect(count(sql, "sessions")).toBe(0);
   expect(count(sql, `pakshi_restores WHERE taken_at = ${at.getTime()}`)).toBe(1);
+});
+
+it("doesn't bring back a key that was renewed since", async () => {
+  const shop = await openRewindableShop({});
+  const database = findDatabase(shop.account, "shop");
+  const lost = database.key;
+  await shop.rewind(shop.at);
+  expect(database.key).toBe(lost);
+  await shop.renewKey();
+  await shop.rewind(shop.at);
+  expect(database.key).not.toBe(lost);
 });
 
 it("refuses a time that Cloudflare has no records from", async () => {

@@ -48,7 +48,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
         live = (SELECT json_group_object(key, json(value)) FROM json_each(live) WHERE key ${others}),
         changed = (SELECT json_group_array(value) FROM json_each(changed) WHERE value ${others}),
         rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE value ${others}),
-        ${plan}, last_step = ${yield* stepOf("unpublish")}
+        ${plan}, last_step = ${yield* stepOf("unpublish")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${collection.name} AND id = ${input.id}`,
     ...(planned.length ? [] : files.use(ownerOf.plan(input), [])),
     ...files.use(

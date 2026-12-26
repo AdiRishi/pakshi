@@ -111,13 +111,20 @@ const activate = Effect.fnUntraced(function* (release: number) {
 }, orRefuse);
 
 /** What the old key has locked can't be opened with another one, so it goes. */
-const renewKey = Effect.gen(function* () {
+const renewKey = Effect.fnUntraced(function* (duringRewind: boolean) {
+  // If that rewind fails, the old key comes back with the records.
+  if (!duringRewind) yield* refuseHalfRewound;
+  if (!(yield* hasTable("pakshi_releases")))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "This site has no data yet, so nobody can have its key.",
+    });
   const { storage, renewKey: renew } = yield* SiteObject;
   storage.transactionSync(() => {
     for (const statement of backupRules.withoutKey) storage.sql.exec(statement);
     renew();
   });
-});
+}, orRefuse);
 
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
@@ -135,7 +142,7 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
       ),
     )
     .handle("rest", () => Effect.map(SiteObject, ({ resting }) => resting.set(true)))
-    .handle("renewKey", () => renewKey)
+    .handle("renewKey", ({ payload }) => renewKey(payload.duringRewind))
     .handle("linkForOwner", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForOwner(payload.email))),
     )
