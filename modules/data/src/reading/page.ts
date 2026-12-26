@@ -62,7 +62,7 @@ const orderOf = Effect.fnUntraced(function* (
           fields: [name],
         });
       // A price from before the site had this currency has no amount in it, and comes last.
-      const last = direction === "asc" ? "9223372036854775807" : "-1";
+      const last = direction === "asc" ? Number.MAX_SAFE_INTEGER : -1;
       const value = `coalesce(${amountIn(price, wanted, "e")}, ${last})`;
       order.push({ value, is: "number", direction });
       continue;

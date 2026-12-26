@@ -389,16 +389,32 @@ it("reads a price as its field is now, after the site dropped a currency or took
   expect(await priceIn("USD")).toEqual(rupees);
   const dollars = { $money: [9900, "USD"] };
   await site.create("courses", { name: "Tala", price: { USD: dollars, INR: rupees } });
-  for (const direction of ["asc", "desc"] as const) {
-    const { items } = await site.list("courses", {
-      currency: "USD",
-      orderBy: [["price", direction]],
-    });
-    expect(items.map(({ name }) => name)).toEqual(["Tala", "Raga"]);
+  await site.create("courses", { name: "Laya", price: { USD: dollars, INR: rupees } });
+  await site.rows(
+    `UPDATE records_courses SET more = json_remove(more, '$."price:price"."USD"') WHERE "name:text" = 'Laya'`,
+  );
+  // One at a time, because the cursor behind a price that lacks the currency must go on too.
+  for (const [direction, names] of [
+    ["asc", ["Tala", "Raga", "Laya"]],
+    ["desc", ["Tala", "Laya", "Raga"]],
+  ] as const) {
+    const found = [];
+    let cursor: string | null = null;
+    do {
+      const page = await site.list("courses", {
+        currency: "USD",
+        orderBy: [["price", direction]],
+        limit: 1,
+        cursor,
+      });
+      found.push(...page.items.map(({ name }) => name));
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    expect(found).toEqual(names);
   }
 
   await expect(site.prepareRelease(siteWith(["EUR"]))).rejects.toMatchObject({
     code: "invalid",
-    message: expect.stringContaining("courses.price is required, but 2 entries"),
+    message: expect.stringContaining("courses.price is required, but 3 entries"),
   });
 });
