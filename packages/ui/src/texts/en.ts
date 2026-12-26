@@ -1,5 +1,7 @@
-import type { ReorderMessage, SpansMessage, TransferMessage } from "@ui-sdk/core";
+import type { ReorderMessage, TransferMessage } from "@ui-sdk/core";
 import type { ListAnnouncement } from "@ui-sdk/core/select";
+
+import type { WeekMessage } from "../calendar/week-spans.ts";
 
 const write = (count: number) => count.toLocaleString("en");
 const inEnglish = new Intl.ListFormat("en");
@@ -179,12 +181,13 @@ export const english = {
     goesOn: "goes on",
     more: (count: number) => `${write(count)} more`,
     between: (start: string, end: string) => `${start} to ${end}`,
-    moved: ({ type, label }: SpansMessage) =>
+    hint: "Event that you can move. Press the space bar to pick it up, and Enter to open it.",
+    overDays: "Over several days",
+    moved: ({ type, label }: WeekMessage) =>
       ({
-        draw: `Added: ${label}`,
-        move: `Moved: ${label}`,
-        resize: `Changed: ${label}`,
-        delete: `Deleted: ${label}`,
+        grab: `${label} picked up. Use the arrow keys to move it, the space bar to drop it, and Escape to put it back.`,
+        move: label,
+        drop: `Moved: ${label}`,
         cancel: `Back in its place: ${label}`,
       })[type],
   },

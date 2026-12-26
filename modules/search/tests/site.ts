@@ -19,13 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import {
-  followChanges,
-  SearchIndex,
-  searchLayer,
-  searchModule,
-  type Meaning,
-} from "../src/runtime.ts";
+import { SearchIndex, searchLayer, searchModule, type Meaning } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -109,7 +103,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     modules: [filesModule, dataModule, searchModule],
     layer: searchLayer.pipe(
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(followChanges, nobody)),
+      Layer.provideMerge(nobody),
       Layer.provideMerge(SearchIndex.layer(meaning)),
       Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),
     ),

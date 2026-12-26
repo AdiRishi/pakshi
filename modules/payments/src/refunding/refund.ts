@@ -1,7 +1,7 @@
-import { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import type { WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
+import { ask, Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -144,7 +144,7 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   }
 
   if ("record" in target) {
-    const found = yield* (yield* Records).find(target.record);
+    const found = yield* ask(records, "find", target.record);
     if (!found) return yield* noRecord(target.record);
     // It was cancelled before, and money that went back once doesn't go back again.
     return found.isDeleted ? null : (target satisfies Subject);

@@ -175,14 +175,14 @@ function SendBill({ payment, link }: { payment: Payment; link: string }) {
 
 const aMinute = 60_000;
 
-/** The invoice of a payment, and its credit notes. One comes a moment after the money goes back. */
-function useInvoices({ id, refunds }: Payment) {
+/** The invoice of a payment, and its credit notes. Each comes a moment after the money does. */
+function useInvoices({ id, story }: Payment) {
   const { invoices } = useSite();
   const now = useNow();
   const { data = [] } = useQuery({
     ...ask("invoices.about", { source: "payments", sourceId: id }),
     enabled: invoices,
-    refetchInterval: refunds.some(({ at }) => now - at < aMinute) ? 2_000 : false,
+    refetchInterval: story.some(({ at }) => now - at < aMinute) ? 2_000 : false,
   });
   return data;
 }

@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
-import { Records } from "@repo/data";
-import { tell, transaction } from "@repo/module/runtime";
+import { records } from "@repo/data/contract";
+import { ask, tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -70,7 +70,7 @@ export const deliver = Effect.fnUntraced(function* (
   const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal);
   if (payment.goods !== null)
     yield* tell(contract, "paid", { order: payment.goods, payment: payment.id, paidAt });
-  if (payment.creates.length) yield* runTheirs((yield* Records).keep(payment.creates, null));
+  if (payment.creates.length) yield* ask(records, "keep", { records: payment.creates, hold: null });
   for (const { collection, id } of payment.creates)
     yield* sql`INSERT INTO payments_created (payment_id, collection, record_id)
       VALUES (${payment.id}, ${collection}, ${id})`;

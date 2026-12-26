@@ -4,6 +4,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { contentCalls } from "./staff/content.ts";
 import { entryCalls } from "./staff/entries.ts";
+import { formCalls } from "./staff/forms.ts";
 import { mediaCalls } from "./staff/media.ts";
 import { menuCalls } from "./staff/menus.ts";
 import { oldAddressCalls } from "./staff/old-addresses.ts";
@@ -19,6 +20,7 @@ export const DataStaffCalls = calls(
   ...oldAddressCalls,
   ...menuCalls,
   ...recordCalls,
+  ...formCalls,
 );
 
 type StaffCall = RpcGroup.Rpcs<typeof DataStaffCalls>;

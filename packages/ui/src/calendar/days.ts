@@ -24,10 +24,19 @@ export function momentOf(day: Day, minutes: number): string {
   return `${day}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+/** A moment so many minutes later, on a clock that nobody turns back. */
+export const later = (moment: string, minutes: number) =>
+  new Date(Date.parse(`${moment}Z`) + minutes * 60_000).toISOString().slice(0, 16);
+export const minutesBetween = (start: string, end: string) =>
+  (Date.parse(`${end}Z`) - Date.parse(`${start}Z`)) / 60_000;
+
 interface Lasting {
   readonly start: string;
   readonly end: string;
 }
+
+/** A day or more, such as a camp. What only goes on past midnight isn't. */
+export const isLong = ({ start, end }: Lasting) => minutesBetween(start, end) >= minutesInDay;
 
 /** What a day has of an event, in minutes since its midnight. Nothing if the event is elsewhere. */
 export function partOn({ start, end }: Lasting, day: Day) {

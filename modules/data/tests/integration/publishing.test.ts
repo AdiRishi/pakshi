@@ -1,7 +1,9 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
+import { answerTo } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { Row } from "../../src/contract/index.ts";
+import { published, records, type Row } from "../../src/contract/index.ts";
 import { deleteEntry, publish, saveDraft, unpublish } from "../../src/index.ts";
 import { schedule } from "../../src/publishing/schedule.ts";
 import { listVersions, restoreVersion } from "../../src/publishing/versions.ts";
@@ -12,8 +14,11 @@ import { collection, openSite, siteOf, text } from "../site.ts";
 afterEach(() => vi.useRealTimers());
 
 /** What a member of staff does to one entry in Studio, who sees the newest revision each time. */
-async function openStudio(definition: SiteDefinition) {
-  const site = await openSite(definition);
+async function openStudio(
+  definition: SiteDefinition,
+  { others }: { others?: Parameters<typeof openSite>[2] } = {},
+) {
+  const site = await openSite(definition, undefined, others);
   const languages = definition.languages;
   const entry = (collection: string, id: string) => {
     const name = { collection, id };
@@ -654,4 +659,40 @@ it("fills a new text in with its default in the language of the page", async () 
   });
   const { items } = await studio.list("pages", { language: "fr", where: { button: "Réserver" } });
   expect(items).toMatchObject([{ title: "Bateaux", button: "Réserver" }]);
+});
+
+it("tells other modules what visitors read in another way, and which records go with an entry", async () => {
+  const heard: unknown[] = [];
+  const listener = {
+    id: "listener",
+    migrations: [],
+    answers: [
+      answerTo(published, "changed", ({ entries }) =>
+        Effect.sync(() => void heard.push({ changed: entries })),
+      ),
+      answerTo(records, "removed", ({ records: names }) =>
+        Effect.sync(() => void heard.push({ removed: names })),
+      ),
+    ],
+  };
+  const site = await openStudio(
+    siteOf({
+      concerts: collection("content", { title: text }),
+      seats: collection("records", {
+        concertId: { kind: "reference", to: "concerts", whenDeleted: "delete" },
+      }),
+    }),
+    { others: [listener] },
+  );
+  const concert = site.entry("concerts", "spring");
+  await concert.save({ title: "Spring" });
+  expect(heard).toEqual([]);
+
+  await concert.publish();
+  const changed = { changed: [{ collection: "concerts", id: "spring" }] };
+  expect(heard.splice(0)).toEqual([changed]);
+
+  const seat = (await site.create("seats", { concertId: "spring" })).id;
+  await concert.delete();
+  expect(heard).toEqual([{ removed: [{ collection: "seats", id: seat }] }, changed]);
 });
