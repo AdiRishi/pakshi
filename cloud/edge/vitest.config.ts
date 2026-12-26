@@ -13,7 +13,7 @@ export default workerTests({
     durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
     queueProducers: { JOBS: "jobs" },
     workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },
-    r2Buckets: ["FILES"],
+    r2Buckets: ["FILES", "BUILDS"],
     serviceBindings: { RUNTIMES: "runtimes" },
     workers: [
       {
