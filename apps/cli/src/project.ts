@@ -101,7 +101,7 @@ const askForOwnSite = Effect.fnUntraced(function* (packageName: string) {
       message:
         "Where are most of the site's visitors? Its database is made near them, and can't be moved later.",
       choices: [
-        { title: "Near this computer", value: null },
+        { title: "Where the business is, by the time zone in defineSite", value: null },
         ...placeNames.map((value) => ({ title: places[value].title, value })),
       ],
     }),

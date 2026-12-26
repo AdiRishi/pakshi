@@ -37,7 +37,7 @@ export {
   releasePath,
 } from "./hosting/naming-releases.ts";
 export { siteObjectName } from "./hosting/site-object.ts";
-export { nameOfPlace, type Place, placeNames, places } from "./hosting/places.ts";
+export { nameOfPlace, type Place, placeNames, placeOf, places } from "./hosting/places.ts";
 export { ownBindings } from "./hosting/own-bindings.ts";
 export {
   embedding,

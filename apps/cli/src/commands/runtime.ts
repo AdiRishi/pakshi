@@ -1,3 +1,4 @@
+import { placeOf } from "@repo/definition/hosting";
 import { createVectors, namesOf, workersAddress, writeFinishedRuntime } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -29,30 +30,33 @@ const findUpload = Effect.gen(function* () {
   return otherwise;
 });
 
-const OnlySearch = Schema.fromJsonString(
-  Schema.Struct({ search: Schema.optionalKey(Schema.Json) }),
+const Built = Schema.fromJsonString(
+  Schema.Struct({ timeZone: Schema.String, search: Schema.optionalKey(Schema.Json) }),
 );
 
-/** Whether the last build has a search. Without a build, the Runtime finds words and no meanings. */
-const hasSearch = FileSystem.FileSystem.use((fs) =>
+/** What the last build says. Without one, the Runtime finds words and no meanings. */
+const readBuilt = FileSystem.FileSystem.use((fs) =>
   fs.readFileString(".cloudflare/output/v1/definition.json"),
 ).pipe(
-  Effect.flatMap(Schema.decodeEffect(OnlySearch)),
-  Effect.map(({ search }) => search !== undefined),
-  Effect.orElseSucceed(() => false),
+  Effect.flatMap(Schema.decodeEffect(Built)),
+  Effect.map(({ search, timeZone }) => ({
+    search: search !== undefined,
+    place: placeOf(timeZone),
+  })),
+  Effect.orElseSucceed(() => ({ search: false, place: null })),
 );
 
 /** For a site that its owner deploys with a tool of their own. */
 export const runtime = () =>
   withOwnSite(
-    Effect.fnUntraced(function* ({ account, name, visitors = null, address, studio }) {
+    Effect.fnUntraced(function* ({ account, name, visitors, address, studio }) {
       const names = namesOf(name);
-      const search = yield* hasSearch;
+      const { search, place } = yield* readBuilt;
       if (search) yield* createVectors(names.searchIndex, names.mark);
       const settings = {
         account,
         name,
-        place: visitors,
+        place: visitors ?? place,
         address: address ?? (yield* workersAddress(name)),
         studioAddress: studio ?? (yield* workersAddress(names.runtime)),
         hasSearch: search,
