@@ -10,9 +10,9 @@ const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/people",
   staticData: {
-    menu: ({ site, t }) =>
+    menu: ({ site, names }) =>
       site.accounts
-        ? [{ part: "people", label: t("menu.people"), icon: Users, link: { to: "/people" } }]
+        ? [{ part: "people", label: names.people, icon: Users, link: { to: "/people" } }]
         : [],
   },
 });

@@ -3,11 +3,12 @@ import { useEnter } from "@repo/ui";
 import clsx from "clsx";
 import { useCallback, useEffect, useRef, type ReactNode, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import { useTranslation } from "react-i18next";
 
+import { useWords } from "../i18n/words.ts";
 import { Button } from "./button.tsx";
 import { Alert } from "./states.tsx";
 import { toasts } from "./toasts.tsx";
+import { words } from "./words.ts";
 
 const sizes = { medium: "sm:max-w-lg", large: "sm:max-w-2xl", wide: "sm:max-w-5xl" };
 
@@ -110,7 +111,7 @@ export function FormDialog({
   onSubmit,
   children,
 }: FormDialogProps) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const form = useRef<HTMLFormElement>(null);
 
   const { watch, leadsToButton } = useEnter();
@@ -142,7 +143,7 @@ export function FormDialog({
         {problem && <Alert>{problem}</Alert>}
         {children}
         <DialogActions>
-          <Button onClick={onClose}>{dismiss ?? t("common.cancel")}</Button>
+          <Button onClick={onClose}>{dismiss ?? text.cancel}</Button>
           <Button type="submit" variant={danger ? "danger" : "primary"} pending={pending}>
             {action}
           </Button>

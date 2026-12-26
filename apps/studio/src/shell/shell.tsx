@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { meQuery, type Me } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
@@ -12,6 +11,7 @@ import { ManyProvider } from "../many/provider.tsx";
 import { ManyWorks } from "../many/works.tsx";
 import { ConnectFirst } from "../me/connect-first.tsx";
 import { inStaffWords } from "../shop/labels.ts";
+import { words as shopWords } from "../shop/words.ts";
 import { Account } from "./account.tsx";
 import { Looking } from "./looking.tsx";
 import { MeProvider } from "./me.ts";
@@ -57,9 +57,9 @@ export function Shell() {
 }
 
 function Studio() {
-  const { t } = useTranslation("start");
+  const text = useWords(shopWords);
   const site = useQuery(siteQuery);
-  const named = useMemo(() => site.data && inStaffWords(site.data, t), [site.data, t]);
+  const named = useMemo(() => site.data && inStaffWords(site.data, text), [site.data, text]);
   if (site.isLoadingError) {
     return <Unreachable error={site.error} onRetry={() => site.refetch()} />;
   }

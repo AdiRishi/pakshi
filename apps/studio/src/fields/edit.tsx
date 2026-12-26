@@ -19,7 +19,6 @@ import {
   useUi,
 } from "@repo/ui";
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { fromLocalInput, isElsewhere, timeZoneName, toLocalInput } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
@@ -116,14 +115,14 @@ function Edit(props: EditPropsBeside) {
 }
 
 function Input({ beside, ...props }: EditPropsBeside) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { titles } = useEditing();
   const { name, field, value } = props;
   if (field.kind === "privateLink" || ("staff" in field && field.staff === "read"))
     return (
       <Fixed
         label={labelOf(name, field)}
-        why={t("changeNeeds" in field && field.changeNeeds ? "fields.notYourRole" : "fields.fixed")}
+        why={"changeNeeds" in field && field.changeNeeds ? text.notYourRole : text.fixed}
       >
         <Show field={field} value={value} titles={titles} />
       </Fixed>

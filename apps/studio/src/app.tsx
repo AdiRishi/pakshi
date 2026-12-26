@@ -43,7 +43,7 @@ export function App() {
 
 /** Everything speaks the reader's language, on the clock of the site as soon as it is known. */
 function Components({ children }: { children: ReactNode }) {
-  const { i18n } = useTranslation("start");
+  const { i18n } = useTranslation();
   const { data: site } = useQuery({ ...siteQuery, enabled: false });
   const locale = useLocale();
   return (
