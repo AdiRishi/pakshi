@@ -2,7 +2,7 @@
  * `session` is who signed in, `guest` a browser, `sign-in` somebody who is signing in now, and
  * `preview` a member of staff who looks at a draft.
  */
-export type VisitorCookie = "session" | "guest" | "sign-in" | "preview";
+export type VisitorCookie = "session" | "guest" | "preview";
 
 /** Browsers only accept the `__Host-` prefix and `Secure` with HTTPS, which localhost doesn't have. */
 export const isPlainLocalhost = ({ protocol, hostname }: URL) =>

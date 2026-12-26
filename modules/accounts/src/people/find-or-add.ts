@@ -16,7 +16,12 @@ export const findOrAdd = Effect.fnUntraced(function* ({
 }: InputOf<typeof accounts, "find_or_add">) {
   const email = written === null ? null : cleanEmail(written);
   const known = email === null ? null : yield* findPersonByEmail(email);
-  if (known) return { id: known.id };
+  const { sql, batch } = yield* Database;
+  if (known) {
+    // They only began to sign in, and are somebody whom the site knows from now on.
+    yield* sql`UPDATE accounts SET unfinished_since = NULL WHERE id = ${known.id}`;
+    return { id: known.id };
+  }
   yield* checkFindable({ email, ...about });
   const { row, statements } = yield* newPerson({
     ...about,
@@ -26,6 +31,6 @@ export const findOrAdd = Effect.fnUntraced(function* ({
     may_sign_in: false,
     joined_at: null,
   });
-  yield* (yield* Database).batch(statements);
+  yield* batch(statements);
   return { id: row.id };
 });

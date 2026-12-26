@@ -1,35 +1,60 @@
+import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
-import { Call, Refusal, Site } from "@repo/module/runtime";
+import { Call, isSignedBy, lineFor, Refusal, sign, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { accountSettings, cleanEmail, findAccountByEmail } from "../people/rows.ts";
-import { startProven } from "./attempt.ts";
+import { personThing } from "../people/thing.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { Auth } from "./auth.ts";
+import { codeFor } from "./code.ts";
 
 export const linkPath = `${signInPage}/link` as const;
 
+const claim = (email: string, code: string) => JSON.stringify(["sign-in link", email, code]);
+
+/**
+ * What a link signs somebody in with, or `null` if this site didn't make it. Without the signature, a
+ * stranger could make one with a code for their own address, and whoever opens it would be in the
+ * account of the stranger.
+ */
+export const readLink = Effect.fnUntraced(function* ({ searchParams }: URL) {
+  const { key } = yield* Auth;
+  const [email = "", code = "", proof = ""] = ["email", "code", "proof"].map(
+    (name) => searchParams.get(name) ?? "",
+  );
+  return isSignedBy(key, proof, claim(email, code)) ? { email, code } : null;
+});
+
 /**
  * For the command line, whose user already has power over everything. It lets somebody try a site
- * that can't send its codes yet.
+ * that can't send its codes yet, so the link has the code. The activity log says that it was made.
  */
 export const linkForAccount = Effect.fn("linkForAccount")(function* (text: string) {
-  const { join } = yield* accountSettings;
-  const { name, pages } = (yield* Call).release.definition;
+  yield* accountSettings;
+  const { name } = (yield* Call).release.definition;
   const email = cleanEmail(text);
-  if (!isAddress(email))
+  if (!isEmailAddress(email))
     return yield* new Refusal({ code: "invalid", message: `"${text}" isn't an email address.` });
-  if (join === "invited" && !(yield* findAccountByEmail(email)))
+  const url = new URL(linkPath, (yield* Site).address);
+  const made = yield* Effect.orDie(codeFor({ url, headers: new Headers() }, email));
+  if (!made)
     return yield* new Refusal({
       code: "not_found",
       message: `${email} has no account at ${name}, where only people who were invited can sign in.`,
       fix: "Add them in Studio under People, and try again.",
     });
-  const { address } = yield* Site;
-  const { secret, expiresAt } = yield* startProven(
-    email,
-    new URL(pages.afterSignIn ?? "/", address).href,
-  );
-  const url = new URL(linkPath, address);
-  url.searchParams.set("token", secret);
-  return { url: url.href, expiresAt };
+  const account = yield* findAccountByEmail(email);
+  const { statement } = yield* lineFor({
+    operation: "accounts.link",
+    did: "accounts.staff.did.accounts.link",
+    thing: account
+      ? { ...personThing(account), fields: {} }
+      : { kind: "person", id: null, name: forStaff.said("link.newcomer"), fields: {} },
+  });
+  yield* statement;
+  const { code } = made;
+  const proof = sign((yield* Auth).key, claim(email, code));
+  url.search = new URLSearchParams({ email, code, proof }).toString();
+  return { url: url.href, expiresAt: made.expiresAt };
 });

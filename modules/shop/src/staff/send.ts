@@ -1,6 +1,6 @@
 import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
-import { isAddress } from "@repo/email";
+import { isEmailAddress } from "@repo/definition/values";
 import { Call, Database, Jobs, staffReader, staffRefusal } from "@repo/module/runtime";
 import { Books, startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
@@ -118,7 +118,7 @@ export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
   const { sql, payments } = yield* Books;
   const order = yield* placedOrder(id);
   const name = typed.trim();
-  if (!isAddress(email))
+  if (!isEmailAddress(email))
     return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
   if (address && address.country !== order.address?.country)
     return yield* staffRefusal("invalid", forStaff.said("order.country"));

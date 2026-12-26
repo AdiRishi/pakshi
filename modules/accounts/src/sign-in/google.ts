@@ -1,132 +1,81 @@
-import { sha256 } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
-import { hash, Settings } from "@repo/module/runtime";
-import * as Clock from "effect/Clock";
+import { Call, Settings } from "@repo/module/runtime";
+import type { Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
+
+import { Auth } from "./auth.ts";
+import { authPath } from "./better-auth.ts";
 
 export const googlePath = `${signInPage}/google` as const;
+/** Better Auth decides where Google sends somebody back to. */
+export const googleReturnPath = `${authPath}/callback/google` as const;
 export const googleOrigin = "https://accounts.google.com";
 
-/** The visitor changed their mind, or Google's answer can't be trusted. */
-export class GoogleRefused extends Schema.TaggedError<
-  GoogleRefused,
-  { readonly brand: unique symbol }
->("@repo/accounts/GoogleRefused")("GoogleRefused", { message: Schema.String }) {}
-
-/** Three values that Google sends back or checks. All come from the secret in the cookie. */
-const proofs = (secret: string) =>
-  Effect.all({
-    state: hash("google state", secret),
-    nonce: hash("google nonce", secret),
-    verifier: hash("google verifier", secret),
-  });
-
-const challengeFor = (verifier: string) =>
-  Effect.map(
-    Effect.promise(() => sha256(verifier)),
-    (digest) => Uint8Array.fromHex(digest).toBase64({ alphabet: "base64url", omitPadding: true }),
-  );
-
-const redirectUri = (page: URL) => new URL(googlePath, page).href;
-
-/** Google's page, where the visitor chooses an account. */
-export const googleAddress = Effect.fnUntraced(function* (page: URL, secret: string) {
-  const { state, nonce, verifier } = yield* proofs(secret);
-  const address = new URL("/o/oauth2/v2/auth", googleOrigin);
-  address.search = new URLSearchParams({
-    client_id: Redacted.value(yield* (yield* Settings).get("GOOGLE_CLIENT_ID")),
-    redirect_uri: redirectUri(page),
-    response_type: "code",
-    scope: "openid email",
-    state,
-    nonce,
-    code_challenge: yield* challengeFor(verifier),
-    code_challenge_method: "S256",
-    prompt: "select_account",
-  }).toString();
-  return address;
+const settings = Effect.gen(function* () {
+  const { get } = yield* Settings;
+  return {
+    clientId: Redacted.value(yield* get("GOOGLE_CLIENT_ID")),
+    clientSecret: Redacted.value(yield* get("GOOGLE_CLIENT_SECRET")),
+  };
 });
 
-const Tokens = Schema.Struct({ id_token: Schema.String });
-const Claims = Schema.fromJsonString(
-  Schema.Struct({
-    iss: Schema.Literals([googleOrigin, "accounts.google.com"]),
-    aud: Schema.String,
-    exp: Schema.Finite,
-    nonce: Schema.String,
-    email: Schema.String,
-    email_verified: Schema.Boolean,
-    /** The company whose Google Workspace the address belongs to. */
-    hd: Schema.optionalKey(Schema.String),
-  }),
-);
+/** Google's page, where the visitor chooses an account, and the cookies for their way back. */
+export const goToGoogle = Effect.fnUntraced(function* (visit: Visit, returnTo: string) {
+  const { ask } = yield* Auth;
+  const { answer } = yield* ask(
+    visit,
+    (api, headers) =>
+      api.signInSocial({
+        body: {
+          provider: "google",
+          callbackURL: returnTo,
+          errorCallbackURL: returnTo,
+          disableRedirect: true,
+        },
+        headers,
+        returnHeaders: true,
+      }),
+    { google: yield* settings },
+  );
+  const { url } = answer.response;
+  if (url === undefined) return yield* Effect.die(new Error("Better Auth has no page of Google."));
+  return { address: new URL(url), cookies: answer.headers.getSetCookie() };
+});
 
 /**
- * The token comes from Google itself over HTTPS, so OpenID Connect lets us trust it without checking
- * its signature.
+ * What came of it. `returnTo` is missing if the answer belongs to another browser. Google may name an
+ * address that it isn't certain about, and then its owner has to prove it with a code.
  */
-const readClaims = (token: string) =>
-  Effect.try(() =>
-    new TextDecoder().decode(
-      Uint8Array.fromBase64(token.split(".")[1] ?? "", { alphabet: "base64url" }),
-    ),
-  ).pipe(Effect.flatMap(Schema.decodeEffect(Claims)));
-
-/** Asks Google whose address it is. */
-export const askGoogle = Effect.fn("askGoogle")(
-  function* (page: URL, secret: string) {
-    const refused = (message: string) => new GoogleRefused({ message });
-    const { state, nonce, verifier } = yield* proofs(secret);
-    const code = page.searchParams.get("code");
-    if (page.searchParams.get("state") !== state)
-      return yield* refused("The answer belongs to another browser.");
-    if (code === null)
-      return yield* refused(page.searchParams.get("error") ?? "The answer has no code.");
-
-    const settings = yield* Settings;
-    const clientId = Redacted.value(yield* settings.get("GOOGLE_CLIENT_ID"));
-    const request = HttpClientRequest.post("https://oauth2.googleapis.com/token").pipe(
-      HttpClientRequest.bodyUrlParams({
-        grant_type: "authorization_code",
-        code,
-        code_verifier: verifier,
-        redirect_uri: redirectUri(page),
-        client_id: clientId,
-        client_secret: Redacted.value(yield* settings.get("GOOGLE_CLIENT_SECRET")),
+export const backFromGoogle = Effect.fnUntraced(function* (visit: Visit) {
+  const { ask } = yield* Auth;
+  const { answer, accountId, google } = yield* ask(
+    visit,
+    (api, headers) =>
+      api.callbackOAuth({
+        method: "GET",
+        params: { id: "google" },
+        query: Object.fromEntries(visit.url.searchParams),
+        headers,
+        asResponse: true,
       }),
-    );
-    const { id_token } = yield* (yield* HttpClient.HttpClient)
-      .execute(request)
-      .pipe(
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(Tokens)),
-        Effect.timeout("10 seconds"),
-      );
-    const claims = yield* readClaims(id_token);
-    const now = yield* Clock.currentTimeMillis;
-    if (claims.aud !== clientId || claims.nonce !== nonce || claims.exp * 1000 <= now)
-      return yield* refused("The token is for somebody else, or too old.");
-    if (!claims.email_verified) return yield* refused("Google hasn't checked this address.");
-    return {
-      email: claims.email,
-      /**
-       * Google runs these mailboxes. It checked any other address only once, perhaps years ago, and
-       * it can have a new owner since.
-       */
-      isCertain: claims.email.toLowerCase().endsWith("@gmail.com") || claims.hd !== undefined,
-    };
-  },
-  // A setting that is missing is for the owner of the site to repair, and stays a defect.
-  Effect.catchTags({
-    HttpClientError: (error) => Effect.fail(new GoogleRefused({ message: error.message })),
-    SchemaError: () =>
-      Effect.fail(new GoogleRefused({ message: "Google's answer has a new form." })),
-    TimeoutError: () => Effect.fail(new GoogleRefused({ message: "Google didn't answer." })),
-    UnknownError: () => Effect.fail(new GoogleRefused({ message: "Google's token is damaged." })),
-  }),
-);
+    { google: yield* settings },
+  );
+  const leadsTo = new URL(answer.headers.get("Location") ?? "/", visit.url);
+  const error = leadsTo.searchParams.get("error");
+  leadsTo.searchParams.delete("error");
+  leadsTo.searchParams.delete("error_description");
+  const isOver = leadsTo.pathname === `${authPath}/error`;
+  const cookies = answer.headers.getSetCookie();
+  if (accountId === null && error !== null)
+    yield* Effect.logInfo("Google didn't sign somebody in", { error });
+  const { join } = (yield* Call).release.definition.accounts ?? {};
+  return {
+    accountId,
+    cookies,
+    email: google?.email ?? null,
+    needsCode: accountId === null && google?.isCertain === false,
+    isStranger: accountId === null && google?.isCertain === true && join === "invited",
+    returnTo: isOver ? null : leadsTo.href,
+  };
+});

@@ -1,7 +1,7 @@
 import { Call, defineEmail, type EmailContent, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { codeMinutes, showCode } from "./sign-in/attempt.ts";
+import { codeMinutes, showCode } from "./sign-in/digits.ts";
 import { forVisitors } from "./texts/index.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
@@ -29,7 +29,7 @@ export const codeEmail = defineEmail({
       parts: [{ code: shown }, { small: forVisitors.in(reader)("mail.codeCare", { site }) }],
     };
   },
-  example: Effect.map(nameOfSite, (site) => ({ site, code: "16135817" })),
+  example: Effect.map(nameOfSite, (site) => ({ site, code: "16135824" })),
 });
 
 /** For somebody without an account, on a site where only people who were invited have one. */

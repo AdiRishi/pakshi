@@ -18,10 +18,17 @@ export const fr = translation<typeof en>()({
   google: "Continuer avec Google",
   googleFailed:
     "La connexion avec Google n'a pas fonctionné. Réessayez, ou recevez un code par e-mail.",
-  tooMany:
-    "Trop de codes ont été demandés. Attendez 15 minutes et réessayez, ou cherchez le dernier e-mail envoyé.",
+  tooMany: "Trop de codes ont été demandés. Cherchez le dernier e-mail envoyé.",
   over: "Le délai est passé, ou le code a déjà servi. Recommencez.",
-  usedUp: "Il y a eu trop de codes erronés. Demandez-en un nouveau.",
+  tooManyWrong: "Il y a eu trop de codes erronés.",
+  wait: {
+    one: "Attendez {count} minute et réessayez.",
+    other: "Attendez {count} minutes et réessayez.",
+  },
+  waitHours: {
+    one: "Attendez {count} heure et réessayez.",
+    other: "Attendez {count} heures et réessayez.",
+  },
   notInvited:
     "{email} n'a pas de compte ici. La connexion est réservée aux personnes invitées, avec l'adresse de l'invitation.",
   codeTitle: "Entrez votre code",
@@ -31,12 +38,12 @@ export const fr = translation<typeof en>()({
   },
   code: "Code",
   codeHelp:
-    "8 chiffres. Si vous ne trouvez pas l'e-mail, regardez dans vos courriers indésirables.",
-  codeWrong: "Ce n'est pas le code du dernier e-mail envoyé.",
+    "Les 8 chiffres de l'e-mail le plus récent. Ne les donnez à personne. Si vous ne le trouvez pas, regardez dans vos courriers indésirables.",
+  codeWrong: "Ce code n'est pas le bon, ou il n'est plus valable.",
   another: "Envoyer un nouveau code",
   otherAddress: "Utiliser une autre adresse",
   detailsTitle: "Encore une étape",
-  detailsLead: "Il nous faut ceci pour terminer votre compte.",
+  detailsLead: "Il nous faut ceci pour terminer le compte de {email}.",
   finish: "Terminer",
   signOut: "Se déconnecter",
   signOutAsk: "Se déconnecter ?",
@@ -70,9 +77,9 @@ export const fr = translation<typeof en>()({
   "mail.code": "{code} est votre code pour {site}",
   "mail.codeHeading": "Votre code",
   "mail.codeText": {
-    one: "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {count} minute.",
+    one: "Saisissez-le sur la page qui le demande. Il est valable {count} minute. Si vous recevez un autre code, utilisez le plus récent.",
     other:
-      "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {count} minutes.",
+      "Saisissez-le sur la page qui le demande. Il est valable {count} minutes. Si vous recevez un autre code, utilisez le plus récent.",
   },
   "mail.codeCare":
     "Ne le donnez à personne. Personne de {site} ne vous le demandera.\n\nSi vous n'avez pas demandé de code, vous pouvez ignorer cet e-mail.",

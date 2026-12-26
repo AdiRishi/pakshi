@@ -15,12 +15,14 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@repo/better-auth": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
+    "better-auth": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
