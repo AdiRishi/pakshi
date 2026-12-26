@@ -24,7 +24,7 @@ import { parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
-import { notedAmong, orderLine, refundedOf } from "./lines.ts";
+import { notedAmong, orderLine, receiptsOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 
 const isReleased = "status = 'placed' AND released_at IS NOT NULL AND fulfilment_state";
@@ -111,12 +111,12 @@ export const listOrders = Effect.fn("orders.list")(function* (
   const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
   const orders = inOrderOf(ids, yield* findOrders(isOneOf(sql, "id", ids)));
   const lines = yield* linesOf(ids);
-  const refunded = yield* refundedOf(orders);
+  const receipts = yield* receiptsOf(ids);
   const missing = yield* missingOf(ids);
   const isNoted = yield* notedAmong(ids);
   return {
     items: orders.map((one) =>
-      orderLine(one, lines.get(one.id) ?? [], refunded(one), missing, isNoted(one.id)),
+      orderLine(one, lines.get(one.id) ?? [], receipts(one.id).refunded, missing, isNoted(one.id)),
     ),
     nextCursor,
     total,

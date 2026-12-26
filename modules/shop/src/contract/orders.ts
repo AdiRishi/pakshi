@@ -185,6 +185,8 @@ export const orders = contract("orders", {
         /** What `total` includes, or `null` if the site has no tax. */
         tax: Schema.NullOr(StaffMoney),
         paidAt: Schema.NullOr(Time),
+        /** What the buyer paid, before refunds. */
+        paid: StaffMoney,
         /** Staff may pack it, because it is paid or because the buyer pays at the door. */
         isReleased: Schema.Boolean,
         /** An unpaid one ends then. `null` while the bank has the money. */

@@ -5,5 +5,5 @@ export { payAtOnce } from "./page/pay.ts";
 export { checkKeys, Providers } from "./providers.ts";
 export { closeUnpaid, isSettled, startRefund } from "./refunding/refund.ts";
 export { refundsOf } from "./staff/alerts.ts";
-export { sumLost } from "./staff/lines.ts";
+export { orderReceipts } from "./staff/lines.ts";
 export { holdFor } from "./starting/hold.ts";

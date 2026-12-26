@@ -1,7 +1,9 @@
 import { wireMoney } from "@repo/definition/wire";
 import { Database, findNoted, isOneOf } from "@repo/module/runtime";
-import { Books } from "@repo/payments";
+import { orderReceipts } from "@repo/payments";
 import * as Effect from "effect/Effect";
+import type { SqlClient } from "effect/sql/SqlClient";
+import type { Statement } from "effect/sql/Statement";
 
 import type { ListedOrder } from "../contract/orders.ts";
 import {
@@ -13,13 +15,33 @@ import {
   toSendOf,
 } from "../orders/rows.ts";
 
-/** What went back of the payments of these orders. */
-export const refundedOf = Effect.fnUntraced(function* (orders: readonly OrderRow[]) {
-  const { sql, payments } = yield* Books;
-  const ids = orders.flatMap(({ payment_id }) => payment_id ?? []);
-  const found = yield* payments.find(isOneOf(sql, "id", ids));
-  const refunded = new Map(found.map((payment) => [payment.id, payment.refunded]));
-  return (order: OrderRow) => refunded.get(order.payment_id ?? "") ?? 0;
+/**
+ * Prepaid orders count their checkout payment. Cash orders count every payment the couriers brought.
+ * Keep refunds separate so the original payment and what went back can both be shown.
+ */
+export const receipts = (sql: SqlClient, where: Statement<unknown>) =>
+  sql`SELECT o.id, o.paid_at, p.id AS payment, p.amount, p.refunded
+    FROM (SELECT id, payment_id, pay_by, paid_at FROM shop_orders WHERE ${where}) o
+    JOIN (${sql.literal(orderReceipts)}) p ON p.goods = o.id
+      AND (o.pay_by = 'cash' OR p.id = o.payment_id)`;
+
+export const receiptsOf = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const { sql } = yield* Database;
+  const rows = yield* sql<{
+    id: string;
+    payment: string;
+    amount: number;
+    refunded: number;
+  }>`SELECT * FROM (${receipts(sql, isOneOf(sql, "id", ids))})`;
+  const grouped = Map.groupBy(rows, (receipt) => receipt.id);
+  return (id: string) => {
+    const payments = grouped.get(id) ?? [];
+    return {
+      payments,
+      paid: payments.reduce((sum, one) => sum + one.amount, 0),
+      refunded: payments.reduce((sum, one) => sum + one.refunded, 0),
+    };
+  };
 });
 
 /** Says which of these orders staff have written a note about. */

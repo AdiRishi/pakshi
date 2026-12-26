@@ -24,7 +24,7 @@ export function Happened({ order }: { order: Order }) {
     cancelledAt,
     address,
     returns,
-    total,
+    paid,
     buyer,
   } = order;
   const event = (at: number | null, said: string) => (at === null ? [] : [{ at, words: said }]);
@@ -35,7 +35,7 @@ export function Happened({ order }: { order: Order }) {
       number !== null && (paidAt === null || payBy === "cash") ? placedAt : null,
       text.ordered(buyer.name),
     ),
-    ...event(paidAt, seesMoney ? text.paid(buyer.name, money(total)) : text.ordered(buyer.name)),
+    ...event(paidAt, seesMoney ? text.paid(buyer.name, money(paid)) : text.ordered(buyer.name)),
     ...parcels.flatMap(({ number: which, state, packedAt, sentAt, reportedAt }) => [
       // One that is sent is packed only if staff took it back, and then it is no news.
       ...event(address === null ? packedAt : null, text.ready),

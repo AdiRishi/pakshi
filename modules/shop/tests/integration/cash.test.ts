@@ -189,3 +189,30 @@ it("reprints a slip for each parcel that still has cash to collect", async () =>
   await report(1, "delivered");
   expect(await print()).toMatchObject([{ collect: "£21.00", things: [{ quantity: 2 }] }]);
 });
+
+it("counts only the cash that arrived after a delivery report was corrected", async () => {
+  const { shop, id, order, send, report } = await orderThree();
+  const from = Date.parse("2027-03-10T00:00:00Z");
+  const until = from + day;
+  await send(1);
+  await send(2);
+  expect(await shop.staff("shop.sales", { from, until })).toMatchObject({
+    orders: 0,
+    total: pounds(0),
+  });
+  await report(1, "delivered");
+  await report(2, "delivered");
+  await report(2, "back");
+  await shop.staff("orders.cancel_parcel", { id, once: "back", parcel: 2 });
+  expect(await shop.staff("shop.sales", { from, until })).toMatchObject({
+    orders: 1,
+    total: pounds(1500),
+    refunded: pounds(0),
+    things: [{ quantity: 1 }],
+  });
+  expect(await shop.staff("shop.sales_over_time", { steps: [from], until })).toEqual([
+    { orders: 1, total: pounds(1500) },
+  ]);
+  expect((await shop.staff("shop.export_orders", { from, until })).csv).toContain(",3.95,15.00,");
+  expect(await order()).toMatchObject({ paid: pounds(1500) });
+});

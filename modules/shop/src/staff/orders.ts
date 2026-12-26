@@ -25,7 +25,7 @@ import {
   toSendOf,
   withBuyer,
 } from "../orders/rows.ts";
-import { notedAmong, orderLine, refundedOf } from "./lines.ts";
+import { notedAmong, orderLine, receiptsOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 import { orderNamed } from "./refuse.ts";
 import { canLeaveOut, canRefundUnsent, readReturns } from "./returns.ts";
@@ -44,11 +44,11 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const order = yield* orderNamed(name);
   const { id } = order;
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  const refunded = yield* refundedOf([order]);
+  const { paid, refunded, payments } = (yield* receiptsOf([id]))(id);
   const missing = yield* missingOf([id]);
   const isNoted = yield* notedAmong([id]);
   const pictureOf = yield* picturesOf(order, itemsIn(lines));
-  const { isBack, problems } = yield* refundsOf(order.payment_id ?? "");
+  const { isBack, problems } = yield* refundsOf(payments.map(({ payment }) => payment));
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
   const returns = yield* readReturns(
     sql`SELECT * FROM shop_returns
@@ -58,7 +58,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const { discount, delivery, fee, tax } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
   return {
-    ...orderLine(order, lines, refunded(order), missing, isNoted(id)),
+    ...orderLine(order, lines, refunded, missing, isNoted(id)),
     language: order.language,
     phone: order.phone,
     address: presentAddress(order.address, order.name, (yield* staffReader).locale),
@@ -87,6 +87,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     deliveryPrice: money(delivery.price),
     tax: tax === null ? null : money(tax),
     paidAt: order.paid_at,
+    paid: money(paid),
     isReleased: isReleased(order),
     payUntil: order.status === "placed" ? order.pay_until : null,
     parcels: parcels.map((parcel) => ({
