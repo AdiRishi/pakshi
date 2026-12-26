@@ -228,8 +228,8 @@ export const accounts = contract("accounts", {
   },
   hooks: {
     moved: hook({
-      says: "Somebody signs in who used this browser as a guest. Give them what belonged to the guest, unless it names another address.",
-      input: { guest: Schema.String, account: Schema.String, email: Schema.String },
+      says: "Somebody signs in, and has proven this address. Give them what belonged to the guest of this browser, if there was one, unless it names another address.",
+      input: { guest: Schema.NullOr(Schema.String), account: Schema.String, email: Schema.String },
       output: Schema.Void,
     }),
     erased: hook({

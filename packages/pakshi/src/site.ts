@@ -22,7 +22,7 @@ import type { Email } from "./features/email.ts";
 import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
-import type { Shop } from "./features/shop.ts";
+import type { Shop, ShopSystem } from "./features/shop.ts";
 import type { EventsOf, NeedsFeature, NoSuchEvent } from "./handlers/events.ts";
 import type { StaffMember } from "./handlers/staff.ts";
 import type { Step, Workflow } from "./handlers/workflows.ts";
@@ -41,8 +41,7 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
    * stop when something changed since. Refusals: those of the writes in it.
    */
   batch<R>(changes: (data: BatchClient<S["data"], A>) => NotAsync<R>): Promise<R>;
-  readonly payments: S["payments"] extends object ? Payments<S> : TurnedOff<Say<"payments">>;
-  readonly shop: S["shop"] extends object ? Shop<S> : TurnedOff<Say<"shop">>;
+  readonly payments: S["payments"] extends object ? Payments<S, A> : TurnedOff<Say<"payments">>;
   readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
   readonly menus: S["menus"] extends object ? Menus<S> : TurnedOff<Say<"menus">>;
 }
@@ -51,6 +50,7 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
 export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
   readonly accounts: S["accounts"] extends object ? AccountsSystem<S> : TurnedOff<Say<"accounts">>;
   readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
+  readonly shop: S["shop"] extends object ? ShopSystem<S> : TurnedOff<Say<"shop">>;
   readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
 }
 
@@ -64,6 +64,7 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
    * where there is no visitor. In a page, return only what this visitor may see.
    */
   readonly system: System<S>;
+  readonly shop: S["shop"] extends object ? Shop<S> : TurnedOff<Say<"shop">>;
   readonly email: Unavailable<Say<"businessSends">>;
   readonly secrets: {
     readonly [K in S["secrets"] extends readonly string[] ? S["secrets"][number] : never]: string;

@@ -59,6 +59,8 @@ const News = Schema.Struct({
       disputed: Schema.optionalKey(Schema.Boolean),
       /** There never was any money. */
       mistaken: Schema.optionalKey(Schema.Boolean),
+      /** Whoever tried to pay, who can be somebody else than the buyer. */
+      to: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
   ),
   told_at: Schema.NullOr(Schema.Int),
@@ -170,7 +172,7 @@ const sendEmail = Effect.fnUntraced(
   function* ({ news, payment, one, document }: Subject) {
     const { definition } = (yield* Call).release;
     const subject = payment ?? one;
-    const to = subject?.buyerEmail;
+    const to = news.details.to ?? subject?.buyerEmail;
     if (!subject || !to) return;
     const { tell } = yield* Email;
     const reader = yield* readerFor(subject.language);

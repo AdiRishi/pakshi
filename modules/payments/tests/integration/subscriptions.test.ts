@@ -486,7 +486,7 @@ it("hands a record from one buyer to another at the end of what is paid", async 
   ]);
   expect(
     await site.call("payments.list", { record: { lockers: locker } }, { visitor: ben.visitor }),
-  ).toMatchObject([{ buyer: null }, { buyer: { email: "ben@home.example" } }]);
+  ).toMatchObject([{ buyer: { email: "ben@home.example" } }]);
   // The record was there before anybody paid for it.
   expect(await listOf(site, "lockers")).toHaveLength(1);
   await booksAgree(site);
@@ -1053,7 +1053,7 @@ it("ends what somebody pays for a record that goes with an entry of the staff", 
   const [entry] = await site.rows("SELECT revision FROM pakshi_entries");
   await site.during(deleteEntry({ ...workshop, revision: String(entry?.["revision"]) }));
   await site.settleDown();
-  expect(await asha.payment(tools)).toMatchObject({ status: "failed" });
+  expect(await site.staff("money.payment", { id: tools })).toMatchObject({ standing: "cancelled" });
   expect(await asha.plans()).toEqual([]);
   await site.advance(40 * day);
   expect(await charged(site)).toEqual([500]);

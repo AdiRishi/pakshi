@@ -105,6 +105,16 @@ it("closes the page of the bank before staff write down cash", async () => {
   expect(await site.bank.payments()).toEqual([]);
 });
 
+it("takes cash from somebody who typed their address and then left the page of the bank", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "The club", amount: 500, every: "month" });
+  await guest.agree(url, { email: asha.email });
+  await pay(site, id);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid", buyer: { email: asha.email } });
+  expect(await guest.plans()).toMatchObject([{ title: "The club" }]);
+});
+
 it("renews a membership that somebody pays in cash, and asks for the next one by link", async () => {
   const site = await openSite();
   const buyer = browserOf(site, "asha");

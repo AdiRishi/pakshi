@@ -872,7 +872,8 @@ it("lists what arrived in a time with what went back since, and to a visitor onl
   const firstDay = { ...time, from: date(start), until: date(start + day) };
   expect((await site.call("payments.all", firstDay)).items).toMatchObject([{ id: deposit }]);
   const theirs = await site.call("payments.all", time, { visitor: guest.visitor });
-  expect(theirs.items.map(({ id }) => id)).toEqual([deposit, rest]);
+  // The rest is a bill that the business wrote to an address, whoever pays it.
+  expect(theirs.items.map(({ id }) => id)).toEqual([deposit]);
 });
 
 it("turns the pages of payments that arrived at the same moment", async () => {

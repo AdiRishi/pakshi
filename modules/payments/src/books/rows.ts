@@ -237,6 +237,20 @@ const Page = Schema.Struct({
   url: Schema.String,
 });
 
+/** Whoever said yes on the payment page. That can be somebody else than the buyer. */
+export const Payer = Schema.Struct({
+  accountId: Text,
+  /** Their browser, if they weren't signed in. */
+  guest: Text,
+  /** Of their account, or what they typed if the payment had no address. */
+  email: Text,
+  name: Text,
+  /** For the tax and the invoice. */
+  place: Schema.NullOr(PlaceSchema),
+  language: Schema.String,
+});
+export type Payer = typeof Payer.Type;
+
 export const Attempt = Schema.Struct({
   id: Schema.String,
   paymentId: Text,
@@ -251,6 +265,8 @@ export const Attempt = Schema.Struct({
   asked: json(Schema.NullOr(Asked)),
   terms: Schema.Int,
   deal: Schema.NullOr(json(Deal)),
+  /** `null` if nobody was there, as for a charge. */
+  payer: Schema.NullOr(json(Payer)),
   state: Schema.Literals(attemptStates),
   theirs: Text,
   /** Where the buyer pays, once the provider has said it. */
@@ -314,9 +330,18 @@ type Given<Row, Defaults extends keyof Row> = Omit<Row, Defaults> & Partial<Pick
 export const newAttempt = (
   attempt: Given<
     Attempt,
-    "state" | "theirs" | "page" | "reference" | "expiresAt" | "looks" | "paidAt" | "failedAt"
+    | "payer"
+    | "state"
+    | "theirs"
+    | "page"
+    | "reference"
+    | "expiresAt"
+    | "looks"
+    | "paidAt"
+    | "failedAt"
   >,
 ): Attempt => ({
+  payer: null,
   state: "asked",
   theirs: null,
   page: null,
