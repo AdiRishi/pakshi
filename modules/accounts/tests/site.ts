@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { StaffAddresses } from "@repo/email";
 import {
   cloudflareDelivery,
@@ -31,6 +32,7 @@ import {
   accountsLayer,
   accountsModule,
   linkForAccount,
+  sessionIdOf,
   signedInLayer,
 } from "../src/runtime.ts";
 import { Browser } from "./browser.ts";
@@ -156,6 +158,11 @@ export async function openSite({
     ),
   });
   const { during } = site;
+  /** The visitor as the Runtime knows them, who has only the secret in their cookie. */
+  const known = async (visitor: Visitor): Promise<Visitor> => ({
+    ...visitor,
+    session: visitor.session && (await Effect.runPromise(sessionIdOf(visitor.session))),
+  });
   const pages = HttpRouter.toWebHandler(
     accountPages.pipe(Layer.provideMerge(Layer.succeedContext(site.context))),
     { disableLogger: true },
@@ -174,14 +181,21 @@ export async function openSite({
     /** Only prepares the release, so visitors never get it. */
     prepare: (next: Partial<Accounts>) => site.prepare(definitionWith(next)),
     browser: (address = "203.0.113.7") =>
-      new Browser((request, visitor) => serve(request, { visitor }), address),
+      new Browser(
+        async (request, visitor) => serve(request, { visitor: await known(visitor) }),
+        address,
+      ),
     emails,
     /** The code in the last email to an address. */
     codeFor: async (address: string) => {
       const last = (await emails()).findLast(({ to }) => to === address);
       return /\d{4} \d{4}/u.exec(last?.text ?? "")?.[0] ?? "";
     },
-    ask: site.ask,
+    ask: async (
+      name: string,
+      input: Json,
+      { visitor, ...caller }: NonNullable<Parameters<typeof site.ask>[2]> = {},
+    ) => site.ask(name, input, { ...caller, ...(visitor && { visitor: await known(visitor) }) }),
     settle: site.settle,
     /** What the command line prints: a link, or why there is none. */
     linkFor: (email: string) =>
@@ -196,10 +210,10 @@ export async function openSite({
       await site.settle();
       return site.events;
     },
-    currentId: (visitor: Visitor) =>
+    currentId: async (visitor: Visitor) =>
       during(
         Effect.flatMap(CurrentAccount, ({ id }) => id),
-        { visitor },
+        { visitor: await known(visitor) },
       ),
     rows: site.rows,
   };
