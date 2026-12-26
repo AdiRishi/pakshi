@@ -39,6 +39,7 @@ import {
   accountsModule,
   Auth,
   countPasskeyOwners,
+  groupsModule,
   linkForAccount,
   tokenIn,
   signedInLayer,
@@ -118,6 +119,15 @@ const cartsModule: Module<Database> = {
     answerTo(accounts, "erased", ({ account }) =>
       onCarts((sql) => sql`DELETE FROM carts WHERE owner = ${account}`),
     ),
+    answerTo(accounts, "sets", () =>
+      Effect.succeed([
+        {
+          name: "buyers",
+          needs: "orders.read" as const,
+          isIn: "accounts.id IN (SELECT owner FROM carts)",
+        },
+      ]),
+    ),
     answerTo(accounts, "section", () => Effect.succeed([html`<section>Payments</section>`])),
   ],
 };
@@ -141,6 +151,7 @@ export async function openSite({
       emailModule<never>(() => []),
       filesModule,
       accountsModule,
+      groupsModule,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       cartsModule,
     ],

@@ -13,15 +13,11 @@ import { forStaff } from "./texts/staff/index.ts";
 
 const tables = { payment: "payments", subscription: "payments_subscriptions" } as const;
 
-/** What staff wrote about these is about the person from now on, also what a guest paid. */
-const keepBooksOf = Effect.fnUntraced(function* (
-  account: string,
-  addresses: readonly string[] = [],
-) {
+/** What staff wrote about these is about the person from now on. */
+const keepBooksOf = Effect.fnUntraced(function* (account: string) {
   const { sql } = yield* Books;
   for (const kind of ["payment", "subscription"] as const) {
-    const ids = sql<object>`SELECT id FROM ${sql(tables[kind])} WHERE account_id = ${account}
-      OR (account_id IS NULL AND lower(buyer_email) IN (SELECT value FROM json_each(${JSON.stringify(addresses)})))`;
+    const ids = sql<object>`SELECT id FROM ${sql(tables[kind])} WHERE account_id = ${account}`;
     for (const statement of yield* keepThingsOf(account, { kind, ids })) yield* statement;
   }
 });
@@ -122,8 +118,9 @@ export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...own
 });
 
 /**
- * Their subscriptions are over, and nobody can pay what is open. The books stay as they are. The job
- * does the rest, as for a record that goes.
+ * Their subscriptions are over, and nobody can pay what is open. The books stay as they are. What they
+ * paid as a guest stays theirs too, or else whoever comes next with the same address would have it. The
+ * job does the rest, as for a record that goes.
  */
 export const closeBooks = Effect.fnUntraced(function* ({
   account,
@@ -133,7 +130,11 @@ export const closeBooks = Effect.fnUntraced(function* ({
   readonly addresses: readonly string[];
 }) {
   const { sql, payments, subscriptions, attempts } = yield* Books;
-  yield* keepBooksOf(account, addresses);
+  const asGuest = sql`account_id IS NULL
+    AND lower(buyer_email) IN (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))`;
+  yield* payments.updateAll(asGuest, { accountId: account, guest: null });
+  yield* subscriptions.updateAll(asGuest, { accountId: account, guest: null });
+  yield* keepBooksOf(account);
   const now = yield* Clock.currentTimeMillis;
   const running = sql`account_id = ${account} AND state IN ('active', 'waiting')`;
   const next = sql`SELECT next_payment FROM payments_subscriptions WHERE ${running}`;
@@ -146,7 +147,8 @@ export const closeBooks = Effect.fnUntraced(function* ({
   yield* attempts.updateAll(sql`look_at > ${now} AND payment_id IN (${next})`, { lookAt: now });
   // Nobody would have what they pay for on a page that is still open.
   yield* attempts.updateAll(
-    sql`payer ->> 'accountId' = ${account} AND state IN ('asked', 'open')`,
+    sql`state IN ('asked', 'open') AND (payer ->> 'accountId' = ${account}
+      OR payment_id IN (SELECT id FROM payments WHERE account_id = ${account}))`,
     {
       expiresAt: now,
       lookAt: now,
