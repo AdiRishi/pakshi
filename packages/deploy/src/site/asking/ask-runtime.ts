@@ -169,6 +169,15 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
   return {
     status,
     runs,
+    /**
+     * What Pakshi has given up, or `null` if this Runtime can't say. Whoever wants to know what is live
+     * gets that all the same, so it asks once.
+     */
+    problems: once(
+      "say what went wrong",
+      ({ deployment }) => Effect.map(deployment.problems(), ({ problems }) => problems),
+      { timeout: "10 seconds" },
+    ).pipe(Effect.orElseSucceed(() => null)),
     /** Makes the database fit the definition, while the live release goes on. */
     prepare: (definition: SiteDefinition) =>
       ask("prepare the database", ({ deployment }) =>

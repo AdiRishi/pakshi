@@ -207,7 +207,10 @@ it("loses no job and leaves none behind, whatever happens and wherever the objec
         const isBroken = next() < 0.3;
         isRough ||= isBroken;
         kitchen.breakStove(isBroken);
-        if (job) await maybe(() => kitchen.finish(job));
+        if (job)
+          await maybe(async () => {
+            await kitchen.finish(job);
+          });
         kitchen.breakStove(false);
         story.push(`${isBroken ? "fails" : "does"} ${JSON.stringify(job?.payload)}`);
       } else later(next() * 100);

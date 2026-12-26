@@ -1,4 +1,5 @@
 import type { ProjectStatus } from "@repo/cloud-contract";
+import type { GivenUp } from "@repo/definition/deployment-api";
 import { nameOfPlace } from "@repo/definition/hosting";
 import { readStatus } from "@repo/deploy";
 import * as Effect from "effect/Effect";
@@ -54,6 +55,36 @@ function describe({
   ].join("\n");
 }
 
+/**
+ * `null` is for a Runtime that couldn't say, and a site that isn't online has none. Only somebody with
+ * the account can look for the ID in its logs.
+ */
+function describeProblems(
+  problems: readonly GivenUp[] | null,
+  { hasLogs }: { readonly hasLogs: boolean },
+) {
+  if (problems === null) return ["Pakshi's Runtime couldn't say whether something went wrong."];
+  if (!problems.length) return [];
+  return [
+    "These failed in the last 30 days, and Pakshi has stopped trying them:",
+    ...problems.map(({ what, count, at, request }) => {
+      const often = count === 1 ? "once" : `${count} times`;
+      const id = hasLogs && request !== null ? `, ID ${request}` : "";
+      return `  ${what} failed ${often}, last on ${day(new Date(at))} UTC${id}`;
+    }),
+    "The first page of Studio says why, and lets staff try them again once the cause is gone.",
+    ...(hasLogs && problems.some(({ request }) => request !== null)
+      ? ["`npx pakshi failures <id>` shows what the logs have about one of them."]
+      : []),
+  ];
+}
+const dataOf = (problems: readonly GivenUp[] | null) =>
+  problems?.map(({ since, at, ...one }) => ({
+    ...one,
+    since: new Date(since).toISOString(),
+    at: new Date(at).toISOString(),
+  })) ?? null;
+
 export const status = withSiteOrProject(
   ({ name }) =>
     readStatus(name).pipe(
@@ -68,15 +99,24 @@ export const status = withSiteOrProject(
           ...(data.unfinished
             ? ["The last deployment didn't finish. Run `npx pakshi deploy` again."]
             : []),
+          ...describeProblems(data.problems, { hasLogs: true }),
         ].join("\n"),
-        data,
+        data: { ...data, problems: dataOf(data.problems) },
       })),
     ),
-  ({ cloud, params }) =>
-    Effect.map(cloud.project.status({ params }), (found) => ({
-      text: describe(found),
+  Effect.fnUntraced(function* ({ cloud, params }) {
+    const found = yield* cloud.project.status({ params });
+    const { problems } =
+      found.live && !found.suspended && !found.dataGoesAt
+        ? yield* cloud.project
+            .problems({ params })
+            .pipe(Effect.orElseSucceed(() => ({ problems: null })))
+        : { problems: [] };
+    return {
+      text: [describe(found), ...describeProblems(problems, { hasLogs: false })].join("\n"),
       data: {
         ...found,
+        problems: dataOf(problems),
         dataGoesAt: found.dataGoesAt?.toISOString() ?? null,
         rewind: found.rewind && {
           ...found.rewind,
@@ -91,5 +131,6 @@ export const status = withSiteOrProject(
         live: found.live && { ...found.live, since: found.live.since.toISOString() },
         earlier: found.earlier.map((one) => ({ ...one, since: one.since.toISOString() })),
       },
-    })),
+    };
+  }),
 );

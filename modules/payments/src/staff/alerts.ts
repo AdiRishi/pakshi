@@ -67,7 +67,7 @@ const findLostSales = Effect.fnUntraced(function* (lost: ReadonlySet<string>) {
   return sales;
 });
 
-/** What nobody has solved yet, the latest first. */
+/** What nobody has solved yet, the latest first. If there is more, each kind still has its latest. */
 export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
   const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
@@ -75,8 +75,12 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
       coalesce(p.buyer_name, p.buyer_email, s.buyer_name, s.buyer_email) AS buyer, a.alert, a.at
     FROM payments_attention a LEFT JOIN payments p ON p.id = a.payment_id
       LEFT JOIN payments_subscriptions s ON s.id = a.subscription_id
-    WHERE a.solved_at IS NULL AND ${about ?? sql`1`} ORDER BY a.at DESC LIMIT ${limit}`);
-  const all = alerts.map((row) => ({ ...row, alert: Option.getOrNull(readAlert(row.alert)) }));
+    WHERE a.solved_at IS NULL AND ${about ?? sql`1`}
+    ORDER BY row_number() OVER (PARTITION BY a.alert ->> '_tag' ORDER BY a.at DESC), a.at DESC
+    LIMIT ${limit}`);
+  const all = alerts
+    .toSorted((one, other) => other.at - one.at)
+    .map((row) => ({ ...row, alert: Option.getOrNull(readAlert(row.alert)) }));
   const sales = yield* findLostSales(
     new Set(all.flatMap(({ alert }) => (alert?._tag === "unknown_money" ? alert.reference : []))),
   );
@@ -153,6 +157,7 @@ export const findAttention: FindAttention<Modules> = Effect.gen(function* () {
   return alerts.map(({ alert, sale, title, at, payment, subscription }) => ({
     needs: "payments.record",
     section: "problem",
+    kind: `payments.${alert?._tag ?? "unreadable"}`,
     title: title ?? forStaff.said("payments"),
     detail: sayAlert(alert, timeZone, sale),
     count: null,

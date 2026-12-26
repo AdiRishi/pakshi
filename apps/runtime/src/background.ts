@@ -1,7 +1,7 @@
 import { type Json } from "@repo/definition/wire";
 import { runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
-import { dispatcherOf } from "@repo/module/host";
-import { Call, log, ModuleFailed, type SiteStorage } from "@repo/module/runtime";
+import { dispatcherOf, tellJob } from "@repo/module/host";
+import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
@@ -45,7 +45,13 @@ export const startSchedules = calling(
 
 /** One attempt of a job, for the live release. */
 export const runJob = (job: Taken) =>
-  calling({ actor: "business", run: job.id }, runTaken(job, run)).pipe(
+  calling(
+    { actor: "business", run: job.id },
+    Effect.flatMap(runTaken(job, run), (isGivenUp) =>
+      // If the email itself fails, the nightly job tries it again.
+      isGivenUp && job.name !== tellJob._tag ? tellSoon : Effect.void,
+    ),
+  ).pipe(
     // The table still has it as running, so it comes due again by itself.
     Effect.catchCause((cause) => log.error("A job could not run", cause)),
   );
