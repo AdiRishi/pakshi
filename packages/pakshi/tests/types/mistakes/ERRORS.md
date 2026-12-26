@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 198 mistakes.
-- 109 answer with a sentence of Pakshi's in the first line.
+- 199 mistakes.
+- 110 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 81 are TypeScript's own message.
 
@@ -2041,4 +2041,14 @@ paid: money(1, "USD"),
 
 ```text
 Type 'Amount<"USD">' is not assignable to type 'Amount<"GBP"> | Amount<"INR"> | null | undefined'.
+```
+
+## 207. The smallest units of an amount by their old name
+
+```ts
+look(money(25, "GBP").minor + 1);
+```
+
+```text
+Operator '+' cannot be applied to types 'Unavailable<"Money has no minor. Show it with price.text. For sums use money.add and money.times, and minorUnits where a number is needed.">' and 'number'.
 ```

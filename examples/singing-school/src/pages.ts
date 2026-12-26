@@ -149,7 +149,7 @@ export const openMembership = createServerFn().handler(async () => {
   ]);
   const show = ({ price, first }: typeof month) => ({
     price: price.text,
-    first: first.minor < price.minor ? (first.minor ? first.text : "nothing") : null,
+    first: first.minorUnits < price.minorUnits ? (first.minorUnits ? first.text : "nothing") : null,
   });
   return {
     month: show(month),

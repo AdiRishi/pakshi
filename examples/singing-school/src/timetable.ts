@@ -118,7 +118,7 @@ export async function bookPlace({ classId, ...visit }: Visit & { classId: string
         try {
           return await site.payments.start({
             ...sale,
-            amount: money(0, paysIn),
+            amount: money.zero(paysIn),
             creates: { bookings: booking, freePlaces: { month: monthOf(starts) } },
           });
         } catch (error) {

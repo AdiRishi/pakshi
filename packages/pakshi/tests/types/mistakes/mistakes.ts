@@ -1127,3 +1127,6 @@ await courses.create({
   // @ts-expect-error
   paid: money(1, "USD"),
 });
+// 207. The smallest units of an amount by their old name
+// @ts-expect-error
+look(money(25, "GBP").minor + 1);

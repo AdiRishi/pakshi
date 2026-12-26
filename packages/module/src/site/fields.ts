@@ -476,7 +476,7 @@ export const field: FieldFunctions = {
   },
   number: kind("number"),
   money: ({ default: amount, currency, ...options }) => {
-    const start = amount && { default: wireMoney(amount.minor, amount.currency) };
+    const start = amount && { default: wireMoney(amount.minorUnits, amount.currency) };
     return isOneCurrency(currency)
       ? kind("money")({ ...options, currency, ...start })
       : kind("amount")({ ...options, currencies: currency, ...start });

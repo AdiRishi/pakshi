@@ -29,7 +29,7 @@ async function listRecentCourses(paysIn: Pays) {
 }
 
 const takeOff = (price: Money<Pays>, paid: Money<Pays>) =>
-  paid.minor < price.minor ? money.subtract(price, paid) : money(0, price.currency);
+  paid.minorUnits < price.minorUnits ? money.subtract(price, paid) : money.zero(price.currency);
 
 /** What the month and the year cost this visitor, and what the first one costs. */
 export async function offerMembership(paysIn: Pays) {

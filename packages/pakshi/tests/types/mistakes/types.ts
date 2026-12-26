@@ -560,3 +560,5 @@ const course = await classes.create({
 is<Same<(typeof course)["price"]["currency"], "INR" | "GBP">>();
 is<Same<NonNullable<(typeof course)["paid"]>["currency"], "INR" | "GBP">>();
 await classes.list({ currency: "GBP", orderBy: { price: "asc" } });
+is<Same<ReturnType<typeof money.zero<"GBP">>["currency"], "GBP">>();
+look(money.add(money.zero("GBP"), money(25, "GBP")).minorUnits + 1);

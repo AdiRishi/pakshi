@@ -260,7 +260,7 @@ import { field, money, type Money } from "pakshi";
 import { site } from "../site";
 
 const month = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
-const nothing = money(0, "GBP");
+const nothing = money.zero("GBP");
 
 site.report("months", {
   label: "Money by month",
@@ -355,7 +355,7 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 
 - **The page in `returnTo` isn't proof.** Somebody can open it by hand, and a bank transfer can be on its way for days. Do what follows from a payment in `payment.paid`, and ask `site.access`.
 - **Read the price on the server.** Take it from the entry or work it out there, never from what the browser sends.
-- **Show `price.text`.** `price.minor` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
+- **Show `price.text`.** `price.minorUnits` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
 - **Somebody who is signed in finds only what their account paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest paid moves to their account when they sign in with the same email address.
 - **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link) or `mine`.

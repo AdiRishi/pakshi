@@ -1,5 +1,6 @@
 import { decimalsOf, moneyText } from "@repo/definition/values";
 
+import type { Unavailable } from "./advice.ts";
 import { refuseText } from "./refuse-text.ts";
 
 export type Currency =
@@ -26,11 +27,13 @@ export type Currency =
 /** An amount with its currency. Use `text` in a text: the object itself throws there, and so do links, pictures and formatted text. Make one with `money(25, "GBP")`, or read it from a money field. */
 export type Money<C extends Currency = Currency> = C extends unknown ? Amount<C> : never;
 export interface Amount<C extends Currency> {
-  /** In the smallest unit: 2500 is £25.00. Show `text` to people, not this. */
-  readonly minor: number;
+  /** In the smallest unit of the currency: 2500 is £25.00, and 2500 is ¥2,500. For sums, never for people. */
+  readonly minorUnits: number;
   readonly currency: C;
   /** Ready to show, in the site's own format: "£25.00" or "₹4,999". */
   readonly text: string;
+  /** Pakshi has no `minor`, `amount`, `value` or `cents` on money. */
+  readonly minor: Unavailable<"Money has no minor. Show it with price.text. For sums use money.add and money.times, and minorUnits where a number is needed.">;
 }
 
 interface MoneyFunctions {
@@ -40,6 +43,8 @@ interface MoneyFunctions {
   subtract<C extends Currency>(from: Money<C>, amount: Money<NoInfer<C>>): Money<C>;
   /** Rounds half up. `money.times(price, 0.9)` takes 10% off. */
   times<C extends Currency>(amount: Money<C>, factor: number): Money<C>;
+  /** Nothing, in this currency. */
+  zero<const C extends Currency>(currency: C): Money<C>;
 }
 
 let language = "en";
@@ -49,18 +54,19 @@ export function writeMoneyIn(first: string) {
 }
 
 /** Makes an amount from the smallest units, such as pence. */
-export function fromMinor(minor: number, currency: Currency): Money {
-  if (!Number.isSafeInteger(minor) || minor < 0)
-    throw new RangeError(`An amount can't be ${minor < 0 ? "below zero" : "this large"}.`);
+export function fromMinor(minorUnits: number, currency: Currency): Money {
+  if (!Number.isSafeInteger(minorUnits) || minorUnits < 0)
+    throw new RangeError(`An amount can't be ${minorUnits < 0 ? "below zero" : "this large"}.`);
   // Worked out when it is read, because a constant can exist before the site says its language.
-  const amount: Amount<Currency> = {
-    minor,
+  const amount = {
+    minorUnits,
     currency,
     get text() {
-      return moneyText(minor, currency, language);
+      return moneyText(minorUnits, currency, language);
     },
   };
-  // SAFETY: One amount has one currency, and `Money` is the union of them.
+  // SAFETY: One amount has one currency, and `Money` is the union of them. `minor` is only in the
+  // type, where it holds the sentence for whoever reads it.
   return refuseText(amount as Money, "Show an amount with its text, as in ${price.text}.");
 }
 
@@ -86,16 +92,20 @@ const make = Object.assign(
   {
     add: (first: Money, ...rest: Money[]) =>
       fromMinor(
-        sameCurrency(first, rest).reduce((total, { minor }) => total + minor, first.minor),
+        sameCurrency(first, rest).reduce(
+          (total, { minorUnits }) => total + minorUnits,
+          first.minorUnits,
+        ),
         first.currency,
       ),
     subtract(from: Money, amount: Money) {
       sameCurrency(from, [amount]);
-      return fromMinor(from.minor - amount.minor, from.currency);
+      return fromMinor(from.minorUnits - amount.minorUnits, from.currency);
     },
     // 145 * 0.7 is 101.49999999999999, and 15 digits bring back the 101.5 that rounds up.
-    times: ({ minor, currency }: Money, factor: number) =>
-      fromMinor(Math.round(Number((minor * factor).toPrecision(15))), currency),
+    times: ({ minorUnits, currency }: Money, factor: number) =>
+      fromMinor(Math.round(Number((minorUnits * factor).toPrecision(15))), currency),
+    zero: (currency: Currency) => fromMinor(0, currency),
   },
 );
 
