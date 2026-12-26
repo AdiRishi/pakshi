@@ -1,12 +1,11 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useAction } from "pakshi/react";
 
-import { Action, Code, Command, Field, Problem, Sure, typedIn, useChange } from "../components";
+import { Action, Code, Command, Field, Problem, Sure, typedIn, whyNot } from "../components";
 import { newKey, openKeys, stopKey } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/keys")({
-  loader: ({ params }) => openKeys({ data: params }),
+  loader: ({ params }) => openKeys(params),
   head: ({ params }) => ({ meta: [{ title: `Deploy keys of ${params.name} | Pakshi Cloud` }] }),
   component: Keys,
 });
@@ -17,8 +16,7 @@ function Keys() {
   const keys = Route.useLoaderData();
   const { isAdmin } = project.useLoaderData();
   const { name } = Route.useParams();
-  const stop = useServerFn(stopKey);
-  const { change, isBusy, problem } = useChange();
+  const { run: stop, pending, refused } = useAction(stopKey);
   return (
     <section className="mt-8 max-w-xl">
       <h2>Deploy keys</h2>
@@ -42,8 +40,8 @@ function Keys() {
                 <Sure
                   label="End"
                   yes={`End ${keyName}`}
-                  isBusy={isBusy}
-                  onYes={() => change(() => stop({ data: { name, id } }))}
+                  isBusy={pending}
+                  onYes={() => stop({ name, id })}
                 >
                   Whatever deploys with it can’t do that from now on.
                 </Sure>
@@ -52,7 +50,7 @@ function Keys() {
           ))}
         </ul>
       )}
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(refused)}</Problem>
       {isAdmin ? (
         <NewKey />
       ) : (
@@ -64,9 +62,7 @@ function Keys() {
 
 function NewKey() {
   const { name } = Route.useParams();
-  const make = useServerFn(newKey);
-  const [key, setKey] = useState<string>();
-  const { change, isBusy, problem } = useChange();
+  const { run: make, pending, refused, value: key } = useAction(newKey);
   if (key !== undefined)
     return (
       <output className="mt-8 block">
@@ -87,12 +83,7 @@ function NewKey() {
       onSubmit={(event) => {
         event.preventDefault();
         const { "key-name": keyName = "" } = typedIn(event.currentTarget);
-        change(async () => {
-          const answer = await make({ data: { name, keyName } });
-          if ("problem" in answer) return answer.problem;
-          setKey(answer.key);
-          return undefined;
-        });
+        void make({ name, keyName });
       }}
     >
       <Field
@@ -102,9 +93,11 @@ function NewKey() {
         autoCapitalize="words"
         maxLength={60}
       />
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(refused)}</Problem>
       <div className="mt-5">
-        <Action isBusy={isBusy}>Make a key</Action>
+        <Action isBusy={pending} needsScript>
+          Make a key
+        </Action>
       </div>
     </form>
   );

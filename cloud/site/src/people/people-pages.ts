@@ -1,7 +1,6 @@
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { action, field, go, query } from "pakshi";
 
-import { openForVisitor, orNotFound, problemOf } from "../command/answers";
+import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { longestName, site } from "../site";
 import { readEmail } from "./email-address";
 import {
@@ -14,32 +13,32 @@ import {
   removeMember,
   removeProjectMember,
 } from "./members";
-import { findOrganizationOf, openOrganizationFor, renameOrganization } from "./people";
+import {
+  findOrganizationOf,
+  openOrganizationFor,
+  openProjectFor,
+  renameOrganization,
+} from "./people";
 
-/** People belong to an organization, or to one project of it. */
-const place = z.union([z.object({ organization: z.string() }), z.object({ project: z.string() })]);
-export type Place = z.infer<typeof place>;
-
-const role = z.enum(["admin", "developer"]);
-
-export const openOrganizationPeople = createServerFn()
-  .validator(z.object({ id: z.string() }))
-  .handler(async ({ data }) => {
-    const { id: me } = await site.accounts.require();
-    const organization = await orNotFound(openOrganizationFor(me, data.id, "developer"));
+export const openOrganizationPeople = query({
+  signedIn: true,
+  input: { id: field.text() },
+  run: async ({ input, account }) => {
+    const organization = await orNotFound(openOrganizationFor(account.id, input.id, "developer"));
     return {
-      me,
+      me: account.id,
       name: organization.name,
-      longestName,
       isAdmin: organization.role === "admin",
       members: await listMembers(organization.id),
     };
-  });
+  },
+});
 
-export const openProjectPeople = createServerFn()
-  .validator(z.object({ name: z.string() }))
-  .handler(async ({ data }) => {
-    const { account, project } = await orNotFound(openForVisitor(data.name));
+export const openProjectPeople = query({
+  signedIn: true,
+  input: { name: field.text() },
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
     const { organizationId, role } = project;
     const [organization, members] = await Promise.all([
       findOrganizationOf(account.id, organizationId),
@@ -56,66 +55,76 @@ export const openProjectPeople = createServerFn()
         members: await listMembers(organizationId),
       },
     };
-  });
+  },
+});
 
-async function openOrganization(id: string) {
-  const account = await site.accounts.require();
-  return { account, organization: await openOrganizationFor(account.id, id, "admin") };
-}
+/** People belong to an organization, or to one project of it. */
+export type Place = { readonly organization: string } | { readonly project: string };
+const place = {
+  organization: field.text({ optional: true }),
+  project: field.text({ optional: true }),
+};
+const role = field.select({ options: ["admin", "developer"], default: "developer" });
 
-export const invite = createServerFn({ method: "POST" })
-  .validator(z.object({ place, email: z.string(), role }))
-  .handler(({ data: { place, email, role } }) =>
-    problemOf(async () => {
-      const invited = { email: readEmail(email), role };
-      if ("organization" in place) {
-        const { account, organization } = await openOrganization(place.organization);
-        return inviteToOrganization(organization, account.email, invited);
+export const invite = action({
+  signedIn: true,
+  input: { ...place, role, email: field.text({ format: "email" }) },
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      const invited = { email: readEmail(input.email), role: input.role };
+      if (input.project !== null) {
+        const project = await openProjectFor(account, input.project, "admin");
+        return inviteToProject(project, account.email, invited);
       }
-      const { account, project } = await openForVisitor(place.project, "admin");
-      return inviteToProject(project, account.email, invited);
+      const organization = await openOrganizationFor(account.id, input.organization ?? "", "admin");
+      return inviteToOrganization(organization, account.email, invited);
     }),
-  );
+});
 
-export const rename = createServerFn({ method: "POST" })
-  .validator(z.object({ id: z.string(), name: z.string().trim().min(1).max(longestName) }))
-  .handler(({ data: { id, name } }) =>
-    problemOf(async () => {
-      const { organization } = await openOrganization(id);
-      return renameOrganization(organization.id, name);
+export const rename = action({
+  signedIn: true,
+  input: { id: field.text(), name: field.text({ maxLength: longestName }) },
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      const { id } = await openOrganizationFor(account.id, input.id, "admin");
+      await renameOrganization(id, input.name);
     }),
-  );
+});
 
-export const setRole = createServerFn({ method: "POST" })
-  .validator(z.object({ place, id: z.string(), role }))
-  .handler(({ data: { place, id, role } }) =>
-    problemOf(async () => {
-      if ("organization" in place) {
-        const { organization } = await openOrganization(place.organization);
-        return changeRole(organization.id, id, role);
-      }
-      const { project } = await openForVisitor(place.project, "admin");
-      return changeProjectRole(project.id, id, role);
+export const setRole = action({
+  signedIn: true,
+  input: { ...place, role, id: field.text() },
+  refusals,
+  run: ({ input: { organization, project, id, role }, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      if (project !== null)
+        return changeProjectRole((await openProjectFor(account, project, "admin")).id, id, role);
+      const own = await openOrganizationFor(account.id, organization ?? "", "admin");
+      return changeRole(own.id, id, role);
     }),
-  );
+});
 
 /** Admins remove others, and everybody can leave. */
-export const remove = createServerFn({ method: "POST" })
-  .validator(z.object({ place, id: z.string() }))
-  .handler(({ data: { place, id } }) =>
-    problemOf(async () => {
-      const { id: me } = await site.accounts.require();
-      if ("organization" in place) {
-        const own = await site.data.memberships.get({ id });
-        const organization = await openOrganizationFor(
-          me,
-          place.organization,
-          own ? "developer" : "admin",
-        );
-        return removeMember(organization.id, id);
+export const remove = action({
+  signedIn: true,
+  input: { ...place, id: field.text() },
+  refusals,
+  run: async ({ input: { organization, project, id }, account, refuse }) => {
+    const isOwn = await orRefuse(refuse, async () => {
+      if (project !== null) {
+        const own = await site.data.projectMemberships.get({ id });
+        const from = await openProjectFor(account, project, own ? "developer" : "admin");
+        await removeProjectMember(from.id, id);
+        return own !== null;
       }
-      const own = await site.data.projectMemberships.get({ id });
-      const { project } = await openForVisitor(place.project, own ? "developer" : "admin");
-      return removeProjectMember(project.id, id);
-    }),
-  );
+      const own = await site.data.memberships.get({ id });
+      const needed = own ? "developer" : "admin";
+      const from = await openOrganizationFor(account.id, organization ?? "", needed);
+      await removeMember(from.id, id);
+      return own !== null;
+    });
+    if (isOwn) return go("/projects");
+  },
+});

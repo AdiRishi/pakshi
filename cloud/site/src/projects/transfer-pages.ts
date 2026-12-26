@@ -1,32 +1,34 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 import { redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { action, field, go, query } from "pakshi";
 
-import { answerOf, openForVisitor, orNotFound, problemOf } from "../command/answers";
-import { addOrganization, findRole } from "../people/people";
+import { orNotFound, orRefuse, refusals } from "../command/answers";
+import { addOrganization, findRole, openProjectFor } from "../people/people";
 import { site } from "../site";
 import { say } from "../words";
 import { linkForOwner, type Project, readStatus } from "./projects";
 import { listSecrets } from "./secrets";
 import { cancelOffer, findOfferFor, listNewHomes, offerProject, takeOver } from "./transfer";
 
-const project = z.object({ name: z.string() });
+const one = { name: field.text() };
 
-export const offer = createServerFn({ method: "POST" })
-  .validator(project.extend({ email: z.string() }))
-  .handler(({ data: { name, email } }) =>
-    problemOf(async () => {
-      const { account, project } = await openForVisitor(name, "admin");
-      return offerProject(project, email, account.id);
+export const offer = action({
+  signedIn: true,
+  input: { ...one, email: field.text({ format: "email" }) },
+  refusals,
+  run: ({ input: { name, email }, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      await offerProject(await openProjectFor(account, name, "admin"), email, account.id);
     }),
-  );
+});
 
-export const takeBack = createServerFn({ method: "POST" })
-  .validator(project)
-  .handler(({ data }) =>
-    problemOf(async () => cancelOffer((await openForVisitor(data.name, "admin")).project)),
-  );
+export const takeBack = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => cancelOffer(await openProjectFor(account, input.name, "admin"))),
+});
 
 /** The names of the secrets that stay, and where payments go. `null` if Cloudflare can't say now. */
 async function readSecrets(project: Project) {
@@ -40,10 +42,10 @@ async function readSecrets(project: Project) {
 }
 
 /** What somebody reads before they take a project over, or `offer: null` for everybody else. */
-export const openOffer = createServerFn()
-  .validator(project)
-  .handler(async ({ data: { name } }) => {
-    const account = await site.accounts.require();
+export const openOffer = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input: { name }, account }) => {
     const found = await findOfferFor(account.id, name);
     if (!found) {
       const project = await site.system.data.projects.get({ name });
@@ -72,28 +74,29 @@ export const openOffer = createServerFn()
         homes: homes.map(({ id, name }) => ({ id, name })),
       },
     };
-  });
+  },
+});
 
-/** Returns why it didn't work, or goes to what is left to do. */
-export const take = createServerFn({ method: "POST" })
-  .validator(
-    project.extend({
-      until: z.date(),
-      organizationId: z.string().nullable(),
-      keepsGiver: z.boolean(),
-    }),
-  )
-  .handler(async ({ data: { name, ...choices } }) => {
-    const account = await site.accounts.require();
-    const problem = await problemOf(() => takeOver(account, name, choices));
-    if (problem !== undefined) return problem;
-    throw redirect({ to: "/projects/$name/taken", params: { name } });
-  });
+export const take = action({
+  signedIn: true,
+  input: {
+    ...one,
+    until: field.datetime(),
+    organizationId: field.text({ optional: true }),
+    keepsGiver: field.boolean(),
+  },
+  refusals,
+  run: async ({ input: { name, ...choices }, account, refuse }) => {
+    await orRefuse(refuse, () => takeOver(account, name, choices));
+    return go(`/projects/${name}/taken`);
+  },
+});
 
-export const openTaken = createServerFn()
-  .validator(project)
-  .handler(async ({ data }) => {
-    const { project } = await orNotFound(openForVisitor(data.name, "admin"));
+export const openTaken = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "admin"));
     const [secrets, domain] = await Promise.all([
       readSecrets(project),
       project.mainDomainId === null
@@ -101,14 +104,18 @@ export const openTaken = createServerFn()
         : site.system.data.domains.get({ id: project.mainDomainId }),
     ]);
     return { secrets, domain: domain?.hostname ?? null };
-  });
+  },
+});
 
-/** For the person themselves, who then chooses a password in Studio. */
-export const becomeOwner = createServerFn({ method: "POST" })
-  .validator(project)
-  .handler(({ data }) =>
-    answerOf(async () => {
-      const { account, project } = await openForVisitor(data.name, "admin");
-      return { url: (await linkForOwner(project, account.email)).url };
-    }),
-  );
+/** Opens Studio for the person themselves, who then chooses a password there. */
+export const becomeOwner = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: async ({ input, account, refuse }) => {
+    const { url } = await orRefuse(refuse, async () =>
+      linkForOwner(await openProjectFor(account, input.name, "admin"), account.email),
+    );
+    return go(url);
+  },
+});
