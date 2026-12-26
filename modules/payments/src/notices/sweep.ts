@@ -1,9 +1,12 @@
+import { Records } from "@repo/data";
 import { Call, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
+import { recordFor } from "../books/rows.ts";
+import { runTheirs } from "../books/theirs.ts";
 import { doAt, newsJob, noticeJob, renewJob, sendRefundJob, settleJob } from "../jobs.ts";
 import { Method } from "../provider/values.ts";
 import { Providers } from "../providers.ts";
@@ -49,6 +52,7 @@ export const sweep = Effect.gen(function* () {
     );
   }
   yield* closeForgotten;
+  yield* cancelUnpaid;
   yield* lookAtMoved;
   yield* forgetCards;
   yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;
@@ -64,6 +68,25 @@ const closeForgotten = Effect.gen(function* () {
   for (const payment of old.slice(0, atOnce)) {
     yield* payments.close(payment.id, "forgotten");
     yield* freePlaces(payment);
+  }
+}).pipe(transaction);
+
+/**
+ * What somebody owes again and never paid goes after its time, as an order does. It stays for staff if
+ * other money came for it.
+ */
+const cancelUnpaid = Effect.gen(function* () {
+  const { sql, payments, watched } = yield* Books;
+  const late = yield* payments.find(sql`state = 'open' AND for_id IS NOT NULL
+    AND held_until < ${yield* Clock.currentTimeMillis}
+    AND NOT EXISTS (SELECT 1 FROM payments o WHERE o.for_collection = payments.for_collection
+      AND o.for_id = payments.for_id AND o.state IN ('processing', 'paid') AND o.refunded < o.amount)
+    AND id NOT IN (SELECT payment_id FROM payments_attempts
+      WHERE ${watched} AND payment_id IS NOT NULL)`);
+  for (const payment of late.slice(0, atOnce)) {
+    const record = recordFor(payment);
+    // Its bill closes with it.
+    if (record) yield* runTheirs((yield* Records).delete([record]));
   }
 }).pipe(transaction);
 
