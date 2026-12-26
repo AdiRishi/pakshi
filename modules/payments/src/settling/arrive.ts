@@ -178,6 +178,7 @@ const renew = Effect.fnUntraced(function* (
     failedAt: null,
     failures: 0,
     reminders: 0,
+    warns: one.every === "year",
     // Somebody else has helped out, so its owner says again how they pay the next one.
     needsBuyer: forAnother,
     // They signed in with the address of the plan and paid for it, so it is theirs and their browser's

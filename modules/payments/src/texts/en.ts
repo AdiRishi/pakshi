@@ -150,6 +150,11 @@ export const en = {
   "mail.failedWhy": "Your bank didn't pay {amount} for \"{title}\". You haven't been charged.",
   "mail.failedPlan": "We'll try again in the next days. Without a payment, it ends on {day}.",
   "mail.failedSale": "What we kept for you is free again. You can start again on our website.",
+  "mail.chargeSoon": "Coming up: {amount} for {title}",
+  "mail.chargeSoonHeading": "A payment is coming",
+  "mail.chargeSoonWhy": 'On {day}, we take {amount} for "{title}". You don\'t have to do anything.',
+  "mail.chargeSoonCard":
+    "It comes from {card}. If you don't want to go on, stop it before that day.",
   "mail.toPay": "Time to pay: {title}",
   "mail.toPayWhy":
     'The next payment of {amount} for "{title}" is due on {day}. Nothing is charged until you approve it.',

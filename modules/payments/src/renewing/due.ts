@@ -53,6 +53,7 @@ const doNow = Effect.fnUntraced(function* (id: string) {
   if (step.at > now) yield* postpone(id, step.at);
   else if (yield* isChanging(one)) yield* postpone(id, now + hour);
   else if (step.what === "charge") return one;
+  else if (step.what === "warn") yield* warn(one);
   else if (step.what === "remind") yield* remind(one);
   else if (step.what === "start") yield* start(one);
   else yield* end(one);
@@ -148,6 +149,14 @@ const prepareCharge = Effect.fnUntraced(function* (subscription: string) {
     { _tag: "charged", card: method.label },
   );
   return { attempt, one: null };
+});
+
+const warn = Effect.fnUntraced(function* (one: Subscription) {
+  const { note } = yield* Books;
+  const about = { subscription: one.id };
+  yield* saveSubscription(one.id, { warns: false });
+  yield* announce("charge_soon", [one.id, one.paidUntil], about);
+  yield* note(about, { _tag: "warned" });
 });
 
 const remind = Effect.fnUntraced(function* (one: Subscription) {

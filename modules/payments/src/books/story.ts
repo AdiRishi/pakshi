@@ -65,6 +65,7 @@ export const Note = Schema.TaggedUnion({
   needs_buyer: {},
   /** Staff have to decide first. */
   paused: {},
+  warned: {},
   stopped: { by: Schema.Literals(["buyer", "site"]) },
   stopped_by_staff: { staff: Text, now: Schema.Boolean },
   kept: {},

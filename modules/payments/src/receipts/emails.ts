@@ -445,6 +445,35 @@ export const billEmail = defineEmail({
   example: Effect.map(example, ({ title, amount, link }) => ({ title, amount, pay: link })),
 });
 
+export const chargeSoonEmail = defineEmail({
+  id: "payments.charge_soon",
+  title: forStaff.said("email.chargeSoon"),
+  when: forStaff.said("email.chargeSoonWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.chargeSoon",
+    heading: "mail.chargeSoonHeading",
+    opening: "mail.chargeSoonWhy",
+    button: "mail.manage",
+  },
+  labels: { ...labels, ...amountLabel, day: forStaff.said("value.dueOn") },
+  write: (
+    { title, amount, day, card, manage }: Sale & { day: Day; card: string; manage: string },
+    reader,
+  ) => ({
+    values: { title, amount, day },
+    url: manage,
+    parts: [{ text: forVisitors.in(reader)("mail.chargeSoonCard", { card }) }],
+  }),
+  example: Effect.map(example, ({ title, amount, nextMonth, link }) => ({
+    title,
+    amount,
+    day: nextMonth,
+    card: "Visa 4242",
+    manage: link,
+  })),
+});
+
 export const toPayEmail = defineEmail({
   id: "payments.to_pay",
   title: forStaff.said("email.to_pay"),
@@ -522,6 +551,7 @@ export const paymentEmails = [
   mistakenEmail,
   failedEmail,
   billEmail,
+  chargeSoonEmail,
   toPayEmail,
   stoppedEmail,
   overEmail,

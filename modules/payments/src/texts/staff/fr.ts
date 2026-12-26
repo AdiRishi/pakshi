@@ -56,6 +56,7 @@ export const fr = translation<typeof en>()({
   "note.started": "Quelqu'un veut payer « {title} ».",
   "note.on_its_way": "L'argent est en route depuis la banque.",
   "note.arrived": "L'argent est arrivé.",
+  "note.warned": "L'acheteur a reçu un e-mail annonçant le prochain paiement.",
   "note.nothing_to_pay": "Il n'y avait rien à payer.",
   "note.allGoesBack": "Tout est remboursé.",
   "note.cancelled_unpaid": "Annulé avant d'être payé.",
@@ -211,6 +212,9 @@ export const fr = translation<typeof en>()({
     "Quand l'argent arrive pour quelque chose qui n'est plus disponible. Tout est rendu.",
   "email.failed": "Un paiement n'a pas fonctionné",
   "email.failedWhen": "Quand la banque refuse un paiement, par exemple pour un renouvellement.",
+  "email.chargeSoon": "Un débit arrive",
+  "email.chargeSoonWhen":
+    "Une semaine avant de débiter une carte pour une nouvelle année, ou après une période gratuite ou moins chère.",
   "email.to_pay": "C'est le moment de payer",
   "email.to_payWhen": "Quand un renouvellement est dû et que l'acheteur doit l'approuver.",
   "email.stopped": "Un abonnement a été arrêté",
