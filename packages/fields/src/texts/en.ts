@@ -1,5 +1,5 @@
 export const en = {
-  amount: "Write an amount in {currency}.",
+  amount: "Write an amount in {currency} with nothing between the thousands, such as 1250.",
   amountEach: "Write an amount for each currency.",
   date: "Choose a date.",
   decimals: "Use {most} decimals at most.",

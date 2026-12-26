@@ -17,6 +17,8 @@ import { currentContext } from "../calling/context.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
+import { leadTo } from "../page/go.ts";
+import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
@@ -166,7 +168,7 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
         returnTo: `/${string}`;
       } & (Several<S> extends true ? { language: Language<S> } : {})
     >,
-  ): Promise<{ readonly url: string }>;
+  ): Promise<{ readonly url: string } & Go>;
   readonly orders: {
     /** An order of the visitor's own. Anybody else's is `null`. */
     get(which: { readonly id: string }): Promise<Order | null>;
@@ -226,11 +228,13 @@ export function shopClient(scope: Scope) {
         ask("shop.cart.applyCode", { ...speaking(options), code }),
     },
     checkout: async ({ returnTo, ...options }: { returnTo: string; language?: string }) =>
-      ask("shop.checkout", {
-        ...speaking(options),
-        returnTo,
-        cameFrom: currentContext().page,
-      }),
+      leadTo(
+        await ask("shop.checkout", {
+          ...speaking(options),
+          returnTo,
+          cameFrom: currentContext().page,
+        }),
+      ),
     orders: {
       get: async ({ id }: { readonly id: string }) => ask("shop.orders.get", { id }),
       mine: async () => ask("shop.orders.mine", {}),

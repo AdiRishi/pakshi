@@ -5,7 +5,7 @@ import { type Context, currentContext } from "../calling/context.ts";
 import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
-import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { about, fieldsOfInput, type ServedWithFields, type Returned, type Run } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { hideFailure } from "./hide-failure.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
@@ -68,8 +68,9 @@ export function query(written: Written | Run) {
       throw await hideFailure(context, known.name, error);
     });
   };
-  const known: Served = {
+  const known: ServedWithFields = {
     kind: "query",
+    fields,
     // A query has no files, so TanStack Start sends its input as it is.
     serve: async (data) => sendFile(await read(data instanceof FormData ? {} : data)),
   };

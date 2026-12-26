@@ -3,7 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
-  amount: "Écrivez un montant en {currency}.",
+  amount: "Écrivez un montant en {currency} sans signe entre les milliers, par exemple 1250.",
   amountEach: "Écrivez un montant pour chaque devise.",
   date: "Choisissez une date.",
   decimals: "Utilisez {most} décimales au plus.",

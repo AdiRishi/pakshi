@@ -9,6 +9,11 @@ export const mfe = translation<typeof en>()({
   signIn: "Konekte",
   signInLead: "Nou pou avoy ou enn kod par imel.",
   signInLeadNew: "Nou pou avoy ou enn kod par imel. Si ou nouvo isi, li kree ou kont osi.",
+  isSent:
+    "Kikenn fek ranpli enn form lor sa ordinater-la. Kan ou konekte, li pou avoye lor ou nom.",
+  waitsForLook:
+    "Kikenn fek ranpli enn form lor sa ordinater-la. Kan ou finn konekte, ou kapav get li ek avoy li.",
+  notMine: "Pa ti mwa sa. Efas li.",
   email: "Ladres imel",
   emailWrong: "Ekrir enn ladres imel, kouma asha@example.com.",
   emailCode: "Avoy mwa enn kod",

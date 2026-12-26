@@ -15,6 +15,19 @@ it.each([
   expect(readDecimal(text, 2)?.units).toBe(units);
 });
 
+it.each([
+  ["1,250", "en-GB", 125_000],
+  ["1.250", "de", 125_000],
+  ["12,345", "hi", 1_234_500],
+  // Here each sign stands before the decimals, and there are too many of those.
+  ["1.250", "en-GB", undefined],
+  ["1,250", "de", undefined],
+  ["1,250", "fr", undefined],
+  ["0,125", "en-GB", undefined],
+])("reads %s as people who read %s mean it", (text, language, units) => {
+  expect(readDecimal(text, 2, language)?.units).toBe(units);
+});
+
 it.each(["1,250", "12.505", "nope", "", "1,25,0.5", "12.", "1.2.3"])(
   "refuses %j instead of guessing",
   (text) => {

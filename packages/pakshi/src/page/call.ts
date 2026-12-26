@@ -26,6 +26,11 @@ export interface Served {
   readonly serve: (data: ValueObject | FormData | undefined) => Promise<Returned>;
 }
 
+/** On the server, a form also finds the fields there. They aren't in `Served`, whose types a site gets. */
+export interface ServedWithFields extends Served {
+  readonly fields: Fields;
+}
+
 /** The fields of an `input`. A file stands beside a list, because the page sends it by its name. */
 export function fieldsOfInput(input: WrittenInput = {}): Fields {
   // SAFETY: The types only take fields, and code that isn't type-checked gets a sentence below.

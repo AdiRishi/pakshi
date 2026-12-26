@@ -43,6 +43,8 @@ export const en = {
   "refused.inUse": "Something else still needs this, so it stays.",
   "refused.tooMany": "This was done too often. Please try again later.",
   "refused.signIn": "Please sign in first.",
+  "refused.checkAgain": "You are signed in now. Look at this again, and send it.",
+  "refused.tooLate": "This has waited too long. Please fill it in again.",
   "refused.cannotPay": "Nobody can pay here at the moment.",
   "refused.failed":
     "This didn't work. Please try again. If it goes wrong once more, tell us this number: {id}.",

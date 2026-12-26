@@ -45,6 +45,8 @@ export const mfe = translation<typeof en>()({
   "refused.inUse": "Enn lot kiksoz ankor bizin li, alor li reste.",
   "refused.tooMany": "Sa finn fer tro souvan. Reesey pli tar.",
   "refused.signIn": "Konekte avan.",
+  "refused.checkAgain": "Ou konekte aster. Get sa enn lot fwa, ek avoy li.",
+  "refused.tooLate": "Sa finn atann tro lontan. Ranpli li ankor enn fwa.",
   "refused.cannotPay": "Personn pa kapav peye isi pou lemoman.",
   "refused.failed": "Sa pa finn marse. Reesey. Si li pa marse ankor, donn nou sa nimero-la: {id}.",
 });
