@@ -2,7 +2,7 @@
 export const ownBindings = [
   "OBJECT",
   "LOCATION_HINT",
-  "JOBS",
+  "JOBS_A_MINUTE",
   "FILES",
   "DEPLOYERS",
   "IMAGES",

@@ -92,7 +92,7 @@ export const publishDue = Effect.fnUntraced(function* ({
   yield* publish({ ...name, revision, languages: languages ?? [], isPlanned: true }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
       refusal.code === "condition"
-        ? // Somebody saved the draft at this very moment. The queue brings the job again.
+        ? // Somebody saved the draft at this very moment. The job is tried again.
           Effect.die(refusal)
         : batch([
             sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},

@@ -1,6 +1,6 @@
 {
 "number": 1,
-"why": "The first one.",
+"why": "The first one. A rewind gives the Runtime the state of today, so that the site can close itself, and `secret renew` says whether it is part of a rewind.",
 "parts": {
 "DELETE /api/login": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"not":{}},"names":{}}},
 "DELETE /api/projects/:project": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"anyOf":[{"type":"object","properties":{"dataGoesAt":{"type":"string"}},"required":["dataGoesAt"],"additionalProperties":true}]},"names":{}}},

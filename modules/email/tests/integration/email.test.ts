@@ -34,7 +34,7 @@ it("doesn't repeat the emails of a job that runs again", async () => {
   expect(await site.emails()).toHaveLength(4);
 });
 
-it("sends an email once when the queue brings it twice", async () => {
+it("sends an email once when its job runs twice", async () => {
   const site = await openSite();
   await site.send({ to: "asha@home.example" });
   site.queue.push(...site.queue);

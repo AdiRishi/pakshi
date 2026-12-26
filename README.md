@@ -18,7 +18,7 @@ pnpm dev
 A site is two Workers. The **site's Worker** has the pages and the owner's own code. The **Runtime** has everything that Pakshi does. It is the same program for every site, and it reads the site's definition from its database.
 
 ```text
-visitor ─> site's Worker ─> Runtime Worker ─> site's object ─> R2, Queues, Vectorize, Workers AI, Browser Run
+visitor ─> site's Worker ─> Runtime Worker ─> site's object ─> R2, Vectorize, Workers AI, Browser Run
                 ^                                  │
                 └──────────── handlers ────────────┘
 staff ─> Studio ─> Runtime Worker ─> site's object
@@ -28,6 +28,8 @@ The **site's object** is one Durable Object, `SiteObject`. The site's database i
 
 An object is one program in one place, and it does one thing at a time. So long work is cut into pieces, a transaction can't wait for anything, and the object is made near most of the site's visitors. `apps/runtime/src/shell.ts` holds one or two versions of the Runtime, and a row in the database says which one visitors get.
 
+The object also does the site's jobs: emails, handlers, schedules and publishing. They are rows in the table `pakshi_jobs`. Cloudflare wakes the object with an alarm when the next one is due, so nothing runs for a site that has nothing to do. `apps/runtime/src/background.ts` starts them, ten at a time, and codes for signing in have places of their own. A job that runs is believed for a minute at a time. If its object ends, it comes due again by itself, so a job can run twice.
+
 ## Where things are
 
 | Workspace                   | What it is for                                                                                                                 |
@@ -36,7 +38,7 @@ An object is one program in one place, and it does one thing at a time. So long 
 | `packages/module`           | What all modules import: the services and the calls of the Runtime, and the builders of fields and collections.                |
 | `packages/pakshi-module`    | The npm package `@pakshi/module`, for the authors of extensions, email providers and payment providers.                        |
 | `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
-| `packages/kernel`           | What only the Runtime needs to run modules: delivery of jobs, the clock, releases, and what staff should notice.               |
+| `packages/kernel`           | What only the Runtime needs to run modules: jobs and schedules, releases, and what staff should notice.                        |
 | `packages/addresses`        | What an address needs in each country, in what order, and how the post writes it. The data is Google's, under CC BY 4.0.       |
 | `packages/formatted-text`   | Turns HTML and Markdown into formatted text, for a site that calls `html()` or `markdown()` and for `pakshi import`.           |
 | `packages/fields`           | What the value of a field may be and how it is stored, for collections, accounts and products.                                 |
@@ -60,7 +62,7 @@ An object is one program in one place, and it does one thing at a time. So long 
 | `modules/search`            | Finds what staff have published, by its meaning and by its words.                                                              |
 | `modules/transcripts`       | Writes down what is said in a recording that staff uploaded.                                                                   |
 | `modules/staff`             | The people who work in Studio: how they sign in, their roles and their settings.                                               |
-| `apps/runtime`              | The Runtime Worker: joins the modules and answers requests, queues and the clock.                                              |
+| `apps/runtime`              | The Runtime Worker: joins the modules, answers requests and does the jobs.                                                     |
 | `apps/studio`               | Studio, where the owner's staff run the site. The Runtime Worker serves its files.                                             |
 | `apps/cli`                  | The `pakshi` command: runs a Pakshi site on your computer and puts it into its owner's Cloudflare account.                     |
 | `apps/create-pakshi`        | Makes a new website that runs on Pakshi.                                                                                       |
@@ -69,7 +71,7 @@ An object is one program in one place, and it does one thing at a time. So long 
 | `cloud/edge`                | The Worker between visitors and projects, and between the two Workers of a project.                                            |
 | `cloud/projects`            | Brings a project in Cloudflare to what is wanted, and stores its builds and source.                                            |
 | `cloud/contract`            | What the `pakshi` command asks the Cloud site, and the rule for project names.                                                 |
-| `cloud/infra`               | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                                                             |
+| `cloud/infra`               | The Alchemy stack: namespaces, edge, KV, bucket and routes.                                                                    |
 | `cloud/proof`               | A site and scripts that prove an installation of Pakshi Cloud on a real account.                                               |
 | `examples/starter`          | The site that `npm create pakshi` makes.                                                                                       |
 | `examples/food-bank`        | A food bank's website, and the back office for its staff and volunteers.                                                       |

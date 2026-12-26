@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { defineModule, deriveKey, doing, type SiteStorage } from "@repo/module/runtime";
+import { defineModule, deriveKey, doing, nightly, type SiteStorage } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
@@ -53,15 +53,7 @@ export const staffModule = defineModule(team, {
   },
   things: { member: memberThing, role: roleThing },
   jobs: [doing(cleanUpJob, () => cleanUp)],
-  schedules: () => [
-    {
-      name: cleanUpJob._tag,
-      job: cleanUpJob._tag,
-      payload: {},
-      cron: "41 * * * *",
-      timeZone: "UTC",
-    },
-  ],
+  schedules: (site) => [nightly(cleanUpJob, site)],
 });
 
 export interface StaffOptions {
