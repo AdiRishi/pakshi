@@ -1,5 +1,6 @@
 import { dayText, timeOfDayText } from "@repo/definition/values";
 import { isSameMonth } from "@ui-sdk/core/date";
+import clsx from "clsx";
 
 import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "../app/context.ts";
@@ -9,7 +10,7 @@ import type { DaysProps } from "./calendar.tsx";
 import { eventsOn } from "./days.ts";
 
 /** The events below each other, for a phone. */
-export function Agenda({ days, today, events, linkTo, view }: DaysProps) {
+export function Agenda({ days, today, events, linkTo, view, isByDay = false }: DaysProps) {
   const { language, texts } = useUi();
   // A month also has days of the ones around it, which fill up its weeks.
   const shown = view.span === "month" ? days.filter((day) => isSameMonth(day, view.day)) : days;
@@ -30,12 +31,17 @@ export function Agenda({ days, today, events, linkTo, view }: DaysProps) {
           {here.length === 0 && <p>{texts.calendar.nothing}</p>}
           <ul className="m-0 grid list-none gap-2 p-0">
             {here.map((event) => (
-              <li key={event.id} className="relative grid grid-cols-[4.5rem_minmax(0,1fr)]">
-                <span className="tabular-nums">
-                  {event.start.startsWith(day)
-                    ? timeOfDayText(event.start.slice(11, 16), language)
-                    : texts.calendar.goesOn}
-                </span>
+              <li
+                key={event.id}
+                className={clsx("relative grid", !isByDay && "grid-cols-[4.5rem_minmax(0,1fr)]")}
+              >
+                {!isByDay && (
+                  <span className="tabular-nums">
+                    {event.start.startsWith(day)
+                      ? timeOfDayText(event.start.slice(11, 16), language)
+                      : texts.calendar.goesOn}
+                  </span>
+                )}
                 <span>
                   <PlainLink
                     link={linkTo(event)}

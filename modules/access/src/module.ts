@@ -2,7 +2,7 @@ import { accounts } from "@repo/accounts/contract";
 import { answerTo, Call, defineModule, doing, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { end, give, has, list } from "./calls.ts";
+import { end, give, has, list, opened } from "./calls.ts";
 import { access } from "./contract/index.ts";
 import { forgetGrants, whatIsOpen } from "./grants.ts";
 import { listHolders } from "./holders.ts";
@@ -29,6 +29,7 @@ export const accessModule = defineModule(access, {
   migrations,
   handlers: {
     has: withAccounts(has),
+    opened,
     holders: withAccounts(listHolders),
     list: withAccounts(list),
     give: withAccounts(give),

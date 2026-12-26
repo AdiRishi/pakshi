@@ -4,22 +4,28 @@ import clsx from "clsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { runAction } from "../actions/question.tsx";
+import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
 import { useEventText, type DaysProps } from "./calendar.tsx";
-import { minutesOf, momentOf, partOn } from "./days.ts";
+import { isLong, later, minutesBetween, minutesOf, momentOf, partOn } from "./days.ts";
 import { week, type WeekSpan } from "./week-spans.ts";
 
 /** The days side by side, with the hours from top to bottom. */
-export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd, now }: DaysProps) {
+export function Week({ label, days, today, hours, events, linkTo, now, ...props }: DaysProps) {
+  const { onMove, onAdd, canStretch = true } = props;
   const { language, timeZone, texts, explain } = useUi();
   const describe = useEventText();
-  const parts = events.flatMap((event) =>
-    days.flatMap((day) => {
-      const part = partOn(event, day);
-      return part ? [{ event, day, ...part }] : [];
-    }),
-  );
+  // Whole days would fill a column from top to bottom, so they stand above the hours.
+  const long = events.filter((event) => isLong(event) && days.some((day) => partOn(event, day)));
+  const parts = events
+    .filter((event) => !isLong(event))
+    .flatMap((event) =>
+      days.flatMap((day) => {
+        const part = partOn(event, day);
+        return part ? [{ event, day, ...part }] : [];
+      }),
+    );
   // Long enough for everything that begins or ends here. What only goes on through a day is cut.
   const edges = parts.flatMap(({ start, end, startsBefore, endsAfter }) => [
     ...(startsBefore ? [] : [start, start + 15]),
@@ -42,8 +48,10 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
   const byId = new Map(spans.map(({ id }, at) => [id, parts[at]?.event]));
   const labelOf = ({ id, track, start, end }: WeekSpan) => {
     const event = byId.get(id);
+    const before = spans.find((span) => span.id === id);
+    const isThere = before?.track === track && before.start === start && before.end === end;
     return describe(
-      event && spans.some((span) => span.id === id && span.isFixed)
+      event && isThere
         ? event
         : {
             title: event?.title ?? texts.calendar.newEvent,
@@ -58,16 +66,28 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
     spans,
     from: from * 60,
     until: until * 60,
-    canAdd: onAdd !== undefined,
+    canStretch,
     labelOf,
     message: texts.calendar.moved,
-    onChange: ({ action, id, track, start, end }) => {
-      const at = { start: momentOf(track, start), end: momentOf(track, end) };
+    onAdd:
+      onAdd &&
+      (({ track, start, end }) =>
+        onAdd({ start: momentOf(track, start), end: momentOf(track, end) })),
+    onMove: ({ id, track, start, end }) => {
       const event = byId.get(id);
-      if (action === "add") onAdd?.(at);
-      else if (event && onMove)
-        inBackground(runAction({ onAction: () => onMove(event, at) }, explain));
-      return action === "move";
+      const before = spans.find((span) => span.id === id);
+      if (!event || !before || !onMove) return;
+      const from = momentOf(track, start);
+      // What is short is drawn longer than it is, so its own end counts.
+      const isStretched = end - start !== before.end - before.start;
+      const to = {
+        start: from,
+        end: isStretched
+          ? momentOf(track, end)
+          : later(event.end, minutesBetween(event.start, from)),
+      };
+      const move = runAction({ onAction: () => onMove(event, to) }, explain);
+      inBackground(move.then(() => grid.api.putDown(id)));
     },
   });
   const nowMinutes = minutesOf(
@@ -95,12 +115,40 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
       className: "ui-week",
       children: ({ spans: shown }) => (
         <>
-          <div />
-          {days.map((day) => (
-            <h3 key={day} aria-current={day === today ? "date" : undefined}>
-              {weekday.format(new Date(day))}
-            </h3>
-          ))}
+          <div className="ui-week-head">
+            <div />
+            {days.map((day) => (
+              <h3 key={day} aria-current={day === today ? "date" : undefined}>
+                {weekday.format(new Date(day))}
+              </h3>
+            ))}
+            {long.length > 0 && (
+              <ul className="ui-week-long" aria-label={texts.calendar.overDays}>
+                {long.map((event) => {
+                  const its = days.flatMap((day, at) => (partOn(event, day) ? [at + 1] : []));
+                  return (
+                    <li
+                      key={event.id}
+                      data-tone={event.tone}
+                      className="ui-event truncate"
+                      style={{ gridColumn: `${its[0]} / ${(its.at(-1) ?? 0) + 1}` }}
+                    >
+                      <PlainLink
+                        link={linkTo(event)}
+                        aria-label={describe(event)}
+                        className="font-medium hover:underline"
+                      >
+                        {event.title}
+                      </PlainLink>
+                      {event.detail !== undefined && (
+                        <span className="text-muted-foreground">, {event.detail}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
           <div aria-hidden className="ui-week-hours">
             {Array.from({ length: until - from }, (_, at) => (
               <span key={at}>
@@ -126,7 +174,7 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
                       key={span.id}
                       value={span.id}
                       label={labelOf(span)}
-                      isFixed={span.isFixed}
+                      hint={span.isFixed ? undefined : texts.calendar.hint}
                     >
                       {event
                         ? renderElement(
@@ -141,12 +189,12 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
                           )
                         : texts.calendar.newEvent}
                       <span className="text-muted-foreground block truncate">
-                        {event && !event.start.startsWith(day)
+                        {event && span.id !== event.id
                           ? texts.calendar.goesOn
                           : timeOfDayText(momentOf(day, span.start).slice(11), language)}
                         {event?.detail !== undefined && `, ${event.detail}`}
                       </span>
-                      {!span.isFixed && <span data-span-edge="end" />}
+                      {!span.isFixed && canStretch && <span data-span-edge="end" />}
                     </EventPart>
                   );
                 })}
@@ -172,18 +220,20 @@ const DayColumn = (props: { value: string; label: string; children: ReactNode })
 interface EventPartProps {
   value: string;
   label: string | undefined;
-  isFixed: boolean;
+  /** What a screen reader says that it is, if somebody can move it. */
+  hint: string | undefined;
   children: ReactNode;
 }
 
-const EventPart = ({ value, label, isFixed, children }: EventPartProps) =>
+const EventPart = ({ value, label, hint, children }: EventPartProps) =>
   usePart(
     week,
     "event",
     { value },
     {
       "aria-label": label,
-      className: clsx("ui-event", !isFixed && "cursor-grab touch-none"),
+      "aria-roledescription": hint,
+      className: clsx("ui-event touch-manipulation", hint !== undefined && "cursor-grab"),
       children,
     },
     "li",

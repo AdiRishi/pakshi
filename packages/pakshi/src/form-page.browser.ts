@@ -1,4 +1,6 @@
 // What components need to know about their page, in the browser.
+import { formAnchor } from "@repo/definition/wire";
+
 import { formPath, saysSent, type Question } from "./react/questions.ts";
 import { wayBack } from "./react/way-back.ts";
 
@@ -23,6 +25,10 @@ async function askFor(form: string) {
   const { questions } = (await response.json()) as { questions: readonly Question[] };
   return questions;
 }
+
+/** The server wrote it into the page. After a navigation the page says what the site has. */
+export const thanksOf = (form: string) =>
+  document.getElementById(formAnchor(form))?.dataset["thanks"] ?? null;
 
 /** A page that the browser renders has its scripts already. */
 export const leaveScriptsOut = () => {};

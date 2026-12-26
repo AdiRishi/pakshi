@@ -33,7 +33,8 @@ export const openBooking = createServerFn()
   .handler(async ({ data }) => {
     const booking = await site.data.bookings.get({ link: data.token });
     const evening =
-      booking && (await site.data.evenings.get({ id: booking.eveningId }, { withPrivate: true }));
+      booking &&
+      (await site.system.data.evenings.get({ id: booking.eveningId }, { withPrivate: true }));
     if (!evening) throw notFound();
     const { film, starts, callUrl } = evening;
     return { film, starts, callUrl, people: booking.people };

@@ -83,7 +83,12 @@ export {
 export { Tool, Tools, ToolSeparator } from "./editor/tools.tsx";
 export { Board, type BoardColumn } from "./board/board.tsx";
 export type { Move } from "./board/cards.ts";
-export { Calendar, type CalendarEvent, type CalendarView } from "./calendar/calendar.tsx";
+export {
+  Calendar,
+  calendarDays,
+  type CalendarEvent,
+  type CalendarView,
+} from "./calendar/calendar.tsx";
 export { Bars } from "./charts/bars.tsx";
 export { Figure, Figures } from "./charts/figure.tsx";
 export { LineChart } from "./charts/line-chart.tsx";

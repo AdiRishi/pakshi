@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { chooseLanguage } from "@repo/definition/texts";
+import { languageOfPage } from "@repo/definition/texts";
 import { formAnchor } from "@repo/definition/wire";
 import { goOn, html, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -28,11 +28,9 @@ export function senderOf(
   const from = headers.get("Referer");
   const page = from ? URL.parse(from) : null;
   const isOwn = page?.origin === url.origin;
-  // A page of a site with several languages usually has its own in the address.
-  const inPath = site.languages.find((language) => page?.pathname.split("/").includes(language));
-  const wanted = inPath ?? headers.get("Accept-Language") ?? "";
+  const language = languageOfPage(page?.pathname ?? "/", headers.get("Accept-Language"), site);
   return {
-    visit: { url, params: {}, headers, language: chooseLanguage(wanted, site), framed: false },
+    visit: { url, params: {}, headers, language, framed: false },
     wantsJson: headers.get("Accept")?.includes("application/json") === true,
     page: isOwn ? page.pathname + page.search : "/",
     place: `#${encodeURIComponent(formAnchor(form))}`,
@@ -41,9 +39,16 @@ export function senderOf(
 
 const always = { "Cache-Control": "no-store" };
 
-export function sent({ visit, wantsJson, page, place }: Sender, form: string) {
+/** `thanks` is what staff say in the place of the page. A page that loads again asks for it itself. */
+export function sent(
+  { visit, wantsJson, page, place }: Sender,
+  form: string,
+  thanks: string | null,
+) {
   if (wantsJson)
-    return Effect.succeed(HttpServerResponse.jsonUnsafe({ sent: true }, { headers: always }));
+    return Effect.succeed(
+      HttpServerResponse.jsonUnsafe({ sent: true, thanks }, { headers: always }),
+    );
   const back = new URL(page, visit.url);
   back.searchParams.set("sent", form);
   return goOn(visit, back.pathname + back.search + place);

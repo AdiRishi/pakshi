@@ -59,6 +59,17 @@ export const access = contract("access", {
       who: { visitor: true },
       reads: true,
     }),
+    opened: operation({
+      says: "Which of these entries an account may open.",
+      input: {
+        accountId: Schema.String,
+        collection: Schema.String,
+        ids: Schema.Array(Schema.String),
+      },
+      output: Schema.Array(Schema.String),
+      who: { modules: true },
+      reads: true,
+    }),
     holders: operation({
       says: "Everyone who may open something in a collection now, with the reasons, page by page.",
       input: {
