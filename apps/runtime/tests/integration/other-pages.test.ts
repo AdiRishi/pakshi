@@ -1,0 +1,62 @@
+import { DeploymentApi } from "@repo/definition/deployment-api";
+import { exports } from "cloudflare:workers";
+import { expect, it } from "vitest";
+
+import { browserRoutes } from "../../src/routes/own-address.ts";
+import { openAsOwner, openSite, siteOf, studioAddress } from "../support/studio.ts";
+
+it("gives other pages only Studio's public files and country forms on every route", async () => {
+  await openSite(siteOf({}));
+  const owner = await openAsOwner();
+  const publicPaths = new Set(["/", "/studio", "/studio/*", "/pakshi/addresses/:country"]);
+  const commands = Object.values(DeploymentApi.groups).flatMap(({ endpoints }) =>
+    Object.values(endpoints),
+  );
+  for (const { method, path } of [
+    ...commands,
+    ...browserRoutes,
+    { method: "GET", path: "/pakshi/files/one/a.pdf" },
+  ]) {
+    const url = path.replaceAll(/:\w+/gu, "GB").replace("*", "invitation");
+    const answer = await owner.request(url, {
+      method,
+      redirect: "manual",
+      headers: { "Sec-Fetch-Site": "same-site" },
+    });
+    const expected =
+      method === "GET" && publicPaths.has(path)
+        ? await exports.default.fetch(new Request(studioAddress + url, { redirect: "manual" }))
+        : new Response(null, { status: 403 });
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    expect({ path, status: answer.status, body: await answer.text() }).toEqual({
+      path,
+      status: expected.status,
+      body: await expected.text(),
+    });
+  }
+});
+
+it("accepts a staff change only from Studio, with Origin alone on older browsers", async () => {
+  await openSite(siteOf({}));
+  const owner = await openAsOwner();
+  const change = (headers: Record<string, string>) =>
+    owner.request("/staff/call", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        call: "staff.save_settings",
+        input: { name: "Ada", getsEmails: true },
+      }),
+    });
+  const others: Record<string, string>[] = [
+    { "Sec-Fetch-Site": "same-site", Origin: studioAddress },
+    { "Sec-Fetch-Site": "cross-site" },
+    { Origin: "https://site.example" },
+    { Origin: "null" },
+    {},
+  ];
+  for (const headers of others) expect((await change(headers)).status).toBe(403);
+  expect(await owner.call("staff.me", {})).toMatchObject({ name: "Olga" });
+  expect((await change({ Origin: studioAddress })).status).toBe(200);
+  expect(await owner.call("staff.me", {})).toMatchObject({ name: "Ada" });
+});

@@ -9,7 +9,7 @@ import {
   restoringTable,
   rewindingTable,
 } from "@repo/definition/hosting";
-import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
+import { closedPath, requestingPage, onlyPreviewPath } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
 import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
@@ -32,13 +32,11 @@ import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
 import { followSite } from "./follow-site.ts";
 import { pages as modulePages, pagesInPreview } from "./modules.ts";
-import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
-import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
+import { addressRoute } from "./routes/addresses.ts";
 import { emailRoutes } from "./routes/emails.ts";
+import { browserRoutes, commands, publicPages } from "./routes/own-address.ts";
 import { releaseRoute } from "./routes/release.ts";
 import { siteRoutes } from "./routes/site.ts";
-import { staffRoutes } from "./routes/staff.ts";
-import { studioRoutes } from "./routes/studio.ts";
 import { servicesOf, type Services } from "./services.ts";
 import type { Host as ObjectHost } from "./shell.ts";
 import { readVisitor } from "./visitor.ts";
@@ -133,11 +131,13 @@ export function open(host: ObjectHost<Bound>) {
     ).pipe(Layer.provideMerge(base)),
     options,
   );
-  const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes, studioAddressRoute);
-  const own = HttpRouter.toWebHandler(
-    (bound.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
-      Layer.provideMerge(base),
-    ),
+  const deployer = HttpRouter.toWebHandler(
+    commands(bound.SIMULATED !== undefined).pipe(Layer.provideMerge(base)),
+    options,
+  );
+  const outside = HttpRouter.toWebHandler(publicPages.pipe(Layer.provideMerge(base)), options);
+  const studio = HttpRouter.toWebHandler(
+    HttpRouter.addAll(browserRoutes).pipe(Layer.provideMerge(base)),
     options,
   );
 
@@ -259,9 +259,10 @@ export function open(host: ObjectHost<Bound>) {
       await follower.ready();
       if (door.door === undefined) await follower.lookForStaff();
     }
-    if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
+    const source = door.door === undefined ? requestingPage(request) : null;
+    if (door.door === undefined && source !== "other" && pathname.startsWith(`${deployPath}/`))
       try {
-        return await own.handler(request, ours);
+        return await deployer.handler(request, ours);
       } finally {
         isClosed = isBeingFilled();
         waitsForSite = isRestored();
@@ -279,9 +280,12 @@ export function open(host: ObjectHost<Bound>) {
       const page = showPage(request, host, onlyReads ? previewed : pages);
       return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
     }
+    if (bound.SIMULATED && pathname.startsWith("/simulation/"))
+      return deployer.handler(request, ours);
+    if (source !== "own") return outside.handler(request, ours);
     if (pathname.startsWith("/pakshi/files/"))
       return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);
-    return own.handler(request, ours);
+    return studio.handler(request, ours);
   }
 
   return {

@@ -66,18 +66,14 @@ function browserAt(
   answer: (request: Request) => Promise<Response>,
   cookies = new Map<string, string>(),
 ) {
-  async function send(
-    path: string,
-    body: string | FormData,
-    headers: Record<string, string> = { Origin: origin, "Sec-Fetch-Site": "same-origin" },
-  ) {
+  async function send(path: string, body: string | FormData) {
     const response = await answer(
       new Request(new URL(path, origin), {
         method: "POST",
         headers: {
           "CF-Connecting-IP": address,
           Cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
-          ...headers,
+          Origin: origin,
         },
         body,
       }),

@@ -73,7 +73,7 @@ it("lets nobody through a door who only knows the address", async () => {
       }),
     });
   expect((await asSite(call())).status).toBe(200);
-  expect((await exports.default.fetch(call())).status).toBe(404);
+  expect((await exports.default.fetch(call())).status).toBe(403);
   const file = () => new Request("https://runtime/pakshi/files/none/photo.jpg");
   expect(await (await asSite(file())).text()).toBe("There is no such file.");
   expect(await (await exports.default.fetch(file())).text()).not.toBe("There is no such file.");

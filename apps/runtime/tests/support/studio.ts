@@ -57,7 +57,10 @@ export function openStudio() {
   const cookies = () => [...jar.values()].join("; ");
   const get = (path: string, from = studioAddress) =>
     exports.default.fetch(
-      new Request(from + path, { headers: { Cookie: cookies() }, redirect: "manual" }),
+      new Request(from + path, {
+        headers: { Cookie: cookies(), "Sec-Fetch-Site": "same-origin" },
+        redirect: "manual",
+      }),
     );
   const keep = (response: Response) => {
     for (const cookie of response.headers.getSetCookie()) {
@@ -66,20 +69,19 @@ export function openStudio() {
     }
     return response;
   };
-  const send = async (path: string, init: RequestInit) =>
-    keep(
-      await exports.default.fetch(
-        new Request(studioAddress + path, {
-          ...init,
-          headers: {
-            ...Object.fromEntries(new Headers(init.headers)),
-            Origin: studioAddress,
-            Cookie: cookies(),
-          },
-        }),
-      ),
+  const request = async (path: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    headers.set("Cookie", cookies());
+    return keep(
+      await exports.default.fetch(new Request(studioAddress + path, { ...init, headers })),
     );
-  return { ...createStaffClient({ send }), get, keep, send };
+  };
+  const send = (path: string, init: RequestInit) =>
+    request(path, {
+      ...init,
+      headers: { ...Object.fromEntries(new Headers(init.headers)), Origin: studioAddress },
+    });
+  return { ...createStaffClient({ send }), get, keep, send, request };
 }
 export type Studio = ReturnType<typeof openStudio>;
 

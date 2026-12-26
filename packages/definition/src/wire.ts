@@ -41,6 +41,7 @@ export type {
 export { goOnParameter, isOnlyKept, isSentAfterwards, markOf } from "./wire/going-on.ts";
 export { formAnchor, formInputs, leastTimeOpen } from "./wire/form-inputs.ts";
 export { closedPath, onlyPreviewPath, signInPage } from "./wire/pages.ts";
+export { requestingPage } from "./wire/own-page.ts";
 export { isSafeLink, linkedPage, linkToPage, type SitePage } from "./wire/links.ts";
 export { refusalCodes, type WireProblem, type WireRefusal } from "./wire/refusal.ts";
 export { wordsIn } from "./wire/rich-text.ts";
