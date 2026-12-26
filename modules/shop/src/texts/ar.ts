@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
+  "account.order": "هناك طلب لم يُدفع بعد أو ما زال في الطريق. يمكن الحذف بعد وصوله أو إلغائه.",
   notEnough: "لم تعد الكمية المتوفرة من أحد أصناف الطلب كافية.",
   title: "إتمام الطلب",
   lead: "إلى أين نرسل طلبك؟",
@@ -70,6 +71,10 @@ export const ar = translation<typeof en>()({
   "mail.sentText": "مرحبًا {name}، لقد أرسلنا طلبك {number}.",
   "mail.ready": "طلبك {number} جاهز",
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
+  "mail.link": "الرابط الجديد لطلبك {number}",
+  "mail.linkHeading": "الرابط الجديد لطلبك",
+  "mail.linkText":
+    "مرحبًا {name}، هذا هو الرابط الجديد لطلبك {number}. لم يعد الرابط في رسائلنا السابقة يعمل.",
   "mail.unpaid": "أُلغي طلبك {number}",
   "mail.unpaidHeading": "أُلغي طلبك",
   "mail.unpaidText":
@@ -81,4 +86,35 @@ export const ar = translation<typeof en>()({
   "mail.tracking": "رقم التتبع",
   "mail.later": "سيصل هذا في طرد آخر:",
   "mail.track": "تتبّع طلبك",
+  "page.thanks": "شكرًا لك، {name}",
+  "page.thanksWhy": "وصلنا طلبك {number} ودفعتك. سنكتب إليك عندما يُشحن.",
+  "page.thanksCollect": "وصلنا طلبك {number} ودفعتك. سنكتب إليك عندما يمكنك استلامه.",
+  "page.toPay": "طلبك {number} بانتظار الدفع",
+  "page.paying": "دفعتك في الطريق",
+  "page.payingWhy": "لا حاجة إلى الدفع مرة أخرى. سنرسل إليك بريدًا إلكترونيًا عندما يصل المبلغ.",
+  "page.collected": "لقد استلمت طلبك",
+  "page.returned": {
+    one: "أُعيدت قطعة واحدة.",
+    two: "أُعيدت قطعتان.",
+    few: "أُعيدت {count} قطع.",
+    many: "أُعيدت {count} قطعة.",
+    other: "أُعيدت {count} قطعة.",
+  },
+  "page.sent": "أرسلنا طلبك في {day}",
+  "page.partSent": "جزء من طلبك في الطريق",
+  "page.parcel": "الطرد {number}",
+  "page.cancelled": {
+    one: "لم تُرسل قطعة واحدة.",
+    two: "لم تُرسل قطعتان.",
+    few: "لم تُرسل {count} قطع.",
+    many: "لم تُرسل {count} قطعة.",
+    other: "لم تُرسل {count} قطعة.",
+  },
+  "page.goingBack": "في طريقه إليك",
+  "page.leftOut": "يظهر الاسم والعنوان والتتبّع هنا لمدة 30 يومًا فقط.",
+  "page.signIn": "سجّل الدخول لترى كل شيء",
+  "page.refunded": "أُعيد إليك",
+  "page.gone": "العنوان غير مكتمل، أو حُذف الطلب. ابحث عن الرابط في أحدث رسالة عن طلبك.",
+  "page.shop": "الذهاب إلى المتجر",
+  "page.see": "عرض طلبك",
 });

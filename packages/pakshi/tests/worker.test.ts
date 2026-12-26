@@ -243,6 +243,31 @@ it("takes the language of a page from its address, or else from the visitor", as
   expect(await languageOf("/fr/news", "fr")).toBe("en");
 });
 
+it("keeps the address of an order from search engines and other sites", async () => {
+  const site = defineSite({
+    name: "Saanjh",
+    timeZone: "Europe/London",
+    languages: ["en-GB"],
+    email: { from: "hello@saanjh.example" },
+    payments: { currencies: { GBP: "stripe" } },
+    shop: { deliverTo: ["GB"] },
+    pages: { order: "/order" },
+    data: {},
+  });
+  const { open } = openSite(site, {
+    answer: ({ call }) => (call === "shop.orders.get" ? null : []),
+    pages: async ({ url }) => {
+      if (url.includes("order")) await site.shop.orders.get({ link: "abc" });
+      return new Response("A page");
+    },
+  });
+  // The site can lead from the path in `pages` to one with a language.
+  const { headers } = await open("/fr/order?order=abc");
+  expect(headers.get("X-Robots-Tag")).toBe("noindex");
+  expect(headers.get("Referrer-Policy")).toBe("same-origin");
+  expect((await open("/about")).headers.get("Referrer-Policy")).toBeNull();
+});
+
 it("leaves the sitemap to Pakshi unless the site has its own", async () => {
   const site = makeSite();
   const page = async () =>

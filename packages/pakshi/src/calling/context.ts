@@ -47,6 +47,8 @@ export interface Context {
   readonly wordsAsked?: Promise<WordsOfStaff>;
   /** Whether the Runtime kept something under the ID of a visitor who isn't signed in. */
   guestIsUsed: boolean;
+  /** Whether the address of the page opens something private, such as an order. */
+  hasPrivateLink: boolean;
   /** Whether `<NoScripts />` is on the page, so the browser gets no JavaScript. */
   hasNoScripts: boolean;
   /** The form that a browser without JavaScript has just sent to this page. */
@@ -84,6 +86,7 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   visitor: null,
   words: { questions: {}, thanks: null },
   guestIsUsed: false,
+  hasPrivateLink: false,
   hasNoScripts: false,
   posted: null,
   done: null,

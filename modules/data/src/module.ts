@@ -1,3 +1,4 @@
+import { access } from "@repo/access/contract";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import type { Email } from "@repo/email";
@@ -47,6 +48,7 @@ import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { unpublishDue, unpublishJob } from "./publishing/take-offline-at.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
+import { refuseMissing } from "./reading/missing.ts";
 import { findMoved } from "./reading/moved.ts";
 import { opensFile } from "./reading/opened.ts";
 import { publishedModule } from "./reading/published.ts";
@@ -152,6 +154,7 @@ export const dataModule: Module<Services> = {
     answerTo(accounts, "opens", recordsOpened),
     answerTo(team, "left", forgetAddress),
     answerTo(files, "opens", opensFile),
+    answerTo(access, "shares", refuseMissing),
   ],
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),

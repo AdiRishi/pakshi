@@ -54,6 +54,13 @@ export const words = inLanguages({
       tags: { label: "Tags", help: "With one of these tags, such as: linen, summer." },
       days: { label: "New for so many days" },
     },
+    columns: {
+      price: "Price",
+      was: "Before the sale",
+      stock: "In stock",
+      sku: "SKU",
+      barcode: "Barcode",
+    },
     taxAndDelivery: "Tax and delivery",
     sameForAll: "What you write here counts for all sizes and colours.",
     differs: "Not the same for all of them now",
@@ -109,6 +116,13 @@ export const words = inLanguages({
     rule: {
       tags: { label: "Étiquettes", help: "Avec une de ces étiquettes : lin, été." },
       days: { label: "Nouveau pendant ce nombre de jours" },
+    },
+    columns: {
+      price: "Prix",
+      was: "Avant les soldes",
+      stock: "En stock",
+      sku: "SKU",
+      barcode: "Code-barres",
     },
     taxAndDelivery: "Taxe et livraison",
     sameForAll: "Ce que vous écrivez ici vaut pour toutes les tailles et couleurs.",

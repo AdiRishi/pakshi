@@ -74,9 +74,9 @@ export const migrations: Migrations = [
        and gets its number then. While "held_until" lasts, a draft keeps what is in "shop_holds".
        "paid_at" is when the money covered all of it. An order that waits for its money again has none,
        and "pay_until" says for how long. "fulfilment_state" is "unsent" or the state of its parcel, for
-       the lists. */
+       the lists. "secret" opens the checkout, and "link" the page of the order for whoever has it. */
     `CREATE TABLE shop_orders (
-      id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, number INTEGER UNIQUE,
+      id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, link TEXT UNIQUE, number INTEGER UNIQUE,
       status TEXT NOT NULL CHECK (status IN ('draft', 'placed', 'cancelled')),
       account_id TEXT, guest TEXT, language TEXT NOT NULL,
       follows_browser INTEGER NOT NULL DEFAULT 0,
@@ -179,5 +179,12 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_zones (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, countries TEXT NOT NULL,
       regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+  ],
+  [
+    /* Whose order it is for staff, once it is placed. A guest is a person too. Only "account_id" says who
+       sees it on the website, because anybody can type the address of somebody else. */
+    `ALTER TABLE shop_orders ADD COLUMN person_id TEXT`,
+    `CREATE INDEX shop_orders_person ON shop_orders (person_id, placed_at)
+      WHERE person_id IS NOT NULL`,
   ],
 ];

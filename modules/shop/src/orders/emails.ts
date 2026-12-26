@@ -9,6 +9,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { inLanguage, listDeliveries } from "../delivery/rows.ts";
+import { orderUrl } from "../order-page/url.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
@@ -27,6 +28,8 @@ import {
 interface OrderNews {
   readonly number: string;
   readonly name: string;
+  /** The page of the order. */
+  readonly url: string;
   readonly things: readonly {
     readonly title: string;
     readonly options: { readonly [name: string]: string };
@@ -49,25 +52,27 @@ interface PickUpNews extends OrderNews {
 const named = (lines: readonly LineRow[]): OrderNews["things"] =>
   lines.map(({ title, options, quantity }) => ({ title, options, quantity }));
 
-const newsOf = (order: OrderRow, lines: readonly LineRow[]) =>
-  ({
+const newsOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
+  return {
     number: String(order.number),
     name: order.name ?? "",
+    url: (yield* orderUrl(order)).href,
     things: named(stillTheirs(order, lines)),
-  }) satisfies OrderNews;
+  } satisfies OrderNews;
+});
 
 const linesOfOrder = Effect.fnUntraced(function* ({ id }: OrderRow) {
   return (yield* linesOf([id])).get(id) ?? [];
 });
 
 export const orderNews = Effect.fnUntraced(function* (order: OrderRow) {
-  return newsOf(order, yield* linesOfOrder(order));
+  return yield* newsOf(order, yield* linesOfOrder(order));
 });
 
 export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: ParcelRow) {
   const lines = yield* linesOfOrder(order);
   return {
-    ...newsOf(order, lines),
+    ...(yield* newsOf(order, lines)),
     things: named(linesIn(parcel, lines)),
     later: named(
       itemsIn(lines)
@@ -91,7 +96,7 @@ export const placeOf = Effect.fnUntraced(function* (order: OrderRow, delivery: s
 export const readyNews = Effect.fnUntraced(function* (order: OrderRow) {
   const lines = yield* linesOfOrder(order);
   const { title } = costOf(lines).delivery;
-  return { ...newsOf(order, lines), place: yield* placeOf(order, title) };
+  return { ...(yield* newsOf(order, lines)), place: yield* placeOf(order, title) };
 });
 
 /** The address as its country writes it. Nothing for an order without one. */
@@ -145,6 +150,7 @@ const labels = {
 const asha: OrderNews = {
   number: "1282",
   name: "Asha Rao",
+  url: "https://site.example/pakshi/order/8f2c1d",
   things: [
     { title: "Moor jumper", options: { Size: "S", Colour: "Moss" }, quantity: 1 },
     { title: "Wool socks", options: { Size: "38 to 40" }, quantity: 2 },
@@ -175,16 +181,17 @@ export const orderSent = defineEmail({
     subject: "mail.sent",
     heading: "mail.sentHeading",
     opening: "mail.sentText",
-    button: "mail.track",
+    button: "page.see",
   },
   labels,
   write: (order: ParcelNews, reader) => {
-    const { number, name, address, later, tracking, trackingUrl } = order;
+    const { number, name, url, address, later, tracking, trackingUrl } = order;
     const say = forVisitors.in(reader);
     return {
       values: { number, name },
-      url: trackingUrl ?? undefined,
+      url,
       parts: [
+        ...(trackingUrl === null ? [] : [{ link: { label: say("mail.track"), url: trackingUrl } }]),
         thingsOf(order),
         ...(tracking === null ? [] : [{ facts: [[say("mail.tracking"), tracking] as const] }]),
         ...(later.length ? [{ text: say("mail.later") }, thingsOf({ things: later })] : []),
@@ -209,10 +216,16 @@ export const orderReady = defineEmail({
   title: forStaff.said("email.ready"),
   when: forStaff.said("email.readyWhen"),
   says: forVisitors,
-  texts: { subject: "mail.ready", heading: "mail.readyHeading", opening: "mail.readyText" },
+  texts: {
+    subject: "mail.ready",
+    heading: "mail.readyHeading",
+    opening: "mail.readyText",
+    button: "page.see",
+  },
   labels,
   write: (order: PickUpNews, reader) => ({
     values: { number: order.number, name: order.name },
+    url: order.url,
     parts: [thingsOf(order), ...whereToCollect(order.place, reader)],
   }),
   example: Effect.succeed({ ...asha, place: "7 Chhipa Mohalla\n10:00 - 18:00" }),
@@ -224,12 +237,40 @@ export const orderUnpaid = defineEmail({
   title: forStaff.said("email.unpaid"),
   when: forStaff.said("email.unpaidWhen"),
   says: forVisitors,
-  texts: { subject: "mail.unpaid", heading: "mail.unpaidHeading", opening: "mail.unpaidText" },
+  texts: {
+    subject: "mail.unpaid",
+    heading: "mail.unpaidHeading",
+    opening: "mail.unpaidText",
+    button: "page.see",
+  },
   labels,
   write: (order: OrderNews) => ({
     values: { number: order.number, name: order.name },
+    url: order.url,
     parts: [thingsOf(order)],
   }),
   example: Effect.succeed(asha),
   real: lastOrder((sql) => sql`paid_at IS NULL`, orderNews),
+});
+
+/** Somebody else can have the link in the emails so far. */
+export const orderLink = defineEmail({
+  id: "shop.link",
+  title: forStaff.said("email.link"),
+  when: forStaff.said("email.linkWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.link",
+    heading: "mail.linkHeading",
+    opening: "mail.linkText",
+    button: "page.see",
+  },
+  labels,
+  write: (order: OrderNews) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: [thingsOf(order)],
+  }),
+  example: Effect.succeed(asha),
+  real: lastOrder((sql) => sql`paid_at IS NOT NULL`, orderNews),
 });

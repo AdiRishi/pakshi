@@ -32,6 +32,7 @@ import { planDeployment } from "./deploy/plan.ts";
 import { endPreview, findLive, type PreviewRecord, putPreview } from "./deploy/preview.ts";
 import { NoteRelease, type Wanted } from "./deploy/step.ts";
 import { type ClaimedDomain, domainRecords, removeDomain, setDomain } from "./domains.ts";
+import { findFailures, findRequest } from "./failures.ts";
 import { lastTime, noteTime } from "./last-time.ts";
 import {
   type DoorPurpose,
@@ -186,6 +187,9 @@ const calls = {
     outcomeOf(removePeople(project, people)),
   /** Gives the project's site another key, which signs everybody out there. */
   renewKey: (project: Project) => outcomeOf(renewKey(project)),
+  /** See `failures.ts`. */
+  findFailures: (project: Project, most: number) => outcomeOf(findFailures(project, most)),
+  findRequest: (project: Project, request: string) => outcomeOf(findRequest(project, request)),
   /** See `backup.ts`. */
   planBackup: (project: Project) => outcomeOf(planBackup(project)),
   exportDatabase: (project: Project, bookmark: string) =>

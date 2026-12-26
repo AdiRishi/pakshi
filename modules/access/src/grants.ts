@@ -9,6 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Access, type Period, type Reason } from "./access.ts";
 import { itemsOf, type Item } from "./opens.ts";
+import { everyGrant } from "./shared.ts";
 import { compareJob, openAt } from "./union.ts";
 
 const readItems = rowsOf(Schema.Struct({ collection: Schema.String, entry: Schema.String }));
@@ -81,7 +82,7 @@ export const whatIsOpen = Effect.fnUntraced(function* ({ account }: { readonly a
   const { sql } = yield* Database;
   const { definition } = (yield* Call).release;
   const now = yield* Clock.currentTimeMillis;
-  const open = yield* readOpen(sql`SELECT DISTINCT collection FROM access_grants
+  const open = yield* readOpen(sql`SELECT DISTINCT collection FROM ${yield* everyGrant}
     WHERE account_id = ${account} AND ${openAt(sql, now)}`);
   return open.map(({ collection }) => ({
     needs: permissionToSee(definition, collection),
