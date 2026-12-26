@@ -38,6 +38,12 @@ const definition: SiteDefinition = {
   },
 };
 
+it("says that the site comes in a moment, before it has one", async () => {
+  const page = await runtime.ask(new Request("http://localhost:3000/pakshi/sign-in"));
+  expect(page.status).toBe(503);
+  expect(await page.text()).toContain("in a moment");
+});
+
 it("lets a site in this process answer the Runtime, and ask it", async () => {
   await runtime.use(definition);
   await runtime.settle();
