@@ -1710,7 +1710,8 @@ await school.payments.start({
   price: { courses: "id" },
   amount: money(1, "INR"),
   returnTo: "/",
-// 374. A service that hears of an event that the site doesn't have
+});
+// 384. A service that hears of an event that the site doesn't have
 defineSite({
   ...basics,
   data: {},
@@ -1718,7 +1719,7 @@ defineSite({
   // @ts-expect-error
   webhooks: { crm: { secret: "CRM_KEY", events: ["visit.asked"] } },
 });
-// 375. A service whose secret the site doesn't have
+// 385. A service whose secret the site doesn't have
 defineSite({
   ...basics,
   data: {},
