@@ -107,6 +107,9 @@ const checkEntries = Effect.fnUntraced(function* (
     problems: [
       ...checkPaths(entry).problems.map(alone),
       ...problems,
+      ...(willBePublished ? (entry.prices ?? []) : []).flatMap(({ price }, place) =>
+        price ? [] : [{ field: "variants", text: `variants.${place + 1}.price is required.` }],
+      ),
       ...owners
         .filter(({ wantedBy }) => wantedBy === entry.id)
         .map(({ slug }) => alone(`Another entry has the address "${slug}", or had it before.`)),

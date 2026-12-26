@@ -44,7 +44,7 @@ export function baseDefinition(
       Object.assign(
         collectionDefinitions(data, null),
         ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
-        shop && currency !== undefined ? shopCollections(shop, currency, studio?.names) : {},
+        shop && currency !== undefined ? shopCollections(shop, studio?.names) : {},
       ),
     ),
     pages: { ...site.pages },

@@ -88,7 +88,7 @@ const definition: SiteDefinition = {
         productId: { kind: "reference", to: "shop/products" },
       },
     },
-    ...shopCollections(shop, "EUR"),
+    ...shopCollections(shop),
     swaps: {
       made: "records",
       owned: true,
@@ -689,6 +689,110 @@ it("brings products of a spreadsheet with their categories, stock and pictures",
   await folder.write("toys/products.csv", ["Product,Price", "Kite,cheap"].join("\n"));
   const { stderr } = await folder.pakshi("import", "shop/products", "toys", "--local");
   expect(stderr).toContain('products.csv line 2: has a price that isn\'t an amount: "cheap".');
+});
+
+it("gives a product its prices, and leaves alone what staff have changed since", async () => {
+  const write = (small: number) =>
+    folder.write(
+      "caps/cap.json",
+      JSON.stringify({
+        fields: {
+          title: "Wool cap",
+          variants: [
+            { options: [{ name: "Size", value: "S" }], price: small, recommended: 30 },
+            { options: [{ name: "Size", value: "L" }], price: 22 },
+          ],
+        },
+      }),
+    );
+  await write(20);
+  await run("shop/products", "caps", "--publish");
+  const { items } = await staff.call("content.list", {
+    collection: "shop/products",
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
+  const pricesNow = async () =>
+    (await staff.call("shop.prices", { products: [product] })).toSorted(
+      (one, other) => (one.price?.$money?.[0] ?? 0) - (other.price?.$money?.[0] ?? 0),
+    );
+  const euros = (amount: number) => ({ $money: [amount * 100, "EUR"] });
+  const [small, large] = await pricesNow();
+  expect([small, large]).toMatchObject([
+    { price: euros(20), recommended: euros(30), isOnSale: true },
+    { price: euros(22), recommended: null, isOnSale: true },
+  ]);
+
+  await staff.call("shop.set_prices", {
+    changes: [
+      {
+        product,
+        variant: large?.variant ?? "",
+        price: { from: { $money: [2200, "EUR"] }, to: { $money: [2500, "EUR"] } },
+      },
+    ],
+  });
+  await write(18);
+  await run("shop/products", "caps", "--publish");
+  // The sizes are the same ones, so they keep their stock and stay in the carts.
+  expect(await pricesNow()).toMatchObject([
+    { variant: small?.variant, price: euros(18) },
+    { variant: large?.variant, price: euros(25) },
+  ]);
+
+  await folder.write(
+    "bare/bare.json",
+    JSON.stringify({ fields: { title: "Bare", variants: [{}] } }),
+  );
+  const { stderr } = await folder.pakshi("import", "shop/products", "bare", "--publish", "--local");
+  expect(stderr).toContain("variants.1.price is required.");
+});
+
+it("keeps the stock of each size when a corrected product comes again", async () => {
+  const write = (title: string) =>
+    folder.write(
+      "caps/cap.json",
+      JSON.stringify({
+        fields: {
+          title,
+          variants: ["S", "L"].map((value) => ({
+            options: [{ name: "Size", value }],
+            price: 20,
+          })),
+        },
+      }),
+    );
+  await write("Wool cap");
+  await run("shop/products", "caps", "--publish");
+  const { items } = await staff.call("content.list", {
+    collection: "shop/products",
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
+  const stockNow = async () =>
+    (await staff.call("shop.stock", { products: [product] })).map(
+      ({ variant, options, stock }) => ({ variant, size: options["Size"], stock }),
+    );
+  await staff.call("shop.change_stock", {
+    once: "counted",
+    changes: (await stockNow()).map(({ variant, size }) => ({
+      product,
+      variant,
+      from: null,
+      to: size === "S" ? 4 : 7,
+    })),
+  });
+
+  await write("Warm wool cap");
+  expect(await run("shop/products", "caps", "--publish")).toMatchObject({ changed: ["cap"] });
+  expect(await stockNow()).toMatchObject([
+    { size: "S", stock: 4 },
+    { size: "L", stock: 7 },
+  ]);
 });
 
 it("says once what is wrong in the same way in many rows", async () => {

@@ -61,6 +61,7 @@ const toImport = ({ description, ...product }: FileProduct): ToImport => ({
 interface Importing {
   readonly staff: StaffClient;
   readonly target: Target;
+  readonly currency: string;
   readonly folder: string;
   readonly publish: boolean;
   readonly dryRun: boolean;
@@ -79,12 +80,9 @@ const download = (source: string) =>
 /** Imports a spreadsheet of products. Nothing changes before all of it is right. */
 export const importProducts = Effect.fn("importProducts")(function* (
   text: string,
-  { staff, target, folder, publish, dryRun, report }: Importing,
+  { staff, target, currency, folder, publish, dryRun, report }: Importing,
 ) {
-  const { variants } = target.fields;
-  const price = variants?.kind === "list" ? variants.fields["price"] : undefined;
-  if (price?.kind !== "money") return yield* Effect.die(new Error("A size has no price."));
-  const read = readProductsFile(text, { currency: price.currency });
+  const read = readProductsFile(text, { currency });
   const products = read.products.map(toImport);
   const mistakes: Mistake[] = read.mistakes.map(({ line, is, value }) => ({
     file: `${fileName} line ${line}`,

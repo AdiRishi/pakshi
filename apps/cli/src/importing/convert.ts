@@ -1,8 +1,10 @@
+import { productsCollection } from "@repo/definition";
 import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import type { Output, StaffCall } from "@repo/staff-client";
 
 import { entryIdOf } from "./entry-id.ts";
+import { type ImportedPrice, splitPrices } from "./product-prices.ts";
 import { languagesOf, type Mistake, type NamedEntry } from "./read-folder.ts";
 import {
   convertFields,
@@ -19,7 +21,7 @@ export type Target = Output<StaffCall, "import.open"> & {
   readonly now: number;
 };
 
-interface InOneLanguage {
+export interface InOneLanguage {
   readonly language: string;
   readonly values: { readonly [name: string]: Json };
   readonly seo: { readonly title: string | null; readonly description: string | null };
@@ -36,6 +38,7 @@ export interface Converted {
   readonly entry: {
     readonly id: string;
     readonly account?: string | null;
+    readonly prices?: readonly ImportedPrice[];
     readonly languages: readonly InOneLanguage[];
   };
   readonly publishedAt: number | null;
@@ -108,6 +111,11 @@ export function convertEntry(
     };
   });
 
+  const { languages: inLanguages, prices } =
+    collection === productsCollection
+      ? splitPrices(inEach, (variant) => entryIdOf(key, `${collection}/${name}`, variant))
+      : { languages: inEach, prices: undefined };
+
   if (account === null ? owner === "required" : account !== undefined && !isEmailAddress(account))
     own("account", "needs the email address of whom this belongs to.");
 
@@ -123,7 +131,8 @@ export function convertEntry(
     entry: {
       id: made === "single" ? collection : entryIdOf(key, collection, name),
       ...(account !== undefined && { account }),
-      languages: inEach,
+      ...(prices && { prices }),
+      languages: inLanguages,
     },
     publishedAt,
     references,

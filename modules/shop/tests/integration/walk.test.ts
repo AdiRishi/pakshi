@@ -91,7 +91,7 @@ async function walk(seed: number) {
   const misread: string[] = [];
   /** Buyers change their own cart in these. */
   const ofBuyers = {
-    /** Staff change what the post costs, or where it goes, while the page of a buyer is open. */
+    /** Staff change a price or where the post goes, while the page of a buyer is open. */
     payWhatTheyRead: async () => {
       const buyer = pick(buyers);
       if (!buyer) return;
@@ -99,7 +99,13 @@ async function walk(seed: number) {
       const url = await buyer.checkout();
       const page = await buyer.get(url);
       const [, read = ""] = /Pay £([\d.]+)/u.exec(page.text) ?? [];
-      await changePost(shop, 100 * Math.ceil(next() * 4), pick(["GB", "GB", "GB", "IE"]) ?? "GB");
+      const [current] = await shop.staff("shop.prices", { products: [jumper.id] });
+      const amountSeen = current?.price?.$money;
+      if (amountSeen && next() < 0.5) {
+        const price = { from: pounds(amountSeen[0]), to: pounds(1000 + Math.floor(next() * 500)) };
+        await shop.staff("shop.set_prices", { changes: [{ product: jumper.id, variant, price }] });
+      } else
+        await changePost(shop, 100 * Math.ceil(next() * 4), pick(["GB", "GB", "GB", "IE"]) ?? "GB");
       const { bank } = await buyer.pressPay(url, page, { delivery: "post" });
       const [asked] = await shop.rows("SELECT amount FROM payments_attempts WHERE id = ?", bank);
       const amount = Number(asked?.["amount"]) / 100;

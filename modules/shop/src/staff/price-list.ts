@@ -1,6 +1,5 @@
-import { drafts, type Row } from "@repo/data/contract";
+import { drafts } from "@repo/data/contract";
 import { productsCollection } from "@repo/definition";
-import { WireMoney } from "@repo/definition/schema";
 import { wireMoney } from "@repo/definition/wire";
 import { ask, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -8,19 +7,16 @@ import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { StaffInput } from "../contract/staff.ts";
+import { pricesNow } from "../prices/now.ts";
 import { shopOfSite } from "../site.ts";
 
 /** A draft may have no sizes yet, and sizes without a price. */
 const readDraft = Schema.decodeUnknownEffect(
   Schema.Struct({
     id: Schema.String,
-    variants: Schema.NullOr(Schema.Array(Schema.Struct({ price: Schema.NullOr(WireMoney) }))),
+    variants: Schema.NullOr(Schema.Array(Schema.Struct({ id: Schema.String }))),
   }),
 );
-const pricesIn = (row: Row) =>
-  Effect.map(Effect.orDie(readDraft(row)), ({ id, variants }) =>
-    (variants ?? []).flatMap(({ price }) => (price ? [[id, price.$money[0]] as const] : [])),
-  );
 
 /**
  * What some products cost, for the list of staff: what buyers pay now, and for one that isn't in the
@@ -45,7 +41,16 @@ export const showPrices = Effect.fnUntraced(function* ({
     limit: Math.max(1, others.length),
     cursor: null,
   });
-  const inDrafts = (yield* Effect.forEach(items, pricesIn)).flat();
+  const written = yield* Effect.forEach(items, (row) => Effect.orDie(readDraft(row)));
+  const { prices } = yield* pricesNow(
+    written.flatMap(({ variants }) => (variants ?? []).map(({ id }) => id)),
+  );
+  const inDrafts = written.flatMap(({ id, variants }) =>
+    (variants ?? []).flatMap((variant) => {
+      const now = prices.get(variant.id);
+      return now ? [[id, now.price] as const] : [];
+    }),
+  );
   const all = Map.groupBy([...inShop, ...inDrafts], ([product]) => product);
   return [...all].map(([product, prices]) => {
     const amounts = prices.map(([, price]) => price);

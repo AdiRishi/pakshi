@@ -13,8 +13,9 @@ import {
   type SiteDefinition,
   siteFormat,
 } from "@repo/definition";
+import { WireMoney } from "@repo/definition/schema";
 import { inEnglish } from "@repo/definition/texts";
-import { type Json, type WireMoney } from "@repo/definition/wire";
+import type { Json } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
 import { type CallsOf, contract, type OperationsOf } from "@repo/module/contract";
@@ -50,7 +51,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
@@ -85,7 +88,7 @@ const definition: SiteDefinition = {
     tax: { name: "VAT", percent: 20 },
   },
   shop,
-  collections: shopCollections(shop, "GBP"),
+  collections: shopCollections(shop),
   pages: {},
   secrets: [],
   handlers: {
@@ -132,7 +135,30 @@ export const mira: Staff = {
   language: "en",
 };
 
-export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits, "GBP"] });
+export const pounds = (minorUnits: number): typeof WireMoney.Type => ({
+  $money: [minorUnits, "GBP"],
+});
+const readVariants = Schema.decodeUnknownOption(
+  Schema.Array(
+    Schema.StructWithRest(
+      Schema.Struct({ id: Schema.String, price: Schema.optionalKey(WireMoney) }),
+      [Schema.Record(Schema.String, Schema.Json)],
+    ),
+  ),
+);
+/** Tests write the price beside the size. It is saved apart from the product. */
+function readPriced(values: { readonly [field: string]: Json }) {
+  const variants = Option.getOrUndefined(readVariants(values["variants"]));
+  if (!variants) return { ...values, prices: [] };
+  return {
+    ...values,
+    variants: variants.map((variant) =>
+      Object.fromEntries(Object.entries(variant).filter(([name]) => name !== "price")),
+    ),
+    prices: variants.flatMap(({ id, price }) => (price ? [{ variant: id, price }] : [])),
+  };
+}
+
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 interface ShopOptions {
   readonly missingKeys?: readonly string[];
@@ -240,6 +266,9 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
   const bank = await run(Effect.map(inDatabase, pretendBank));
   await during(shopModule.whenLive?.(definition) ?? Effect.void);
 
+  const staff = site.asking<
+    CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders>
+  >();
   return {
     now: () => clock.now,
     /** How many rows the database read for something. */
@@ -271,9 +300,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
       return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
-    staff: site.asking<
-      CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders>
-    >(),
+    staff,
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     data: site.asking<OperationsOf<typeof data>>(),
     fetchPage: site.serve(pages.handler),
@@ -316,7 +343,14 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     ) {
       const entry = { collection: productsCollection, id };
       const [language = "en-GB"] = languages;
-      const saved = await during(saveDraft({ ...entry, language, values, revision }));
+      const { prices, ...product } = readPriced(values);
+      const known = await staff("shop.prices", { products: [id] });
+      const changes = prices.map(({ variant, price }) => {
+        const now = known.find((one) => one.variant === variant)?.price?.$money;
+        return { product: id, variant, price: { from: now ? { $money: now } : null, to: price } };
+      });
+      if (changes.length) await staff("shop.set_prices", { changes });
+      const saved = await during(saveDraft({ ...entry, language, values: product, revision }));
       await during(publish({ ...entry, languages, revision: saved.revision }));
       const [row] = await rows(
         "SELECT revision FROM pakshi_entries WHERE collection = ? AND id = ?",
@@ -330,7 +364,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     /** Puts a release online whose products have other fields of the site's own. */
     changeFields: async (fields: Fields) => {
       const next = { ...shop, fields };
-      const changed = { ...definition, shop: next, collections: shopCollections(next, "GBP") };
+      const changed = { ...definition, shop: next, collections: shopCollections(next) };
       await site.release(changed);
       await during(shopModule.whenLive?.(changed) ?? Effect.void);
       await settle();

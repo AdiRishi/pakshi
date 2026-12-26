@@ -115,6 +115,30 @@ it("changes what the file says of a product, and leaves everything else", async 
   ]);
 });
 
+it("changes buyers' prices without publishing the rest of the spreadsheet", async () => {
+  const shop = await openShop();
+  const { id } = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const rows = ["Product,Option 1,Value 1,Price,MRP,Tags", "Moor jumper,Size,S,16,21,wool"];
+  await shop.staff("shop.check_import", inFile(rows));
+  expect(await seen(shop)).toMatchObject([{ variants: [{ price: pounds(1800) }] }]);
+  await load(shop, ...rows);
+  expect(await seen(shop)).toMatchObject([
+    {
+      tags: [],
+      variants: [{ price: pounds(1600), recommended: pounds(2100) }],
+    },
+  ]);
+  const drafts = await draftsOf(shop);
+  const result = await load(shop, "Product,Option 1,Value 1,Price", "Moor jumper,Size,S,17");
+  expect(result.products).toMatchObject([{ id, did: "changed" }]);
+  expect(await draftsOf(shop)).toEqual(drafts);
+  expect(await seen(shop)).toMatchObject([
+    {
+      variants: [{ price: pounds(1700), recommended: pounds(2100) }],
+    },
+  ]);
+});
+
 it("refuses a product beside its row, and still takes the others", async () => {
   const shop = await openShop();
   await load(shop, "Product,Price,SKU", "Mug,9,A", "Cup,8,B");

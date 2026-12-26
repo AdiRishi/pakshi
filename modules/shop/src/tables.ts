@@ -205,4 +205,13 @@ export const migrations: Migrations = [
       WHERE arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
         OR (state = 'back' AND looked_at IS NULL)`,
   ],
+  [
+    /* What a variant costs in a currency that the shop had, and what its maker suggests. "price" is
+       empty as long as nobody has written one. An import leaves a row alone that staff have written. */
+    `CREATE TABLE shop_prices (
+      variant TEXT NOT NULL, currency TEXT NOT NULL,
+      price INTEGER CHECK (price >= 0), recommended INTEGER CHECK (recommended >= 0),
+      is_staffs INTEGER NOT NULL,
+      PRIMARY KEY (variant, currency)) STRICT, WITHOUT ROWID`,
+  ],
 ];

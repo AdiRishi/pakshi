@@ -24,6 +24,18 @@ const Stock = Schema.Struct({
   toSend: Schema.Int,
 });
 
+export const stockBatch = (limit: number) => ({
+  once,
+  changes: Schema.Array(
+    Schema.Struct({
+      product: Schema.String,
+      variant: Schema.String,
+      from: Schema.NullOr(Schema.Int),
+      to: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(limit)),
+});
+
 /** How many there are of each variant. */
 export const StockCalls = calls(
   /**
@@ -42,17 +54,7 @@ export const StockCalls = calls(
    * than none would be left.
    */
   call("shop.change_stock", {
-    input: {
-      once,
-      changes: Schema.Array(
-        Schema.Struct({
-          product: Schema.String,
-          variant: Schema.String,
-          from: Schema.NullOr(Schema.Int),
-          to: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-        }),
-      ).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-    },
+    input: stockBatch(100),
     output: Schema.Null,
     staff: { can: "stock.edit" },
     thing: "stock",

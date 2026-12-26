@@ -378,7 +378,7 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
       ...site,
       collections: {
         ...site.collections,
-        ...shopCollections(shop, "GBP"),
+        ...shopCollections(shop),
         about: { made: "single", path: "/about", fields: { story: { kind: "text" } } },
       },
       shop,
@@ -494,7 +494,7 @@ it("hides a picture that only a product has from somebody who sees only the webs
   await openSite(
     siteOf({
       ...site,
-      collections: { ...site.collections, ...shopCollections(shop, "GBP") },
+      collections: { ...site.collections, ...shopCollections(shop) },
       shop,
     }),
   );

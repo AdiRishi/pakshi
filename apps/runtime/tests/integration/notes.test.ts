@@ -22,12 +22,11 @@ const site = siteOf({
     watcher: { label: "Watcher", can: ["activity.read"] },
   },
   collections: {
-    ...shopCollections(shop, "GBP"),
     bookings: { made: "records", owned: true, fields: { name: { kind: "text" } } },
     visits: { made: "records", fields: { name: { kind: "text" } } },
     calls: { made: "records", retain: "10 days", fields: { name: { kind: "text" } } },
     pages: { made: "content", fields: { title: { kind: "text" } } },
-    ...shopCollections(shop, "GBP"),
+    ...shopCollections(shop),
   },
 });
 

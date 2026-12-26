@@ -35,10 +35,13 @@ import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { codes } from "./parts/codes.ts";
 import { deliveries } from "./parts/deliveries.ts";
 import { orders } from "./parts/orders.ts";
+import { prices } from "./parts/prices.ts";
 import { products } from "./parts/products.ts";
 import { sales } from "./parts/sales.ts";
 import type { Services } from "./parts/services.ts";
 import { stock } from "./parts/stock.ts";
+import { withoutPrices } from "./prices/remarks.ts";
+import { importPrices } from "./prices/set.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
 import { findOrders } from "./staff/finds.ts";
 import { migrations } from "./tables.ts";
@@ -60,6 +63,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
   things: {
     ...orders.things,
     ...products.things,
+    ...prices.things,
     ...stock.things,
     ...codes.things,
     ...deliveries.things,
@@ -76,6 +80,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
     answerTo(goods, "describes", ({ collection, rows, language }) =>
       collection === productsCollection ? presentProducts(rows, language) : Effect.succeed(null),
     ),
+    answerTo(goods, "priced", ({ prices: written }) => importPrices(written)),
     answerTo(orderMoney, "changed", followMoney),
     answerTo(orderMoney, "ends", endsUnpaid),
     answerTo(orderMoney, "receipt", describeOnReceipt),
@@ -94,6 +99,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
         })
       : Effect.void;
   },
+  remarks: withoutPrices,
   whenLive: (site) =>
     Effect.andThen(keepRate(site), renewTerms(site)).pipe(
       Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die }),
@@ -137,6 +143,7 @@ export const shopLayer = Layer.mergeAll(
   CallsLayer,
   JobsLayer,
   products.layer,
+  prices.layer,
   stock.layer,
   codes.layer,
   deliveries.layer,

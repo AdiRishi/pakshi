@@ -189,6 +189,7 @@ const Product = Schema.StructWithRest(
         options: Options,
         price: WireMoney,
         was: Schema.NullOr(WireMoney),
+        recommended: Schema.NullOr(WireMoney),
         image: Schema.NullOr(WireImage),
         inStock: Schema.Boolean,
       }),

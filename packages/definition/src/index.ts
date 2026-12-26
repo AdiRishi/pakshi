@@ -96,6 +96,7 @@ export {
 export {
   categoriesCollection,
   isOfShop,
+  priceFields,
   productsCollection,
   shopCollections,
   shopCurrency,

@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 
 import type { Outcomes } from "@repo/data/contract/importing";
-import { productsCollection } from "@repo/definition";
+import { priceFields, productsCollection } from "@repo/definition";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -172,10 +172,34 @@ export const importFolder = Effect.fn("importFolder")(function* (
 ) {
   const staff = createStaffClient({ send });
   const opened = yield* ask(() => staff.call("import.open", { collection }));
-  const target: Target = { ...opened, collection, now: yield* Clock.currentTimeMillis };
+  const {
+    currency,
+    fields,
+    fields: { variants },
+  } = opened;
+  const target: Target = {
+    ...opened,
+    collection,
+    now: yield* Clock.currentTimeMillis,
+    fields:
+      currency && variants?.kind === "list"
+        ? {
+            ...fields,
+            variants: { ...variants, fields: { ...variants.fields, ...priceFields(currency) } },
+          }
+        : fields,
+  };
   const spreadsheet = collection === productsCollection && (yield* readProducts(folder));
-  if (spreadsheet)
-    return yield* importProducts(spreadsheet, { staff, target, folder, publish, dryRun, report });
+  if (spreadsheet && currency)
+    return yield* importProducts(spreadsheet, {
+      staff,
+      target,
+      currency,
+      folder,
+      publish,
+      dryRun,
+      report,
+    });
   const { entries: written, mistakes } = yield* readEntries(folder, target);
   const { entries, leftOut } = withoutTwins(written);
   yield* report(`Checking ${count(entries.length)}`);

@@ -23,6 +23,7 @@ export const columnNames = {
   option3: ["Option 3", "Option3 name", "Variant option 3 name"],
   value3: ["Value 3", "Option3 value", "Variant option 3 value"],
   price: ["Price", "Variant price"],
+  recommended: ["Recommended price", "MRP", "RRP", "MSRP"],
   stock: ["Stock", "Quantity", "Inventory", "Variant inventory qty", "Variant inventory quantity"],
   sku: ["SKU", "Variant SKU"],
   barcode: ["Barcode", "Variant barcode", "EAN", "UPC", "GTIN"],
@@ -70,6 +71,7 @@ export interface FileVariant {
   readonly line: number;
   readonly options?: readonly { readonly name: string; readonly value: string }[];
   readonly price?: WireMoney | null;
+  readonly recommended?: WireMoney | null;
   /** `null` if it never runs out. An empty cell says nothing, so that nobody clears a number by mistake. */
   readonly stock?: number | null;
   readonly sku?: string | null;
@@ -178,13 +180,13 @@ export function readProductsFile(
       mistakes.push({ line, column, is, value: cellOf(column) });
     const text = <Name extends "sku" | "barcode" | "hsCode" | "taxClass">(name: Name) =>
       has(name) ? { [name]: cellOf(name) || null } : {};
-    const price = () => {
-      const cell = cellOf("price");
-      if (!cell) report("price", "no_price");
+    const price = (column: "price" | "recommended") => {
+      const cell = cellOf(column);
+      if (!cell && column === "price") report(column, "no_price");
       const amount = numberIn(withoutCurrency(cell), hasDecimalComma) ?? NaN;
       const minor = Math.round(amount * unit);
-      if (minor / unit === amount) return wireMoney(minor, currency);
-      if (cell) report("price", "not_a_price");
+      if (Number.isSafeInteger(minor) && minor / unit === amount) return wireMoney(minor, currency);
+      if (cell) report(column, "not_a_price");
       return null;
     };
     const number = (name: "stock" | "grams") => {
@@ -207,7 +209,8 @@ export function readProductsFile(
           return [{ name: optionNames[at - 1] ?? `Option ${at}`, value }];
         }),
       }),
-      ...(has("price") && { price: price() }),
+      ...(has("price") && { price: price("price") }),
+      ...(has("recommended") && { recommended: price("recommended") }),
       ...(cellOf("stock") && {
         stock: endless.has(cellOf("stock").toLowerCase()) ? null : number("stock"),
       }),

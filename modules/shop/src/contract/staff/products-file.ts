@@ -27,6 +27,7 @@ const ProductInFile = Schema.Struct({
         Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
       ),
       price: Schema.optionalKey(Schema.NullOr(WireMoney)),
+      recommended: Schema.optionalKey(Schema.NullOr(WireMoney)),
       /** `null` for something that never runs out. */
       stock: Schema.optionalKey(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
       sku: textInFile,
@@ -82,7 +83,7 @@ export const ProductsFileCalls = calls(
     reads: true,
   }),
   /**
-   * Writes products of a file. Their texts and prices wait in a draft, and their stock counts at once.
+   * Writes products of a file. Texts wait in a draft. Prices and stock count at once.
    * The same again changes nothing.
    */
   call("shop.import_products", {

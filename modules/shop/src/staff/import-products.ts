@@ -17,7 +17,6 @@ import {
   transaction,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
@@ -25,6 +24,7 @@ import { nameOfPicture } from "../rules/products-file.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { changeStock } from "../stock/staff.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { setPrices, showProductPrices } from "./product-prices.ts";
 
 type ProductInFile = StaffInput<"shop.import_products">["products"][number];
 type VariantInFile = ProductInFile["variants"][number];
@@ -146,18 +146,9 @@ const findCategories = Effect.gen(function* () {
 const sizeOf = (options: readonly Item[] | VariantInFile["options"] = []) =>
   JSON.stringify(options.map(({ value }) => plain(textOf(value))).toSorted());
 
-/**
- * An item as Studio sends it back. An amount is hidden, which keeps it, also for somebody who may not see
- * or change it.
- */
 const asBefore = ({ id, ...item }: Item): Item => ({
   id,
-  ...Object.fromEntries(
-    Object.entries(item).flatMap(([name, value]): [string, Json][] => {
-      if (value === null) return [];
-      return [[name, Predicate.hasProperty(value, "$money") ? { $money: null } : value]];
-    }),
-  ),
+  ...Object.fromEntries(Object.entries(item).filter(([, value]) => value !== null)),
 });
 
 /** The sizes of a product with what the file says of them. `ofFile` has the ID of each one that it names. */
@@ -185,7 +176,7 @@ const mergeVariants = Effect.fnUntraced(function* (
     }),
   );
   const merged = inFile.map((variant) => {
-    const { line, stock, options, ...facts } = variant;
+    const { line, stock, price, recommended, options, ...facts } = variant;
     const found = bySku.get(variant) ?? take((one) => sizeOf(one.options) === sizeOf(options));
     const id = found?.item.id ?? crypto.randomUUID();
     const isOther = (name: string, value: Json) =>
@@ -199,6 +190,8 @@ const mergeVariants = Effect.fnUntraced(function* (
     return {
       line,
       stock,
+      price,
+      recommended,
       id,
       isChanged: !found || Object.keys(changes).length > 0,
       values: { ...(found && asBefore(found.item)), ...changes, id },
@@ -240,6 +233,31 @@ const mergePictures = Effect.fnUntraced(function* (
     return [];
   });
   return { pictures: pictures.length ? pictures : null, missing };
+});
+
+const priceVariants = Effect.fnUntraced(function* (
+  product: string,
+  variants: Effect.Success<ReturnType<typeof mergeVariants>>["ofFile"],
+) {
+  if (variants.every(({ price, recommended }) => price === undefined && recommended === undefined))
+    return false;
+  yield* checkPerson("prices.edit");
+  const prices = yield* showProductPrices({ products: [product] });
+  const known = new Map(prices.map((one) => [one.variant, one]));
+  const changes = variants.flatMap(({ id, price, recommended }) => {
+    const row = known.get(id);
+    const changed = (["price", "recommended"] as const).flatMap((name) => {
+      const from = row?.[name] ?? null;
+      const to = name === "price" ? price : recommended;
+      return to === undefined ||
+        (from?.$money[0] === to?.$money[0] && from?.$money[1] === to?.$money[1])
+        ? []
+        : [[name, { from, to }] as const];
+    });
+    return changed.length ? [{ product, variant: id, ...Object.fromEntries(changed) }] : [];
+  });
+  if (changes.length) yield* setPrices({ changes });
+  return changes.length > 0;
 });
 
 /** Gives the sizes the stock that the file says, and answers for how many that was something else. */
@@ -342,9 +360,10 @@ const importOne = Effect.fnUntraced(function* (
       Effect.flatMap(besideRows(refusal, variants), Effect.fail),
     ),
   );
+  const priced = yield* priceVariants(id, variants.ofFile);
   const stock = yield* countVariants(id, variants.ofFile);
   const missing = pictures?.missing ?? [];
-  const isSame = revision === before.revision && !stock && !missing.length;
+  const isSame = revision === before.revision && !priced && !stock && !missing.length;
   return {
     id,
     did: known === null ? ("new" as const) : isSame ? ("same" as const) : ("changed" as const),
