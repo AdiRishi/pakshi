@@ -12,6 +12,14 @@ const money = `(SELECT goods AS order_id,
   FROM payments WHERE goods IS NOT NULL GROUP BY goods)`;
 
 const rules = {
+  "two labels wait for the same order": `SELECT order_id FROM shop_bookings
+    WHERE parcel IS NULL AND state IN ('asked', 'booked', 'cancelling') GROUP BY order_id HAVING count(*) > 1`,
+  "a label belongs to the wrong parcel": `SELECT b.id FROM shop_bookings b
+    LEFT JOIN shop_parcels p ON p.order_id = b.order_id AND p.number = b.parcel
+    WHERE b.parcel IS NOT NULL AND (p.id IS NULL OR p.state = 'packed' OR b.state <> 'booked'
+      OR (p.once IS NOT b.id AND p.decided IS NOT 'again'))`,
+  "a parcel left without its booked label": `SELECT p.id FROM shop_parcels p JOIN shop_bookings b
+    ON b.order_id = p.order_id AND p.once = b.id WHERE b.parcel IS NOT p.number`,
   "a line has more pieces gone than it had": `SELECT id FROM shop_order_lines
     WHERE cancelled + sent + stranded > quantity OR returned > sent
       OR min(cancelled, sent, returned, stranded) < 0`,
@@ -166,6 +174,7 @@ export async function brokenRules(shop: Shop) {
 
 const tables = [
   "orders",
+  "bookings",
   "order_lines",
   "holds",
   "parcels",

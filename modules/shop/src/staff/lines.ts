@@ -56,6 +56,7 @@ export const orderLine = (
   refunded: number,
   missingOf: (line: LineRow) => Shortage,
   hasNotes: boolean,
+  label: ListedOrder["label"],
 ): ListedOrder => {
   const { total, delivery } = costOf(lines);
   const waiting = toSendOf(order, lines);
@@ -71,6 +72,7 @@ export const orderLine = (
         .sort()
         .at(-1) ?? null,
     hasNotes,
+    label,
     buyer: { name: order.name ?? "", email: order.email ?? "" },
     things: (waiting.length ? waiting : stillTheirs(order, lines)).map(
       ({ title, options, quantity }) => ({

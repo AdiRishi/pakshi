@@ -79,6 +79,7 @@ export const eraseOrders = Effect.fnUntraced(function* (who: Subject) {
   const theirs = sql<object>`SELECT id FROM shop_orders WHERE person_id = ${account}`;
   yield* batch([
     ...(yield* keepThingsOf(account, { kind: "order", ids: theirs })),
+    sql`DELETE FROM shop_bookings WHERE order_id IN (${theirs})`,
     sql`DELETE FROM shop_order_terms WHERE order_id IN (${theirs})
       AND term <> (SELECT CAST(number AS TEXT) FROM shop_orders o WHERE o.id = order_id)`,
     sql`UPDATE shop_order_lines SET note = '' WHERE order_id IN (${theirs})`,

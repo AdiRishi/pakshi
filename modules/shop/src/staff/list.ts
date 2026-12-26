@@ -19,6 +19,7 @@ import {
   type OrdersAsked,
   orderStatuses,
 } from "../contract/orders.ts";
+import { waitingLabels } from "../couriers/rows.ts";
 import { havingAll } from "../finding/terms.ts";
 import { parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
@@ -113,10 +114,18 @@ export const listOrders = Effect.fn("orders.list")(function* (
   const lines = yield* linesOf(ids);
   const receipts = yield* receiptsOf(ids);
   const missing = yield* missingOf(ids);
+  const labels = yield* waitingLabels(ids);
   const isNoted = yield* notedAmong(ids);
   return {
     items: orders.map((one) =>
-      orderLine(one, lines.get(one.id) ?? [], receipts(one.id).refunded, missing, isNoted(one.id)),
+      orderLine(
+        one,
+        lines.get(one.id) ?? [],
+        receipts(one.id).refunded,
+        missing,
+        isNoted(one.id),
+        labels.get(one.id) ?? null,
+      ),
     ),
     nextCursor,
     total,

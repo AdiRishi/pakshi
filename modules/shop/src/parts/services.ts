@@ -5,10 +5,13 @@ import type { Files } from "@repo/files";
 import type { Database, Events, Jobs } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 
+import type { Couriers } from "../couriers/service.ts";
+
 /** What the shop's calls and jobs can use. */
 export type Services =
   | PaymentsServices
   | Collections
+  | Couriers
   | Files
   | Accounts
   | CurrentAccount

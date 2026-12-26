@@ -306,4 +306,21 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_expected_day ON shop_expected (day) WHERE received IS NULL`,
     `ALTER TABLE shop_order_lines ADD COLUMN on_slip INTEGER`,
   ],
+  [
+    /* A parcel at a courier. "offered" has what the courier would take for it, until staff choose one of
+       "offers" or a day has passed. "address" only tells whether the order has another one by now. "parcel"
+       stays with the booking when staff send the pieces again. "said" is what the courier last said about it. */
+    `CREATE TABLE shop_bookings (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL, courier TEXT NOT NULL,
+      state TEXT NOT NULL, offers TEXT NOT NULL, offer TEXT, service TEXT, price INTEGER, currency TEXT,
+      reference TEXT, tracking TEXT, tracking_url TEXT, because TEXT, said TEXT,
+      parcel INTEGER, items TEXT, delivery_id TEXT,
+      address TEXT NOT NULL, box TEXT NOT NULL, at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_bookings_order ON shop_bookings (order_id, at)`,
+    `CREATE INDEX shop_bookings_service ON shop_bookings (delivery_id, at) WHERE state = 'booked'`,
+    `CREATE INDEX shop_bookings_latest ON shop_bookings (at)`,
+    `CREATE INDEX shop_bookings_open ON shop_bookings (state, at) WHERE state IN ('offered', 'asked')`,
+    /* From where the shop sends its parcels. It has one row at most. */
+    `CREATE TABLE shop_sender (id INTEGER PRIMARY KEY CHECK (id = 1), sender TEXT NOT NULL, boxes TEXT NOT NULL) STRICT`,
+  ],
 ];

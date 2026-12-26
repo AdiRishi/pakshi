@@ -8,8 +8,10 @@ import * as Effect from "effect/Effect";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
+import { findBookings, waitingLabels } from "../couriers/rows.ts";
 import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
+import { unitsOf } from "../orders/pieces.ts";
 import {
   costOf,
   findOrders,
@@ -46,6 +48,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const { paid, refunded, payments } = (yield* receiptsOf([id]))(id);
   const missing = yield* missingOf([id]);
+  const labels = yield* waitingLabels([id]);
   const isNoted = yield* notedAmong([id]);
   const pictureOf = yield* picturesOf(order, itemsIn(lines));
   const { isBack, problems } = yield* refundsOf(payments.map(({ payment }) => payment));
@@ -58,7 +61,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const { discount, delivery, fee, tax } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
   return {
-    ...orderLine(order, lines, refunded, missing, isNoted(id)),
+    ...orderLine(order, lines, refunded, missing, isNoted(id), labels.get(id) ?? null),
     language: order.language,
     phone: order.phone,
     address: presentAddress(order.address, order.name, (yield* staffReader).locale),
@@ -144,6 +147,11 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   const ids = found.map(({ id }) => id);
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
+  const booked = new Map(
+    (yield* findBookings(
+      sql`b.order_id IN (${wanted}) AND b.parcel IS NULL AND b.state = 'booked'`,
+    )).map(({ order_id, items }) => [order_id, items]),
+  );
   const printed: [string, number][] = [];
   const parcels = yield* parcelsOf(ids);
   const forOrder = (order: ReleasedOrder) => {
@@ -175,14 +183,14 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       if (out.length) return out.map((parcel) => slip(linesIn(parcel, all), [], parcel.collect));
       return [slip(stillTheirs(order, all), [], null)];
     }
-    const chosen = only && "items" in only ? only.items : null;
+    const chosen = booked.get(order.id) ?? (only && "items" in only ? only.items : null);
     const things: LineRow[] = [];
     const later: LineRow[] = [];
     for (const line of itemsIn(all)) {
       const left = hereOf(line);
       const quantity = Math.min(
         left - notHere(missing(line)),
-        chosen ? (chosen.find((one) => one.line === line.id)?.quantity ?? 0) : left,
+        chosen ? unitsOf(chosen, line.id) : left,
       );
       printed.push([line.id, quantity]);
       if (quantity > 0) things.push({ ...line, quantity });

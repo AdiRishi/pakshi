@@ -1,16 +1,23 @@
 import { ownBindings } from "../hosting/own-bindings.ts";
 import { googleKeys, paymentCompanies } from "../site/owner-keys.ts";
 import type { SiteDefinition } from "../site/site.ts";
+import type { SiteCourier } from "../wire/courier.ts";
 import { checkSecrets } from "./basics.ts";
 
+type Kind = "payment provider" | "courier";
+
 /**
- * What is wrong with the names of a payment provider by another author. It gets the values of its
+ * What is wrong with the names of a payment provider or a courier by another author. It gets the values of its
  * secrets, so they begin with its own name: it can't ask for the key of another company, or for one
  * of Pakshi's.
  */
-export function checkProvider(id: string, secrets: readonly string[]): readonly string[] {
+export function checkProvider(
+  id: string,
+  secrets: readonly string[],
+  kind: Kind,
+): readonly string[] {
   if (!/^[a-z][a-z0-9]*$/u.test(id))
-    return [`"${id}" can't be the id of a payment provider. Use small letters and digits.`];
+    return [`"${id}" can't be the id of a ${kind}. Use small letters and digits.`];
   const start = `${id.toUpperCase()}_`;
   const taken = [
     ...ownBindings,
@@ -18,14 +25,13 @@ export function checkProvider(id: string, secrets: readonly string[]): readonly 
     ...Object.values(paymentCompanies).flatMap(({ keys }) => keys),
   ];
   if (id === "pakshi" || taken.some((name) => name.startsWith(start)))
-    return [`"${id}" can't be the id of a payment provider, because Pakshi uses it itself.`];
+    return [`"${id}" can't be the id of a ${kind}, because Pakshi uses it itself.`];
   return [
     ...checkSecrets({ secrets }),
     ...secrets
       .filter((name) => !name.startsWith(start))
       .map(
-        (name) =>
-          `${name} can't be a secret of the payment provider "${id}". Begin its name with ${start}.`,
+        (name) => `${name} can't be a secret of the ${kind} "${id}". Begin its name with ${start}.`,
       ),
   ];
 }
@@ -51,19 +57,29 @@ export function checkCurrencyFrom({
 }
 
 /** The same for all that a site brings, before the Runtime gives one of them a key. */
-export const checkProviders = ({
+export function checkProviders({
   payments,
+  shop,
   secrets,
-}: Pick<SiteDefinition, "payments" | "secrets">): readonly string[] =>
-  Object.entries(payments?.providers ?? {}).flatMap(([id, provider]) => {
-    const names = Object.keys(provider.secrets);
-    return [
-      ...checkProvider(id, names),
-      ...names
-        .filter((name) => secrets.includes(name))
-        .map(
-          (name) =>
-            `${name} is a secret of the payment provider "${id}", and Pakshi keeps it from the site's code. Take it out of secrets.`,
-        ),
-    ];
-  });
+}: Pick<SiteDefinition, "payments" | "shop" | "secrets">): readonly string[] {
+  const check = (kind: Kind, all: Readonly<Record<string, Pick<SiteCourier, "secrets">>> = {}) =>
+    Object.entries(all).flatMap(([id, provider]) => {
+      const names = Object.keys(provider.secrets);
+      return [
+        ...checkProvider(id, names, kind),
+        ...names
+          .filter((name) => secrets.includes(name))
+          .map(
+            (name) =>
+              `${name} is a secret of the ${kind} "${id}", and Pakshi keeps it from the site's code. Take it out of secrets.`,
+          ),
+      ];
+    });
+  return [
+    ...check("payment provider", payments?.providers),
+    ...check("courier", shop?.couriers),
+    ...Object.keys(shop?.couriers ?? {})
+      .filter((id) => Object.hasOwn(payments?.providers ?? {}, id))
+      .map((id) => `"${id}" is a payment provider and a courier. Each needs a name of its own.`),
+  ];
+}
