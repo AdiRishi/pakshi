@@ -487,6 +487,8 @@ const newPayment = (
   subscriptionId: null,
   renewal: false,
   deal: null,
+  dueOn: null,
+  remindAt: null,
   paidBy: null,
   paidAt: null,
   version: 0,

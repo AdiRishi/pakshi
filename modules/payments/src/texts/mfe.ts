@@ -200,6 +200,11 @@ export const mfe = translation<typeof en>()({
   nameMissing: "Ekrir ou nom.",
   withhold: "Mo prefer pa donn mo ladres",
   withholdWhy: "Alor lor ou faktir ena zis ou nom ek ou pei.",
+  "mail.billBy": "Silvouple peye avan ouswa le {day}.",
+  "mail.billDue": "Ankor pou peye: {title}",
+  "mail.billDueHeading": "Li pa ankor peye",
+  "mail.billDueWhy":
+    'Zordi se dernie zour pou peye {amount} pou "{title}". Si ou finn deza peye, pa okip sa email-la.',
   "mail.bill": "Pou peye: {title}",
   "mail.billHeading": "Ena enn peyman pou fer",
   "mail.billWhy": 'Silvouple peye {amount} pou "{title}".',

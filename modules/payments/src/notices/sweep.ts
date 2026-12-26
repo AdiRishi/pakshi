@@ -12,6 +12,7 @@ import { Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { freePlaces } from "../settling/places.ts";
+import { remindOfBills } from "../starting/due.ts";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -52,6 +53,7 @@ export const sweep = Effect.gen(function* () {
   }
   yield* closeForgotten;
   yield* cancelUnpaid;
+  yield* remindOfBills;
   yield* lookAtMoved;
   yield* forgetCards;
   yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;

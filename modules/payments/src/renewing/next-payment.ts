@@ -76,6 +76,8 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     subscriptionId: one.id,
     renewal: true,
     deal: { ...period, waits: false, due: one.price, stops: [], cancels: [] },
+    dueOn: null,
+    remindAt: null,
     paidBy: null,
     createdAt: now,
     paidAt: null,

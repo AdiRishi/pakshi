@@ -49,16 +49,16 @@ export const countPart = Effect.fnUntraced(function* (id: string, bill: string) 
 
 /**
  * A part that counted is owed again. If all of them had counted, it is the only one that is missing, and
- * the buyer has a week for it. `false` if the payment is no part.
+ * the buyer has a week for it. `null` if the payment is no part.
  */
 export const owePart = Effect.fnUntraced(function* (payment: Payment) {
   const one = yield* planInParts(payment);
-  if (!one) return false;
+  if (!one) return null;
   const now = yield* Clock.currentTimeMillis;
   const timesPaid = one.timesPaid - 1;
   if (!isPaidUp(one)) {
     yield* saveSubscription(one.id, { timesPaid });
-    return true;
+    return { isLastMissing: false };
   }
   yield* saveSubscription(one.id, { timesPaid, owedSince: now, failedAt: now, failures: 0 });
   yield* changeAccess(one, {
@@ -66,7 +66,7 @@ export const owePart = Effect.fnUntraced(function* (payment: Payment) {
     closesAt: new Date(now),
     closesAs: "payment_failed",
   });
-  return true;
+  return { isLastMissing: true };
 });
 
 /** Whoever cancels a part cancels what it is a part of. */
