@@ -6,6 +6,7 @@ import { refuseText } from "./refuse-text.ts";
 export type Currency =
   | "AED"
   | "AUD"
+  | "BHD"
   | "BRL"
   | "CAD"
   | "CHF"
@@ -13,14 +14,20 @@ export type Currency =
   | "GBP"
   | "HKD"
   | "INR"
+  | "IQD"
+  | "JOD"
   | "JPY"
   | "KES"
+  | "KWD"
   | "LKR"
+  | "LYD"
   | "MUR"
   | "NGN"
   | "NZD"
+  | "OMR"
   | "SCR"
   | "SGD"
+  | "TND"
   | "USD"
   | "ZAR";
 

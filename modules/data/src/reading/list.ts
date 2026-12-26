@@ -41,7 +41,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     limit: yield* checkLimit(input.limit),
     cursor,
     withPrivate,
-    list: [mine, currency ?? null],
+    list: [mine],
     currency,
   });
   const shown = yield* present(collection, rows, { withPrivate, whole: false, currency });
