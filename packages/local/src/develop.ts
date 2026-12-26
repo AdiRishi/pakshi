@@ -91,8 +91,8 @@ async function startAt(options: Options, address: string) {
   return current;
 }
 
-const describeEmail = ({ to, subject, text }: OutgoingEmail) =>
-  `Email to ${to}\n  Subject: ${subject}\n\n${text.replaceAll(/^(?=.)/gmu, "  ")}\n`;
+const describeEmail = ({ to, subject, text, attachments }: OutgoingEmail) =>
+  `Email to ${to}\n  Subject: ${subject}\n${attachments.map(({ name }) => `  Attached: ${name}\n`).join("")}\n${text.replaceAll(/^(?=.)/gmu, "  ")}\n`;
 
 /**
  * Runs Pakshi beside Vite's server: the Runtime with its data in `.pakshi`, Studio, and the jobs

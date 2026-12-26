@@ -1,11 +1,12 @@
 import { EmailPartSchema } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
-import { Call, Database, Refusal, Site } from "@repo/module/runtime";
+import { Bucket, Call, Database, Refusal, Site } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { readLogo } from "../changing/logo.ts";
+import type { Attachment } from "../email.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.ts";
 import { Delivery } from "./delivery.ts";
@@ -20,6 +21,9 @@ export const deliverJob = job("email.deliver", {
   parts: Schema.Array(EmailPartSchema),
   language: Schema.NullOr(Schema.String),
   look: Schema.Literals(["site", "pakshi"]),
+  attachments: Schema.Array(
+    Schema.Struct({ name: Schema.String, type: Schema.String, key: Schema.String }),
+  ),
   /** When what it holds stops working. `null` if it doesn't. */
   until: Schema.NullOr(Schema.Int),
 });
@@ -51,6 +55,18 @@ function senderOf(from: string, site: string) {
   return { name: name.trim() || site, address: address.trim() };
 }
 
+/** The email says all that matters itself, so nobody waits for a file that is gone. */
+const readAttachment = Effect.fnUntraced(function* ({ name, type, key }: Attachment) {
+  const bucket = yield* Bucket;
+  const file = yield* Effect.promise(() => bucket.get(key));
+  if (file) {
+    const bytes = yield* Effect.promise(() => file.bytes());
+    return [{ name, type, content: bytes.toBase64() }];
+  }
+  yield* Effect.logWarning(`The bucket doesn't have ${key}, so an email goes out without it`);
+  return [];
+});
+
 export const deliver = Effect.fn("email.deliver")(
   function* ({
     id,
@@ -58,6 +74,7 @@ export const deliver = Effect.fn("email.deliver")(
     replyTo,
     unsubscribe,
     until,
+    attachments: attached,
     ...letter
   }: typeof deliverJob.payloadSchema.Type) {
     const { sql } = yield* Database;
@@ -79,7 +96,9 @@ export const deliver = Effect.fn("email.deliver")(
     const { address } = yield* Site;
     const composed = composeEmail(letter, { site, address, logo: yield* readLogo });
     const from = senderOf(site.email.from, site.name);
-    yield* (yield* Delivery).deliver({ id, from, to, replyTo, unsubscribe, ...composed }).pipe(
+    const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
+    const sending = { id, from, to, replyTo, unsubscribe, ...composed, attachments };
+    yield* (yield* Delivery).deliver(sending).pipe(
       // The queue doesn't bring back a job that ends with a refusal.
       Effect.catchTag("DeliveryRefused", ({ message, says }) =>
         Effect.fail(new Refusal({ code: "invalid", message, says })),

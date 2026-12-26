@@ -12,6 +12,7 @@ interface ProjectEmail {
   readonly subject: string;
   readonly text: string;
   readonly html: string;
+  readonly attachments?: EmailAttachment[];
 }
 
 /** Cloudflare's own code for an account that has sent too much. */

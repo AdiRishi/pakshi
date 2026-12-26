@@ -246,6 +246,9 @@ export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({
   subject: Schema.String,
   text: Schema.String,
   html: Schema.String,
+  attachments: Schema.Array(
+    Schema.Struct({ name: Schema.String, type: Schema.String, content: Schema.String }),
+  ),
 });
 
 /**

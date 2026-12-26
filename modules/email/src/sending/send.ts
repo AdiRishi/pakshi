@@ -19,7 +19,7 @@ const notNow = new Refusal({
   says: forVisitors.said("notNow"),
 });
 
-type Sending = Pick<NewEmail, "once" | "secret">;
+type Sending = Pick<NewEmail, "once" | "secret" | "attachments">;
 
 const make = Effect.gen(function* () {
   const database = yield* Database;
@@ -51,7 +51,7 @@ const make = Effect.gen(function* () {
   /** Saves what goes to each person, all of it or nothing. */
   const save = Effect.fnUntraced(
     function* <About>(sending: Sending, about: About, letters: readonly CheckedEmail[]) {
-      const { secret } = sending;
+      const { secret, attachments = [] } = sending;
       if (!letters.length)
         return yield* Effect.logWarning(
           "Nobody of the staff gets emails, so this one has no reader",
@@ -67,6 +67,7 @@ const make = Effect.gen(function* () {
       const deliveries = letters.map((letter) => ({
         id: crypto.randomUUID(),
         until: secret ? secret.until : null,
+        attachments,
         ...letter,
       }));
       if (!secret)

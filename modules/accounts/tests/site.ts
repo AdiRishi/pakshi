@@ -11,7 +11,7 @@ import {
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { Answer } from "@repo/module/host";
-import { Database, Settings, type Visitor } from "@repo/module/runtime";
+import { Bucket, Database, Settings, type Visitor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -149,6 +149,7 @@ export async function openSite({
               ),
             ),
           ),
+          Layer.succeed(Bucket, env.FILES),
           filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
           FetchHttpClient.layer,
           Layer.succeed(FetchHttpClient.Fetch, google),

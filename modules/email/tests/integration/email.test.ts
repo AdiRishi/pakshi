@@ -1,4 +1,5 @@
 import type { OutgoingEmail } from "@repo/definition/wire";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
@@ -38,6 +39,17 @@ it("sends an email once when the queue brings it twice", async () => {
   await site.send({ to: "asha@home.example" });
   site.queue.push(...site.queue);
   expect(await site.emails()).toHaveLength(1);
+});
+
+it("sends the files that hang on an email, and doesn't wait for one that is gone", async () => {
+  const site = await openSite();
+  await env.FILES.put("invoices/1.pdf", "%PDF");
+  const file = { name: "INV-1.pdf", type: "application/pdf", key: "invoices/1.pdf" };
+  const attachments = [file, { ...file, key: "invoices/gone.pdf" }];
+  await site.tell({ to: "asha@home.example", number: "1282", attachments });
+  expect(await site.emails()).toMatchObject([
+    { attachments: [{ name: "INV-1.pdf", type: "application/pdf", content: "JVBERg==" }] },
+  ]);
 });
 
 it("gives up on an address that is refused, and waits when Cloudflare is busy", async () => {

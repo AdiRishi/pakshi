@@ -4,7 +4,14 @@ export {
   visitorCookieName,
   type VisitorCookie,
 } from "./wire/cookies.ts";
-export type { EmailPart, EmailRefused, EmailRow, EmailText, OutgoingEmail } from "./wire/email.ts";
+export type {
+  EmailAttachment,
+  EmailPart,
+  EmailRefused,
+  EmailRow,
+  EmailText,
+  OutgoingEmail,
+} from "./wire/email.ts";
 export type {
   Agreement,
   Amount,
