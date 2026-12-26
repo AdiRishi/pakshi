@@ -436,7 +436,7 @@ Test what would cost the owner money or trust. `local.publish` acts as staff, `l
 ## Commands
 
 - `npm run dev` starts the site and Studio, where staff work, and prints both addresses. It also prints each email with its text.
-- `npx pakshi sign-in asha@example.com --local` prints a link that signs you in as a visitor.
+- `npx pakshi sign-in asha@example.com --local` prints a link that signs you in as a visitor, and `npx pakshi run-job remind` runs a job now. Both need `npm run dev`.
 - `npm run check` builds the site, runs the tests and checks the types. It must pass before you are done.
 
 ## Mistakes that no error shows
