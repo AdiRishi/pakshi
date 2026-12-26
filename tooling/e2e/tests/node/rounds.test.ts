@@ -1,46 +1,53 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { visitorCookieName } from "@repo/definition/wire";
+import { type CallMessage, visitorCookieName } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
+import { isObject } from "effect/Predicate";
 import { expect, it } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
 import { workspace } from "./dev-server";
 
-/** So long after the last question, all that a page can ask at once has been asked. */
-const quiet = 400;
+function coursesPage(cookie?: string) {
+  const missing = new Set(["courses", "concerts", "forms.questions"]);
+  if (cookie) missing.add("accounts.current");
+  const late: string[] = [];
+  const allAsked = Promise.withResolvers<void>();
 
-/** Holds back what a page asks at the same time, and lets it go together. Each time is one round. */
-function holdBack() {
-  let rounds = 0;
-  let waiting: (() => void)[] = [];
-  let timer: NodeJS.Timeout | undefined;
-  const letGo = () => {
-    rounds += 1;
-    const together = waiting;
-    waiting = [];
-    for (const go of together) go();
-  };
-  return {
-    letThrough: () =>
-      new Promise<void>((go) => {
-        waiting.push(go);
-        clearTimeout(timer);
-        timer = setTimeout(letGo, quiet);
-      }),
-    roundsOf: async (work: () => Promise<Response>) => {
-      rounds = 0;
-      const answer = await work();
-      expect(answer.status).toBe(200);
-      await answer.text();
-      return rounds;
-    },
-  };
+  function hold(body: ArrayBuffer) {
+    const { call, input }: CallMessage = JSON.parse(new TextDecoder().decode(body));
+    const read = isObject(input) && typeof input.collection === "string" ? input.collection : call;
+    if (missing.size === 0) late.push(read);
+    if (missing.delete(read) && missing.size === 0) allAsked.resolve();
+    return allAsked.promise;
+  }
+
+  async function open(address: string) {
+    const visitor = cookie ? "Signed-in visitor" : "Guest";
+    const headers = new Headers({ Accept: "text/html" });
+    if (cookie) headers.set("Cookie", cookie);
+    const signal = AbortSignal.timeout(10_000);
+    try {
+      const page = await fetch(new URL("/courses", address), { headers, signal });
+      expect(page.status).toBe(200);
+      await page.text();
+    } catch (error) {
+      if (!signal.aborted || !missing.size) throw error;
+      throw new Error(
+        `${visitor} did not request ${[...missing].join(", ")} before the first answer`,
+      );
+    } finally {
+      allAsked.resolve();
+    }
+    expect([...missing], `${visitor} skipped these reads`).toEqual([]);
+    expect(late, `${visitor} needed another round`).toEqual([]);
+  }
+
+  return { hold, open };
 }
 
-it("asks for a page in as few rounds as it needs, because each is a trip to the site's records", async () => {
-  const { letThrough, roundsOf } = holdBack();
+it("loads courses and staff questions in one round for guests and signed-in visitors", async () => {
   const css = await readFile(join(workspace, "examples/singing-school/src/styles.css"), "utf8");
   // Git ignores the copy of the site, so Tailwind would look for sources in all of node_modules.
   const styles = css.replace('"tailwindcss";', '"tailwindcss" source(none);\n@source ".";');
@@ -53,21 +60,20 @@ it("asks for a page in as few rounds as it needs, because each is a trip to the 
       "  data: {\n    questions: form({ fields: { name: field.text() }, staffQuestions: true }),\n",
     );
   expect(withQuestions).toContain("staffQuestions");
+
+  let page = coursesPage();
   const { address, runtime } = await openBuiltSite(
     await buildSite({ "src/styles.css": styles, "src/site.ts": withQuestions }, "singing-school"),
-    letThrough,
+    (body) => page.hold(body),
   );
+  await page.open(address);
+
   const staff = createStaffClient({ send: runtime.askAsStaff });
   const { id } = await staff.call("accounts.create", {
     person: { email: "anu@home.example" },
     invite: false,
   });
   const session = visitorCookieName("session", new URL(address));
-  const Cookie = `${session}=${await runtime.signIn(id)}`;
-  const open = (path: string, headers: HeadersInit = {}) =>
-    fetch(new URL(path, address), { headers });
-
-  const headers = { Accept: "text/html" };
-  expect(await roundsOf(() => open("/courses", headers))).toBe(1);
-  expect(await roundsOf(() => open("/courses", { ...headers, Cookie }))).toBe(1);
+  page = coursesPage(`${session}=${await runtime.signIn(id)}`);
+  await page.open(address);
 });
