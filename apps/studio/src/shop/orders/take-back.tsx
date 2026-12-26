@@ -15,6 +15,7 @@ import {
   amountBack,
   RefundAmount,
   useRefundWords,
+  useWhoGivesBack,
   type TypedAmount,
 } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
@@ -33,6 +34,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const money = useMoney();
   const describe = useThings();
   const sayRefund = useRefundWords();
+  const whoGivesBack = useWhoGivesBack();
   const hasSecondStep = useHasSecondStep();
   const can = useCan();
   const { id, buyer, payment, status, canComeBack } = order;
@@ -158,9 +160,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
               t(restock ? "takeBack.comesBack" : "takeBack.isGone", { things: describe(chosen) }),
               !pays && t("takeBack.noMoney"),
               amount && sayRefund(amount, most, buyer.name),
-              amount &&
-                prepared.data?.byHandAt &&
-                t("refund.byHand", { provider: prepared.data.byHandAt }),
+              amount && prepared.data && whoGivesBack(prepared.data),
               isAll && canComeBack === "some" && t("takeBack.rather"),
             ]
               .filter(Boolean)

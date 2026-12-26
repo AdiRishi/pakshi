@@ -65,6 +65,10 @@ export function SubmitButton({ label, isBusy: isSaving, needsPerson }: SubmitBut
       type="submit"
       data-variant={isDestructive(needsPerson?.kind) ? "destructive" : "solid"}
       data-agent-confirm={needsPerson?.consequence}
+      onKeyDown={(event) => {
+        // Enter in a field leads here, and whoever still holds it down hasn't pressed this yet.
+        if (needsPerson && event.repeat) event.preventDefault();
+      }}
       disabled={isBusy}
       focusableWhenDisabled
       aria-busy={isBusy}

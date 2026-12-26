@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
+import { moneyOf } from "../books/money-of.ts";
 import type { money } from "../contract/staff.ts";
 import { isBill, isTestPayment, membershipLine, paymentLines } from "./lines.ts";
 
@@ -29,9 +30,7 @@ const ofRecord = Effect.fnUntraced(function* (record: { collection: string; id: 
   const { sql } = yield* Books;
   const { collection, id } = record;
   return {
-    payments: sql`((for_collection = ${collection} AND for_id = ${id})
-      OR id IN (SELECT payment_id FROM payments_created
-        WHERE collection = ${collection} AND record_id = ${id}))`,
+    payments: moneyOf(sql, record),
     memberships: sql`record_collection = ${collection} AND record_id = ${id}`,
   };
 });

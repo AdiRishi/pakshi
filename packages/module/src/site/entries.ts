@@ -1,7 +1,7 @@
 import type { Problem } from "./advice.ts";
 import type { Collection, Collections, Scalar } from "./collections.ts";
 import type { Without } from "./field-values.ts";
-import type { New, Read, Simplify, Where } from "./field-values.ts";
+import type { New, Ordered, Read, Simplify, Where } from "./field-values.ts";
 import type { Field, Fields, ReferenceField } from "./fields.ts";
 import type { ImageValue } from "./values.ts";
 
@@ -67,23 +67,53 @@ export type ReadOne<C, P extends boolean, Language = string, Whole extends boole
       >
     : never;
 
-type Range<V> = { readonly gt?: V; readonly gte?: V; readonly lt?: V; readonly lte?: V };
 type OneOf = string | { readonly in: readonly string[] } | { readonly not: string };
 type SystemWhere<M, O> = M extends "content" | "single"
-  ? { readonly id?: OneOf; readonly publishedAt?: Range<Date> }
+  ? { readonly id?: OneOf; readonly publishedAt?: Ordered<Date> }
   : {
       readonly id?: OneOf;
       readonly version?: string;
-      readonly createdAt?: Range<Date>;
-      readonly updatedAt?: Range<Date>;
+      readonly createdAt?: Ordered<Date>;
+      readonly updatedAt?: Ordered<Date>;
     } & (M extends "records"
       ? { readonly paymentId?: OneOf | null | { readonly not: null } }
       : unknown) &
       (O extends true ? { readonly accountId?: OneOf | null | { readonly not: null } } : unknown);
-export type WhereOf<C> =
+/** What a filter of one collection can have, without what its references point at. */
+type LineOf<C> =
   C extends Collection<infer M, infer F, any, infer O>
-    ? Where<F> & SystemWhere<M, O> & NoPrices<F>
+    ? Where<F> & SystemWhere<M, O> & CantFilter<F>
     : never;
+/** For whatever looks at one record alone, such as `if`. */
+export type WhereOf<C> =
+  C extends Collection<any, infer F, any, any> ? LineOf<C> & FilterById<F> : never;
+/** `courseId` is called `course` where its entry is meant, and `topicIds` are `topics`. */
+type NameOfReference<K> = K extends `${infer Name}Ids`
+  ? `${Name}s`
+  : K extends `${infer Name}Id`
+    ? Name
+    : never;
+/** The way back, for a sentence. */
+type IdOf<K extends string, Names> = `${K}Id` extends Names
+  ? `${K}Id`
+  : K extends `${infer Name}s`
+    ? `${Name}Ids`
+    : `${K}Id`;
+/** Follows a reference, as in `{ course: { level: "beginner" } }`. */
+type Through<D extends Collections, F extends Fields> = {
+  readonly [
+    K in keyof F as F[K] extends ReferenceField<any, any, any> ? NameOfReference<K> : never
+  ]?: F[K] extends ReferenceField<infer To, any, any> ? WhereOf<D[To]> : never;
+};
+type Line<D extends Collections, C> =
+  C extends Collection<any, infer F, any, any>
+    ? LineOf<C> & Through<D, F> & FilterById<F, "account">
+    : never;
+/** What `where` takes in a read. */
+export type Filters<D extends Collections, C> = Line<D, C> & {
+  /** One of these must match too, as in `or: [{ status: "new" }, { status: "offered" }]`. */
+  readonly or?: readonly Line<D, C>[];
+};
 /** Says what is wrong with a filter. A forgotten value would otherwise match every record. */
 export type Checked<W, Allowed> = {
   readonly [K in keyof W]: K extends keyof Allowed
@@ -91,11 +121,33 @@ export type Checked<W, Allowed> = {
       ? W[K]
       : undefined extends W[K]
         ? Problem<`${K & string} may be undefined, and that would match everything. Check it first.`>
-        : W[K]
-    : `${K & string}Id` extends keyof Allowed
-      ? Problem<`Filter by ${K & string}Id.`>
-      : Problem<`There is no "${K & string}" to filter by.`>;
+        : K extends "or"
+          ? CheckedEach<W[K], Omit<Allowed, "or">>
+          : K extends NameOfReference<keyof Allowed>
+            ? W[K] extends object
+              ? Checked<W[K], NonNullable<Allowed[K]>>
+              : Problem<`${K} follows a reference. Write ${K}: { ... } with the fields of what it points at, or filter by ${IdOf<K, keyof Allowed>}.`>
+            : [MayMiss<W[K]>] extends [never]
+              ? W[K]
+              : Problem<`${K & string}.${MayMiss<W[K]>} may be undefined, and that would match more than you asked for. Check it first.`>
+    : Problem<UnknownName<K>>;
 };
+type Bound = "gt" | "gte" | "lt" | "lte" | "contains" | "startsWith";
+/** The parts of a test that somebody wrote and that may be `undefined`. */
+type MayMiss<Wanted> = {
+  [B in keyof Wanted & Bound]: {} extends Pick<Wanted, B>
+    ? never
+    : undefined extends Wanted[B]
+      ? B
+      : never;
+}[keyof Wanted & Bound];
+/** On its own, because TypeScript only keeps a list a list if it is a parameter. */
+type CheckedEach<Lines, Allowed> = { readonly [I in keyof Lines]: Checked<Lines[I], Allowed> };
+type UnknownName<K> = K extends "OR" | "$or"
+  ? "Write or: [{ ... }, { ... }]."
+  : K extends "AND" | "and" | "$and"
+    ? "Every line of where must match already. Put them side by side."
+    : `There is no "${K & string}" to filter by.`;
 /** A price sorts by its amount in the `currency` of the read. */
 type Prices<F extends Fields> = {
   [K in keyof F]: F[K]["kind"] extends "price" ? K : never;
@@ -104,7 +156,7 @@ type Prices<F extends Fields> = {
  * What somebody may try to filter by and can't. Each has its sentence, because a name that a filter
  * doesn't know is otherwise answered with the whole type of the filter.
  */
-type NoPrices<F extends Fields> = {
+type CantFilter<F extends Fields> = {
   readonly [
     K in Prices<F>
   ]?: Problem<`A price has an amount for each currency, so nothing filters by ${K & string}. Sort by it with orderBy and currency, or filter in your code.`>;
@@ -116,15 +168,10 @@ type NoPrices<F extends Fields> = {
   readonly [
     K in keyof F as F[K] extends { kind: "group" | "address" | "json" } ? K : never
   ]?: Problem<`Nothing filters by what is inside ${K & string}. Put what you filter by into a field of its own.`>;
-} & {
+};
+type FilterById<F extends Fields, Kind extends string = "reference" | "account"> = {
   readonly [
-    K in keyof F & string as F[K] extends { kind: "reference" | "account" }
-      ? K extends `${infer Name}Ids`
-        ? `${Name}s`
-        : K extends `${infer Name}Id`
-          ? Name
-          : never
-      : never
+    K in keyof F & string as F[K] extends { kind: Kind } ? NameOfReference<K> : never
   ]?: Problem<`Filter by ${K}.`>;
 };
 export type OrderOf<C> =

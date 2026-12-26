@@ -21,7 +21,7 @@ const always = {
 const send = (body: BodyInit, headers: Readonly<Record<string, string>>) =>
   HttpServerResponse.raw(new Response(body, { headers: { ...always, ...headers } }));
 
-const secretIn = ({ url }: Visit) => url.pathname.split("/")[3] ?? "";
+const secretIn = ({ params }: Visit) => params["secret"] ?? "";
 
 const explain = (visit: Visit, status: number, title: "missing" | "registering") => {
   const say = forVisitors.in(visit.language);
@@ -90,7 +90,7 @@ const sendPdf = withDocument((stored, visit) =>
 
 const sendZip = (visit: Visit) =>
   Effect.gen(function* () {
-    const zip = yield* zipOf(visit.url.pathname.split("/").at(-1) ?? "");
+    const zip = yield* zipOf(visit.params["download"] ?? "");
     if (!zip) return yield* explain(visit, 404, "missing");
     return send(zip, {
       "Content-Type": "application/zip",

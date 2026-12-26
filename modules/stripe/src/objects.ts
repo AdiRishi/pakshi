@@ -58,6 +58,7 @@ export const ListedSession = Schema.Struct({
   customer_details: Schema.optionalKey(
     Schema.NullOr(Schema.Struct({ email: Schema.NullOr(Schema.String) })),
   ),
+  payment_intent: Schema.NullOr(Schema.String),
   metadata: Names,
 });
 

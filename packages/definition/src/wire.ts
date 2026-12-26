@@ -37,6 +37,7 @@ export type {
 export { formAnchor, formInputs } from "./wire/form-inputs.ts";
 export { closedPath, onlyPreviewPath, signInPage } from "./wire/pages.ts";
 export { isSafeLink } from "./wire/links.ts";
+export { refusalCodes, type WireProblem, type WireRefusal } from "./wire/refusal.ts";
 export { wordsIn } from "./wire/rich-text.ts";
 export { imageWidths, type ImageWidth } from "./wire/image-widths.ts";
 export {
@@ -64,7 +65,6 @@ export {
   type WireFile,
   type WireMoney,
   type WirePath,
-  type WireRefusal,
   type WireText,
   type WireValue,
 } from "./wire/wire.ts";

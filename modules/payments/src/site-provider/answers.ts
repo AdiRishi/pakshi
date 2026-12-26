@@ -95,6 +95,7 @@ export const Lately: AnswerOf<HistoryAnswer> = Schema.Struct({
       reference: mayLack(Schema.String),
       amount: Amount,
       email: mayLack(Schema.String),
+      payment: mayLack(Schema.String),
     }),
   ),
   takenBack: Schema.Array(Schema.String),

@@ -14,6 +14,7 @@ import {
 import { api } from "../api.ts";
 import { refreshLists } from "../content/data.ts";
 import { useWords } from "../i18n/words.ts";
+import { refreshPeople } from "../people/data.ts";
 import { refreshRecords } from "../records/data.ts";
 import { useMe } from "../shell/me.ts";
 import { changeKept, keep, putAway, readKept, type Kept, type ManyCall } from "./kept.ts";
@@ -90,6 +91,13 @@ export function useOutcome() {
       : text.outcomes[call](done, number(done), label);
 }
 
+const refreshes = {
+  records: refreshRecords,
+  forms: refreshRecords,
+  content: refreshLists,
+  people: refreshPeople,
+};
+
 const backs = {
   "records.delete": "records.bring_back",
   "content.delete": "content.bring_back",
@@ -128,7 +136,7 @@ export function ManyProvider({ children }: { children: ReactNode }) {
     const requests = new AbortController();
     let { done } = kept;
     let hasBegun = onBegun === undefined;
-    const refresh = () => (area === "content" ? refreshLists : refreshRecords)(client);
+    const refresh = () => refreshes[area](client);
     const isStopping = () => stopping.current.has(id);
     stopping.current.delete(id);
     try {

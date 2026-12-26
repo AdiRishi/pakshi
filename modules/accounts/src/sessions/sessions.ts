@@ -1,4 +1,4 @@
-import { Call, Database, isSignedBy, log, rowsOf, sign } from "@repo/module/runtime";
+import { Call, Database, deriveKey, isSignedBy, log, rowsOf } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -19,7 +19,7 @@ type Session = typeof Session.Type;
 const readSessions = rowsOf(Session);
 
 /** Better Auth's key for visitors. Staff have another one, so neither can read the other's cookies. */
-export const visitorKey = (key: Redacted.Redacted) => Redacted.make(sign(key, "pakshi visitors"));
+export const visitorKey = (key: Redacted.Redacted) => deriveKey(key, "visitors");
 
 /**
  * The token of a session, out of its cookie. Better Auth has signed it, so nobody can make a cookie

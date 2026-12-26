@@ -20,8 +20,8 @@ export interface Refused<Values> {
 interface FormOptions<Values> {
   /** What is stored now, or what something new starts with. */
   saved: Values;
-  /** What can't stay empty. */
-  required?: readonly FieldName<Values>[];
+  /** What can't stay empty, which can depend on what the other fields say. */
+  required?: readonly FieldName<Values>[] | ((values: Values) => readonly FieldName<Values>[]);
   /** Finds what the server would refuse anyway, before anything is sent. */
   check?: (values: Values) => Mistakes<Values>;
   /** Stores everything, or says why not. It also gets only what changed. */
@@ -90,7 +90,7 @@ const headOf = (path: string) => path.split(".")[0] ?? path;
  */
 export function useForm<Values extends object>({
   saved,
-  required = [],
+  required: needed = [],
   check,
   save,
 }: FormOptions<Values>): Form<Values> {
@@ -110,6 +110,7 @@ export function useForm<Values extends object>({
 
   const stored = sent && isSame(sent.over, saved) ? sent.values : saved;
   const values: Values = { ...stored, ...edits };
+  const required = typeof needed === "function" ? needed(values) : needed;
   const changes = pick(values, (name) => !isSame(values[name], stored[name]));
 
   const findMistakes = () =>

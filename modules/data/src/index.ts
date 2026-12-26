@@ -9,11 +9,6 @@ export { chooseLanguage } from "./reading/scope.ts";
 export { orRefuse, refusalOf, refuseIf } from "./refusals.ts";
 export { Collections } from "./schema/collections.ts";
 export { thingOf } from "./studio/thing.ts";
-export {
-  AfterDeleting,
-  deletedRecords,
-  NeededUntil,
-  stillGoing,
-} from "./writing/after-deleting.ts";
+export { AfterDeleting, isDeleted, NeededUntil, stillGoing } from "./writing/after-deleting.ts";
 export type { RecordName } from "./writing/looking.ts";
 export { Records } from "./writing/records.ts";

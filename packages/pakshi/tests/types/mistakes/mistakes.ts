@@ -1350,9 +1350,6 @@ defineSite({
     },
   },
 });
-// 249. A list with a filter that doesn't say how many
-// @ts-expect-error
-await food.data.referrals.list({ where: { status: "waiting" } });
 // 250. A list in an order that doesn't say how many
 // @ts-expect-error
 await food.data.referrals.list({ orderBy: { createdAt: "desc" } });
@@ -1405,3 +1402,21 @@ query({ cache: "5 minutes", run: () => 1 });
 // 313. A reason without its sentence
 // @ts-expect-error
 action({ refusals: { closed: true }, run: () => {} });
+// 246. OR as in another library
+// @ts-expect-error
+await food.data.referrals.list({ where: { OR: [{ status: "waiting" }] }, limit: 5 });
+// 247. A value that may be missing, behind a reference
+// @ts-expect-error
+await paper.data.articles.list({ language: "en", where: { section: { name: maybe } }, limit: 5 });
+// 248. A name that isn't there, in one of several lines
+// @ts-expect-error
+await food.data.referrals.list({ where: { or: [{ famly: "x" }] }, limit: 5 });
+// 252. A filter that compares with nothing
+// @ts-expect-error
+await food.data.referrals.list({ where: { family: {} }, limit: 5 });
+// 253. A start that may be missing
+// @ts-expect-error
+await food.data.referrals.list({ where: { family: { startsWith: maybe } }, limit: 5 });
+// 254. A bound that may be missing
+// @ts-expect-error
+await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });

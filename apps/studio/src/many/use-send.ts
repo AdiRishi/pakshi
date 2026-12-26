@@ -5,9 +5,12 @@ import type { Collection } from "../shell/site.ts";
 import type { Kept, ManyCall } from "./kept.ts";
 import { useMany, type Job } from "./provider.tsx";
 
+/** The Runtime refuses more. */
+export const mostAtOnce = 5000;
+
 /** The list that somebody chooses in, as the page shows it now. */
 export interface ListNow {
-  readonly collection: Collection;
+  readonly collection: Pick<Collection, "name" | "label">;
   readonly area: Kept["area"];
   /** What the list was asked, without its page. */
   readonly asked: Readonly<Record<string, Json>>;

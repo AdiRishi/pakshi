@@ -47,13 +47,20 @@ export const tellCreated = Effect.fnUntraced(function* (account: AccountRow) {
 
 /** The person and what saves them. The batch breaks the rule `accounts.email` if there is one. */
 export const newPerson = Effect.fnUntraced(function* (
-  person: Omit<PersonRow, "id" | "created_at" | "unfinished_since">,
+  person: Omit<
+    PersonRow,
+    "id" | "created_at" | "updated_at" | "version" | "invited_at" | "unfinished_since"
+  >,
 ) {
   const { sql } = yield* Database;
+  const now = timeText(yield* Clock.currentTimeMillis);
   const row: PersonRow = {
     ...person,
     id: crypto.randomUUID(),
-    created_at: timeText(yield* Clock.currentTimeMillis),
+    created_at: now,
+    updated_at: now,
+    version: 1,
+    invited_at: null,
     unfinished_since: null,
   };
   const { id, email, name, phone, language, fields } = row;

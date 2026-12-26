@@ -104,7 +104,9 @@ const thisYear = await site.data.loans.count({ where: { from: { gte: "2027-01-01
 ```
 
 - `get` takes what finds exactly one: `{ id }`, `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
-- Every line of `where` must match. A value alone means "is equal to". The operators are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains` for text, and `has` for a field with `many: true`. `null` finds what is empty.
+- Every line of `where` must match. A value alone means "is equal to". The operators are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains` and `startsWith` for text, and `has` for a field with `many: true`. `null` finds what is empty.
+- `or` takes several lines, and one of them must match: `where: { returned: false, or: [{ until: { lt: site.today() } }, { email: "asha@example.com" }] }`. An empty `or` matches nothing.
+- To filter by something about a referenced entry, name it without its `Id`: `where: { tool: { name: { contains: "drill" } } }`. It finds only what is published in the language of the read, and hasn't been deleted. For a field with `many: true`, one of the entries must match. A filter follows one reference, and not the references of what it finds.
 - `list` brings one page, with at most `limit` records, up to 100. With `total: true`, `total` is the number of all matches.
 - For page numbers, pass `page`, from 1. For "Show more", pass the `nextCursor` of the page before as `cursor`, and nobody sees a record twice while others add some. A cursor can come out of an address, so one that nobody knows starts from the top. A page number from an address needs a check of yours, because `0` and `1.5` are refused.
 - A loop of your own that keeps `nextCursor` for later, as in the steps of a workflow, also starts again from the top if a release has changed the field that you filter by. So make each step safe to repeat, such as with `once` for an email. A loop over `all()` stops with an error instead.
