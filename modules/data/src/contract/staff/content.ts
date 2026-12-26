@@ -86,6 +86,7 @@ export const contentCalls = [
       titles: Titles,
     }),
     staff: reading,
+    reads: true,
   }),
   call("content.open", {
     input: entry,
@@ -121,6 +122,7 @@ export const contentCalls = [
       titles: Titles,
     }),
     staff: reading,
+    reads: true,
   }),
   /**
    * Saves what somebody wrote in one language, finished or not. Nobody else sees it before it is
@@ -139,6 +141,8 @@ export const contentCalls = [
     },
     output: EntryState,
     staff: editing,
+    thing: "entry",
+    log: "draft",
   }),
   /**
    * Shows the draft to visitors, in all of these languages or in none. What isn't finished is
@@ -149,12 +153,14 @@ export const contentCalls = [
     input: { ...entry, languages: Schema.Array(Schema.String), revision },
     output: EntryState,
     staff: publishing,
+    thing: "entry",
   }),
   /** Takes it off the site in these languages. The draft stays. */
   call("content.unpublish", {
     input: { ...entry, languages: Schema.Array(Schema.String) },
     output: EntryState,
     staff: publishing,
+    thing: "entry",
   }),
   /**
    * Publishes the draft as it is at that time. It must be finished now. Scheduling again replaces
@@ -164,8 +170,14 @@ export const contentCalls = [
     input: { ...entry, languages: Schema.Array(Schema.String), at: Time, revision },
     output: EntryState,
     staff: publishing,
+    thing: "entry",
   }),
-  call("content.unschedule", { input: entry, output: EntryState, staff: publishing }),
+  call("content.unschedule", {
+    input: entry,
+    output: EntryState,
+    staff: publishing,
+    thing: "entry",
+  }),
   /**
    * An address that shows the draft on the site's own page, in one browser. Open it in a new tab.
    * It works once and within 10 minutes. That browser then sees the draft for an hour, also after
@@ -177,6 +189,7 @@ export const contentCalls = [
     input: { ...entry, language: Schema.String },
     output: Schema.Struct({ url: Schema.String }),
     staff: reading,
+    log: "never",
   }),
   /** What the draft still needs in this language before somebody can publish it. */
   call("content.unfinished", {
@@ -188,6 +201,7 @@ export const contentCalls = [
       missing: Schema.Array(Schema.String),
     }),
     staff: reading,
+    reads: true,
   }),
   /**
    * The newest first, at most 50: each time that it was published, and each draft that somebody
@@ -208,6 +222,7 @@ export const contentCalls = [
       }),
     ),
     staff: reading,
+    reads: true,
   }),
   /**
    * Makes the draft what it was in that version. Visitors see it once somebody publishes it. What the
@@ -217,6 +232,7 @@ export const contentCalls = [
     input: { ...entry, number: Schema.Int, revision },
     output: EntryState,
     staff: editing,
+    thing: "entry",
   }),
   /**
    * Lets other entries have an address that this one had before. Links to it then no longer lead
@@ -231,6 +247,7 @@ export const contentCalls = [
     },
     output: Schema.Null,
     staff: editing,
+    thing: "entry",
   }),
   /**
    * What to know before `content.repeat`. The copies take what visitors see, if the entry is online
@@ -248,6 +265,7 @@ export const contentCalls = [
       dates: Values,
     }),
     staff: editing,
+    reads: true,
   }),
   /**
    * Copies it to other days, all of them or none. `start` is the date that falls on `day` in a copy.
@@ -271,9 +289,15 @@ export const contentCalls = [
     },
     output: Schema.Null,
     staff: editing,
+    thing: "entry",
   }),
   /** Takes it away from the site and the list. It is kept for 30 days. `in_use` names what needs it. */
-  call("content.delete", { input: { ...entry, revision }, output: Schema.Null, staff: editing }),
+  call("content.delete", {
+    input: { ...entry, revision },
+    output: Schema.Null,
+    staff: editing,
+    thing: "entry",
+  }),
   /** The deleted ones of the last 30 days, the newest first. */
   call("content.list_deleted", {
     input: {
@@ -288,10 +312,11 @@ export const contentCalls = [
       nextCursor,
     }),
     staff: reading,
+    reads: true,
   }),
   /** It comes back as a draft. */
-  call("content.bring_back", { input: entry, output: EntryState, staff: editing }),
-  call("content.choices", { ...choosing, staff: reading }),
+  call("content.bring_back", { input: entry, output: EntryState, staff: editing, thing: "entry" }),
+  call("content.choices", { ...choosing, staff: reading, reads: true }),
   /** It gets the entry as it is published in this language. */
-  call("content.run_action", { ...acting, staff: reading }),
+  call("content.run_action", { ...acting, staff: reading, thing: "entry" }),
 ] as const;

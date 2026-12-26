@@ -1,5 +1,6 @@
+import { staffTexts } from "@repo/definition/texts";
 import { contract, operation } from "@repo/module/contract";
-import { Call, defineModule } from "@repo/module/runtime";
+import { Call, Database, defineModule, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -11,6 +12,12 @@ const shop = contract("shop", {
   operations: {
     pack: operation({ ...nothing, who: { staff: { can: "orders.fulfil" } } }),
     refund: operation({ ...nothing, who: { staff: { can: "payments.refund" } } }),
+    count: operation({
+      says: "Saves a number for each thing, one after the other.",
+      input: { numbers: Schema.Array(Schema.Int) },
+      output: Schema.Void,
+      who: { staff: { can: "stock.edit" } },
+    }),
     write: operation({
       ...nothing,
       input: { collection: Schema.String },
@@ -21,6 +28,7 @@ const shop = contract("shop", {
       input: {},
       output: Schema.Struct({ buyer: Schema.String, lines: Schema.Array(Price) }),
       who: { staff: { can: "orders.read" } },
+      reads: true,
     }),
     add_photo: operation({
       says: "Keeps a photo.",
@@ -31,12 +39,28 @@ const shop = contract("shop", {
   },
 });
 
+const did = {
+  "did.shop.add_photo": "Added a photo",
+  "did.shop.count": "Counted",
+  "did.shop.pack": "Packed",
+  "did.shop.refund": "Gave money back",
+  "did.shop.write": "Wrote",
+};
+staffTexts("shop.staff", { en: did, fr: did });
+
 const done = () => Effect.void;
 export const shopModule = defineModule(shop, {
-  migrations: [],
+  migrations: [["CREATE TABLE shop_counts (number INTEGER NOT NULL)"]],
   handlers: {
     pack: done,
     refund: done,
+    count: Effect.fnUntraced(function* ({ numbers }) {
+      const { sql, batch } = yield* Database;
+      for (const number of numbers) {
+        if (number < 0) return yield* staffRefusal("invalid", "Less than none.");
+        yield* batch([sql`INSERT INTO shop_counts ${sql.insert({ number })}`]);
+      }
+    }),
     write: done,
     open_order: () =>
       Effect.succeed({ buyer: "Asha", lines: [{ $money: [1250, "GBP"] }] as const }),

@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "did.transcripts.write": "A fait transcrire {thing}",
   enoughToday: "Pakshi a écouté {hours} heures pour ce site aujourd'hui. Cela reprend demain.",
   "job.write": "La transcription de « {name} » n'est pas encore écrite",
   notHeard: "Cloudflare n'a pas pu l'écouter.",

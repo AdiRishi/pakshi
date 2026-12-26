@@ -5,8 +5,8 @@ import * as Effect from "effect/Effect";
 import { filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { Condition } from "../reading/scope.ts";
-import { Collections, type SiteCollections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { Collections, type ShownCollections } from "../schema/collections.ts";
+import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { titleColumn, titleOf } from "../titles/title.ts";
 
@@ -16,8 +16,8 @@ const mostWords = 8;
 
 /** Every word has to be somewhere in the texts of an entry, or in the name that it has from another. */
 export function searchFor(
-  collections: SiteCollections,
-  collection: Collection,
+  collections: ShownCollections,
+  collection: ShownCollection,
   language: string,
   search: string | null,
 ): Condition {
@@ -64,7 +64,7 @@ const checkAmounts = Effect.fnUntraced(function* (
 
 /** Joins what a list always leaves out with what somebody looks for. */
 export const narrow = Effect.fnUntraced(function* (
-  collection: Collection,
+  collection: ShownCollection,
   language: string,
   scope: string,
   asked: Asked,

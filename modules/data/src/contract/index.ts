@@ -112,6 +112,7 @@ export const DataCalls = calls(
   call("data.write", {
     input: { changes: Schema.Array(Change) },
     output: Schema.Array(Schema.NullOr(Row)),
+    thing: "records",
   }),
   /** The preview that the visitor is in, or `null`. Any other cookie means nothing. */
   call("data.preview", {
@@ -143,6 +144,7 @@ export const DataCalls = calls(
       values: Values,
     },
     output: Schema.Void,
+    log: "never",
   }),
   /** What staff ask in these forms, for `<Form>`. */
   call("forms.questions", {

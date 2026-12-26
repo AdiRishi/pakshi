@@ -10,11 +10,13 @@ export const entryCalls = [
     input: { entries: Schema.Array(Entry).check(Schema.isMaxLength(500)) },
     output: Schema.Array(Schema.Struct({ ...Entry.fields, title: Schema.String })),
     staff: { can: "any staff" },
+    reads: true,
   }),
   /** Finds what somebody can get access to, the newest first and at most 50. */
   call("entries.find", {
     input: { collection: Schema.String, search: Schema.NullOr(Schema.String) },
     output: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
     staff: { can: "people.edit" },
+    reads: true,
   }),
 ] as const;

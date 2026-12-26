@@ -58,11 +58,11 @@ const whichRows = {
  * The drafts of a collection in one language, to read them like what is published. `anywhere` has the
  * values in every language, for an entry that nobody has translated yet.
  */
-export function draftsOf(
-  collection: Collection,
+export function draftsOf<One extends Collection>(
+  collection: One,
   language: string,
   which: WhichDrafts = "there",
-): Collection {
+): One {
   const { name, table, fields } = collection;
   return {
     ...collection,

@@ -336,6 +336,7 @@ it("repeats an absence every week, without the day that somebody leaves out", as
   const page = await openStudio();
   await openPage(page, "Day to day", "Absences");
   await page.getByRole("link", { name: "Noé" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Noé" })).toBeVisible();
   const dialog = await openRepeating(page);
   await dialog.getByRole("radio", { name: "Day" }).click();
   await fillUntil(dialog, "31/05/2027");

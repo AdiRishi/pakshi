@@ -3,7 +3,14 @@ import type { Collections, Published } from "@repo/data";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
-import { inModule, type Database, type Events, type Jobs, type Module } from "@repo/module/runtime";
+import {
+  inModule,
+  type Database,
+  type Events,
+  type Jobs,
+  type Module,
+  type Site,
+} from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -40,6 +47,13 @@ import {
   stepBack,
 } from "./staff/send.ts";
 import { changeStock, listLowStock, listStockChanges, showStock } from "./staff/stock.ts";
+import {
+  codeThing,
+  copiedProductThing,
+  deliveryThing,
+  orderThing,
+  stockThing,
+} from "./staff/things.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { tidy, tidyJob } from "./tidy.ts";
@@ -47,11 +61,18 @@ import { tidy, tidyJob } from "./tidy.ts";
 const ShopJobs = calls(termsJob, tellBuyerJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<Database | Jobs | Published> = {
+export const shopModule: Module<Database | Jobs | Published | Collections | Files | Site> = {
   id: "shop",
   migrations,
   calls: ShopCalls,
   staff: ShopStaffCalls,
+  things: {
+    order: orderThing,
+    stock: stockThing,
+    copied_product: copiedProductThing,
+    delivery: deliveryThing,
+    code: codeThing,
+  },
   jobs: ShopJobs,
   attention: findAttention,
   whenLive: (site) =>

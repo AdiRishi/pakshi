@@ -11,13 +11,18 @@ import {
 import * as Effect from "effect/Effect";
 
 import { AttentionCalls } from "./contract.ts";
-import { dismiss, failedJobs, runAgain } from "./failed-jobs.ts";
+import { dismiss, failedJobs, jobThing, runAgain } from "./failed-jobs.ts";
 
-export const attentionModule: Module = {
+/** What asks `modules` for it. */
+export const attentionModule = <Services>(
+  modules: readonly Module<Services>[],
+): Module<Database> => ({
   id: "attention",
+  texts: "kernel.staff",
   migrations: [],
   staff: AttentionCalls,
-};
+  things: { job: jobThing(modules) },
+});
 
 /** Asks all modules. */
 export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =>

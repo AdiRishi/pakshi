@@ -1,4 +1,4 @@
-import type { StaffRights } from "../site/permissions.ts";
+import type { PressedBy } from "../site/permissions.ts";
 import type { Said } from "../texts/said.ts";
 
 /**
@@ -106,7 +106,7 @@ export interface CallMessage {
   /** The `run` of the handler that asks, or `null` for a visitor. */
   readonly run: string | null;
   /** The `pressedBy` of the handler that asks, or `null` for a visitor. */
-  readonly pressedBy: StaffRights | null;
+  readonly pressedBy: PressedBy | null;
   /** The visitor with `site`, and the business with `site.system`. */
   readonly actor: "visitor" | "business";
 }
@@ -149,7 +149,7 @@ export interface HandleMessage {
    * What the member of staff may do whose click this comes from. It comes back with everything that
    * the handler asks for, also from a workflow that it starts. `null` if nobody clicked.
    */
-  readonly pressedBy: StaffRights | null;
+  readonly pressedBy: PressedBy | null;
 }
 export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
 

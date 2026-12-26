@@ -2,18 +2,19 @@ import { type Needs, permissionsIn } from "@repo/definition";
 import { type Json, withoutAmounts } from "@repo/definition/wire";
 import { neededFor, permissionsOf } from "@repo/module/contract";
 import {
+  activityAt,
   answering,
   dispatcherOf,
   messageReader,
   type RunnableOperation,
   staffNeedsOf,
-  type AnyCalls,
   type Answer,
 } from "@repo/module/host";
 import {
   asStaff,
   Call,
   checkNeeds,
+  type Module,
   forReader,
   onlyRefusals,
   readerFor,
@@ -123,14 +124,13 @@ const checkCollection = Effect.fnUntraced(function* (needs: Needs) {
   return yield* staffRefusal("not_found", forStaff.said("partGone"));
 });
 
-/** Runs one of these calls for the member of staff who is signed in, if they may do that. */
-export const answerStaff = <Services = never>(
-  groups: readonly AnyCalls[],
-  operations: readonly RunnableOperation<Services>[],
-) => {
-  const openToStaff = [...operations, ...ownOperations].flatMap((one) =>
-    one.about.who.staff ? [{ ...one, needed: one.about.who.staff }] : [],
-  );
+/** Runs what staff ask of these modules for the member who is signed in, if they may do that. */
+export const answerStaff = <Services = never>(modules: readonly Module<Services>[]) => {
+  const groups = modules.flatMap(({ staff }) => staff ?? []);
+  const openToStaff = [
+    ...modules.flatMap(({ operations }) => operations ?? []),
+    ...ownOperations,
+  ].flatMap((one) => (one.about.who.staff ? [{ ...one, needed: one.about.who.staff }] : []));
   const { answer } = dispatcherOf<Services | OwnServices>(groups, openToStaff);
   const needs = new Map([
     ...openToStaff.map(({ name, needed }) => [name, needed] as const),
@@ -144,6 +144,13 @@ export const answerStaff = <Services = never>(
     ),
   ]);
 
+  const own: Module<Services | OwnServices> = {
+    id: "staff",
+    migrations: [],
+    operations: ownOperations,
+  };
+  const logging = activityAt<Services | OwnServices>("staff", [...modules, own]);
+
   const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
     const { call, input, code } = message;
     const member = yield* Member;
@@ -155,7 +162,9 @@ export const answerStaff = <Services = never>(
     if (needed && Predicate.isObject(needed.can)) yield* checkCollection(neededFor(needed, input));
     if (needed) yield* checkNeeds(staff, { operation: call, needs: needed, input });
     const given = { ...(yield* Call), ...asStaff(staff), files };
-    const answered = yield* answer(call, input).pipe(Effect.provideService(Call, given));
+    const answered = yield* logging(call, input, answer(call, input)).pipe(
+      Effect.provideService(Call, given),
+    );
     return "ok" in answered && !seesAmounts(given) ? { ok: withoutAmounts(answered.ok) } : answered;
   });
 

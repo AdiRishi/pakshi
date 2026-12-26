@@ -5,6 +5,7 @@ import type { en } from "./en.ts";
 export const fr = translation<typeof en>()({
   "authenticator.there":
     "Une application d'authentification est déjà reliée. Dissociez-la d'abord.",
+  "can.activity.read": "Voir qui a fait quoi",
   "can.edit": "Modifier {label}",
   "can.orders.edit": "Modifier les commandes, et reprendre des articles",
   "can.orders.fulfil": "Préparer et envoyer les commandes",
@@ -29,7 +30,25 @@ export const fr = translation<typeof en>()({
   "code.tooMany": "Il y a eu trop de codes faux. Attendez {minutes} minutes, puis réessayez.",
   "code.used": "Ce code a déjà servi. Attendez que l'application affiche le suivant.",
   "code.wrong": "Ce code n'est pas correct. Utilisez le dernier que l'application affiche.",
+  "did.staff.cancel_invitation": "A annulé l'invitation de {thing}",
+  "did.staff.change_password": "A changé son mot de passe",
+  "did.staff.change_role": "A donné un autre rôle à {thing}",
+  "did.staff.confirm_authenticator": "A relié une application d'authentification",
+  "did.staff.delete_role": "A supprimé le rôle {thing}",
+  "did.staff.disconnect_authenticator": "A déconnecté son application d'authentification",
+  "did.staff.invite": "A invité {thing} dans l'équipe",
+  "did.staff.link_for_owner":
+    "Quelqu'un qui peut déployer le site a créé un lien vers Studio pour {thing}",
+  "did.staff.make_password_link": "A créé un lien pour un nouveau mot de passe pour {thing}",
+  "did.staff.remove": "A retiré {thing} de l'équipe",
+  "did.staff.renew_recovery_codes": "A créé de nouveaux codes de secours",
+  "did.staff.save_role": "A modifié le rôle {thing}",
+  "did.staff.save_settings": "A modifié ses propres réglages",
   "link.over": "Ce lien ne marche plus. Demandez-en un autre.",
+  "log.getsEmails": "Reçoit les e-mails du site",
+  "log.hasAuthenticator": "Application d'authentification",
+  "log.name": "Nom",
+  "log.role": "Rôle",
   "mail.guessed": "Quelqu'un essaie de deviner vos codes pour {site}",
   "mail.guessedText":
     "Quelqu'un qui est connecté au Studio de {site} avec votre compte a entré dix codes faux. Les codes de votre compte ne marchent pas pendant {minutes} minutes.\n\nSi ce n'était pas vous, quelqu'un d'autre a votre session. Changez votre mot de passe dans Studio, dans vos réglages. Cela déconnecte tous les autres navigateurs. Prévenez ensuite un propriétaire du site.\n\nSi c'était vous, attendez {minutes} minutes, et vérifiez que l'horloge de votre téléphone est juste.",

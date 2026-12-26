@@ -8,6 +8,8 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
+import { Pending } from "../activity/alongside.ts";
+
 /** A rule of the database stopped a write. Nothing of its batch was saved. */
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>(
   "@repo/module/RuleBroken",
@@ -47,9 +49,24 @@ export class Database extends Context.Service<
       Database,
       Effect.gen(function* () {
         const client = yield* D1Client.D1Client;
+        const save = (statements: readonly Statement<object>[]) =>
+          client.batch(statements).pipe(Effect.mapError(explain));
         return Database.of({
           sql: client,
-          batch: (statements) => client.batch(statements).pipe(Effect.mapError(explain)),
+          batch: <const Statements extends readonly Statement<object>[]>(
+            statements: Statements,
+          ) => {
+            const saved = Effect.flatMap(Pending, (pending) =>
+              pending
+                ? // Lines of the activity log come along at the end, and nobody asked for their rows.
+                  Effect.map(pending.join(statements, save), (rows) =>
+                    rows.slice(0, statements.length),
+                  )
+                : save(statements),
+            );
+            // SAFETY: Each statement gives the rows that its own type names.
+            return saved as Effect.Effect<Rows<Statements>, RuleBroken | SqlError>;
+          },
           guard: (rule, broken) =>
             client`INSERT INTO pakshi_guard (rule) SELECT ${rule} WHERE EXISTS (${broken})`,
         });

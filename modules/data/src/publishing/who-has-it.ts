@@ -30,8 +30,8 @@ export const whoHasIt = Effect.fnUntraced(function* (
   const { languages } = (yield* Call).release.definition;
   const [owner] = yield* findOwners(collection, addresses);
   if (!owner) return refusal;
-  const all = yield* (yield* Collections).all;
-  const [found] = yield* titlesOf(all, [{ to: collection, id: owner.entry }], languages[0]);
+  const collections = yield* (yield* Collections).forStaff;
+  const [found] = yield* titlesOf(collections, [{ to: collection, id: owner.entry }], languages[0]);
   const { code, fields = [] } = refusal;
   return staffRefusal(
     code,

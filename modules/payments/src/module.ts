@@ -56,6 +56,7 @@ import {
   refundIsDone,
   refundWasMarked,
 } from "./staff/refund.ts";
+import { paymentThing, subscriptionThing } from "./staff/things.ts";
 import { start } from "./starting/start.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
@@ -102,6 +103,7 @@ export const paymentsModule = (find: FindProvider): Module<Database | Providers 
   backup: { without: ["payments_webhooks"] },
   calls: PaymentsCalls,
   staff: PaymentsStaffCalls,
+  things: { payment: paymentThing, subscription: subscriptionThing },
   jobs: PaymentsJobs,
   prepare: Effect.fn("payments.prepare")(function* (site) {
     const unknown = providersIn(site).find((name) => find(site, name) === null);

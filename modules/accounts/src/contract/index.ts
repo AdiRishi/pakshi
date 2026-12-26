@@ -46,11 +46,13 @@ export const AccountsCalls = calls(
       invite: Schema.Boolean,
     },
     output: Account,
+    thing: "account",
   }),
   call("accounts.update", {
     /** A value, or `{ add: n }` for a number. */
     input: { id: Schema.String, changes: Values },
     output: Account,
+    thing: "account",
   }),
 );
 
@@ -100,8 +102,14 @@ export const AccountsStaffCalls = calls(
       nextCursor: Schema.NullOr(Schema.String),
     }),
     staff: reading,
+    reads: true,
   }),
-  call("accounts.open", { input: { id: Schema.String }, output: OpenedPerson, staff: reading }),
+  call("accounts.open", {
+    input: { id: Schema.String },
+    output: OpenedPerson,
+    staff: reading,
+    reads: true,
+  }),
   /** For somebody who hasn't signed in yet. An email that has an account is a `duplicate`. */
   call("accounts.create", {
     input: {
@@ -112,6 +120,7 @@ export const AccountsStaffCalls = calls(
     },
     output: OpenedPerson,
     staff: changing,
+    thing: "account",
   }),
   /** Also what the person can't change, which are the fields with `visitor: "read"` or `"hidden"`. */
   call("accounts.change", {
@@ -123,13 +132,20 @@ export const AccountsStaffCalls = calls(
     },
     output: OpenedPerson,
     staff: changing,
+    thing: "account",
   }),
   /** Sends the email from `accounts.create`, also a second time. */
-  call("accounts.invite", { input: { id: Schema.String }, output: Schema.Void, staff: changing }),
+  call("accounts.invite", {
+    input: { id: Schema.String },
+    output: Schema.Void,
+    staff: changing,
+    thing: "account",
+  }),
   /** Deletes an account with everything that belongs to it. */
   call("accounts.delete", {
     input: { id: Schema.String },
     output: Schema.Void,
     staff: changing,
+    thing: "account",
   }),
 );

@@ -1,9 +1,19 @@
 import { permissionOn } from "@repo/definition";
 import { write } from "@repo/definition/texts";
 import { Files } from "@repo/files";
-import { Call, Database, Jobs, mayDo, staffReader, staffRefusal } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  Jobs,
+  mayDo,
+  type ReadThing,
+  staffReader,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import type { Transcript } from "../contract/index.ts";
 import { listening } from "../listening/cloudflare.ts";
@@ -16,6 +26,8 @@ import { stillWaits, tooQuiet, writeJob } from "./write.ts";
 interface Asked {
   readonly recording: string;
 }
+
+const readAsked = Schema.decodeUnknownOption(Schema.Struct({ recording: Schema.String }));
 
 const noEar = forStaff.said("notHere");
 const stopped = forStaff.said("stoppedOnTheWay");
@@ -82,4 +94,14 @@ export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked)
     Effect.catchTag("RuleBroken", () => Effect.void),
   );
   return yield* show(recording);
+});
+
+/** For the activity log. Whoever may not see the recording is refused by the operation itself. */
+export const recordingThing: ReadThing<Files> = Effect.fnUntraced(function* (input) {
+  const { recording } = Option.getOrElse(readAsked(input), () => ({ recording: "" }));
+  const found = yield* Effect.option(findRecording(recording));
+  return Option.match(found, {
+    onNone: () => null,
+    onSome: ({ name, needs }) => ({ kind: "recording", id: recording, name, needs, fields: {} }),
+  });
 });

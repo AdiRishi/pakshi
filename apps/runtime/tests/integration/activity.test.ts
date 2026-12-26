@@ -1,0 +1,201 @@
+import type { SiteDefinition } from "@repo/definition";
+import type { activity } from "@repo/kernel/contract";
+import type { InputOf } from "@repo/module/contract";
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+
+import {
+  advanceTo,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  siteOf,
+  type Studio,
+} from "../support/studio.ts";
+
+const translated = true;
+const site: SiteDefinition = siteOf({
+  languages: ["en", "fr"],
+  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+  payments: { currencies: { GBP: "stripe" } },
+  roles: {
+    desk: { label: "Desk", can: ["activity.read", "bookings.edit"] },
+    watcher: { label: "Watcher", can: ["activity.read"] },
+  },
+  collections: {
+    bookings: {
+      made: "records",
+      owned: true,
+      fields: { name: { kind: "text" }, price: { kind: "money", currency: "GBP" } },
+    },
+    news: {
+      made: "content",
+      fields: { title: { kind: "text", translated }, body: { kind: "text", multiline: true } },
+    },
+  },
+});
+
+const everything = { staff: null, kinds: [], thing: null, search: "", from: null, until: null };
+const linesFor = async (studio: Studio, wanted: Partial<InputOf<typeof activity, "list">> = {}) =>
+  (await studio.call("activity.list", { ...everything, cursor: null, ...wanted })).items;
+
+const pounds = (amount: number) => ({ $money: [amount * 100, "GBP"] });
+const booking = { collection: "bookings", id: "asha" };
+
+async function openDesk() {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const { id: accountId } = await olga.call("accounts.create", {
+    person: { email: "asha@home.example", name: "Asha Rao" },
+    invite: false,
+  });
+  const values = { name: "Asha", price: pounds(20), accountId };
+  const { version } = await olga.call("records.create", { ...booking, values });
+  return { olga, accountId, version };
+}
+
+it("writes down who changed what, and what was there before", async () => {
+  const { olga, version } = await openDesk();
+  const values = { price: pounds(25) };
+  await olga.call("records.change", { ...booking, version, values });
+  // Somebody else was faster, so nothing happened. Reading leaves nothing either, and a file does.
+  await expect(olga.call("records.change", { ...booking, version, values })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await olga.call("records.open", booking);
+  await olga.call("records.export", {
+    collection: "bookings",
+    show: "all",
+    search: null,
+    where: {},
+    orderBy: [],
+  });
+  const thing = { kind: "entry", ...booking, name: "Asha" };
+  expect(await linesFor(olga)).toMatchObject([
+    { says: "Downloaded Bookings", thing: { kind: "collection", name: "Bookings" }, changes: [] },
+    {
+      operation: "records.change",
+      says: "Changed Asha",
+      by: { name: "Olga" },
+      thing,
+      changes: [{ label: "Price", before: pounds(20), after: pounds(25) }],
+    },
+    { operation: "records.create", thing, changes: [] },
+    { operation: "accounts.create", thing: { kind: "person", name: "Asha Rao" } },
+    // Whoever deploys made it on the command line.
+    { operation: "staff.link_for_owner", by: null },
+  ]);
+  const ofBooking = { thing: { kind: "entry", ...booking } };
+  expect((await linesFor(olga, ofBooking)).map(({ operation }) => operation)).toEqual([
+    "records.change",
+    "records.create",
+  ]);
+});
+
+it("saves no change without its line", async () => {
+  const { olga, version } = await openDesk();
+  await env.DB.exec("ALTER TABLE pakshi_activity RENAME TO gone");
+  const values = { name: "Mallory" };
+  await expect(olga.call("records.change", { ...booking, version, values })).rejects.toThrow(
+    "Pakshi could not do this",
+  );
+  await env.DB.exec("ALTER TABLE gone RENAME TO pakshi_activity");
+  expect((await olga.call("records.open", booking)).record.values).toMatchObject({ name: "Asha" });
+});
+
+it("keeps one line for a text that Studio saves while somebody types", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const story = { collection: "news", id: "storm", language: "en", seo: null };
+  const type = (title: string, revision: string | null) =>
+    olga.call("content.save_draft", { ...story, values: { title }, revision });
+  const first = await type("St", null);
+  const second = await type("Storm", first.revision);
+  const third = await type("Storm over Leeds", second.revision);
+  await olga.call("content.save_draft", {
+    ...story,
+    language: "fr",
+    values: { title: "Tempête" },
+    revision: third.revision,
+  });
+  expect(await linesFor(olga, { kinds: ["entry"] })).toMatchObject([
+    {
+      operation: "content.save_draft",
+      thing: { name: "Storm over Leeds" },
+      changes: [
+        { label: "Title", before: "St", after: "Storm over Leeds" },
+        { label: "Title (fr)", before: null, after: "Tempête" },
+      ],
+    },
+  ]);
+});
+
+it("shows names and amounts only to those who may see them elsewhere", async () => {
+  const { olga, version } = await openDesk();
+  await olga.call("records.change", { ...booking, version, values: { price: pounds(25) } });
+  const wanted = { kinds: ["entry"] };
+  const [seen] = await linesFor(await openAsColleague(olga, "Dora", "desk"), wanted);
+  expect(seen).toMatchObject({
+    thing: { name: "Asha" },
+    changes: [{ label: "Price", before: { $money: null }, after: { $money: null } }],
+  });
+  const wim = await openAsColleague(olga, "Wim", "watcher");
+  const [hidden] = await linesFor(wim, wanted);
+  expect(hidden).toMatchObject({
+    says: "Changed something that your role doesn't show",
+    thing: { kind: "entry", collection: "bookings", id: null, name: null },
+    changes: [],
+  });
+  // Nor does a search tell that there is somebody of that name.
+  expect(await linesFor(wim, { search: "asha" })).toEqual([]);
+  const mara = await openAsColleague(olga, "Mara", "bookkeeper");
+  await expect(linesFor(mara)).rejects.toMatchObject({ code: "not_allowed" });
+});
+
+it("keeps who did what, also from somebody who deletes or erases what they changed", async () => {
+  const { olga, version, accountId } = await openDesk();
+  const dora = await openAsColleague(olga, "Dora", "desk");
+  const second = { collection: "bookings", id: "ravi" };
+  const { version: ravis } = await olga.call("records.create", {
+    ...second,
+    values: { name: "Ravi", price: pounds(10), accountId },
+  });
+  await dora.call("records.change", { ...booking, version, values: { name: "Mallory" } });
+  await dora.call("records.delete", { ...booking, forever: false });
+  await dora.call("records.change", { ...second, version: ravis, values: { name: "Mallory" } });
+  await dora.call("records.delete", { ...second, forever: true });
+  // The nightly tidying has forgotten the booking itself by then.
+  await advanceTo(Date.now() + 32 * 86_400_000);
+  const zed = await openAsOwner("Zed");
+  const about = (id: string) =>
+    linesFor(zed, { thing: { kind: "entry", collection: "bookings", id } });
+  const by = { name: "Dora" };
+  expect(await about("asha")).toMatchObject([
+    { by, says: "Deleted Mallory" },
+    { by, changes: [{ label: "Name", before: "Asha", after: "Mallory" }] },
+    { says: "Added Asha" },
+  ]);
+  const erased = await about("ravi");
+  expect(erased).toMatchObject([
+    { by, operation: "records.delete", thing: { name: null } },
+    { by, changes: [{ label: "Name", before: null, after: null }] },
+    { operation: "records.create" },
+  ]);
+  expect(JSON.stringify(erased)).not.toContain("Mallory");
+});
+
+it("forgets who somebody was together with their account", async () => {
+  const { olga, accountId, version } = await openDesk();
+  await olga.call("records.change", { ...booking, version, values: { name: "Asha R." } });
+  await olga.call("accounts.delete", { id: accountId });
+  const lines = await linesFor(olga);
+  expect(lines.map(({ operation }) => operation)).toEqual([
+    "accounts.delete",
+    "records.change",
+    "records.create",
+    "accounts.create",
+    "staff.link_for_owner",
+  ]);
+  expect(lines[1]?.changes).toMatchObject([{ label: "Name", before: null, after: null }]);
+  expect(JSON.stringify(lines)).not.toMatch(/asha r|asha@/iu);
+});

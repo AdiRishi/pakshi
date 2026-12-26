@@ -1,6 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
+  activityModule,
   activateRelease,
   addRelease,
   deliver,
@@ -140,10 +141,12 @@ export async function openModules<Services, E>({
 
   await run(
     migrate(
-      [releasesModule, jobsModule, limitsModule, ...modules].map(({ id, migrations }) => ({
-        module: id,
-        migrations,
-      })),
+      [releasesModule, jobsModule, limitsModule, activityModule, ...modules].map(
+        ({ id, migrations }) => ({
+          module: id,
+          migrations,
+        }),
+      ),
     ),
   );
 
