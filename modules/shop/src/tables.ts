@@ -187,4 +187,22 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_person ON shop_orders (person_id, placed_at)
       WHERE person_id IS NOT NULL`,
   ],
+  [
+    /* What became of a parcel. The pieces of one that is "back" or "lost" are "stranded" until staff have
+       decided: "again" makes them wait to be sent, and "cancelled" ends them. "unfit" are those that nobody
+       can sell any more. The stock changes with the decision, because the order took its pieces before. */
+    `ALTER TABLE shop_parcels ADD COLUMN decided TEXT`,
+    `ALTER TABLE shop_parcels ADD COLUMN reported_at INTEGER`,
+    `ALTER TABLE shop_parcel_lines ADD COLUMN unfit INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE shop_order_lines ADD COLUMN stranded INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE shop_returns ADD COLUMN parcel INTEGER`,
+    /* "looked_at" is when somebody in the shop said what of a parcel that is back can be sold. Until then
+       all of it counts as unfit. "arrived_at" is there if a parcel arrived after staff had decided about
+       it, until they have seen that. The index has all that wait for staff, as "parcelsThatWait" says. */
+    `ALTER TABLE shop_parcels ADD COLUMN looked_at INTEGER`,
+    `ALTER TABLE shop_parcels ADD COLUMN arrived_at INTEGER`,
+    `CREATE INDEX shop_parcels_waiting ON shop_parcels (reported_at, id, order_id)
+      WHERE arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
+        OR (state = 'back' AND looked_at IS NULL)`,
+  ],
 ];
