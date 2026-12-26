@@ -18,6 +18,7 @@ import { actionsOn } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";
+import { neededToSeeAll } from "../writing/readers.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, isForContent, isForRecords } from "./find.ts";
 
@@ -36,7 +37,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     menus = {},
   } = release.definition;
   const has = (needs: Needs) => mayDo(staff, needs);
-  const all = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections;
+  const all = yield* collections.forStaff;
+  const whole = yield* collections.all;
   const theirs = [...all.values()].filter(
     (collection) =>
       (isForContent(collection) || isForRecords(collection)) &&
@@ -52,11 +55,17 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     languages,
     collections: theirs.map((collection) => {
       const { definition } = collection;
+      const givesAll = neededToSeeAll(release.definition, whole.get(collection.name) ?? collection);
       return {
         name: collection.name,
         label: labelOf(collection.name, definition),
         made: definition.made,
-        fields: fieldsFor(collection, has, seesAmounts(call)),
+        fields: fieldsFor(
+          collection,
+          has,
+          seesAmounts(call),
+          givesAll.find((one) => !has(one)),
+        ),
         path: definition.path ?? null,
         owned: definition.owned === true,
         showIf: definition.showIf ?? {},
@@ -64,6 +73,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         columns: columnsFor(all, collection),
         filters: filtersFor(collection, seesAmounts(call)),
         todo: definition.todo ?? null,
+        views: definition.views ?? [],
         can: canDo(collection, has),
         actions: actionsOn(collection, handlers).flatMap(
           ({ name, label, confirm = null, needs, input }) =>
@@ -99,7 +109,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
           }
         : null,
     payments: has("payments.read") && payments !== undefined,
+    currencies: has("payments.read") ? Object.keys(payments?.currencies ?? {}) : [],
     invoices: payments?.tax !== undefined,
+    tax: has("payments.read") ? (payments?.tax ?? null) : null,
     shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,
     menus: has("website.read")
       ? Object.entries(menus).map(([name, { label }]) => ({ name, label }))
@@ -136,12 +148,13 @@ function canDo(collection: Collection, has: (needs: Needs) => boolean) {
 
 /**
  * The fields as this person can use them. One that they can't change has `staff: "read"`, and says in
- * `changeNeeds` what it would take.
+ * `changeNeeds` what it would take. `toNameReaders` is what they lack to choose who reads a record.
  */
 function fieldsFor(
   collection: Collection,
   has: (needs: Needs) => boolean,
   seesMoney: boolean,
+  toNameReaders: Permission | undefined,
 ): Fields {
   const needsAll = isForContent(collection) ? permissionOn(collection.name, "edit") : undefined;
   const lock = (field: FieldDefinition, needed: Permission): FieldDefinition =>
@@ -159,5 +172,11 @@ function fieldsFor(
         return [name, changeWithin(field, forThem)];
       }),
     );
-  return forThem(fieldsOf(collection.definition));
+  const fields = forThem(fieldsOf(collection.definition));
+  if (toNameReaders === undefined) return fields;
+  const readers = (collection.definition.readers ?? []).flatMap((name) => {
+    const field = fields[name];
+    return field ? [[name, lock(field, toNameReaders)] as const] : [];
+  });
+  return { ...fields, ...Object.fromEntries(readers) };
 }

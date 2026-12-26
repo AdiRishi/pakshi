@@ -1,5 +1,5 @@
 import { isDay } from "@repo/definition/values";
-import { call, pageOf } from "@repo/module/contract";
+import { contract, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { acting, choosing, listing, Time, Titles, Values } from "./shared.ts";
@@ -55,6 +55,10 @@ export const EntryState = Schema.Struct({
       isOld: Schema.Boolean,
     }),
   ),
+  /** When it goes offline by itself, in every language, and who chose that. */
+  offline: Schema.NullOr(Schema.Struct({ at: Time, by: Schema.NullOr(Schema.String) })),
+  /** What lists sort by, for something that is online. */
+  publishedAt: Schema.NullOr(Time),
   /**
    * `asked`: somebody who may not publish it asks for that. `sent_back`: whoever may has said why
    * not yet. It ends when the entry goes online or is planned.
@@ -81,11 +85,12 @@ export const EntryState = Schema.Struct({
   /** Who last changed where it stands, for somebody who had it open meanwhile. */
   lastStep: Schema.NullOr(
     Schema.Struct({
-      /** `due` for a plan whose time came. */
+      /** `due` for a plan whose time came, and `over` for the end of `offline`. */
       did: Schema.Literals([
         "publish",
         "due",
         "unpublish",
+        "over",
         "schedule",
         "unschedule",
         "replace_picture",
@@ -162,298 +167,328 @@ export const DeletedAsked = Schema.Struct({
   total: listing.total,
 });
 
-export const contentCalls = [
-  /** Entries as their drafts are, also those that were never published. */
-  call("content.list", {
-    input: EntriesAsked.fields,
-    output: Schema.Struct({
-      ...pageOf(
-        Schema.Struct({
-          id: Schema.String,
-          /** In another language if this one has none. Empty if nobody has written one yet. */
-          title: Schema.String,
-          /** Only the fields in `columns` of the collection. */
-          values: Values,
-          ...EntryState.fields,
-        }),
-      ),
-      titles: Titles,
-    }),
-    staff: reading,
-    reads: true,
-  }),
-  call("content.open", {
-    input: entry,
-    output: Schema.Struct({
-      /** What the library says that the pictures here show, by their ID and then by language. */
-      described: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
-      /** `null` for a single that nobody has saved yet. Save it with the revision `null`. */
-      state: Schema.NullOr(EntryState),
-      ...DraftContent,
-      /** Every address that it has or had, the newest first. An old one still leads to its page. */
-      addresses: Schema.Array(
-        Schema.Struct({
-          field: Schema.String,
-          /** `null` for an address that all languages share. */
-          language: Schema.NullOr(Schema.String),
-          slug: Schema.String,
-          isCurrent: Schema.Boolean,
-        }),
-      ),
-      /** The names of the actions that fit it as it is published. */
-      actions: Schema.Array(Schema.String),
-    }),
-    staff: reading,
-    reads: true,
-  }),
-  /**
-   * Saves what somebody wrote in one language, finished or not. Nobody else sees it before it is
-   * published. An empty slug follows the title until the first time that it is published.
-   */
-  call("content.save_draft", {
-    input: {
-      ...entry,
-      language: Schema.String,
-      /** Only the fields that they changed. */
-      values: Values,
-      /** All of it, or `null` if they didn't change it. */
-      seo: Schema.NullOr(Seo),
-      /** `null` for a new entry. */
-      revision: Schema.NullOr(revision),
-    },
-    output: EntryState,
-    staff: editing,
-    thing: "entry",
-    log: "draft",
-  }),
-  /**
-   * Shows the draft to visitors, in all of these languages or in none. What isn't finished is
-   * refused with `problems`. `full` names the entries that are in the way, and `duplicate` the entry
-   * that has the address.
-   */
-  call("content.publish", {
-    input: { ...entry, languages: Schema.Array(Schema.String), revision },
-    output: EntryState,
-    staff: publishing,
-    many,
-    thing: "entry",
-  }),
-  /** Takes it off the site in these languages. The draft stays, and a plan for them ends. */
-  call("content.unpublish", {
-    input: { ...entry, languages: Schema.Array(Schema.String), revision: revisionSeen },
-    output: EntryState,
-    staff: publishing,
-    many,
-    thing: "entry",
-  }),
-  /**
-   * Publishes the draft of now at that time, without what somebody changes until then. It must be
-   * finished now. Scheduling again replaces the time and the text.
-   */
-  call("content.schedule", {
-    input: { ...entry, languages: Schema.Array(Schema.String), at: Time, revision },
-    output: EntryState,
-    staff: publishing,
-    thing: "entry",
-  }),
-  call("content.unschedule", {
-    input: entry,
-    output: EntryState,
-    staff: publishing,
-    thing: "entry",
-  }),
-  /**
-   * Asks somebody who may publish it to do so in these languages. The draft must be finished there,
-   * and stays open for changes.
-   */
-  call("content.ask_review", {
-    input: { ...entry, languages: Schema.Array(Schema.String), revision },
-    output: EntryState,
-    staff: editing,
-    thing: "entry",
-  }),
-  /** Only for whoever asked, and for those who may publish. */
-  call("content.withdraw_review", {
-    input: entry,
-    output: EntryState,
-    staff: editing,
-    thing: "entry",
-  }),
-  /** Answers with what should change first. Whoever asked reads the note on Home and at the entry. */
-  call("content.send_back", {
-    input: { ...entry, note: Schema.String },
-    output: EntryState,
-    staff: publishing,
-    thing: "entry",
-  }),
-  /**
-   * An address that shows the draft on the site's own page, in one browser. Open it in a new tab.
-   * It works once and within 10 minutes. That browser then sees the draft for an hour, also after
-   * later changes. It leaves out items, blocks and pictures that aren't finished. If one of the
-   * entry's own fields is missing in this language, the call is refused with `problems`, and an open
-   * preview stays as it was. Only a collection with a `path` has this.
-   */
-  call("content.preview", {
-    input: { ...entry, language: Schema.String },
-    output: Schema.Struct({ url: Schema.String }),
-    staff: reading,
-    log: "never",
-  }),
-  /** What the draft still needs in this language before somebody can publish it. */
-  call("content.unfinished", {
-    input: { ...entry, language: Schema.String },
-    output: Schema.Struct({
-      /** Whether a preview shows the draft without that. Otherwise it stays as it was before. */
-      isShown: Schema.Boolean,
-      /** One sentence for each thing, such as "Text, Fact box, Lines: Please fill this in." */
-      missing: Schema.Array(Schema.String),
-      /** Where they are, such as "sections.2.title". */
-      paths: Schema.Array(Schema.String),
-    }),
-    staff: reading,
-    reads: true,
-  }),
-  /**
-   * What the pages in other languages would leave out if somebody publishes the draft in these: a
-   * sentence for each item whose words aren't published there.
-   */
-  call("content.left_out", {
-    input: { ...entry, languages: Schema.Array(Schema.String) },
-    output: Schema.Array(Schema.String),
-    staff: reading,
-    reads: true,
-  }),
-  /**
-   * The newest first, at most 50: each time that it was published, and each draft that somebody
-   * replaced with an earlier version.
-   */
-  call("content.versions", {
-    input: entry,
-    output: Schema.Array(
-      Schema.Struct({
-        number: Schema.Int,
-        /** What the entry was called then. */
-        title: Schema.String,
-        languages: Schema.Array(Schema.String),
-        at: Time,
-        by: Schema.NullOr(Schema.String),
-        /** `false` for a draft that visitors never saw. */
-        isPublished: Schema.Boolean,
-        /** Whether it went online by itself. `by` is then who planned it. */
-        wasPlanned: Schema.Boolean,
+export const content = contract("content", {
+  operations: {
+    list: operation({
+      says: "Entries as their drafts are, also those that were never published.",
+      input: EntriesAsked.fields,
+      output: Schema.Struct({
+        ...pageOf(
+          Schema.Struct({
+            id: Schema.String,
+            /** In another language if this one has none. Empty if nobody has written one yet. */
+            title: Schema.String,
+            /** Only the fields in `columns` of the collection. */
+            values: Values,
+            ...EntryState.fields,
+          }),
+        ),
+        titles: Titles,
       }),
-    ),
-    staff: reading,
-    reads: true,
-  }),
-  /** What that version said, to compare it with the draft or with another one. */
-  call("content.open_version", {
-    input: { ...entry, number: Schema.Int },
-    output: Schema.Struct(DraftContent),
-    staff: reading,
-    reads: true,
-  }),
-  /**
-   * Makes the draft what it was in that version. Visitors see it once somebody publishes it. What the
-   * draft said until then is in `content.versions` afterwards.
-   */
-  call("content.restore_version", {
-    input: { ...entry, number: Schema.Int, revision },
-    output: EntryState,
-    staff: editing,
-    thing: "entry",
-  }),
-  /**
-   * Lets other entries have an address that this one had before. Links to it then no longer lead
-   * here. The address that it has now is refused.
-   */
-  call("content.free_address", {
-    input: {
-      ...entry,
-      field: Schema.String,
-      language: Schema.NullOr(Schema.String),
-      slug: Schema.String,
-    },
-    output: Schema.Null,
-    staff: editing,
-    thing: "entry",
-  }),
-  /**
-   * What to know before `content.repeat`. The copies take what visitors see, if the entry is online
-   * and this person may publish. Otherwise they take the draft.
-   */
-  call("content.before_repeat", {
-    input: entry,
-    output: Schema.Struct({
-      revision,
-      /** Where the copies go online. It is empty if they become drafts. */
-      online: Schema.Array(Schema.String),
-      /** How many copies can be made at once. */
-      most: Schema.Int,
-      /** Whether the draft says something that the copies don't get, because nobody published it. */
-      leavesOut: Schema.Boolean,
-      /** The dates that the copies start from, by field. */
-      dates: Values,
+      who: { staff: reading },
+      reads: true,
     }),
-    staff: editing,
-    reads: true,
-  }),
-  /**
-   * Copies it to other days, all of them or none. `start` is the date that falls on `day` in a copy.
-   * The fields in `moving` move by as many days. `full` names the first day that
-   * has no place. A copy whose ID is there already stays as it is.
-   */
-  call("content.repeat", {
-    input: {
-      ...entry,
-      revision,
-      start: Schema.String,
-      moving: Schema.Array(Schema.String),
-      copies: Schema.Array(
+    open: operation({
+      says: "An entry with its draft, where it stands, and every address that it has or had.",
+      input: entry,
+      output: Schema.Struct({
+        /** What the library says that the pictures here show, by their ID and then by language. */
+        described: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+        /** `null` for a single that nobody has saved yet. Save it with the revision `null`. */
+        state: Schema.NullOr(EntryState),
+        ...DraftContent,
+        /** Every address that it has or had, the newest first. An old one still leads to its page. */
+        addresses: Schema.Array(
+          Schema.Struct({
+            field: Schema.String,
+            /** `null` for an address that all languages share. */
+            language: Schema.NullOr(Schema.String),
+            slug: Schema.String,
+            isCurrent: Schema.Boolean,
+          }),
+        ),
+        /**
+         * For a collection whose pages can be below each other: the page above as its address has it,
+         * and how many pages are below, at any depth.
+         */
+        tree: Schema.NullOr(
+          Schema.Struct({ above: Schema.NullOr(Schema.String), below: Schema.Int }),
+        ),
+        /** The names of the actions that fit it as it is published. */
+        actions: Schema.Array(Schema.String),
+      }),
+      who: { staff: reading },
+      reads: true,
+    }),
+    /**
+     * Nobody else sees it before it is published. An empty slug follows the title until the first
+     * time that it is published.
+     */
+    save_draft: operation({
+      says: "Saves what somebody wrote in one language, finished or not.",
+      input: {
+        ...entry,
+        language: Schema.String,
+        /** Only the fields that they changed. */
+        values: Values,
+        /** All of it, or `null` if they didn't change it. */
+        seo: Schema.NullOr(Seo),
+        /** `null` for a new entry. */
+        revision: Schema.NullOr(revision),
+      },
+      output: EntryState,
+      who: { staff: editing },
+      thing: "entry",
+      log: "draft",
+      waits: true,
+    }),
+    /**
+     * What isn't finished is refused with `problems`. `full` names the entries that are in the way,
+     * and `duplicate` the entry that has the address.
+     */
+    publish: operation({
+      says: "Shows the draft to visitors, in all of these languages or in none.",
+      input: { ...entry, languages: Schema.Array(Schema.String), revision },
+      output: EntryState,
+      who: { staff: publishing },
+      many,
+      thing: "entry",
+    }),
+    unpublish: operation({
+      says: "Takes an entry off the site in these languages. The draft stays, and a plan for them ends.",
+      input: { ...entry, languages: Schema.Array(Schema.String), revision: revisionSeen },
+      output: EntryState,
+      who: { staff: publishing },
+      many,
+      thing: "entry",
+    }),
+    /** It must be finished now. Scheduling again replaces the time and the text. */
+    schedule: operation({
+      says: "Publishes the draft of now at that time, without what somebody changes until then.",
+      input: { ...entry, languages: Schema.Array(Schema.String), at: Time, revision },
+      output: EntryState,
+      who: { staff: publishing },
+      thing: "entry",
+    }),
+    unschedule: operation({
+      says: "Ends the plan to publish an entry. The draft stays as it is.",
+      input: entry,
+      output: EntryState,
+      who: { staff: publishing },
+      thing: "entry",
+    }),
+    /** `null` leaves it there after all. A plan to publish it stays, so it can come back later. */
+    take_offline_at: operation({
+      says: "Takes an entry off the site at that time, whatever is published until then.",
+      input: { ...entry, at: Schema.NullOr(Time) },
+      output: EntryState,
+      who: { staff: publishing },
+      thing: "entry",
+    }),
+    set_published_at: operation({
+      says: "Changes when an entry went online, as visitors and lists see it. Only for something that is online.",
+      input: { ...entry, at: Time },
+      output: EntryState,
+      who: { staff: publishing },
+      thing: "entry",
+    }),
+    /** The draft must be finished there, and stays open for changes. */
+    ask_review: operation({
+      says: "Asks somebody who may publish an entry to do so in these languages.",
+      input: { ...entry, languages: Schema.Array(Schema.String), revision },
+      output: EntryState,
+      who: { staff: editing },
+      thing: "entry",
+    }),
+    withdraw_review: operation({
+      says: "Takes back the question for a review. Only for whoever asked, and for those who may publish.",
+      input: entry,
+      output: EntryState,
+      who: { staff: editing },
+      thing: "entry",
+    }),
+    /** Whoever asked reads the note on Home and at the entry. */
+    send_back: operation({
+      says: "Answers whoever asked for a review with what should change first.",
+      input: { ...entry, note: Schema.String },
+      output: EntryState,
+      who: { staff: publishing },
+      thing: "entry",
+    }),
+    /**
+     * Open it in a new tab. It works once and within 10 minutes. That browser then sees the draft
+     * for an hour, also after later changes. It leaves out items, blocks and pictures that aren't
+     * finished. If one of the entry's own fields is missing in this language, the call is refused
+     * with `problems`, and an open preview stays as it was. Only a collection with a `path` has
+     * this.
+     */
+    preview: operation({
+      says: "An address that shows the draft on the site's own page, in one browser.",
+      input: { ...entry, language: Schema.String },
+      output: Schema.Struct({ url: Schema.String }),
+      who: { staff: reading },
+      log: "never",
+    }),
+    unfinished: operation({
+      says: "What the draft still needs in this language before somebody can publish it.",
+      input: { ...entry, language: Schema.String },
+      output: Schema.Struct({
+        /** Whether a preview shows the draft without that. Otherwise it stays as it was before. */
+        isShown: Schema.Boolean,
+        /** One sentence for each thing, such as "Text, Fact box, Lines: Please fill this in." */
+        missing: Schema.Array(Schema.String),
+        /** Where they are, such as "sections.2.title". */
+        paths: Schema.Array(Schema.String),
+      }),
+      who: { staff: reading },
+      reads: true,
+    }),
+    left_out: operation({
+      says: "What the pages in other languages would leave out if somebody publishes the draft in these: a sentence for each item whose words aren't published there.",
+      input: { ...entry, languages: Schema.Array(Schema.String) },
+      output: Schema.Array(Schema.String),
+      who: { staff: reading },
+      reads: true,
+    }),
+    /**
+     * One for each time that it was published, for each draft that somebody replaced with an earlier
+     * version, and for each draft that another person went on with, or the same one after an hour.
+     * Drafts are kept for 30 days.
+     */
+    versions: operation({
+      says: "The versions of an entry, the newest first and at most 50.",
+      input: entry,
+      output: Schema.Array(
         Schema.Struct({
-          /** From `crypto.randomUUID()`. */
-          id: Schema.NonEmptyString,
-          /** Such as "2027-03-01". */
-          day: Schema.String.check(Schema.makeFilter(isDay)),
+          number: Schema.Int,
+          /** What the entry was called then. */
+          title: Schema.String,
+          languages: Schema.Array(Schema.String),
+          at: Time,
+          by: Schema.NullOr(Schema.String),
+          /** `false` for a draft that visitors never saw. */
+          isPublished: Schema.Boolean,
+          /** Whether it went online by itself. `by` is then who planned it. */
+          wasPlanned: Schema.Boolean,
         }),
-      ).check(Schema.isMinLength(1), Schema.isMaxLength(mostCopies)),
-    },
-    output: Schema.Null,
-    staff: editing,
-    thing: "entry",
-  }),
-  /** Takes it away from the site and the list. It is kept for 30 days. `in_use` names what needs it. */
-  call("content.delete", {
-    input: { ...entry, revision },
-    output: Schema.Null,
-    staff: editing,
-    many,
-    thing: "entry",
-  }),
-  /** The deleted ones of the last 30 days, the newest first. */
-  call("content.list_deleted", {
-    input: DeletedAsked.fields,
-    output: Schema.Struct(
-      pageOf(Schema.Struct({ id: Schema.String, title: Schema.String, deletedAt: Time })),
-    ),
-    staff: reading,
-    reads: true,
-  }),
-  /** It comes back as a draft. */
-  call("content.bring_back", {
-    input: entry,
-    output: EntryState,
-    staff: editing,
-    many: { list: "content.list_deleted" },
-    thing: "entry",
-  }),
-  call("content.choices", { ...choosing, staff: reading, reads: true }),
-  /** It gets the entry as it is published in this language. */
-  call("content.run_action", {
-    ...acting,
-    input: { ...acting.input, revision: revisionSeen },
-    staff: reading,
-    many,
-    thing: "entry",
-  }),
-] as const;
+      ),
+      who: { staff: reading },
+      reads: true,
+    }),
+    open_version: operation({
+      says: "What a version said, to compare it with the draft or with another one.",
+      input: { ...entry, number: Schema.Int },
+      output: Schema.Struct(DraftContent),
+      who: { staff: reading },
+      reads: true,
+    }),
+    /** What the draft said until then is in `content.versions` afterwards. */
+    restore_version: operation({
+      says: "Makes the draft what it was in a version. Visitors see it once somebody publishes it.",
+      input: { ...entry, number: Schema.Int, revision },
+      output: EntryState,
+      who: { staff: editing },
+      thing: "entry",
+    }),
+    /** The address that it has now is refused. */
+    free_address: operation({
+      says: "Lets other entries have an address that this one had before. Links to it then no longer lead here.",
+      input: {
+        ...entry,
+        field: Schema.String,
+        language: Schema.NullOr(Schema.String),
+        slug: Schema.String,
+      },
+      output: Schema.Null,
+      who: { staff: editing },
+      thing: "entry",
+    }),
+    /**
+     * The copies take what visitors see, if the entry is online and this person may publish.
+     * Otherwise they take the draft.
+     */
+    before_repeat: operation({
+      says: "What to know before `content.repeat`.",
+      input: entry,
+      output: Schema.Struct({
+        revision,
+        /** Where the copies go online. It is empty if they become drafts. */
+        online: Schema.Array(Schema.String),
+        /** How many copies can be made at once. */
+        most: Schema.Int,
+        /** Whether the draft says something that the copies don't get, because nobody published it. */
+        leavesOut: Schema.Boolean,
+        /** The dates that the copies start from, by field. */
+        dates: Values,
+      }),
+      who: { staff: editing },
+      reads: true,
+    }),
+    /**
+     * `start` is the date that falls on `day` in a copy. The fields in `moving` move by as many
+     * days. `full` names the first day that has no place. A copy whose ID is there already stays as
+     * it is.
+     */
+    repeat: operation({
+      says: "Copies an entry to other days, all of them or none.",
+      input: {
+        ...entry,
+        revision,
+        start: Schema.String,
+        moving: Schema.Array(Schema.String),
+        copies: Schema.Array(
+          Schema.Struct({
+            /** From `crypto.randomUUID()`. */
+            id: Schema.NonEmptyString,
+            /** Such as "2027-03-01". */
+            day: Schema.String.check(Schema.makeFilter(isDay)),
+          }),
+        ).check(Schema.isMinLength(1), Schema.isMaxLength(mostCopies)),
+      },
+      output: Schema.Null,
+      who: { staff: editing },
+      thing: "entry",
+    }),
+    /** `in_use` names what needs it. */
+    delete: operation({
+      says: "Takes an entry away from the site and the list. It is kept for 30 days.",
+      input: { ...entry, revision },
+      output: Schema.Null,
+      who: { staff: editing },
+      many,
+      thing: "entry",
+    }),
+    list_deleted: operation({
+      says: "The deleted entries of the last 30 days, the newest first.",
+      input: DeletedAsked.fields,
+      output: Schema.Struct(
+        pageOf(Schema.Struct({ id: Schema.String, title: Schema.String, deletedAt: Time })),
+      ),
+      who: { staff: reading },
+      reads: true,
+    }),
+    bring_back: operation({
+      says: "Brings a deleted entry back as a draft.",
+      input: entry,
+      output: EntryState,
+      who: { staff: editing },
+      many: { list: "content.list_deleted" },
+      thing: "entry",
+    }),
+    choices: operation({
+      says: "The entries that a reference of this collection can point at, for whoever chooses one.",
+      ...choosing,
+      who: { staff: reading },
+      reads: true,
+    }),
+    run_action: operation({
+      says: "Runs one of the site's own buttons for an entry. It gets the entry as it is published in this language.",
+      ...acting,
+      input: { ...acting.input, revision: revisionSeen },
+      who: { staff: reading },
+      many,
+      thing: "entry",
+      waits: true,
+    }),
+  },
+});

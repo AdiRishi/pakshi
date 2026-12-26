@@ -19,6 +19,14 @@ export function checkPath(collection: string, { made, path, fields }: Collection
       (name) =>
         `The path of ${collection} has $${name}, but ${collection} has no slug with that name. ${slugs.length ? `Use $${slugs.join(" or $")}, or change the path.` : `Add ${name}: field.slug({ from: "title" }) to its fields, or change the path.`}`,
     );
+  const nested = names.find((name) => {
+    const field = fields[name];
+    return field?.kind === "slug" && field.under !== undefined;
+  });
+  if (nested !== undefined && !path.endsWith(`/$${nested}`))
+    problems.push(
+      `The path of ${collection} goes on after $${nested}, which can have several parts, as in "about/team". Write $${nested} at the end.`,
+    );
   if (!names.length)
     problems.push(
       `The path of ${collection} is the same for every entry. Add a slug, as in "${path}/$slug".`,

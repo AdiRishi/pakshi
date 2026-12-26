@@ -24,6 +24,7 @@ const stable = siteOf({
     workflows: [],
   },
   collections: {
+    courses: { made: "content", fields: { title: { kind: "text" } } },
     horses: {
       made: "records",
       owned: true,
@@ -42,6 +43,7 @@ async function startPlace(more: { readonly [key: string]: Json }, session?: stri
     cameFrom: "/",
     buyer: { name: null, email: null, place: null },
     taxCode: null,
+    times: null,
     metadata: {},
     creates: null,
     opens: null,
@@ -101,4 +103,64 @@ it("ends a subscription once when its owner goes, together with the record that 
     "event:subscription.ended",
   ]);
   expect(await rows("SELECT id FROM records_horses WHERE deleted_at IS NULL")).toEqual([]);
+});
+
+it("takes back every bill of staff that somebody has chosen, and none of the website", async () => {
+  await openSite(stable);
+  const olga = await openAsOwner("Olga");
+  const ask = async (title: string) => {
+    const buyer = { name: "Ines", email: null };
+    const bill = { title, amount: { $money: [1000, "GBP"] } as const, buyer, language: null };
+    return (await olga.call("money.ask", { ...bill, due: null, sends: false, once: title })).id;
+  };
+  const hay = await ask("Hay");
+  await ask("Straw");
+  await olga.call("accounts.create", {
+    person: { name: "Ines", email: "ines@home.example" },
+    invite: false,
+  });
+  const [ines] = (await olga.call("accounts.list", { search: "ines", cursor: null })).items;
+  await olga.call("records.create", {
+    collection: "horses",
+    id: "kestrel",
+    values: { name: "Kestrel", accountId: ines?.id ?? "" },
+  });
+  await startPlace({ every: null, title: "Shoes", for: { horses: "kestrel" }, once: "shoes" });
+  const list = { search: null, show: "bills" };
+  const bills = { search: null, show: "bills", cursor: null, total: true } as const;
+  expect((await olga.call("money.payments", bills)).total).toBe(3);
+  // Somebody pays one in the moment when Olga has the question on her screen.
+  const cash = { payment: hay, way: "cash", day: "2026-12-01", buyer: null } as const;
+  const open = { list, ids: [hay] as const };
+  await olga.call("money.record", cash);
+  expect(
+    await olga.callMany("money.take_bill_back", {}, open, { id: crypto.randomUUID() }),
+  ).toMatchObject({ done: 0, refused: [{ message: expect.stringContaining("paid already") }] });
+  const { seen } = await olga.call("money.payments", bills);
+  const all = { list, total: 2, seen: seen ?? "", except: [] };
+  const taken = await olga.callMany("money.take_bill_back", {}, all, { id: crypto.randomUUID() });
+  expect(taken).toMatchObject({ done: 1, refused: [{ name: "Shoes" }] });
+  const { items } = await olga.call("money.payments", { ...list, show: "bills", cursor: null });
+  expect(items.map(({ title }) => title)).toEqual(["Shoes"]);
+});
+
+it("keeps a course for somebody who has never signed in and whose bill another one pays", async () => {
+  await openSite(stable);
+  const olga = await openAsOwner("Olga");
+  const { ok } = await startPlace({
+    every: null,
+    opens: { courses: "all" },
+    buyer: { name: "Ann", email: "Ann@home.example", place: null },
+  });
+  const people = async () =>
+    (await olga.call("accounts.list", { search: null, cursor: null })).items;
+  // An address on a bill that nobody pays makes nobody.
+  expect(await people()).toEqual([]);
+  const deployer = await openDeployer(studioAddress);
+  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
+  const [ann] = await people();
+  expect(ann).toMatchObject({ name: "Ann", email: "ann@home.example" });
+  expect(await olga.call("access.list", { accountId: ann?.id ?? "" })).toMatchObject([
+    { collection: "courses", opens: "all", because: "payment" },
+  ]);
 });

@@ -2,7 +2,7 @@ import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import { dayOf, firstDayKept } from "@repo/definition/values";
 import { momentOf } from "@repo/fields";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Call, Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,10 +11,10 @@ import * as Schema from "effect/Schema";
 import { wasPaidFor } from "./refusals.ts";
 import { Collections } from "./schema/collections.ts";
 import type { Collection } from "./schema/layout.ts";
-import { identifier, literal } from "./schema/text.ts";
+import { identifier } from "./schema/text.ts";
 import { forStaff } from "./texts/staff/index.ts";
-import { NeededUntil, stillGoing } from "./writing/after-deleting.ts";
 import type { Change } from "./writing/changes.ts";
+import { neededUntil } from "./writing/needed.ts";
 import { partsFor } from "./writing/parts-for.ts";
 import { carryOut } from "./writing/parts.ts";
 
@@ -26,25 +26,20 @@ const atOnce = 100;
 const inOneRun = 20 * atOnce;
 
 /** Deletes a part of what a collection keeps no longer, and asks for the next part. */
-export const forgetJob = call("data.forget", {
-  input: {
-    collection: Schema.String,
-    /** When the last record that a run before looked at was made, and its ID. */
-    after: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.String])),
-    /** How many had to stay so far, and why the first one did. Nobody knows yet who will read it. */
-    stayed: Schema.Int,
-    why: Schema.NullOr(SaidSchema),
-  },
-  output: Schema.Void,
+export const forgetJob = job("data.forget", {
+  collection: Schema.String,
+  /** When the last record that a run before looked at was made, and its ID. */
+  after: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.String])),
+  /** How many had to stay so far, and why the first one did. Nobody knows yet who will read it. */
+  stayed: Schema.Int,
+  why: Schema.NullOr(SaidSchema),
 });
 
 const paidFor = forStaff.said("paidFor");
 const Why = Schema.fromJsonString(SaidSchema);
 const writeWhy = Schema.encodeSync(Why);
 const readKept = rowsOf(Schema.Struct({ collection: Schema.String, count: Schema.Int, why: Why }));
-const readOld = rowsOf(
-  Schema.Struct({ id: Schema.String, created_at: Schema.Int, needed_until: Schema.Int }),
-);
+const readOld = rowsOf(Schema.Struct({ id: Schema.String, created_at: Schema.Int }));
 
 /**
  * The moment before which a record is too old for this collection: the start of the first day that
@@ -115,18 +110,19 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
     stayed += 1;
     why ??= because;
   };
-  const neededUntil = (yield* NeededUntil)(literal(name), "e.id");
   for (let seen = 0; seen < inOneRun; seen += atOnce) {
     const old = yield* readOld(
       sql.unsafe(
-        `SELECT e.id, e.created_at, ${neededUntil} AS needed_until FROM ${identifier(table)} e
-        WHERE e.created_at < ?1 AND (e.created_at, e.id) > (?2, ?3)
-        ORDER BY e.created_at, e.id LIMIT ${atOnce}`,
+        `SELECT id, created_at FROM ${identifier(table)}
+        WHERE created_at < ?1 AND (created_at, id) > (?2, ?3)
+        ORDER BY created_at, id LIMIT ${atOnce}`,
         [since, madeAt, last],
       ),
     );
-    for (const { needed_until } of old) if (needed_until === stillGoing) stay(paidFor);
-    const ids = old.flatMap(({ id, needed_until }) => (needed_until < since ? [id] : []));
+    const names = old.map(({ id }) => ({ collection: name, id }));
+    const untilOf = yield* neededUntil(names);
+    for (const one of names) if (untilOf(one) === Infinity) stay(paidFor);
+    const ids = names.flatMap((one) => (untilOf(one) < since ? [one.id] : []));
     // One record that something still needs stops all of them, so each is then tried by itself.
     if (ids.length && (yield* forget(ids)))
       for (const id of ids) {

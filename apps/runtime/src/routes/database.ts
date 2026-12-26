@@ -41,13 +41,6 @@ const momentAt = Effect.fnUntraced(function* (at: number) {
   );
 });
 
-const goTo = Effect.fnUntraced(function* (bookmark: string) {
-  const { storage, restart } = yield* SiteObject;
-  yield* Effect.promise(() => storage.onNextSessionRestoreBookmark(bookmark));
-  // The next request finds the database of that moment.
-  yield* Effect.sync(restart);
-});
-
 export const databaseCalls = HttpApiBuilder.group(DeploymentApi, "database", (calls) =>
   calls
     .handle("ask", ({ payload }) => ask(payload.batch))
@@ -65,5 +58,7 @@ export const databaseCalls = HttpApiBuilder.group(DeploymentApi, "database", (ca
       }),
     )
     .handle("momentAt", ({ query }) => momentAt(query.at))
-    .handle("goTo", ({ payload }) => goTo(payload.bookmark)),
+    .handle("goTo", ({ payload }) =>
+      Effect.flatMap(SiteObject, ({ goTo }) => Effect.promise(() => goTo(payload))),
+    ),
 );

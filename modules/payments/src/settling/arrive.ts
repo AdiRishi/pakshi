@@ -1,10 +1,12 @@
 import { Access } from "@repo/access";
-import { Records } from "@repo/data";
-import { tell, transaction } from "@repo/module/runtime";
+import { accounts } from "@repo/accounts/contract";
+import { records } from "@repo/data/contract";
+import { ask, tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { boughtInParts } from "../books/in-parts.ts";
 import { nameFor } from "../books/names.ts";
 import {
   newRefund,
@@ -23,11 +25,16 @@ import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
+import { countPart } from "../renewing/parts.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { closeOwedParts } from "../renewing/stop.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
+import { isPaidUp } from "../rules/renewals.ts";
+import { saleOf } from "../starting/sale.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { freePlaces } from "./places.ts";
+import { asPaidBy, buyerIn, isForAnother } from "./whose.ts";
 
 /** Money that a provider has for us. */
 export interface Arrived {
@@ -46,29 +53,44 @@ const attemptIsPaid = Effect.fnUntraced(function* ({ attempt, at, reference }: A
 });
 
 /**
+ * What a payment opens needs somebody who has it. If the business sold it to an address that the site
+ * doesn't know, the person is added, as staff do it, and it waits until they sign in.
+ */
+const withAccount = Effect.fnUntraced(function* (payment: Payment) {
+  const { accountId, opens, buyerEmail: email, buyerName: name, language } = payment;
+  if (accountId !== null || opens === null || email === null) return payment;
+  const { id } = yield* ask(accounts, "find_or_add", { email, name, phone: null, language });
+  return { ...payment, accountId: id, guest: null };
+});
+
+/**
  * Everything that happens when a payment is paid, all of it or nothing: the money is written down,
- * records are saved, access opens and plans change. `arrived` is `null` if there was nothing to
- * charge.
+ * records are saved, access opens and plans change. The payment gets its buyer from whoever paid.
+ * `arrived` is `null` if there was nothing to charge, and then `found` has its buyer already.
  */
 export const deliver = Effect.fnUntraced(function* (
-  payment: Payment,
+  found: Payment,
   arrived: Arrived | null,
   deal: Deal | null,
 ) {
   const { sql, payments, holdings, note } = yield* Books;
-  if (payment.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
-  if (payment.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
-  if (arrived && arrived.attempt.terms !== payment.terms)
+  if (found.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
+  if (found.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
+  if (arrived && arrived.attempt.terms !== found.terms)
     return yield* new NotAsAgreed({ because: "terms_changed" });
+  const payer = arrived?.attempt.payer ?? null;
+  const bought = asPaidBy(found, payer);
+  const forAnother = isForAnother(bought, payer);
+  const payment = yield* withAccount(bought);
 
   const amount = arrived?.attempt.amount ?? 0;
   const paidAt = arrived?.at ?? (yield* Clock.currentTimeMillis);
   if (arrived) yield* attemptIsPaid(arrived);
   if (amount > 0) yield* holdings.add(payment.id, payment.id, amount);
-  const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal);
+  const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal, forAnother);
   if (payment.goods !== null)
     yield* tell(contract, "paid", { order: payment.goods, payment: payment.id, paidAt });
-  if (payment.creates.length) yield* runTheirs((yield* Records).keep(payment.creates, null));
+  if (payment.creates.length) yield* ask(records, "keep", { records: payment.creates, hold: null });
   for (const { collection, id } of payment.creates)
     yield* sql`INSERT INTO payments_created (payment_id, collection, record_id)
       VALUES (${payment.id}, ${collection}, ${id})`;
@@ -76,6 +98,7 @@ export const deliver = Effect.fnUntraced(function* (
   const about = { payment: payment.id, subscription: subscriptionId };
   if (payment.every !== null && payment.subscriptionId === null && deal?.waits) {
     yield* payments.update(payment.id, {
+      ...buyerIn(payment),
       state: "waiting",
       amount: deal.due,
       deal,
@@ -85,6 +108,7 @@ export const deliver = Effect.fnUntraced(function* (
     return yield* announce("starts_later", [payment.id], about);
   }
   yield* payments.update(payment.id, {
+    ...buyerIn(payment),
     state: "paid",
     amount,
     credit: deal?.stops.reduce((sum, stop) => sum + stop.credit, 0) ?? 0,
@@ -106,8 +130,11 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   payment: Payment,
   arrived: Arrived | null,
   deal: Deal | null,
+  forAnother: boolean,
 ) {
   if (payment.every === null) {
+    if (payment.subscriptionId !== null)
+      return yield* countPart(payment.subscriptionId, payment.id);
     yield* openOnce(payment);
     return null;
   }
@@ -115,32 +142,48 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   const collector = arrived && {
     provider: arrived.attempt.provider,
     account: arrived.attempt.account,
-    method: arrived.method,
+    // Whoever has the plan can have changed since they agreed, for example because somebody signed in.
+    method: forAnother ? null : arrived.method,
   };
-  if (payment.subscriptionId === null) return yield* beginPlan(payment, deal, collector);
+  if (payment.subscriptionId === null) {
+    yield* checkNotTheirs(payment);
+    return yield* beginPlan(payment, deal, collector);
+  }
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
-  yield* renew(one, payment, deal, collector);
+  yield* renew(one, payment, deal, { collector, isForAnother: forAnother });
   return one.id;
+});
+
+/** They can have bought the same thing in another way while the page of the bank was open. */
+const checkNotTheirs = Effect.fnUntraced(function* (payment: Payment) {
+  const { accountId, opens, creates, price } = payment;
+  if (yield* boughtInParts(payment, saleOf(payment)))
+    return yield* new NotAsAgreed({ because: "same_plan" });
+  if (accountId === null || !opens || creates.length || recordFor(payment) || price === 0) return;
+  const owns = opensOf(yield* (yield* Access).forGood(accountId));
+  if (covers(owns, opens)) return yield* new NotAsAgreed({ because: "owned" });
 });
 
 const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const { id, accountId, opens, opensUntil } = payment;
   if (!opens || accountId === null) return;
+  yield* checkNotTheirs(payment);
   const access = yield* Access;
-  const onlyOpens = !payment.creates.length && !recordFor(payment);
-  if (onlyOpens && payment.price > 0 && covers(opensOf(yield* access.forGood(accountId)), opens))
-    return yield* new NotAsAgreed({ because: "owned" });
   const until = opensUntil === null ? null : new Date(opensUntil);
   yield* runTheirs(access.give({ accountId, kind: "payment", id }, opens, { until }));
 });
 
+interface Renewing {
+  readonly collector: Collector | null;
+  readonly isForAnother: boolean;
+}
 /** Pays the next period of a plan, or the first one of a plan that waited. */
 const renew = Effect.fnUntraced(function* (
   one: Subscription,
   payment: Payment,
   deal: Deal,
-  collector: Collector | null,
+  { collector, isForAnother: forAnother }: Renewing,
 ) {
   if (one.state === "ended" || one.state === "replaced" || one.nextPayment !== payment.id)
     return yield* new NotAsAgreed({ because: "plan_over" });
@@ -156,18 +199,28 @@ const renew = Effect.fnUntraced(function* (
     periods: deal.calendar.periods,
     paidFrom: deal.starts,
     paidUntil: deal.until,
+    timesPaid: one.timesPaid + 1,
   };
+  const isLast = isPaidUp({ ...one, ...paid });
   yield* saveSubscription(one.id, {
     ...paid,
+    ...(isLast && { renews: false }),
     lastPayment: payment.id,
     nextPayment: null,
     failedAt: null,
     failures: 0,
     reminders: 0,
-    needsBuyer: false,
+    warns: one.every === "year",
+    // Somebody else has helped out, so its owner says again how they pay the next one.
+    needsBuyer: forAnother,
+    // They signed in with the address of the plan and paid for it, so it is theirs and their browser's
+    // from before no more.
+    ...(one.accountId === null &&
+      payment.accountId !== null && { accountId: payment.accountId, guest: null }),
     owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });
+  if (isLast) yield* closeOwedParts(one.id, payment.id);
   yield* moveCredit(
     payment.id,
     credits.map(({ old, credit }) => ({ from: old?.lastPayment ?? "", amount: credit })),
@@ -195,6 +248,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
   yield* attemptIsPaid(arrived);
   if (isExpected(payment, attempt)) {
     yield* payments.update(payment.id, {
+      ...buyerIn(asPaidBy(payment, attempt.payer)),
       state: "paid",
       amount,
       refunded: amount,
@@ -222,7 +276,10 @@ export const refundAtOnce = Effect.fnUntraced(function* (
       }),
     );
     yield* doAt(sendRefundJob, id);
-    yield* announce("came_too_late", [attempt.id], about, { amount });
+    yield* announce("came_too_late", [attempt.id], about, {
+      amount,
+      to: attempt.payer?.email ?? null,
+    });
   }
   yield* note(about, { _tag: "unusable", because });
 });

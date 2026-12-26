@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 264 mistakes.
-- 154 answer with a sentence of Pakshi's in the first line.
-- 10 have the sentence in a later line.
-- 100 are TypeScript's own message.
+- 283 mistakes.
+- 163 answer with a sentence of Pakshi's in the first line.
+- 9 have the sentence in a later line.
+- 111 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -195,7 +195,7 @@ data: { books: records({ fields: { authorId: field.reference({ to: "authors" }) 
 ```
 
 ```text
-Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
+Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true, false>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
 ```
 
 ## 20. A reference that isn't called ...Id
@@ -625,7 +625,7 @@ for: { classes: "x" },
 ```
 
 ```text
-Object literal may only specify known properties, and 'classes' does not exist in type '{ readonly bookings: string; } & {}'.
+Type 'string' is not assignable to type 'Problem<"classes has no owner, so only the business starts a payment for its records. Use site.system.payments.start.">'.
 ```
 
 ## 65. A whole refund that says `once`
@@ -813,18 +813,18 @@ Property '"Staff can't fill in sold when they add a record. Give it a default, o
 ## 85. A bill without a name
 
 ```ts
-await bunkhouse.payments.start({ ...tidy, for: { stays: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, for: { stays: "id" } });
 ```
 
 ```text
 Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly…'.
-Property 'every' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' but required in type '{ every: "month" | "year"; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; once?:…'.
+Property 'every' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' but required in type '{ every: Every; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; once?: Problem<"A…'.
 ```
 
 ## 86. A subscription with a name
 
 ```ts
-await bunkhouse.payments.start({ ...tidy, for: { lockers: "id" }, every: "month", once: "locker" });
+await bunkhouse.system.payments.start({
 ```
 
 ```text
@@ -956,7 +956,7 @@ look((await bunkhouse.payments.list({ stays: "id" })).map(({ buyer }) => buyer.e
 ## 100. A renewing payment for content
 
 ```ts
-await bunkhouse.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
 ```
 
 ```text
@@ -991,7 +991,6 @@ await cookery.payments.start({
 
 ```text
 Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; every?: "year" | undefined; }' is not assignable to parameter of type 'Sale<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "hello@millstreet.example"; }; data…'.
-Property 'for' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; every?: "year" | undefined; }' but required in type '{ for: { readonly bookings: string; } & {}; creates?: Problem<"for is a record that exists. Start another payment to create one."> | undefined; until?: undefine…'.
 ```
 
 ## 104. A place for a box that may be ticked
@@ -1610,7 +1609,7 @@ form({ fields: request, todo: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit…'.
+Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf$2<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "ed…'.
 ```
 
 ## 165. The cart without a language, on a site with several
@@ -2110,7 +2109,7 @@ data: { meals: records({ fields: { cookId: field.account() } }) },
 ```
 
 ```text
-Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true, false>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ## 214. A filter by the person and not by the field that holds the ID
@@ -2560,7 +2559,7 @@ action({ refusals: { closed: true }, run: () => {} });
 ```
 
 ```text
-Type 'boolean' is not assignable to type 'string | { readonly [x: string]: string; }'.
+Type 'boolean' is not assignable to type 'string | { readonly "en-GB": string; }'.
 ```
 
 ## 246. OR as in another library
@@ -2640,7 +2639,7 @@ await food.accounts.get({ email: "asha@example.com" });
 ```
 
 ```text
-Object literal may only specify known properties, and 'email' does not exist in type 'Problem<"In a page, site.accounts knows only the visitor: current(). Use site.system.accounts for anybody else.">'.
+Object literal may only specify known properties, and 'email' does not exist in type 'Problem<"In a page, site.accounts knows only the visitor: current() and save(). Use site.system.accounts for anybody else.">'.
 ```
 
 ## 257. `mine`, which a page doesn't need
@@ -2711,4 +2710,202 @@ records({ fields: { opened: field.date() } });
 
 ```text
 Property '"Pakshi uses the name opened itself. Remove the field, or choose another name."' is missing in type 'Field<"date", string, string, false, false, false, "edit", "edit">' but required in type 'Problem<"Pakshi uses the name opened itself. Remove the field, or choose another name.">'.
+```
+
+## 340. A board of a field that has no options
+
+```ts
+records({ fields: lessons, views: [{ board: "topic" }] });
+```
+
+```text
+Type '"topic"' is not assignable to type '"level"'.
+```
+
+## 341. A calendar of a field that isn't there
+
+```ts
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });
+```
+
+```text
+Type '["startsAt", "endsAt"]' is not assignable to type '"startsAt" | readonly [start: "startsAt", end: "startsAt"]'.
+```
+
+## 261. Somebody else's payments in a page
+
+```ts
+await Array.fromAsync(school.payments.all({ accountId: "x" }));
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"site finds only what the visitor paid. Remove accountId.">'.
+```
+
+## 262. The subscriptions of nobody
+
+```ts
+await school.system.payments.subscriptions();
+```
+
+```text
+Expected 1 arguments, but got 0.
+```
+
+## 263. A cart without a visitor
+
+```ts
+await store.system.shop.checkout({ returnTo: "/" });
+```
+
+```text
+Object literal may only specify known properties, and 'returnTo' does not exist in type 'Problem<"site.system has no visitor, and a cart belongs to one. Use site.shop in a page.">'.
+```
+
+## 267. A bill in a page for a record that nobody owns
+
+```ts
+await bunkhouse.payments.start({ ...tidy, for: { stays: "id" }, once: "rest" });
+```
+
+```text
+Type 'string' is not assignable to type 'string & Problem<"stays has no owner, so only the business starts a payment for its records. Use site.system.payments.start.">'.
+```
+
+## 314. A query in place of an action
+
+```ts
+useAction(readOne);
+```
+
+```text
+Argument of type 'Query<{ readonly slug: string; }, string, "useQuery reads a query. Run an action with useAction or <ActionForm>.">' is not assignable to parameter of type 'Action<{ readonly slug: string; }, unknown, string, "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.">'.
+```
+
+## 315. An action in place of a query
+
+```ts
+useQuery(action(() => {}));
+```
+
+```text
+Argument of type 'Action<{}, void, never, "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.">' is not assignable to parameter of type 'Query<{}, Answer<void, never, "Check answer.ok first. Then it has a value, and otherwise a message.">, "useQuery reads a query. Run an action with useAction or …'.
+```
+
+## 316. An input that the action doesn't take
+
+```ts
+look(ActionForm({ action: sendOne, children: (form) => form.errors.glase }));
+```
+
+```text
+Property 'glase' does not exist on type '{ readonly glaze?: string | undefined; readonly photo?: string | undefined; }'. Did you mean 'glaze'?
+```
+
+## 317. A field of a form that isn't there
+
+```ts
+look(ActionForm({ action: sendOne, children: (form) => form.field("glase").id }));
+```
+
+```text
+Argument of type '"glase"' is not assignable to parameter of type '"glaze" | "photo"'.
+```
+
+## 318. A form that isn't in data
+
+```ts
+look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
+```
+
+```text
+Type '"enquiry"' is not assignable to type '"enquiries"'.
+```
+
+```ts
+look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
+```
+
+```text
+Type 'null' is not assignable to type 'string'.
+```
+
+## 264. A reader who isn't an account
+
+```ts
+readers: ["dish"],
+```
+
+```text
+Type '"dish"' is not assignable to type '"cookId"'.
+```
+
+## 265. A change by somebody who only reads
+
+```ts
+await canteen.data.shifts.create({ cookId: "x" });
+```
+
+```text
+Object literal may only specify known properties, and 'cookId' does not exist in type 'Problem<"shifts has no owner, so only the business writes its records. Use site.system.data.shifts. Add owned: true if each one belongs to the visitor who made it.">'.
+```
+
+## 350. Something that select left out
+
+```ts
+look(cards.items[0]!.photo);
+```
+
+```text
+Property 'photo' does not exist on type '{ readonly id: string; readonly url: string; readonly title: string; }'.
+```
+
+## 351. A private field in select, without asking for it
+
+```ts
+await cookery.data.recipes.get({ slug: "bread" }, { select: { steps: true } });
+```
+
+```text
+Type 'boolean' is not assignable to type 'Problem<"steps is private. Add withPrivate: true, and check first that this visitor may see it.">'.
+```
+
+## 352. Only some fields, as in another library
+
+```ts
+await cookery.data.recipes.all({ fields: { title: true } });
+```
+
+```text
+Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Use select, as in select: { title: true }.">'.
+```
+
+## 353. A sum of a text
+
+```ts
+await bunkhouse.system.data.stays.sum("name");
+```
+
+```text
+Argument of type '"name"' is not assignable to parameter of type '"name" & Problem<"sum adds up a number or an amount. To count entries by something, use count({ by: [...] }).">'.
+```
+
+## 354. Groups as in another library
+
+```ts
+await bunkhouse.system.data.stays.groupBy({ by: ["dormId"] });
+```
+
+```text
+Object literal may only specify known properties, and 'by' does not exist in type 'Problem<"Use count({ by: [\"status\"] }), or sum(\"total\", { by: [\"status\"] }).">'.
+```
+
+## 355. A row for each moment instead of each month
+
+```ts
+await bunkhouse.system.data.stays.count({ by: ["createdAt"] });
+```
+
+```text
+Type '"createdAt"' is not assignable to type '"arrives" | "dormId" | "email" | "leaves" | "name" | "people" | { readonly day?: "arrives" | "createdAt" | "leaves" | "updatedAt" | undefined; readonly month?: …'.
 ```

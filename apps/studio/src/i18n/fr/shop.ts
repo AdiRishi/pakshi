@@ -1,6 +1,49 @@
 import type { shop as english } from "../en/shop.ts";
 
 export const shop: typeof english = {
+  common: {
+    save: "Enregistrer",
+    saved: "Enregistré",
+    cancel: "Annuler",
+    close: "Fermer",
+    delete: "Supprimer",
+    deleted: "Supprimé",
+    deleteTitle: "Supprimer « {{title}} » ?",
+    undo: "Annuler",
+    search: "Rechercher",
+    searchIn: "Rechercher dans {{what}}",
+    clearSearch: "Effacer la recherche",
+    nothingFound: "Aucun résultat",
+    untitled: "Sans titre",
+  },
+  menu: {
+    orders: "Commandes",
+    stock: "Stock",
+  },
+  fields: {
+    optional: "Facultatif",
+    required: "Remplissez ce champ.",
+    notWhole: "Écrivez un nombre entier.",
+    aboveZero: "Écrivez un montant au-dessus de zéro.",
+    newItem: "Nouveau",
+    remove: "Retirer",
+    removed: "« {{item}} » est retiré",
+    takeOut: "Retirer {{item}}",
+  },
+  listing: {
+    show: "Afficher",
+    all: "Tout",
+    nothingFits: "Rien ne correspond à ce que vous cherchez.",
+    showAll: "Tout afficher",
+    more: "Afficher la suite",
+    name: "Nom",
+  },
+  saving: {
+    colleague: "Un collègue",
+  },
+  actions: {
+    title: "Ce que vous pouvez faire",
+  },
   orders: {
     order: "Commande",
     see: "Voir la commande",

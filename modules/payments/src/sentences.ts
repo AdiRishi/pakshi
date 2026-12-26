@@ -47,6 +47,9 @@ export const sayNote = Note.match({
   on_its_way: () => said("note.on_its_way"),
   arrived: () => said("note.arrived"),
   recorded: ({ staff, way }) => said(`note.recorded_${way}`, { staff }),
+  warned: () => said("note.warned"),
+  invoice_corrected: ({ staff, reason, number }) =>
+    said("note.invoice_corrected", { name: staff, reason, number }),
   nothing_to_pay: () => said("note.nothing_to_pay"),
   unusable: ({ because }) => together(arrivedBut(because), said("note.allGoesBack")),
   not_paid: ({ reason }) => reasonFor(reason),
@@ -77,6 +80,10 @@ export const sayNote = Note.match({
   stopped: ({ by }) => said(`note.stopped_by_${by}`),
   stopped_by_staff: ({ staff, now }) =>
     said(now ? "note.ended_by_staff" : "note.stopped_by_staff", { staff }),
+  taking_a_break: ({ staff, until, timeZone }) =>
+    said("note.taking_a_break", { staff, day: { day: until, timeZone } }),
+  goes_on: ({ staff }) =>
+    staff === null ? said("note.goes_on") : said("note.goes_on_by_staff", { staff }),
   kept: () => said("note.kept"),
   over: ({ because }) => said(`ended.${because}`),
 });
@@ -145,6 +152,7 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
     },
     payment_unclear: ({ said: words }) =>
       together(said("alert.payment_unclear"), inBrackets(words)),
+    uncounted: ({ amount }) => said("alert.uncounted", { amount }),
     wrong_amount: ({ provider, has, asked }) =>
       said("alert.wrong_amount", { provider, has, asked }),
     other_account: ({ account, current }) => {
@@ -160,6 +168,13 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
       together(said("alert.page_refused", { provider }), inBrackets(words)),
     keys_refused: ({ provider, said: words }) =>
       together(said("alert.keys_refused", { provider }), inBrackets(words)),
+    buyer_unknown: ({ provider, reference, plan, email }) =>
+      together(
+        email === null
+          ? said("alert.buyer_unknown", { provider, reference })
+          : said("alert.account_unknown", { email, provider, reference }),
+        plan ? said("alert.plan_of_nobody") : null,
+      ),
     compare_own_money: ({ since }) =>
       said("alert.compare_own_money", { day: { day: since, timeZone } }),
     compare_by_hand: ({ provider, since }) =>

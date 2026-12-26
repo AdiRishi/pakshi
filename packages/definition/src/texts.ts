@@ -1,6 +1,13 @@
 export { type Say, type Texts, staffTexts, visitorTexts } from "./texts/catalogue.ts";
 export { checkTexts, untranslatedTexts } from "./texts/check.ts";
-export { chooseLanguage, inEnglish, pickLanguage, readerOf } from "./texts/choose.ts";
+export {
+  chooseLanguage,
+  inEnglish,
+  languageOfPage,
+  ours,
+  pickLanguage,
+  readerOf,
+} from "./texts/choose.ts";
 export type { Reader, Said, Sentence, SiteTexts, Value } from "./texts/said.ts";
 export {
   isPlural,

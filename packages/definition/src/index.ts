@@ -6,6 +6,7 @@ export {
   type Fields,
   type May,
 } from "./fields/fields.ts";
+export { type InputOfField, inputsOf, type InputsOfForm } from "./fields/inputs.ts";
 export {
   acceptedFormats,
   formatReasons,
@@ -39,6 +40,7 @@ export type { OwnName } from "./site/own-names.ts";
 export { hiddenFields, startOf } from "./fields/show-if.ts";
 export type {
   CapacityRule,
+  RecordsView,
   CollectionDefinition,
   Handlers,
   MenuEntryDefinition,

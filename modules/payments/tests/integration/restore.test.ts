@@ -1,6 +1,8 @@
+import { accounts } from "@repo/accounts/contract";
+import { tell } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
-import { browserOf, checkBooks, listOf } from "../people.ts";
+import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
 import { openSchool } from "../school.ts";
 import { day, minute, money, openSite } from "../site.ts";
 
@@ -240,7 +242,7 @@ it("doesn't ask staff to give back money for a sale that it finds again", async 
     site.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
   const mistake = async (payment: string) => {
     const { left } = await site.staff("money.payment", { id: payment });
-    const wrong = { payment, left, reason: "Another Asha", outcome: "owed" } as const;
+    const wrong = { payment, left, reason: "Another Asha", outcome: "owed", due: null } as const;
     return site.staff("money.was_a_mistake", wrong);
   };
   const asha = browserOf(site, "asha");
@@ -264,6 +266,54 @@ it("doesn't ask staff to give back money for a sale that it finds again", async 
   expect(await site.staff("money.alerts", {})).toEqual([
     expect.objectContaining({ words: expect.stringContaining("nobody but you knows which cash") }),
   ]);
+});
+
+it("finds the money of a bill that somebody had tried to pay many times before", async () => {
+  const site = await openSite();
+  const { url, id } = await site.staff("money.ask", {
+    title: "Piano lesson",
+    amount: money(3000),
+    buyer: { name: null, email: "asha@home.example" },
+    sends: false,
+    language: null,
+    due: null,
+    once: "bill",
+  });
+  const asha = browserOf(site, null, "guest-1");
+  for (let time = 0; time < 15; time += 1) {
+    await asha.agree(url);
+    await site.advance(4 * day);
+  }
+  const restore = await site.backUp();
+  await asha.payAt(url);
+  await site.advance(minute);
+  await restore();
+  await site.job("payments.compare", {});
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id })).toMatchObject({ standing: "paid" });
+  expect(await site.bank.payments()).toHaveLength(1);
+});
+
+it("lets nobody try more often than a restored database could find again", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, null, "guest-1");
+  const { url } = await site.staff("money.ask", {
+    title: "Piano lesson",
+    amount: money(3000),
+    buyer: { name: null, email: "asha@home.example" },
+    sends: false,
+    language: null,
+    due: null,
+    once: "bill",
+  });
+  for (let time = 0; time < 12; time += 1) {
+    expect(asha.checkoutIn(await asha.agree(url))).not.toBeNull();
+    await site.advance(day);
+  }
+  expect((await asha.agree(url)).text).toContain("many times without paying");
+  await site.advance(20 * day);
+  await asha.payAt(url);
+  expect(await site.bank.payments()).toHaveLength(1);
 });
 
 it("compares its books in steps, however many payments are open", async () => {
@@ -301,4 +351,50 @@ it("ends a comparison although many payments that the bank lists never arrive", 
   await site.settleDown();
   const [compared] = await site.rows("SELECT max(until) AS until FROM payments_compared");
   expect(compared).toEqual({ until: site.now() });
+});
+
+/** Anna starts paying every month after the backup, for a plan that named nobody. */
+async function openLostPlan() {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Loft" });
+  const { url } = await business(site).start({
+    title: "Monthly",
+    for: { stays: stay },
+    every: "month",
+  });
+  const restore = await site.backUp();
+  await browserOf(site, null, "guest-1").payAt(url, { answers: { email: "anna@home.example" } });
+  site.emails.length = 0;
+  return { site, restore };
+}
+
+it("finds in the history of the bank who bought a plan after the backup", async () => {
+  const { site, restore } = await openLostPlan();
+  await restore();
+  await site.advance(day);
+  await site.advance(31 * day);
+  // The first receipt goes out again on a real site. This one keeps what it has sent outside of its
+  // database, so the restore doesn't take that back.
+  expect(site.emails.map(({ to }) => to)).toEqual(["anna@home.example"]);
+  expect(await site.bank.payments()).toHaveLength(2);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  // She typed the address, and it can be somebody else's. So signing in with it gives nobody the plan.
+  await site.during(
+    tell(accounts, "moved", { guest: null, account: "anna", email: "anna@home.example" }),
+  );
+  expect(await browserOf(site, "anna").plans()).toEqual([]);
+});
+
+it("ends a plan of which nobody knows the buyer, and tells staff where to look", async () => {
+  const { site, restore } = await openLostPlan();
+  await site.rows("UPDATE pretend_bank SET value = json_set(value, '$.email', NULL)");
+  await restore();
+  await site.advance(day);
+  await site.advance(40 * day);
+  const paid = await site.bank.payments();
+  expect(paid).toHaveLength(1);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { title: "Monthly", words: expect.stringContaining(paid[0]?.reference ?? "") },
+  ]);
+  expect(await site.rows("SELECT state FROM payments_subscriptions")).toEqual([{ state: "ended" }]);
 });

@@ -1,13 +1,15 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
-import type { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import { type SiteDefinition } from "@repo/definition";
 import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import {
+  nightly,
   answerTo,
+  choosing,
   Database,
   defineModule,
   doing,
@@ -28,9 +30,10 @@ import { closeBooks, moveBooks, readdressBooks, showBooks, whatTheyPaid } from "
 import { Books } from "./books/books.ts";
 import { migrations } from "./books/tables.ts";
 import { payments } from "./contract/index.ts";
-import { money } from "./contract/staff.ts";
+import { MembershipsAsked, money, PaymentsAsked } from "./contract/staff.ts";
 import {
   compareJob,
+  compareSoon,
   documentJob,
   lateDocumentJob,
   newsJob,
@@ -59,6 +62,7 @@ import {
 import { sendIfLate, sendLateDocument } from "./receipts/documents.ts";
 import { paymentEmails } from "./receipts/emails.ts";
 import { issueAgain, sendNews } from "./receipts/news.ts";
+import { closeForRecords, whenPaidFor } from "./refunding/for-records.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
 import { compareTakenBack } from "./refunding/taken-back.ts";
@@ -73,15 +77,24 @@ import {
   recordWasAMistake,
   takeBillBack,
 } from "./staff/by-hand.ts";
+import { correctInvoice, prepareCorrection } from "./staff/correct-invoice.ts";
 import { exportPayments } from "./staff/export.ts";
 import { findPayments } from "./staff/finds.ts";
-import { searchMemberships, showMembership, stopMembership } from "./staff/memberships.ts";
-import { searchPayments, showPayment } from "./staff/payments.ts";
+import {
+  chooseMemberships,
+  endPause,
+  pauseMembership,
+  searchMemberships,
+  showMembership,
+  stopMembership,
+} from "./staff/memberships.ts";
+import { choosePayments, searchPayments, showPayment } from "./staff/payments.ts";
 import { listProviders } from "./staff/providers.ts";
 import {
   prepareRefund,
   refundAgain,
   refundByStaff,
+  giveBackUncounted,
   refundIsDone,
   refundWasMarked,
 } from "./staff/refund.ts";
@@ -110,6 +123,8 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
 
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
   const { missing } = yield* Providers;
+  // Somebody may have changed a key, and then an alert about the old one is over.
+  if (site.payments) yield* Effect.orDie(compareSoon);
   for (const name of providersIn(site)) {
     // The site is online before its owner has these keys, and saving the last one runs this again.
     if ((yield* missing(name)).length) continue;
@@ -128,7 +143,6 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
 export type PaymentsServices =
   | Books
   | Database
-  | Records
   | Access
   | Accounts
   | CurrentAccount
@@ -153,6 +167,10 @@ const untilAnswered = <Output, Failure, Services>(
 /** What staff do with money. It belongs to this module, and has a contract of its own for Studio. */
 const forStudio = defineModule(money, {
   migrations: [],
+  chooses: {
+    "money.payments": choosing(PaymentsAsked, choosePayments),
+    "money.memberships": choosing(MembershipsAsked, chooseMemberships),
+  },
   handlers: {
     payments: searchPayments,
     payment: showPayment,
@@ -166,10 +184,15 @@ const forStudio = defineModule(money, {
     was_a_mistake: recordWasAMistake,
     prepare_refund: prepareRefund,
     refund: refundByStaff,
+    give_back: giveBackUncounted,
     refund_is_done: refundIsDone,
     refund_again: refundAgain,
     refund_was_marked: refundWasMarked,
+    prepare_correction: prepareCorrection,
+    correct_invoice: correctInvoice,
     stop: stopMembership,
+    pause: pauseMembership,
+    go_on: endPause,
     alerts: listAlerts,
     solved: markSolved,
     providers: () => listProviders,
@@ -182,7 +205,14 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
   const own = defineModule(payments, {
     migrations,
     // Pakshi makes these secrets again when a release goes live.
-    backup: { without: ["payments_webhooks"] },
+    backup: {
+      without: ["payments_webhooks"],
+      afterwards: [
+        // Money can have arrived since, and the night can be far away.
+        `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+          VALUES ('${compareJob._tag}:soon', '${compareJob._tag}', '{}', 0, 'afterwards')`,
+      ],
+    },
     handlers: {
       start,
       get: getPayment,
@@ -204,7 +234,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       doing(documentJob, ({ id }) => issueAgain(id)),
       doing(lateDocumentJob, ({ id }) => sendLateDocument(id)),
       doing(sweepJob, () => sweep),
-      doing(compareJob, () => compareAll),
+      doing(compareJob, ({ tries = 0 }) => compareAll(tries)),
     ],
     answers: [
       answerTo(accounts, "moved", moveBooks),
@@ -213,6 +243,8 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       answerTo(accounts, "opens", whatTheyPaid),
       answerTo(accounts, "section", showBooks),
       answerTo(invoices, "issued", sendIfLate),
+      answerTo(records, "removed", closeForRecords),
+      answerTo(records, "needed", whenPaidFor),
     ],
     pages: Layer.mergeAll(paymentRoutes, noticeRoute),
     emails: paymentEmails,
@@ -237,19 +269,9 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       title: forStaff.said("job.unfinished"),
       advice: forStaff.said("job.advice"),
     }),
-    schedules: ({ payments: taken }) =>
-      taken
-        ? [
-            { job: sweepJob._tag, minute: 17 },
-            { job: compareJob._tag, minute: 37 },
-          ].map(({ job, minute }) => ({
-            name: job,
-            job,
-            payload: {},
-            cron: `${minute} * * * *`,
-            timeZone: "UTC",
-          }))
-        : [],
+    schedules: (site) =>
+      site.payments ? [nightly(sweepJob, site), nightly(compareJob, site)] : [],
   });
-  return { ...own, operations: [...own.operations, ...forStudio.operations] };
+  const { operations, chooses } = forStudio;
+  return { ...own, operations: [...own.operations, ...operations], ...(chooses && { chooses }) };
 };

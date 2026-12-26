@@ -38,43 +38,38 @@ export const site = defineSite({
 ```
 
 ```ts title="src/ask.ts"
-import { createServerFn } from "@tanstack/react-start";
-import { refused } from "pakshi";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
-const asked = z.object({ question: z.string().trim().min(1).max(200) });
-
-/** A POST, because a question can be personal and must not end up in an address. */
-export const ask = createServerFn({ method: "POST" })
-  .validator((form: FormData) => asked.parse(Object.fromEntries(form)))
-  .handler(async ({ data }) => {
-    try {
-      await site.rateLimit("ask", { times: 30, per: "minute" });
-    } catch (error) {
-      if (refused(error, "too_many")) return null;
-      throw error;
-    }
-    const found = await site.search.find(data.question, { limit: 12 });
+/** An action, because a question can be personal and must not end up in an address. */
+export const ask = action({
+  input: { question: field.text({ maxLength: 200 }) },
+  limit: { times: 30, per: "minute" },
+  refresh: false,
+  run: async ({ input }) => {
+    const found = await site.search.find(input.question, { limit: 12 });
     return found.map(({ entry, passage }) => ({
       id: entry.id,
       title: entry.title,
       url: passage.at === null ? entry.url : `${entry.url}?t=${Math.floor(passage.at)}`,
       words: passage.text ?? "For members",
     }));
-  });
+  },
+});
 
-export const moreLikeThis = createServerFn()
-  .validator(z.object({ talkId: z.string() }))
-  .handler(async ({ data }) => {
-    const found = await site.search.like({ talks: data.talkId }, { in: ["talks"], limit: 3 });
+export const moreLikeThis = query({
+  input: { talkId: field.text() },
+  run: async ({ input }) => {
+    const found = await site.search.like({ talks: input.talkId }, { in: ["talks"], limit: 3 });
     return found.map(({ entry }) => ({ title: entry.title, url: entry.url }));
-  });
+  },
+});
 ```
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
+import { useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { ask } from "../ask";
@@ -82,15 +77,28 @@ import { ask } from "../ask";
 export const Route = createFileRoute("/")({ component: Ask });
 
 function Ask() {
-  const [answers, setAnswers] = useState<Awaited<ReturnType<typeof ask>>>([]);
+  const { run, pending, refused, value } = useAction(ask);
+  const [question, setQuestion] = useState("");
   return (
     <main>
-      <form action={async (data) => setAnswers(await ask({ data }))}>
-        <input name="question" type="search" aria-label="Your question" required maxLength={200} />
-        <button>Ask</button>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run({ question });
+        }}
+      >
+        <input
+          type="search"
+          aria-label="Your question"
+          required
+          maxLength={200}
+          value={question}
+          onChange={({ target }) => setQuestion(target.value)}
+        />
+        <button disabled={pending}>Ask</button>
       </form>
-      {!answers && <p>Give it a minute, and ask again.</p>}
-      {answers?.map(({ id, title, url, words }) => (
+      {refused && <p role="alert">{refused.message}</p>}
+      {value?.map(({ id, title, url, words }) => (
         <a key={id} href={url}>
           <h2>{title}</h2>
           <p>{words}</p>

@@ -13,8 +13,7 @@ import { words } from "../words";
 export const Route = createFileRoute("/invitation/$token/")({
   validateSearch: z.object({ language: z.enum(languages).optional().catch(undefined) }),
   loaderDeps: ({ search }) => search,
-  loader: ({ params, deps }) =>
-    openInvitation({ data: { token: params.token, language: deps.language } }),
+  loader: ({ params, deps }) => openInvitation({ token: params.token, language: deps.language }),
   head: ({ loaderData }) => ({
     meta: loaderData && [{ title: words[loaderData.language].names }],
   }),

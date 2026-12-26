@@ -1,7 +1,7 @@
 import type { Problem, Unavailable } from "@repo/module/site";
 import type { NotFoundError } from "@tanstack/react-router";
 
-import type { AccountOf } from "../features/accounts.ts";
+import type { OwnAccountOf } from "../features/accounts.ts";
 import type { RefusalCode } from "../refusal.ts";
 import type { RegisteredDefinition } from "../register.ts";
 import type { Args, FieldsOf, InputOf, InputProblems } from "./input.ts";
@@ -37,7 +37,6 @@ export interface Action<
 /** Where the visitor goes next. Return it from an action. */
 export interface Go {
   readonly [kind]: "go";
-  readonly to: string;
 }
 
 export type PageRefusalCode =
@@ -75,14 +74,24 @@ export type WrittenRefusals = {
     | { readonly [L in RegisteredDefinition["languages"][number]]: string };
 };
 
-/** Stops the action with one of its own `refusals`, or with "not_found" or "sign_in", which Pakshi words itself. Nothing after it runs. */
-export type Refuse<X> = (
-  code: (keyof X & string) | "not_found" | "sign_in",
-  fields?: { readonly [name: string]: string },
+/** What is wrong, by the name of the input. */
+interface Wrong {
+  readonly [name: string]: string;
+}
+/**
+ * Stops the action with one of its own `refusals`, or with "not_found" or "sign_in", which Pakshi words
+ * itself. Nothing after it runs. An object says what is wrong with each input, as in
+ * `refuse("wrong", { email: "Nobody here has this address." })`. With a code of your own, a text takes
+ * the place of the written sentence, for what only this moment knows:
+ * `refuse("full", "There are only 2 places left.")`. The visitor reads it, so write it in their language.
+ */
+export type Refuse<X> = <Code extends (keyof X & string) | "not_found" | "sign_in">(
+  code: Code,
+  why?: Wrong | (Code extends keyof X ? string : never),
 ) => never;
 
 type Signed<G> = G extends true
-  ? { readonly account: AccountOf<RegisteredDefinition> }
+  ? { readonly account: OwnAccountOf<RegisteredDefinition> }
   : {
       readonly account: Unavailable<"Say signedIn: true on this query or action. Pakshi then asks before run, and run gets the account.">;
     };
@@ -123,6 +132,7 @@ export interface QueryOptions<I, R, G> extends OtherNames {
   input?: InputProblems<I>;
   /** Only for somebody who is signed in. Pakshi asks before `run`, and sends anybody else to sign in and back. */
   signedIn?: G;
+  /** Gets the `input`, and the `account` with `signedIn: true`. What it returns goes to the page. */
   run: (call: { readonly input: InputOf<FieldsOf<I>> } & Signed<G>) => Awaitable<R | NotFoundError>;
   /** @deprecated */ cache?: Problem<"Remove cache. Pakshi keeps what staff published by itself, for each language and currency, and clears it when they publish.">;
 }
@@ -135,10 +145,21 @@ export interface ActionOptions<I, R, X, G> extends OtherNames {
    * anybody else: they sign in, and the action is done with what they typed.
    */
   signedIn?: G;
-  /** Reasons of your own to say no, each with the sentence for the visitor: `{ too_late: "Bookings close an hour before." }`. */
+  /**
+   * Reasons of your own to say no, each with the sentence for the visitor:
+   * `{ too_late: "Bookings close an hour before." }`. With one of Pakshi's codes, it stands in place of
+   * Pakshi's sentence: `{ full: "The last place has just gone." }`. That for `sign_in` stands on the
+   * sign-in page and says what goes on afterwards: `{ sign_in: "Sign in, and your place is booked." }`.
+   */
   refusals?: X;
   /** How often one visitor may do it. More is refused as "too_many". */
   limit?: { readonly times: number; readonly per: "minute" | "hour" | "day" };
+  /**
+   * Say `false` for something that the page doesn't show, such as how far somebody has watched. The page
+   * then keeps its data. Otherwise it reads everything again, also after a refusal: "full" is often news.
+   */
+  refresh?: boolean;
+  /** Gets the `input`, `refuse`, and the `account` with `signedIn: true`. Return `go(...)` to lead the visitor on. */
   run: (
     call: { readonly input: InputOf<FieldsOf<I>>; readonly refuse: Refuse<X> } & Signed<G>,
   ) => Awaitable<R | NotFoundError>;

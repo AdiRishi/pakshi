@@ -18,7 +18,14 @@ export interface WrittenInput {
 }
 
 /** The kinds that need a collection around them. */
-type OnlyInCollections = "slug" | "privateLink" | "richText" | "blocks" | "transcript" | "price";
+type OnlyInCollections =
+  | "slug"
+  | "privateLink"
+  | "link"
+  | "richText"
+  | "blocks"
+  | "transcript"
+  | "price";
 
 export type InputProblems<I> = {
   readonly [K in keyof I]: I[K] extends { readonly kind: infer Kind }

@@ -6,6 +6,7 @@ import {
   Call,
   checkLimit,
   checkPage,
+  checkRows,
   type Chosen,
   Database,
   type HowMuch,
@@ -37,7 +38,7 @@ import {
 type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof accounts, Name>;
 
 const mostWords = 8;
-const readRows = Schema.decodeUnknownEffect(Schema.Array(PersonRow));
+const checkPeople = checkRows(PersonRow);
 const readAccounts = Schema.decodeUnknownEffect(Schema.Array(Schema.toType(AccountRow)));
 
 type OrderBy = NonNullable<Input<"list">["orderBy"]>;
@@ -90,7 +91,7 @@ const readPeople = Effect.fnUntraced(function* (
     columns: personColumns,
     list: ["accounts", ...list],
   });
-  return { ...page, rows: yield* Effect.orDie(readRows(page.rows)) };
+  return { ...page, rows: yield* checkPeople(page.rows) };
 });
 
 /** What `site.system.accounts.list` asks for. */

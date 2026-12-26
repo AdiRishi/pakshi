@@ -3,6 +3,7 @@ export const en = {
   allNet: "Total before tax",
   cantPrint: "The PDF can't be made right now. You can print this page, or save it as a PDF there.",
   code: "HSN/SAC {code}",
+  replacedBy: "Replaced by",
   corrects: "Corrects",
   correctsWhich: "{number} of {day}",
   discount: "Discount",

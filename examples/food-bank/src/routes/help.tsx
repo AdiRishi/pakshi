@@ -55,9 +55,8 @@ function Help() {
             to="volunteers"
             className="mt-6 grid gap-5"
             button={<button className="action justify-self-start">Offer to volunteer</button>}
-            thanks={
-              <p className="tag mt-6 p-5 text-3xl">Thank you. We will call or write to you.</p>
-            }
+            thanks="Thank you. We will call or write to you."
+            showThanks={(text) => <div className="tag mt-6 grid gap-4 p-5 text-3xl">{text}</div>}
           >
             {({ errors }) => (
               <>

@@ -3,7 +3,7 @@ title: "Files and pictures"
 description: "Pictures on a page, uploads from visitors, private files and videos."
 ---
 
-A file belongs to a field. Staff choose it in Studio, and a visitor sends it through a [form](./forms.mdx) or a server function. Pakshi stores it and gives you an address.
+A file belongs to a field. Staff choose it in Studio, and a visitor sends it through a [form](./forms.mdx) or an [action](./actions.mdx). Pakshi stores it and gives you an address.
 
 On this site, visitors upload photos that only they and the staff can see.
 
@@ -36,41 +36,48 @@ export const site = defineSite({
 });
 ```
 
-```tsx title="src/routes/index.tsx"
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { createServerFn, useServerFn } from "@tanstack/react-start";
-import { Image } from "pakshi/react";
-import { z } from "zod";
+```ts title="src/sightings.ts"
+import { action, field, query } from "pakshi";
 
-import { site } from "../site";
+import { site } from "./site";
 
-const listSightings = createServerFn().handler(async () => {
-  await site.accounts.require();
-  return site.data.sightings.list({ limit: 50 });
+export const listSightings = query({
+  signedIn: true,
+  run: async () => (await site.data.sightings.list({ limit: 50 })).items,
 });
 
-const sighting = z.object({ photo: z.file().max(20_000_000), species: z.string().min(1) });
+export const addSighting = action({
+  signedIn: true,
+  input: { photo: field.image(), species: field.text() },
+  run: async ({ input }) => {
+    await site.data.sightings.create(input);
+  },
+});
+```
 
-const addSighting = createServerFn({ method: "POST" })
-  .validator((form: FormData) => sighting.parse(Object.fromEntries(form)))
-  .handler(async ({ data }) => {
-    await site.data.sightings.create(data);
-  });
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm, Image } from "pakshi/react";
+
+import { addSighting, listSightings } from "../sightings";
 
 export const Route = createFileRoute("/")({ loader: () => listSightings(), component: Sightings });
 
 function Sightings() {
-  const { items } = Route.useLoaderData();
-  const router = useRouter();
-  const add = useServerFn(addSighting);
   return (
     <main>
-      <form action={(data) => add({ data }).then(() => router.invalidate({ sync: true }))}>
-        <input type="file" name="photo" accept="image/*" required aria-label="Photo" />
-        <input name="species" required aria-label="Species" />
-        <button>Send</button>
-      </form>
-      {items.map(({ id, photo, species }) => (
+      <ActionForm action={addSighting}>
+        {(form) => (
+          <>
+            <input {...form.field("photo")} aria-label="Photo" />
+            {form.errors.photo}
+            <input {...form.field("species")} aria-label="Species" />
+            {form.errors.species}
+            <button disabled={form.pending}>Send</button>
+          </>
+        )}
+      </ActionForm>
+      {Route.useLoaderData().map(({ id, photo, species }) => (
         <figure key={id}>
           <Image image={photo} sizes="20rem" />
           <figcaption>{species}</figcaption>
@@ -112,8 +119,10 @@ Name the field with the video or the sound in `from`, as `words` does above. Not
 - **Files of `content()` and `single()` are public,** unless the field is `private: true`. Files of records and forms are never public.
 - **Files of the website stay until staff delete them,** in "Pictures and files" in Studio. Staff can't delete one that a page, a draft or a plan needs, also if a text only links to it or a field has its address. An earlier version alone doesn't stop them, and loses it. Every other file goes a day after nothing uses it any more.
 - **Staff can replace a file everywhere.** It keeps its `id`, and gets another `url`. The new one has to fit `types` and `maxMb` of every field that has it. Links to it in formatted texts lead to the new one. The old address shows the old file for 30 days, so an email from last week keeps its picture. After that it leads to the new one. The transcript of a recording is written again, and subtitles that a page has for the old recording aren't shown any more.
-- **The address of a file that isn't public works for one hour, in the browser that got it.** Read the record again for each page. Don't put the address in an email, because nobody can open it there.
-- **A file is up to 20 MB** unless `maxMb` says more. A visitor's upload goes through your server function, so keep those small. Staff can upload videos of several gigabytes.
+- **A file that isn't public opens only for whoever may see it.** Each time that somebody opens its address, Pakshi looks whether they are signed in and may still read the record, or still have [access](./access.mdx) to the entry. After a refund, or once somebody else owns the record, it is closed.
+- **In a page, read such a file with `site.data`.** What `site.system.data` gives there, or a [private link](./records.mdx#give-somebody-without-an-account-a-link), also opens in that browser for a day without that question, even after a refund. So use it only for a file that your own code has decided about.
+- **For a link in an email, take the address from `site.system.data` in the handler that sends it.** It stays, and opens only for whoever may read the record or the entry. If they aren't signed in, they sign in first and then get the file. Somebody without an account can't open it, so send them the private link of the record.
+- **A file is up to 20 MB** unless `maxMb` says more. A visitor's upload goes through your site's code, so keep those small. Staff can upload videos of several gigabytes.
 - **`types` takes MIME types,** such as `"application/pdf"`.
 - **Pictures can be JPEG, PNG, WebP, GIF or AVIF,** up to 12,000 pixels on the longer side. Pakshi removes the place and the camera from a JPEG.
 - **Pass the `File` itself** to `create` or `update`. There is no upload step before it. To keep a picture, leave its field out of `update`.

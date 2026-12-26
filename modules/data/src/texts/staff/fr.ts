@@ -4,9 +4,17 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   accountGone: "Ce compte n'existe plus.",
+  "address.above":
+    "« {title} » n'a pas encore d'adresse en {language}. Publiez d'abord cette page dans cette langue.",
   "address.inUse": "Cette page a cette adresse en ce moment. Donnez-lui-en d'abord une autre.",
+  "address.itself":
+    "Une page ne peut pas être sous elle-même, ni sous une page qui est déjà sous elle.",
+  "address.met":
+    "« {title} » dans {collection} a l'adresse {path}, ou l'a eue avant. Choisissez-en une autre pour cette page.",
   "address.taken":
     "Une autre page a l'adresse « {slug} », ou l'a eue avant. Choisissez-en une autre.",
+  "address.takenBelow":
+    "Une page sous celle-ci aurait l'adresse « {slug} », qu'une autre page a ou a eue avant. Choisissez-en une autre.",
   "address.takenBy":
     "« {title} » a l'adresse « {slug} », ou l'a eue avant. Choisissez-en une autre, ou libérez-la là-bas.",
   "address.takenByDeleted":
@@ -30,6 +38,8 @@ export const fr = translation<typeof en>()({
   "did.content.send_back": "A renvoyé {thing} après relecture",
   "did.content.unpublish": "A retiré {thing} du site",
   "did.content.unschedule": "A annulé la mise en ligne prévue de {thing}",
+  "did.content.take_offline_at": "A modifié la date de fin de {thing}",
+  "did.content.set_published_at": "A modifié la date de {thing}",
   "did.content.withdraw_review": "A retiré la demande de relecture de {thing}",
   "did.old_addresses.delete": "A supprimé l'ancienne adresse {thing}",
   "did.old_addresses.save": "A redirigé l'ancienne adresse {thing}",
@@ -50,10 +60,31 @@ export const fr = translation<typeof en>()({
   "did.records.export": "A téléchargé {thing}",
   "did.records.run_action": "A cliqué sur « {note} » pour {thing}",
   "did.records.save_questions": "A modifié les questions de {thing}",
+  "did.forms.save_settings": "A modifié les réglages de {thing}",
   "did.reports.export": "A téléchargé le rapport {thing}",
   "draft.changed": "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
+  "neededBy.one":
+    "« {name} » dans {collection} en a encore besoin. Choisissez-y d'abord autre chose, ou supprimez-le.",
+  "neededBy.more":
+    "« {name} » et {more} de plus dans {collection} en ont encore besoin. Choisissez-y d'abord autre chose, ou supprimez-les.",
+  "full.taken": "{name} a déjà quelque chose à ce moment-là.",
+  "full.then": "{name} n'a plus de place à ce moment-là.",
+  "full.now": "{name} n'a plus de place.",
+  "form.address": "« {address} » n'est pas une adresse e-mail.",
+  "form.addresses": "{most} adresses au plus.",
+  "form.changed": "Quelqu'un d'autre a modifié ces réglages entre-temps. Ouvrez-les à nouveau.",
+  "form.firstLanguage":
+    "Écrivez aussi la réponse en {language}. Tous les autres reçoivent celle-là.",
+  "form.half": "Une réponse a besoin d'un objet et d'un texte.",
+  "form.long": "{most} caractères au plus.",
+  "form.lostReader":
+    "Personne ne reçoit d'e-mail pour les nouvelles réponses, car la dernière personne a quitté l'équipe.",
+  "form.outdated": "La réponse automatique demande quelque chose que ce formulaire n'a plus.",
+  "form.stray":
+    "« {sign} » n'est pas une réponse de ce formulaire. Choisissez parmi celles ci-dessous.",
   gone: "Ce n'est plus là.",
   "job.notify": "Personne n'a reçu d'e-mail pour ce qu'un visiteur a envoyé",
+  "job.reply": "Un visiteur n'a pas reçu la réponse automatique à un formulaire",
   "job.notifyAdvice": "Vous le trouvez avec les nouveaux.",
   "job.publish": "Quelque chose de prévu n'a pas été mis en ligne",
   "job.tidy": "Le nettoyage de la nuit n'a pas marché",
@@ -62,6 +93,11 @@ export const fr = translation<typeof en>()({
     other:
       "{count} éléments sont plus anciens que ce que le site conserve, et n'ont pas pu être supprimés. {why}",
   },
+  "log.asOnSite": "Comme sur le site",
+  "log.notify": "Qui reçoit un e-mail",
+  "log.reply": "Réponse automatique ({language})",
+  "log.staff": "Toute l'équipe qui veut ces e-mails",
+  "log.thanks": "Après l'envoi ({language})",
   "log.deleted": "Supprimé",
   "log.alt": "Ce que l'image montre ({language})",
   "log.file": "Fichier",
@@ -117,6 +153,12 @@ export const fr = translation<typeof en>()({
   "publish.onlyPublishers":
     "Le site montre ceci, et seul quelqu'un qui peut publier peut l'enlever.",
   "publish.tooMany": "C'est trop à la fois. Choisissez-en moins.",
+  "publish.offlinePassed": "Ce moment est passé. Choisissez-en un autre, ou retirez-le maintenant.",
+  "publish.goesOffline": "Sera retiré du site",
+  "publish.dateTooOld": "Cette date est trop ancienne. Vérifiez l'année.",
+  "publish.dateToCome":
+    "Cette date est à venir. Pour publier ce jour-là, choisissez « Publier plus tard ».",
+  "publish.notOnline": "Ceci n'est pas en ligne, donc il n'a pas encore de date.",
   "publish.timePassed": "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
   "questions.changed":
     "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",
@@ -142,6 +184,12 @@ export const fr = translation<typeof en>()({
   "elsewhere.waits":
     "« {item} » n'est pas encore sur la page en {languages}. Publiez aussi cette langue pour l'y mettre.",
   "elsewhere.gone": "« {item} » disparaît aussi de la page en {languages}.",
+  "move.languages":
+    "La page se déplace aussi en {languages}, car toutes les langues partagent la page au-dessus.",
+  "move.below": {
+    one: "{count} page en dessous suit. Son ancienne adresse mène à la nouvelle.",
+    other: "{count} pages en dessous suivent. Leurs anciennes adresses mènent aux nouvelles.",
+  },
   "elsewhere.empty":
     "« {field} » n'aurait pas assez à montrer en {languages}. Publiez aussi cette langue.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",

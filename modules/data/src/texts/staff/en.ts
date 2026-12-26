@@ -1,7 +1,13 @@
 export const en = {
   accountGone: "This account isn't there any more.",
+  "address.above": '"{title}" has no address in {language} yet. Publish it there first.',
   "address.inUse": "This page has the address now. Give it another one first.",
+  "address.itself": "A page can't be below itself, or below a page that is already below it.",
+  "address.met":
+    '"{title}" in {collection} has the address {path}, or had it before. Choose another one for this page.',
   "address.taken": 'Another page has the address "{slug}", or had it before. Choose another one.',
+  "address.takenBelow":
+    'A page below this one would get the address "{slug}", which another page has or had before. Choose another one.',
   "address.takenBy":
     '"{title}" has the address "{slug}", or had it before. Choose another one, or free it there.',
   "address.takenByDeleted":
@@ -25,6 +31,8 @@ export const en = {
   "did.content.send_back": "Sent {thing} back after a review",
   "did.content.unpublish": "Took {thing} off the website",
   "did.content.unschedule": "Took back the plan for {thing}",
+  "did.content.take_offline_at": "Changed when {thing} goes offline",
+  "did.content.set_published_at": "Changed the date of {thing}",
   "did.content.withdraw_review": "Took back the request for a review of {thing}",
   "did.old_addresses.delete": "Deleted the old address {thing}",
   "did.old_addresses.save": "Led the old address {thing} on",
@@ -45,10 +53,29 @@ export const en = {
   "did.records.export": "Downloaded {thing}",
   "did.records.run_action": 'Pressed "{note}" on {thing}',
   "did.records.save_questions": "Changed the questions of {thing}",
+  "did.forms.save_settings": "Changed the settings of {thing}",
   "did.reports.export": "Downloaded the report {thing}",
   "draft.changed": "Somebody else has changed this in the meantime. Have a look before you go on.",
+  "neededBy.one":
+    "“{name}” in {collection} still needs this. Choose something else there first, or delete it.",
+  "neededBy.more":
+    "“{name}” and {more} more in {collection} still need this. Choose something else there first, or delete them.",
+  "full.taken": "{name} already has something then.",
+  "full.then": "{name} has no room left then.",
+  "full.now": "{name} has no room left.",
+  "form.address": '"{address}" isn\'t an email address.',
+  "form.addresses": "At most {most} addresses.",
+  "form.changed": "Somebody else has changed these settings in the meantime. Open them again.",
+  "form.firstLanguage": "Write the reply in {language} too. Everybody else gets that one.",
+  "form.half": "A reply needs a subject and a text.",
+  "form.long": "At most {most} characters.",
+  "form.lostReader":
+    "Nobody gets an email about new answers, because the last one has left the team.",
+  "form.outdated": "The automatic reply asks for something that this form doesn't have any more.",
+  "form.stray": '"{sign}" isn\'t an answer of this form. Choose one of those below.',
   gone: "This isn't there any more.",
   "job.notify": "Nobody got an email about something that a visitor sent",
+  "job.reply": "A visitor didn't get the automatic reply to a form",
   "job.notifyAdvice": "You find it with the new ones.",
   "job.publish": "Something that was planned didn't go online",
   "job.tidy": "The nightly clean-up failed",
@@ -56,7 +83,12 @@ export const en = {
     one: "{count} record is older than the website keeps it, and couldn't be deleted. {why}",
     other: "{count} records are older than the website keeps them, and couldn't be deleted. {why}",
   },
+  "log.asOnSite": "As the website has it",
   "log.deleted": "Deleted",
+  "log.notify": "Who gets an email",
+  "log.reply": "Automatic reply ({language})",
+  "log.staff": "Everybody on the team who wants these emails",
+  "log.thanks": "After sending ({language})",
   "log.alt": "What it shows ({language})",
   "log.file": "File",
   "log.focus": "Point to keep in view",
@@ -108,6 +140,11 @@ export const en = {
   "publish.onlyPublishers":
     "The website shows this, and only somebody who may publish can take it away.",
   "publish.tooMany": "This is too much at once. Choose fewer.",
+  "publish.offlinePassed": "This time has passed. Choose a later one, or take it offline now.",
+  "publish.goesOffline": "Goes off the website",
+  "publish.dateTooOld": "This day is too long ago. Look at the year again.",
+  "publish.dateToCome": "This date is still to come. To publish it then, use “Publish later”.",
+  "publish.notOnline": "This isn't online, so it has no date yet.",
   "publish.timePassed": "This time has passed. Choose a later one, or publish it now.",
   "questions.changed": "Somebody else has changed the questions in the meantime. Open them again.",
   "review.asked": "{name} asks for a review.",
@@ -132,6 +169,12 @@ export const en = {
   "elsewhere.waits":
     "“{item}” isn't on the page in {languages} yet. Publish that language too, and it is.",
   "elsewhere.gone": "“{item}” also goes from the page in {languages}.",
+  "move.languages":
+    "The page moves in {languages} too, because all languages share the page above.",
+  "move.below": {
+    one: "{count} page below this one moves along. Its old address leads to the new one.",
+    other: "{count} pages below this one move along. Their old addresses lead to the new ones.",
+  },
   "elsewhere.empty":
     "“{field}” would have too little to show in {languages}. Publish that language too.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",

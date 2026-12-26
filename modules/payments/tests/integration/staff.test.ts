@@ -1,5 +1,7 @@
+import type { InputOf } from "@repo/module/contract";
 import { expect, it } from "vitest";
 
+import type { money as contract } from "../../src/contract/staff.ts";
 import { browserOf, listOf } from "../people.ts";
 import { day, mira, money, openSite, type TestSite } from "../site.ts";
 
@@ -135,6 +137,53 @@ it("finds a payment by a name, a title or an amount, page by page", async () => 
     items: [{ id: bill, standing: "open", link: expect.stringContaining("/pakshi/pay/") }],
   });
   expect(await find(email, "refunded")).toMatchObject({ items: [], nextCursor: null });
+});
+
+it("narrows and sorts the lists of payments and memberships", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const small = await asha.buy({ title: "Tea", amount: 300 });
+  await site.advance(day);
+  const large = await asha.buy({ title: "Lunch", amount: 1200 });
+  const { id: cash } = await site.staff("money.ask", {
+    title: "Room",
+    amount: money(900),
+    buyer: { name: "Ben", email: null },
+    language: null,
+    due: null,
+    sends: false,
+    once: "room",
+  });
+  await site.staff("money.record", {
+    payment: cash,
+    way: "cash",
+    day: new Date(site.now()).toISOString().slice(0, 10),
+    buyer: null,
+  });
+  await asha.start({ title: "A gift", amount: 500 });
+  const idsOf = async (more: Partial<InputOf<typeof contract, "payments">>) =>
+    (await site.staff("money.payments", { ...all, ...more })).items.map(({ id }) => id);
+  const paid = { standing: "paid" };
+  expect(await idsOf({ where: paid, orderBy: [["amount", "asc"]] })).toEqual([small, cash, large]);
+  expect(await idsOf({ where: { way: "cash" } })).toEqual([cash]);
+  expect(await idsOf({ where: { ...paid, amountGBP: { gte: money(900) } } })).toHaveLength(2);
+  const today = { at: { gte: { $date: new Date(site.now() - 1000).toISOString() } } };
+  expect(await idsOf({ where: { ...paid, ...today } })).not.toContain(small);
+  // The next page goes on after the first, also between equal amounts.
+  const page = { ...all, where: paid, orderBy: [["amount", "desc"]], limit: 2 } as const;
+  const { nextCursor, total } = await site.staff("money.payments", { ...page, total: true });
+  expect(total).toBe(3);
+  expect(await idsOf({ ...page, cursor: nextCursor })).toEqual([small]);
+
+  const club = { opens: { videos: "all" } } as const;
+  await asha.buy({ title: "Monthly", every: "month", amount: 1000, ...club });
+  await browserOf(site, "ben").buy({ title: "Yearly", every: "year", amount: 9000, ...club });
+  const { items } = await site.staff("money.memberships", {
+    ...all,
+    show: "running",
+    where: { every: "year" },
+  });
+  expect(items.map(({ title }) => title)).toEqual(["Yearly"]);
 });
 
 it("shows what was paid for a record, what is open and what comes next", async () => {

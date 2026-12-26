@@ -1,4 +1,5 @@
 import { labelOf } from "@repo/definition";
+import { dayText } from "@repo/definition/values";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
@@ -31,7 +32,7 @@ import { wayOf } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
-import { useSite } from "../shell/site.ts";
+import { useClock, useSite } from "../shell/site.ts";
 import { OwnAlerts } from "./alerts.tsx";
 import { Buyer } from "./buyer.tsx";
 import { useByHand } from "./by-hand/use-by-hand.tsx";
@@ -51,7 +52,7 @@ function useBack() {
   const { title } = useWords(words);
   return {
     label: title,
-    link: <Link to="/payments" search={wayOf("payments")?.address ?? {}} />,
+    link: <Link to="/payments" search={wayOf("money.payments")?.address ?? {}} />,
   };
 }
 
@@ -175,14 +176,14 @@ function SendBill({ payment, link }: { payment: Payment; link: string }) {
 
 const aMinute = 60_000;
 
-/** The invoice of a payment, and its credit notes. One comes a moment after the money goes back. */
-function useInvoices({ id, refunds }: Payment) {
+/** The invoice of a payment, and its credit notes. Each comes a moment after the money does. */
+function useInvoices({ id, story }: Payment) {
   const { invoices } = useSite();
   const now = useNow();
   const { data = [] } = useQuery({
     ...ask("invoices.about", { source: "payments", sourceId: id }),
     enabled: invoices,
-    refetchInterval: refunds.some(({ at }) => now - at < aMinute) ? 2_000 : false,
+    refetchInterval: story.some(({ at }) => now - at < aMinute) ? 2_000 : false,
   });
   return data;
 }
@@ -193,6 +194,7 @@ function Details({ payment }: { payment: Payment }) {
   const ofByHand = useWords(byHandWords);
   const invoices = useInvoices(payment);
   const { language } = useUi();
+  const { locale } = useClock();
   const money = useMoney();
   const { creates, order, subscription, credit, provider, reference } = payment;
   const { titles, opened } = useNames(
@@ -203,6 +205,7 @@ function Details({ payment }: { payment: Payment }) {
     <Facts
       items={[
         [text.who, <Buyer key="buyer" {...payment} />],
+        [ofByHand.due, payment.dueOn && dayText(payment.dueOn, locale)],
         [text.what, payment.for && <Records records={[payment.for]} titles={titles} />],
         [
           invoicesTitle,

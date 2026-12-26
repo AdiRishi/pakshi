@@ -1,19 +1,21 @@
-import { checkPage, Database } from "@repo/module/runtime";
+import { checkPage, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { readFilter } from "./filter.ts";
 import { include } from "./include.ts";
-import { whatOpens } from "./opened.ts";
+import { rightsTo } from "./opened.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
 import { asksForThemselves, chooseLanguage, scopeOf } from "./scope.ts";
+import { needsAddresses, readSelect } from "./select.ts";
 
 /** What the caller may see, and of that what they want. */
-const conditionsOf = Effect.fnUntraced(function* (
+export const conditionsOf = Effect.fnUntraced(function* (
   collection: Collection,
   input: Pick<DataInput<"data.list">, "where" | "language">,
 ) {
@@ -33,10 +35,11 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
   const { orderBy, withPrivate, language, currency } = input;
   const collection = yield* findCollection(input.collection);
   const isForThemselves = yield* asksForThemselves;
+  const { needs, pick } = yield* readSelect(collection, input);
   const { rows, nextCursor, total } = yield* readPageOf({
     ...(yield* checkPage(input)),
     collection,
-    columns: columnsOf(collection, "e", false),
+    columns: columnsOf(collection, "e", false, needsAddresses(needs)),
     wanted: yield* conditionsOf(collection, input),
     orderBy,
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
@@ -47,8 +50,9 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
   });
   const shown = yield* present(collection, rows, {
     withPrivate,
-    ...(withPrivate && { opens: yield* whatOpens(collection, rows) }),
+    ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: false,
+    needs,
     currency,
   });
   const collections = yield* (yield* Collections).all;
@@ -56,16 +60,20 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     language,
     currency,
   });
-  return { items, nextCursor, total };
+  return { items: items.map(pick), nextCursor, total };
 });
+
+const readCount = rowsOf(Schema.Struct({ entries: Schema.Int }));
 
 export const count = Effect.fnUntraced(function* (input: DataInput<"data.count">) {
   const { sql } = yield* Database;
   const collection = yield* findCollection(input.collection);
   const wanted = yield* conditionsOf(collection, input);
-  const [row] = yield* sql.unsafe<{ entries: number }>(
-    `SELECT count(*) AS entries FROM ${collection.source} e WHERE ${wanted.text}`,
-    wanted.values,
+  const [row] = yield* readCount(
+    sql.unsafe(
+      `SELECT count(*) AS entries FROM ${collection.source} e WHERE ${wanted.text}`,
+      wanted.values,
+    ),
   );
   return row?.entries ?? 0;
 });

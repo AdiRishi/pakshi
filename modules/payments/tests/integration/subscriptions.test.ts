@@ -1,3 +1,4 @@
+import { deleteEntry, publish, saveDraft } from "@repo/data";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
@@ -118,6 +119,52 @@ it("charges another first price once, and takes no fee for joining off a bigger 
     1200, 3000, 4200, 4200,
   ]);
   await booksAgree(site);
+});
+
+it("writes a month before a further year and a week before a free time ends, with the way to stop it", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const ben = browserOf(site, "ben");
+  await asha.buy({ ...club, every: "year", amount: 12_000 });
+  await ben.buy({ ...silver, first: money(0) });
+  const warnings = () =>
+    site.emails
+      .filter(({ subject }) => subject.startsWith("Coming up"))
+      .map(({ to, text }) => ({ to, text }));
+
+  await site.advance(26 * day);
+  const [plan] = await ben.plans();
+  expect(warnings()).toMatchObject([
+    { to: "ben@home.example", text: expect.stringContaining(plan?.manageUrl ?? "") },
+  ]);
+  expect(await charged(site)).toEqual([12_000]);
+  // The months that follow cost what the last one did, so nobody needs to hear of them.
+  await site.advance(300 * day);
+  expect(warnings()).toHaveLength(1);
+  await site.advance(15 * day);
+  expect(warnings().map(({ to }) => to)).toEqual(["ben@home.example", "asha@home.example"]);
+  await site.advance(365 * day);
+  expect(warnings()).toHaveLength(3);
+  expect(site.failures).toEqual([]);
+});
+
+it("writes two months before a further year to a buyer in France", async () => {
+  const site = await openSite();
+  const place = {
+    line1: "4 rue des Tisserands",
+    line2: "",
+    city: "Lyon",
+    region: "",
+    postcode: "69001",
+    country: "FR",
+  };
+  const claire = browserOf(site, "claire");
+  await claire.buy({ ...club, every: "year", buyer: { name: "Claire", email: null, place } });
+  const before = site.emails.length;
+  await site.advance(300 * day);
+  expect(site.emails).toHaveLength(before);
+  await site.advance(8 * day);
+  expect(site.emails.at(-1)?.subject).toContain("Coming up");
 });
 
 it("asks the bank to allow the usual price when the first one is lower", async () => {
@@ -485,7 +532,7 @@ it("hands a record from one buyer to another at the end of what is paid", async 
   ]);
   expect(
     await site.call("payments.list", { record: { lockers: locker } }, { visitor: ben.visitor }),
-  ).toMatchObject([{ buyer: null }, { buyer: { email: "ben@home.example" } }]);
+  ).toMatchObject([{ buyer: { email: "ben@home.example" } }]);
   // The record was there before anybody paid for it.
   expect(await listOf(site, "lockers")).toHaveLength(1);
   await booksAgree(site);
@@ -1022,6 +1069,40 @@ it("makes no charge that the bank never heard of once the buyer has stopped the 
   await site.advanceTo(at("2027-04-12T09:00"));
   expect(await site.bank.charges()).toEqual([]);
   expect(await asha.plans()).toEqual([]);
+  await booksAgree(site);
+});
+
+it("ends what somebody pays for a record that goes with an entry of the staff", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const workshop = { collection: "workshops", id: "pottery" };
+  const languages = definition.languages;
+  const { revision } = await site.during(
+    saveDraft({
+      ...workshop,
+      language: null,
+      values: { title: "Pottery" },
+      seo: {},
+      revision: null,
+    }),
+  );
+  await site.during(publish({ ...workshop, languages, revision }));
+  const guests = await createRecord(site, "guests", { workshopId: workshop.id });
+  await asha.buy({ title: "Clay", every: "month", amount: 500, for: { guests } });
+  const { id: tools } = await asha.start({
+    title: "Tools",
+    amount: 800,
+    for: { guests },
+    once: "tools",
+  });
+
+  const [entry] = await site.rows("SELECT revision FROM pakshi_entries");
+  await site.during(deleteEntry({ ...workshop, revision: String(entry?.["revision"]) }));
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id: tools })).toMatchObject({ standing: "cancelled" });
+  expect(await asha.plans()).toEqual([]);
+  await site.advance(40 * day);
+  expect(await charged(site)).toEqual([500]);
   await booksAgree(site);
 });
 

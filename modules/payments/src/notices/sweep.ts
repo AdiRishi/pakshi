@@ -1,18 +1,18 @@
-import { Records } from "@repo/data";
-import { Call, rowsOf, transaction, log } from "@repo/module/runtime";
+import { records } from "@repo/data/contract";
+import { ask, Call, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { recordFor } from "../books/rows.ts";
-import { runTheirs } from "../books/theirs.ts";
 import { doAt, newsJob, noticeJob, renewJob, sendRefundJob, settleJob } from "../jobs.ts";
 import { Method } from "../provider/values.ts";
 import { Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { freePlaces } from "../settling/places.ts";
+import { remindOfBills } from "../starting/due.ts";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -53,6 +53,7 @@ export const sweep = Effect.gen(function* () {
   }
   yield* closeForgotten;
   yield* cancelUnpaid;
+  yield* remindOfBills;
   yield* lookAtMoved;
   yield* forgetCards;
   yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;
@@ -86,7 +87,7 @@ const cancelUnpaid = Effect.gen(function* () {
   for (const payment of late.slice(0, atOnce)) {
     const record = recordFor(payment);
     // Its bill closes with it.
-    if (record) yield* runTheirs((yield* Records).delete([record]));
+    if (record) yield* ask(records, "remove", { records: [record] });
   }
 }).pipe(transaction);
 
@@ -117,7 +118,8 @@ const forgetCards = Effect.gen(function* () {
     const unused = yield* readMethods(sql`SELECT method, method AS card FROM payments_cards c
       WHERE provider = ${name} AND account = ${provider.account}
         AND NOT EXISTS (SELECT 1 FROM payments_subscriptions s
-          WHERE s.method = c.method AND s.state IN ('active', 'waiting'))
+          WHERE s.method = c.method AND s.state IN ('active', 'waiting')
+            AND (s.times IS NULL OR s.times_paid < s.times))
       LIMIT ${atOnce}`);
     for (const { method, card } of unused) {
       yield* provider.forget(card);
@@ -131,7 +133,7 @@ const forgetCards = Effect.gen(function* () {
     }
   }
 }).pipe(
-  // It tries again in an hour.
+  // It tries again in the next night.
   Effect.catchTag("ProviderUnclear", (error) =>
     log.warning("A provider still keeps a card that nothing needs", error),
   ),

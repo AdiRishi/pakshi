@@ -16,12 +16,16 @@ const byCode = {
   too_many: "refused.tooMany",
   sign_in: "refused.signIn",
   cannot_pay: "refused.cannotPay",
+  check_again: "refused.checkAgain",
+  waited_too_long: "refused.tooLate",
 } as const;
 const isKnown = (code: string): code is keyof typeof byCode => Object.hasOwn(byCode, code);
 
 /** Some refusals speak to staff, and a visitor can't do anything with what those say. */
 const isForVisitors = (said: Said | undefined): said is Said =>
-  said instanceof Object && "key" in said && !said.key.includes(".staff.");
+  Array.isArray(said)
+    ? said.every(isForVisitors)
+    : said instanceof Object && "key" in said && !said.key.includes(".staff.");
 
 const nameIn = (path: string) => path.split(".")[0] ?? path;
 

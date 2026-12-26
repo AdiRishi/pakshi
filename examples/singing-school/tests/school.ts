@@ -66,7 +66,11 @@ export async function openSchool() {
 
 export const inChennai = (day: string, time: string) => new Date(`${day}T${time}+05:30`);
 
-export const payAt = (sale: { url: string } | { problem: string }) => {
-  if ("problem" in sale) throw new Error(sale.problem);
-  return sale.url;
-};
+/** Where an action leads, such as to the payment. */
+export function placeAfter(
+  answer: { ok: true; go: string | null } | { ok: false; message: string },
+) {
+  if (!answer.ok) throw new Error(answer.message);
+  if (answer.go === null) throw new Error("It leads nowhere.");
+  return answer.go;
+}

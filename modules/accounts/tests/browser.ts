@@ -83,12 +83,17 @@ export class Browser {
       preview: null,
       address: this.#address,
     });
-    for (const cookie of answer.headers.getSetCookie()) {
+    this.keep(answer.headers.getSetCookie());
+    return answer;
+  }
+
+  /** Does what these `Set-Cookie` headers say. */
+  keep(cookies: readonly string[]) {
+    for (const cookie of cookies) {
       const [, name = "", value = ""] = /^([^=]+)=([^;]*)/u.exec(cookie) ?? [];
       if (cookie.includes("Max-Age=0;")) this.cookies.delete(name);
       else this.cookies.set(name, value);
     }
-    return answer;
   }
 
   /** Stops where a redirect leaves Pakshi's own pages, because the site isn't there in a test. */

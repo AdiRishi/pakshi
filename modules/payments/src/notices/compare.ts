@@ -8,7 +8,7 @@ import { Books } from "../books/books.ts";
 import { names } from "../books/names.ts";
 import { newAttempt, type Attempt } from "../books/rows.ts";
 import { aboutUnknown, Alert } from "../books/story.ts";
-import { compareSoon, doAt, settleJob, takenBackJob } from "../jobs.ts";
+import { compareAgain, compareSoon, doAt, settleJob, takenBackJob } from "../jobs.ts";
 import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
 import {
@@ -24,6 +24,9 @@ import { saveSubscription } from "../renewing/saving.ts";
 import { takenByHand } from "../rules/by-hand.ts";
 import { goneIn } from "../rules/taken-back.ts";
 import { settle } from "../settling/settle.ts";
+import { asPaidBy } from "../settling/whose.ts";
+import { needsAccount } from "../starting/buyer.ts";
+import { saleOf } from "../starting/sale.ts";
 import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
@@ -45,10 +48,11 @@ type Paid = History["paid"][number];
  * Compares Pakshi's books with those of each provider, from the last comparison on. After a restore
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
-export const compareAll = Effect.gen(function* () {
+export const compareAll = Effect.fnUntraced(function* (tries: number) {
   yield* rememberOwnMoney;
   const { sql, alertStaff, solved } = yield* Books;
   const { missing } = yield* Providers;
+  let isSilent = false;
   for (const name of providersIn((yield* Call).release.definition)) {
     // A company that the owner has yet to sign up with has no books, and nobody has to hear of it.
     if ((yield* missing(name)).length) {
@@ -73,7 +77,9 @@ export const compareAll = Effect.gen(function* () {
           said: compared.message,
         },
       );
+    else isSilent = true;
   }
+  if (isSilent) yield* compareAgain(tries);
 });
 
 /** No provider knows of the money that staff took themselves, so they hear what to look for. */
@@ -238,6 +244,13 @@ interface Meaning {
 }
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readTries = rowsOf(
+  Schema.Struct({
+    payment: Schema.String,
+    kind: Schema.Literals(["checkout", "charge"]),
+    count: Schema.Int,
+  }),
+);
 
 /** Works out the names of all payments that could have been made since a backup. */
 const namesOfWhatIsOpen = Effect.gen(function* () {
@@ -247,6 +260,11 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
     WHERE state IN ('open', 'waiting', 'processing')`);
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
+  const tries = yield* readTries(sql`SELECT payment_id AS payment, kind, count(*) AS count
+    FROM payments_attempts WHERE kind IN ('checkout', 'charge')
+      AND payment_id IN (SELECT id FROM payments WHERE state IN ('open', 'waiting', 'processing'))
+    GROUP BY payment_id, kind`);
+  const known = new Map(tries.map(({ payment, kind, count }) => [`${kind} ${payment}`, count]));
   const candidates = [
     ...open.map(({ id }) => ({ payment: id, plan: null })),
     ...(yield* Effect.forEach(plans, (one) =>
@@ -255,7 +273,11 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
   ];
   const meanings = new Map<string, Meaning>();
   for (const candidate of candidates)
-    for (const { name, ...one } of yield* all.triesOf(candidate.payment))
+    for (const { name, ...one } of yield* all.triesOf(
+      candidate.payment,
+      // A try gets the number of those before it.
+      (about) => known.get(`${about} ${candidate.payment}`) ?? 0,
+    ))
       meanings.set(name, { ...candidate, ...one });
   return meanings;
 });
@@ -274,12 +296,27 @@ const readMeaning = Effect.fnUntraced(function* ({ payment: id, plan }: Meaning)
 const writeDownAgain = Effect.fnUntraced(function* (
   providerName: string,
   provider: PaymentProvider,
-  { id, reference, amount }: Paid,
+  { id, reference, amount, email, payment: theirs }: Paid,
   meaning: Meaning,
 ) {
-  const { payments, subscriptions, attempts, note } = yield* Books;
+  const { payments, subscriptions, attempts, note, alertOnce } = yield* Books;
   const { about, number } = meaning;
-  const { payment, isNew, renews } = yield* readMeaning(meaning);
+  const { payment: found, isNew, renews } = yield* readMeaning(meaning);
+  const { accountId, guest, language } = found;
+  // Only the bank knows who paid. A browser of its own says that the business didn't write the address.
+  const browser = guest ?? (found.subscriptionId === null ? crypto.randomUUID() : null);
+  const payer =
+    about === "charge"
+      ? null
+      : {
+          accountId,
+          guest: accountId === null ? browser : null,
+          email,
+          name: null,
+          place: null,
+          language,
+        };
+  const payment = asPaidBy(found, payer);
   const now = yield* Clock.currentTimeMillis;
   const shown =
     payment.every !== null && payment.subscriptionId === null
@@ -323,6 +360,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       asked,
       terms: payment.terms,
       deal,
+      payer,
       // Not "asked", so that nobody asks for this charge a second time.
       state: "processing",
       theirs: reference,
@@ -334,6 +372,21 @@ const writeDownAgain = Effect.fnUntraced(function* (
     { payment: payment.id, subscription: payment.subscriptionId },
     { _tag: "found", provider: provider.name },
   );
+  // What it opens finds its account by the address once the money is settled. A record doesn't.
+  const lacksOwner =
+    payment.accountId === null && (yield* needsAccount({ ...saleOf(payment), opens: null }));
+  if (lacksOwner || (payment.accountId === null && payment.buyerEmail === null))
+    yield* alertOnce(
+      `buyer:${payment.id}`,
+      { payment: payment.id },
+      {
+        _tag: "buyer_unknown",
+        provider: provider.name,
+        reference: theirs ?? reference ?? id,
+        plan: payment.every !== null,
+        email: payment.buyerEmail,
+      },
+    );
   return id;
 }, transaction);
 

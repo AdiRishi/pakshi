@@ -14,7 +14,10 @@ type Holder<Type extends string> = {
 
 /** One part of a formatted text, as TipTap keeps it. */
 export type RichTextNode =
-  | Holder<"paragraph" | "blockquote" | "bulletList" | "listItem">
+  | Holder<"paragraph" | "blockquote" | "bulletList" | "listItem" | "table" | "tableRow">
+  | (Holder<"tableHeader" | "tableCell"> & {
+      readonly attrs?: { readonly colspan?: number; readonly rowspan?: number };
+    })
   | (Holder<"heading"> & { readonly attrs: { readonly level: 2 | 3 } })
   | (Holder<"orderedList"> & { readonly attrs?: { readonly start?: number } })
   | { readonly type: "text"; readonly text: string; readonly marks?: readonly RichTextMark[] }

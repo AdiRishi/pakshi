@@ -191,6 +191,10 @@ export const addClub = () =>
     places: 20,
   });
 
+/** Staff publish a guide for families, which can be below another one. */
+export const addGuide = (title: string, parentId: string | null = null) =>
+  publish("guides", ["en-GB", "fr"], { title, parentId });
+
 /** One pixel. */
 const picture =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -307,6 +311,7 @@ export async function startSale({ amount, currency = "GBP", buyer, account, ...s
       returnTo: "/",
       cameFrom: "/",
       taxCode: null,
+      times: null,
       metadata: {},
       creates: null,
       opens: null,

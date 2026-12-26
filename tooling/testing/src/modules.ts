@@ -69,11 +69,11 @@ interface Options<Services, E> {
   readonly clock?: { now: number };
   /** Stands between the modules and the database, to watch it or to cut it off. */
   readonly storage?: (real: SiteStorage) => SiteStorage;
-  /** Runs before the queue takes something. */
+  /** Runs before a test sees the jobs that are due. If it throws, they stay in the database. */
   readonly beforeSending?: () => void;
-  /** Lets the queue bring each job twice at the same moment, because it can. */
+  /** Does each job twice at the same moment, as after an object that ended in the middle of one. */
   readonly twice?: boolean;
-  /** Hears of a job that the queue would bring again. Without it, the test fails. */
+  /** Hears of a job that would be tried again. Without it, the test fails. */
   readonly onFailedJob?: (message: JobMessage) => void;
 }
 
@@ -83,6 +83,14 @@ const SiteJob = Schema.Struct({
   input: Schema.Record(Schema.String, Schema.Json),
 });
 const readSiteJob = Schema.decodeUnknownSync(SiteJob);
+const readSaved = Schema.decodeUnknownSync(
+  Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    payload: Schema.fromJsonString(Schema.Json),
+    secret: Schema.NullOr(Schema.String),
+  }),
+);
 
 /**
  * Starts some modules in a site's object with its real database, as the Runtime does, and a queue
@@ -107,14 +115,7 @@ export async function openModules<Services, E>({
   const events: { readonly name: string; readonly event: (typeof SiteJob.Type)["input"] }[] = [];
 
   const kernel = Events.layer.pipe(
-    Layer.provideMerge(
-      Jobs.layer({
-        sendBatch: async (messages) => {
-          beforeSending?.();
-          queue.push(...messages.map(({ body }) => body));
-        },
-      }),
-    ),
+    Layer.provideMerge(Jobs.layer({ secret: Redacted.make("secret"), begin: null })),
     Layer.provideMerge(
       Layer.mergeAll(
         Modules.layer(modules, { areAll: false }),
@@ -159,6 +160,36 @@ export async function openModules<Services, E>({
     ),
   );
 
+  /**
+   * Puts the jobs that are due into `queue`, where a test sees them and does them one by one. `false`
+   * if `beforeSending` keeps them where they are.
+   */
+  const collect = async () => {
+    try {
+      beforeSending?.();
+    } catch {
+      return false;
+    }
+    const due = await inObject(({ sql }) =>
+      sql
+        .exec("DELETE FROM pakshi_jobs WHERE due_at <= ? RETURNING *", clock?.now ?? Date.now())
+        .toArray(),
+    );
+    const { openSecret } = Context.get(context, Jobs);
+    for (const row of due.toSorted(
+      (one, other) => Number(one["due_at"]) - Number(other["due_at"]),
+    )) {
+      const { id, name, payload, secret } = readSaved(row);
+      queue.push({
+        id,
+        name,
+        payload: secret === null ? payload : openSecret(secret),
+        ...(secret !== null && { shown: payload }),
+      });
+    }
+    return true;
+  };
+
   let live: Release;
   /** Runs something for one caller, and then what it left for later. */
   const during = async <A, E2>(
@@ -185,6 +216,7 @@ export async function openModules<Services, E>({
     });
     const result = await run(Effect.provideService(work, Call, call));
     for (const next of later) await run(next);
+    await collect();
     return result;
   };
 
@@ -216,9 +248,9 @@ export async function openModules<Services, E>({
     modules.flatMap((one) => one.work ?? []),
   );
 
-  /** The queue brings one job. `false` means that it will bring it again. */
+  /** One attempt of one job. `false` means that there will be another one. */
   const deliverOne = (message: JobMessage, attempts = 1) =>
-    during(deliver({ message, attempts, dead: false }, jobs.run));
+    during(deliver({ message, attempts }, jobs.run));
 
   /** Does the next thing in the queue, and says whether there was one. */
   const work = async () => {
@@ -237,7 +269,7 @@ export async function openModules<Services, E>({
   };
   /** Does all that is due, and what that adds. */
   const settle = async () => {
-    await during(Effect.flatMap(Jobs, ({ sweep }) => sweep));
+    await collect();
     while (await work());
   };
 
@@ -249,8 +281,10 @@ export async function openModules<Services, E>({
   const advanceTo = async (time: number) => {
     if (!clock) throw new Error("Give openModules a clock that it can move.");
     for (;;) {
+      // Nothing more happens after the moment in which a test stops the site.
+      if (!(await collect())) return;
       await settle();
-      const [saved] = await rows("SELECT min(due_at) AS at FROM pakshi_jobs_saved");
+      const [saved] = await rows("SELECT min(due_at) AS at FROM pakshi_jobs");
       const due = saved?.["at"] ?? null;
       if (due === null || Number(due) > time) break;
       clock.now = Math.max(clock.now, Number(due));

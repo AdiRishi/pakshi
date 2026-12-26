@@ -165,7 +165,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     if (!items) return undefined;
     const encoded: Json[] = [];
     for (const [index, { id: given, ...values }] of items.entries()) {
-      const item = itemOf(place, index);
+      const { type: kind } = values;
+      const item = itemOf(place, field, index, Predicate.isString(kind) ? kind : undefined);
       const id = Predicate.isString(given) ? given : crypto.randomUUID();
       if (field.kind === "list") {
         encoded.push({ id, ...(yield* encodeFields(field.fields, values, item)) });
@@ -232,6 +233,12 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       }
       case "image":
         return yield* encodeImage(value, place);
+      case "link": {
+        // A draft can hold one that nobody has finished typing, and `problemsIn` stops it later.
+        if (!Predicate.isString(value)) return undefined;
+        const id = (yield* (yield* Files).idsAt([value])).get(value);
+        return id === undefined ? value : linkTo(id, value);
+      }
       case "file": {
         if (upload) return yield* saveAt(place, upload.$file, acceptsOf(field));
         const file = Option.getOrUndefined(readFile(value))?.$stored;

@@ -47,40 +47,36 @@ export const site = defineSite({
 
 ```ts title="src/loans.ts"
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { refused } from "pakshi";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
-const loan = z.object({ toolId: z.string(), from: z.iso.date(), until: z.iso.date(), email: z.email().toLowerCase() });
+const days = { toolId: field.text(), from: field.date(), until: field.date() };
 
-export const borrow = createServerFn({ method: "POST" })
-  .validator(loan)
-  .handler(async ({ data }) => {
-    if (data.from < site.today() || data.until <= data.from) return "Choose other days.";
-    try {
-      await site.system.data.loans.create(data);
-      return "It is yours. See you then!";
-    } catch (error) {
-      if (refused(error, "full")) return "Somebody has it on those days.";
-      throw error;
-    }
-  });
+export const borrow = action({
+  input: { ...days, email: field.text({ format: "email" }) },
+  refusals: { other_days: "Choose other days.", full: "Somebody has it on those days." },
+  run: async ({ input, refuse }) => {
+    if (input.from < site.today() || input.until <= input.from) return refuse("other_days");
+    await site.system.data.loans.create(input);
+  },
+});
 
 /** The visitor has no account. Whoever has the link may open the loan. */
-export const openLoan = createServerFn()
-  .validator(z.object({ token: z.string() }))
-  .handler(async ({ data }) => {
-    const found = await site.data.loans.get({ link: data.token }, { include: { tool: true } });
-    if (!found) throw notFound();
+export const openLoan = query({
+  input: { token: field.text() },
+  run: async ({ input }) => {
+    const found = await site.data.loans.get({ link: input.token }, { include: { tool: true } });
+    if (!found) return notFound();
     return { id: found.id, tool: found.tool?.name, from: found.from, until: found.until };
-  });
+  },
+});
 
 /** How many are free, for the page. Only `create` decides. */
-export const countFree = createServerFn()
-  .validator(loan.pick({ toolId: true, from: true, until: true }))
-  .handler(({ data }) => site.data.loans.left(data));
+export const countFree = query({
+  input: days,
+  run: ({ input }) => site.data.loans.left(input),
+});
 ```
 
 A record is saved when `create` returns. If something stops it, `create` throws, so "It is yours" can't be shown for a loan that doesn't exist.
@@ -100,6 +96,7 @@ const { items, total } = await site.system.data.loans.list({
   total: true,
 });
 const open = await site.system.data.loans.all({ where: { returned: false } });
+const days = await site.system.data.loans.all({ select: { from: true, until: true } });
 const thisYear = await site.system.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
 ```
 
@@ -111,7 +108,112 @@ const thisYear = await site.system.data.loans.count({ where: { from: { gte: "202
 - For page numbers, pass `page`, from 1. For "Show more", pass the `nextCursor` of the page before as `cursor`, and nobody sees a record twice while others add some. A cursor can come out of an address, so one that nobody knows starts from the top. A page number from an address needs a check of yours, because `0` and `1.5` are refused.
 - A loop of your own that keeps `nextCursor` for later, as in the steps of a workflow, also starts again from the top if a release has changed the field that you filter by. So make each step safe to repeat, such as with `once` for an email. A loop over `all()` stops with an error instead.
 - `all` brings every match. `await` gives a list, and refuses more than 1,000. A loop such as `for await (const loan of site.system.data.loans.all())` has no limit, so use that in a job.
+- `select` brings only the fields that you name, and `id`. Everything else stays out of the answer and out of the type, so use it where a page shows a card or a row of something long. What `include` adds comes too. A private field needs `withPrivate: true` beside it.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
+
+### Count and add up
+
+`count` and `sum` ask the database for a number, so you don't have to read the records for it. With `by`, they give a row for each group:
+
+```ts
+const gym = defineSite({
+  name: "Iron Works",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  accounts: { join: "anyone" },
+  email: { from: "hello@ironworks.example" },
+  data: {
+    classes: content({ fields: { title: field.text() } }),
+    visits: records({
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        paid: field.money({ currency: "GBP" }),
+        came: field.date(),
+      },
+      indexes: ["came", ["classId", "came"]],
+    }),
+    totals: records({
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        visits: field.number({ default: 0 }),
+      },
+      unique: ["classId"],
+    }),
+    members: records({
+      owned: true,
+      whenAccountDeleted: "keep",
+      fields: { joined: field.date() },
+    }),
+  },
+});
+const { visits, classes, totals, members } = gym.system.data;
+
+/** The last twelve months, as in "2027-03". */
+function lastMonths() {
+  const month = new Date(`${gym.today().slice(0, 7)}-01T00:00:00Z`);
+  month.setUTCMonth(month.getUTCMonth() - 11);
+  return Array.from({ length: 12 }, () => {
+    const name = month.toISOString().slice(0, 7);
+    month.setUTCMonth(month.getUTCMonth() + 1);
+    return name;
+  });
+}
+
+async function readIncome() {
+  const months = lastMonths();
+  // [{ month: "2027-01", sum, count }, { month: "2027-03", sum, count }]
+  const rows = await visits.sum("paid", {
+    by: [{ month: "came" }],
+    where: { came: { gte: `${months[0]}-01` } },
+  });
+  // Nobody came in February, so it has no row.
+  const byMonth = new Map(rows.map((row) => [row.month, row]));
+  return months.map((month) => ({
+    month,
+    visits: byMonth.get(month)?.count ?? 0,
+    income: byMonth.get(month)?.sum ?? money(0, "GBP"),
+  }));
+}
+
+async function readBusiest() {
+  const [rows, all] = await Promise.all([
+    // [{ classId: "yoga", count: 12 }, ...]
+    visits.count({ by: ["classId"], where: { came: { gte: `${lastMonths()[0]}-01` } } }),
+    classes.all({ select: { title: true } }),
+  ]);
+  const titles = new Map(all.map(({ id, title }) => [id, title]));
+  return rows
+    .map(({ classId, count }) => ({ title: titles.get(classId) ?? "An earlier class", count }))
+    .toSorted((one, other) => other.count - one.count)
+    .slice(0, 5);
+}
+
+gym.job("count-visits", {
+  cron: "0 3 * * *",
+  async run() {
+    for (const { classId, count } of await visits.count({ by: ["classId"] }))
+      await totals.upsert({ classId }, { visits: count });
+  },
+});
+
+gym.on("account.created", async ({ account }) => {
+  await members.create({ accountId: account.id, joined: gym.today() });
+});
+const readNewMembers = () => members.count({ by: [{ week: "joined" }] });
+```
+
+- `by` takes fields with one value, such as a choice, a reference by its `Id`, a text or a date. For a moment or a date, name a part of it: `day`, `week`, `month` or `year`. It is the day in the time zone of the site. A week is named by its Monday, as in "2027-03-22". Several in one list make a row for each combination.
+- The rows are in the order of their groups. For the largest first, sort them in your code, as above.
+- **A group without a record has no row.** A chart has to put a zero there, as `readIncome` does.
+- **An empty field makes a group of its own,** with `null` for its value.
+- `count` in a row says how many records match, also those without an amount.
+- A field in several currencies has one sum for each of them, as a list. It is empty if nothing matches.
+- With `site.data`, a visitor counts and adds up only what they may read. A private field needs `withPrivate: true`, because the numbers say something about it.
+- More than 1,000 groups are refused. Narrow them with `where`.
+
+**It reads every record that matches,** which takes about a millisecond for 1,000 of them, and every other read of the site waits meanwhile. So give `where` a time, and that field an index. For a page of staff that is enough. Where visitors see a number on every visit, keep it in a record and count again in the night, as `count-visits` does. The page then reads `totals.get({ classId })`.
+
+**Accounts have no `count` of their own.** For new members by week, write a record when somebody gets an account, and count those, as `readNewMembers` does. Whoever had an account before you added this isn't in it. For how many there are, `accounts.list({ limit: 1, total: true })` has the `total`.
 
 ## Give somebody without an account a link
 
@@ -404,7 +506,29 @@ const requests = records({
 - `todo: { packed: false }` and `todo: { answeredAt: null }` work too. Their list is called "To do".
 - It doesn't send emails. For that, use an [event](./events-and-jobs.mdx) or a job.
 
-A [form](./forms.mdx) has no `todo`. If staff have to decide something about what visitors send, write records from a server function, and give them a field for the state.
+## Choose a board or a calendar
+
+Staff see records in a table. If they work by how far something is, or by days, say so with `views`:
+
+```ts
+const lessons = records({
+  label: "Lessons",
+  fields: {
+    topic: field.text(),
+    status: field.select({ options: ["Asked for", "Agreed", "Given"], default: "Asked for" }),
+    startsAt: field.datetime(),
+    endsAt: field.datetime(),
+  },
+  views: [{ calendar: ["startsAt", "endsAt"] }, { board: "status" }],
+});
+```
+
+- **The first one opens,** and staff switch to the others. A table is always there. It is the last one, unless you name it, as in `["table", { board: "status" }]`.
+- **A board** has a column for each option of a `field.select()`. Staff carry a record to another column, and that changes the field and nothing else. For a step that sends an email or takes money, write a [button](./studio.mdx#add-a-button).
+- **A calendar** shows a `field.datetime()` in weeks and months, and a `field.date()` in months. With two fields, something lasts from one to the other. In a week, staff carry it to another time, and `capacity` still holds there. A day or more, such as a camp, stands above the hours.
+- Search and filters are the same in all of them. To choose many at once, staff use the table.
+
+A [form](./forms.mdx) has no `todo` and no `views`. If staff have to decide something about what visitors send, write records from an [action](./actions.mdx), and give them a field for the state.
 
 ## Keep what another service answered
 
@@ -454,9 +578,9 @@ await site.system.data.reports.create({
 await site.system.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Calm sea.</p>") });
 ```
 
-- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, bold, italic, links and rules. Each row of a table becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
+- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, tables, bold, italic, links and rules. If a cell holds a picture, a heading or another table, each row becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
 - **It is safe with a text that a visitor wrote.** Scripts disappear, and a link can only lead to a website, a page of yours, an email address or a phone number.
-- **You can show it without saving it:** `<RichText value={text} />`. Call `markdown()` in the server function that reads the text, and not in the component. A component takes the whole parser to the browser.
+- **You can show it without saving it:** `<RichText value={text} />`. Call `markdown()` in the query that reads the text, and not in the component. A component takes the whole parser to the browser.
 - **It can't make the field's own `blocks`.** Staff add those.
 
 ## Rules that cost people time

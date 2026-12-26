@@ -5,6 +5,7 @@ import { codeFrom } from "@repo/testing/authenticator";
 import { env, exports } from "cloudflare:workers";
 
 import { openDeployer } from "../integration/deployer.ts";
+import { rows } from "./database.ts";
 
 export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
@@ -101,8 +102,12 @@ export async function openAsOwner(name = "Olga") {
 }
 
 /** Opens Studio as a colleague with this role, in a browser of their own. */
-export async function openAsColleague(owner: Studio, name: string, role: string) {
-  const email = `${name.toLowerCase()}@site.example`;
+export async function openAsColleague(
+  owner: Studio,
+  name: string,
+  role: string,
+  email = `${name.toLowerCase()}@site.example`,
+) {
   const { url } = await owner.call("staff.invite", { email, role });
   return join(url, name);
 }
@@ -110,33 +115,45 @@ export async function openAsColleague(owner: Studio, name: string, role: string)
 /** Every list of Studio starts like this. */
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
 
-/** Asks as the site's own code does. */
-/** Brings one job, as the queue does. */
-export const deliverJob = async (
+/** Lets the site make one attempt of a job, beside what else is due. */
+export async function deliverJob(
   job: { readonly id: string; readonly name: string; readonly payload: Json },
-  attempts = 1,
-) =>
-  exports.default({ props: { door: "platform" } }).fetch(
-    new Request("https://runtime/job", {
-      method: "POST",
-      body: JSON.stringify({ job, attempts, dead: false }),
-    }),
+  attempt = 1,
+) {
+  await rows(
+    `INSERT OR REPLACE INTO pakshi_jobs (id, name, payload, due_at, attempts, revision)
+      VALUES (?, ?, ?, 0, ?, ?)`,
+    job.id,
+    job.name,
+    JSON.stringify(job.payload),
+    attempt - 1,
+    crypto.randomUUID(),
   );
+  await settle();
+}
 
+/** Asks as the site's own code does. */
 export async function askAsSite(
   call: string,
   input: Json,
   pressedBy: PressedBy | null,
-  /** The session cookie of a visitor, if a page asks for them. */
-  session: string | null = null,
+  /** The session cookie of a visitor, if a page asks for them, or the one of a guest. */
+  who: string | { readonly guest: string } | null = null,
   release = 1,
+  extension: string | null = null,
 ) {
   const message = {
-    actor: session === null ? "business" : "visitor",
+    actor: who === null ? "business" : "visitor",
     call,
     input,
-    visitor: session === null ? null : { session, guest: null, preview: null, address: null },
-    extension: null,
+    visitor: who && {
+      session: null,
+      guest: null,
+      preview: null,
+      address: null,
+      ...(typeof who === "string" ? { session: who } : who),
+    },
+    extension,
     run: null,
     pressedBy,
   };

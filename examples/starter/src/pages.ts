@@ -1,5 +1,5 @@
-import { createServerFn } from "@tanstack/react-start";
+import { query } from "pakshi";
 
 import { site } from "./site";
 
-export const openHome = createServerFn().handler(() => site.data.home.get());
+export const openHome = query(() => site.data.home.get());

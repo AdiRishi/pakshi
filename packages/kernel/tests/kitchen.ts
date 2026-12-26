@@ -1,20 +1,23 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { call, calls } from "@repo/module/contract";
-import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
+import { dispatcherOf, migrate } from "@repo/module/host";
 import { Call, Database, Jobs, Refusal, type SiteStorage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import {
   addRelease,
-  deliver,
   jobMigrations,
   activateRelease,
   releaseMigrations,
+  type Rooms,
+  runTaken,
+  type Taken,
+  takeJobs,
   tick,
   whenLiveOf,
-  type Delivery,
 } from "../src/index.ts";
 import { inObject } from "./site-object.ts";
 
@@ -40,22 +43,38 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-/** Starts the kernel with a queue that the test empties itself. */
+/** Starts the kernel, whose jobs the test takes itself. */
 export const openKitchen = () => inObject(open);
 
-async function open(storage: SiteStorage) {
-  const queue: JobMessage[] = [];
+/** The life of an object. Nothing that it wants to write after its end is saved. */
+interface Life {
+  /** It ends right after so many more writes. */
+  writes: number;
+}
+
+const enough = { places: 10, left: Infinity };
+const rooms = { secret: enough, pakshi: enough, site: enough, both: enough };
+
+async function open(real: SiteStorage) {
+  const life: Life = { writes: Infinity };
+  const sql = new Proxy(real.sql, {
+    get: (target, name) =>
+      name === "exec"
+        ? (query: string, ...values: readonly SqlStorageValue[]) => {
+            if (life.writes <= 0) throw new Error("The object has ended.");
+            if (/^\s*(?:INSERT|UPDATE|DELETE)/u.test(query)) life.writes -= 1;
+            return target.exec(query, ...values);
+          }
+        : Reflect.get(target, name),
+  });
+  const storage: SiteStorage = { sql, transactionSync: (work) => real.transactionSync(work) };
   const cooked: string[] = [];
   let broken = false;
   const later: Effect.Effect<void>[] = [];
 
-  const kernel = Layer.mergeAll(
-    Jobs.layer({
-      sendBatch: async (messages) => {
-        queue.push(...messages.map(({ body }) => body));
-      },
-    }),
-  ).pipe(Layer.provideMerge(Database.layer(storage)));
+  const kernel = Layer.mergeAll(Jobs.layer({ secret: Redacted.make("secret"), begin: null })).pipe(
+    Layer.provideMerge(Database.layer(storage)),
+  );
   const handlers = Layer.mergeAll(
     Orders.toLayer(
       Effect.gen(function* () {
@@ -140,8 +159,14 @@ async function open(storage: SiteStorage) {
   ]);
   const site = dispatcherOf([Orders]);
   const work = dispatcherOf([Work]);
+  const take = (most: Partial<Rooms> = {}) => during(takeJobs({ ...rooms, ...most }));
+  const finish = (job: Taken) =>
+    during(
+      runTaken(job, (name, payload) =>
+        name === whenLive.job ? whenLive.run(payload) : work.run(name, payload),
+      ),
+    );
   return {
-    queue,
     cooked,
     breakStove: (value: boolean) => (broken = value),
     ask: async (tag: string, payload: { readonly [key: string]: string | number }) => {
@@ -153,12 +178,27 @@ async function open(storage: SiteStorage) {
       await during(Effect.flatMap(whenLive.save, (jobs) => activateRelease(number, jobs)));
       for (const next of later.splice(0)) await run(next);
     },
-    deliver: (delivery: Delivery) =>
+    /** What waits, the oldest first. */
+    waiting: () =>
+      inObject(({ sql }) =>
+        sql.exec("SELECT id, name, payload, attempts FROM pakshi_jobs ORDER BY rowid").toArray(),
+      ),
+    take,
+    finish,
+    /** Does what is due. */
+    work: async () => {
+      for (const job of await take()) await finish(job);
+    },
+    life,
+    /** Wants a dish later. Under the same key, it takes the place of the one before. */
+    order: (dish: string, key?: string) =>
       during(
-        deliver(delivery, (name, payload) =>
-          name === whenLive.job ? whenLive.run(payload) : work.run(name, payload),
+        Effect.flatMap(Jobs, (jobs) =>
+          Effect.flatten(jobs.save(cookJob, { dish }, key === undefined ? {} : { key })),
         ),
       ),
+    orderInSecret: (dish: string) =>
+      during(Effect.flatMap(Jobs, (jobs) => jobs.saveSecret(cookJob, { dish }, { dish: "?" }))),
     tick: (...schedules: Parameters<typeof tick>[0]) => during(tick(schedules)),
     /** Does something with the kernel's services, as part of no call of the site. */
     run: during,

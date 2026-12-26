@@ -36,47 +36,47 @@ export const site = defineSite({
 
 ```ts title="src/absences.ts"
 import { redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { refused } from "pakshi";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
-export const listMine = createServerFn().handler(async () => {
-  const account = await site.accounts.require();
-  const absences = await site.data.absences.all({
-    where: { evening: { gte: site.today() } },
-    orderBy: { evening: "asc" },
-  });
-  return { voice: account.voice, absences };
+export const listMine = query({
+  signedIn: true,
+  run: async ({ account }) => {
+    const absences = await site.data.absences.all({
+      where: { evening: { gte: site.today() } },
+      orderBy: { evening: "asc" },
+    });
+    return { voice: account.voice, absences };
+  },
 });
 
-const absence = z.object({ evening: z.iso.date() });
-
-export const addAbsence = createServerFn({ method: "POST" })
-  .validator((form: FormData) => absence.parse(Object.fromEntries(form)))
-  .handler(async ({ data }) => {
-    try {
-      await site.data.absences.create(data);
-    } catch (error) {
-      if (refused(error, "duplicate")) return "We know that already.";
-      throw error;
-    }
-    throw redirect({ to: "/" });
-  });
+export const addAbsence = action({
+  signedIn: true,
+  input: { evening: field.date() },
+  refusals: { duplicate: "We know that already." },
+  run: async ({ input }) => {
+    await site.data.absences.create(input);
+  },
+});
 
 /** For the leader of the choir, who is a visitor with a flag that only owners and code can set. */
-export const listAll = createServerFn().handler(async () => {
-  const { leader } = await site.accounts.require();
-  if (!leader) throw redirect({ to: "/" });
-  const absences = await site.system.data.absences.all({ include: { account: true } });
-  return absences.map(({ evening, account }) => ({ evening, who: account?.name ?? account?.email ?? account?.phone }));
+export const listAll = query({
+  signedIn: true,
+  run: async ({ account }) => {
+    if (!account.leader) throw redirect({ to: "/" });
+    const absences = await site.system.data.absences.all({ include: { account: true } });
+    return absences.map(({ evening, account: owner }) => ({
+      evening,
+      who: owner?.name ?? owner?.email ?? owner?.phone,
+    }));
+  },
 });
 ```
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { ActionForm } from "pakshi/react";
 
 import { addAbsence, listMine } from "../absences";
 
@@ -84,28 +84,32 @@ export const Route = createFileRoute("/")({ loader: () => listMine(), component:
 
 function Mine() {
   const { voice, absences } = Route.useLoaderData();
-  const add = useServerFn(addAbsence);
   return (
     <main>
       <h1>{voice}: when you can’t come</h1>
       {absences.map(({ id, evening }) => (
         <p key={id}>{evening}</p>
       ))}
-      <form action={(data) => void add({ data })}>
-        <input name="evening" type="date" required aria-label="Evening" />
-        <button>I can’t come</button>
-      </form>
+      <ActionForm action={addAbsence}>
+        {(form) => (
+          <>
+            <input {...form.field("evening")} aria-label="Evening" />
+            {form.errors.evening}
+            <button disabled={form.pending}>I can’t come</button>
+          </>
+        )}
+      </ActionForm>
       <a href="/pakshi/account">Your account</a> <a href="/pakshi/sign-out">Sign out</a>
     </main>
   );
 }
 ```
 
-- `site.accounts.current()` is the visitor's account, or `null`.
-- `site.accounts.require()` sends anyone else to the sign-in page. They come back to the page that they were on.
+- **`signedIn: true` on a query or an action** gives `run` the visitor's `account`. Anyone else goes to the sign-in page first, and comes back to the page that they were on. A form [goes on by itself](./actions.mdx#somebody-has-to-sign-in-first) then.
+- `site.accounts.current()` is the visitor's account, or `null`, for a page that is open to everybody.
 - `site.system.accounts.get({ id })` and `get({ email })` find any account.
 - Every account has an `id` and an `email`. `name`, `phone` and `language` are `null` until somebody fills them in. `language` is one of your `languages`, and says in which of them Pakshi sends the person their invitation. At the first sign-in, it becomes the language of the page.
-- `site.system.accounts.list({ where: { voice: "Alto" }, limit: 50 })` brings a page of them, the newest first, and `all({ where })` every one. They take `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read). `where` takes your own fields, `email`, `name`, `phone` and `language`. Look first whether this visitor may see everybody. To write to everybody, see [Letters to everybody](./letters.mdx).
+- `site.system.accounts.list({ where: { voice: "Alto" }, limit: 50 })` brings a page of them, the newest first, and `all({ where })` every one. They take `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read). `where` takes your own fields, `email`, `name`, `phone` and `language`. Look first whether this visitor may see everybody. For new members by week, see [Count and add up](./records.mdx#count-and-add-up). To write to everybody, see [Letters to everybody](./letters.mdx).
 
 ## The pages that Pakshi serves
 
@@ -117,18 +121,50 @@ function Mine() {
 
 Link to them with `<a href>`, because the router doesn't know them. `pages.look` in the definition gives them [your colours and fonts](./pages.mdx#the-look-of-the-pages-that-pakshi-serves).
 
-To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it. Both are a frame with Pakshi's own page in it, as high as its content. Your stylesheet doesn't reach into it, but `pages.look` does.
+For a page of your own in the look of your site, copy the blocks [`sign-in` and `account`](./blocks.mdx#signing-in-and-the-account).
+
+To show Pakshi's page inside one of yours without a block, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it. Both are a frame with Pakshi's own page in it, as high as its content. Your stylesheet doesn't reach into it, but `pages.look` does.
 
 After signing in, people go back to the page where they followed the link. To send them somewhere else, add `?returnTo=` with a path of your site, as in `/pakshi/sign-in?returnTo=/book` or `/welcome?returnTo=/book`.
 
 Somebody who opens the sign-in page from an email was on no page of the site. They start on `/`, or on the page that you name with `pages: { afterSignIn: "/desk" }`. Name one if people sign in to work on the site, because `/` is often the page for strangers.
+
+## Forms of your own for the account
+
+These three belong to the visitor who asks. All of them but `signIn.open` change something, so call them in an action:
+
+- **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`. A field that is only `private` belongs to the person, so they can change it.
+- **`site.accounts.signOut()`** signs them out. With `{ everywhere: true }`, it does so on all their phones and computers.
+- **`site.accounts.signIn`** has the steps of a sign-in page, which the block [`sign-in`](./blocks.mdx#signing-in-and-the-account) uses: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
+
+```ts title="src/account.ts"
+import { action, field, go } from "pakshi";
+
+import { site } from "./site";
+
+export const saveDetails = action({
+  signedIn: true,
+  input: {
+    phone: field.text({ format: "phone", optional: true }),
+    voice: field.select({ options: ["Soprano", "Alto", "Tenor", "Bass"] }),
+  },
+  run: async ({ input }) => {
+    await site.accounts.save(input);
+  },
+});
+
+export const signOut = action(async () => {
+  await site.accounts.signOut();
+  return go("/");
+});
+```
 
 ## Records that belong to an account
 
 `owned: true` gives each record an `accountId`.
 
 - **`site.data.absences` has only the visitor's own records.** Somebody else's is `null`, whatever ID is in the address, and changing it is refused with `not_found`. A new record belongs to the visitor.
-- **Somebody who isn't signed in has none:** a list is empty and a count is 0. Call `site.accounts.require()` first if the page is only for people who are signed in. Saving something sends them to the sign-in page.
+- **Somebody who isn't signed in has none:** a list is empty and a count is 0. Write `signedIn: true` if the page is only for people who are signed in.
 - **`site.system.data.absences` finds everybody's.** Use it in handlers, or after you checked who is asking.
 - `include` and a filter that follows a reference also stop at what the visitor may read. A record of somebody else comes as `null`.
 - `include: { account: true }` adds the owner. A page gets the `id` and the `name`, and `site.system` the whole account.
@@ -160,7 +196,84 @@ const meals = records({
 - **Staff choose the person in Studio** by name, or by email address or phone number if they gave no name. Only staff who may see people read an address or a number there, and only they can choose somebody. So a role that adds such records needs `people.read` too.
 - **The ID stays when the account is deleted.** `cook` then reads as `null`.
 - **Put it beside the lists of a collection, not into one.** Inside a list nothing checks the ID, and `include` doesn't reach it.
-- It gives the person no right to read the record. Read it with `site.system`, and check `cookId` against `site.accounts.current()` in your own code.
+- **The person can't read the record yet.** To let them, name the field in [`readers`](#let-that-person-read-the-record).
+
+### Let that person read the record
+
+In this school, children hand in homework. The teacher of the class reads it and writes a remark, which the child reads:
+
+```ts
+const school = defineSite({
+  name: "Hill School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "office@hillschool.example" },
+  accounts: { join: "invited" },
+  data: {
+    classes: records({ fields: { name: field.text(), teacherId: field.account() } }),
+    homework: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        answer: field.text(),
+        teacherId: field.account(),
+      },
+      readers: ["teacherId"],
+    }),
+    remarks: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        homeworkId: field.reference({ to: "homework", whenDeleted: "delete" }),
+        text: field.text(),
+        childId: field.account(),
+      },
+      readers: ["childId"],
+    }),
+  },
+});
+
+/** The teacher comes from the class, and never from the browser. */
+async function handIn(classId: string, answer: string) {
+  const mine = await school.system.data.classes.get({ id: classId });
+  if (mine) await school.data.homework.create({ classId, answer, teacherId: mine.teacherId });
+}
+
+/** For the teacher. `all()` alone would also bring homework of their own. */
+export const toRead = query({
+  signedIn: true,
+  run: ({ account }) =>
+    school.data.homework.all({ where: { teacherId: account.id }, include: { account: true } }),
+});
+
+/** For the child. */
+export const myHomework = query({
+  signedIn: true,
+  run: ({ account }) => school.data.homework.all({ where: { accountId: account.id } }),
+});
+
+async function remark(homeworkId: string, text: string) {
+  const work = await school.data.homework.get({ id: homeworkId });
+  if (work) await school.data.remarks.create({ homeworkId, text, childId: work.accountId });
+}
+
+/** The new teacher also reads what is there already. */
+async function changeTeacher(classId: string, teacherId: string) {
+  await school.system.data.classes.update(classId, { teacherId });
+  for await (const { id } of school.system.data.homework.all({ where: { classId } }))
+    await school.system.data.homework.update(id, { teacherId });
+}
+```
+
+- **A reader has the record in `site.data` like its owner,** with its private fields and files. A `field.privateLink()` is `null` for them, because it is the owner's key.
+- **Only the owner changes or deletes it.** For a reader, a write is refused with `not_found`. If they may do more, such as giving a mark, find the record with `site.data` first, and then change it with `site.system`.
+- **`all()`, `list` and `count()` mix a person's own records with those that they only read.** Say which ones you mean with `where`, on every page of a collection with `readers`.
+- **Whoever owns a record can name anybody as its reader.** So take the reader from your own data, as `handIn` does. Otherwise a child could put homework on the list of any teacher.
+- **The name stands in each record.** Until your code changes the records, the old teacher goes on reading them, and the new one doesn't.
+- **A reader can point at the record in what they write,** as the remark does. With `whenDeleted: "refuse"`, which is the default, the child then couldn't delete their homework any more.
+- **In Studio, only staff who see all of a record choose its readers.** That includes amounts, and fields with `staff: "hidden"`, which only an owner of the site may give to somebody.
+- **`readers` names fields and no conditions.** Without `owned: true`, the people in it read the records, and only the business writes them. For somebody who sees the records of many people, such as a manager, read with `site.system`, and check who is asking.
 
 ## People without an account
 
@@ -203,9 +316,9 @@ const foodBank = defineSite({
 
 /** What the visitor's partner has ordered. */
 async function listParcels() {
-  const { partnerId } = await foodBank.accounts.require();
-  if (!partnerId) return [];
-  return await foodBank.system.data.parcels.all({ where: { partnerId } });
+  const account = await foodBank.accounts.current();
+  if (!account?.partnerId) return [];
+  return foodBank.system.data.parcels.all({ where: { partnerId: account.partnerId } });
 }
 ```
 
@@ -213,7 +326,7 @@ The parcels belong to the partner, so they stay when one of its people deletes t
 
 ## Helpers who may see only a part
 
-Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-what). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
+Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-what). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each query and action, and return only what they need.
 
 ## Only people who were invited
 
@@ -251,7 +364,7 @@ async function addPupil(email: string, teacher: string) {
 ## Rules that cost people time
 
 - **The sign-in page asks for every required account field** that the person may edit. Ask for little, because each question loses people.
-- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. Staff change both in Studio, and your code with `site.system.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
+- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. The account that `signedIn: true` gives to `run` doesn't have it, and neither does `site.accounts.current()`. Your code reads it with `site.system.accounts.get({ id: account.id })`. Staff change both in Studio, and your code with `site.system.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
 - **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `visitor: "read"` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.system.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
 - **Only the person can change an email address that they have signed in with,** because whoever reads that inbox can sign in. They do it at `/pakshi/account`, if people sign in with a code by email. The new address counts once they have typed a code that went there. All their other sessions end then, they sign in with Google again, and the old address gets an email about it. Emails about their orders, payments and subscriptions go to the new one, also about what they bought with the old address without signing in. The links in earlier emails stop working: those to a subscription or an open bill, and each `field.privateLink` in a record that belongs to them. A private link in a record without an owner, such as a ticket that only has an email address, goes on working, because Pakshi can't know whose it is.
 - **Staff can give somebody another address too,** for example when a mailbox is lost. They need a role that shows everything that the account opens, and a code from their authenticator app. Both addresses get an email, and the history of the person says who did it.
@@ -260,7 +373,7 @@ async function addPupil(email: string, teacher: string) {
 - **There are no passwords.** A code by email has eight digits and works once, for ten minutes, in any browser. Somebody can ask for it on a computer and type it on a phone. If they ask again within these ten minutes, they get the same code, and it works for ten more. So no code works for longer than 20 minutes. After five wrong codes they wait 15 minutes, and after ten they wait until a day after the first of them. The page says how long. This counts for each network, so a stranger who guesses from one place doesn't keep the owner of the address out. Somebody who comes back within 90 days is still signed in.
 - **An email address has the letters a to z before the `@`,** digits, and signs such as `.`, `+` and `&`. A domain in another script works in its `xn--` form, into which browsers turn it. Pakshi refuses any other address on every page and in Studio, because nobody could sign in with it.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
-- **Ask people to sign in before they fill in a form.** `require()` in the function that saves it sends them to the sign-in page, and when they come back, the form is empty. If `current()` is `null` in the loader, show a link to sign in in place of the form.
+- **People may fill in a form before they sign in.** An `<ActionForm>` keeps what they typed. If the page itself needs the account, such as to show what is left of a membership, look at `site.accounts.current()` in its query, and show a link to sign in while that is `null`.
 - **Handlers have no visitor.** `site.accounts` and `site.data` throw there. Use `site.system`, and the `accountId` that the event or the record brings.
 - **For who may open what, use [access](./access.mdx),** not a flag on the account. Access knows when it ends.
 
@@ -282,7 +395,7 @@ await plain.data.notes.list({ limit: 10 });
 | Message | What to do |
 | --- | --- |
 | `accounts needs email, for sign-in codes` | Add `email: { from }`. |
-| `This runs without a visitor, so site has nobody to act for` | A handler called `site.accounts.current()` or `require()`. Use `site.system.accounts.get({ id })`, with the ID from the event or the record. |
+| `This runs without a visitor, so site has nobody to act for` | A handler called `site.accounts.current()`. Use `site.system.accounts.get({ id })`, with the ID from the event or the record. |
 | `Your role can't change "Leader"` | The field has `changeNeeds`. An owner changes it. |
 | `A new account has no leader yet, and visitors can't set it` | Give the field a default or `optional: true`. |
 | `An invitation is an email, and this site doesn't send any` | Add `email: { from }`, or leave out `invite`. Nobody was added. |

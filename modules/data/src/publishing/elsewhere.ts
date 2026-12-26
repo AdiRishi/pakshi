@@ -12,19 +12,20 @@ import {
   wordsKeyOf,
 } from "@repo/definition";
 import {
+  itemLabel,
   itemsIn,
   keyOf,
   problemsIn,
   refuseProblems,
-  type Stored,
+  Stored,
   type StoredValue,
   textOf,
 } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-import { parseMore } from "../reading/rows.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -109,7 +110,8 @@ function showIn(field: FieldDefinition, { next, now, inOther }: Sides, place: Pl
   const items = itemsIn(field, next).flatMap(({ id, fields, values }, index): Stored[] => {
     const isOne = field.kind === "group";
     const path = isOne ? place.path : `${place.path}.${index + 1}`;
-    const label = isOne ? place.label : `${place.label}, ${index + 1}`;
+    const type = textOf(values["type"] ?? null);
+    const label = isOne ? place.label : `${place.label}, ${itemLabel(field, index, type)}`;
     const before = known.find((one) => one.id === id);
     const other = others.find((one) => one.id === id);
     const inside = Object.entries(fields).flatMap(([name, one]) => {
@@ -149,6 +151,10 @@ export interface Elsewhere {
   readonly words: WordsElsewhere;
 }
 
+const readPages = rowsOf(
+  Schema.Struct({ language: Schema.String, more: Schema.fromJsonString(Stored) }),
+);
+
 /**
  * What changes in the languages that aren't published now. It is refused if a list that a page needs
  * would be empty in one of them.
@@ -162,16 +168,17 @@ export const changesElsewhere = Effect.fnUntraced(function* (
   if (!parted.length || !inOther) return [];
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const rows = yield* sql.unsafe<{ language: string; more: string }>(
-    `SELECT language, more FROM ${identifier(collection.table)}
+  const rows = yield* readPages(
+    sql.unsafe(
+      `SELECT language, more FROM ${identifier(collection.table)}
       WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
-    // A language that the site has dropped stays as it was. Nobody can write in it any more.
-    [id, JSON.stringify(languages.filter((language) => !values.has(language)))],
+      // A language that the site has dropped stays as it was. Nobody can write in it any more.
+      [id, JSON.stringify(languages.filter((language) => !values.has(language)))],
+    ),
   );
   return yield* Effect.forEach(
     rows,
-    Effect.fnUntraced(function* ({ language, more }) {
-      const live = parseMore(more);
+    Effect.fnUntraced(function* ({ language, more: live }) {
       const left: LeftOut[] = [];
       const gone: string[] = [];
       const changed: [string, StoredValue][] = [];
@@ -291,17 +298,19 @@ export const leftOutNow = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const parted = partedIn(collection);
   if (!parted.length) return new Map<string, ReadonlySet<string>>();
-  const rows = yield* sql.unsafe<{ language: string; more: string }>(
-    `SELECT language, more FROM ${identifier(collection.table)}
+  const rows = yield* readPages(
+    sql.unsafe(
+      `SELECT language, more FROM ${identifier(collection.table)}
       WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
-    [id, JSON.stringify(languages)],
+      [id, JSON.stringify(languages)],
+    ),
   );
   const idsIn = (values: Stored) =>
     parted.flatMap(([name, field]) => idsWithin(field, values[keyOf(name, field)], keyOf));
   const all = idsIn(shared);
   return new Map(
     rows.map(({ language, more }): [string, ReadonlySet<string>] => {
-      const there = new Set(idsIn(parseMore(more)));
+      const there = new Set(idsIn(more));
       return [language, new Set(all.filter((one) => !there.has(one)))];
     }),
   );

@@ -28,6 +28,15 @@ export const CapacityRule = Schema.Struct({
   where: optional(Where),
 });
 
+/** How staff can look at records besides a table. */
+export const RecordsViewSchema = Schema.Union([
+  Schema.Literal("table"),
+  /** A column for each option of this field. */
+  Schema.Struct({ board: Name }),
+  /** The field with the day or the time, or one for the beginning and one for the end. */
+  Schema.Struct({ calendar: Schema.Union([Name, Schema.Tuple([Name, Name])]) }),
+]);
+
 export const Collection = Schema.Struct({
   made: Schema.Literals(["content", "single", "records", "form"]),
   fields: FieldsSchema,
@@ -44,9 +53,13 @@ export const Collection = Schema.Struct({
    * "refuseIfUsed": the records go, and the account stays only while something still needs one.
    */
   whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
+  /** Fields that name an account. That person reads the record too, and doesn't write it. */
+  readers: optional(Names),
   staff: optional(May),
   /** Which records staff still have to do something with. */
   todo: optional(Where),
+  /** The first one opens. A table is always there, and the last one if it isn't named. */
+  views: optional(Schema.Array(RecordsViewSchema)),
   /** How long a record is kept after it was made, as in "1 year". Then it is deleted for good. */
   retain: optional(Schema.String),
   staffQuestions: optional(Schema.Boolean),

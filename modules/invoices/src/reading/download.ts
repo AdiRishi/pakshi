@@ -7,6 +7,7 @@ import {
   rowsOf,
   staffReader,
   staffRefusal,
+  checkDownload,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -61,6 +62,7 @@ export const downloadAddress = Effect.fnUntraced(function* ({
   if (!ids.length) return yield* staffRefusal("not_found", forStaff.said("gone"));
   if (ids.length > most)
     return yield* staffRefusal("out_of_range", forStaff.said("tooMany", { most }));
+  yield* checkDownload(ids.length);
   const secret = newSecret(16);
   const until = (yield* Clock.currentTimeMillis) + worksFor;
   yield* sql`INSERT INTO invoices_downloads (secret, ids, language, until)

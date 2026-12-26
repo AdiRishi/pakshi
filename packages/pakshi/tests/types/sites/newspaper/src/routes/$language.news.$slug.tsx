@@ -6,8 +6,7 @@ import { openArticle } from "../news";
 
 // SAFETY: The server function checks the language again.
 export const Route = createFileRoute("/$language/news/$slug")({
-  loader: ({ params }) =>
-    openArticle({ data: { slug: params.slug, language: params.language as Language } }),
+  loader: ({ params }) => openArticle({ slug: params.slug, language: params.language as Language }),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ArticlePage,
 });

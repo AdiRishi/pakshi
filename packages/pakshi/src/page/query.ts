@@ -1,11 +1,11 @@
 import type { ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, notFound, type NotFoundError } from "@tanstack/react-router";
 
-import { type Context, currentContext } from "../calling/context.ts";
+import { type Context, currentContext, runAs } from "../calling/context.ts";
 import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
-import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { about, fieldsOfInput, type ServedWithFields, type Returned, type Run } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { hideFailure } from "./hide-failure.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
@@ -56,7 +56,7 @@ export function query(written: Written | Run) {
     const account = signedIn ? await whoIsHere(context) : undefined;
     if (account === null) throw signInRedirect(context, signInPath(context.site.definition));
     // SAFETY: The input was read by the fields that the type of `run` comes from.
-    const answer = await run({ input: values, account } as never);
+    const answer = await runAs("query", () => run({ input: values, account } as never));
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
     checkAnswer(answer);
     return answer;
@@ -68,8 +68,9 @@ export function query(written: Written | Run) {
       throw await hideFailure(context, known.name, error);
     });
   };
-  const known: Served = {
+  const known: ServedWithFields = {
     kind: "query",
+    fields,
     // A query has no files, so TanStack Start sends its input as it is.
     serve: async (data) => sendFile(await read(data instanceof FormData ? {} : data)),
   };

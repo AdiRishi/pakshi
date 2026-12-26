@@ -15,6 +15,7 @@ import {
   settle,
   siteOf,
   type Studio,
+  withApp,
 } from "../support/studio.ts";
 
 const desk: SiteDefinition = siteOf({
@@ -293,7 +294,7 @@ it("stops programs, and says so to a person that it takes for one", async () => 
   expect(codes.filter((code) => code === 200)).toHaveLength(16);
   expect(codes.at(-1)).toBe(429);
   const elsewhere = await submit(person, { ...json, "CF-Connecting-IP": "203.0.113.8" });
-  expect(await elsewhere.json()).toEqual({ sent: true });
+  expect(await elsewhere.json()).toEqual({ sent: true, thanks: null });
 });
 
 /** What the site's own code asks the Runtime, for nobody in particular. */
@@ -490,7 +491,8 @@ it("runs the site's own buttons and reports", async () => {
 
   const { rows, isCut } = await olga.call("reports.run", { name: "busy" });
   expect([rows.length, isCut, rows[1]]).toEqual([1000, true, { day: "2027-03-01", people: 1 }]);
-  const { name, csv } = await olga.call("reports.export", { name: "busy" });
+  const withPhone = await withApp(olga);
+  const { name, csv } = await withPhone.call("reports.export", { name: "busy" });
   expect(name).toMatch(/^Busy days \d{4}-\d{2}-\d{2}\.csv$/u);
   const lines = csv.split("\r\n");
   expect(lines[0]).toBe("\uFEFFDay,People");
@@ -558,4 +560,31 @@ it("names a record without a text by its date, as its reader writes it", async (
   };
   expect(await titleFor("en")).toMatch(/^Tue, Jul 1, 2031, 5:00\sPM$/u);
   expect(await titleFor("fr")).toBe("mar. 1 juil. 2031, 17:00");
+});
+
+it("asks for a code before many people leave Studio in a file, and not for a few", async () => {
+  await openSite(desk);
+  const olga = await openAsOwner();
+  const visits = {
+    collection: "visits",
+    show: "all",
+    search: null,
+    where: {},
+    orderBy: [],
+  } as const;
+  const add = async (from: number, to: number) => {
+    for (let number = from; number < to; number += 1)
+      await olga.call("records.create", {
+        collection: "visits",
+        id: `v${number}`,
+        values: { family: "Okafor" },
+      });
+  };
+  await add(0, 20);
+  expect((await olga.call("records.export", visits)).csv.split("\n").length).toBeGreaterThan(20);
+  await add(20, 21);
+  await expect(olga.call("records.export", visits)).rejects.toMatchObject({ code: "second_step" });
+  const withPhone = await withApp(olga);
+  expect((await withPhone.call("records.export", visits)).csv).toContain("Okafor");
+  expect(withPhone.asked).toHaveLength(1);
 });

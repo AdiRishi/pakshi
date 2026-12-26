@@ -1,0 +1,173 @@
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium, expect } from "@playwright/test";
+import { it, onTestFinished } from "vitest";
+
+import { buildSite, openBuiltSite } from "./built-site";
+
+const shipped = join(dirname(fileURLToPath(import.meta.resolve("pakshi"))), "blocks");
+const blocks = await Promise.all(
+  ["parts.ts", "sign-in.tsx", "sign-in-actions.ts", "account.tsx", "account-actions.ts"].map(
+    async (name) => [`src/blocks/${name}`, await readFile(join(shipped, name), "utf8")] as const,
+  ),
+);
+
+const files = {
+  ...Object.fromEntries(blocks),
+  "src/site.ts": `
+import { defineSite, field, records, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Hill Lane Pottery",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@hill-lane.example" },
+  accounts: { join: "anyone" },
+  pages: { signIn: "/welcome", account: "/you" },
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    pots: records({ owned: true, whenAccountDeleted: "delete", fields: { glaze: field.text() } }),
+  },
+});
+`,
+  "src/pots.ts": `
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const myPots = query(async () =>
+  (await site.data.pots.all()).map(({ glaze }) => glaze).join(),
+);
+export const firePot = action({
+  signedIn: true,
+  input: { glaze: field.text() },
+  refusals: { sign_in: "Sign in, and your pot is fired." },
+  run: async ({ input }) => { await site.data.pots.create(input); },
+});
+`,
+  "src/routes/pots.tsx": `
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { firePot, myPots } from "../pots";
+
+export const Route = createFileRoute("/pots")({
+  loader: () => myPots(),
+  component: () => (
+    <main>
+      <strong>{Route.useLoaderData()}</strong>
+      <ActionForm action={firePot}>
+        {(form) => (
+          <>
+            <input {...form.field("glaze")} aria-label="Glaze" />
+            <button>Fire it</button>
+          </>
+        )}
+      </ActionForm>
+      <Link to="/welcome">Come in</Link>
+    </main>
+  ),
+});
+`,
+  "src/routes/welcome.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { SignIn } from "../blocks/sign-in";
+import { openSignIn } from "../blocks/sign-in-actions";
+
+export const Route = createFileRoute("/welcome")({
+  loader: () => openSignIn(),
+  component: () => <SignIn signIn={Route.useLoaderData()} />,
+});
+`,
+  "src/routes/you.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { Account } from "../blocks/account";
+import { openAccount } from "../blocks/account-actions";
+
+export const Route = createFileRoute("/you")({
+  loader: () => openAccount(),
+  component: () => <Account account={Route.useLoaderData()} />,
+});
+`,
+};
+
+async function openPottery(options: { readonly javaScriptEnabled?: boolean } = {}) {
+  const { address, runtime } = await openBuiltSite(await buildSite(files));
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await (await browser.newContext(options)).newPage();
+  const askForCode = async (email: string) => {
+    await page.getByLabel("Email address").fill(email);
+    await page.getByRole("button", { name: "Email me a code" }).click();
+    await page.getByText(`We sent an email to ${email}.`).waitFor();
+    await runtime.settle();
+    return /^\d{4}\s\d{4}/u.exec((await runtime.emails()).at(-1)?.subject ?? "")?.[0] ?? "";
+  };
+  const type = async (code: string) => {
+    await page.getByLabel("Code", { exact: true }).fill(code);
+    await page.getByRole("button", { name: "Sign in" }).click();
+  };
+  return { address, page, askForCode, type };
+}
+
+it("signs somebody in on the site's own page, and does what they had begun", async () => {
+  const { address, page, askForCode, type } = await openPottery();
+  await page.goto(`${address}/pots`, { waitUntil: "networkidle" });
+  await page.getByLabel("Glaze").fill("Celadon");
+  await page.getByRole("button", { name: "Fire it" }).click();
+  await expect(page.getByRole("status")).toContainText("Sign in, and your pot is fired.");
+  expect(new URL(page.url()).pathname).toBe("/welcome");
+
+  const code = await askForCode("ana@home.example");
+  await expect(page.getByLabel("Code", { exact: true })).toBeFocused();
+  await type("1");
+  await expect(page.getByText("This code isn't right")).toBeVisible();
+  // Now they look whether they mistyped the address.
+  await expect(page.getByText("We sent an email to ana@home.example.")).toBeVisible();
+  const again = page.getByRole("button", { name: "Send a new code" });
+  await again.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "We sent another email." }),
+  ).toBeVisible();
+  await expect(again).toBeFocused();
+  await page.reload();
+  await expect(page.getByText("We sent an email to a…@home.example.")).toBeVisible();
+  await type(code);
+  await expect(page.locator("strong")).toHaveText("Celadon");
+  expect(page.url()).toBe(`${address}/pots`);
+
+  await page.goto(`${address}/you`, { waitUntil: "networkidle" });
+  await page.getByLabel("Name").fill("Ana");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Your details are saved.");
+  await expect(page.getByLabel("Name")).toHaveValue("Ana");
+  await expect(page.getByRole("button", { name: "Save" })).toBeFocused();
+  await page.goto(`${address}/pots`, { waitUntil: "networkidle" });
+
+  // Whoever is in already doesn't stay on the page for signing in.
+  await page.getByRole("link", { name: "Come in" }).click();
+  await page.waitForURL(`${address}/pots`);
+}, 60_000);
+
+it("signs in, keeps details and signs out without JavaScript", async () => {
+  const { address, page, askForCode, type } = await openPottery({ javaScriptEnabled: false });
+  await page.goto(`${address}/pots`);
+  await page.getByRole("link", { name: "Come in" }).click();
+  await askForCode("bo@home.example");
+  await page.getByRole("button", { name: "Use another address" }).click();
+  const code = await askForCode("ana@home.example");
+  await type("1");
+  await expect(page.getByText("This code isn't right")).toBeVisible();
+  await type(code);
+  expect(page.url()).toBe(`${address}/pots`);
+
+  await page.goto(`${address}/you`);
+  await page.getByLabel("Name").fill("Ana");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Your details are saved.");
+  await page.goto(`${address}/you`);
+  await expect(page.getByLabel("Name")).toHaveValue("Ana");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.goto(`${address}/you`);
+  expect(page.url()).toBe(`${address}/welcome?returnTo=%2Fyou`);
+}, 60_000);

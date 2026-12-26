@@ -22,7 +22,7 @@ import type {
 } from "@repo/module/site";
 
 import type { otherWrites } from "./client.ts";
-import type { Args, Differs, One, PricedIn, Reads, reads, With } from "./reads.ts";
+import type { Args, Differs, HiddenIn, One, PricedIn, Reads, reads, With } from "./reads.ts";
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
@@ -50,18 +50,22 @@ interface SingleClient<C, A, All, L, Needs, Cur> {
    * shows nothing for what is `null`, or says that it comes soon. Published in one language, it has
    * the fields that aren't translated in every language.
    */
-  get<I extends keyof All = never, P extends boolean = false>(
+  get<
+    I extends keyof All = never,
+    P extends boolean = false,
+    S extends keyof ReadOne<C, true, L> = never,
+  >(
     ...options: Args<
       Needs,
       L,
-      One<I, P, Cur> &
+      One<I, P, Cur, S, HiddenIn<C, P>> &
         (A extends "visitor"
           ? {
               withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
             }
           : unknown)
     >
-  ): Promise<With<C, A, All, I, P, L>>;
+  ): Promise<With<C, A, All, I, P, L, true, S>>;
 }
 
 export type Condition<C, W> = {
@@ -171,6 +175,24 @@ interface OwnRecords<
 type LinkKey<F extends Fields> = {
   [K in keyof F]: F[K] extends { kind: "privateLink" } ? { readonly [Q in K]: string } : never;
 }[keyof F];
+/** Records without an owner that name their readers. */
+interface SharedRecords<D extends Collections, N extends keyof D, All, L, Cur> extends Reads<
+  D,
+  N,
+  "visitor",
+  All,
+  L,
+  false,
+  Cur
+> {
+  readonly left: LeftOf<D[N]>;
+  readonly create: Wrong<OnlyBusinessWrites<N>>;
+  readonly update: Wrong<OnlyBusinessWrites<N>>;
+  readonly upsert: Wrong<OnlyBusinessWrites<N>>;
+  readonly delete: Wrong<OnlyBusinessWrites<N>>;
+}
+type OnlyBusinessWrites<N> =
+  `${N & string} has no owner, so only the business writes its records. Use site.system.data.${N & string}. Add owned: true if each one belongs to the visitor who made it.`;
 type OnlyBusiness<N> =
   `${N & string} has no owner, so only the business reaches its records. Use site.system.data.${N & string}, and return only what this visitor may see. Add owned: true if each one belongs to the visitor who made it.`;
 /** What a page can do with records that aren't the visitor's: ask how many places are left. */
@@ -181,6 +203,7 @@ interface OthersRecords<C, N> {
   readonly list: Wrong<OnlyBusiness<N>>;
   readonly all: Wrong<OnlyBusiness<N>>;
   readonly count: Wrong<OnlyBusiness<N>>;
+  readonly sum: Wrong<OnlyBusiness<N>>;
   readonly create: Wrong<OnlyBusiness<N>>;
   readonly update: Wrong<OnlyBusiness<N>>;
   readonly upsert: Wrong<OnlyBusiness<N>>;
@@ -204,9 +227,11 @@ type VisitorsClient<
   ? Unavailable<Say<"formsAreRead">>
   : O extends true
     ? OwnRecords<D, N, F, All, L, PricedIn<D>>
-    : [LinkKey<F>] extends [never]
-      ? OthersRecords<D[N], N>
-      : LinkClient<D, N, F, All, L, PricedIn<D>>;
+    : D[N] extends { readonly shared: true }
+      ? SharedRecords<D, N, All, L, PricedIn<D>>
+      : [LinkKey<F>] extends [never]
+        ? OthersRecords<D[N], N>
+        : LinkClient<D, N, F, All, L, PricedIn<D>>;
 
 export type DataClient<D extends Collections, A extends Actor, Account, L, Needs> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>

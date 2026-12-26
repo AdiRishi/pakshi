@@ -9,7 +9,7 @@ import { search } from "../pages";
 export const Route = createFileRoute("/$language/recherche")({
   validateSearch: z.object({ q: z.coerce.string().max(200).catch("") }),
   loaderDeps: ({ search: { q } }) => ({ question: q }),
-  loader: ({ params, deps }) => search({ data: { ...params, ...deps } }),
+  loader: ({ params, deps }) => search({ ...params, ...deps }),
   head: ({ params: { language } }) => {
     const { meta } = pageHead(language, words[language].searchTitle);
     return { meta: [...meta, { name: "robots", content: "noindex" }] };

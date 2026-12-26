@@ -63,6 +63,17 @@ export const checkSecondStep = Effect.fnUntraced(function* ({
     : staffRefusal("second_step", forStaff.said("connectApp"));
 });
 
+/** Somebody who needs a class or a few orders isn't asked. */
+const fewEnough = 20;
+/**
+ * Asks for a code before a file with many people, orders or payments leaves Studio. An open computer
+ * isn't enough for that.
+ */
+export const checkDownload = Effect.fnUntraced(function* (count: number) {
+  const { staff } = yield* Call;
+  if (staff && count > fewEnough) yield* checkSecondStep(staff);
+});
+
 /** Whether amounts are for them. A site that takes no payments has only prices that everybody reads. */
 export const seesAmounts = ({
   staff,

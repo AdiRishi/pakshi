@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
 import type { Action } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
@@ -59,6 +59,11 @@ interface DataTableProps<Row> extends ViewsProps {
    * somebody chose. The same one still has it when they come back from the page of a row.
    */
   chosenIn?: string;
+  /**
+   * Another way to look at the same records, such as a calendar. `shown` stands in the place of the
+   * table, whose columns, order and ticks aren't there then. `choice` leads from one to the other.
+   */
+  look?: { readonly choice: ReactNode; readonly shown?: ReactNode } | undefined;
   /** What to do with several rows at once. */
   bulkActions?: (selected: Selected) => readonly Action[];
   /** With more than these, the bar says so in the place of what to do. */
@@ -77,7 +82,8 @@ interface DataTableProps<Row> extends ViewsProps {
 export function DataTable<Row extends { readonly id: string }>(props: DataTableProps<Row>) {
   const { texts } = useUi();
   const { label, rows, total, columns, filters = [], view, onView, bulkActions, pages } = props;
-  const { chosenIn } = props;
+  const { chosenIn, look } = props;
+  const isTable = look?.shown === undefined;
   const [chosen, setChosen] = useState<Chosen>(() =>
     chosenIn !== undefined && lastChosen?.in === chosenIn
       ? lastChosen
@@ -139,34 +145,39 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
             onChange={(search) => onView({ ...view, search })}
           />
         )}
-        {(filters.length > 0 || sorts.length > 0) && (
+        {(filters.length > 0 || (isTable && sorts.length > 0)) && (
           <Filters
             filters={filters}
-            sorts={sorts}
+            sorts={isTable ? sorts : []}
             known={saved?.view.filters ?? {}}
             view={view}
             onView={onView}
           />
         )}
-        {!props.tile && (
-          <div className="ms-auto @max-2xl:hidden">
-            <Columns
-              all={columns}
-              shown={names}
-              onChange={(next) => onView({ ...view, columns: next })}
-            />
-          </div>
-        )}
+        <div className="ms-auto flex items-center gap-2 empty:hidden">
+          {look?.choice}
+          {!props.tile && isTable && (
+            <div className="@max-2xl:hidden">
+              <Columns
+                all={columns}
+                shown={names}
+                onChange={(next) => onView({ ...view, columns: next })}
+              />
+            </div>
+          )}
+        </div>
       </div>
-      <Rows
-        {...props}
-        columns={shown}
-        selection={selection}
-        onSelect={bulkActions && select}
-        barId={count > 0 ? barId : undefined}
-        isNarrowed={isNarrowed}
-      />
-      {bulkActions && count > 0 && (
+      {look?.shown ?? (
+        <Rows
+          {...props}
+          columns={shown}
+          selection={selection}
+          onSelect={bulkActions && select}
+          barId={count > 0 ? barId : undefined}
+          isNarrowed={isNarrowed}
+        />
+      )}
+      {isTable && bulkActions && count > 0 && (
         <BulkBar
           id={barId}
           count={count}
@@ -183,7 +194,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           onSelectMatching={() => select({ kind: "matching", except: [] })}
         />
       )}
-      {rows !== undefined && rows.length > 0 && (
+      {isTable && rows !== undefined && rows.length > 0 && (
         <div className="flex items-center justify-between gap-4 py-3 print:hidden">
           <p className="text-muted-foreground tabular-nums">
             {isCounted && texts.table.count(rows.length, matching)}

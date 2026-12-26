@@ -1,8 +1,8 @@
-import { deadQueueEnding, embedding } from "@repo/definition/hosting";
+import { embedding } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
 export const SiteName = Schema.String.check(
-  // The longest name that follows from it is a queue's, which can have 63 characters.
+  // The names that follow from it are up to ten characters longer, and one can have 63.
   Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,51}[a-z0-9])$/u, {
     message: "Use 2 to 53 lowercase letters, numbers and hyphens, such as my-shop",
   }),
@@ -13,8 +13,6 @@ export const namesOf = (name: string) => ({
   site: name,
   runtime: `${name}-runtime`,
   bucket: `${name}-files`,
-  jobs: `${name}-jobs`,
-  deadJobs: `${name}-jobs${deadQueueEnding}`,
   /** Only a site with a search has it. */
   searchIndex: `${name}-${embedding.index}`,
   workflows: `${name}-workflows`,

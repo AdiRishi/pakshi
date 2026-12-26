@@ -18,7 +18,18 @@ const globals = (hasSite: boolean) => `
 import type * as pakshi from "pakshi";
 ${hasSite ? 'import type { site as pagesSite } from "../src/site";' : ""}
 declare global {
-${["content", "defineSite", "field", "form", "money", "records", "refused", "single"]
+${[
+  "action",
+  "content",
+  "defineSite",
+  "field",
+  "form",
+  "money",
+  "query",
+  "records",
+  "refused",
+  "single",
+]
   .map((name) => `  const ${name}: typeof pakshi.${name};`)
   .join("\n")}
 ${hasSite ? "  const site: typeof pagesSite;" : ""}
@@ -29,6 +40,17 @@ ${hasSite ? "  const site: typeof pagesSite;" : ""}
 const homepage = `
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/")({ component: () => null });
+`;
+
+/** `vite dev` and a build write it for a site, and name TanStack Start in the tree of routes. */
+const register = `
+import type {} from "@tanstack/react-start";
+import type { site } from "./site";
+declare module "pakshi" {
+  interface Register {
+    site: typeof site;
+  }
+}
 `;
 
 const starts = `
@@ -71,10 +93,13 @@ export async function writeProject(page: Page, folder: string): Promise<Project>
   if (usesBlocks) {
     await write("src/routes/index.tsx", homepage);
     await write("package.json", JSON.stringify({ type: "module", dependencies: { pakshi: "*" } }));
-    await run(pakshi, ["add", "header"], { cwd: folder });
+    await run(pakshi, ["add", "header", "sign-in", "account"], { cwd: folder });
   }
   const hasSite = page.samples.some(({ title }) => title === "src/site.ts");
-  if (hasSite) await write("tests/starts.test.ts", starts);
+  if (hasSite) {
+    await write("tests/starts.test.ts", starts);
+    await write("src/pakshi.gen.ts", register);
+  }
   if (lines.size) {
     await write("lines/globals.d.ts", globals(hasSite));
     await write("lines/tsconfig.json", JSON.stringify(tsconfigOfLines));

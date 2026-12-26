@@ -65,6 +65,11 @@ export const Note = Schema.TaggedUnion({
   needs_buyer: {},
   /** Staff have to decide first. */
   paused: {},
+  warned: {},
+  invoice_corrected: { staff: Text, reason: Text, number: Text, once: Text },
+  taking_a_break: { staff: Text, until: Schema.Int, timeZone: Text },
+  /** `null` if the day has come. */
+  goes_on: { staff: Schema.NullOr(Text) },
   stopped: { by: Schema.Literals(["buyer", "site"]) },
   stopped_by_staff: { staff: Text, now: Schema.Boolean },
   kept: {},
@@ -111,6 +116,8 @@ export const Alert = Schema.TaggedUnion({
   /** Pakshi can't send it: the provider doesn't let it, or the payment is on another account. */
   refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
   payment_unclear: { said: Text },
+  /** The provider has it, and Pakshi broke while it wrote that down. */
+  uncounted: { amount: Amount },
   /** The provider has another amount than Pakshi asked for, so nothing was delivered. */
   wrong_amount: { provider: Text, has: Amount, asked: Amount },
   /** It was opened with the keys of another merchant account. */
@@ -118,6 +125,16 @@ export const Alert = Schema.TaggedUnion({
   /** Nobody can pay until somebody changes something at the provider. */
   page_refused: { provider: Text, said: Text },
   keys_refused: { provider: Text, said: Text },
+  /**
+   * It was paid after the backup that was put back, and the provider doesn't say who paid. With an
+   * `email` it needs an account, and nobody knows which one had bought it.
+   */
+  buyer_unknown: {
+    provider: Text,
+    reference: Text,
+    plan: Schema.Boolean,
+    email: Schema.NullOr(Text),
+  },
   /** Only staff know what they took themselves since the backup was made. */
   compare_own_money: { since: Schema.Int },
   /** The provider can't say what was paid since the backup was made. */

@@ -15,13 +15,12 @@ import {
   type Wrong,
 } from "@repo/module/site";
 
-import { currentContext } from "../calling/context.ts";
-import { signInRedirect } from "../calling/redirect.ts";
 import { encodeFields, encodeFilter } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import type { Scope } from "../scope.ts";
+import { type SignIn, signInClient, signOutWith } from "./sign-in.ts";
 
 type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
   fields: infer F extends Fields;
@@ -31,6 +30,16 @@ type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
 export type AccountOf<S extends SiteDefinition> = Simplify<
   Omit<Account, "language"> & AboutOf<S> & Read<AccountFields<S>, false>
 >;
+/** The same as the visitor sees it, for their own pages. What a page returns, they can read. */
+export type OwnAccountOf<S extends SiteDefinition> = Simplify<
+  Omit<Account, "language"> &
+    AboutOf<S> &
+    Omit<Read<AccountFields<S>, false>, KeptAs<"hidden", AccountFields<S>>>
+>;
+/** The names of the fields with this `visitor`. */
+type KeptAs<V extends "read" | "hidden", F extends Fields> = keyof {
+  [K in keyof F as F[K] extends { readonly visitor: V } ? K : never]: true;
+};
 /** Somebody whom a record or access belongs to, with or without an account. */
 export type PersonOf<S extends SiteDefinition> = Simplify<
   Omit<Person, "language"> & AboutOf<S> & Incomplete<AccountFields<S>>
@@ -75,10 +84,25 @@ interface About<S extends SiteDefinition> {
 }
 type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
 export interface Accounts<S extends SiteDefinition> {
-  /** The visitor's account, or `null` if they aren't signed in. */
-  current(): Promise<AccountOf<S> | null>;
-  /** The visitor's account. Sends anyone else to the sign-in page and back. */
-  require(): Promise<AccountOf<S>>;
+  /**
+   * The visitor's account, or `null` if they aren't signed in. For what only somebody with an account may
+   * do, write `signedIn: true` on the query or the action. A field with `visitor: "hidden"` isn't in it.
+   * `site.system.accounts.get({ id })` has it.
+   */
+  current(): Promise<OwnAccountOf<S> | null>;
+  /**
+   * Changes the visitor's own account, for a form on a page of your own. It takes `name`, `phone`,
+   * `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is
+   * refused, and the email address has a page of its own, because the new one needs a code.
+   */
+  save(
+    changes: About<S> &
+      Omit<Changes<AccountFields<S>>, KeptAs<"read" | "hidden", AccountFields<S>>>,
+  ): Promise<OwnAccountOf<S>>;
+  /** For a sign-in page of your own. Name it in `pages: { signIn: "/welcome" }`. */
+  readonly signIn: SignIn;
+  /** Signs the visitor out, for an action. With `everywhere`, on all their phones and computers. */
+  signOut(options?: { readonly everywhere?: boolean }): Promise<void>;
   readonly get: Wrong<Say<"anybodysAccount">>;
   readonly list: Wrong<Say<"anybodysAccount">>;
   readonly all: Wrong<Say<"anybodysAccount">>;
@@ -143,15 +167,25 @@ export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? si
 
 const anybody = () => refuseToRun("anybodysAccount");
 
-export function accountsClient({ ask, definition }: Scope) {
-  const current = async (): Promise<FoundAccount | null> => ask("accounts.current", {});
+/** Puts the site's own fields and what every account has into wire form. */
+function encodeAccount({ accounts }: Scope["definition"], values: ValueObject) {
+  const files: File[] = [];
+  const text = { kind: "text" } as const;
+  const known = { email: text, name: text, phone: text, language: text };
+  const fields = { ...accounts?.fields, ...known };
+  return { values: encodeFields(fields, values, { name: "accounts", files }), files };
+}
+
+export function accountsClient(scope: Scope) {
+  const { ask, definition } = scope;
   return {
-    current,
-    async require() {
-      const account = await current();
-      if (!account) throw signInRedirect(currentContext(), signInPath(definition));
-      return account;
+    current: async (): Promise<FoundAccount | null> => ask("accounts.current", {}),
+    async save(changes: ValueObject): Promise<FoundAccount> {
+      const { values, files } = encodeAccount(definition, changes);
+      return ask("accounts.save", { changes: values }, files);
     },
+    signIn: signInClient(scope),
+    signOut: signOutWith(scope),
     get: anybody,
     list: anybody,
     all: anybody,
@@ -161,14 +195,7 @@ export function accountsClient({ ask, definition }: Scope) {
 }
 
 export function accountsSystem({ ask, definition }: Scope) {
-  /** The site's own fields, and what every account has. */
-  const encode = (values: ValueObject) => {
-    const files: File[] = [];
-    const text = { kind: "text" } as const;
-    const known = { email: text, name: text, phone: text, language: text };
-    const fields = { ...definition.accounts?.fields, ...known };
-    return { values: encodeFields(fields, values, { name: "accounts", files }), files };
-  };
+  const encode = (values: ValueObject) => encodeAccount(definition, values);
 
   const read = async (
     { where = {} }: { readonly where?: ValueObject },

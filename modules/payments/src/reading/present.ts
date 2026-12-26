@@ -7,6 +7,7 @@ import type * as Contract from "../contract/index.ts";
 import { eachProviderOnce, Providers } from "../providers.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { isGivenBack } from "../rules/money.ts";
+import { isPaidUp } from "../rules/renewals.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
 
@@ -27,6 +28,12 @@ function statusOf(payment: Payment): Contract.Payment["status"] {
   }
 }
 
+function renewalOf(one: Subscription, isAutomatic: boolean): Contract.Subscription["renewal"] {
+  if (isPaidUp(one)) return "paid";
+  if (!one.renews) return "off";
+  return isAutomatic ? "automatic" : "by_link";
+}
+
 export const presentSubscription = Effect.fnUntraced(function* (one: Subscription) {
   const hours = yield* hoursToCharge(one).pipe(Effect.orElseSucceed(() => null));
   return {
@@ -37,7 +44,9 @@ export const presentSubscription = Effect.fnUntraced(function* (one: Subscriptio
     for: oneRecord(recordOf(one)),
     every: one.every,
     paidUntil: wireDate(new Date(one.paidUntil)),
-    renewal: !one.renews ? "off" : hours === null ? "by_link" : "automatic",
+    pausedUntil: one.pausedUntil === null ? null : wireDate(new Date(one.pausedUntil)),
+    renewal: renewalOf(one, hours !== null),
+    parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
     lastPaymentFailed: one.failedAt !== null,
     manageUrl: yield* manageUrl(one),
   } satisfies Contract.Subscription;
@@ -91,3 +100,13 @@ function describe(payment: Payment, plans: ReadonlyMap<string, Contract.Subscrip
     renewal,
   } satisfies Contract.Payment;
 }
+
+/** What somebody sees of a payment if the buyer and whoever paid are two people, and they are one of them. */
+export const asPaidByAnother = ({
+  id,
+  title,
+  amount,
+  status,
+  refunded,
+  paidAt,
+}: Contract.Payment) => ({ id, title, amount, status, refunded, paidAt, buyer: null });

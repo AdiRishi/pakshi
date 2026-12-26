@@ -3,7 +3,7 @@ import type { Reader, Said } from "./said.ts";
 import { mainPart, speaks, write } from "./write.ts";
 
 /** The languages that Pakshi has for visitors. */
-export const ours = ["en", "fr", "hi", "mfe", "ar"];
+export const ours: readonly [string, ...string[]] = ["en", "fr", "hi", "mfe", "ar"];
 
 /** What the browser asks for, the most wanted first. */
 const wantedIn = (acceptLanguage: string) =>
@@ -54,4 +54,11 @@ export function chooseLanguage(acceptLanguage: string, site: Site): Reader {
     pickLanguage(acceptLanguage, first === undefined ? site.languages : [first, ...others]),
     site,
   );
+}
+
+/** The one of a page. On a site with several languages, a page usually has its own in the address. */
+export function languageOfPage(pathname: string, acceptLanguage: string | null, site: Site) {
+  const parts = pathname.split("/");
+  const inPath = site.languages.find((language) => parts.includes(language));
+  return chooseLanguage(inPath ?? acceptLanguage ?? "", site);
 }

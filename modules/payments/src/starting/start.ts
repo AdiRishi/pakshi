@@ -1,4 +1,5 @@
 import { Access } from "@repo/access";
+import { Accounts } from "@repo/accounts";
 import { inEnglish } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
@@ -9,21 +10,28 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
+import { boughtInParts } from "../books/in-parts.ts";
 import { moneyOf } from "../books/money-of.ts";
-import type { Payment } from "../books/rows.ts";
+import type { Payment, Subscription } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
 import type { payments } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
 import { checkKeys, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
-import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
+import {
+  answersAgain,
+  isTheirs,
+  nothingToPay,
+  purchaseName,
+  type Sale,
+} from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { payUrl, returnUrl } from "./addresses.ts";
+import { manageUrl, payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
 import { closePages, prepareHold, releaseOthers, type SaveGoods } from "./hold.ts";
 import { invalid, readSale } from "./sale.ts";
@@ -79,6 +87,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
     opens: null,
     until: null,
     every: null,
+    times: null,
     for: null,
     once: null,
   };
@@ -114,6 +123,7 @@ export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
       opens: null,
       until: null,
       every: null,
+      times: null,
       for: null,
       once: null,
     },
@@ -147,7 +157,10 @@ const startSale = Effect.fnUntraced(function* (
   if (nothing !== null)
     return {
       id: nothing.payment,
-      url: yield* returnUrl(input.returnTo, { id: nothing.payment, goods: sale.goods }),
+      url:
+        nothing.plan === null
+          ? yield* returnUrl(input.returnTo, { id: nothing.payment, goods: sale.goods })
+          : yield* manageUrl(nothing.plan),
     };
 
   for (;;) {
@@ -170,15 +183,19 @@ const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
     });
 });
 
-/** They own what it opens, or have the same plan already. */
+/**
+ * They own what it opens, have the same plan already, or pay for it in parts. `plan` is one whose page
+ * says something that they have to know, such as until when it is paused.
+ */
 const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuyer) {
   const access = yield* Access;
   const { accountId } = buyer;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
-  if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
-  if (sale.every === null) return null;
+  if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID(), plan: null };
+  const inParts = yield* boughtInParts(buyer, sale);
+  if (sale.every === null) return inParts && { payment: planPayment(inParts), plan: inParts };
   const now = yield* Clock.currentTimeMillis;
-  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for, now);
+  const { plans } = yield* runningPlansOf(buyer, sale.for, now);
   const decision = decide(
     {
       opens: sale.opens,
@@ -186,6 +203,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
       amount: sale.amount.minorUnits,
       currency: sale.amount.currency,
       every: sale.every,
+      times: sale.times,
       first: sale.first,
       buyer,
       creates: sale.creates.length > 0,
@@ -193,11 +211,17 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
     plans,
     { now, timeZone: yield* siteTimeZone, owns, least: 0 },
   );
-  if (decision.kind === "owned" && !decision.stops.length) return { payment: crypto.randomUUID() };
-  if (decision.kind !== "same") return null;
-  const one = subscriptions.get(decision.plan);
-  return { payment: one?.lastPayment ?? one?.nextPayment ?? crypto.randomUUID() };
+  if (decision.kind === "owned" && !decision.stops.length)
+    return { payment: crypto.randomUUID(), plan: null };
+  if (decision.kind !== "same") return inParts && { payment: planPayment(inParts), plan: inParts };
+  const one = yield* (yield* Books).subscriptions.one(decision.plan);
+  return {
+    payment: one?.lastPayment ?? one?.nextPayment ?? crypto.randomUUID(),
+    plan: one?.pausedUntil == null ? null : one,
+  };
 });
+
+const planPayment = ({ lastPayment }: Subscription) => lastPayment ?? crypto.randomUUID();
 
 /** Finds or makes the payment. `null` if something changed it meanwhile, so that it starts again. */
 const open = Effect.fnUntraced(function* (
@@ -207,7 +231,7 @@ const open = Effect.fnUntraced(function* (
   saveGoods: SaveGoods | null,
 ) {
   const { payments, note } = yield* Books;
-  const { extension } = yield* Call;
+  const { extension, visitor } = yield* Call;
   yield* checkCurrency(sale);
   const names = (
     sale.for || sale.goods !== null || sale.bill !== null ? [null] : purchasersOf(buyer)
@@ -218,7 +242,11 @@ const open = Effect.fnUntraced(function* (
   if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled) };
 
   const opened = known.find(({ state }) => state === "open") ?? null;
+  // A record has one bill of a name, whoever pays. Starting it again takes it from nobody.
+  const isOthers =
+    opened !== null && sale.for !== null && visitor !== null && !mayTakeOver(opened, buyer);
   const isSameBuyer =
+    isOthers ||
     !buyer.emailIsGiven ||
     opened?.buyerEmail == null ||
     opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
@@ -230,13 +258,20 @@ const open = Effect.fnUntraced(function* (
 
   const kept = isSameBuyer ? opened : null;
   const row = kept
-    ? nextTerms(kept, input, sale, buyer)
-    : newPayment(input, sale, buyer, {
-        purchase: names[0] ?? null,
-        extension,
-        createdAt: yield* Clock.currentTimeMillis,
-        language: input.language ?? (yield* Call).release.definition.languages[0],
-      });
+    ? isOthers
+      ? nextTerms(kept, kept, sale, nobodyNew)
+      : nextTerms(kept, input, sale, buyer)
+    : newPayment(
+        input,
+        sale,
+        { ...buyer, accountId: yield* memberFor(sale, buyer) },
+        {
+          purchase: names[0] ?? null,
+          extension,
+          createdAt: yield* Clock.currentTimeMillis,
+          language: input.language ?? (yield* Call).release.definition.languages[0],
+        },
+      );
   const hold = yield* prepareHold(row, sale, kept, saveGoods);
   const save = transaction(
     Effect.gen(function* () {
@@ -270,6 +305,41 @@ const open = Effect.fnUntraced(function* (
   yield* saveForNothing(row.id);
   return { id: row.id, url: yield* returnUrl(input.returnTo, row) };
 });
+
+/**
+ * The account that a new payment is for. The business can write a bill to an address that somebody has
+ * signed in with, and then they find it at once. A plan waits for whoever has the card.
+ */
+const memberFor = Effect.fnUntraced(function* (
+  { every }: Sale,
+  { accountId, email, emailIsGiven }: KnownBuyer,
+) {
+  const isWritten = emailIsGiven && (yield* Call).visitor === null && every === null;
+  if (accountId !== null || email === null || !isWritten) return accountId;
+  return yield* (yield* Accounts).findByEmail(email, { proven: true });
+});
+
+/** Says nothing about who buys, so that what is known stays. */
+const nobodyNew: KnownBuyer = {
+  accountId: null,
+  guest: null,
+  email: null,
+  name: null,
+  place: null,
+  emailIsGiven: false,
+  nameIsGiven: false,
+};
+
+/** Whether an open payment is theirs, or nobody's yet. The business can have sent it to their address. */
+const mayTakeOver = (payment: Payment, buyer: KnownBuyer) => {
+  const { accountId, guest, buyerEmail } = payment;
+  if (accountId !== null || guest !== null) return isTheirs(payment, buyer);
+  const isToThem =
+    buyer.accountId !== null &&
+    !buyer.emailIsGiven &&
+    buyerEmail?.toLowerCase() === buyer.email?.toLowerCase();
+  return buyerEmail === null || isToThem;
+};
 
 /** The payments of this buyer for the same purchase that aren't over. */
 const knownPayments = Effect.fnUntraced(function* (
@@ -321,20 +391,27 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
 
 const hasSameTerms = (
   payment: Payment,
-  { title, amount, first, lines, opens, until, every }: Sale,
+  { title, amount, first, lines, opens, until, every, times }: Sale,
 ) =>
   payment.title === title &&
   payment.price === amount.minorUnits &&
   payment.firstPrice === first &&
   payment.currency === amount.currency &&
   payment.every === every &&
+  payment.times === times &&
   payment.opensUntil === until &&
   Equal.equals(payment.lines, lines) &&
   Equal.equals(payment.opens, opens);
 
+/** What an account has belongs to no browser as well. */
+const ownerOf = (known: Payment, buyer: KnownBuyer) => {
+  const accountId = buyer.accountId ?? known.accountId;
+  return { accountId, guest: accountId === null ? (known.guest ?? buyer.guest) : null };
+};
+
 const nextTerms = (
   known: Payment,
-  { returnTo, cameFrom, metadata, language = known.language }: Asked,
+  { returnTo, cameFrom, metadata, language = known.language }: Omit<Asked, "buyer">,
   sale: Sale,
   buyer: KnownBuyer,
 ): Payment => ({
@@ -350,12 +427,13 @@ const nextTerms = (
   lines: sale.lines,
   opens: sale.opens,
   opensUntil: sale.until,
+  times: sale.times,
   deal: null,
   buyerName: buyer.name ?? known.buyerName,
+  nameIsGiven: buyer.name === null ? known.nameIsGiven : buyer.nameIsGiven,
   buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
   buyerPlace: buyer.place ?? known.buyerPlace,
-  accountId: buyer.accountId ?? known.accountId,
-  guest: known.guest ?? (buyer.accountId === null ? buyer.guest : null),
+  ...ownerOf(known, buyer),
   metadata,
   returnTo,
   cameFrom,
@@ -387,10 +465,12 @@ const newPayment = (
   opens: sale.opens,
   opensUntil: sale.until,
   every: sale.every,
+  times: sale.times,
   forCollection: sale.for?.collection ?? null,
   forId: sale.for?.id ?? null,
   once: sale.once,
   buyerName: buyer.name,
+  nameIsGiven: buyer.nameIsGiven,
   buyerEmail: buyer.email,
   buyerPlace: buyer.place,
   accountId: buyer.accountId,
@@ -407,6 +487,8 @@ const newPayment = (
   subscriptionId: null,
   renewal: false,
   deal: null,
+  dueOn: null,
+  remindAt: null,
   paidBy: null,
   paidAt: null,
   version: 0,

@@ -1,5 +1,5 @@
 import { covers, sharesCollection, type Opens } from "./opens.ts";
-import { endOf, lengthOf, type Calendar, type Every } from "./periods.ts";
+import { endOf, isLonger, lengthOf, type Calendar, type Every } from "./periods.ts";
 
 export interface RecordName {
   readonly collection: string;
@@ -22,6 +22,8 @@ export interface Plan {
   readonly amount: number;
   readonly currency: string;
   readonly every: Every;
+  /** After so many payments it is theirs. */
+  readonly times: number | null;
   readonly buyer: Buyer;
 }
 export interface NewPlan extends Plan {
@@ -114,6 +116,8 @@ const isSameEmail = (one: string, other: string | null) =>
 function takesOver(plan: NewPlan, old: RunningPlan) {
   if (isGift(old) || isGift(plan, plan.creates)) return false;
   if (old.record) return isSameRecord(plan.record, old.record);
+  // A price in parts buys something for good, so it goes on beside whatever they subscribe to.
+  if (plan.times !== null || old.times !== null) return false;
   if (!isSameBuyer(plan.buyer, old.buyer)) return false;
   const coversOld = covers(plan.opens, old.opens) || covers(plan.opens, old.paid.opens);
   const hasRecord = plan.creates || plan.record !== null;
@@ -131,6 +135,7 @@ const isSamePlan = (plan: NewPlan, old: RunningPlan) =>
   plan.amount === old.amount &&
   plan.currency === old.currency &&
   plan.every === old.every &&
+  plan.times === old.times &&
   old.renews &&
   !old.lastPaymentFailed;
 
@@ -162,10 +167,10 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
     old.paid.currency === plan.currency &&
     !old.paid.onItsWay;
   const covering = taken.filter((old) => hasTime(old) && oldCovers(old, plan));
-  const becomesYearly = covering.some(
-    ({ paid }) => covers(plan.opens, paid.opens) && plan.every === "year" && paid.every === "month",
+  const getsLonger = covering.some(
+    ({ paid }) => covers(plan.opens, paid.opens) && isLonger(plan.every, paid.every),
   );
-  const startsNow = plan.creates || !covering.length || becomesYearly;
+  const startsNow = plan.creates || !covering.length || getsLonger;
   const waitsFor = plan.creates
     ? []
     : taken.filter(
@@ -193,6 +198,7 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
       olds.filter(
         (old) =>
           !taken.includes(old) &&
+          old.times === null &&
           old.renews &&
           old.record === null &&
           plan.record === null &&

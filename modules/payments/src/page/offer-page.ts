@@ -2,6 +2,7 @@ import { button, form, formParts, hidden, html, show, type Visit } from "@repo/p
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
+import { manageUrl } from "../starting/addresses.ts";
 import { cameFrom, named, toReturn, trouble, writingFor } from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
 import {
@@ -22,13 +23,20 @@ export interface Tried {
   readonly place?: TypedPlace;
   readonly placeMistakes?: TypedMistakes;
 }
+interface Around extends Tried {
+  /** Where the owner of a plan signs in, if nobody knows whether it is them. */
+  readonly signIn: string | null;
+  readonly goesToAnother: boolean;
+  /** The name on the bill, for whoever pays it for somebody else. */
+  readonly paysFor: string | null;
+}
 
 /** What is bought, what it costs when, what stops, and what the buyer has to say. */
 export const showOffer = Effect.fnUntraced(function* (
   visit: Visit,
   payment: Payment,
   shown: Shown,
-  tried: Tried,
+  tried: Around,
 ) {
   if (shown.kind === "done") return yield* toReturn(visit, payment);
   const { say, date } = yield* writingFor(visit);
@@ -48,6 +56,27 @@ export const showOffer = Effect.fnUntraced(function* (
     });
   }
 
+  if (shown.kind === "in_parts") {
+    if (!shown.plan)
+      return yield* show(visit, {
+        title: say("inPartsByThem"),
+        body: html`<p class="lead">${say("inPartsByThemWhy")}</p>
+          <p class="others"><a href="${back.href}" target="_top">${say("goneBack")}</a></p>`,
+      });
+    const { title, timesPaid, times } = shown.plan;
+    return yield* show(visit, {
+      title: say("byParts"),
+      body: html`<p class="lead">${say("byPartsWhy", { plan: named([{ title }]) })}</p>
+        <p>${say("partsPaid", { paid: String(timesPaid), times: String(times) })}</p>
+        <p>
+          <a class="button" href="${yield* manageUrl(shown.plan)}" target="_top"
+            >${say("byPartsSee")}</a
+          >
+        </p>
+        <p class="others"><a href="${back.href}" target="_top">${say("goneBack")}</a></p>`,
+    });
+  }
+
   const { offer } = shown;
   const missing = yield* missingOf(payment);
   const known = payment.buyerPlace ?? (missing && (yield* lastPlace(payment)));
@@ -58,7 +87,8 @@ export const showOffer = Effect.fnUntraced(function* (
   return yield* show(visit, {
     title: payment.title,
     body: html`${tried.trouble !== undefined && trouble(tried.trouble)}
-      ${yield* describeOffer(visit, payment, offer)}
+      ${yield* describeOffer(visit, payment, offer, tried)}
+      ${tried.signIn !== null && html`<p><a href="${tried.signIn}">${say("isYours")}</a></p>`}
       ${form(
         { to: path },
         hidden("at", String(offer.at)),
@@ -100,10 +130,15 @@ export const showOffer = Effect.fnUntraced(function* (
 });
 
 /** What is due now and later, and what stops, in sentences. */
-const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment, offer: Offer) {
+const describeOffer = Effect.fnUntraced(function* (
+  visit: Visit,
+  payment: Payment,
+  offer: Offer,
+  { goesToAnother, paysFor }: Around,
+) {
   const { say, money, date } = yield* writingFor(visit);
   const { currency, every, lines } = payment;
-  const { deal, credit, due, after, isAutomatic, stops, asksToStop } = offer;
+  const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say("dueOn", { day: date(deal.starts) }) : say("dueNow");
   return html`<dl class="sums">
@@ -132,15 +167,19 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
     </dl>
     ${deal?.waits && html`<p><strong>${say("nothingNow")}</strong></p>`}
     ${deal && !deal.waits && due === 0 && html`<p>${say("nothingNow")} ${say(credit > 0 ? "coveredUntil" : "freeUntil", { day: date(deal.until) })}</p>`}
+    ${goesToAnother && !isForAnother && html`<p>${paysFor === null ? say("goesTo") : say("goesTo_for", { name: paysFor })}</p>`}
+    ${every && isForAnother && html`<p>${paysFor === null ? say(`once_${every}`) : say(`once_${every}_for`, { name: paysFor })}</p>`}
     ${
       after &&
       every &&
+      !isForAnother &&
       html`<p>
         ${say(isAutomatic ? "after" : "afterByLink", {
           amount: money(after.amount, currency),
           every: say(every),
           day: date(after.at),
         })}
+        ${payment.times !== null && say("inParts", { times: String(payment.times) })}
       </p>`
     }
     ${

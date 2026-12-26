@@ -1,7 +1,7 @@
-import type { Json } from "@repo/definition/wire";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { Browser, Page } from "../browser.ts";
+import type { Page } from "../browser.ts";
+import { openWithGoogle } from "../google.ts";
 import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
 
 afterEach(() => {
@@ -42,8 +42,12 @@ it("signs somebody in with a code, and brings them and their cart back", async (
     { name: "account.joined", event: { account: { email: asha } } },
   ]);
 
+  // What waits for an address moves in a browser without a cookie too.
+  await site.rows("INSERT INTO carts VALUES ('tom&asha@home.xn--p1ai')");
   const other = site.browser();
   await signIn(site, other, "tom&asha@home.xn--p1ai");
+  const tom = accountIn(await site.ask("accounts.current", {}, { visitor: visitorOf(other) }));
+  expect(await site.rows("SELECT owner FROM carts")).toContainEqual({ owner: tom.id });
   expect(visitorOf(other).session).not.toBeNull();
   const third = site.browser();
   for (const email of ["josé@home.example", "aſha@home.example"]) {
@@ -241,10 +245,20 @@ it("forgets whoever never answered the site's questions, and doesn't count them 
   expect(await site.ask("accounts.list", everybody)).toMatchObject({ ok: { items: [] } });
   const count = () => site.rows("SELECT count(*) AS people FROM accounts");
   expect(await count()).toEqual([{ people: 1 }]);
+  // So nothing may be put down for them, such as a bill that the business writes to this address.
+  expect(await site.provenOwnerOf(asha)).toBeNull();
   vi.setSystemTime(new Date("2027-01-03T09:00:00Z"));
   await site.tick();
   expect(await count()).toEqual([{ people: 0 }]);
   expect(await site.events()).toEqual([]);
+
+  // Once they have bought something, they stay, also if they leave at the questions again.
+  await signIn(site, site.browser(), asha);
+  const id = await site.findOrAdd({ email: asha, name: null, phone: null, language: null });
+  await signIn(site, site.browser(), asha);
+  vi.setSystemTime(new Date("2027-01-06T09:00:00Z"));
+  await site.tick();
+  expect(await site.rows("SELECT id FROM accounts")).toEqual([{ id }]);
 });
 
 it.each([
@@ -274,25 +288,6 @@ it("keeps the code of an email that failed out of the database", async () => {
     );
     expect(failed?.payload).toBe(JSON.stringify({ to: email }));
   }
-});
-
-it("says so when a code can't go out just now, and sends one a moment later", async () => {
-  let isFull = true;
-  const site = await openSite({
-    beforeSending: () => {
-      if (isFull) throw new Error("The queue is full.");
-    },
-  });
-  const browser = site.browser();
-  const email = "asha@home.example";
-  const page = await browser.submit(await browser.open("/pakshi/sign-in"), "/pakshi/sign-in", {
-    email,
-  });
-  expect(page.status).toBe(503);
-  expect(page.html).toContain("Try again in a minute.");
-  isFull = false;
-  await browser.submit(page, "/pakshi/sign-in", { email });
-  expect(await site.codeFor(email)).toMatch(/\d{4} \d{4}/u);
 });
 
 it("refuses a form that another site sends", async () => {
@@ -413,59 +408,6 @@ it("doesn't let anybody fill a mailbox, or keep its owner out from one place", a
   expect(await site.emails()).toHaveLength(30);
 });
 
-/** A site whose visitors can come with Google. `google` is what Google says about the next one. */
-async function openWithGoogle(join: "anyone" | "invited" = "anyone") {
-  let google = { email: "" };
-  const asked: URLSearchParams[] = [];
-  const part = (value: Json) =>
-    new TextEncoder()
-      .encode(JSON.stringify(value))
-      .toBase64({ alphabet: "base64url", omitPadding: true });
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const request = new Request(input, init);
-    expect(request.url).toBe("https://oauth2.googleapis.com/token");
-    asked.push(new URLSearchParams(await request.text()));
-    const now = Math.floor(Date.now() / 1000);
-    const claims = {
-      iss: "https://accounts.google.com",
-      aud: "client",
-      iat: now,
-      exp: now + 3600,
-      sub: `google-${google.email}`,
-      name: "Asha Rao",
-      email_verified: true,
-      ...google,
-    };
-    const id_token = `${part({ alg: "RS256", kid: "1" })}.${part(claims)}.x`;
-    return Response.json({ id_token, access_token: "at", token_type: "Bearer", expires_in: 3599 });
-  });
-  const site = await openSite({ accounts: { join, signInWith: ["email", "google"] } });
-  const goToGoogle = async (browser: Browser) => {
-    const { url } = await browser.submit(
-      await browser.open(`${signInPage}?returnTo=/courses`),
-      "/pakshi/sign-in/google",
-    );
-    expect(url.origin).toBe("https://accounts.google.com");
-    return url.searchParams;
-  };
-  const comeBack = async (browser: Browser, sent: URLSearchParams) => {
-    expect(sent.get("redirect_uri")).toBe("https://school.example/pakshi/auth/callback/google");
-    const answer = new URLSearchParams({ state: sent.get("state") ?? "", code: "g" });
-    return browser.open(`/pakshi/auth/callback/google?${answer.toString()}`);
-  };
-  return {
-    ...site,
-    asked,
-    goToGoogle,
-    comeBack,
-    /** Goes there and back as somebody with this address. */
-    comeWithGoogle: async (browser: Browser, email: string, hd?: string) => {
-      google = { email, ...(hd !== undefined && { hd }) };
-      return comeBack(browser, await goToGoogle(browser));
-    },
-  };
-}
-
 it("signs in with Google, in the browser that went there, and as the person who ordered before", async () => {
   const site = await openWithGoogle();
   const email = "asha@gmail.com";
@@ -515,8 +457,10 @@ it("lets nobody in with Google on an invited site who only ordered or is a stran
   }
   // So staff can still correct the address.
   expect(await site.rows("SELECT email_proven FROM accounts")).toEqual([{ email_proven: 0 }]);
+  expect(await site.provenOwnerOf("ines@gmail.com")).toBeNull();
   await site.ask("accounts.add", { person: { email: "ines@gmail.com" }, invite: null });
   const browser = site.browser();
   await site.comeWithGoogle(browser, "ines@gmail.com");
   expect(visitorOf(browser).session).not.toBeNull();
+  expect(await site.provenOwnerOf("Ines@gmail.com")).not.toBeNull();
 });

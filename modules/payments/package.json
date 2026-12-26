@@ -27,6 +27,7 @@
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
+    "@repo/fields": "workspace:*",
     "@repo/invoices": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",

@@ -1,5 +1,4 @@
 import { getRequestHeader } from "@tanstack/react-start/server";
-import { refused } from "pakshi";
 
 import { site } from "./site";
 
@@ -8,12 +7,25 @@ export type Pays = "INR" | "GBP";
 /** The country of the first purchase decides for good, so that a journey doesn't change a price. */
 export async function currencyOfVisitor(): Promise<Pays> {
   const account = await site.accounts.current();
-  return account?.paysIn ?? (getRequestHeader("cf-ipcountry") === "IN" ? "INR" : "GBP");
+  return (
+    (account && (await readChosen(account.id))) ??
+    (getRequestHeader("cf-ipcountry") === "IN" ? "INR" : "GBP")
+  );
 }
 
-/** What the buyer pays in, from now on. Sends anyone who isn't signed in to the sign-in page. */
-export async function settleCurrency(): Promise<Pays> {
-  const { id, paysIn: known } = await site.accounts.require();
+/** Asha decides about it, so an account that a page gets doesn’t have it. */
+async function readChosen(id: string) {
+  const account = await site.system.accounts.get({ id });
+  return account?.paysIn ?? null;
+}
+
+export interface Buyer {
+  readonly id: string;
+}
+
+/** What the buyer pays in, from now on. */
+export async function settleCurrency({ id }: Buyer): Promise<Pays> {
+  const known = await readChosen(id);
   if (known) return known;
   const paysIn = await currencyOfVisitor();
   await site.system.accounts.update(id, { paysIn });
@@ -21,26 +33,9 @@ export async function settleCurrency(): Promise<Pays> {
 }
 
 /** What the visitor has paid for while the bank hasn’t answered, which can take days. */
-export async function readWaitingPayment(id: string | undefined) {
+export async function readWaitingPayment(id: string | null) {
   const payment = id ? await site.payments.get(id) : null;
   return payment?.status === "processing" ? payment.title : null;
-}
-
-/** Where to pay, or what to tell the visitor instead. */
-export type Sale = { url: string } | { problem: string };
-
-/** Puts the refusals that a visitor can cause into words, and lets every other error through. */
-export async function sell(
-  start: () => Promise<{ url: string }>,
-  words: { full?: string; duplicate?: string },
-): Promise<Sale> {
-  try {
-    return await start();
-  } catch (error) {
-    if (words.full && refused(error, "full")) return { problem: words.full };
-    if (words.duplicate && refused(error, "duplicate")) return { problem: words.duplicate };
-    throw error;
-  }
 }
 
 /**

@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/arima";
 @import "@fontsource-variable/anek-tamil";
+@import "./blocks/sign-in.css" layer(components);
+@import "./blocks/account.css" layer(components);
 
 @theme {
   --font-sans: "Anek Tamil Variable", system-ui, sans-serif;

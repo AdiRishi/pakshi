@@ -9,8 +9,8 @@ const root = createRoute({
   path: "/menus",
   staticData: {
     isHere: ({ site, can }) => site.menus.length > 0 && can("website.read"),
-    menu: ({ t }) => [
-      { part: "website", label: t("menu.menus"), icon: ListTree, link: { to: "/menus" } },
+    menu: ({ names }) => [
+      { part: "website", label: names.menus, icon: ListTree, link: { to: "/menus" } },
     ],
   },
 });

@@ -12,6 +12,7 @@ import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
 import { checkTodo } from "./check/todo.ts";
+import { checkViews } from "./check/views.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
@@ -38,11 +39,13 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...written.flatMap(([name, collection]) => [
       ...checkNames(name, collection),
       ...checkOwner(name, collection, site),
+      ...checkReaders(name, collection),
       ...checkFields(name, collection.fields, site, collection.made),
       ...checkPath(name, collection),
       ...checkCapacity(name, collection, site),
       ...checkShowIf(name, collection),
       ...checkTodo(name, collection),
+      ...checkViews(name, collection),
       ...checkRetain(name, collection),
     ]),
     ...checkDeleting(site),
@@ -54,6 +57,14 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }
+
+const checkReaders = (collection: string, { fields, readers = [] }: CollectionDefinition) =>
+  readers
+    .filter((name) => fields[name]?.kind !== "account")
+    .map(
+      (name) =>
+        `${collection}.readers names "${name}", and ${collection} has no field.account() with this name.`,
+    );
 
 function checkOwner(collection: string, { owned }: CollectionDefinition, site: Checked) {
   return owned && !site.accounts

@@ -1,5 +1,5 @@
-import { Published } from "@repo/data";
-import { Call } from "@repo/module/runtime";
+import { published } from "@repo/data/contract";
+import { ask, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Found } from "../contract/index.ts";
@@ -21,7 +21,6 @@ export const show = Effect.fnUntraced(function* (
   { limit, currency }: Pick<Asked, "limit" | "currency">,
 ) {
   const { search = {}, collections } = (yield* Call).release.definition;
-  const { read, texts } = yield* Published;
   const candidates = [
     ...Map.groupBy(ranked, ({ collection, entry }) => nameOf(collection, entry)).values(),
   ].slice(0, limit + inReserve);
@@ -35,13 +34,13 @@ export const show = Effect.fnUntraced(function* (
       const fields = search[collection] ?? [];
       const [entries, now] = yield* Effect.all(
         [
-          read(collection, ids, language, currency),
-          texts(collection, ids, { fields, languages: [language] }),
+          ask(published, "read", { collection, ids, language, currency }),
+          ask(published, "texts", { collection, ids, fields, languages: [language] }),
         ],
         { concurrency: 2 },
       );
       return now.flatMap(({ id, fields: said }) => {
-        const entry = entries.get(id);
+        const entry = entries[id];
         const words = new Map(
           said.map(({ field, lines }) => [
             field,
@@ -53,12 +52,12 @@ export const show = Effect.fnUntraced(function* (
     }),
     { concurrency: "unbounded" },
   );
-  const published = new Map(found.flat());
+  const now = new Map(found.flat());
 
   return candidates
     .flatMap((passages): readonly Found[] => {
       for (const { collection, entry: id, language, field, at, text } of passages) {
-        const { entry, words } = published.get(nameOf(collection, id, language)) ?? {};
+        const { entry, words } = now.get(nameOf(collection, id, language)) ?? {};
         if (!entry || !words?.get(field)?.includes(withoutSpaces(text))) continue;
         const definition = collections[collection]?.fields[field];
         const isPrivate = definition && "private" in definition && definition.private === true;

@@ -1,13 +1,19 @@
-import { sweepAfter, timeOfCopy } from "@repo/module/host";
+import { timeOfCopy } from "@repo/module/host";
 import type { Migrations, Module } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
   [
-    /* A job that was saved together with a change, until the queue has it. */
-    `CREATE TABLE pakshi_jobs_saved (
+    /* Work for later, until it succeeded. `due_at` is when somebody has to look at it next. While it
+       runs, that is the time until which its run is believed, so one whose object ended comes due by
+       itself. See `takeJobs` for one that `was_cut_off`. One that is saved again gets another `revision`. A secret payload is locked with the
+       site's own key, and `payload` is what staff may see of it. */
+    `CREATE TABLE pakshi_jobs (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL,
-      due_at INTEGER NOT NULL, revision TEXT NOT NULL) STRICT`,
-    `CREATE INDEX pakshi_jobs_saved_due ON pakshi_jobs_saved (due_at)`,
+      secret TEXT, due_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+      revision TEXT NOT NULL, is_running INTEGER NOT NULL DEFAULT 0,
+      was_cut_off INTEGER NOT NULL DEFAULT 0) STRICT`,
+    `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at)`,
+    `CREATE INDEX pakshi_jobs_running ON pakshi_jobs (is_running) WHERE is_running = 1`,
     /* A job that failed at least once and hasn't succeeded since. `says` tells staff why, if the
        job knows, and `request` finds its lines in the log. Without `can_run_again`, staff can only
        dismiss it. Once somebody is erased, `is_forgotten` says that nothing is known of it any more. */
@@ -31,9 +37,10 @@ export const jobsModule: Module = {
     without: ["pakshi_schedules"],
     afterwards: [
       // The site itself was doing these. What was planned for later still has to happen.
-      `DELETE FROM pakshi_jobs_saved WHERE due_at <= ${timeOfCopy} + ${sweepAfter}`,
-      // The queue isn't in the copy, so nobody brings them again, and staff have to look.
+      `DELETE FROM pakshi_jobs WHERE due_at <= ${timeOfCopy} OR attempts > 0`,
+      // Nobody tries these again, so staff have to look.
       `UPDATE pakshi_jobs_failed SET status = 'failed' WHERE status = 'retrying'`,
     ],
+    withoutKey: ["DELETE FROM pakshi_jobs WHERE secret IS NOT NULL"],
   },
 };

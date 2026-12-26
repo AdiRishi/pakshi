@@ -1,3 +1,4 @@
+import { write } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
 import {
   button,
@@ -15,14 +16,15 @@ import {
 import * as Effect from "effect/Effect";
 
 import { cleanEmail } from "../people/rows.ts";
-import { endSession, findSession } from "../sessions/sessions.ts";
-import { useCode } from "../sign-in/code.ts";
+import { findSession } from "../sessions/sessions.ts";
+import { arrive, type goFurther } from "../sign-in/arrive.ts";
+import { addressAfter } from "../sign-in/browser.ts";
+import { tooOften, useCode } from "../sign-in/code.ts";
 import { codeMinutes, readCode } from "../sign-in/digits.ts";
-import { enter } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
 import { codePath, detailsAddress, signInAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { addressAfter, showSignIn, tooOften } from "./sign-in.ts";
+import { showSignIn } from "./sign-in.ts";
 
 /** The input for a code from an email. */
 export const codeInput = (visit: Visit, isWrong: boolean) => {
@@ -69,29 +71,20 @@ export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWr
   return show(visit, { title: say("codeTitle"), status: isWrong ? 422 : 200, body });
 };
 
-/** Better Auth has made a session for somebody. They go where they belong, with its cookies. */
-export const arrive = Effect.fnUntraced(function* (
+/** Leads somebody who has a session where they belong, with the cookies for their browser. */
+export const lead = Effect.fnUntraced(function* (
   visit: Visit,
-  accountId: string,
+  { next, cookies }: Effect.Success<ReturnType<typeof goFurther>>,
   returnTo: string,
-  cookies: readonly string[],
 ) {
-  // The session that this browser had before can be that of somebody else.
-  yield* Effect.orDie(endSession);
-  return yield* goFurther(visit, accountId, returnTo, cookies);
-});
-
-/** Lets somebody in who has a session, once the site knows about them what it needs. */
-export const goFurther = Effect.fnUntraced(function* (
-  visit: Visit,
-  accountId: string,
-  returnTo: string,
-  cookies: readonly string[] = [],
-) {
-  const next = yield* Effect.orDie(enter(accountId, visit.language.tag));
-  if (next === "details") return yield* goOn(visit, detailsAddress(returnTo), cookies);
-  if (next === "over") return yield* startAgain(visit, returnTo);
-  return yield* leave(visit, new URL(returnTo), cookies);
+  switch (next) {
+    case "details":
+      return yield* goOn(visit, detailsAddress(returnTo), cookies);
+    case "over":
+      return yield* startAgain(visit, returnTo);
+    case "signed_in":
+      return yield* leave(visit, new URL(returnTo), cookies);
+  }
 });
 
 /** For somebody whose sign-in can't go on. In another window they may be signed in by now. */
@@ -113,11 +106,15 @@ export const codeRoutes = [
       const used = yield* Effect.orDie(useCode(visit, email, readCode(textIn(form, "code"))));
       switch (used.is) {
         case "right":
-          return yield* arrive(visit, used.accountId, href, used.cookies);
+          return yield* lead(
+            visit,
+            yield* Effect.orDie(arrive(visit, used.accountId, used.cookies)),
+            href,
+          );
         case "wrong":
           return yield* showCodeForm(visit, email, href, true);
         case "too_many": {
-          const problem = tooOften(visit, "tooManyWrong", used.minutes);
+          const problem = write(tooOften("tooManyWrong", used.minutes), visit.language);
           return yield* showSignIn(visit, href, { status: 429, email, problem });
         }
       }

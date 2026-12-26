@@ -28,12 +28,13 @@ export const advice = {
   access:
     'Access belongs to accounts. Add accounts: { join: "anyone" } to defineSite in src/site.ts.',
   payments: 'Add payments: { currencies: { GBP: "stripe" } } to defineSite in src/site.ts.',
+  noCart: "site.system has no visitor, and a cart belongs to one. Use site.shop in a page.",
   shop: 'Add shop: { deliverTo: ["GB"] } to defineSite in src/site.ts.',
   email: 'Add email: { from: "hello@your-domain.example" } to defineSite in src/site.ts.',
   businessSends:
     "The business sends email, not the visitor. Use site.system.email.send({ to, subject, text }).",
   anybodysAccount:
-    "In a page, site.accounts knows only the visitor: current(). Use site.system.accounts for anybody else.",
+    "In a page, site.accounts knows only the visitor: current() and save(). Use site.system.accounts for anybody else.",
   search:
     'Add search: { articles: ["title", "body"] } to defineSite in src/site.ts, with the collections and fields to look in.',
   menus: 'Add menus: { main: { label: "Main menu" } } to defineSite in src/site.ts.',

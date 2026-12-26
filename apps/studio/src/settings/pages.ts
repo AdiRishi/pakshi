@@ -1,16 +1,24 @@
+import { isSameEverywhere } from "@repo/definition";
 import type { LinkProps } from "@tanstack/react-router";
 
 import { useWords } from "../i18n/words.ts";
 import { useCan } from "../shell/me.ts";
 import type { PageContext } from "../shell/menu.tsx";
-import { useSite } from "../shell/site.ts";
+import { useSite, type Site } from "../shell/site.ts";
 import { words } from "./words.ts";
+
+/** The content that says something else in each language. */
+export const translatedIn = ({ collections }: Pick<Site, "collections">) =>
+  collections.filter(
+    (one) => (one.made === "content" || one.made === "single") && !isSameEverywhere(one),
+  );
 
 /** Who may open which page of Settings, in the order of its index. */
 export const isPageHere = {
-  // How the business is paid is the owner's.
-  payments: ({ site, can }: PageContext) => site.payments && can("settings.edit"),
   invoices: ({ site, can }: PageContext) => site.invoices && can("settings.edit"),
+  connections: ({ can }: PageContext) => can("settings.edit"),
+  languages: ({ site, can }: PageContext) =>
+    site.languages.length > 1 && can("website.read") && translatedIn(site).length > 0,
   delivery: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   emails: ({ can }: PageContext) => can("settings.edit") || can("staff.edit"),
   team: ({ can }: PageContext) => can("staff.edit"),
@@ -21,7 +29,8 @@ export const isPageHere = {
 type SettingsPage = keyof typeof isPageHere;
 
 const links = {
-  payments: { to: "/settings/payments" },
+  connections: { to: "/settings/connections" },
+  languages: { to: "/settings/languages" },
   invoices: { to: "/settings/invoices" },
   delivery: { to: "/settings/delivery" },
   emails: { to: "/settings/emails" },
@@ -31,10 +40,11 @@ const links = {
   activity: { to: "/settings/activity" },
 } as const satisfies Record<SettingsPage, LinkProps>;
 const all: readonly SettingsPage[] = [
-  "payments",
   "invoices",
   "delivery",
   "emails",
+  "languages",
+  "connections",
   "team",
   "roles",
   "activity",

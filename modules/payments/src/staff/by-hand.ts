@@ -1,16 +1,15 @@
 import { placeForm } from "@repo/addresses/world";
-import { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import type { Said } from "@repo/definition/texts";
 import { dayOf, isDay, isEmailAddress } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
-import { runTheirs } from "../books/theirs.ts";
 import type { money } from "../contract/staff.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
@@ -22,12 +21,14 @@ import { checkLeft, closeUnpaid, leftOf } from "../refunding/refund.ts";
 import { takenByHand, wayOf } from "../rules/by-hand.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
+import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
+import { readDue } from "../starting/due.ts";
 import { closePages } from "../starting/hold.ts";
 import { startBill } from "../starting/start.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { staffName } from "./lines.ts";
-import { missing } from "./payments.ts";
+import { paymentOf } from "./payments.ts";
 
 /** An older day than this is a slip of the finger. */
 const oldest = 366 * 86_400_000;
@@ -35,8 +36,17 @@ const oldest = 366 * 86_400_000;
 const { said } = forStaff;
 const refuse = (says: Said) => staffRefusal("condition", says);
 
-const paymentOf = Effect.fnUntraced(function* (id: string) {
-  return (yield* (yield* Books).payments.one(id)) ?? (yield* missing());
+/**
+ * A payment with whoever brought staff the money. If one person has agreed on the page and nobody else,
+ * it is them. With two, nobody can know.
+ */
+const broughtFor = Effect.fnUntraced(function* (id: string) {
+  const payment = yield* paymentOf(id);
+  const { sql, attempts } = yield* Books;
+  const agreed = yield* attempts.find(sql`payment_id = ${id} AND payer IS NOT NULL`);
+  const payer = agreed.at(-1)?.payer;
+  const isAlone = payer && agreed.every((one) => isSamePerson(one.payer, payer));
+  return isAlone && payment.state === "open" ? asPaidBy(payment, payer) : payment;
 });
 
 /** The attempt with which staff wrote this payment down, if they did. */
@@ -69,7 +79,7 @@ const dealFor = Effect.fnUntraced(function* (payment: Payment, now: number) {
 export const prepareRecord = Effect.fnUntraced(function* ({
   payment: id,
 }: InputOf<typeof money, "prepare_record">) {
-  const payment = yield* paymentOf(id);
+  const payment = yield* broughtFor(id);
   const missing = yield* missingOf(payment);
   const form = missing && placeForm(missing.country, yield* staffReader);
   return {
@@ -129,7 +139,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
     yield* checkOpen(payment);
     return false;
   });
-  const payment = yield* paymentOf(id);
+  const payment = yield* broughtFor(id);
   if (yield* isWritten(payment)) return;
   // Before the page of the bank closes, because the buyer may be about to pay there.
   yield* whoPaid(payment, buyer);
@@ -139,7 +149,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
     Effect.gen(function* () {
       const { sql, attempts, payments, note } = yield* Books;
       const now = yield* Clock.currentTimeMillis;
-      const found = yield* paymentOf(id);
+      const found = yield* broughtFor(id);
       if (yield* isWritten(found)) return;
       const who = yield* whoPaid(found, buyer);
       const latest = { ...found, ...who };
@@ -187,11 +197,13 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
   left,
   reason,
   outcome,
+  due: day,
 }: InputOf<typeof money, "was_a_mistake">) {
   const payment = yield* paymentOf(id);
   if (!(yield* recordOf(payment))) return yield* refuse(said("mistake.notByHand"));
   if (payment.mistaken) return yield* sameOutcome(payment, outcome);
   yield* askFirst(yield* readFacts({ payment }));
+  const due = yield* readDue(day);
   const staff = yield* staffName;
   const call = yield* Call;
   return yield* transaction(
@@ -202,7 +214,7 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
       if (latest.mistaken) return yield* sameOutcome(latest, outcome);
       const facts = yield* readFacts({ payment: latest });
       yield* checkLeft(leftOf(facts, id), left, latest.currency);
-      const mistake = { payment: latest, attempt, staff, reason, outcome };
+      const mistake = { payment: latest, attempt, staff, reason, outcome, due };
       return { instead: yield* undoRecord(mistake) };
     }),
   ).pipe(Effect.provideService(Call, { ...call, extension: payment.extension }));
@@ -211,6 +223,7 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
 export const askForMoney = Effect.fnUntraced(function* ({
   amount,
   language,
+  due: day,
   sends,
   once,
   ...asked
@@ -224,6 +237,7 @@ export const askForMoney = Effect.fnUntraced(function* ({
   if (sends && buyer.email === null) return yield* wrong("email", said("ask.email"));
   if (buyer.email !== null && !isEmailAddress(buyer.email))
     return yield* wrong("email", said("ask.wrongEmail"));
+  const { dueOn, remindAt } = yield* readDue(day);
   const { languages } = (yield* Call).release.definition;
   const started = yield* startBill({
     bill: once,
@@ -232,7 +246,13 @@ export const askForMoney = Effect.fnUntraced(function* ({
     buyer,
     language: languages.find((one) => one === language) ?? languages[0],
   });
-  if (sends) yield* transaction(announce("asked", [started.id], { payment: started.id }));
+  yield* transaction(
+    Effect.gen(function* () {
+      const { payments } = yield* Books;
+      yield* payments.update(started.id, { dueOn, remindAt: sends ? remindAt : null });
+      if (sends) yield* announce("asked", [started.id], { payment: started.id });
+    }),
+  );
   return started;
 });
 
@@ -249,7 +269,7 @@ export const takeBillBack = Effect.fnUntraced(function* ({
   yield* transaction(
     Effect.gen(function* () {
       yield* closeUnpaid(id);
-      if (cancels && record) yield* runTheirs((yield* Records).delete([record]));
+      if (cancels && record) yield* ask(records, "remove", { records: [record] });
     }),
   );
 });

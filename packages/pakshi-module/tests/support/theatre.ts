@@ -1,6 +1,7 @@
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { dataLayer, dataModule } from "@repo/data/runtime";
+import { Collections } from "@repo/data";
+import { dataModule } from "@repo/data/runtime";
 import { fromPakshi } from "@repo/definition/hosting";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
@@ -12,7 +13,6 @@ import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import {
   aboutWith,
-  afterDeletingLayer,
   findSiteProvider,
   noticeRoute,
   openSiteProvider,
@@ -119,8 +119,8 @@ export async function openTheatre() {
     },
     modules: [dataModule, accessModule, invoicesModule, paymentsModule(findSiteProvider)],
     layer: accessServiceLayer.pipe(
-      Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
+      Layer.provideMerge(Collections.layer),
+      Layer.provideMerge(Layer.mergeAll(providers, Books.layer)),
       Layer.provideMerge(Layer.mergeAll(others, pretendPrinter, Layer.succeed(Bucket, env.FILES))),
     ),
     caller: {
@@ -164,6 +164,7 @@ export async function openTheatre() {
           cameFrom: "/",
           buyer: { name: null, email: "asha@home.example", place: null },
           taxCode: null,
+          times: null,
           metadata: {},
           creates: null,
           opens: null,

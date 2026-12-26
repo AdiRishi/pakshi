@@ -22,6 +22,7 @@ import type { Membership } from "./data.ts";
 import { PaymentLines } from "./lines.tsx";
 import { MembershipMark } from "./marks.tsx";
 import { useBuyerName, useMoney, useNames } from "./names.ts";
+import { usePausing } from "./pausing/use-pausing.tsx";
 import { StopMembership } from "./stop.tsx";
 import { Story } from "./story.tsx";
 import { words } from "./words.ts";
@@ -31,7 +32,7 @@ function useBack() {
   const { memberships } = useWords(words);
   return {
     label: memberships,
-    link: <Link to="/payments/memberships" search={wayOf("memberships")?.address ?? {}} />,
+    link: <Link to="/payments/memberships" search={wayOf("money.memberships")?.address ?? {}} />,
   };
 }
 
@@ -52,7 +53,7 @@ export function MembershipPage() {
 }
 
 function OneMembership({ membership }: { membership: Membership }) {
-  const { id, title, buyer, amount, every, state, card, record, replacedBy } = membership;
+  const { id, title, buyer, amount, every, state, card, record, parts, replacedBy } = membership;
   const text = useWords(words);
   const { language } = useUi();
   const money = useMoney();
@@ -62,6 +63,7 @@ function OneMembership({ membership }: { membership: Membership }) {
   const { titles, opened } = useNames(record ? [record] : [], membership.opens);
   const canStop = useCan()("payments.record") && state !== "over";
   const [isStopping, setIsStopping] = useState(false);
+  const pausing = usePausing(membership);
   const history = useHistoryOf({ kind: "subscription", collection: null, id, name: title });
   return (
     <Page
@@ -80,13 +82,14 @@ function OneMembership({ membership }: { membership: Membership }) {
             ]
           : []
       }
-      more={[history]}
+      more={[pausing.actions, history]}
       aside={
         <Section title={text.details}>
           <Facts
             items={[
               [text.who, <Buyer key="buyer" {...membership} />],
               [text.comesNext, next],
+              [text.parts, parts && text.partsOf(parts.paid, parts.of)],
               [
                 text.replaced,
                 replacedBy !== null && (
@@ -119,6 +122,7 @@ function OneMembership({ membership }: { membership: Membership }) {
         )}
       </Section>
       <Story story={membership.story} />
+      {pausing.dialog}
       {isStopping && (
         <StopMembership membership={membership} onClose={() => setIsStopping(false)} />
       )}
@@ -135,6 +139,8 @@ function useNext({ next, state, amount, card }: Membership) {
   if (!next) return null;
   const isFailing = state === "failing";
   const says = {
+    go_on: text.next.go_on,
+    warn: text.next.warn,
     charge: isFailing ? text.next.chargeAgain : text.next.charge,
     remind: text.next.remind,
     end: isFailing ? text.next.endFailing : text.next.end,

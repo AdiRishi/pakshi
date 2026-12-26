@@ -1,0 +1,48 @@
+import type { access } from "@repo/access/contract";
+import type { accounts, limits } from "@repo/accounts/contract";
+import type { data, events, forms, menus } from "@repo/data/contract";
+import type { DataStaffCall } from "@repo/data/contract/staff";
+import type { email } from "@repo/email/contract";
+import type { files } from "@repo/files/contract";
+import type { invoices } from "@repo/invoices/contract";
+import type { CallsOf, SiteOperationsOf, StaffOperationsOf } from "@repo/module/contract";
+import type { payments } from "@repo/payments/contract";
+import type { money } from "@repo/payments/contract/staff";
+import type { search } from "@repo/search/contract";
+import type { ShopCalls } from "@repo/shop/contract";
+import type { ShopStaffCalls } from "@repo/shop/contract/staff";
+import type { own, team, views } from "@repo/staff/contract";
+import type { transcripts } from "@repo/transcripts/contract";
+
+/** What the package `pakshi` asks for, on behalf of a visitor or of the business. */
+export type SiteCall =
+  | SiteOperationsOf<
+      | typeof access
+      | typeof accounts
+      | typeof data
+      | typeof email
+      | typeof events
+      | typeof forms
+      | typeof limits
+      | typeof menus
+      | typeof payments
+      | typeof search
+    >
+  | CallsOf<typeof ShopCalls>;
+
+/** What Studio asks for. */
+export type StaffCall =
+  | StaffOperationsOf<
+      | typeof access
+      | typeof accounts
+      | typeof email
+      | typeof files
+      | typeof invoices
+      | typeof money
+      | typeof own
+      | typeof team
+      | typeof transcripts
+      | typeof views
+    >
+  | DataStaffCall
+  | CallsOf<typeof ShopStaffCalls>;

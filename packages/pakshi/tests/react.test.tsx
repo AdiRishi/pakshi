@@ -74,6 +74,25 @@ const article = {
             ],
           },
           {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableHeader",
+                    attrs: { colspan: 1, rowspan: 1 },
+                    content: [{ type: "paragraph", content: [text("Wind")] }],
+                  },
+                  {
+                    type: "tableCell",
+                    content: [{ type: "paragraph", content: [text("90 km/h")] }],
+                  },
+                ],
+              },
+            ],
+          },
+          {
             type: "block",
             attrs: {
               id: "b1",
@@ -145,6 +164,9 @@ it("shows an article from the server, with its data in a form that the browser c
   expect(html).not.toContain("width=1280");
   expect(html).toContain("--pakshi-focus:25% 50%");
   expect(html).toContain('<h2>The night</h2><p><a href="/tides">Read this</a> or that</p>');
+  expect(html).toMatch(
+    /<table><tbody><tr><th[^>]*><p>Wind<\/p><\/th><td><p>90 km\/h<\/p><\/td><\/tr>/u,
+  );
   expect(html).toContain("<q>Stay in. 2026</q>");
   expect(html).toMatch(/<b>Rs\s?25\.00<\/b>/u);
   // What the browser gets to start from.
@@ -169,14 +191,23 @@ it("gives search engines full addresses", async () => {
 it("shows the staff's questions in a form that also works without JavaScript", async () => {
   const pages = render(
     () => (
-      <Form to="enquiries" button={<button>Send</button>} thanks={<p>Thank you.</p>}>
+      <Form
+        to="enquiries"
+        button={<button>Send</button>}
+        thanks="Thank you."
+        showThanks={(text) => <div className="card">{text}</div>}
+      >
         <input name="name" aria-label="Your name" />
       </Form>
     ),
     async () => null,
   );
   const questions = [{ id: "q1", field: { kind: "text", label: "Your phone", format: "phone" } }];
-  const { open, calls } = openSite(site, { answer: () => ({ enquiries: questions }), pages });
+  let thanks: string | null = null;
+  const { open, calls } = openSite(site, {
+    answer: ({ call }) => (call === "forms.thanks" ? thanks : { enquiries: questions }),
+    pages,
+  });
 
   const asBrowser = { headers: { Accept: "text/html,*/*" } };
   const html = await (await open("/", asBrowser)).text();
@@ -190,8 +221,15 @@ it("shows the staff's questions in a form that also works without JavaScript", a
   const sent = await (await open("/?sent=enquiries", asBrowser)).text();
   // The Runtime sends a browser without JavaScript to this place in the page.
   expect(html).toContain('<form id="form-enquiries"');
-  expect(sent).toContain('<div id="form-enquiries"><p>Thank you.</p></div>');
+  expect(sent).toContain(
+    '<div id="form-enquiries"><div class="card"><p>Thank you.</p></div></div>',
+  );
   expect(sent).not.toContain("<form");
+
+  thanks = "We have it.\n\nOpen until six,\nand on Saturday.";
+  expect(await (await open("/?sent=enquiries", asBrowser)).text()).toContain(
+    '<div class="card"><p>We have it.</p><p>Open until six,<br/>and on Saturday.</p></div>',
+  );
 });
 
 it("shows Pakshi's sign-in page, which knows where the visitor was", async () => {

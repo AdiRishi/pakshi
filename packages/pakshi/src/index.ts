@@ -21,6 +21,7 @@ export type {
 } from "./definition/site-definition.ts";
 export type { TurnedOff } from "@repo/module/site";
 export type { Account, Person } from "./features/accounts.ts";
+export type { OpenedSignIn } from "./features/sign-in.ts";
 export type { MenuItem, MenuLink } from "./features/menus.ts";
 export type { Payment, Subscription } from "./features/payments.ts";
 export type { Cart, Order, Variant } from "./features/shop.ts";

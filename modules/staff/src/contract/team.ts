@@ -1,5 +1,5 @@
 import { PermissionSchema } from "@repo/definition/schema";
-import { contract, operation } from "@repo/module/contract";
+import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { RoleName } from "./role.ts";
@@ -39,6 +39,8 @@ export const team = contract("staff", {
             expiresAt: Schema.Int,
           }),
         ),
+        /** Everybody has to use an authenticator app. */
+        isAppRequired: Schema.Boolean,
       }),
       who: owners,
       reads: true,
@@ -49,8 +51,13 @@ export const team = contract("staff", {
       output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
       who: owners,
       thing: "member",
-      // The email with the link goes straight into the queue, so that no table keeps the link.
-      waits: true,
+    }),
+    require_app: operation({
+      says: "Asks everybody on the team to use an authenticator app, or no longer. Whoever has none connects one before they go on. It asks for a code from the owner's app.",
+      input: { isRequired: Schema.Boolean },
+      output: Schema.Void,
+      who: owners,
+      thing: "member",
     }),
     cancel_invitation: operation({
       says: "Takes an invitation back.",
@@ -130,6 +137,13 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "role",
+    }),
+  },
+  hooks: {
+    left: hook({
+      says: "Somebody isn't on the team any more. Take their address out of what you send to staff.",
+      input: { email: Schema.String },
+      output: Schema.Void,
     }),
   },
 });

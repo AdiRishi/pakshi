@@ -2,6 +2,7 @@ import type {
   CapacityRule as RuleDefinition,
   Fields as FieldDefinitions,
   OwnName,
+  RecordsView,
 } from "@repo/definition";
 
 import type { Problem } from "./advice.ts";
@@ -23,6 +24,8 @@ export interface Collection<
   HasPage extends boolean = boolean,
   /** True when the records stay after their account is deleted, so that `accountId` can be `null`. */
   Kept extends boolean = boolean,
+  /** True when `readers` names people beside the owner. */
+  Shared extends boolean = boolean,
 > {
   readonly made: Made;
   readonly fields: F;
@@ -32,6 +35,7 @@ export interface Collection<
   readonly staff: Staff;
   readonly hasPage: HasPage;
   readonly kept: Kept;
+  readonly shared: Shared;
 }
 type Made = "content" | "single" | "records" | "form";
 
@@ -57,8 +61,10 @@ export interface CollectionOptions {
   readonly indexes?: readonly Rule[];
   readonly owned?: boolean;
   readonly whenAccountDeleted?: WhenAccountDeleted;
+  readonly readers?: readonly string[];
   readonly staff?: "edit" | "read" | "hidden";
   readonly todo?: ValueObject;
+  readonly views?: readonly RecordsView[];
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
   readonly retain?: Retain;
@@ -69,6 +75,14 @@ type Retain = `${number} ${"day" | "month" | "year"}${"" | "s"}`;
 type WhenAccountDeleted = "delete" | "keep" | "refuse" | "refuseIfUsed";
 export type Scalar<F extends Fields> = keyof Where<F> & string;
 export type OwnedName<O> = O extends true ? "accountId" : never;
+/** Fields of these kinds with one value, which staff see. */
+type Seen<F extends Fields, Kinds> = {
+  [K in Single<F>]: F[K] extends { staff: "hidden" }
+    ? never
+    : F[K] extends { kind: Kinds }
+      ? K
+      : never;
+}[Single<F>];
 type ShowIf<F extends Fields> = {
   readonly [K in keyof F]?: F[K] extends { optional: true }
     ? Where<Omit<F, K>>
@@ -76,6 +90,11 @@ type ShowIf<F extends Fields> = {
 };
 export type NumberName<F extends Fields> = {
   [K in keyof F]: F[K] extends { kind: "number"; optional: false; whole: true } ? K : never;
+}[keyof F] &
+  string;
+/** The fields that name a person. */
+type AccountName<F extends Fields> = {
+  [K in keyof F]: F[K] extends { kind: "account" } ? K : never;
 }[keyof F] &
   string;
 /** One value that can be compared: no lists, and no money. */
@@ -299,6 +318,7 @@ export function records<
   const Q extends CapacityRule | readonly [CapacityRule, ...CapacityRule[]] = {},
   const V extends "edit" | "read" | "hidden" = "edit",
   const A extends WhenAccountDeleted = never,
+  const R extends readonly AccountName<F>[] = [],
 >(options: {
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
@@ -329,6 +349,12 @@ export function records<
     ([O] extends [true]
       ? unknown
       : Problem<"These records belong to no account. Add owned: true.">);
+  /**
+   * People beside the owner who read a record: the names of `field.account()` fields, as in
+   * `readers: ["cookId"]`. In a page, `site.data` then has the record for each of them too, with its
+   * private fields and files, but `null` for a `field.privateLink`. Only the owner writes it.
+   */
+  readers?: R;
   /** What no two records may share, as in `["email", ["roomId", "day"]]`. `get` and `upsert` can find a record by it. */
   unique?: U;
   /**
@@ -383,7 +409,38 @@ export function records<
   } & (V extends "hidden"
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);
-}): Collection<"records", F, U, O, Q, V, boolean, [A] extends ["keep"] ? true : false>;
+  /**
+   * How staff can look at these records in Studio, besides a table. The first one opens.
+   *
+   * - `{ board: "status" }`: a column for each option of a `field.select()`. Staff carry a record from
+   *   one to the next, which changes the field.
+   * - `{ calendar: "day" }` or `{ calendar: ["startsAt", "endsAt"] }`: by a date or a time.
+   *
+   * A table is always there. It is the last one, unless you name it: `["table", { board: "status" }]`.
+   */
+  views?: readonly (
+    | "table"
+    | { readonly board: Seen<NoInfer<F>, "select"> }
+    | {
+        readonly calendar:
+          | Seen<NoInfer<F>, "date" | "datetime">
+          | readonly [
+              start: Seen<NoInfer<F>, "date" | "datetime">,
+              end: Seen<NoInfer<F>, "date" | "datetime">,
+            ];
+      }
+  )[];
+}): Collection<
+  "records",
+  F,
+  U,
+  O,
+  Q,
+  V,
+  boolean,
+  [A] extends ["keep"] ? true : false,
+  R extends readonly [] ? false : true
+>;
 export function records(options: Written) {
   return keep("records", options);
 }
@@ -406,7 +463,17 @@ export function form<
    * it for good, with its files, in the night. Use it for what you promised to forget.
    */
   retain?: Retain;
-}): Collection<"form", Q extends true ? F & { readonly answers: AnswersField } : F, [], false> & {
+}): Collection<
+  "form",
+  Q extends true ? F & { readonly answers: AnswersField } : F,
+  [],
+  false,
+  {},
+  string,
+  boolean,
+  boolean,
+  false
+> & {
   readonly notifies: [T] extends [never] ? false : true;
 };
 export function form(options: Written) {

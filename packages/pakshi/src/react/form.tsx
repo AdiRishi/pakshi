@@ -8,14 +8,28 @@ import {
   type SubmitEvent,
 } from "react";
 
-import { questionsOf, wasSent } from "#form-page";
+import { sentForm, thanksOf, wasSent } from "#form-page";
 
+import {
+  type AnyFormParts,
+  type FormChildren,
+  type FormInput,
+  type FormName,
+  partsOf,
+} from "./form-parts.ts";
 import { OwnInputs } from "./own-inputs.tsx";
+import { Paragraphs } from "./paragraphs.tsx";
 import { QuestionInput } from "./question-input.tsx";
 import { formPath } from "./questions.ts";
+import { Unseen } from "./unseen.tsx";
 
+/** `thanks` is what staff say in Studio in the place of the page, or `null`. */
+interface Sent {
+  readonly sent: true;
+  readonly thanks: string | null;
+}
 /** What the Runtime answers to a browser with JavaScript. */
-export type FormAnswer = { readonly sent: true } | Problems;
+export type FormAnswer = Sent | Problems;
 interface Problems {
   readonly message: string;
   readonly errors: { readonly [field: string]: string };
@@ -41,32 +55,63 @@ async function send(to: string, body: FormData): Promise<FormAnswer> {
  * Sends its inputs to a collection made with form(). Name each input after its field. If staff added
  * questions, it shows them between your inputs and the button. It works without JavaScript.
  */
-export function Form({
+export function Form<const N extends FormName>({
   to,
   button,
   thanks,
+  showThanks = (text) => text,
   children,
   ...props
 }: Omit<ComponentProps<"form">, "action" | "method" | "onSubmit" | "children"> & {
-  /** The name of the collection in `data`. */
-  to: string;
+  /** The name of a collection made with `form()`. */
+  to: N;
   /** Such as `<button>Send</button>`. */
   button: ReactNode;
-  /** Shown instead of the form after it was sent. */
-  thanks: ReactNode;
-  children:
-    | ReactNode
-    | ((state: { pending: boolean; errors: { readonly [field: string]: string } }) => ReactNode);
+  /**
+   * Shown instead of the form after it was sent. Staff can write another text in Studio. An empty
+   * line begins a paragraph.
+   */
+  thanks: string;
+  /** Your design around that text, whoever wrote it, as in `(text) => <div className="card">{text}</div>`. */
+  showThanks?: (text: ReactNode) => ReactNode;
+  /** Your inputs, or a function that gets `form.field("name")` for them, with everything from their field. */
+  children: ReactNode | FormChildren<FormInput<N>>;
 }): ReactNode {
-  const [sent, setSent] = useState(() => wasSent(to));
+  const [sent, setSent] = useState<Pick<Sent, "thanks"> | null>(() =>
+    wasSent(to) ? { thanks: thanksOf(to) } : null,
+  );
   const [pending, startSending] = useTransition();
   const [problems, setProblems] = useState<Problems | null>(null);
   const anchor = formAnchor(to);
-  if (sent) return <div id={anchor}>{thanks}</div>;
+  if (sent)
+    return (
+      <div id={anchor} data-thanks={sent.thanks ?? undefined}>
+        {showThanks(<Paragraphs text={sent.thanks ?? thanks} />)}
+      </div>
+    );
 
-  const asked = questionsOf(to);
-  const questions = asked instanceof Promise ? use(asked) : asked;
+  const asked = sentForm(to);
+  const opened = asked instanceof Promise ? use(asked) : asked;
+  const { questions, inputs } = opened;
   const errors = problems?.errors ?? {};
+  const message = problems && { code: "invalid", message: problems.message };
+  const { parts, unseen } = partsOf({
+    id: anchor,
+    inputs,
+    fixed: [],
+    typed: null,
+    errors: Object.fromEntries(Object.entries(errors).filter(([name]) => name in inputs)),
+    refused: message,
+    pending,
+    // Then `thanks` stands in its place.
+    done: false,
+  });
+
+  const content =
+    children instanceof Function
+      ? // SAFETY: The types name the inputs of this form. In here, they are any text.
+        (children as (form: AnyFormParts) => ReactNode)(parts)
+      : children;
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,7 +120,7 @@ export function Form({
     if (!pending)
       startSending(async () => {
         const answer = await send(to, written);
-        if ("sent" in answer) setSent(true);
+        if ("sent" in answer) setSent(answer);
         else setProblems(answer);
       });
   }
@@ -88,10 +133,10 @@ export function Form({
       method="post"
       encType="multipart/form-data"
       onSubmit={submit}
-      data-questions={JSON.stringify(questions)}
+      data-form={JSON.stringify(opened)}
     >
       <OwnInputs />
-      {children instanceof Function ? children({ pending, errors }) : children}
+      {content}
       {questions.map((question) => (
         <QuestionInput
           key={question.id}
@@ -99,7 +144,7 @@ export function Form({
           error={errors[`answers.${question.id}`]}
         />
       ))}
-      {problems && <p role="alert">{problems.message}</p>}
+      <Unseen messages={unseen()} />
       {button}
     </form>
   );

@@ -1,12 +1,11 @@
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
 const language = "en-GB";
 
-export const openHomepage = createServerFn().handler(async () => {
+export const openHomepage = query(async () => {
   const homepage = await site.data.homepage.get({ language });
   const { items } = await site.data.articles.list({
     language,
@@ -17,29 +16,28 @@ export const openHomepage = createServerFn().handler(async () => {
   return { homepage, news: items, menu };
 });
 
-export const openArticle = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => {
-    const article = await site.data.articles.get(data, { language });
-    if (!article) throw notFound();
-    return article;
-  });
+export const openArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => (await site.data.articles.get(input, { language })) ?? notFound(),
+});
+
+export const openGuide = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => {
+    const guide = await site.data.guides.get(input, { language, include: { parent: true } });
+    return guide ?? notFound();
+  },
+});
 
 /** What a family sends from a page that this small school doesn't have yet. */
-export const askForVisit = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      family: z.string(),
-      email: z.string(),
-      children: z.number(),
-      days: z.array(z.string()),
-      note: z.string().optional(),
-    }),
-  )
-  .handler(async ({ data: { days, ...visit } }) => {
-    const { id } = await site.system.data.visits.create({
-      ...visit,
-      days: days.map((day) => ({ day })),
-    });
-    return id;
-  });
+export const askForVisit = action({
+  input: {
+    family: field.text(),
+    email: field.text({ format: "email" }),
+    children: field.number({ min: 1, default: 1 }),
+    days: field.list({ fields: { day: field.date() } }),
+  },
+  run: async ({ input }) => {
+    await site.system.data.visits.create(input);
+  },
+});

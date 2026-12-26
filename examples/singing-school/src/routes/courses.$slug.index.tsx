@@ -1,7 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { seoHead } from "pakshi/react";
-import { useActionState } from "react";
+import { ActionForm, seoHead } from "pakshi/react";
 import { z } from "zod";
 
 import { buy } from "../actions";
@@ -13,7 +11,7 @@ import { openCourse } from "../pages";
 export const Route = createFileRoute("/courses/$slug/")({
   validateSearch: z.object({ payment: z.string().optional() }),
   loaderDeps: ({ search }) => search,
-  loader: ({ params, deps }) => openCourse({ data: { ...params, ...deps } }),
+  loader: ({ params, deps }) => openCourse({ ...params, ...deps }),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Course,
 });
@@ -22,8 +20,6 @@ function Course() {
   const course = Route.useLoaderData();
   const { slug, title, tamil, summary, price, open, waitsFor } = course;
   const { started, done, total, goOn, modules } = course;
-  const pay = useServerFn(buy);
-  const [problem, startPaying, paying] = useActionState(() => pay({ data: { slug } }), undefined);
   return (
     <main>
       <div className="bg-wall">
@@ -48,16 +44,20 @@ function Course() {
             {started && <LessonsDone done={done} total={total} />}
             <PaymentOnItsWay title={waitsFor} />
             {!open && !waitsFor && (
-              <form action={startPaying}>
-                <button className="button w-full" disabled={paying}>
-                  Buy this course for {price}
-                </button>
-                <Problem>{problem}</Problem>
-                <p className="mt-3">
-                  You pay once and it stays yours. <Link to="/membership">Members</Link> have it
-                  already.
-                </p>
-              </form>
+              <ActionForm action={buy} values={{ slug }}>
+                {(form) => (
+                  <>
+                    <button className="button w-full" disabled={form.pending}>
+                      Buy this course for {price}
+                    </button>
+                    <Problem>{form.refused?.message}</Problem>
+                    <p className="mt-3">
+                      You pay once and it stays yours. <Link to="/membership">Members</Link> have it
+                      already.
+                    </p>
+                  </>
+                )}
+              </ActionForm>
             )}
           </div>
         </div>

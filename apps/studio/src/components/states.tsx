@@ -1,9 +1,10 @@
 import { StaffRefusal } from "@repo/staff-client";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import { Button } from "./button.tsx";
+import { words } from "./words.ts";
 
 interface EmptyProps {
   title: string;
@@ -26,20 +27,20 @@ export function LoadFailed({
   error: Error;
   retry: () => Promise<object> | Promise<void>;
 }) {
-  const { t } = useTranslation("start");
+  const text = useWords(words);
   const explain = useExplain();
   // Trying again changes nothing for somebody whose role doesn't include this.
   if (error instanceof StaffRefusal && error.code === "not_allowed")
-    return <Empty title={t("error.notFound")} help={error.message} />;
+    return <Empty title={text.notFound} help={error.message} />;
   return (
     <div role="alert">
-      <Empty title={t("error.load")} help={explain(error)}>
+      <Empty title={text.notLoaded} help={explain(error)}>
         <Button
           onClick={() => {
             retry().catch(reportError);
           }}
         >
-          {t("common.retry")}
+          {text.retry}
         </Button>
       </Empty>
     </div>
@@ -48,10 +49,10 @@ export function LoadFailed({
 
 /** Stays invisible for a moment so that a fast answer doesn't flash placeholders. */
 export function Loading({ rows }: { rows: number }) {
-  const { t } = useTranslation("start");
+  const text = useWords(words);
   return (
     <output className="animate-late block py-4">
-      <span className="sr-only">{t("common.loading")}</span>
+      <span className="sr-only">{text.loading}</span>
       {Array.from({ length: rows }, (_, row) => (
         <span key={row} className="grid gap-2 py-3">
           <span className="bg-line block h-3.5 w-2/5 rounded" />

@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CallMessage } from "@repo/definition/wire";
 
+import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";
-import type { QuestionsByForm } from "../worker/questions.ts";
+import type { QuestionsByForm, Thanks } from "../worker/questions.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
+import type { NewCookie } from "./cookies.ts";
 
 export type Visitor = NonNullable<CallMessage["visitor"]>;
 
@@ -25,6 +27,8 @@ export interface Context {
   readonly onlyLooks: boolean;
   /** The site's own address, such as `https://saanjh.example`. */
   readonly origin: string;
+  /** Whether a browser only opens an address, which any link can lead to. */
+  readonly isOpened: boolean;
   /** The page that the visitor is on, to come back to it. */
   readonly page: string;
   /** The page of the site that they were on before this one. */
@@ -35,10 +39,23 @@ export interface Context {
   readonly visitor: Visitor | null;
   /** What staff ask in the forms of the site. */
   readonly questions: QuestionsByForm;
+  /** What staff say to a visitor who has just sent a form without JavaScript. */
+  readonly thanks: Thanks | null;
   /** Whether the Runtime kept something under the ID of a visitor who isn't signed in. */
   guestIsUsed: boolean;
   /** Whether `<NoScripts />` is on the page, so the browser gets no JavaScript. */
   hasNoScripts: boolean;
+  /** The form that a browser without JavaScript has just sent to this page. */
+  posted: PostedForm | null;
+  /** Which form it sent before it came here, if that worked. The page says so once. */
+  readonly done: string | null;
+  /** What the server calls the account that this browser had last, or `null` if it had none. */
+  readonly lastAccount: string | null;
+  /** The cookies that only the Runtime reads: how far a sign-in is, and what goes on after it. */
+  readonly signingIn: string | null;
+  readonly waiting: string | null;
+  /** What the answer leaves in the browser. A text is a whole `Set-Cookie` header of the Runtime. */
+  readonly newCookies: (NewCookie | string)[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
   readonly run: string | null;
   /** What the member of staff may do whose button started this. `null` if there is none. */
@@ -54,13 +71,21 @@ type Surroundings = Pick<
 /** For work without a visitor. Whoever starts it adds what it knows. */
 export const contextOf = (surroundings: Surroundings): Context => ({
   ...surroundings,
+  isOpened: false,
   page: "/",
   cameFrom: null,
   reads: "",
   visitor: null,
   questions: {},
+  thanks: null,
   guestIsUsed: false,
   hasNoScripts: false,
+  posted: null,
+  done: null,
+  lastAccount: null,
+  signingIn: null,
+  waiting: null,
+  newCookies: [],
   run: null,
   pressedBy: null,
 });
@@ -68,6 +93,19 @@ export const contextOf = (surroundings: Surroundings): Context => ({
 const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
+
+const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<"query" | "action">();
+
+/**
+ * Runs the author's part of a query or an action. An action that a query calls still only reads, because
+ * a link of anybody can lead to a page that asks it.
+ */
+export const runAs = <Result>(kind: "query" | "action", work: () => Result) =>
+  pageFunctions.run(isInQuery() ? "query" : kind, work);
+export const isInQuery = () => pageFunctions.getStore() === "query";
+/** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
+export const isPressed = () =>
+  pageFunctions.getStore() === "action" || (!isInQuery() && !currentContext().isOpened);
 
 /** The same work for this request, also if somebody only starts it once the request has moved on. */
 export const forThisRequest = <Args extends readonly unknown[], Result>(

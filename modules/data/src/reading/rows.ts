@@ -1,5 +1,5 @@
 import { holdsMany, Stored, textOf } from "@repo/fields";
-import { rowsOf } from "@repo/module/runtime";
+import { checkRows, rowsOf } from "@repo/module/runtime";
 import * as Schema from "effect/Schema";
 
 import { withoutHidden } from "../conditions/hidden.ts";
@@ -8,13 +8,13 @@ import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 
 /** A row of a collection's table, as the database returns it. */
-export interface SavedRow {
-  readonly [column: string]: string | number | null;
-}
-
-export const readSaved = rowsOf(
-  Schema.Record(Schema.String, Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
+const SavedRow = Schema.Record(
+  Schema.String,
+  Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
 );
+export type SavedRow = typeof SavedRow.Type;
+export const readSaved = rowsOf(SavedRow);
+export const checkSaved = checkRows(SavedRow);
 
 export const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Stored));
 const parseList = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Json)));
@@ -25,20 +25,24 @@ export const slugsInPath = ({ definition, fields }: Collection) =>
     .flatMap(([, name]) => name ?? [])
     .filter((name) => name === "id" || fields.has(name));
 
-/** SQL for the addresses of an entry, as `parseAddresses` reads them. */
+/** SQL for the addresses of an entry, as `Addresses` reads them. */
 export function addressesOf(collection: Collection, alias: string) {
   const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
   return `(SELECT json_group_array(json_array(l.language${slugs.join("")}))
     FROM ${collection.source} l WHERE l.id = ${alias}.id)`;
 }
-export const parseAddresses = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),
-  ),
+export const Addresses = Schema.fromJsonString(
+  Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),
 );
+export const parseAddresses = Schema.decodeUnknownSync(Addresses);
 
-/** What a read selects. A page needs its address in every language, so those come along. */
-export function columnsOf(collection: Collection, alias: string, whole: boolean) {
+/** What a read selects. A page needs its address in every language, unless nobody asks for it. */
+export function columnsOf(
+  collection: Collection,
+  alias: string,
+  whole: boolean,
+  withAddresses = true,
+) {
   const { definition, fields, system } = collection;
   const long = [...fields.values()].filter(({ field }) => field.kind === "transcript");
   const more =
@@ -54,7 +58,8 @@ export function columnsOf(collection: Collection, alias: string, whole: boolean)
     ),
     more,
   ];
-  if (isContent(definition)) columns.push(`${addressesOf(collection, alias)} AS languages`);
+  if (isContent(definition) && withAddresses)
+    columns.push(`${addressesOf(collection, alias)} AS languages`);
   return columns.join(", ");
 }
 

@@ -35,7 +35,9 @@ export const words = inLanguages({
     state: "State",
     isDraft: "Draft",
     isOnline: "Online",
+    isOnlineUntil: (moment: string) => `Online until ${moment}`,
     isChanged: "Online, with changes",
+    isChangedUntil: (moment: string) => `Online until ${moment}, with changes`,
     isPlanned: (moment: string) => `Planned: ${moment}`,
     isStopped: "Couldn't go online",
     isAsked: "Waits for a review",
@@ -47,6 +49,7 @@ export const words = inLanguages({
     lacks: (languages: readonly string[]) =>
       `Not in ${new Intl.ListFormat("en").format(languages)}`,
     lastChange: "Last change",
+    onlineSince: "Online since",
     lastChangeBy: (moment: string, name: string) => `${moment}, ${name}`,
   },
   fr: {
@@ -79,7 +82,9 @@ export const words = inLanguages({
     state: "État",
     isDraft: "Brouillon",
     isOnline: "En ligne",
+    isOnlineUntil: (moment) => `En ligne jusqu'à : ${moment}`,
     isChanged: "En ligne, avec des modifications",
+    isChangedUntil: (moment) => `En ligne jusqu'à : ${moment}, avec des modifications`,
     isPlanned: (moment) => `Prévu : ${moment}`,
     isStopped: "Mise en ligne impossible",
     isAsked: "Attend une relecture",
@@ -90,6 +95,7 @@ export const words = inLanguages({
       `Incomplet en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
     lacks: (languages) => `Pas en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
     lastChange: "Dernière modification",
+    onlineSince: "En ligne depuis",
     lastChangeBy: (moment, name) => `${moment}, ${name}`,
   },
 });

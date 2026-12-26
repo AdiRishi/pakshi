@@ -9,16 +9,25 @@ import * as Predicate from "effect/Predicate";
 import type { Row } from "../contract/index.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
-import { columnsOf, type SavedRow, visible } from "./rows.ts";
+import { columnsOf, readSaved, visible, type SavedRow } from "./rows.ts";
 import { asksForThemselves, chooseLanguage, readableTo } from "./scope.ts";
+
+const showAll = Effect.fnUntraced(function* (
+  target: Collection,
+  rows: readonly SavedRow[],
+  currency: string | undefined,
+) {
+  const shown = { withPrivate: false, whole: false, currency };
+  return yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
+});
 
 const listOf = (value: Json | undefined): readonly string[] =>
   (Array.isArray(value) ? value : [value ?? null]).filter(Predicate.isString);
 
 /**
- * Adds what references point at, such as `course` beside `courseId`. All of them are one more trip
- * to the database. What isn't published, or was deleted, is `null`, and is left out of a list.
+ * Adds what references point at, such as `course` beside `courseId`, with one query for each. What isn't published, or was deleted, is `null`, and is left out of a list.
  */
 export const include = Effect.fnUntraced(function* (
   collections: SiteCollections,
@@ -28,7 +37,7 @@ export const include = Effect.fnUntraced(function* (
   asked: { readonly language: string | null; readonly currency: string | undefined },
 ) {
   if (!names.length || !rows.length) return rows;
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const language = yield* chooseLanguage(asked.language);
   const { currency } = asked;
   const known = [...collection.fields.values()].flatMap(({ name, field }) => {
@@ -58,31 +67,24 @@ export const include = Effect.fnUntraced(function* (
     });
 
   const reachable = yield* Effect.forEach(wanted, ({ target }) => readableTo(target, "e"));
-  const found = yield* batch(
-    wanted.map(({ name, target }, index) => {
-      const { text: theirs, values } = reachable[index] ?? { text: "0", values: [] };
-      const ids = JSON.stringify([...new Set(rows.flatMap((row) => listOf(row[name])))]);
-      const text = `SELECT ${columnsOf(target, "e", false)} FROM ${target.source} e
+  const found = yield* Effect.forEach(wanted, ({ name, target }, index) => {
+    const { text: theirs, values } = reachable[index] ?? { text: "0", values: [] };
+    const ids = JSON.stringify([...new Set(rows.flatMap((row) => listOf(row[name])))]);
+    const text = `SELECT ${columnsOf(target, "e", false)} FROM ${target.source} e
         WHERE e.id IN (SELECT value FROM json_each(?)) AND ${visible(target, "e")}
         AND ${theirs} ${isContent(target.definition) ? "AND e.language = ?" : ""}`;
-      return sql.unsafe<SavedRow>(text, [
-        ids,
-        ...values,
-        ...(isContent(target.definition) ? [language] : []),
-      ]);
-    }),
-  );
+    return readSaved(
+      sql.unsafe(text, [ids, ...values, ...(isContent(target.definition) ? [language] : [])]),
+    );
+  });
   const added = yield* Effect.forEach(wanted, ({ name, included, target, many }, index) =>
-    Effect.map(
-      present(target, found[index] ?? [], { withPrivate: false, whole: false, currency }),
-      (all) => {
-        const byId = new Map(all.map((row) => [row.id, row]));
-        return (row: Row): readonly [string, Json] => {
-          const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);
-          return [included, many ? there : (there[0] ?? null)];
-        };
-      },
-    ),
+    Effect.map(showAll(target, found[index] ?? [], currency), (all) => {
+      const byId = new Map(all.map((row) => [row.id, row]));
+      return (row: Row): readonly [string, Json] => {
+        const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);
+        return [included, many ? there : (there[0] ?? null)];
+      };
+    }),
   );
   if (withAccount || named.length) {
     const fields = [...(withAccount ? ["accountId"] : []), ...named.map(({ name }) => name)];

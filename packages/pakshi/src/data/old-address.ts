@@ -5,6 +5,37 @@ import { currentContext } from "../calling/context.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import type { ReadOptions } from "./client.ts";
 
+const wordsIn = (path: string) => [...path.matchAll(/\$(\w+)/gu)].flatMap(([, word]) => word ?? []);
+
+/** What `leaveOldAddress` needs of an entry, also if a page selects only its title. */
+export function withOwnAddress<Options extends ReadOptions>(
+  scope: Scope,
+  name: string,
+  options: Options,
+): Options {
+  const { path, fields } = collectionOf(scope, name);
+  if (path === undefined || !options.select || !Object.keys(options.select).length) return options;
+  const needed = ["url", ...wordsIn(path).filter((word) => word in fields)];
+  return {
+    ...options,
+    select: {
+      ...options.select,
+      ...Object.fromEntries(needed.map((word) => [word, true] as const)),
+    },
+  };
+}
+
+/** The entry without what only `withOwnAddress` had asked for. */
+export const onlyChosen = (
+  entry: ValueObject,
+  { select = {}, include = {} }: ReadOptions,
+): ValueObject =>
+  Object.fromEntries(
+    Object.entries(entry).filter(
+      ([name]) => name === "id" || name === "opened" || select[name] || include[name],
+    ),
+  );
+
 /**
  * Sends a visitor from an old address of an entry to the one that it has now. It only does that on
  * the page itself, because the site also finds an entry by an old address in a link.

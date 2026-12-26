@@ -205,6 +205,12 @@ it("sends a visitor from an old address to the new one, and only from the page i
   );
   const { result } = await visit(read, "", "/hi/other");
   expect(result).toMatchObject({ id: "n1" });
+
+  // A page that selects only the title still leaves its old address, and gets no more than that.
+  const title = () =>
+    site.data.news.get({ slug: "पुराना" }, { language: "hi", select: { title: true } });
+  await expect(visit(title, "", old)).rejects.toBeInstanceOf(Response);
+  expect((await visit(title, "", "/hi/other")).result).toEqual({ id: "n1" });
 });
 
 it("leaves the sitemap to Pakshi unless the site has its own", async () => {
@@ -267,18 +273,176 @@ it("lets nothing private wait in the browser while somebody signs in", async () 
   });
   const { visit } = openSite(site, {
     answer({ call, input }) {
+      if (call === "accounts.current") return null;
       if (call !== "data.read_input") return { message: "Please sign in first.", fields: {} };
       // SAFETY: It is what the site asks with this call.
       const { values } = input as { readonly values: { readonly [name: string]: Json } };
       return { door: null, ...values };
     },
   });
-  const signInFor = async (input: Parameters<typeof serve>[1], cookie = "") => {
-    // SAFETY: `serve` answers an action in this form.
-    const { result } = await visit(() => serve(open as never, input), cookie);
-    return result instanceof Object && "signInAt" in result ? result.signInAt : null;
+  const waits = async (input: Parameters<typeof serve>[1]) => {
+    // SAFETY: It is an action of this site.
+    const { result } = await visit(() => serve(open as never, input));
+    return result;
   };
-  expect(await signInFor({ name: "Ana" })).toBe("/pakshi/sign-in");
-  expect(await signInFor({ name: "Ana", door: { code: null } })).toBe("/pakshi/sign-in");
-  expect(await signInFor({ name: "Ana", door: { code: "1234" } })).toBeNull();
+  const at = "/pakshi/sign-in";
+  expect(await waits({ name: "Ana" })).toMatchObject({ signIn: { at, waits: true } });
+  expect(await waits({ name: "Ana", door: { code: null } })).toMatchObject({
+    signIn: { waits: true },
+  });
+  expect(await waits({ name: "Ana", door: { code: "1234" } })).toMatchObject({
+    signIn: { waits: false },
+  });
+});
+
+it("reads a form as the visitor meant it", async () => {
+  const order = action({
+    input: {
+      name: field.text(),
+      note: field.text({ maxLength: 5 }),
+      home: field.address(),
+      kiln: field.text(),
+    },
+    run: ({ input }) => input,
+  });
+  const { visit } = openSite(makeSite(), {
+    answer({ input }) {
+      // SAFETY: It is what the site asks with `data.read_input`.
+      const { values } = input as { readonly values: { readonly [name: string]: Json } };
+      return values;
+    },
+  });
+  const form = new FormData();
+  const written = {
+    name: "Bea",
+    // A browser counts the line break once, and sends two characters.
+    note: "ab\r\ncd",
+    "home.line1": "1 High Street",
+    "home.country": "UK",
+    "pakshi.values": JSON.stringify({ kiln: "Kiln 2", name: "Ana" }),
+  };
+  for (const [name, value] of Object.entries(written)) form.set(name, value);
+  // SAFETY: It is an action of this site.
+  const { result } = await visit(() => serve(order as never, form));
+  expect(result).toMatchObject({
+    answer: {
+      ok: true,
+      value: {
+        name: "Bea",
+        note: "ab\ncd",
+        kiln: "Kiln 2",
+        home: { country: "GB" },
+      },
+    },
+  });
+});
+
+it("signs a visitor in on a page of the site, whose browser keeps what the Runtime sets", async () => {
+  const site = makeSite();
+  const session = "__Host-pakshi-session=token; Path=/; HttpOnly; Secure; SameSite=Lax";
+  const { calls, visit } = openSite(site, {
+    answer: ({ call }) =>
+      call === "accounts.check_code"
+        ? { to: "https://saanjh.example/notes?new", cookies: [session] }
+        : null,
+  });
+  const check = action({
+    input: { code: field.text(), returnTo: field.text() },
+    run: ({ input }) => site.accounts.signIn.check(input),
+  });
+  const signedIn = await visit(
+    () => check({ code: "1234 5678", returnTo: "/notes?new" }),
+    "__Host-pakshi-signing-in=asha",
+  );
+  expect(signedIn.result).toEqual({ ok: true, value: undefined, go: "/notes?new" });
+  expect(signedIn.response.headers.getSetCookie()).toEqual([session]);
+  expect(signedIn.response.headers.get("Cache-Control")).toBe("no-store");
+  expect(calls.at(-1)?.input).toMatchObject({
+    signingIn: "asha",
+    code: "1234 5678",
+    returnTo: "/notes?new",
+    browser: { origin: "https://saanjh.example" },
+  });
+
+  const signOut = action(() => site.accounts.signOut());
+  const signedOut = await visit(() => signOut(), "__Host-pakshi-session=token");
+  expect(signedOut.response.headers.getSetCookie()).toContainEqual(
+    expect.stringMatching(/^__Host-pakshi-session=; Max-Age=0; Path=\/; HttpOnly;/u),
+  );
+});
+
+it("signs nobody in or out on a page that a link leads to", async () => {
+  const site = makeSite();
+  const { calls, visit } = openSite(site);
+  const check = async () => {
+    await site.accounts.signIn.check({ code: "1234 5678" });
+  };
+  const inAction = action(check);
+  const ways = {
+    query: query(check),
+    "an action in a query": query(async () => {
+      await inAction();
+    }),
+    "sending in a query": query(() => site.accounts.signIn.send("eve@bad.example")),
+    "signing out in a query": query(() => site.accounts.signOut()),
+    "a page or a route": check,
+  };
+  for (const way of Object.values(ways))
+    await expect(visit(() => way())).rejects.toThrow("Call it in an action().");
+  expect(calls).toEqual([]);
+});
+
+it("keeps in the address of the sign-in page where somebody came from", async () => {
+  const site = defineSite({
+    name: "Saanjh",
+    timeZone: "Europe/London",
+    languages: ["en-GB"],
+    email: { from: "hello@saanjh.example" },
+    accounts: { join: "anyone" },
+    pages: { signIn: "/welcome" },
+    data: {},
+  });
+  const open = query(() => site.accounts.signIn.open());
+  const from = async (headers: Readonly<Record<string, string>>) => {
+    const { visit } = openSite(site, { answer: () => ({ cookies: [], returnTo: "/" }) });
+    const { result } = await visit(
+      async () => open().catch((thrown: Response) => thrown),
+      "",
+      "/welcome",
+      headers,
+    );
+    return result instanceof Response ? result.headers.get("Location") : null;
+  };
+  const here = "https://saanjh.example/welcome";
+  expect(await from({ Referer: "https://saanjh.example/courses?page=2" })).toBe(
+    "/welcome?returnTo=%2Fcourses%3Fpage%3D2",
+  );
+  // After a click on a link of the router, the browser names the new page as the one that asks.
+  expect(await from({ Referer: here, "Pakshi-Came-From": "https://saanjh.example/courses" })).toBe(
+    "/welcome?returnTo=%2Fcourses",
+  );
+  for (const other of ["https://evil.example/courses", here, `${here}?returnTo=/`])
+    expect(await from({ Referer: other })).toBeNull();
+});
+
+it("leads somebody who is signed in away from the sign-in page", async () => {
+  const site = makeSite();
+  const { visit } = openSite(site, {
+    answer: () => ({
+      isSignedIn: true,
+      returnTo: "/notes",
+      sentTo: null,
+      problem: null,
+      waits: null,
+      ways: ["email"],
+      join: "anyone",
+      cookies: [],
+    }),
+  });
+  const redirect = await visit(() => site.accounts.signIn.open()).catch(
+    (thrown: Response) => thrown,
+  );
+  expect(redirect instanceof Response && redirect.headers.get("Location")).toBe(
+    "https://saanjh.example/notes",
+  );
 });

@@ -1,7 +1,7 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
-import { contract, operation } from "@repo/module/contract";
+import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { ways } from "../rules/by-hand.ts";
@@ -10,13 +10,29 @@ import { Subscription } from "./index.ts";
 const Text = Schema.NullOr(Schema.String);
 /** Milliseconds since 1970. */
 const Time = Schema.Int;
-const Cursor = Schema.NullOr(Schema.String);
 const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Buyer = Schema.Struct({ name: Text, email: Text });
 /** It was paid with test keys, so no real money moved. */
 const isTest = Schema.Boolean;
 /** What access opens in each collection: IDs, or "all". */
 const Opens = Schema.NullOr(OpensItems);
+
+export const standings = [
+  /** A bill that waits for the buyer. */
+  "open",
+  /** Somebody began to buy it, and didn't pay yet. */
+  "started",
+  /** It is charged when an older plan ends. */
+  "later",
+  "processing",
+  "paid",
+  /** Nothing of it is left. */
+  "refunded",
+  /** Staff had written it down, and the money never came. */
+  "mistaken",
+  "failed",
+  "cancelled",
+] as const;
 
 const PaymentLine = Schema.Struct({
   id: Schema.String,
@@ -25,28 +41,15 @@ const PaymentLine = Schema.Struct({
   /** What goes back, and whether all of that has arrived. */
   refunded: Schema.NullOr(WireMoney),
   isBack: Schema.Boolean,
-  standing: Schema.Literals([
-    /** A bill that waits for the buyer. */
-    "open",
-    /** Somebody began to buy it, and didn't pay yet. */
-    "started",
-    /** It is charged when an older plan ends. */
-    "later",
-    "processing",
-    "paid",
-    /** Nothing of it is left. */
-    "refunded",
-    /** Staff had written it down, and the money never came. */
-    "mistaken",
-    "failed",
-    "cancelled",
-  ]),
+  standing: Schema.Literals(standings),
   buyer: Buyer,
   /** When it was paid, or else when it began. */
   at: Time,
   subscription: Text,
   /** Where the buyer can pay it, while they can. */
   link: Text,
+  /** The last day to pay a bill of staff, such as "2027-03-04". */
+  dueOn: Text,
   isTest,
 });
 export type PaymentLine = typeof PaymentLine.Type;
@@ -56,11 +59,21 @@ const MembershipLine = Schema.Struct({
   title: Schema.String,
   amount: WireMoney,
   every: Subscription.fields.every,
+  parts: Subscription.fields.parts,
   /**
-   * `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
+   * `on_a_break` was paused by staff until a day. `paid_up` has paid the last part of its price, and is theirs. `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
    * on until staff have decided about money that was taken back.
    */
-  state: Schema.Literals(["waiting", "active", "failing", "paused", "stopped", "over"]),
+  state: Schema.Literals([
+    "waiting",
+    "active",
+    "failing",
+    "paused",
+    "on_a_break",
+    "stopped",
+    "paid_up",
+    "over",
+  ]),
   buyer: Buyer,
   /** When it starts, renews or ends next, or when it ended. */
   at: Time,
@@ -86,6 +99,8 @@ const Alerts = Schema.Array(
     refund: Text,
     /** The provider can be asked again. It can't for money that staff took themselves. */
     canTryAgain: Schema.Boolean,
+    /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */
+    isUncounted: Schema.Boolean,
     /** Staff cancel what was bought, give back the rest or do neither. */
     wantsDecision: Schema.Boolean,
     /**
@@ -97,11 +112,35 @@ const Alerts = Schema.Array(
 );
 export type Alerts = typeof Alerts.Type;
 
-const search = {
-  /** Part of a name, an email or a title, or a whole ID. Empty for all. */
-  search: Schema.String,
-  cursor: Cursor,
+/** What both lists take. The search finds a part of a name, an email or a title, or a whole ID. */
+const asked = {
+  ...listing,
+  /** Without it, the latest are first. An amount is compared as a number, whatever its currency. */
+  orderBy: Schema.optionalKey(
+    Schema.Array(
+      Schema.Tuple([Schema.Literals(["at", "amount"]), Schema.Literals(["asc", "desc"])]),
+    ),
+  ),
 };
+const Where = Schema.optionalKey(Schema.Record(Schema.String, Schema.Json));
+
+export const PaymentsAsked = Schema.Struct({
+  ...asked,
+  show: Schema.Literals(["all", "bills", "failed", "refunded"]),
+  /**
+   * By `at`, `standing`, `way`, which is "online" or the way of money that staff took, and by the
+   * amount in a currency, as in `{ amountGBP: { gte: { $money: [1000, "GBP"] } } }`.
+   */
+  where: Where,
+});
+export const MembershipsAsked = Schema.Struct({
+  ...asked,
+  show: Schema.Literals(["running", "failing", "stopped", "over"]),
+  /** By `every`, `paidUntil` and the price in a currency, such as `amountGBP`. */
+  where: Where,
+});
+export type ListAsked = Omit<typeof PaymentsAsked.Type, "show">;
+
 const reading = { staff: { can: "payments.read" } } as const;
 const recording = { staff: { can: "payments.record" } } as const;
 const refunding = { staff: { can: "payments.refund" } } as const;
@@ -111,8 +150,8 @@ export const money = contract("money", {
   operations: {
     payments: operation({
       says: "Payments, the latest first. The search finds an amount too, such as 12.50.",
-      input: { ...search, show: Schema.Literals(["all", "bills", "failed", "refunded"]) },
-      output: Schema.Struct({ items: Schema.Array(PaymentLine), nextCursor: Cursor }),
+      input: PaymentsAsked.fields,
+      output: Schema.Struct(pageOf(PaymentLine)),
       who: reading,
       reads: true,
     }),
@@ -140,6 +179,10 @@ export const money = contract("money", {
         isOwnBill: Schema.Boolean,
         /** The payment that takes the place of this one, because the buyer still has to pay. */
         instead: Text,
+        /** Other money that is there for the same record. It doesn't go back when staff delete that. */
+        besides: Schema.Array(
+          Schema.Struct({ id: Schema.String, buyer: PaymentLine.fields.buyer, amount: WireMoney }),
+        ),
         refunds: Schema.Array(
           Schema.Struct({
             id: Schema.String,
@@ -158,8 +201,8 @@ export const money = contract("money", {
     }),
     memberships: operation({
       says: "Memberships and other subscriptions, the latest first.",
-      input: { ...search, show: Schema.Literals(["running", "failing", "stopped", "over"]) },
-      output: Schema.Struct({ items: Schema.Array(MembershipLine), nextCursor: Cursor }),
+      input: MembershipsAsked.fields,
+      output: Schema.Struct(pageOf(MembershipLine)),
       who: reading,
       reads: true,
     }),
@@ -178,7 +221,10 @@ export const money = contract("money", {
         opens: Opens,
         /** What Pakshi does by itself, or `null` if it is over or paused. */
         next: Schema.NullOr(
-          Schema.Struct({ what: Schema.Literals(["charge", "remind", "end", "start"]), at: Time }),
+          Schema.Struct({
+            what: Schema.Literals(["go_on", "charge", "warn", "remind", "end", "start"]),
+            at: Time,
+          }),
         ),
         /** The one that takes its place. */
         replacedBy: Text,
@@ -218,7 +264,9 @@ export const money = contract("money", {
         buyer: Buyer,
         /** For the page and the emails. `null` for the first language of the site. */
         language: Text,
-        /** Pakshi sends them the link. */
+        /** The last day to pay it, such as "2027-03-04". `null` for two weeks from now. */
+        due: Text,
+        /** Pakshi sends them the link, and once more on the last day. */
         sends: Schema.Boolean,
         /** Studio makes it when the dialog opens, so that two clicks make one bill. */
         once: Schema.NonEmptyString,
@@ -238,6 +286,7 @@ export const money = contract("money", {
       },
       output: Schema.Void,
       who: recording,
+      many: { list: "money.payments", takes: "payment", saysWhy: true },
       thing: "payment",
       waits: true,
     }),
@@ -298,6 +347,11 @@ export const money = contract("money", {
          * that. `cancel`: what they bought goes too.
          */
         outcome: Schema.Literals(["owed", "cancel"]),
+        /**
+         * The last day to pay the new bill. `null` for two weeks from now. An order keeps its things
+         * until then. For a membership it is always a week.
+         */
+        due: Text,
       },
       /** The bill that takes its place. */
       output: Schema.Struct({ instead: Text }),
@@ -370,6 +424,14 @@ export const money = contract("money", {
       thing: "payment",
       waits: true,
     }),
+    give_back: operation({
+      says: "Gives back money that arrived and that Pakshi couldn't count. Nobody can pay this any more, and a membership that it was for stops renewing.",
+      input: { payment: Schema.String },
+      output: Schema.Void,
+      who: refunding,
+      thing: "payment",
+      waits: true,
+    }),
     refund_is_done: operation({
       says: "Says that staff gave a refund back outside of Pakshi.",
       input: { refund: Schema.String },
@@ -392,9 +454,63 @@ export const money = contract("money", {
       who: refunding,
       thing: "payment",
     }),
+    prepare_correction: operation({
+      says: "What the invoice of a payment says of its buyer, before staff correct it.",
+      input: { payment: Schema.String },
+      output: Schema.Struct({
+        /** Of the invoice that is wrong. */
+        number: Schema.String,
+        name: Schema.String,
+        place: PlaceSchema,
+        /** Where the business is. */
+        country: Schema.String,
+        /** The tax depends on them for buyers in that country. Empty elsewhere. */
+        regions: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+      }),
+      who: reading,
+      reads: true,
+    }),
+    correct_invoice: operation({
+      says: "Takes back an invoice whose buyer or tax is wrong, and issues a new one. No money moves.",
+      input: {
+        payment: Schema.String,
+        /** The invoice that is wrong, as they saw it. */
+        number: Schema.String,
+        name: Schema.String,
+        place: PlaceSchema,
+        /** Nobody knows their address, only the country and the region. */
+        withheld: Schema.Boolean,
+        reason: Schema.NonEmptyString,
+        /** Studio makes it when the dialog opens, so that two clicks correct it once. */
+        once: Schema.NonEmptyString,
+      },
+      /** The invoice that counts now. If a colleague was faster, it is theirs, and nothing was done. */
+      output: Schema.Struct({ id: Schema.String, number: Schema.String, colleague: Text }),
+      who: reading,
+      thing: "payment",
+    }),
     stop: operation({
       says: "Ends a membership now, or when what is paid is over. No money goes back either way.",
       input: { membership: Schema.String, now: Schema.Boolean },
+      output: Schema.Void,
+      who: recording,
+      many: { list: "money.memberships", takes: "membership", saysWhy: true },
+      thing: "subscription",
+    }),
+    pause: operation({
+      says: "Pauses a membership until a day. It opens nothing and nothing is charged, and what is paid for is still there afterwards.",
+      input: {
+        membership: Schema.String,
+        /** The day on which it goes on, such as "2027-03-01", at most a year ahead. */
+        until: Schema.String,
+      },
+      output: Schema.Void,
+      who: recording,
+      thing: "subscription",
+    }),
+    go_on: operation({
+      says: "Ends the pause of a membership now.",
+      input: { membership: Schema.String },
       output: Schema.Void,
       who: recording,
       thing: "subscription",

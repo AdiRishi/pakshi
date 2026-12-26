@@ -1,10 +1,9 @@
 import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
+import { isSafeLink, linkedPage, type Json } from "@repo/definition/wire";
 import { CopyButton, Facts, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, FileText } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Anchor } from "../components/anchor.tsx";
 import { formatBytes } from "../format/bytes.ts";
@@ -42,12 +41,11 @@ interface ShowProps {
 
 /** One value in full, for reading. */
 export function Show({ field, value, titles }: ShowProps): ReactNode {
-  const { t } = useTranslation();
   const text = useWords(words);
   const describe = useDescribe();
   const { locale } = useClock();
   const { address } = useSite();
-  if (isBlank(value)) return <span className="text-muted-foreground">{t("fields.nothing")}</span>;
+  if (isBlank(value)) return <span className="text-muted-foreground">{text.nothing}</span>;
 
   switch (field.kind) {
     case "money":
@@ -93,7 +91,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
           <a href={image.url} target="_blank" rel="noreferrer" className="inline-block">
             <img
               src={image.url}
-              alt={image.alt || t("fields.picture")}
+              alt={image.alt || text.picture}
               className="bg-wash max-h-56 max-w-full rounded-lg"
             />
           </a>
@@ -115,6 +113,19 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
         )
       );
     }
+    case "link": {
+      const link = readText(value) ?? "";
+      const page = linkedPage(link);
+      if (page) return <Reference collection={page.collection} id={page.id} titles={titles} />;
+      const leads = describe(field, value, titles);
+      return isSafeLink(link) ? (
+        <TextLink link={<Anchor href={new URL(link, address).href} target="_blank" />}>
+          {leads}
+        </TextLink>
+      ) : (
+        leads
+      );
+    }
     case "privateLink": {
       const link = readPrivateLink(value);
       const url = new URL(link?.url ?? "", address).href;
@@ -125,7 +136,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
               {url.replace(/^https?:\/\//u, "")}
               <ExternalLink aria-hidden className="ml-1.5 inline size-3.5" />
             </TextLink>
-            <CopyButton text={url} label={t("fields.copyLink")} />
+            <CopyButton text={url} label={text.copyLink} />
           </span>
         )
       );

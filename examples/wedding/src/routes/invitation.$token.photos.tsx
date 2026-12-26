@@ -1,6 +1,5 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { Image } from "pakshi/react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Image, useAction } from "pakshi/react";
 import { useState, type ChangeEvent } from "react";
 import { z } from "zod";
 
@@ -17,7 +16,7 @@ export const Route = createFileRoute("/invitation/$token/photos")({
     cursor: z.string().optional().catch(undefined),
   }),
   loaderDeps: ({ search }) => search,
-  loader: ({ params, deps }) => openPhotos({ data: { token: params.token, ...deps } }),
+  loader: ({ params, deps }) => openPhotos({ token: params.token, ...deps }),
   head: ({ loaderData }) => ({
     meta: loaderData && [{ title: words[loaderData.language].photos }],
   }),
@@ -27,8 +26,7 @@ export const Route = createFileRoute("/invitation/$token/photos")({
 function Photos() {
   const { language, mayAdd, photosFrom, photos, nextCursor } = Route.useLoaderData();
   const { token } = Route.useParams();
-  const router = useRouter();
-  const add = useServerFn(addPhoto);
+  const add = useAction(addPhoto);
   const say = words[language];
   const [progress, setProgress] = useState<string>();
   const [problems, setProblems] = useState<string[]>([]);
@@ -37,30 +35,20 @@ function Photos() {
   async function addAll(files: readonly File[]) {
     for (const [index, file] of files.entries()) {
       setProgress(say.addingPhotos(index + 1, files.length));
-      const problem = await addOne(file);
-      if (problem) setProblems((before) => [...before, problem]);
-      if (problem === say.photoLimit) break;
+      const failed = say.photoProblem(file.name);
+      const answer = file.size > largest ? null : await add.run({ token, photo: file });
+      if (answer?.ok) continue;
+      const why = answer ? (answer.fields["photo"] ?? answer.message) : say.photoTooLarge;
+      setProblems((before) => [...before, `${failed} ${why}`]);
+      if (answer?.code === "too_many") break;
     }
-    await router.invalidate({ sync: true });
-  }
-
-  async function addOne(photo: File) {
-    const failed = say.photoProblem(photo.name);
-    if (photo.size > largest) return `${failed} ${say.photoTooLarge}`;
-    const data = new FormData();
-    data.set("token", token);
-    data.set("photo", photo);
-    const result = await add({ data }).catch(() => "refused" as const);
-    return { saved: undefined, tooMany: say.photoLimit, refused: failed }[result];
   }
 
   function choose({ currentTarget: input }: ChangeEvent<HTMLInputElement>) {
     const files = [...(input.files ?? [])];
     input.value = "";
     setProblems([]);
-    addAll(files)
-      .catch(() => setProblems((before) => [...before, say.problems.offline]))
-      .finally(() => setProgress(undefined));
+    void addAll(files).finally(() => setProgress(undefined));
   }
 
   return (

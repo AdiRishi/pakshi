@@ -56,6 +56,27 @@ function show(node: RichTextNode, blocks: Blocks): ReactNode {
       return <ul>{showAll(node.content, blocks)}</ul>;
     case "orderedList":
       return <ol start={node.attrs?.start}>{showAll(node.content, blocks)}</ol>;
+    case "table":
+      // On a phone, a wide table moves to the side by itself, and the page doesn't.
+      return (
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <tbody>{showAll(node.content, blocks)}</tbody>
+          </table>
+        </div>
+      );
+    case "tableRow":
+      return <tr>{showAll(node.content, blocks)}</tr>;
+    case "tableHeader":
+    case "tableCell": {
+      const Cell = node.type === "tableHeader" ? "th" : "td";
+      const { colspan, rowspan } = node.attrs ?? {};
+      return (
+        <Cell colSpan={colspan} rowSpan={rowspan}>
+          {showAll(node.content, blocks)}
+        </Cell>
+      );
+    }
     case "listItem":
       return <li>{showAll(node.content, blocks)}</li>;
   }

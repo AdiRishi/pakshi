@@ -11,9 +11,10 @@ import { eventsOn } from "./days.ts";
 const mostInDay = 3;
 
 /** The weeks of a month. A press on a day opens its week. */
-export function Month({ label, days, today, events, linkTo, view, onView }: DaysProps) {
+export function Month(props: DaysProps) {
+  const { label, days, today, events, linkTo, view, onView, isByDay = false } = props;
   const { language, texts } = useUi();
-  const describe = useEventText();
+  const describe = useEventText(isByDay);
   const weekday = new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" });
   const weeks = Array.from({ length: days.length / 7 }, (_, at) => days.slice(at * 7, at * 7 + 7));
   return (
@@ -36,7 +37,8 @@ export function Month({ label, days, today, events, linkTo, view, onView }: Days
           <tr key={week[0]}>
             {week.map((day) => {
               const here = eventsOn(events, day);
-              const more = here.length - mostInDay;
+              const most = isByDay ? here.length : mostInDay;
+              const more = here.length - most;
               return (
                 <td
                   key={day}
@@ -45,28 +47,41 @@ export function Month({ label, days, today, events, linkTo, view, onView }: Days
                     !isSameMonth(day, view.day) && "bg-muted text-muted-foreground",
                   )}
                 >
-                  <BaseButton
-                    data-variant="quiet"
-                    aria-label={dayText(day, language)}
-                    aria-current={day === today ? "date" : undefined}
-                    className="aria-[current=date]:bg-foreground aria-[current=date]:text-background h-6 min-w-6 px-1 tabular-nums"
-                    onClick={() => onView({ day, span: "week" })}
-                  >
-                    {Number(day.slice(8))}
-                  </BaseButton>
+                  {isByDay ? (
+                    <time
+                      dateTime={day}
+                      aria-label={dayText(day, language)}
+                      aria-current={day === today ? "date" : undefined}
+                      className="aria-[current=date]:bg-foreground aria-[current=date]:text-background inline-grid h-6 min-w-6 place-items-center px-1 tabular-nums"
+                    >
+                      {Number(day.slice(8))}
+                    </time>
+                  ) : (
+                    <BaseButton
+                      data-variant="quiet"
+                      aria-label={dayText(day, language)}
+                      aria-current={day === today ? "date" : undefined}
+                      className="aria-[current=date]:bg-foreground aria-[current=date]:text-background h-6 min-w-6 px-1 tabular-nums"
+                      onClick={() => onView({ day, span: "week" })}
+                    >
+                      {Number(day.slice(8))}
+                    </BaseButton>
+                  )}
                   <ul className="m-0 grid list-none gap-0.5 p-0">
-                    {here.slice(0, mostInDay).map((event) => (
+                    {here.slice(0, most).map((event) => (
                       <li key={event.id} data-tone={event.tone} className="ui-event truncate">
                         <PlainLink
                           link={linkTo(event)}
                           aria-label={describe(event)}
                           className="hover:underline"
                         >
-                          <span className="text-muted-foreground me-1 tabular-nums">
-                            {event.start.startsWith(day)
-                              ? timeOfDayText(event.start.slice(11, 16), language)
-                              : texts.calendar.goesOn}
-                          </span>
+                          {!isByDay && (
+                            <span className="text-muted-foreground me-1 tabular-nums">
+                              {event.start.startsWith(day)
+                                ? timeOfDayText(event.start.slice(11, 16), language)
+                                : texts.calendar.goesOn}
+                            </span>
+                          )}
                           {event.title}
                         </PlainLink>
                       </li>

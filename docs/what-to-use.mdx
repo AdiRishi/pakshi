@@ -17,6 +17,8 @@ Decide this first for everything that the site stores.
 | Staff, but never for a page | [`records()`](./records.mdx) | Horses in a stable, households at a wedding |
 | Visitors, through a form | [`form()`](./forms.mdx) | Enquiries, feedback, sign-ups |
 
+A page reads with a [query](./pages.mdx#queries-and-actions), and a visitor changes something with an [action](./actions.mdx).
+
 ## Pages and content
 
 | Job | Use |
@@ -33,6 +35,7 @@ Decide this first for everything that the site stores.
 | Other words on the sign-in page or in the emails, or a language that Pakshi doesn't have | [`src/texts`](./texts.mdx) |
 | A title and a picture for Google and WhatsApp, a sitemap | [`seoHead`](./pages.mdx#titles-addresses-and-search-engines) |
 | A header with a menu, "Sign in" and the account | [`npx pakshi add header`](./blocks.mdx) |
+| Signing in and the account are pages of the site itself | [The blocks `sign-in` and `account`](./blocks.mdx#signing-in-and-the-account) |
 | Signing in and paying look like the rest of the site | [`pages.look`](./pages.mdx#the-look-of-the-pages-that-pakshi-serves) |
 | Pictures, PDFs and videos | [Files and pictures](./files.mdx) |
 | Subtitles or a transcript, written from the video or the recording | [`field.transcript` with `from`](./files.mdx#transcripts-from-a-recording) |
@@ -46,11 +49,12 @@ Decide this first for everything that the site stores.
 | Job | Use |
 | --- | --- |
 | Book a place in a class, and pay for it | [`payments.start` with `creates`](./payments.mdx) |
-| Book something without paying | [`create` on records with a `capacity`](./records.mdx) |
+| Book something without paying | [An action](./actions.mdx) that writes records with a [`capacity`](./records.mdx#limits) |
 | No more people than places, no two bookings at the same time, beds for several nights | [`capacity`](./records.mdx#limits) |
 | One booking for each person | [`unique`](./records.mdx#limits) |
 | Free ones each month, with a deadline for cancelling | [A collection of their own](./records.mdx#free-ones-that-a-late-cancellation-uses-up) |
 | A waiting list | [Records, and `payment.refunded`](./payments.mdx#a-waiting-list) |
+| Staff who drag a booking to another time, or a request to "Done" | [`views`](./records.mdx#choose-a-board-or-a-calendar) |
 | Book a time with somebody, such as 45 minutes with a teacher | [`capacity` with `during`](./records.mdx#limits), and [`site.at`](./pages.mdx#rules-that-cost-people-time) for the time |
 | Something is open only until a day, such as replies or a sale | Compare with [`site.today()`](./pages.mdx#rules-that-cost-people-time) |
 | Something that comes back every week, such as a class on Tuesdays at 18:30 | [`field.time`, and `capacity` for each day](./records.mdx#something-that-comes-back-every-week) |
@@ -66,6 +70,7 @@ Decide this first for everything that the site stores.
 | Only people whom staff invited get in | [`join: "invited"`](./accounts.mdx#only-people-who-were-invited) |
 | People start on a page of their own after they sign in, such as `/desk` | [`pages.afterSignIn`](./accounts.mdx#the-pages-that-pakshi-serves) |
 | Your code adds somebody and invites them | [`accounts.add` with `invite: true`](./accounts.mdx#only-people-who-were-invited) |
+| Somebody else reads a record too, such as the cook of a meal | [`readers`](./accounts.mdx#let-that-person-read-the-record) |
 | A visitor sees only their own things | [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) |
 | A page, a video or a file that only members see | [`site.access` and private fields](./access.mdx) |
 | Staff decide who is a member | Nothing to write: [staff give and end access in Studio](./access.mdx#ask-and-give) |
@@ -75,6 +80,10 @@ Decide this first for everything that the site stores.
 | Find or count the people with an account | [`accounts.list` and `all`](./accounts.mdx) |
 | Remember what a visitor has finished | [`upsert` on records with `owned: true`](./records.mdx#change) |
 | Visitors upload photos | [Files from visitors](./files.mdx) |
+| Somebody fills in a form and signs in only then | [`signedIn: true` and `<ActionForm>`](./actions.mdx#somebody-has-to-sign-in-first) |
+| A mistake in a form stands beside its input, and nothing typed is lost | [`<ActionForm>`](./actions.mdx#forms) |
+| A limit for how often one visitor may do something | [`limit`](./actions.mdx#when-it-cant-be-done) |
+| A search box, or more results while the page is open | [`useQuery`](./actions.mdx#a-search-box) |
 
 ## Money
 
@@ -111,6 +120,7 @@ Decide this first for everything that the site stores.
 | --- | --- |
 | Staff read and answer enquiries | [`form()` with `notify`](./forms.mdx) |
 | One button does what a message asks for | [`site.action` on the form](./forms.mdx#a-button-on-a-message) |
+| A visitor gets a reply at once | [The settings of the form in Studio](./forms.mdx#what-staff-decide) |
 | Staff add questions to a form themselves | [`staffQuestions`](./forms.mdx#rules-that-cost-people-time) |
 | Staff see at once what needs them, such as requests that need a yes | [`todo` on records](./records.mdx#say-what-waits-for-staff) |
 | Staff listen to recordings or watch videos that people send | Built in, with [`types` on the field](./files.mdx#show-them) |

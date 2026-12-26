@@ -1,9 +1,17 @@
-import { Database, Refusal, type RuleBroken } from "@repo/module/runtime";
+import {
+  type Call,
+  Database,
+  type Modules,
+  Refusal,
+  type RuleBroken,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-import { orRefuse, refuseIf } from "../refusals.ts";
+import { orRefuse } from "../refusals.ts";
+import type { Collections } from "../schema/collections.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Step } from "./steps.ts";
 
@@ -12,9 +20,9 @@ interface Check {
   readonly refusal: Refusal;
   readonly broken: Statement<object>;
 }
-/** The same for what a single query can't tell. */
+/** The same for what a single query can't tell, or what other modules do. */
 interface Look {
-  readonly look: Effect.Effect<void, Refusal | SqlError, Database>;
+  readonly look: Effect.Effect<void, Refusal | SqlError, Database | Modules | Call | Collections>;
 }
 /** One thing that a change does, or something that must be true at this point of it. */
 export type Part = Statement<object> | Check | Look;
@@ -58,11 +66,5 @@ export const carryOut = Effect.fnUntraced(
   Effect.catchTag("RuleBroken", explain),
 );
 
-/** The same for a batch of another module, which reads a refusal out of the rule that broke. */
-export const asStatements = Effect.fnUntraced(function* (parts: readonly Part[]) {
-  const refuse = yield* refuseIf;
-  return parts.map((part) => {
-    if ("look" in part) throw new Error("A batch of statements can't look at a record first.");
-    return "refusal" in part ? refuse(part.refusal, part.broken) : part;
-  });
-});
+/** The same in a transaction of its own. */
+export const saveAll = (parts: readonly Part[]) => transaction(carryOut(parts));

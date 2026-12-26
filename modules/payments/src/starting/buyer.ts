@@ -1,15 +1,18 @@
 import { Accounts } from "@repo/accounts";
 import { type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
-import { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import { readerOf } from "@repo/definition/texts";
-import { Call, Refusal } from "@repo/module/runtime";
+import { isEmailAddress } from "@repo/definition/values";
+import { ask, Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import type { Payment } from "../books/rows.ts";
 import type { Purchaser, Sale } from "../rules/purchase.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { forVisitors } from "../texts/index.ts";
 import { currentPerson, personOf } from "./people.ts";
+import { saleOf } from "./sale.ts";
 
 /** Who buys, as far as anybody knows before they pay. */
 export interface KnownBuyer {
@@ -21,6 +24,8 @@ export interface KnownBuyer {
   readonly place: Place | null;
   /** The site named this address itself, so another one means another buyer. */
   readonly emailIsGiven: boolean;
+  /** Any other name is from their account. */
+  readonly nameIsGiven: boolean;
 }
 
 /** Whether only somebody with an account can buy this. */
@@ -35,6 +40,30 @@ export const needsAccount = Effect.fnUntraced(function* (
   );
 });
 
+/**
+ * Whether somebody has to sign in before anybody can pay this. What a payment opens can wait for the
+ * person whose address is on it, but a new plan belongs to whoever has the card, and a record gets its
+ * owner when it is made.
+ */
+export const needsSignIn = Effect.fnUntraced(function* (payment: Payment) {
+  if (payment.accountId !== null) return false;
+  const canWait = payment.every === null && payment.buyerEmail !== null;
+  return yield* needsAccount({ ...saleOf(payment), ...(canWait && { opens: null }) });
+});
+
+const onlyBusiness = (collection: string) =>
+  new Refusal({
+    code: "invalid",
+    message: `${collection} has no owner, so only the business starts a payment for its records.`,
+    fix: "Use site.system.payments.start, once you know that this visitor may pay for it.",
+    collection,
+  });
+
+const signInFirst = new Refusal({
+  code: "signed_out",
+  message: "They must sign in to buy this.",
+});
+
 const cannotSignIn = Effect.fnUntraced(function* (collection: string) {
   const { name: site } = (yield* Call).release.definition;
   return yield* new Refusal({
@@ -46,17 +75,23 @@ const cannotSignIn = Effect.fnUntraced(function* (collection: string) {
   });
 });
 
-/** Only the owner of a record can subscribe for it. Nobody else learns that it exists. */
+/**
+ * In a page, only its owner can name a record, and nobody else learns that it exists. The business
+ * starts what somebody else is to pay, and anybody can pay it at its address.
+ */
 const checkRecord = Effect.fnUntraced(function* (
   sale: Pick<Sale, "for" | "every">,
   accountId: string | null,
 ) {
   if (!sale.for) return accountId;
-  const records = yield* Records;
-  const found = yield* records.find(sale.for);
-  const { visitor } = yield* Call;
-  const isTheirs =
-    sale.every === null || !found?.isOwned || visitor === null || found.accountId === accountId;
+  const { visitor, release } = yield* Call;
+  const isOwned = release.definition.collections[sale.for.collection]?.owned === true;
+  // All who pay for it share one bill, or one plan, and whoever starts it first would be its buyer.
+  if (visitor && !isOwned) return yield* onlyBusiness(sale.for.collection);
+  // Whoever isn't signed in may be the owner, and only signing in says so.
+  if (visitor && accountId === null) return yield* signInFirst;
+  const found = yield* ask(records, "find", sale.for);
+  const isTheirs = !found?.isOwned || visitor === null || found.accountId === accountId;
   if (!found || found.isDeleted || !isTheirs)
     return yield* new Refusal({
       code: "not_found",
@@ -92,21 +127,33 @@ export const readBuyer = Effect.fnUntraced(function* (
     readonly place: Place | null;
   },
 ) {
-  const { visitor, rememberGuest } = yield* Call;
+  const { visitor, browser, rememberGuest } = yield* Call;
+  const email = given.email?.trim() || null;
+  const name = given.name?.trim() || null;
+  if (email !== null && !isEmailAddress(email))
+    return yield* new Refusal({
+      code: "invalid",
+      message:
+        "buyer.email is no email address, so nobody could get the receipt or sign in with it.",
+      fix: 'Check what somebody typed before you pass it on, as field.text({ format: "email" }) does.',
+      says: forVisitors.said("emailWrong"),
+      fields: ["email"],
+    });
   const person = visitor ? yield* currentPerson : null;
-  if (visitor && !person && (yield* needsAccount(sale)))
-    return yield* new Refusal({ code: "signed_out", message: "They must sign in to buy this." });
+  if (visitor && !person && (yield* needsAccount(sale))) return yield* signInFirst;
   const accountId = yield* checkRecord(sale, person?.id ?? null);
-  // Their browser finds the payment again, and nobody else's does.
-  if (visitor && !person) rememberGuest();
+  // Their browser finds the payment again, and nobody else's does. If the business starts it for whoever
+  // is on the page, that is once they pay.
+  if (browser && !person) rememberGuest();
   const owner = person ?? (accountId === null ? null : yield* personOf(accountId));
   return {
     accountId,
     guest: visitor?.guest ?? null,
-    email: given.email?.trim() || owner?.email || null,
-    name: given.name?.trim() || owner?.name || null,
+    email: email ?? owner?.email ?? null,
+    name: name ?? owner?.name ?? null,
     place: given.place && (yield* readGivenPlace(given.place)),
-    emailIsGiven: Boolean(given.email?.trim()),
+    emailIsGiven: email !== null,
+    nameIsGiven: name !== null,
   } satisfies KnownBuyer;
 });
 

@@ -1,7 +1,7 @@
 import { isTranslated } from "@repo/definition";
 import { ownerOf } from "@repo/definition/wire";
 import { textOf } from "@repo/fields";
-import { Database, Events } from "@repo/module/runtime";
+import { Database, Events, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -18,6 +18,15 @@ interface PublishedRow {
   readonly more: string;
   readonly seo: string;
 }
+
+const readLanguages = rowsOf(Schema.Struct({ language: Schema.String }));
+const readThere = rowsOf(
+  Schema.Struct({
+    language: Schema.String,
+    published_at: Schema.Int,
+    address: Schema.fromJsonString(Schema.Array(Schema.String)),
+  }),
+);
 
 /**
  * One `content.published` for each language, with the entry as it will be. A new one was never
@@ -37,16 +46,18 @@ export const tellSite = Effect.fnUntraced(function* (
   const names = slugs.map((slug) => `, ${valueOf(collection, slug, "e")}`).join("");
   const there = isNew
     ? []
-    : yield* sql.unsafe<{ language: string; published_at: number; address: string }>(
-        `SELECT e.language, e.published_at, json_array(e.language${names}) AS address
+    : yield* readThere(
+        sql.unsafe(
+          `SELECT e.language, e.published_at, json_array(e.language${names}) AS address
           FROM ${identifier(collection.table)} e WHERE e.id = ?`,
-        [id],
+          [id],
+        ),
       );
   const before = isNew
     ? []
-    : yield* sql<{ language: string }>`SELECT DISTINCT value AS language
+    : yield* readLanguages(sql`SELECT DISTINCT value AS language
         FROM pakshi_versions, json_each(pakshi_versions.languages)
-        WHERE collection = ${name} AND entry = ${id}`;
+        WHERE collection = ${name} AND entry = ${id}`);
 
   const own = rows.map(({ language, columns, more }): readonly string[] => {
     const known = new Map([...columns, ...Object.entries(parseMore(more))]);
@@ -60,9 +71,7 @@ export const tellSite = Effect.fnUntraced(function* (
   const others = there
     .filter(({ language }) => !rows.some((row) => row.language === language))
     .map(({ address }) =>
-      parseAddress(address).map((part, index) =>
-        isShared[index - 1] ? (own[0]?.[index] ?? part) : part,
-      ),
+      address.map((part, index) => (isShared[index - 1] ? (own[0]?.[index] ?? part) : part)),
     );
 
   const statements = yield* Effect.forEach(
@@ -87,4 +96,3 @@ export const tellSite = Effect.fnUntraced(function* (
 });
 
 const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));
-const parseAddress = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));

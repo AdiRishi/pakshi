@@ -173,6 +173,7 @@ it("has one address for a bill, for as long as its record is there", async () =>
       cameFrom: "/",
       buyer: { name: null, email: to ?? null, place: null },
       taxCode: null,
+      times: null,
       metadata: {},
       creates: null,
       opens: null,
@@ -232,7 +233,7 @@ it("closes a bill with its record, and money on its way goes back", async () => 
   await booksAgree(site);
 });
 
-it("only sells for the owner of a record, and never says that it exists to others", async () => {
+it("only sells for the owner of a record, and says nobody else's name on its page", async () => {
   const site = await openSite();
   const horse = await createRecord(site, "horses", { name: "Misty", accountId: "asha" });
   const livery = { for: { horses: horse }, every: "month" } as const;
@@ -241,12 +242,10 @@ it("only sells for the owner of a record, and never says that it exists to other
     code: "signed_out",
   });
   const { url } = await browserOf(site, "asha").start(livery);
-  const stranger = await browserOf(site, "ben").get(url);
-  expect(stranger.status).toBe(403);
-  expect(stranger.text).not.toContain("asha");
-  expect((await browserOf(site, null, "g").get(url)).location).toContain(
-    "/pakshi/sign-in?returnTo=",
-  );
+  // Whoever has the link may pay a month for her.
+  const { text } = await browserOf(site, "ben").get(url);
+  expect(text).toContain("This pays one month. Your card isn't kept");
+  expect(text.toLowerCase()).not.toContain("asha");
 });
 
 it("finds a payment again after a lost answer, and never takes money twice", async () => {
@@ -420,7 +419,7 @@ it("keeps a payment that arrived when an older answer of the bank comes late", a
   await booksAgree(site);
 });
 
-it("tells the site once when the queue brings a job twice", async () => {
+it("tells the site once when a job runs twice", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
   const { url } = await guest.start({ title: "A gift", email });
@@ -432,23 +431,6 @@ it("tells the site once when the queue brings a job twice", async () => {
   await site.settleDown();
   expect(site.events).toHaveLength(1);
   expect(site.emails).toHaveLength(1);
-});
-
-it("keeps the buyer that the site named when somebody else pays", async () => {
-  const site = await openSite();
-  const stay = await createRecord(site, "stays", { name: "Asha" });
-  const { id, url } = await browserOf(site, null, "g").start({
-    for: { stays: stay },
-    once: "rest",
-    email,
-  });
-  const ben = browserOf(site, "ben");
-  await ben.payAt(url);
-  expect(await ben.payment(id)).toBeNull();
-  expect(await site.call("payments.get", { id })).toMatchObject({
-    accountId: null,
-    buyer: { email },
-  });
 });
 
 it("finishes a sale on the old merchant account once its keys are back", async () => {

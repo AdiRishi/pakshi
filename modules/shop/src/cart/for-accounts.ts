@@ -5,7 +5,8 @@ import * as Effect from "effect/Effect";
 import { forStaff } from "../texts/staff/index.ts";
 
 interface Moved {
-  readonly guest: string;
+  /** `null` in a browser that had no cart. */
+  readonly guest: string | null;
   readonly account: string;
   readonly email: string;
 }

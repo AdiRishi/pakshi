@@ -3,7 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  week: "par semaine",
   month: "par mois",
+  quarter: "tous les trois mois",
   year: "par an",
   named: "« {name} »",
   dueNow: "À payer maintenant",
@@ -16,6 +18,25 @@ export const fr = translation<typeof en>()({
     "Ensuite {amount} {every}, à partir du {day}, jusqu'à ce que vous l'arrêtiez. Vous pouvez l'arrêter à tout moment avec le lien de votre reçu.",
   afterByLink:
     "Ensuite {amount} {every}, à partir du {day}. Nous vous enverrons chaque fois un lien, et rien n'est débité sans vous.",
+  once_week:
+    "Ceci paie une semaine. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour la semaine suivante.",
+  once_week_for:
+    "Ceci paie une semaine pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour la semaine suivante.",
+  once_month:
+    "Ceci paie un mois. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour le mois suivant.",
+  once_month_for:
+    "Ceci paie un mois pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour le mois suivant.",
+  once_quarter:
+    "Ceci paie trois mois. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour les trois mois suivants.",
+  once_quarter_for:
+    "Ceci paie trois mois pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour les trois mois suivants.",
+  once_year:
+    "Ceci paie un an. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour l'année suivante.",
+  once_year_for:
+    "Ceci paie un an pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour l'année suivante.",
+  goesTo: "Vous payez ceci pour quelqu'un d'autre. Cela va sur son compte.",
+  goesTo_for: "Vous payez ceci pour {name}. Cela va sur son compte.",
+  isYours: "Est-ce votre abonnement ? Connectez-vous pour garder votre carte.",
   stopsNow: "Ceci remplace « {plan} », qui s'arrête maintenant.",
   stopsOn: "Ceci remplace « {plan} », qui s'arrête le {day}.",
   stopsOthers:
@@ -55,6 +76,12 @@ export const fr = translation<typeof en>()({
     "Ceci vous appartient pour de bon, il n'y a donc rien à payer. Vous payez encore pour {plans}. Voulez-vous l'arrêter ?",
   ownedStop: "L'arrêter le {day}",
   ownedKeep: "Le garder",
+  byParts: "Vous le payez déjà en plusieurs fois",
+  byPartsWhy:
+    "{plan} correspond à cet achat, il n'y a donc rien d'autre à acheter. Une fois tous les paiements faits, il est à vous pour de bon.",
+  inPartsByThem: "Ceci est déjà payé en plusieurs fois",
+  inPartsByThemWhy: "Personne n'a rien à payer ici.",
+  byPartsSee: "Voir mes paiements",
   other: "Ceci appartient à un autre compte",
   otherWhy: "Connectez-vous avec le compte pour lequel il a été créé.",
   signIn: "Se connecter",
@@ -83,12 +110,15 @@ export const fr = translation<typeof en>()({
   over: "Il est terminé.",
   stop: "Arrêter l'abonnement",
   stopWhy: "Si vous l'arrêtez, vous gardez tout jusqu'au {day}, et rien d'autre n'est débité.",
+  stopWhyPaused:
+    "Si vous l'arrêtez, rien d'autre n'est débité. Il vous reste le temps que vous avez payé, du {from} au {day}.",
   keep: "Le garder finalement",
   card: "Utiliser une autre carte",
   cardOnce: "Utiliser une autre carte la prochaine fois",
   cardOnceWhy:
     "Nous vous enverrons un lien pour le prochain paiement, et vous y choisirez la carte.",
   cardSaved: "Votre carte est changée.",
+  onBreak: "En pause jusqu'au {day}. Rien n'est débité d'ici là.",
   stopped: "Il ne sera pas renouvelé.",
   kept: "Il continue comme avant.",
   payments: "Paiements",
@@ -148,10 +178,21 @@ export const fr = translation<typeof en>()({
     "Nous réessaierons dans les prochains jours. Sans paiement, cela se termine le {day}.",
   "mail.failedSale":
     "Ce que nous gardions pour vous est de nouveau libre. Vous pouvez recommencer sur notre site.",
+  "mail.chargeSoon": "Bientôt : {amount} pour {title}",
+  "mail.chargeSoonHeading": "Un paiement arrive",
+  "mail.chargeSoonWhy":
+    "Le {day}, nous débiterons {amount} pour « {title} ». Vous n'avez rien à faire.",
+  "mail.chargeSoonCard":
+    "Le paiement se fera avec {card}. Si vous ne voulez pas continuer, arrêtez l'abonnement avant ce jour.",
   "mail.toPay": "C'est le moment de payer : {title}",
   "mail.toPayWhy":
     "Le prochain paiement de {amount} pour « {title} » est dû le {day}. Rien n'est débité sans votre accord.",
   "mail.toPayEnds": "Sans paiement, cela se termine le {day}.",
+  "mail.break": "En pause : {title}",
+  "mail.breakHeading": "C'est en pause",
+  "mail.breakWhy":
+    "« {title} » est en pause jusqu'au {day}. Le temps que vous avez payé ne court pas pendant la pause.",
+  "mail.breakNext": "Le prochain paiement de {amount} est le {day}.",
   "mail.stopped": "Vous avez arrêté « {title} »",
   "mail.stoppedWhy": "Cela dure jusqu'au {day}, et rien d'autre ne sera débité.",
   "mail.over": "« {title} » est terminé",
@@ -162,6 +203,15 @@ export const fr = translation<typeof en>()({
   nameMissing: "Indiquez votre nom.",
   withhold: "Je préfère ne pas donner mon adresse",
   withholdWhy: "Votre facture ne portera alors que votre nom et votre pays.",
+  "mail.billBy": "Merci de payer au plus tard le {day}.",
+  "mail.billDue": "Encore à payer : {title}",
+  "mail.billDueHeading": "Ce n'est pas encore payé",
+  "mail.billDueWhy":
+    "C'est aujourd'hui le dernier jour pour payer {amount} pour « {title} ». Si vous avez déjà payé, ignorez cet e-mail.",
+  "mail.corrected": "Une nouvelle facture : {number}",
+  "mail.correctedHeading": "Nous avons corrigé votre facture",
+  "mail.correctedWhy":
+    "La facture pour « {title} » n'était pas juste. {number} la remplace, et l'avoir annule l'ancienne. Vous n'avez rien à payer, et rien n'est remboursé.",
   "mail.bill": "À payer : {title}",
   "mail.billHeading": "Un paiement vous attend",
   "mail.billWhy": "Merci de payer {amount} pour « {title} ».",
@@ -172,4 +222,13 @@ export const fr = translation<typeof en>()({
   "mail.mistakenOver": "C'est donc annulé, et vous ne devez rien.",
   "mail.backByHandWhy":
     "Nous vous rendons {amount} pour « {title} ». Vous n'aviez pas payé en ligne, l'argent vient donc de nous et non d'une banque.",
+  tooOften:
+    "Vous avez ouvert la page de paiement de nombreuses fois sans payer, elle reste donc fermée quelques jours. Rien n'a été débité. Écrivez-nous si vous voulez payer maintenant.",
+  inParts:
+    "Cela fait {times} paiements en tout. Après le dernier, plus rien n'est débité et l'achat est à vous.",
+  partsPaid: "{paid} paiements sur {times} sont faits.",
+  allPaid: "Les {times} paiements sont faits. Plus rien n'est débité et l'achat est à vous.",
+  "mail.part": "C'était le paiement {paid} sur {times}.",
+  "mail.lastPart":
+    "C'était le dernier de {times} paiements. Plus rien n'est débité et l'achat est à vous.",
 });

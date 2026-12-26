@@ -1,0 +1,208 @@
+import type { ValueObject } from "@repo/module/site";
+import { useRouter } from "@tanstack/react-router";
+import {
+  Fragment,
+  use,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type SubmitEvent,
+} from "react";
+
+import { addressOfPage, openForm } from "#form-page";
+
+import type { Returned } from "../page/call.ts";
+import { actionParameter, hiddenText, parts as inputs } from "../page/pack.ts";
+import type { Action, Answer } from "../page/types.ts";
+import { takeBack, withoutGoOn } from "../page/waiting.ts";
+import { type Filled, filledWith, formOf, putFiles } from "./filled.ts";
+import { type AnyFormParts, type FormChildren, partsOf } from "./form-parts.ts";
+import { Paragraphs } from "./paragraphs.tsx";
+import { servedBy } from "./served.ts";
+import { Unseen } from "./unseen.tsx";
+
+type AnyAnswer = Answer<Returned, string>;
+
+/** The page of the form, with the action that a browser without JavaScript sends it to. */
+function addressFor(action: string) {
+  const [path = "/", search] = addressOfPage().split("?");
+  const query = new URLSearchParams(search);
+  query.set(actionParameter, action);
+  return `${path}?${query}`;
+}
+
+/** Goes to the first input with a mistake, in the order of the page, or else back to the button. */
+function goToMistake(
+  form: HTMLFormElement,
+  fields: { readonly [name: string]: string },
+  button: HTMLElement | null,
+) {
+  const wrong = [...form.elements].find((one) => (one.getAttribute("name") ?? "") in fields);
+  if (wrong instanceof HTMLElement) wrong.focus();
+  else button?.focus();
+}
+
+/**
+ * A form that runs an action. It works without JavaScript. On a mistake it keeps what the visitor typed,
+ * says what is wrong with each input, and goes to the first one. If the visitor has to sign in first, it
+ * goes on by itself afterwards.
+ *
+ * ```tsx
+ * <ActionForm action={book} values={{ classId }} thanks="See you there!">
+ *   {(form) => (
+ *     <>
+ *       <input {...form.field("note")} aria-label="A note for the teacher" />
+ *       {form.errors.note}
+ *       <button disabled={form.pending}>Book</button>
+ *     </>
+ *   )}
+ * </ActionForm>
+ * ```
+ */
+export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
+  action,
+  values,
+  thanks,
+  showThanks = (text) => text,
+  children,
+  ...props
+}: Omit<ComponentProps<"form">, "action" | "method" | "onSubmit" | "children" | "id"> & {
+  /** What it runs. */
+  action: Action<I, V, C>;
+  /**
+   * What the visitor doesn't type, such as the ID of the class. It also tells several forms of one
+   * action from each other, and after a sign-in it says which one goes on. So it has to be the same each
+   * time that the page opens. What stands in an input at first is its `defaultValue`.
+   */
+  values?: F & { readonly [K in Exclude<keyof F, keyof I>]: never };
+  /**
+   * Shown in place of the form when it worked. An empty line begins a paragraph. Without it, the form
+   * empties and stays, and `form.done` is true.
+   */
+  thanks?: string;
+  /** Your design around that text, as in `(text) => <div className="card">{text}</div>`. */
+  showThanks?: (text: ReactNode) => ReactNode;
+  /** Your inputs and the button, as a function that gets `form`. */
+  children: FormChildren<Omit<I, keyof F>, C>;
+}): ReactNode {
+  const id = useId();
+  const router = useRouter();
+  const served = servedBy(action);
+  const { url, send, comeBack } = served;
+  // SAFETY: The input of an action is made of fields, and those are such values.
+  const given = values as ValueObject | undefined;
+  const fixed = given ? hiddenText(given) : "";
+  const known = `${url} ${fixed}`;
+
+  const [opening] = useState(() => openForm(served, { id, fixed }));
+  const opened = opening instanceof Promise ? use(opening) : opening;
+  const [answer, setAnswer] = useState<AnyAnswer | null>(opened.posted?.answer ?? null);
+  const [filled, setFilled] = useState<Filled | null>(
+    opened.posted && { typed: opened.posted.typed, files: [] },
+  );
+  const [pending, setPending] = useState(false);
+  const element = useRef<HTMLFormElement>(null);
+  const pressed = useRef<HTMLElement>(null);
+  const thanked = useRef<HTMLDivElement>(null);
+  const isBusy = useRef(false);
+
+  const [show] = useState(() => async (ask: () => Promise<AnyAnswer>) => {
+    // Two clicks can come before the button is off.
+    if (isBusy.current) return;
+    isBusy.current = true;
+    setPending(true);
+    try {
+      const came = await ask();
+      setAnswer(came);
+      if (came.ok) setFilled(null);
+    } finally {
+      isBusy.current = false;
+      setPending(false);
+    }
+  });
+  useEffect(() => {
+    if (!send || !comeBack) return;
+    const goOn = async () => {
+      const waiting = await takeBack(known);
+      if (!waiting) return;
+      const { inputs: before, forWhom } = waiting;
+      await show(async () => {
+        await router.navigate({ href: withoutGoOn(location), replace: true });
+        const { goesOn, message } = await comeBack(forWhom);
+        if (before.length) setFilled(filledWith(before, goesOn));
+        if (goesOn) return send(formOf(before), { known, inputs: before });
+        return { ok: false, code: "sign_in", message, fields: {} };
+      });
+    };
+    goOn().catch(console.error);
+  }, [known, send, comeBack, router, show]);
+  useEffect(() => {
+    if (element.current && filled) putFiles(element.current, filled.files);
+  }, [filled]);
+  useEffect(() => {
+    const form = element.current;
+    if (!answer) return;
+    if (!answer.ok) {
+      if (form) goToMistake(form, answer.fields, pressed.current);
+      return;
+    }
+    form?.reset();
+    // The button was off for a moment, or it is gone. Somebody without a mouse would begin at the top.
+    if (pressed.current && document.activeElement === document.body)
+      (thanked.current ?? pressed.current).focus();
+  }, [answer]);
+
+  const isDone = answer ? answer.ok : opened.isDone;
+  if (isDone && thanks !== undefined)
+    return (
+      <div id={id} ref={thanked} tabIndex={-1} data-form={JSON.stringify(opened)}>
+        {showThanks(<Paragraphs text={thanks} />)}
+      </div>
+    );
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const { submitter } = event;
+    pressed.current = submitter;
+    const form = new FormData(event.currentTarget, submitter);
+    const kept = [...form].filter(([name]) => name === inputs.values || name in opened.inputs);
+    if (send) show(() => send(form, { known, inputs: kept })).catch(console.error);
+  }
+
+  const errors = answer && !answer.ok ? answer.fields : {};
+  const { parts, unseen } = partsOf({
+    id,
+    inputs: opened.inputs,
+    fixed: Object.keys(given ?? {}),
+    typed: filled?.typed ?? null,
+    errors,
+    refused:
+      answer && !answer.ok && !Object.keys(errors).length
+        ? { code: answer.code, message: answer.message }
+        : null,
+    pending,
+    done: isDone,
+  });
+  // SAFETY: The types of the action name its inputs and its codes. In here, both are any text.
+  const content = (children as (form: AnyFormParts) => ReactNode)(parts);
+  return (
+    <form
+      {...props}
+      id={id}
+      ref={element}
+      action={url === undefined ? undefined : addressFor(url)}
+      method="post"
+      encType="multipart/form-data"
+      onSubmit={submit}
+      data-form={JSON.stringify(opened)}
+    >
+      {given && <input type="hidden" name={inputs.values} value={fixed} />}
+      {/* Inputs only look at their start when they are new. */}
+      <Fragment key={filled ? "filled" : "empty"}>{content}</Fragment>
+      <Unseen messages={unseen()} />
+    </form>
+  );
+}

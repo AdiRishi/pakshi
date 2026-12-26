@@ -46,7 +46,7 @@ function Homepage() {
         ))}
       </ul>
       <h2>Ask us something</h2>
-      <Form to="enquiries" button={<button>Send</button>} thanks={<p>Thank you!</p>}>
+      <Form to="enquiries" button={<button>Send</button>} thanks="Thank you!">
         <label>
           Your name <input name="name" required />
         </label>

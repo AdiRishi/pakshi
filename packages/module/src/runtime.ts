@@ -17,6 +17,7 @@ export {
   checkNeeds,
   checkPerson,
   checkRights,
+  checkDownload,
   checkSecondStep,
   amountIsUnseen,
   fieldIsLocked,
@@ -35,7 +36,7 @@ export {
   type SiteStorage,
   transaction,
 } from "./database/database.ts";
-export { isOneOf, rowsOf } from "./database/rows.ts";
+export { checkRows, isOneOf, rowsOf } from "./database/rows.ts";
 export type { Migrations } from "./database/migrations.ts";
 export {
   defineEmail,
@@ -47,8 +48,8 @@ export {
 } from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
-export { Jobs, QueueFailed } from "./jobs/jobs.ts";
-export type { Schedule } from "./jobs/schedule.ts";
+export { Jobs } from "./jobs/jobs.ts";
+export { nightly, type Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
 export { type Cell, linesOf, startOfCsv, toCsv } from "./lists/csv.ts";

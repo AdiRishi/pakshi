@@ -1,11 +1,18 @@
 import { plainDigits } from "./written.ts";
 
+/** The sign that stands between thousands in a language: "," in English and "." in German. */
+const groupSign = (language: string) =>
+  new Intl.NumberFormat(language)
+    .formatToParts(1_234_567)
+    .find(({ type }) => type === "group")
+    ?.value.replace("٬", ",");
+
 /**
- * Reads a number as people type it: "12.50", "12,5", "1 250" and "1,250.50". Without a second sign
- * nobody can tell whether "1,250" has a thousand in it, so a number with more decimals than there
- * may be is refused. Arabic has signs of its own for both.
+ * Reads a number as people type it: "12.50", "12,5", "1 250" and "1,250.50". Without a second sign only
+ * the language says whether "1,250" has a thousand in it. If that says no, or if nobody gives one, a
+ * number with more decimals than there may be is refused. Arabic has signs of its own for both.
  */
-export function readDecimal(text: string, decimals: number) {
+export function readDecimal(text: string, decimals: number, language?: string) {
   const plain = plainDigits(text)
     .replaceAll(/[\s'’]/gu, "")
     .replaceAll("٫", ".")
@@ -13,8 +20,12 @@ export function readDecimal(text: string, decimals: number) {
   const signs = plain.replaceAll(/[^.,]/gu, "");
   const last = signs.at(-1) ?? "";
   // The same sign twice, or another one before the last, stands between thousands.
-  const isGrouped = new Set(signs).size === 2 || signs.length > 1;
-  const isAllGroups = signs.length > 1 && new Set(signs).size === 1;
+  const isThousand =
+    language !== undefined &&
+    /^-?[1-9]\d{0,2}[.,]\d{3}$/u.test(plain) &&
+    last === groupSign(language);
+  const isGrouped = isThousand || signs.length > 1;
+  const isAllGroups = isThousand || (signs.length > 1 && new Set(signs).size === 1);
   const at = isAllGroups || !last ? plain.length : plain.lastIndexOf(last);
   const [head, part] = [plain.slice(0, at), plain.slice(at + 1)];
   if (isGrouped && !/^-?\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/u.test(head)) return undefined;

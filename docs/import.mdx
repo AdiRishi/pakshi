@@ -179,13 +179,14 @@ Lists, sections, groups, addresses and JSON don't fit into a cell, so leave thos
 | `file` | `{ "file": "menu.pdf" }` |
 | `reference` | The name of a file from the import of that collection, without `.json`. For an entry that staff wrote, its ID. With `many`, a list of them. |
 | `richText` | HTML |
+| `link` | An address, such as `"https://example.com"` or `"/visit"`. If it is a page of the site that is online when the entry is published, the link follows that page. Any other address stays as you write it. |
 | `group` | An object with its fields |
 | `address` | `{ "line1": "12 MG Road", "city": "Bengaluru", "postcode": "560001", "country": "IN" }`, and also `name`, `line2`, `region` and `phone` |
 | `json` | Any JSON |
 | `list` | A list of objects with the fields of an item |
 | `blocks` | A list of objects with a `"type"` and the fields of that type |
 
-Formatted text keeps paragraphs, two levels of headings, lists, quotes, pictures, bold, italic, links, line breaks and rules. `<div>`, `<span>` and classes disappear, and their words stay. The `src` of a picture is its name in the folder. What would lose something is a mistake, such as a table, a video or a form.
+Formatted text keeps paragraphs, two levels of headings, lists, quotes, tables, pictures, bold, italic, links, line breaks and rules. `<div>`, `<span>` and classes disappear, and their words stay. The `src` of a picture is its name in the folder. A cell of a table keeps its words with bold, italic and links, and a list in it becomes paragraphs. What would lose something is a mistake, such as a video, a form, or a table with a picture, a heading or another table in it.
 
 ## Run it again
 
@@ -241,7 +242,7 @@ A page of your site always wins. So the old home page can't be in the list, and 
 | Message | What to do |
 | --- | --- |
 | `... isn't in the folder` | Download the picture, put it beside the file, and write its name. |
-| `... has a <table>, which formatted text can't hold` | Take it out of the text, or make a picture of it. For many tables, use a `field.list`. |
+| `... has a <table> with a picture, a heading or another table in it` | Take that out of the table, or make a picture of it. If the old page used tables for its layout, take the text out of them. |
 | `authorIds names "maria", which isn't in authors` | Import the authors first, and use the name of the file. |
 | `Another entry has the address "storm"` | Choose another `slug`, because an entry of the site has this one or had it before. |
 | `The old address ... leads to another entry already` | Take it out of one of the two files. |

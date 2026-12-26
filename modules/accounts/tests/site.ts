@@ -32,7 +32,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { accounts } from "../src/contract/index.ts";
-import { CurrentAccount } from "../src/index.ts";
+import { Accounts as Directory, CurrentAccount } from "../src/index.ts";
 import {
   accountPages,
   accountsModule,
@@ -84,7 +84,6 @@ interface Options {
   readonly texts?: NonNullable<SiteDefinition["texts"]>;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
   readonly refusesEmails?: string;
-  readonly beforeSending?: () => void;
 }
 
 const refusing = (code: string) =>
@@ -95,13 +94,19 @@ const refusing = (code: string) =>
 const onCarts = (change: (sql: Database["Service"]["sql"]) => Statement<object>) =>
   Effect.asVoid(Effect.flatMap(Database, ({ sql }) => change(sql)));
 
-/** It stands for the other modules: a cart moves when a guest signs in, and goes with the account. */
+/**
+ * It stands for the other modules: a cart moves when somebody signs in, if it is of their browser or
+ * for their address, and goes with the account.
+ */
 const cartsModule: Module<Database> = {
   id: "carts",
   migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]],
   answers: [
-    answerTo(accounts, "moved", ({ guest, account }) =>
-      onCarts((sql) => sql`UPDATE carts SET owner = ${account} WHERE owner = ${guest}`),
+    answerTo(accounts, "moved", ({ guest, account, email }) =>
+      onCarts(
+        (sql) =>
+          sql`UPDATE carts SET owner = ${account} WHERE owner = ${guest} OR owner = ${email}`,
+      ),
     ),
     answerTo(accounts, "erased", ({ account }) =>
       onCarts((sql) => sql`DELETE FROM carts WHERE owner = ${account}`),
@@ -120,7 +125,6 @@ export async function openSite({
   languages = ["en-GB", "fr"],
   texts = {},
   refusesEmails,
-  beforeSending,
 }: Options = {}) {
   const site = await openModules({
     definition: definitionWith(settings, { timeZone, pages: ownPages, languages, texts }),
@@ -132,7 +136,6 @@ export async function openSite({
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       cartsModule,
     ],
-    ...(beforeSending && { beforeSending }),
     ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
     layer: (storage) =>
       Layer.merge(signedInLayer, Auth.layer({ storage, secret })).pipe(
@@ -195,6 +198,9 @@ export async function openSite({
     /** Who somebody is that another module has an order of. */
     findOrAdd: async (person: InputOf<typeof accounts, "find_or_add">) =>
       (await during(ask(accounts, "find_or_add", person))).id,
+    /** Whose address this is, if they have signed in with it. */
+    provenOwnerOf: (email: string) =>
+      during(Effect.flatMap(Directory, (all) => all.findByEmail(email, { proven: true }))),
     settle: site.settle,
     tick: site.tick,
     /** What the command line prints: a link, or why there is none. */

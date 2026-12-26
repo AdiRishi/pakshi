@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
-import { Records } from "@repo/data";
-import { isOneOf, Refusal, tell } from "@repo/module/runtime";
+import { records } from "@repo/data/contract";
+import { ask, isOneOf, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -90,7 +90,7 @@ export const carryOut = Effect.fnUntraced(function* (
     if (one) yield* endWithOlder(one, plan);
   }
   for (const id of plan.closes) yield* cancelSale(rows.payments.get(id));
-  if (plan.removes.length) yield* runTheirs((yield* Records).delete(plan.removes));
+  if (plan.removes.length) yield* ask(records, "remove", { records: plan.removes });
   // Those whose sale is over now, and wasn't before.
   const cancelled = plan.cancels
     .flatMap((id) => rows.payments.get(id) ?? [])
@@ -100,8 +100,9 @@ export const carryOut = Effect.fnUntraced(function* (
   yield* tellWhatWentBack(plan, asked, cancelled);
   const { cause } = asked;
   for (const [payment, parts] of Map.groupBy(plan.parts, (part) => part.payment)) {
-    const currency = rows.payments.get(payment)?.currency ?? "GBP";
-    const amount = { minorUnits: totalOf(parts), currency };
+    const from = rows.payments.get(payment);
+    if (!from) return yield* Effect.die(new Error(`There is no payment ${payment}.`));
+    const amount = { minorUnits: totalOf(parts), currency: from.currency };
     yield* note(
       { payment },
       cause._tag === "mistake"
@@ -167,7 +168,11 @@ const writeRefunds = Effect.fnUntraced(function* (
   for (const same of cards.values()) {
     const [first] = same;
     const source = sources.find(({ id }) => id === first?.source);
-    if (!first || !source?.paidBy) continue;
+    if (!first) continue;
+    if (!source?.paidBy)
+      return yield* Effect.die(
+        new Error(`Nobody knows who paid ${first.source}, so nothing goes back.`),
+      );
     const amount = amountOf(same, source.id);
     const before = yield* refunds.find(sql`attempt_id = ${source.paidBy}`);
     const id = yield* once === null

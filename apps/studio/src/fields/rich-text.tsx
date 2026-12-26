@@ -5,13 +5,13 @@ import {
   Button,
   FormDialog,
   GroupField,
-  TextField,
   Tool,
   Tools,
   ToolSeparator,
   useForm,
 } from "@repo/ui";
 import { mergeAttributes, Node } from "@tiptap/core";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import {
   EditorContent,
   NodeViewWrapper,
@@ -39,18 +39,21 @@ import {
   Plus,
   Quote,
   Redo2,
+  Table2,
   Trash2,
   Undo2,
 } from "lucide-react";
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
+import { pageOfValue } from "../content/find-pages.ts";
 import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
+import { useLeadsTo, type Titles } from "./describe.ts";
 import { FieldList, useOwn, type EditProps } from "./edit.tsx";
 import { useEditing, useProblem } from "./editing.ts";
 import { changeImage, Picture, useLibraryIn } from "./files.tsx";
-import { completeAddress } from "./links.ts";
+import { LinkChoice } from "./link.tsx";
+import { withPlainCells } from "./pasted.ts";
 import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
 import { words } from "./words.ts";
 
@@ -93,6 +96,18 @@ const part = (name: string, attributes: readonly string[], view: typeof PictureV
     addNodeView: () => ReactNodeViewRenderer(view, { stopEvent: () => true }),
   });
 
+/** Cells only hold paragraphs, so that a table stays readable on a phone. */
+const onlyParagraphs = "paragraph+";
+const tableParts = [
+  Table.extend({
+    // Its own has a `style`, which the Runtime's rules for pages refuse.
+    renderHTML: ({ HTMLAttributes }) => ["table", HTMLAttributes, ["tbody", 0]],
+  }),
+  TableRow,
+  TableHeader.extend({ content: onlyParagraphs }),
+  TableCell.extend({ content: onlyParagraphs }),
+];
+
 /**
  * What the editor calls a `block` of the site. In its schema, "block" is already the name for
  * everything that isn't inside a line.
@@ -125,6 +140,7 @@ const extensions = [
       HTMLAttributes: { target: null, rel: null },
     },
   }),
+  ...tableParts,
   part("image", ["image"], PictureView),
   part(sitePart, ["id", "block", "values"], BlockView),
 ];
@@ -178,6 +194,7 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
     // The page's own styles cover this, and the Runtime's rules for pages refuse others.
     injectCSS: false,
     editorProps: {
+      transformPastedHTML: withPlainCells,
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
@@ -219,8 +236,11 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
 }
 
 function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinition }) {
+  const { titles } = useEditing();
+  const [picked, setPicked] = useState<Titles>([]);
   const parts = Object.keys(field.blocks ?? {});
-  const { t } = useTranslation();
+  const text = useWords(words);
+  const own = useWords(words);
   const [isLinking, setIsLinking] = useState(false);
   const active = useEditorState({
     editor,
@@ -233,6 +253,7 @@ function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinitio
       bullets: current.isActive("bulletList"),
       numbers: current.isActive("orderedList"),
       quote: current.isActive("blockquote"),
+      table: current.isActive("table"),
       canUndo: current.can().undo(),
       canRedo: current.can().redo(),
     }),
@@ -244,71 +265,80 @@ function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinitio
 
   return (
     <>
-      <Tools label={t("text.tools")}>
+      <Tools label={text.tools.tools}>
         <Tool
           icon={<Bold aria-hidden />}
-          label={t("text.bold")}
+          label={text.tools.bold}
           isPressed={active.bold}
           onAction={() => run().toggleBold().run()}
         />
         <Tool
           icon={<Italic aria-hidden />}
-          label={t("text.italic")}
+          label={text.tools.italic}
           isPressed={active.italic}
           onAction={() => run().toggleItalic().run()}
         />
         <Tool
           icon={<Link2 aria-hidden />}
-          label={t("text.link")}
+          label={text.tools.link}
           isPressed={active.link}
           onAction={() => setIsLinking(true)}
         />
         <ToolSeparator />
         <Tool
           icon={<Heading2 aria-hidden />}
-          label={t("text.heading")}
+          label={text.tools.heading}
           isPressed={active.heading}
           onAction={() => run().toggleHeading({ level: 2 }).run()}
         />
         <Tool
           icon={<Heading3 aria-hidden />}
-          label={t("text.subheading")}
+          label={text.tools.subheading}
           isPressed={active.subheading}
           onAction={() => run().toggleHeading({ level: 3 }).run()}
         />
         <Tool
           icon={<List aria-hidden />}
-          label={t("text.bullets")}
+          label={text.tools.bullets}
           isPressed={active.bullets}
           onAction={() => run().toggleBulletList().run()}
         />
         <Tool
           icon={<ListOrdered aria-hidden />}
-          label={t("text.numbers")}
+          label={text.tools.numbers}
           isPressed={active.numbers}
           onAction={() => run().toggleOrderedList().run()}
         />
         <Tool
           icon={<Quote aria-hidden />}
-          label={t("text.quote")}
+          label={text.tools.quote}
           isPressed={active.quote}
           onAction={() => run().toggleBlockquote().run()}
         />
         <Tool
           icon={<Minus aria-hidden />}
-          label={t("text.rule")}
+          label={text.tools.rule}
           onAction={() => run().setHorizontalRule().run()}
         />
         <ToolSeparator />
         <Tool
           icon={<ImagePlus aria-hidden />}
-          label={t("text.picture")}
+          label={text.tools.picture}
           onAction={() => insert("image", { image: null })}
         />
+        {active.table ? (
+          <TableMenu editor={editor} />
+        ) : (
+          <Tool
+            icon={<Table2 aria-hidden />}
+            label={own.table}
+            onAction={() => run().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run()}
+          />
+        )}
         {parts.length > 0 && (
           <ActionMenu
             variant="quiet"
-            label={t("text.part")}
+            label={text.tools.part}
             groups={[
               parts.map((name) => ({
                 label: blockLabelOf(field, name),
@@ -325,54 +355,102 @@ function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinitio
             ]}
           >
             <Plus aria-hidden />
-            <span>{t("text.part")}</span>
+            <span>{text.tools.part}</span>
           </ActionMenu>
         )}
         <span className="flex-1" />
         <Tool
           icon={<Undo2 aria-hidden />}
-          label={t("common.undo")}
+          label={text.undo}
           isDisabled={!active.canUndo}
           onAction={() => run().undo().run()}
         />
         <Tool
           icon={<Redo2 aria-hidden />}
-          label={t("text.redo")}
+          label={text.tools.redo}
           isDisabled={!active.canRedo}
           onAction={() => run().redo().run()}
         />
       </Tools>
       {isLinking && (
-        <LinkDialog editor={editor} isLink={active.link} onClose={() => setIsLinking(false)} />
+        <LinkDialog
+          editor={editor}
+          titles={[...picked, ...titles]}
+          onPick={(page) => setPicked((now) => [page, ...now])}
+          isLink={active.link}
+          onClose={() => setIsLinking(false)}
+        />
       )}
     </>
   );
 }
 
+type TableStep =
+  | "addRowAfter"
+  | "addRowBefore"
+  | "addColumnAfter"
+  | "addColumnBefore"
+  | "toggleHeaderRow"
+  | "deleteRow"
+  | "deleteColumn"
+  | "deleteTable";
+
+/** What somebody can do with the table in which they write. */
+function TableMenu({ editor }: { editor: Editor }) {
+  const text = useWords(words);
+  const go = (step: TableStep) => () => {
+    editor.chain().focus()[step]().run();
+  };
+  return (
+    <ActionMenu
+      variant="quiet"
+      label={text.table}
+      groups={[
+        [
+          { label: text.rowBelow, onAction: go("addRowAfter") },
+          { label: text.rowAbove, onAction: go("addRowBefore") },
+          { label: text.columnAfter, onAction: go("addColumnAfter") },
+          { label: text.columnBefore, onAction: go("addColumnBefore") },
+        ],
+        [{ label: text.headingRow, onAction: go("toggleHeaderRow") }],
+        [
+          { label: text.removeRow, onAction: go("deleteRow") },
+          { label: text.removeColumn, onAction: go("deleteColumn") },
+          { label: text.removeTable, onAction: go("deleteTable") },
+        ],
+      ]}
+    >
+      <Table2 aria-hidden />
+    </ActionMenu>
+  );
+}
+
 interface LinkDialogProps {
   editor: Editor;
+  /** The titles of pages that somebody picked for this text. */
+  titles: Titles;
+  onPick: (page: Titles[number]) => void;
   /** Whether the cursor is in a link, which then changes. */
   isLink: boolean;
   onClose: () => void;
 }
 
-function LinkDialog({ editor, isLink, onClose }: LinkDialogProps) {
-  const { t } = useTranslation();
+function LinkDialog({ editor, titles, onPick, isLink, onClose }: LinkDialogProps) {
+  const text = useWords(words);
+  const leadsTo = useLeadsTo();
   const form = useForm({
-    saved: { address: readText(editor.getAttributes("link").href) ?? "" },
-    required: ["address"],
-    check: ({ address }) => ({
-      address: completeAddress(address) ? undefined : t("text.linkWrong"),
-    }),
-    save: async ({ address }) => {
-      const href = completeAddress(address) ?? "";
+    saved: { href: readText(editor.getAttributes("link").href) ?? "" },
+    required: ["href"],
+    check: ({ href }) => ({ href: isSafeLink(href) ? undefined : text.tools.linkWrong }),
+    save: async ({ href }) => {
       if (editor.state.selection.empty && !isLink) {
         const marks = [{ type: "link", attrs: { href } }];
-        editor.commands.insertContent({ type: "text", text: address.trim(), marks });
+        editor.commands.insertContent({ type: "text", text: leadsTo(href, titles), marks });
       } else editor.chain().extendMarkRange("link").setLink({ href }).run();
       onClose();
     },
   });
+  const { value, error, onChange } = form.field("href");
   return (
     <FormDialog
       isOpen
@@ -380,14 +458,23 @@ function LinkDialog({ editor, isLink, onClose }: LinkDialogProps) {
         if (!isOpen) onClose();
       }}
       form={form}
-      title={t("text.link")}
-      submit={t("text.setLink")}
+      title={text.tools.link}
+      submit={text.tools.setLink}
     >
-      <TextField {...form.field("address")} label={t("text.linkTo")} placeholder="https://" />
+      <LinkChoice
+        link={value}
+        titles={titles}
+        error={error}
+        isRequired
+        onChange={(link, picked) => {
+          if (picked) onPick({ ...pageOfValue(picked.value), title: picked.label });
+          onChange(link);
+        }}
+      />
       {isLink && (
         <div>
           <Button
-            label={t("text.unlink")}
+            label={text.tools.unlink}
             onAction={() => {
               editor.chain().extendMarkRange("link").unsetLink().run();
               onClose();
@@ -409,7 +496,7 @@ function PartFrame({
   view: NodeViewProps;
   children: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { removeOne } = useWords(words);
   const { editor, getPos, node, deleteNode } = view;
 
@@ -434,14 +521,14 @@ function PartFrame({
         <Button
           variant="quiet"
           isIconOnly
-          label={t("text.up", { part: title })}
+          label={text.tools.up(title)}
           icon={<ArrowUp aria-hidden />}
           onAction={() => move(-1)}
         />
         <Button
           variant="quiet"
           isIconOnly
-          label={t("text.down", { part: title })}
+          label={text.tools.down(title)}
           icon={<ArrowDown aria-hidden />}
           onAction={() => move(1)}
         />
@@ -482,12 +569,12 @@ function usePartPath({ editor, getPos }: NodeViewProps) {
 }
 
 function PictureView(view: NodeViewProps) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { readOnly } = useEditing();
   const library = useLibraryIn(use(Text));
   const error = useProblem(usePartPath(view));
   return (
-    <PartFrame title={t("fields.picture")} view={view}>
+    <PartFrame title={text.picture} view={view}>
       <div {...(error !== undefined && { "data-invalid": true, tabIndex: -1 })}>
         <Picture
           image={readImage(view.node.attrs.image)}

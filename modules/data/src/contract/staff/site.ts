@@ -1,5 +1,5 @@
-import { FieldsSchema, PermissionSchema } from "@repo/definition/schema";
-import { call } from "@repo/module/contract";
+import { FieldsSchema, PermissionSchema, RecordsViewSchema } from "@repo/definition/schema";
+import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { Filter } from "./shared.ts";
@@ -34,6 +34,8 @@ const Collection = Schema.Struct({
   filters: Schema.Array(Schema.String),
   /** The records that wait for staff, as the site describes them. `null` if it doesn't. */
   todo: Schema.NullOr(Filter),
+  /** How staff can look at the records besides a table. The first one opens. */
+  views: Schema.Array(RecordsViewSchema),
   /** What this person may do with it. */
   can: Schema.Struct({
     create: Schema.Boolean,
@@ -59,69 +61,76 @@ const Collection = Schema.Struct({
   ),
 });
 
-export const siteCalls = [
-  /**
-   * What the site has for this person, once when Studio opens. What isn't theirs, or is hidden from
-   * staff, isn't there. It only changes when the site is deployed.
-   */
-  call("studio.open", {
-    input: {},
-    output: Schema.Struct({
-      name: Schema.String,
-      /** Where visitors open the site, such as "https://millstreet.example". */
-      address: Schema.String,
-      timeZone: Schema.String,
-      /** The first is the one that everything falls back to. */
-      languages: Schema.NonEmptyArray(Schema.String),
-      collections: Schema.Array(Collection),
-      /** `null` without accounts, or if this person can't see people. */
-      accounts: Schema.NullOr(
-        Schema.Struct({
-          /** `invited` lets nobody in whom staff or the site's code didn't add. */
-          join: Schema.Literals(["anyone", "invited"]),
-          /**
-           * What the site keeps about each person besides a name and an email address. The person
-           * can't change a field with `visitor: "read"`, and staff can.
-           */
-          fields: FieldsSchema,
-          /** Those of them that `where` of `accounts.list` can use. */
-          filters: Schema.Array(Schema.String),
-          /** Somebody can have a membership, which ends when they are deleted. */
-          hasMemberships: Schema.Boolean,
-          /** The collections that `access.give` can open something in. */
-          opens: Schema.Array(
-            Schema.Struct({
-              collection: Schema.String,
-              label: Schema.String,
-              /** This person sees the collection, so they can give others access to it. */
-              canGive: Schema.Boolean,
-            }),
-          ),
-        }),
-      ),
-      /** The site takes money, and this person sees amounts. */
-      payments: Schema.Boolean,
-      /** Its payments have a tax, so each gets an invoice. */
-      invoices: Schema.Boolean,
-      /** `null` without a shop. The currency and the countries are the only ones that it has. */
-      shop: Schema.NullOr(
-        Schema.Struct({ currency: Schema.String, deliverTo: Schema.Array(Schema.String) }),
-      ),
-      /** Those that staff arrange, if this person sees the website. */
-      menus: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
-      /** Those that this person may see. */
-      reports: Schema.Array(
-        Schema.Struct({
-          name: Schema.String,
-          label: Schema.String,
-          help: Schema.NullOr(Schema.String),
-          /** What somebody has to have to see it. */
-          needs: Schema.Array(PermissionSchema),
-          columns: FieldsSchema,
-        }),
-      ),
+export const studio = contract("studio", {
+  operations: {
+    /**
+     * What isn't theirs, or is hidden from staff, isn't there. It only changes when the site is
+     * deployed.
+     */
+    open: operation({
+      says: "What the site has for this person, once when Studio opens.",
+      input: {},
+      output: Schema.Struct({
+        name: Schema.String,
+        /** Where visitors open the site, such as "https://millstreet.example". */
+        address: Schema.String,
+        timeZone: Schema.String,
+        /** The first is the one that everything falls back to. */
+        languages: Schema.NonEmptyArray(Schema.String),
+        collections: Schema.Array(Collection),
+        /** `null` without accounts, or if this person can't see people. */
+        accounts: Schema.NullOr(
+          Schema.Struct({
+            /** `invited` lets nobody in whom staff or the site's code didn't add. */
+            join: Schema.Literals(["anyone", "invited"]),
+            /**
+             * What the site keeps about each person besides a name and an email address. The person
+             * can't change a field with `visitor: "read"`, and staff can.
+             */
+            fields: FieldsSchema,
+            /** Those of them that `where` of `accounts.list` can use. */
+            filters: Schema.Array(Schema.String),
+            /** Somebody can have a membership, which ends when they are deleted. */
+            hasMemberships: Schema.Boolean,
+            /** The collections that `access.give` can open something in. */
+            opens: Schema.Array(
+              Schema.Struct({
+                collection: Schema.String,
+                label: Schema.String,
+                /** This person sees the collection, so they can give others access to it. */
+                canGive: Schema.Boolean,
+              }),
+            ),
+          }),
+        ),
+        /** The site takes money, and this person sees amounts. */
+        payments: Schema.Boolean,
+        /** Those that its payments can have, for whoever sees them. */
+        currencies: Schema.Array(Schema.String),
+        /** Its payments have a tax, so each gets an invoice. */
+        invoices: Schema.Boolean,
+        /** What the site takes on every payment, if this person sees amounts. */
+        tax: Schema.NullOr(Schema.Struct({ name: Schema.String, percent: Schema.Finite })),
+        /** `null` without a shop. The currency and the countries are the only ones that it has. */
+        shop: Schema.NullOr(
+          Schema.Struct({ currency: Schema.String, deliverTo: Schema.Array(Schema.String) }),
+        ),
+        /** Those that staff arrange, if this person sees the website. */
+        menus: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
+        /** Those that this person may see. */
+        reports: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            label: Schema.String,
+            help: Schema.NullOr(Schema.String),
+            /** What somebody has to have to see it. */
+            needs: Schema.Array(PermissionSchema),
+            columns: FieldsSchema,
+          }),
+        ),
+      }),
+      who: { staff: { can: "any staff" } },
+      reads: true,
     }),
-    staff: { can: "any staff" },
-    reads: true,
-  }),
-] as const;
+  },
+});

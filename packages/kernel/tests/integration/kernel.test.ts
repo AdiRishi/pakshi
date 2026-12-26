@@ -10,14 +10,15 @@ it("saves a change and its job together, or neither of them", async () => {
   expect(await kitchen.ask("kitchen.order", { dish: "kheer" })).toMatchObject({
     refused: { code: "full", message: "kitchen full" },
   });
-  expect(kitchen.queue.map(({ payload }) => payload)).toEqual([
-    { dish: "dal" },
-    { dish: "roti" },
-    { dish: "raita" },
+  expect((await kitchen.waiting()).map(({ payload }) => payload)).toEqual([
+    '{"dish":"dal"}',
+    '{"dish":"roti"}',
+    '{"dish":"raita"}',
   ]);
   expect(await kitchen.rows("SELECT dish FROM kitchen_orders")).toHaveLength(3);
-  expect(await kitchen.rows("SELECT id FROM pakshi_jobs_saved")).toEqual([]);
 });
+
+const later = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
 
 it("names the property that a call doesn't have", async () => {
   const kitchen = await openKitchen();
@@ -26,40 +27,214 @@ it("names the property that a call doesn't have", async () => {
   });
 });
 
-it("shows staff a failing job until it succeeds", async () => {
+it("tries a failing job again later, and shows it to staff until it succeeds", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();
   await kitchen.ask("kitchen.order", { dish: "dal" });
-  const message = kitchen.queue[0]!;
   kitchen.breakStove(true);
-  expect(await kitchen.deliver({ message, attempts: 1, dead: false })).toBe(false);
+  await kitchen.work();
   expect(await kitchen.rows("SELECT status, error FROM pakshi_jobs_failed")).toEqual([
     { status: "retrying", error: "The stove is off." },
   ]);
   const request = () => kitchen.rows("SELECT request FROM pakshi_jobs_failed");
   const first = await request();
-  expect(await kitchen.deliver({ message, attempts: 2, dead: false })).toBe(false);
+  vi.setSystemTime(new Date("2027-01-01T00:00:20Z"));
+  await kitchen.work();
   // Studio shows it, and it finds every attempt in the log.
   expect(await request()).toEqual(first);
   kitchen.breakStove(false);
-  expect(await kitchen.deliver({ message, attempts: 3, dead: false })).toBe(true);
+  await kitchen.work();
+  expect(kitchen.cooked).toEqual([]);
+  vi.setSystemTime(new Date("2027-01-01T00:01:00Z"));
+  await kitchen.work();
   expect(kitchen.cooked).toEqual(["dal"]);
   expect(await kitchen.rows("SELECT id FROM pakshi_jobs_failed")).toEqual([]);
+  expect(await kitchen.waiting()).toEqual([]);
 });
 
-it("shows staff a job that never came to an end", async () => {
+it("does a job again that was cut off when the object ended, but not for ever", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();
   await kitchen.ask("kitchen.order", { dish: "dal" });
-  const message = kitchen.queue[0]!;
-  // Each attempt was cut off, so none of them could say what went wrong.
-  expect(await kitchen.deliver({ message, attempts: 1, dead: true })).toBe(true);
-  expect(await kitchen.rows("SELECT id, payload, status, error FROM pakshi_jobs_failed")).toEqual([
-    {
-      id: message.id,
-      payload: '{"dish":"dal"}',
-      status: "failed",
-      error: "It didn't end in time.",
-    },
+  expect(await kitchen.take()).toHaveLength(1);
+  later(59);
+  // For a minute, whoever took it is believed.
+  expect(await kitchen.take()).toEqual([]);
+  later(2);
+  expect(await kitchen.take()).toEqual([]);
+  later(20);
+  await kitchen.work();
+  expect(kitchen.cooked).toEqual(["dal"]);
+
+  await kitchen.ask("kitchen.order", { dish: "roti" });
+  for (let hours = 0; hours < 24; hours += 0.5) {
+    // The object ends during each of its eleven attempts, and then nobody makes another.
+    for (const job of await kitchen.take()) if (job.attempts > 11) await kitchen.finish(job);
+    later(1800);
+  }
+  expect(kitchen.cooked).toEqual(["dal"]);
+  expect(await kitchen.waiting()).toEqual([]);
+  expect(await kitchen.rows("SELECT payload, status, error FROM pakshi_jobs_failed")).toEqual([
+    { payload: '{"dish":"roti"}', status: "failed", error: "It didn't end in time." },
   ]);
+});
+
+it("tries for almost six hours, and staff see the end of it", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  await kitchen.ask("kitchen.order", { dish: "dal" });
+  await kitchen.ask("kitchen.order", { dish: "roti" });
+  kitchen.breakStove(true);
+  const work = async (hours: number) => {
+    for (let minutes = 0; minutes < hours * 60; minutes += 1) {
+      await kitchen.work();
+      later(60);
+    }
+  };
+  await work(5);
+  expect(await kitchen.rows("SELECT DISTINCT status FROM pakshi_jobs_failed")).toEqual([
+    { status: "retrying" },
+  ]);
+  await work(1);
+  expect(await kitchen.rows("SELECT status, attempts, error FROM pakshi_jobs_failed")).toEqual(
+    Array.from({ length: 2 }, () => ({
+      status: "failed",
+      attempts: 11,
+      error: "The stove is off.",
+    })),
+  );
+  expect(await kitchen.waiting()).toEqual([]);
+});
+
+it("lets the nine others go on when one job always ends the object", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  for (let dish = 0; dish < 10; dish += 1) await kitchen.order(`dish ${dish}`);
+  for (let minutes = 0; minutes < 60; minutes += 1) {
+    const jobs = await kitchen.take();
+    const isDeadly = jobs.some(({ payload }) => JSON.stringify(payload).includes("dish 3"));
+    if (!isDeadly) for (const job of jobs) await kitchen.finish(job);
+    later(60);
+  }
+  expect(kitchen.cooked).toHaveLength(9);
+});
+
+it("holds up no job of Pakshi for the site's own code that was cut off", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  await kitchen.rows(`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+    SELECT 'handler ' || value, 'site.run', '{}', 0, value FROM json_each('[1,2,3,4,5,6,7,8]')`);
+  expect(await kitchen.take()).toHaveLength(8);
+  // The object ends, and each of the eight waits a while.
+  later(61);
+  expect(await kitchen.take()).toEqual([]);
+  later(21);
+  await kitchen.order("a receipt");
+  const names = (await kitchen.take()).map(({ name }) => name);
+  expect(names.toSorted()).toEqual(["kitchen.cook", "site.run"]);
+  await kitchen.order("another receipt");
+  expect(await kitchen.take()).toMatchObject([{ payload: { dish: "another receipt" } }]);
+});
+
+it("sends a code while all other places are taken, and has it only locked", async () => {
+  const kitchen = await openKitchen();
+  for (let dish = 0; dish < 12; dish += 1) await kitchen.order(`dish ${dish}`);
+  const ten = { places: 10, left: 10 };
+  expect(await kitchen.take({ both: ten })).toHaveLength(10);
+  await kitchen.orderInSecret("a surprise");
+  expect(JSON.stringify(await kitchen.rows("SELECT * FROM pakshi_jobs"))).not.toContain("surprise");
+  const [secret, ...others] = await kitchen.take({ both: ten });
+  expect(others).toEqual([]);
+  if (secret) await kitchen.finish(secret);
+  expect(kitchen.cooked).toEqual(["a surprise"]);
+});
+
+const random = (seed: number) => {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+};
+
+it("loses no job and leaves none behind, whatever happens and wherever the object ends", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  const { life } = kitchen;
+  const wrong = [];
+  for (let seed = 1; seed <= 150; seed += 1) {
+    const next = random(seed);
+    const story: string[] = [`seed ${seed}`];
+    const wanted = new Set<string>();
+    const newest = new Map<string, string>();
+    let running: Awaited<ReturnType<typeof kitchen.take>>[number][] = [];
+    let isRough = false;
+    kitchen.cooked.length = 0;
+    /** Everything that the object remembers is gone, and what the table says stays. */
+    const end = () => {
+      life.writes = Infinity;
+      running = [];
+      isRough = true;
+      story.push("ends");
+    };
+    /** Does something that the end of the object can interrupt after any write. */
+    const maybe = async (work: () => Promise<void>) => {
+      if (next() < 0.15) life.writes = Math.floor(next() * 4);
+      await work().catch(() => undefined);
+      if (life.writes < Infinity) end();
+    };
+    for (let step = 0; step < 25; step += 1) {
+      const dice = next();
+      const dish = `${seed}-${step}`;
+      if (dice < 0.25) {
+        await kitchen.order(dish);
+        wanted.add(dish);
+        story.push(`orders ${dish}`);
+      } else if (dice < 0.4) {
+        const key = `key ${Math.floor(next() * 2)}`;
+        await kitchen.order(dish, key);
+        newest.set(key, dish);
+        story.push(`orders ${dish} as ${key}`);
+      } else if (dice < 0.6) {
+        await maybe(async () => {
+          running.push(...(await kitchen.take()));
+        });
+        story.push("takes");
+      } else if (dice < 0.85) {
+        const [job] = running.splice(Math.floor(next() * running.length), 1);
+        const isBroken = next() < 0.3;
+        isRough ||= isBroken;
+        kitchen.breakStove(isBroken);
+        if (job) await maybe(() => kitchen.finish(job));
+        kitchen.breakStove(false);
+        story.push(`${isBroken ? "fails" : "does"} ${JSON.stringify(job?.payload)}`);
+      } else later(next() * 100);
+    }
+    for (const job of running) await kitchen.finish(job);
+    for (let hours = 0; hours < 12 && (await kitchen.waiting()).length; hours += 0.5) {
+      await kitchen.work();
+      later(1800);
+    }
+    const lost = [...wanted, ...newest.values()].filter((dish) => !kitchen.cooked.includes(dish));
+    const again = isRough ? 0 : kitchen.cooked.length - new Set(kitchen.cooked).size;
+    const left = await kitchen.waiting();
+    const seen = await kitchen.rows("SELECT * FROM pakshi_jobs_failed");
+    if (lost.length || again || left.length || seen.length)
+      wrong.push({ story: story.join(", "), lost, again, left, seen });
+  }
+  expect(wrong).toEqual([]);
+}, 60_000);
+
+it("keeps a job that is saved again while it runs", async () => {
+  const kitchen = await openKitchen();
+  await kitchen.order("cold", "a");
+  const [cold] = await kitchen.take();
+  await kitchen.order("warm", "a");
+  if (cold) await kitchen.finish(cold);
+  await kitchen.work();
+  expect(kitchen.cooked).toEqual(["cold", "warm"]);
 });
 
 it("starts a scheduled job once, in the site's time zone", async () => {
@@ -76,11 +251,11 @@ it("starts a scheduled job once, in the site's time zone", async () => {
   // Nine in the morning in Kolkata is 03:30 UTC.
   vi.setSystemTime(new Date("2027-01-01T03:29:00Z"));
   await kitchen.tick(daily);
-  expect(kitchen.queue).toEqual([]);
+  expect(await kitchen.waiting()).toEqual([]);
   vi.setSystemTime(new Date("2027-01-01T03:30:00Z"));
   await Promise.all([kitchen.tick(daily), kitchen.tick(daily)]);
   await kitchen.tick(daily);
-  expect(new Set(kitchen.queue.map(({ id }) => id)).size).toBe(1);
+  expect(await kitchen.waiting()).toHaveLength(1);
 });
 
 it("refuses a schedule that nobody can read, and goes on with the others", async () => {
@@ -98,18 +273,19 @@ it("refuses a schedule that nobody can read, and goes on with the others", async
 });
 
 it("lets a module follow each release that goes live, and tries again after a failure", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();
   await expect(kitchen.activate(7)).rejects.toThrow("There is no release 7.");
-  expect(kitchen.queue).toEqual([]);
+  expect(await kitchen.waiting()).toEqual([]);
   await kitchen.activate(1);
-  const [message] = kitchen.queue;
-  expect(kitchen.queue).toHaveLength(1);
+  expect(await kitchen.waiting()).toHaveLength(1);
   kitchen.breakStove(true);
-  expect(await kitchen.deliver({ message: message!, attempts: 1, dead: false })).toBe(false);
+  await kitchen.work();
   expect(await kitchen.rows("SELECT error FROM pakshi_jobs_failed")).toEqual([
     { error: "The sign is stuck." },
   ]);
   kitchen.breakStove(false);
-  expect(await kitchen.deliver({ message: message!, attempts: 2, dead: false })).toBe(true);
+  vi.setSystemTime(new Date("2027-01-01T00:00:20Z"));
+  await kitchen.work();
   expect(kitchen.cooked).toEqual(["sign for A kitchen"]);
 });

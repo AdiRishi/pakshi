@@ -1,40 +1,37 @@
+import type { InputsOfForm } from "@repo/definition";
+import { cameFromHeader } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 import { isRedirect, type AnyRouter } from "@tanstack/react-router";
 
-import type { Sent } from "./action.ts";
+import type { ComeBack, Sent } from "./action.ts";
 import { about, type Returned } from "./call.ts";
 import { followRedirects } from "./follow-redirects.ts";
+import { leaveFor, moveOn } from "./move-on.ts";
 import { connectionBroke } from "./offline.ts";
-import { pack } from "./pack.ts";
+import { readAgain } from "./on-this-page.ts";
+import { pack, parts } from "./pack.ts";
+import { saveFile } from "./save-file.ts";
 import type { Answer } from "./types.ts";
+import { forgetOthers, keep, noticeUse } from "./waiting.ts";
 
 /** The server function that the plugin wrote for a query or an action. */
 interface ServerFunction {
-  (options: { readonly data: ValueObject | FormData }): Promise<Returned>;
+  (options: {
+    readonly data: ValueObject | FormData;
+    readonly headers?: HeadersInit;
+  }): Promise<Returned>;
   readonly url: string;
 }
 type FindRouter = () => AnyRouter | Promise<AnyRouter>;
 
-async function fileIn(response: Response) {
-  const [, name = "file"] =
-    /filename\*=UTF-8''([^;]+)/u.exec(response.headers.get("Content-Disposition") ?? "") ?? [];
-  const type = response.headers.get("Content-Type") ?? "";
-  return new File([await response.blob()], decodeURIComponent(name), { type });
-}
-
-/** Saves a file as a link to it would. */
-function save(file: File) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(file);
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-}
-
-async function saveFile(response: Response) {
-  const file = await fileIn(response);
-  save(file);
-  return file;
+/**
+ * The page that the visitor leaves, for a query of the next one. The browser already names that one
+ * as the page that asks.
+ */
+function pageBefore({ state: { resolvedLocation } }: AnyRouter) {
+  const { href } = location;
+  const before = resolvedLocation && new URL(resolvedLocation.href, href).href;
+  return before === undefined || before === href ? {} : { [cameFromHeader]: before };
 }
 
 /** A query, as the browser has it. */
@@ -43,67 +40,102 @@ export function query(serverFunction: ServerFunction, findRouter: FindRouter) {
   const read = async (input: ValueObject = {}) => {
     const data = pack(input);
     if (data instanceof FormData) throw new Error("A query takes no file. Use an action.");
-    const answer = await serverFunction({ data });
+    const headers = pageBefore(await findRouter());
+    const answer = await serverFunction({ data, headers });
     return answer instanceof Response ? saveFile(answer) : answer;
   };
   return Object.assign(read, { [about]: { kind: "query", url: serverFunction.url } });
 }
 
-/** Leaves the page, so nothing that waits for this goes on. */
-const leaveFor = (href: string) => {
-  location.assign(href);
-  return new Promise<never>(() => {});
-};
-
-/** Shows the page as it is now, or goes to another one, and is done when the new data is there. */
-async function moveOn(router: AnyRouter, goTo: string | null) {
-  if (goTo === null) return router.invalidate({ sync: true });
-  // Pakshi's own pages aren't among the routes of the site.
-  if (!goTo.startsWith("/") || goTo.startsWith("/pakshi/")) return leaveFor(goTo);
-  const began = Date.now();
-  router.clearCache();
-  await router.navigate({ href: goTo });
-  /** A layout that both pages have, whose data is from before. */
-  const isOld = ({
-    routeId,
-    updatedAt,
-  }: {
-    readonly routeId: string;
-    readonly updatedAt: number;
-  }) => updatedAt < began && router.routesById[routeId]?.options.loader !== undefined;
-  if (router.state.matches.some(isOld)) await router.invalidate({ sync: true, filter: isOld });
-}
-
-const failed: Answer<never> = {
+const failed = (): Answer<never> => ({
   ok: false,
   code: "failed",
-  get message() {
-    return connectionBroke();
-  },
+  message: connectionBroke(),
   fields: {},
-};
+});
+
+/** A form that can wait until somebody has signed in, because it shows what came of it afterwards. */
+export interface SentForm {
+  /** Its action, and what it adds to it. */
+  readonly known: string;
+  /** Without what the action doesn't know, which could be a password. */
+  readonly inputs: readonly (readonly [string, string | File])[];
+}
+
+let hasLooked = false;
+/** Each page looks once whether something is left that nobody comes back for. */
+function lookOnce() {
+  if (hasLooked) return;
+  hasLooked = true;
+  noticeUse();
+  forgetOthers().catch(console.error);
+}
 
 /** An action, as the browser has it. It does the same whether a component calls it or a hook. */
 export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
-  async function perform(input: ValueObject = {}): Promise<Answer<Returned, string>> {
+  const { url } = serverFunction;
+  lookOnce();
+
+  async function send(
+    data: ValueObject | FormData,
+    form?: SentForm,
+  ): Promise<Answer<Returned, string>> {
     const router = await findRouter();
+    const refresh = async (goTo: string | null) => {
+      await moveOn(router, goTo);
+      await readAgain();
+    };
     let sent: Returned;
     try {
-      sent = await serverFunction({ data: pack(input) });
+      sent = await serverFunction({ data: data instanceof FormData ? data : pack(data) });
     } catch (error) {
-      if (isRedirect(error)) return leaveFor(router.resolveRedirect(error).options.href ?? "/");
-      console.error(error);
-      return failed;
+      if (!isRedirect(error)) {
+        console.error(error);
+        return failed();
+      }
+      await leaveFor(router.resolveRedirect(error).options.href ?? "/");
+      return failed();
     }
     if (sent instanceof Response) {
       const value = await saveFile(sent);
-      await moveOn(router, null);
+      await refresh(null);
       return { ok: true, value, go: null };
     }
     // SAFETY: `serve` answers an action in no other form.
-    const { answer } = sent as Sent;
-    if (answer.ok) await moveOn(router, answer.go);
+    const { answer, signIn, keepsPage } = sent as Sent;
+    const goTo = answer.ok ? answer.go : null;
+    if (goTo !== null || !keepsPage) await refresh(goTo);
+    if (signIn) {
+      const { at, waits, goesOnFor: forWhom } = signIn;
+      const waiting = form && { form: form.known, inputs: form.inputs, forWhom };
+      const back = waiting
+        ? waits && (await keep(waiting).catch(() => false as const))
+        : location.pathname + location.search;
+      if (back !== false) await leaveFor(`${at}?${new URLSearchParams({ returnTo: back })}`);
+    }
     return answer;
   }
-  return Object.assign(perform, { [about]: { kind: "action", url: serverFunction.url } });
+
+  /** The inputs of its form, for a page that the browser made itself. */
+  async function describe() {
+    const data = new FormData();
+    data.set(parts.describe, "");
+    // SAFETY: `serve` answers this in no other form.
+    return (await serverFunction({ data })) as InputsOfForm;
+  }
+
+  /** Asks whether what a form kept for the sign-in goes on. */
+  async function comeBack(forWhom: string): Promise<ComeBack> {
+    const data = new FormData();
+    data.set(parts.comeBack, forWhom);
+    try {
+      // SAFETY: `serve` answers this in no other form.
+      return (await serverFunction({ data })) as ComeBack;
+    } catch {
+      return { goesOn: false, message: connectionBroke() };
+    }
+  }
+
+  const act = (input: ValueObject = {}) => send(input);
+  return Object.assign(act, { [about]: { kind: "action", url, send, describe, comeBack } });
 }

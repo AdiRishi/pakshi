@@ -1,14 +1,13 @@
-import { useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { useAction } from "pakshi/react";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 
+import { readAnswers } from "../answers";
 import { sendAnswers } from "../calls";
 import type { Invitation } from "../invitation";
 import { mains, type Part } from "../wedding";
 import { words } from "../words";
 
 type Guest = Invitation["guests"][number];
-type Problem = keyof (typeof words)["en"]["problems"];
 
 function Choice({
   children,
@@ -139,32 +138,17 @@ export function AnswerForm({
 }) {
   const { language, guests, song, meeraPhone } = invitation;
   const say = words[language];
-  const router = useRouter();
-  const send = useServerFn(sendAnswers);
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<Problem>();
+  const { run, pending, refused } = useAction(sendAnswers);
 
-  async function save(form: FormData) {
-    const result = await send({ data: form });
-    await router.invalidate({ sync: true });
-    if (result === "saved") onSaved();
-    else setProblem(result);
-  }
-
-  // React empties a form after its `action`, and after a problem the answers must still be there.
-  function submit(event: SubmitEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSending(true);
-    setProblem(undefined);
-    save(new FormData(event.currentTarget))
-      .catch(() => setProblem("offline"))
-      .finally(() => setSending(false));
+    const answer = await run(readAnswers(token, new FormData(event.currentTarget)));
+    if (answer.ok) onSaved();
   }
 
-  const text = problem && say.problems[problem];
+  const canCall = refused?.code === "closed" || refused?.code === "barn_full";
   return (
-    <form method="post" onSubmit={submit}>
-      <input type="hidden" name="token" value={token} />
+    <form onSubmit={submit}>
       {guests.map((guest) => (
         <GuestFields key={guest.id} guest={guest} invitation={invitation} />
       ))}
@@ -178,16 +162,16 @@ export function AnswerForm({
           className="border-plum mt-3 block w-full rounded-xl border-2 p-3"
         />
       </label>
-      {text && (
+      {refused && (
         <p role="alert" className="bg-ember mb-6 rounded-xl p-4 text-white">
-          {text instanceof Function ? text(meeraPhone) : text}
+          {refused.message} {canCall && <a href={`tel:${meeraPhone}`}>{meeraPhone}</a>}
         </p>
       )}
       <button
-        disabled={sending}
+        disabled={pending}
         className="bg-plum font-display hover:bg-dusk disabled:bg-heather w-full cursor-pointer rounded-2xl px-8 py-4 text-2xl text-white disabled:cursor-wait sm:w-auto"
       >
-        {sending ? say.sending : say.send}
+        {pending ? say.sending : say.send}
       </button>
     </form>
   );

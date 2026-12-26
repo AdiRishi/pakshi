@@ -5,7 +5,7 @@ import {
   wrongInNumber,
   wrongInText,
 } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
+import { isSafeLink, type Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
 import { readAddress, wrongPartsOf } from "../address.ts";
@@ -14,7 +14,7 @@ import { readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { isOptional, textOf } from "../stored/scalars.ts";
 import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
-import { partsIn } from "../text/rich-text.ts";
+import { linkedFile, partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
 
@@ -75,6 +75,10 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
       case "number":
         for (const reason of wrongInNumber(field, Number(value))) report(reason);
         return;
+      case "link":
+        if (!linkedFile(textOf(value)) && !isSafeLink(textOf(value)))
+          report({ is: "badly written", format: "url" });
+        return;
       case "select": {
         const chosen = Array.isArray(value) ? value : [value];
         checkCount(field, chosen, report);
@@ -109,7 +113,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         checkCount(field, items, report);
         for (const [index, item] of items.entries()) {
           const itemFields = field.kind === "list" ? field.fields : field.types[textOf(item.type)];
-          visit(itemFields ?? {}, item, itemOf(place, index));
+          visit(itemFields ?? {}, item, itemOf(place, field, index, textOf(item.type)));
         }
         return;
       }

@@ -1,6 +1,6 @@
 import { forPeople } from "@repo/fields";
 import { job } from "@repo/module/contract";
-import { choosing, defineModule, doing, Refusal } from "@repo/module/runtime";
+import { choosing, defineModule, doing, nightly, Refusal } from "@repo/module/runtime";
 import { pageRoutes } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,7 +28,7 @@ import { newAddressRoutes } from "./pages/new-address.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
-import { addAccount, updateAccount } from "./people/by-site.ts";
+import { addAccount, saveOwnAccount, updateAccount } from "./people/by-site.ts";
 import { changeAddress, changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { deleteAccount } from "./people/delete.ts";
 import { findOrAdd } from "./people/find-or-add.ts";
@@ -36,6 +36,7 @@ import { findPeople } from "./people/finds.ts";
 import { chooseAccounts, listAccounts, openPerson, pageOfAccounts } from "./people/list.ts";
 import {
   accountSettings,
+  describeOwn,
   describeRow,
   findAccount,
   findAccountByEmail,
@@ -43,6 +44,8 @@ import {
 } from "./people/rows.ts";
 import { accountThing, emailThing } from "./people/thing.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
+import { endAllSessions, endSession, whoIsThere } from "./sessions/sessions.ts";
+import { checkCode, goToGoogleFrom, openSignIn, sendCodeTo } from "./sign-in/by-visitor.ts";
 import { migrations } from "./tables.ts";
 import { tidy } from "./tidy.ts";
 
@@ -71,7 +74,18 @@ const shown = (row: Effect.Success<ReturnType<typeof findAccount>>) =>
 export const accountsModule = defineModule(accounts, {
   migrations,
   handlers: {
-    current: withAccounts(() => Effect.flatMap(findSignedIn, shown)),
+    current: withAccounts(() =>
+      Effect.flatMap(findSignedIn, (row) => (row ? describeOwn(row) : Effect.succeed(null))),
+    ),
+    open_sign_in: openSignIn,
+    send_code: sendCodeTo,
+    check_code: checkCode,
+    go_to_google: goToGoogleFrom,
+    sign_out: ({ everywhere }) =>
+      Effect.flatMap(everywhere ? whoIsThere : Effect.succeed(null), (id) =>
+        id === null ? endSession : endAllSessions(id),
+      ),
+    save: withAccounts(saveOwnAccount),
     get: withAccounts(({ by }) =>
       Effect.flatMap("id" in by ? findAccount(by.id) : findAccountByEmail(by.email), shown),
     ),
@@ -108,26 +122,11 @@ export const accountsModule = defineModule(accounts, {
     replacedByStaffEmail,
     givenAddressEmail,
   ],
-  schedules: ({ accounts: hasAccounts, timeZone }) => [
-    ...(hasAccounts
-      ? [
-          {
-            name: tidyJob._tag,
-            job: tidyJob._tag,
-            payload: {},
-            cron: "41 * * * *",
-            timeZone: "UTC",
-          },
-        ]
-      : []),
-    // After `data.tidy`, which forgets old releases, and also for a site that no longer has accounts.
-    {
-      name: dropUnusedJob._tag,
-      job: dropUnusedJob._tag,
-      payload: {},
-      cron: "50 3 * * *",
-      timeZone,
-    },
+  schedules: (site) => [
+    ...(site.accounts ? [nightly(tidyJob, site)] : []),
+    // Also for a site that no longer has accounts. What an earlier release needed goes with that
+    // release, which can be a night later.
+    nightly(dropUnusedJob, site),
   ],
 });
 

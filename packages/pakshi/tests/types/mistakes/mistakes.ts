@@ -19,6 +19,7 @@ import { site as clinic } from "../sites/clinic/src/site";
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
 import { site as school } from "../sites/school/src/site";
+import { site as store } from "../sites/shop/src/site";
 import { site as wedding } from "../sites/wedding/src/site";
 
 /** Uses a value, so that a line can be only about its type. */
@@ -435,12 +436,17 @@ const tidy = { title: "x", amount: money(1, "GBP"), returnTo: "/" } as const;
 // 85 to 100: new in draft 6
 // 85. A bill without a name
 // @ts-expect-error
-await bunkhouse.payments.start({ ...tidy, for: { stays: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, for: { stays: "id" } });
 // 86. A subscription with a name
 // @ts-expect-error
-await bunkhouse.payments.start({ ...tidy, for: { lockers: "id" }, every: "month", once: "locker" });
+await bunkhouse.system.payments.start({
+  ...tidy,
+  for: { lockers: "id" },
+  every: "month",
+  once: "locker",
+});
 // 87. A subscription for a record that also creates one
-await bunkhouse.payments.start({
+await bunkhouse.system.payments.start({
   ...tidy,
   for: { lockers: "id" },
   every: "month",
@@ -514,7 +520,7 @@ defineSite({
 look((await bunkhouse.payments.list({ stays: "id" })).map(({ buyer }) => buyer.email));
 // 100. A renewing payment for content
 // @ts-expect-error
-await bunkhouse.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
 
 // 101 to 110: new in draft 7
 const slots = {
@@ -681,7 +687,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 // 124. Search data of an entry without a page
 // @ts-expect-error
 look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
-import { RichText } from "pakshi/react";
+import { ActionForm, Form, RichText, useAction, useQuery } from "pakshi/react";
 const story = (await paper.data.articles.get({ id: "id" }, { language: "en" }))!;
 // 125. Text with parts, without saying how they look
 // @ts-expect-error
@@ -1453,3 +1459,76 @@ await cookery.data.home.get({ withPrivate: true });
 // 266. A field with the name that says whether private fields are there
 // @ts-expect-error
 records({ fields: { opened: field.date() } });
+// 340. A board of a field that has no options
+const lessons = {
+  topic: field.text(),
+  level: field.select({ options: ["First", "Second"] }),
+  startsAt: field.datetime(),
+};
+// @ts-expect-error
+records({ fields: lessons, views: [{ board: "topic" }] });
+// 341. A calendar of a field that isn't there
+// @ts-expect-error
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });
+// 261. Somebody else's payments in a page
+// @ts-expect-error
+await Array.fromAsync(school.payments.all({ accountId: "x" }));
+// 262. The subscriptions of nobody
+// @ts-expect-error
+await school.system.payments.subscriptions();
+// 263. A cart without a visitor
+// @ts-expect-error
+await store.system.shop.checkout({ returnTo: "/" });
+// 267. A bill in a page for a record that nobody owns
+// @ts-expect-error
+await bunkhouse.payments.start({ ...tidy, for: { stays: "id" }, once: "rest" });
+// 314. A query in place of an action
+// @ts-expect-error
+useAction(readOne);
+// 315. An action in place of a query
+// @ts-expect-error
+useQuery(action(() => {}));
+// 316. An input that the action doesn't take
+// @ts-expect-error
+look(ActionForm({ action: sendOne, children: (form) => form.errors.glase }));
+// 317. A field of a form that isn't there
+// @ts-expect-error
+look(ActionForm({ action: sendOne, children: (form) => form.field("glase").id }));
+// 318. A form that isn't in data
+// @ts-expect-error
+look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
+// 264. A reader who isn't an account
+records({
+  fields: { dish: field.text(), cookId: field.account() },
+  // @ts-expect-error
+  readers: ["dish"],
+});
+// 265. A change by somebody who only reads
+const canteen = defineSite({
+  ...basics,
+  accounts: { join: "anyone" },
+  data: { shifts: records({ fields: { cookId: field.account() }, readers: ["cookId"] }) },
+});
+await canteen.data.shifts.list({ limit: 5 });
+// @ts-expect-error
+await canteen.data.shifts.create({ cookId: "x" });
+// 350. Something that select left out
+const cards = await cookery.data.recipes.list({ limit: 5, select: { title: true, url: true } });
+look([cards.items[0]!.title, cards.items[0]!.id]);
+// @ts-expect-error
+look(cards.items[0]!.photo);
+// 351. A private field in select, without asking for it
+// @ts-expect-error
+await cookery.data.recipes.get({ slug: "bread" }, { select: { steps: true } });
+// 352. Only some fields, as in another library
+// @ts-expect-error
+await cookery.data.recipes.all({ fields: { title: true } });
+// 353. A sum of a text
+// @ts-expect-error
+await bunkhouse.system.data.stays.sum("name");
+// 354. Groups as in another library
+// @ts-expect-error
+await bunkhouse.system.data.stays.groupBy({ by: ["dormId"] });
+// 355. A row for each moment instead of each month
+// @ts-expect-error
+await bunkhouse.system.data.stays.count({ by: ["createdAt"] });

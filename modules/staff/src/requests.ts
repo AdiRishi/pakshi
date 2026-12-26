@@ -143,6 +143,13 @@ const signedInMember = Effect.gen(function* () {
   return asRole === null ? member : yield* lookAs(member, asRole);
 });
 
+const ofOwnAccount = new Set(ownOperations.map(({ name }) => name));
+/** Refuses whoever has to connect an authenticator app first. That is all that they can do. */
+const checkConnected = Effect.fnUntraced(function* ({ mustConnect }: Member["Service"]) {
+  if (mustConnect)
+    return yield* staffRefusal("second_step", forStaff.said("app.required"), { fields: ["app"] });
+});
+
 const onlyLooks = ({ role }: Member["Service"]) =>
   staffRefusal("not_allowed", forStaff.said("looking.changesNothing", { role: role.label }));
 
@@ -151,6 +158,7 @@ export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) 
   forBrowser(
     Effect.gen(function* () {
       const member = yield* signedInMember;
+      yield* checkConnected(member);
       if (member.isLooking) return yield* onlyLooks(member);
       const staff = staffOf(member, (yield* Browser).language);
       return yield* answering(work).pipe(
@@ -292,6 +300,7 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
     const { call, input, code, many } = message;
     const member = yield* Member;
+    if (!ofOwnAccount.has(call)) yield* checkConnected(member);
     if (member.isLooking && !reading.has(call)) return yield* onlyLooks(member);
     // Without an app there is no code that could be right.
     const sent = member.hasAuthenticator ? code : undefined;

@@ -1,15 +1,17 @@
-import { fieldsIn } from "@repo/definition";
+import { type Fields, fieldsIn } from "@repo/definition";
 import { localeFor } from "@repo/definition/values";
 import { wireDate } from "@repo/definition/wire";
-import { decode, describeImage, filesIn, findFiles, textOf } from "@repo/fields";
+import { decode, describeImage, filesIn, findFiles, textOf, keyOf } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
 import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
+import type { Selected } from "./select.ts";
 
 export interface Shown {
   readonly withPrivate: boolean;
@@ -18,7 +20,13 @@ export interface Shown {
    * each says so in `opened`.
    */
   readonly opens?: ((id: string) => boolean) | undefined;
+  /** Whether they get the private link of one that they open. */
+  readonly hasLink?: ((id: string) => boolean) | undefined;
+  /** Whether a visitor may read an entry themselves. Its private files then have an address that lasts. */
+  readonly byRight?: ((id: string) => boolean) | undefined;
   readonly whole: boolean;
+  /** Which fields somebody asks for. Without it, all of them. */
+  readonly needs?: Selected["needs"] | undefined;
   /** The currency in which to give a price, as `currencyOf` reads it. */
   readonly currency?: string | undefined;
 }
@@ -29,6 +37,14 @@ export const currencyOf = Effect.fnUntraced(function* (asked: string | undefined
   return asked ?? first;
 });
 
+const withoutLinks = (fields: Fields, values: Row): Row =>
+  Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      fields[name]?.kind === "privateLink" ? null : value,
+    ]),
+  );
+
 const parseSeo = Schema.decodeUnknownSync(Schema.fromJsonString(Seo));
 
 /** Turns rows into what the site gets, in the same order. */
@@ -38,35 +54,66 @@ export const present = Effect.fnUntraced(function* (
   shown: Shown,
 ) {
   const { definition } = collection;
+  const { needs = () => true } = shown;
   const { languages, name: siteName } = (yield* Call).release.definition;
   // The site gets one amount of a price, never all of them as staff edit them.
   const currency = yield* currencyOf(shown.currency);
   const all = fieldsOf(definition);
   const isPrivate = !isContent(definition);
+  const withSeo = needs("seo");
+  const looked = Object.fromEntries(Object.entries(all).filter(([name]) => withSeo || needs(name)));
   const entries = rows.map((row) => ({
     row,
     stored: storedIn(collection, row),
     seo: parseSeo(row.seo ?? "{}"),
   }));
-  const fileOf = yield* findFiles(
-    entries.flatMap(({ stored, seo }) => [
-      ...filesIn(all, stored, isPrivate),
-      ...(seo.image ? [{ id: seo.image[0], private: false }] : []),
-    ]),
+  const isTheirs = (row: SavedRow) => shown.byRight?.(textOf(row.id)) ?? false;
+  const findFor = (byRight: boolean) =>
+    findFiles(
+      entries.flatMap(({ row, stored, seo }) =>
+        isTheirs(row) === byRight
+          ? [
+              ...filesIn(looked, stored, isPrivate),
+              ...(seo.image && withSeo ? [{ id: seo.image[0], private: false }] : []),
+            ]
+          : [],
+      ),
+      { byRight },
+    );
+  const [theirs, given] = [yield* findFor(true), yield* findFor(false)];
+
+  const keys = Object.entries(looked).map(([name, field]) => keyOf(name, field));
+  const leadsToIn = yield* readLinks(
+    entries.map(({ stored }) => Object.fromEntries(keys.map((key) => [key, stored[key] ?? null]))),
   );
 
   return entries.map(({ row, stored, seo }): Row => {
+    const fileOf = isTheirs(row) ? theirs : given;
     const language = textOf(row.language);
     const fields = isPrivate ? all : fieldsIn(all, language);
     const heard = [language, languages[0]];
     const locale = localeFor(language || languages[0], languages);
+    const leadsTo = leadsToIn(language);
     const withPrivate = shown.opens?.(textOf(row.id)) ?? shown.withPrivate;
-    const values = decode(
+    const decoded = decode(
       fields,
       stored,
-      { withPrivate, whole: shown.whole, languages: heard, fileOf, currency, locale },
+      {
+        withPrivate,
+        whole: shown.whole,
+        languages: heard,
+        fileOf,
+        leadsTo,
+        currency,
+        locale,
+        needs,
+      },
       isPrivate,
     );
+    const values =
+      withPrivate && shown.hasLink?.(textOf(row.id)) === false
+        ? withoutLinks(fields, decoded)
+        : decoded;
     const opened = shown.opens && { opened: withPrivate };
     if (!isContent(definition))
       return {
@@ -93,11 +140,14 @@ export const present = Effect.fnUntraced(function* (
     };
     if (definition.path === undefined) return entry;
     const address: PublishedIn = addresses.find(([one]) => one === language) ?? [language];
+    const page = needs("url") && { url: { $path: pathOf(collection, address) } };
+    if (!withSeo) return { ...entry, ...page };
     const open = decode(fields, stored, {
       withPrivate: false,
       whole: false,
       languages: heard,
       fileOf,
+      leadsTo,
       currency,
       locale,
     });
@@ -108,7 +158,7 @@ export const present = Effect.fnUntraced(function* (
     };
     return {
       ...entry,
-      url: { $path: pathOf(collection, address) },
+      ...page,
       seo: seoOf(collection, open, written, address, published, siteName),
     };
   });

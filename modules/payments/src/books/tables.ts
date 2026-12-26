@@ -218,4 +218,36 @@ export const migrations: Migrations = [
     `ALTER TABLE payments ADD COLUMN instead TEXT`,
     `ALTER TABLE payments_subscriptions ADD COLUMN owed_since INTEGER`,
   ],
+  [
+    /* Who agreed to pay. The payment gets its buyer from here once the money is there. */
+    `ALTER TABLE payments_attempts ADD COLUMN payer TEXT`,
+    `CREATE INDEX payments_attempts_of_guest ON payments_attempts (payer ->> 'guest')
+      WHERE payer ->> 'guest' IS NOT NULL`,
+    `CREATE INDEX payments_attempts_of_account ON payments_attempts (payer ->> 'accountId')
+      WHERE payer ->> 'accountId' IS NOT NULL`,
+  ],
+  [
+    /* Whether the name was written for this sale. Any other is from the account of the buyer. */
+    `ALTER TABLE payments ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
+  ],
+  [
+    /* How often it comes back. The column `every` knows only months and years, and a migration can't
+       teach it more, so it has the nearer one of the two for an older Runtime. */
+    `ALTER TABLE payments ADD COLUMN span TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN span TEXT`,
+    /* A price in parts. After `times` payments it is all paid. */
+    `ALTER TABLE payments ADD COLUMN times INTEGER`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN times INTEGER`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN times_paid INTEGER NOT NULL DEFAULT 0`,
+    /* The buyer gets an email before the next charge, because they may have forgotten it by then. */
+    `ALTER TABLE payments_subscriptions ADD COLUMN warns INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN paused_until INTEGER`,
+  ],
+  [
+    /* The last day to pay a bill, and when its buyer hears of it again. */
+    `ALTER TABLE payments ADD COLUMN due_on TEXT`,
+    `ALTER TABLE payments ADD COLUMN remind_at INTEGER`,
+    `CREATE INDEX payments_to_remind ON payments (remind_at) WHERE remind_at IS NOT NULL`,
+  ],
 ];
