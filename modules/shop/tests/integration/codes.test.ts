@@ -30,7 +30,7 @@ it("counts a code once, and gives late money back if somebody else has used it",
   expect(await ben.order(await ben.buy(post))).toMatchObject({ total: { $money: [1295, "GBP"] } });
   await shop.pay(lateBank);
   await shop.compareWithBank();
-  expect(await shop.refunds()).toMatchObject([{ minor: 1295 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1295 }]);
   expect(await codes()).toMatchObject([{ used: 1 }]);
 });
 
@@ -41,7 +41,7 @@ it("keeps a code for whoever is paying with it, also when the first buyer starts
   await asha.checkout();
   await shop.pay(lateBank);
   await shop.compareWithBank();
-  expect(await shop.refunds()).toMatchObject([{ minor: 1295 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1295 }]);
   await shop.pay(bank ?? "");
   await ben.comeBack(paying);
   expect(await shop.refunds()).toHaveLength(1);

@@ -18,12 +18,12 @@ const minute = 60_000;
 
 /** Whether the provider can take another card now, or only with the next payment. */
 export const canChangeCard = Effect.fnUntraced(function* ({
-  price: minor,
+  price: minorUnits,
   currency,
 }: Subscription) {
   const name = yield* providerNameFor(currency);
   const provider = yield* (yield* Providers).get(name);
-  const alone = chargesAlone(provider, { minor, currency });
+  const alone = chargesAlone(provider, { minorUnits, currency });
   return { name, provider, now: alone?.savesForNothing === true };
 });
 
@@ -46,7 +46,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
   const before = yield* attempts.find(sql`subscription_id = ${one.id} AND kind = 'card'`);
   const number = before.length;
   const id = yield* nameFor("card", one.id, number);
-  const nothing = { minor: 0, currency };
+  const nothing = { minorUnits: 0, currency };
   const expiresAt = now + pageStaysFor;
   const asked: Checkout = {
     id,
@@ -56,7 +56,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     returnUrl: new URL(`/pakshi/subscriptions/${one.secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),
     language: language.tag,
-    agreement: agreementFor(title, every, { minor: price, currency }, language),
+    agreement: agreementFor(title, every, { minorUnits: price, currency }, language),
     reference: null,
   };
   const attempt = newAttempt({

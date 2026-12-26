@@ -5,7 +5,7 @@ import type { WireDate } from "./wire.ts";
 
 /** In the currency's smallest unit as people use it: 1999 is £19.99, and 500 is ¥500. */
 export interface Amount {
-  readonly minor: number;
+  readonly minorUnits: number;
   readonly currency: string;
 }
 

@@ -123,7 +123,7 @@ const sendEmail = Effect.fnUntraced(
     const reader = yield* readerFor(subject.language);
     const sending = { to, reader, once: `payments:${news.id}`, secret: false } as const;
     const { title, currency } = subject;
-    const money = (minor: number) => ({ minor, currency });
+    const money = (minorUnits: number) => ({ minorUnits, currency });
     const on = (day: number) => ({ day, timeZone: definition.timeZone });
     const manage = one ? yield* manageUrl(one) : null;
     const { amount: back = 0, disputed = false } = news.details;

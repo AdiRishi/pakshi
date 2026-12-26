@@ -35,8 +35,8 @@ const tell = (difference: Difference, say: SayToBuyers, currency: string) => {
     case "price":
       return say("price", {
         thing: difference.title,
-        from: { minor: difference.from, currency },
-        to: { minor: difference.to, currency },
+        from: { minorUnits: difference.from, currency },
+        to: { minorUnits: difference.to, currency },
       });
   }
 };
@@ -48,7 +48,7 @@ const nameOfCountry = (country: string, { locale }: Reader) =>
 const sums = (
   { things, code, subtotal, discount }: Quote,
   say: SayToBuyers,
-  money: (minor: number) => string,
+  money: (minorUnits: number) => string,
 ) =>
   html`<dl class="sums">
     ${things.map(
@@ -74,7 +74,7 @@ const sums = (
 const deliveries = (
   { quote, typed, mistakes, language }: Shown,
   say: SayToBuyers,
-  money: (minor: number) => string,
+  money: (minorUnits: number) => string,
 ) => {
   const ways = quote.deliveries;
   if (!ways.length)
@@ -110,7 +110,7 @@ export function checkoutForm(shown: Shown) {
   const { codeProblem, trouble } = shown;
   const say = forVisitors.in(language);
   const parts = formParts(language);
-  const money = (minor: number) => moneyText(minor, quote.currency, language.locale);
+  const money = (minorUnits: number) => moneyText(minorUnits, quote.currency, language.locale);
   const collects = quote.deliveries.some((way) => way.collects);
   const { input, select } = parts;
   const ofPlace = (part: PlacePart) => {

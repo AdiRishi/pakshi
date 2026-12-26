@@ -57,7 +57,7 @@ describe("texts", () => {
         de: { "bakery.pay": "{amount} bezahlen" },
       },
     };
-    const amount = { minor: 420, currency: "EUR" };
+    const amount = { minorUnits: 420, currency: "EUR" };
     const french = texts.in(readerOf("fr", site));
     expect(french("thanks", { name: "Asha" })).toBe("Bon appétit, Asha");
     expect(french("pay", { amount })).toBe("Payer 4,20\u00a0€");

@@ -46,7 +46,10 @@ export const checkoutFor = Effect.fnUntraced(function* (
     id,
     amount,
     lines: lines.length
-      ? lines.map((line) => ({ title: line.title, amount: { minor: line.minor, currency } }))
+      ? lines.map((line) => ({
+          title: line.title,
+          amount: { minorUnits: line.minorUnits, currency },
+        }))
       : [{ title, amount }],
     buyer: { email: buyerEmail, name: buyerName },
     returnUrl: new URL(`/pakshi/pay/${secret}/back`, yield* siteAddress).href,
@@ -54,7 +57,7 @@ export const checkoutFor = Effect.fnUntraced(function* (
     language: language.tag,
     agreement:
       keepsCard && every !== null
-        ? agreementFor(title, every, { minor: price, currency }, language)
+        ? agreementFor(title, every, { minorUnits: price, currency }, language)
         : null,
     reference: null,
   } satisfies Checkout;

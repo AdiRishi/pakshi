@@ -91,7 +91,7 @@ const charge = Effect.fnUntraced(function* (one: Subscription) {
   const id = yield* nameFor("charge", payment.id, number);
   const asked: Charge = {
     id,
-    amount: { minor: amount, currency: one.currency },
+    amount: { minorUnits: amount, currency: one.currency },
     description: one.title,
     method,
     buyer: { email: one.buyerEmail, name: one.buyerName },

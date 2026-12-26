@@ -104,8 +104,10 @@ async function live(steps: readonly (() => Step)[], stopsAfter: number) {
   return {
     count,
     seen: {
-      paid: sorted((await site.bank.payments()).map(({ minor }) => minor).filter(Boolean)),
-      back: sorted((await site.bank.refunds()).map(({ minor }) => minor)),
+      paid: sorted(
+        (await site.bank.payments()).map(({ minorUnits }) => minorUnits).filter(Boolean),
+      ),
+      back: sorted((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)),
       bookings: (await listOf(site, "bookings")).length,
       plans: (await asha.plans()).map(({ title, renewal, paidUntil }) => [
         title,

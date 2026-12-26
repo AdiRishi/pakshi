@@ -61,16 +61,16 @@ const say = (what: string, answer: string) =>
 
 const agreement = {
   every: "month",
-  amount: { minor: 1200, currency: "GBP" },
-  most: { minor: 1500, currency: "GBP" },
+  amount: { minorUnits: 1200, currency: "GBP" },
+  most: { minorUnits: 1500, currency: "GBP" },
   description: "Choir membership, £12.00 a month until you cancel",
 } as const;
 const checkoutOf = (change: Partial<Checkout> = {}): Checkout => ({
   id: crypto.randomUUID(),
-  amount: { minor: 2000, currency: "GBP" },
+  amount: { minorUnits: 2000, currency: "GBP" },
   lines: [
-    { title: "Printed map", amount: { minor: 1750, currency: "GBP" } },
-    { title: "Postage", amount: { minor: 250, currency: "GBP" } },
+    { title: "Printed map", amount: { minorUnits: 1750, currency: "GBP" } },
+    { title: "Postage", amount: { minorUnits: 250, currency: "GBP" } },
   ],
   buyer: { email: "asha@home.example", name: "Asha Rao" },
   returnUrl: "https://walks.example/pakshi/pay/1",
@@ -107,11 +107,11 @@ async function pay(checkout: Checkout, token: string) {
     }),
   );
   const answer = { payment_method: method };
-  const { minor } = checkout.amount;
+  const { minorUnits } = checkout.amount;
   await stripe(
     "POST",
     `payment_pages/${session}/confirm`,
-    minor > 0 ? { ...answer, expected_amount: String(minor) } : answer,
+    minorUnits > 0 ? { ...answer, expected_amount: String(minorUnits) } : answer,
   );
 }
 
@@ -151,7 +151,7 @@ async function membership() {
   const refund = {
     id: crypto.randomUUID(),
     payment: reference,
-    amount: { minor: 500, currency: "GBP" },
+    amount: { minorUnits: 500, currency: "GBP" },
   };
   assert.equal(await run(provider.lookRefund(refund)), null);
   const refunded = await run(provider.refund(refund));
@@ -159,7 +159,7 @@ async function membership() {
   assert.deepEqual(await run(provider.refund(refund)), refunded);
   await stripe("POST", "refunds", { payment_intent: reference, amount: "300" });
   const taken = await run(provider.takenBack(reference));
-  assert.deepEqual(new Set(taken.map(({ amount }) => amount.minor)), new Set([300, 500]));
+  assert.deepEqual(new Set(taken.map(({ amount }) => amount.minorUnits)), new Set([300, 500]));
   assert.ok(taken.some(({ id }) => id === refund.id));
   say("£5 refunded twice, and £3 in Stripe's dashboard", "£5 and £3 went back");
   assert.ok(provider.history);
@@ -178,7 +178,11 @@ async function membership() {
     ],
   );
   say("what happened since this began", "both payments, and that some money went back");
-  const tooMuch = { ...refund, id: crypto.randomUUID(), amount: { minor: 9900, currency: "GBP" } };
+  const tooMuch = {
+    ...refund,
+    id: crypto.randomUUID(),
+    amount: { minorUnits: 9900, currency: "GBP" },
+  };
   const refusal = await run(Effect.flip(provider.refund(tooMuch)));
   assert.equal(refusal._tag, "ProviderRefused");
   say("refunding more than was paid", refusal.message);
@@ -216,7 +220,7 @@ async function declines() {
 }
 
 async function onlySaving() {
-  const nothing = { minor: 0, currency: "GBP" };
+  const nothing = { minorUnits: 0, currency: "GBP" };
   const checkout = checkoutOf({ amount: nothing, lines: [], agreement });
   const { method } = await buy(checkout, "tok_mastercard");
   assert.ok(method);
@@ -235,7 +239,7 @@ async function dispute() {
   }
   assert.deepEqual(
     taken.map(({ why, amount }) => [why, amount]),
-    [["dispute", { minor: 2000, currency: "GBP" }]],
+    [["dispute", { minorUnits: 2000, currency: "GBP" }]],
   );
   say("a buyer who asks the bank for the money", "£20 went back in a dispute");
 }
@@ -259,18 +263,18 @@ async function currencies() {
       ["JPY", 500],
       ["IDR", 5_000_000],
       ["MGA", 5000],
-    ].map(async ([currency, minor]) => {
-      const amount = { currency: String(currency), minor: Number(minor) };
+    ].map(async ([currency, minorUnits]) => {
+      const amount = { currency: String(currency), minorUnits: Number(minorUnits) };
       const checkout = checkoutOf({ amount, lines: [{ title: "Printed map", amount }] });
       const { entrance } = await run(provider.open(checkout));
       const session = entrance.kind === "redirect" && /cs_test_\w+/u.exec(entrance.url)?.[0];
       const { amount_total } = Total(await stripe("GET", `checkout/sessions/${session}`));
       await run(provider.close(checkout));
-      return `${minor} ${currency} = ${amount_total}`;
+      return `${minorUnits} ${currency} = ${amount_total}`;
     }),
   );
   say("what Stripe calls our amounts", opened.join(", "));
-  const amount = { minor: 10, currency: "GBP" };
+  const amount = { minorUnits: 10, currency: "GBP" };
   const little = checkoutOf({ amount, lines: [{ title: "Pin", amount }] });
   const refusal = await run(Effect.flip(provider.open(little)));
   assert.equal(refusal._tag, "ProviderRefused");
