@@ -49,6 +49,9 @@ it("sends a bill that stays open until somebody pays it online", async () => {
   const [first] = (await lookAt(site, bill.id)).story;
   expect(first?.words).toBe("Mira asked for a payment for “Piano lesson”.");
   await browserOf(site, null, "guest-1").payAt(bill.url);
+  expect(site.events).toMatchObject([
+    { name: "payment.paid", event: { payment: { id: bill.id, source: "staff" } } },
+  ]);
   expect(await lookAt(site, bill.id)).toMatchObject({ standing: "paid", byHand: null });
   await expect(
     site.staff("money.take_bill_back", { payment: bill.id, cancels: false }),

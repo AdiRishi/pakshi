@@ -3,7 +3,15 @@ import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 
 import type { PaymentProvider } from "../../src/provider/index.ts";
-import { browserOf, business, checkBooks, createRecord, listOf, notify } from "../people.ts";
+import {
+  browserOf,
+  business,
+  checkBooks,
+  createRecord,
+  listOf,
+  notify,
+  startAs,
+} from "../people.ts";
 import { day, definition, money, openSite, type TestSite } from "../site.ts";
 
 const place = { creates: { bookings: [{ day: "2027-04-01" }] } };
@@ -317,6 +325,43 @@ it("gives back a second payment for the same thing", async () => {
   expect(await site.bank.refunds()).toHaveLength(1);
   expect(await listOf(site, "bookings")).toHaveLength(1);
   await booksAgree(site);
+});
+
+it("tells the site and the extension about the same sale, keeping its records with the extension", async () => {
+  const site = await openSite({
+    definition: {
+      ...definition,
+      collections: {
+        ...definition.collections,
+        "seats/tickets": { made: "records", fields: { name: { kind: "text" } } },
+      },
+      handlers: {
+        ...definition.handlers,
+        events: [...definition.handlers.events, { event: "seats/payment.paid", name: "Hear it" }],
+      },
+    },
+  });
+  const asha = browserOf(site, "asha");
+  const { id, url } = await startAs(
+    site,
+    asha.visitor,
+    "seats",
+  )({
+    creates: { "seats/tickets": [{ name: "Asha" }] },
+  });
+  await asha.payAt(url);
+  const payment = { id, source: "extension:seats", amount: money(1000) };
+  expect(site.events.map(({ name }) => name).toSorted()).toEqual([
+    "payment.paid",
+    "seats/payment.paid",
+  ]);
+  expect(site.events.find(({ name }) => name === "payment.paid")?.event["created"]).toEqual({});
+  expect(
+    site.events.find(({ name }) => name === "seats/payment.paid")?.event["created"],
+  ).toMatchObject({
+    "seats/tickets": [{ name: "Asha" }],
+  });
+  for (const { event } of site.events) expect(event["payment"]).toMatchObject(payment);
 });
 
 it("reads notices from the provider, and nothing from anybody else", async () => {

@@ -91,8 +91,7 @@ export const orderMoney = contract("order_money", {
     changed: hook({
       says: "The money of an order changed, or somebody goes on to pay it. Ask for `of`, and let the order follow. Refuse if it can't: then nobody goes on to pay, money that has just come goes back, and staff can't say that a payment was a mistake. At any other time a refusal stops nothing.",
       input: order,
-      /** Whether you tell the site of the money yourself. Otherwise it hears `payment.paid`. */
-      output: Schema.Boolean,
+      output: Schema.Void,
     }),
     ends: hook({
       says: "The buyer of an order reads by when to pay. Say whether you cancel the order if nobody has paid by then.",

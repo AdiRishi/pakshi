@@ -32,8 +32,23 @@ it("renews every month until the buyer stops it, and tells about each payment", 
     "payment.paid",
     "payment.paid",
     "payment.paid",
+    "subscription.renewed",
+    "subscription.renewed",
   ]);
-  expect(site.events.at(-1)?.event).toMatchObject({ payment: { renewal: true }, created: {} });
+  const paid = site.events.filter(({ name }) => name === "payment.paid");
+  const renewed = site.events.filter(({ name }) => name === "subscription.renewed");
+  expect(paid).toMatchObject([
+    { event: { payment: { renewal: false, source: "site" } } },
+    { event: { payment: { renewal: true }, created: {} } },
+    { event: { payment: { renewal: true }, created: {} } },
+  ]);
+  expect(renewed.map(({ event }) => event["payment"])).toEqual(
+    paid.slice(1).map(({ event }) => event["payment"]),
+  );
+  expect(renewed).toMatchObject([
+    { event: { subscription: { id: plan?.id, paidUntil: { $date: "2027-05-10T08:00:00.000Z" } } } },
+    { event: { subscription: { id: plan?.id, paidUntil: { $date: "2027-06-10T08:00:00.000Z" } } } },
+  ]);
   expect(site.emails).toHaveLength(3);
 
   const manage = plan?.manageUrl ?? "";
@@ -46,7 +61,7 @@ it("renews every month until the buyer stops it, and tells about each payment", 
   expect(await site.has("asha", "videos")).toBe(false);
   expect(await asha.plans()).toEqual([]);
   expect(await charged(site)).toHaveLength(3);
-  expect(eventsOf(site).slice(4).toSorted()).toEqual([
+  expect(eventsOf(site).slice(6).toSorted()).toEqual([
     "access.ended",
     "subscription.cancelled",
     "subscription.ended",

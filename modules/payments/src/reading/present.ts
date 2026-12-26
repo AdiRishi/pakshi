@@ -80,11 +80,18 @@ export const presentPayments = (payments: readonly Payment[]) =>
 export const presentPayment = (payment: Payment) =>
   Effect.map(readPlans([payment]), (plans) => describe(payment, plans));
 
+function soldBy({ extension, goods, bill }: Payment): Contract.Payment["source"] {
+  if (extension !== null) return `extension:${extension}`;
+  if (goods !== null) return "shop";
+  return bill !== null ? "staff" : "site";
+}
+
 function describe(payment: Payment, plans: ReadonlyMap<string, Contract.Subscription>) {
   const { id, title, amount, currency, refunded, paidAt, accountId, opens, once } = payment;
   const { metadata, subscriptionId, renewal } = payment;
   return {
     id,
+    source: soldBy(payment),
     title,
     amount: wireMoney(amount, currency),
     status: statusOf(payment),

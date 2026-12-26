@@ -100,6 +100,7 @@ export const definition: SiteDefinition = {
     events: [
       "payment.paid",
       "payment.refunded",
+      "subscription.renewed",
       "subscription.payment_failed",
       "subscription.cancelled",
       "subscription.ended",

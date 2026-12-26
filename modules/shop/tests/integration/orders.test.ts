@@ -80,7 +80,7 @@ it("takes a part of an order back, with the money or without", async () => {
     status: "sent",
     lines: [{ quantity: 3, returned: 3 }, { returned: 0 }],
   });
-  expect(shop.events.map(({ name }) => name)).toEqual(["order.paid"]);
+  expect(shop.events.map(({ name }) => name)).toEqual(["order.paid", "payment.paid"]);
 });
 
 it("never takes other things for the ones of a first try whose answer got lost", async () => {
@@ -135,6 +135,7 @@ it("cancels an order, gives everything back and sells the things again", async (
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
   expect(shop.events).toMatchObject([
     { name: "order.paid" },
+    { name: "payment.paid" },
     { name: "order.cancelled", event: { order: { id, status: "cancelled" } } },
   ]);
   const stock = await stockOf(shop, jumper.id);
@@ -338,6 +339,7 @@ it("cancels an unpaid order and gives its things to others after the last day to
   const { createdAt } = (await asha.order(id)) ?? {};
   expect(shop.events).toMatchObject([
     { name: "order.paid", event: { order: { createdAt } } },
+    { name: "payment.paid" },
     { name: "order.cancelled", event: { order: { status: "cancelled", createdAt } } },
   ]);
 });

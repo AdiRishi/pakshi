@@ -209,9 +209,14 @@ it("tells the site when the bill of an order that was sent is paid", async () =>
   const { buyer, payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
   await shop.staff("orders.send", { id, tracking: null });
-  await payInCash(shop, await neverCame(shop, payment));
+  const replacement = await neverCame(shop, payment);
+  await payInCash(shop, replacement);
   await shop.settle();
-  expect(shop.events.map(({ name }) => name)).toEqual(["order.paid", "payment.paid"]);
+  expect(shop.events).toMatchObject([
+    { name: "order.paid" },
+    { name: "payment.paid", event: { payment: { id: payment, source: "shop" } } },
+    { name: "payment.paid", event: { payment: { id: replacement, source: "shop" } } },
+  ]);
   expect(await buyer.order(id)).toMatchObject({ status: "sent" });
 });
 

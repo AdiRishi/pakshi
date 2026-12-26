@@ -52,7 +52,10 @@ it("gives an order to everybody who has paid, also if staff find out that nothin
   const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
   expect(await stock()).toEqual({ stock: 0, held: 0, toSend: 1 });
   await shop.advance(4 * day);
-  expect(shop.events).toMatchObject([{ name: "order.paid", event: { order: { number: "1001" } } }]);
+  expect(shop.events).toMatchObject([
+    { name: "order.paid", event: { order: { number: "1001" } } },
+    { name: "payment.paid" },
+  ]);
   expect(shop.emails).toMatchObject([{ subject: expect.stringContaining("Order 1001") }]);
 });
 
@@ -65,7 +68,8 @@ it("never sells more than there is, however many buyers pay at the same moment",
   const bought = await Promise.allSettled(buyers.map((buyer) => buyer.buy(post)));
   expect(bought.filter(({ status }) => status === "fulfilled")).toHaveLength(3);
   await shop.advance(minute);
-  expect(shop.events).toHaveLength(3);
+  expect(shop.events.filter(({ name }) => name === "order.paid")).toHaveLength(3);
+  expect(shop.events.filter(({ name }) => name === "payment.paid")).toHaveLength(3);
   expect(await shop.refunds()).toEqual([]);
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
     stock: 0,

@@ -332,12 +332,14 @@ import { site } from "../site";
 
 site.on("payment.paid", {
   name: "Confirm a booking",
-  async run({ payment, created }) {
-    for (const { tripId } of created.bookings) {
+  async run({ payment, created, eventId }) {
+    if (payment.source !== "site" || payment.renewal) return;
+    for (const { id, tripId } of created.bookings) {
       const trip = await site.system.data.trips.get({ id: tripId });
       if (!trip || !payment.buyer?.email) continue;
       await site.system.email.send({
         to: payment.buyer.email,
+        once: `${eventId}:${id}`,
         subject: `See you on ${trip.title}`,
         text: `Bring a warm jacket. Your booking is here: ${trip.url}`,
       });
@@ -376,7 +378,7 @@ site.action("bookings", "cancel", {
 });
 ```
 
-There is no visitor here, so only `site.system` works. The `name` of a handler is what staff read when it fails. The events are `content.published`, `form.submitted`, `account.created`, `account.joined`, `account.deleted`, `access.started`, `access.ended`, `payment.paid`, `payment.refunded`, `order.paid`, `order.cancelled` and those of subscriptions. No event tells you that code or staff changed a record. Pakshi itself sends sign-in codes, receipts and notices of a refund, so don't write those.
+There is no visitor here, so only `site.system` works. The `name` of a handler is what staff read when it fails. The events are `content.published`, `form.submitted`, `account.created`, `account.joined`, `account.deleted`, `access.started`, `access.ended`, `payment.paid`, `payment.refunded`, `order.paid`, `order.cancelled` and those of subscriptions. `payment.paid` covers every payment. Its `payment.source` is `"site"`, `"shop"`, `"staff"` or `"extension:<id>"`. A renewal also sends `subscription.renewed` with the same `payment.id`. Count the money in one handler. Use `eventId` as `once` when a retry could send something twice. No event tells you that code or staff changed a record. Pakshi itself sends sign-in codes, receipts and notices of a refund, so don't write those.
 
 ## First texts
 

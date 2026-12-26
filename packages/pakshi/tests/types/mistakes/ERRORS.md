@@ -325,7 +325,7 @@ school.on("payment.payed", { name: "x", run: () => {} });
 ```
 
 ```text
-Argument of type '"payment.payed"' is not assignable to parameter of type '"payment.payed" & Problem<"There is no \"payment.payed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.">'.
+Argument of type '"payment.payed"' is not assignable to parameter of type '"payment.payed" & Problem<"There is no \"payment.payed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.">'.
 ```
 
 ## 36. `refused` without a code
@@ -445,7 +445,7 @@ cookery.on("payment.failed", { name: "x", run: () => {} });
 ```
 
 ```text
-Argument of type '"payment.failed"' is not assignable to parameter of type '"payment.failed" & Problem<"There is no \"payment.failed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.">'.
+Argument of type '"payment.failed"' is not assignable to parameter of type '"payment.failed" & Problem<"There is no \"payment.failed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.">'.
 ```
 
 ## 46. A read-only field that nobody can fill in
