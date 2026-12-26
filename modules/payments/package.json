@@ -28,6 +28,7 @@
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
     "@repo/fields": "workspace:*",
+    "@repo/files": "workspace:*",
     "@repo/invoices": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
@@ -35,7 +36,6 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
-    "@repo/files": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

@@ -9,6 +9,7 @@ import {
   openPage,
   openStudio,
   order,
+  settle,
   sendEnquiry,
   staff,
 } from "./school";
@@ -43,9 +44,9 @@ const chooseToSend = async (page: Page, name: RegExp, count: number) => {
 };
 const stockOf = async (product: string) =>
   Object.fromEntries(
-    (await staff.call("shop.stock", { products: [product] })).map(({ options, stock }) => [
+    (await staff.call("stock.of", { products: [product] })).map(({ options, free }) => [
       options["Size"],
-      stock,
+      free,
     ]),
   );
 
@@ -247,27 +248,47 @@ it("takes back what it can of many, and names the orders that a colleague has ch
   expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
+it("moves a scanner to the first size of the product it found", async () => {
+  await addJumper("Alpine jumper", 5);
+  await addJumper("Bristol jumper", 8);
+  await settle();
+  const page = await openStudio(phone);
+  await openPage(page, "Products", "Inventory");
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: /Alpine jumper, S/u })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: /^Search by name/u });
+  await search.fill("Bristol");
+  await search.press("Enter");
+  await expect(page.getByRole("textbox", { name: /Bristol jumper, S/u })).toBeFocused();
+});
+
 it("counts the stock with the keyboard while somebody buys", async () => {
   const { product, small } = await addJumper("Summer shirt", 2);
+  await settle();
   const page = await openStudio();
   await page.clock.install();
   await page.reload();
-  await openPage(page, "Products", "Stock");
-  await page.getByRole("textbox", { name: "Search Stock" }).fill("summer");
-  const input = (size: string) => page.getByRole("textbox", { name: size, exact: true });
+  await openPage(page, "Products", "Inventory");
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await page.getByRole("searchbox", { name: /^Search by name/u }).fill("summer");
+  await expect(page.getByRole("row", { name: /Winter jumper/u })).toHaveCount(0);
+  const input = (size: string) =>
+    page.getByRole("textbox", { name: `On the shelf: Summer shirt, ${size}` });
   await input("S").fill("10");
   await input("S").press("Enter");
   await page.keyboard.type("7");
-  // Somebody counted 10 of what were 2. One of the 10 is sold before they save.
+  await page.keyboard.press("Tab");
+  // One of the 10 on the shelf is sold before they save. It is still there.
   await order([small]);
   await page.getByRole("button", { name: "Save 2 numbers" }).click();
-  await expect(messagesOn(page).getByText("2 numbers are saved")).toBeVisible();
+  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 9, M: 7 });
 
-  // The page stays open, and whoever counts next starts from what is there then.
+  // The page stays open, and says what is free then.
   await order([small]);
   await page.clock.fastForward(30_000);
-  await expect(input("S")).toHaveValue("8");
+  await expect(page.getByRole("row", { name: /Summer shirt, S/u })).toContainText("8");
+  await expect(input("S")).toHaveValue("10");
 });
 
 it("leaves one of two items out with its money, and cancels the rest", async () => {
@@ -344,6 +365,29 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
   );
 });
 
+it("reports what was sold in any days, and gives the orders as a file", async () => {
+  const { small } = await addJumper("Mitten", 3);
+  await order([small, small]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await page.getByRole("link", { name: "Sales" }).click();
+  const best = page.getByRole("table", { name: "What sold best" });
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Paid by buyers" })).toBeVisible();
+
+  const choose = async (time: string) => {
+    await page.getByRole("combobox", { name: "When" }).click();
+    await page.getByRole("option", { name: time }).click();
+  };
+  await choose("Last month");
+  await expect(page.getByText("Nobody ordered anything in this time")).toBeVisible();
+  await choose("Today");
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download the orders" }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/^orders-.*\.csv$/u);
+});
+
 it("sells a new product in two sizes and two colours", async () => {
   const page = await openStudio();
   await openPage(page, "Products");
@@ -379,10 +423,42 @@ it("sells a new product in two sizes and two colours", async () => {
       { options: [{ value: "Long" }, { value: "Rust" }], price: { $money: [3500, "GBP"] } },
     ],
   });
-  expect(await staff.call("shop.stock", { products: [id] })).toMatchObject([
-    { options: { Size: "Short", Colour: "Moss" }, stock: 4, isCounted: true },
+  expect(await staff.call("stock.of", { products: [id] })).toMatchObject([
+    { options: { Size: "Short", Colour: "Moss" }, free: 4, isCounted: true },
     { isCounted: false },
     { isCounted: false },
     { isCounted: false },
+  ]);
+});
+
+it("pastes warning numbers for several sizes and clears one to follow the shop", async () => {
+  const { product } = await addJumper("Linen jacket", 5);
+  await settle();
+  const page = await openStudio(phone);
+  await page.goto(new URL("/studio/inventory?list=all", page.url()).href);
+  await page.getByRole("combobox", { name: "What are you writing down?" }).click();
+  await page.getByRole("option", { name: "Low stock warnings" }).click();
+  const usual = page.getByRole("textbox", { name: "Shop default" });
+  const small = page.getByRole("textbox", { name: "Warn below: Linen jacket, S" });
+  const save = page.getByRole("button", { name: "Save warnings" });
+  await usual.fill("6");
+  await paste(small, "5\n10");
+  await save.click();
+  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
+  await expect(small).toHaveValue("5");
+  const stock = () => staff.call("stock.of", { products: [product] });
+  expect(await stock()).toMatchObject([
+    { lowAt: 5, isLow: false, free: 5 },
+    { lowAt: 10, isLow: true, free: 5 },
+  ]);
+  await small.click();
+  await small.press("ControlOrMeta+a");
+  await small.press("Backspace");
+  await small.press("Tab");
+  await save.click();
+  await expect(page.getByRole("combobox", { name: "What are you writing down?" })).toBeEnabled();
+  expect(await stock()).toMatchObject([
+    { lowAt: null, isLow: true, free: 5 },
+    { lowAt: 10, isLow: true, free: 5 },
   ]);
 });

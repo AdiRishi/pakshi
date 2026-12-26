@@ -1,10 +1,12 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
+import type { Collections } from "@repo/data";
 import { records } from "@repo/data/contract";
 import { type SiteDefinition } from "@repo/definition";
 import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
+import type { Files } from "@repo/files";
 import { invoices } from "@repo/invoices/contract";
 import {
   nightly,
@@ -91,6 +93,7 @@ import {
   stopMembership,
 } from "./staff/memberships.ts";
 import { choosePayments, searchPayments, showPayment } from "./staff/payments.ts";
+import { showPayouts } from "./staff/payouts.ts";
 import { listProviders } from "./staff/providers.ts";
 import {
   prepareRefund,
@@ -150,6 +153,8 @@ export type PaymentsServices =
   | Access
   | Accounts
   | CurrentAccount
+  | Collections
+  | Files
   | Email
   | Events
   | Jobs
@@ -200,6 +205,7 @@ const forStudio = defineModule(money, {
     alerts: listAlerts,
     solved: markSolved,
     providers: () => listProviders,
+    payouts: showPayouts,
     export: exportPayments,
   },
 });

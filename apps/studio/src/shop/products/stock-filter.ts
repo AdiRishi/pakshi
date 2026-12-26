@@ -2,7 +2,6 @@ import type { ListView } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
-import { readLimit } from "../stock/limit.ts";
 import { words } from "./list-words.ts";
 
 /** What the server calls it. */
@@ -12,10 +11,9 @@ const name = "shop.stock";
 export function useStockFilter() {
   const text = useWords(words);
   const canCount = useCan()("stock.edit");
-  const limit = readLimit();
   const choices = [
     { value: "sold_out", label: text.someSoldOut },
-    ...(limit > 0 ? [{ value: "low", label: text.atMost(limit) }] : []),
+    { value: "low", label: text.runningOut },
     { value: "uncounted", label: text.notCounted },
   ];
   return {
@@ -25,7 +23,7 @@ export function useStockFilter() {
     whereOf: ({ [name]: value }: ListView["filters"]) => {
       const chosen = value && "choices" in value ? value.choices[0] : undefined;
       if (chosen === undefined) return {};
-      return { [name]: chosen === "low" ? { atMost: limit } : chosen };
+      return { [name]: chosen };
     },
   };
 }

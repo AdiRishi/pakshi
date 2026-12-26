@@ -19,6 +19,7 @@ export const isPageHere = {
   languages: ({ site, can }: PageContext) =>
     site.languages.length > 1 && can("website.read") && translatedIn(site).length > 0,
   delivery: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
+  tax: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   apps: ({ site }: PageContext) => site.webhooks,
   emails: ({ can }: PageContext) => can("settings.edit") || can("staff.edit"),
   team: ({ can }: PageContext) => can("staff.edit"),
@@ -33,6 +34,7 @@ const links = {
   languages: { to: "/settings/languages" },
   invoices: { to: "/settings/invoices" },
   delivery: { to: "/settings/delivery" },
+  tax: { to: "/settings/tax" },
   apps: { to: "/settings/apps" },
   emails: { to: "/settings/emails" },
   team: { to: "/settings/team" },
@@ -42,6 +44,7 @@ const links = {
 } as const satisfies Record<SettingsPage, LinkProps>;
 const all: readonly SettingsPage[] = [
   "invoices",
+  "tax",
   "delivery",
   "emails",
   "languages",

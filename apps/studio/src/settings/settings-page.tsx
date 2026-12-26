@@ -16,6 +16,9 @@ import { emailStandingQuery } from "./emails/data.ts";
 import { issuersQuery } from "./invoices/data.ts";
 import { useMissing } from "./languages-page.tsx";
 import { useSettingsPages } from "./pages.ts";
+import { taxPlacesQuery } from "./tax/data.ts";
+import { useRateText } from "./tax/rate-text.ts";
+import { words as taxWords } from "./tax/words.ts";
 import { rolesQuery, teamQuery } from "./team/data.ts";
 import { words as teamWords } from "./team/words.ts";
 import { words } from "./words.ts";
@@ -36,6 +39,7 @@ export function SettingsPage() {
     languages: useLanguages(has("languages")),
     invoices: useInvoices(has("invoices")),
     delivery: useDelivery(has("delivery")),
+    tax: useTax(has("tax")),
     apps: useApps(has("apps")),
     emails: team.emails,
     team: team.people,
@@ -151,6 +155,25 @@ function useDelivery(enabled: boolean): Line {
       data &&
       few(data.map(({ name, price }) => `${name[language] ?? ""} ${priceText(price)}`.trim())),
     end: data?.length === 0 ? <Mark tone="bad">{nobodyCanOrder}</Mark> : undefined,
+  };
+}
+
+function useTax(enabled: boolean): Line {
+  const { none, nobodySaid } = useWords(taxWords);
+  const { rate } = useRateText();
+  const few = useFew();
+  const { data } = useQuery({ ...taxPlacesQuery, enabled });
+  const usual = data?.places.map(({ name, kinds }) => ({
+    name,
+    now: kinds.find(({ kind }) => kind === null)?.now ?? null,
+  }));
+  return {
+    detail:
+      usual &&
+      (usual.length
+        ? few(usual.map(({ name, now }) => (now ? `${name} ${rate(now)}` : name)))
+        : none),
+    end: usual?.some(({ now }) => !now) ? <Mark tone="bad">{nobodySaid}</Mark> : undefined,
   };
 }
 

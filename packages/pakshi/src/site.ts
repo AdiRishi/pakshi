@@ -84,7 +84,7 @@ export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
   readonly accounts: S["accounts"] extends object ? AccountsSystem<S> : TurnedOff<Say<"accounts">>;
   readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
   readonly shop: S["shop"] extends object ? ShopSystem<S> : TurnedOff<Say<"shop">>;
-  readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
+  readonly email: S["email"] extends object ? Email<PermissionOf<S>> : TurnedOff<Say<"email">>;
   /** The services in `webhooks` of the definition. */
   readonly webhooks: {
     readonly [K in keyof S["webhooks"]]: {

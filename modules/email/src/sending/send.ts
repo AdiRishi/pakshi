@@ -1,3 +1,4 @@
+import type { Permission } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
 import { Call, Database, hash, Jobs, Refusal, studioLanguage, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -10,7 +11,7 @@ import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forVisitors } from "../texts/index.ts";
 import { writeEmail } from "../writing/write.ts";
-import { checkEmail, type CheckedEmail } from "./check.ts";
+import { checkEmail, checkLetter, type CheckedEmail } from "./check.ts";
 
 /** Somebody looks at the page and waits for a code. It is still tried again, and can come late. */
 const notNow = new Refusal({
@@ -62,7 +63,12 @@ const make = Effect.gen(function* () {
 
   /** Saves what goes to each person, all of it or nothing. */
   const save = Effect.fnUntraced(
-    function* <About>(sending: Sending, about: About, letters: readonly CheckedEmail[]) {
+    function* <About>(
+      sending: Sending,
+      about: About,
+      letters: readonly CheckedEmail[],
+      staffPermission?: Permission,
+    ) {
       const { secret, attachments = [] } = sending;
       if (!letters.length)
         return yield* log.warning("Nobody of the staff gets emails, so this one has no reader");
@@ -73,6 +79,7 @@ const make = Effect.gen(function* () {
         purpose: secret ? "code" : letter.unsubscribe === null ? "notice" : "letter",
         until: secret ? secret.until : null,
         attachments,
+        ...(staffPermission && { staffPermission }),
         ...letter,
       }));
       const saved = yield* transaction(
@@ -99,13 +106,16 @@ const make = Effect.gen(function* () {
   return Email.of({
     send: Effect.fn("Email.send")(function* (email) {
       yield* checkSite;
-      const checked = yield* checkEmail({ ...email, look: "site" });
-      if (checked.to !== "staff") return yield* save(email, email, [checked]);
-      const readers = yield* staff.list().pipe(Effect.orDie);
+      const { to } = email;
+      if (typeof to === "string")
+        return yield* save(email, email, [yield* checkEmail({ ...email, to, look: "site" })]);
+      const letter = yield* checkLetter({ ...email, look: "site" });
+      const readers = yield* staff.list(to.staff).pipe(Effect.orDie);
       yield* save(
         email,
         email,
-        readers.map((reader) => ({ ...checked, to: reader.email })),
+        readers.map((reader) => ({ ...letter, to: reader.email })),
+        to.staff,
       );
     }),
     tell: Effect.fn("Email.tell")(function* (kind, facts, { to, reader, replyTo, ...sending }) {

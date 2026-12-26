@@ -9,10 +9,8 @@ import {
 } from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 import { confirmLeftBehind } from "../confirm.ts";
 import { describeDeployed, describeSteps } from "../describe-deployment.ts";
@@ -47,15 +45,13 @@ export const upload = Effect.fnUntraced(function* (
   yield* report(missing.length === 1 ? "Uploading a file" : `Uploading ${missing.length} files`);
   yield* Effect.forEach(
     missing,
-    ({ hash, url, headers }) =>
-      HttpClientRequest.put(url).pipe(
-        HttpClientRequest.setHeaders(headers),
-        HttpClientRequest.bodyUint8Array(files.get(hash) ?? new Uint8Array()),
-        HttpClient.execute,
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-      ),
+    (hash) =>
+      cloud.project.upload({
+        params: { ...params, build, hash },
+        payload: Stream.make(files.get(hash) ?? new Uint8Array()),
+      }),
     { concurrency: 8, discard: true },
-  ).pipe(Effect.mapError(() => notArrived));
+  );
   if ((yield* offer).missing.length) return yield* notArrived;
   return build;
 });

@@ -13,6 +13,7 @@ export const studioPages = [
   "media",
   "menus",
   "oldAddresses",
+  "visits",
 ] as const;
 export type StudioPage = (typeof studioPages)[number];
 
@@ -28,6 +29,7 @@ const about = {
   media: ["content", null],
   menus: ["menus", "website.read"],
   oldAddresses: ["content with a path", null],
+  visits: ["website", null],
 } as const satisfies {
   readonly [P in StudioPage]: readonly [keyof typeof has, Permission | null];
 };
@@ -47,6 +49,7 @@ interface Seen {
 const isContent = ({ made }: Seen["collections"][number]) =>
   made === "content" || made === "single";
 const has = {
+  website: () => true,
   shop: ({ shop }: Seen) => Boolean(shop),
   // Whoever buys is a person too, also where nobody signs in.
   "accounts or shop": ({ accounts, shop }: Seen) => Boolean(accounts) || Boolean(shop),

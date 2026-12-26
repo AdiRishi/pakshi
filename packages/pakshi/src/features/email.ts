@@ -1,32 +1,38 @@
+import type { SiteEmailPart } from "@repo/definition/wire";
 import type { Problem } from "@repo/module/site";
 
+import { permissionIn } from "../handlers/staff.ts";
 import type { Scope } from "../scope.ts";
 
 /** Whoever owns a record can be a person without an address. */
-type Reachable<To> = [To] extends [string]
-  ? unknown
+type Reachable<To> = [To] extends [NonNullable<To>]
+  ? To extends "staff"
+    ? Problem<'Name a permission, as in to: { staff: "people.read" }.'>
+    : unknown
   : Problem<"This person may have no email address. Write to them only if there is one.">;
 
-export interface Email {
+export interface Email<Permission extends string> {
   /**
    * Returns once it is queued. In src/handlers, a repeated run doesn't send it again. Pass `once` to
    * send it a single time across different runs, as in `once: "reminder:" + guest.id`.
+   * A visitor can request 20 emails to addresses in ten minutes and 100 in a day. Further calls
+   * fail with `too_many`. Messages to `{ staff: permission }` do not count toward either limit.
    */
-  send<To extends "staff" | (string & {}) | null | undefined>(
+  send<const To extends string | { readonly staff: Permission } | null | undefined>(
     message: Message & {
-      /** An address, or "staff" for the people who run the site. They choose in Studio who gets these. */
+      /** An address, or the staff who have this permission and receive emails in Studio. */
       to: To & Reachable<To>;
     },
   ): Promise<void>;
 }
-export interface Message {
+
+type Message = {
   subject: string;
-  /** Plain paragraphs. An empty line starts a new one. Pakshi adds the site's name and turns web addresses into links. */ text: string;
   replyTo?: string;
   /**
    * For letters to many people: the address of a page where this reader stops them, as in
    * `reader.link.url`. Gmail and others then show a button of their own, which sends a POST there
-   * without cookies, so that page needs a server route that answers it. Name the address in `text` too.
+   * without cookies, so that page needs a server route that answers it. Include the address in the email too.
    */
   unsubscribe?: string;
   once?: string;
@@ -36,22 +42,34 @@ export interface Message {
    * with its own codes and links. Refusals: "too_many", if it can't be sent just now.
    */
   secret?: boolean;
-}
+} & (
+  | {
+      /** Plain paragraphs, separated by an empty line. Pakshi links addresses on the site. */
+      text: string;
+      parts?: never;
+    }
+  | {
+      /** Pakshi writes HTML and plain text from these parts. Use whole HTTPS addresses for buttons and pictures. */
+      parts: readonly SiteEmailPart[];
+      text?: never;
+    }
+);
 
-export const emailClient = ({ ask }: Scope) => ({
+export const emailClient = (scope: Scope) => ({
   send: async ({
     to,
     subject,
+    parts,
     text,
     replyTo,
     unsubscribe,
     once,
     secret = false,
-  }: Message & { readonly to: string }) =>
-    ask("email.send", {
-      to,
+  }: Message & { readonly to: string | { readonly staff: string } }) =>
+    scope.ask("email.send", {
+      to: typeof to === "string" ? to : { staff: permissionIn(scope, to.staff) },
       subject,
-      text,
+      parts: text === undefined ? parts : [{ text }],
       replyTo: replyTo ?? null,
       unsubscribe: unsubscribe ?? null,
       once: once ?? null,

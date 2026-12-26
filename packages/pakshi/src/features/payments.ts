@@ -5,6 +5,8 @@ import type {
   TurnedOff,
   Say,
   Currency,
+  Collections,
+  IsUnion,
   Money,
   ValueObject,
 } from "@repo/module/site";
@@ -16,7 +18,7 @@ import { encodeRecord } from "../data/encode.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
-import { collectionOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
+import { collectionOf, languageOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";
 
 export interface Payment<
@@ -25,6 +27,10 @@ export interface Payment<
   C extends Currency = Currency,
 > {
   readonly id: string;
+  /** Who sold it. Staff bills have "staff", and an extension has its permanent ID after "extension:". A renewal keeps the source of the subscription. */
+  readonly source: "site" | "shop" | "staff" | `extension:${string}`;
+  /** The order this payment belongs to, or `null` outside the shop. */
+  readonly orderId: string | null;
   readonly title: string;
   readonly amount: Money<C>;
   /** "processing" means that the buyer has paid and the bank hasn't answered. It can take days. */
@@ -153,13 +159,43 @@ type PartOfRecord<C extends Currency> =
 type OpensFor<S extends SiteDefinition> = S["accounts"] extends object
   ? NonEmpty<Opens<S>>
   : TurnedOff<Say<"access">>;
+type PriceFields<C> = C extends { made: "content" | "single"; fields: infer F }
+  ? { [K in keyof F]: F[K] extends { kind: "price" | "money" | "amount" } ? K : never }[keyof F]
+  : never;
+type Priced<D extends Collections> = {
+  [N in keyof D]: [PriceFields<D[N]>] extends [never] ? never : N;
+}[keyof D];
+type EntryPrice<D extends Collections> = {
+  [N in Priced<D>]: { [K in N]: D[N]["made"] extends "single" ? true : string } & {
+    [K in Exclude<Priced<D>, N>]?: never;
+  } & (IsUnion<PriceFields<D[N]>> extends true
+      ? { field: PriceFields<D[N]> }
+      : { field?: PriceFields<D[N]> });
+}[Priced<D>];
+
+type Cost<C extends Currency, Price> =
+  | {
+      /** Pakshi reads the published price that this visitor can see, as in `{ classes: id }`. For a single use `{ fees: true }`. With several prices, name the field, as in `{ fees: true, field: "year" }`. */
+      price: Price;
+      /** How many to charge for. A positive whole number, or one if omitted. */
+      quantity?: number;
+      /** As for a read of the entry. The visitor's saved currency takes precedence. */
+      currency?: C;
+      amount?: never;
+    }
+  | {
+      /** For a donation or a price you calculate on the server. */
+      amount: Money<C>;
+      price?: never;
+      quantity?: never;
+      currency?: never;
+    };
+
 interface Sale<S extends SiteDefinition> {
   /** What the buyer reads on the payment page and the receipt. */
   title: string;
   /** What the tax office calls it, such as the SAC code `"999293"` in India. It stands on the invoice. */
   taxCode?: string;
-  /** In a currency that `payments` names. Read the price on the server, never from the browser. */
-  amount: Money<CurrencyOf<S>>;
   /** Only buyers who paid, or whose payment is on its way, come here. It gets `?payment=<id>`. Others return to the page they came from. Never put a private link's token in it: anyone who has the `url` ends up here. */
   returnTo: `/${string}`;
   /** If you know it already. Pakshi asks for what is missing. */
@@ -310,8 +346,10 @@ type ForRecord<S extends SiteDefinition, A extends Actor> = {
 );
 export interface Payments<S extends SiteDefinition, A extends Actor> {
   /**
-   * Sells one thing at the price that you pass. Send the visitor to `url`. If they go back and start
-   * again, the new one replaces the old. With nothing to pay, `url` is `returnTo`: the amount is zero,
+   * Reads `price` when you start the payment and keeps it while the buyer pays. A missing, unpublished
+   * or private price the visitor cannot read is "not_found". For a donation pass `amount`.
+   * Send the visitor to `url`. Starting again replaces an open payment with the new terms.
+   * With nothing to pay, `url` is `returnTo`: the amount is zero,
    * or a sale that only `opens` things opens nothing that they don't have for good, or they already
    * have a subscription with the same record or access, amount and period. A gift is always charged.
    * If they own it but still pay for a bigger plan, `url` is a page that offers to stop that plan. A
@@ -320,7 +358,11 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
    * a zero amount with `every`, "cannot_pay" while the live site has no keys of the payment provider,
    * and from `creates` "duplicate" and "full".
    */
-  start(payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S, A>)): Promise<Started>;
+  start(
+    payment: Sale<S> &
+      Cost<CurrencyOf<S>, EntryPrice<S["data"]>> &
+      (SellsNew<S> | Renews<S> | ForRecord<S, A>),
+  ): Promise<Started>;
   /**
    * `site` finds what the visitor bought, and `site.system` any. What they paid for somebody else is
    * there without its `buyer`, for a page that thanks them.
@@ -385,10 +427,14 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
   cancel(subscriptionId: string): Promise<SubscriptionOf<S>>;
 }
 
-export interface WrittenSale {
+interface WrittenPrice {
+  readonly field?: string;
+  readonly [name: string]: string | true | undefined;
+}
+
+export type WrittenSale = Cost<Currency, WrittenPrice> & {
   readonly title: string;
   readonly taxCode?: string;
-  readonly amount: Money;
   readonly returnTo: string;
   readonly buyer?: {
     readonly name?: string;
@@ -407,7 +453,7 @@ export interface WrittenSale {
   readonly for?: WrittenRecord;
   readonly once?: string;
   readonly language?: string;
-}
+};
 interface WrittenAddress {
   readonly country: string;
   readonly region?: string;
@@ -441,6 +487,21 @@ export interface WrittenRefund {
   readonly once?: string;
 }
 
+function costOf(scope: Scope, sale: WrittenSale) {
+  if (!sale.price) return wireMoney(sale.amount.minorUnits, sale.amount.currency);
+  const { field, ...entry } = sale.price;
+  const names = withFullNames(scope, entry);
+  return {
+    entry: Object.fromEntries(
+      Object.entries(names).map(([name, id]) => [name, id === true ? name : id]),
+    ),
+    field: field ?? null,
+    quantity: sale.quantity ?? 1,
+    ...(sale.currency !== undefined && { currency: sale.currency }),
+    language: languageOf(scope, sale.language),
+  };
+}
+
 export function paymentsClient(scope: Scope) {
   const { ask } = scope;
 
@@ -459,11 +520,11 @@ export function paymentsClient(scope: Scope) {
   return {
     async start(sale: WrittenSale): Promise<Started> {
       const files: File[] = [];
-      const { title, amount, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
+      const { title, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
       const input = {
         title,
         taxCode: sale.taxCode ?? null,
-        amount: wireMoney(amount.minorUnits, amount.currency),
+        amount: costOf(scope, sale),
         returnTo,
         cameFrom: currentContext().page,
         buyer: {

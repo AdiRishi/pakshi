@@ -30,7 +30,7 @@ export const en = {
   "log.phone": "Phone",
   "log.secretEmail": "A secret email",
   "log.to": "To",
-  "log.toStaff": "Everybody on the staff",
+  "log.toStaff": 'Staff with the permission "{permission}"',
   "person.blocked": "This person is blocked. Let them sign in again first.",
   "person.changed": "These details have changed in the meantime. Open them again to see how.",
   "person.gone": "This person isn't here any more.",

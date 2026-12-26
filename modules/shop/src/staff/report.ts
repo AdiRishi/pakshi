@@ -114,6 +114,7 @@ const arriveLate = Effect.fnUntraced(function* (
               variant: lineOf(line)?.variant ?? null,
               units: unfit,
             })),
+            { reason: "parcel", order },
           )),
           sql`UPDATE shop_parcel_lines SET unfit = 0 WHERE parcel_id = ${id}`,
           sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${id}`,
@@ -198,6 +199,7 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
             variant: lines.find((one) => one.id === line)?.variant ?? null,
             units: (endsNow ? quantity : before) - (counts[index]?.unfit ?? 0),
           })),
+          { reason: "parcel", order: id },
         )
       : []),
     sql`UPDATE shop_parcel_lines AS x SET unfit = ${unfitOf} WHERE parcel_id = ${parcel.id}`,
@@ -250,6 +252,7 @@ export const sendAgain = Effect.fn("orders.sendAgain")(function* ({
         variant: lines.find((one) => one.id === line)?.variant ?? null,
         units: unfit,
       })),
+      { reason: "parcel", order: id },
     )),
     // Whoever sends its things again may call the new parcel the same.
     sql`UPDATE shop_parcels SET decided = 'again', once = NULL WHERE id = ${parcel.id}`,

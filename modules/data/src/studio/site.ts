@@ -140,7 +140,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         : null,
     payments: has("payments.read") && payments !== undefined,
     currencies: has("payments.read") ? Object.keys(payments?.currencies ?? {}) : [],
-    invoices: payments?.tax !== undefined,
+    invoices: (payments?.tax ?? shop) !== undefined,
     webhooks: has("settings.edit") && Object.keys(webhooks).length > 0,
     tax: has("payments.read") ? (payments?.tax ?? null) : null,
     shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,

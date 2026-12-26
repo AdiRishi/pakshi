@@ -1,3 +1,4 @@
+import type { StudioPage } from "@repo/definition";
 import type { Collections, Fields, Currency } from "@repo/module/site";
 
 import type { AddedModules } from "./added-module.ts";
@@ -73,18 +74,6 @@ export interface Look {
   dark?: { background: `#${string}`; accent?: `#${string}`; text?: `#${string}` };
 }
 
-/** The pages of Studio that aren't about one collection. */
-type StudioPage =
-  | "orders"
-  | "products"
-  | "categories"
-  | "stock"
-  | "codes"
-  | "people"
-  | "payments"
-  | "media"
-  | "menus"
-  | "oldAddresses";
 type StudioItem = StudioPage | { readonly collection: string } | { readonly report: string };
 
 export interface SiteDefinition {
@@ -120,7 +109,7 @@ export interface SiteDefinition {
      * price of a page in it, whatever `currency` the read asks for.
      */
     currencyFrom?: string;
-    /** Prices include it, and every payment gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. */
+    /** Every amount of `site.payments` includes it, and each of these payments gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. The shop doesn't use it: staff say in Studio where it collects tax. */
     tax?: { name: string; percent: number };
   };
   /** A catalogue with stock, a cart, discounts, delivery and orders. Adds `site.shop`. Needs `payments`. */

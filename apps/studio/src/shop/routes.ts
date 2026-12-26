@@ -1,10 +1,10 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { createRoute } from "@tanstack/react-router";
 import { Boxes, PackageCheck, Tags, Shirt, TicketPercent } from "lucide-react";
-import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
 import { readAddress } from "../lists/address.ts";
+import { readTimeAddress } from "../reports/times.ts";
 import type { MenuItem } from "../shell/menu.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
@@ -52,7 +52,7 @@ const root = createRoute({
                 page: "stock",
                 label: names.stock,
                 icon: Boxes,
-                link: { to: "/shop/stock" },
+                link: { to: "/inventory" },
               } as const,
             ]
           : []),
@@ -101,15 +101,15 @@ const order = createRoute({
 const sales = createRoute({
   getParentRoute: () => root,
   path: "sales",
-  validateSearch: z.object({ time: z.catch(z.optional(z.string()), undefined) }),
+  validateSearch: readTimeAddress,
   component: lazyPage(() => import("./sales/sales-page.tsx"), "SalesPage"),
   staticData: { isHere: ({ can }) => can("payments.read") },
 });
 
-const stock = createRoute({
-  getParentRoute: () => root,
-  path: "stock",
-  validateSearch: readView,
+export const stockRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/inventory",
+  validateSearch: readAddress,
   component: lazyPage(() => import("./stock/stock-page.tsx"), "StockPage"),
   staticData: { isHere: ({ opens }) => opens("stock") },
 });
@@ -122,5 +122,5 @@ const codes = createRoute({
   staticData: { isHere: ({ opens }) => opens("codes") },
 });
 
-export const shopRoute = root.addChildren([sales, stock, codes]);
+export const shopRoute = root.addChildren([sales, codes]);
 export const ordersRoute = ordersRoot.addChildren([orders, send, order]);

@@ -28,10 +28,10 @@ export const words = inLanguages({
     allStock: "Count stock",
     left: (count: string) => `${count} left`,
     soldOut: "Sold out",
-    notCounted: "Not counted",
 
     today: "Sales today",
     yesterday: "Sales yesterday",
+    visits: "Visits in the last 7 days",
     week: "Sales in the last 7 days",
     refunded: "Refunds of those sales",
     orders: (count: number, written: string) => `${written} ${count === 1 ? "order" : "orders"}`,
@@ -82,10 +82,10 @@ export const words = inLanguages({
     allStock: "Compter le stock",
     left: (count) => `Reste ${count}`,
     soldOut: "Épuisé",
-    notCounted: "Pas compté",
 
     today: "Ventes d'aujourd'hui",
     yesterday: "Ventes d'hier",
+    visits: "Visites des 7 derniers jours",
     week: "Ventes des 7 derniers jours",
     refunded: "Remboursements de ces ventes",
     orders: (count, written) => `${written} ${count < 2 ? "commande" : "commandes"}`,

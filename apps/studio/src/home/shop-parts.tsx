@@ -21,22 +21,21 @@ import { addDays } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
+import { daysFrom } from "../reports/times.ts";
 import { deliveriesQuery } from "../settings/delivery/data.ts";
 import { useMayOpen } from "../shell/menu.tsx";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
-import { lowStockQuery } from "../shop/data.ts";
-import { daysFrom } from "../shop/sales/times.ts";
-import { readLimit } from "../shop/stock/limit.ts";
+import { followsSales } from "../shop/data.ts";
 import { words } from "./words.ts";
 
 /** How the shop is doing, with only what this person may see. */
-export function ShopParts() {
+export function ShopParts({ isNew }: { isNew: boolean }) {
   const mayOpen = useMayOpen();
   return (
     <>
-      {mayOpen("/shop/sales") && <Sales />}
-      {mayOpen("/shop/stock") && <RunningOut />}
-      {mayOpen("/shop/sales") && <BestSellers />}
+      {!isNew && mayOpen("/shop/sales") && <Sales />}
+      {mayOpen("/inventory") && <RunningOut />}
+      {!isNew && mayOpen("/shop/sales") && <BestSellers />}
     </>
   );
 }
@@ -140,24 +139,26 @@ function BestSellers() {
 function RunningOut() {
   const text = useWords(words);
   const { number } = useFormat();
-  const query = useInfiniteQuery(lowStockQuery(readLimit()));
-  const rows = (query.data ?? []).slice(0, 5).map((stock): LinkRow => ({
+  const query = useQuery({
+    ...ask("stock.list", { show: "warnings", search: null, cursor: null, limit: 5 }),
+    ...followsSales,
+  });
+  const rows = (query.data?.items ?? []).map((stock): LinkRow => ({
     id: stock.variant,
     label: nameOfThing(stock),
-    end: !stock.isCounted ? (
-      <Mark tone="waiting">{text.notCounted}</Mark>
-    ) : stock.stock > 0 ? (
-      text.left(number(stock.stock))
-    ) : (
-      <Mark tone="bad">{text.soldOut}</Mark>
-    ),
-    link: <Link to="/shop/stock" search={{ q: stock.title }} />,
+    end:
+      (stock.free ?? 0) > 0 ? (
+        text.left(number(stock.free ?? 0))
+      ) : (
+        <Mark tone="bad">{text.soldOut}</Mark>
+      ),
+    link: <Link to="/inventory" search={{ list: "all", q: nameOfThing(stock) }} />,
   }));
   if (!rows.length && !query.isLoadingError) return null;
   return (
     <Section
       title={text.runningOut}
-      action={{ label: text.allStock, link: <Link to="/shop/stock" /> }}
+      action={{ label: text.allStock, link: <Link to="/inventory" /> }}
     >
       {query.isLoadingError ? (
         <Failed

@@ -121,7 +121,7 @@ it("runs a handler for the Runtime alone, without a visitor and with the name of
       name: "Tell the desk",
       async run({ record, eventId }) {
         await site.system.email.send({
-          to: "staff",
+          to: { staff: "enquiries.read" },
           subject: `${record.name}, ${record.createdAt.getFullYear()}`,
           text: `${eventId} ${site.secrets.SMS_KEY} ${site.url("/desk")}`,
         });
@@ -148,7 +148,11 @@ it("runs a handler for the Runtime alone, without a visitor and with the name of
       call: "email.send",
       visitor: null,
       run: "e1",
-      input: { subject: "Asha, 2027", text: "e1 sms-1 https://saanjh.example/desk" },
+      input: {
+        to: { staff: "enquiries.read" },
+        subject: "Asha, 2027",
+        parts: [{ text: "e1 sms-1 https://saanjh.example/desk" }],
+      },
     },
   ]);
   expect((await readDefinition()).handlers.events).toEqual([

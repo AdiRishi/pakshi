@@ -49,6 +49,9 @@ it("sends a bill that stays open until somebody pays it online", async () => {
   const [first] = (await lookAt(site, bill.id)).story;
   expect(first?.words).toBe("Mira asked for a payment for “Piano lesson”.");
   await browserOf(site, null, "guest-1").payAt(bill.url);
+  expect(site.events).toMatchObject([
+    { name: "payment.paid", event: { payment: { id: bill.id, source: "staff" } } },
+  ]);
   expect(await lookAt(site, bill.id)).toMatchObject({ standing: "paid", byHand: null });
   await expect(
     site.staff("money.take_bill_back", { payment: bill.id, cancels: false }),
@@ -192,6 +195,7 @@ it("asks again for money that never came, with the same bill under a new link", 
   const { instead } = await mistake(site, id);
   expect(await mistake(site, id)).toEqual({ instead });
   await site.settleDown();
+  expect(site.events.map(({ name }) => name)).not.toContain("payment.refunded");
   const { link, title, amount } = await lookAt(site, instead ?? "");
   expect({ title, amount }).toEqual({ title: "Piano lesson", amount: money(3000) });
   expect(site.emails.at(-1)).toMatchObject({

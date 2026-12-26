@@ -28,7 +28,8 @@ function settledIn(
     amount: ours(amount, code),
     fee: ours(fee, code).minorUnits,
     title: payment === null ? description : null,
-    payout: { id: payout, at: new Date(arrival_date * 1000) },
+    // A day, which Stripe writes as its midnight in UTC.
+    payout: { id: payout, at: new Date(arrival_date * 1000).toISOString().slice(0, 10) },
   };
 }
 

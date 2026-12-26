@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { Cloud } from "../src/index.ts";
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { buildOf, type Engine, foundBy, openWalks } from "./project.ts";
 import { dieEverywhere } from "./stopping.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
@@ -79,7 +78,7 @@ it("leaves nothing that nobody finds, wherever it stops", async () => {
     const walks = await openWalks();
     await walks.deploy(buildOf("one"));
     const { build } = await walks.upload(buildOf("two"));
-    const died = await walks.dieAt(at, true, (dying: Cloud) =>
+    const died = await walks.dieAt(at, true, (dying: Engine) =>
       dying.putPreview(walks.project, build, record),
     );
     await walks.forgetTheDead();

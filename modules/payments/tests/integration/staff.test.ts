@@ -313,6 +313,7 @@ it("puts all that a payout had into the file by payout, also from the month befo
   const payout = (id: string, on: string) => ({ id, at: new Date(`${on}T00:00:00Z`) });
   const april = payout("PAYOUT-APRIL", "2027-04-01");
   const euros = (minorUnits: number) => ({ minorUnits, currency: "EUR" });
+  const euroMoney = (minorUnits: number) => ({ $money: [minorUnits, "EUR"] });
   const site = await openSite({
     bankIs: {
       payouts: () => {
@@ -360,6 +361,27 @@ it("puts all that a payout had into the file by payout, also from the month befo
     "EUR",
     "PAYOUT-APRIL",
     "2027-04-01",
+  ]);
+  const { from, until } = inApril;
+  const steps = [from, midnight("2027-04-02"), midnight("2027-04-03")];
+  expect(await site.staff("money.payouts", { steps, until })).toEqual([
+    {
+      currency: "EUR",
+      received: euroMoney(5570),
+      fees: euroMoney(170),
+      count: 1,
+      overTime: [euroMoney(5570), euroMoney(0), euroMoney(0)],
+      latest: [
+        {
+          id: "PAYOUT-APRIL",
+          provider: "pretend",
+          at: april.at.getTime(),
+          received: euroMoney(5570),
+          fees: euroMoney(170),
+          payments: 1,
+        },
+      ],
+    },
   ]);
   // The books of April don't have the sale of March, and still have what nobody knows.
   expect(await file("sale")).toHaveLength(3);

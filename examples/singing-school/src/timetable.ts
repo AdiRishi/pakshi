@@ -1,6 +1,6 @@
 import { money, refused } from "pakshi";
 
-import { type Buyer, readPrices, settleCurrency, type Pays } from "./buyers";
+import { type Buyer, settleCurrency, type Pays } from "./buyers";
 import { isMemberAt, readMembership, type Membership } from "./membership";
 import { site } from "./site";
 import { hoursAfter, momentIn, monthOf, weekdayOf } from "./when";
@@ -124,7 +124,12 @@ export async function bookPlace(buyer: Buyer, { classId, ...visit }: Visit & { c
       if (!bothUsed) throw error;
     }
   }
-  return site.payments.start({ ...sale, amount: weekly.price, creates: { bookings: booking } });
+  return site.payments.start({
+    ...sale,
+    price: { classes: classId },
+    currency: paysIn,
+    creates: { bookings: booking },
+  });
 }
 
 /** A lesson alone. `null` if somebody else has this time. */
@@ -132,10 +137,10 @@ export async function bookLesson(buyer: Buyer, visit: Visit) {
   const paysIn = await settleCurrency(buyer);
   const time = (await listFreeTimes()).find(({ starts }) => +starts === +visit.starts);
   if (!time) return null;
-  const { lesson } = await readPrices(paysIn);
   return site.payments.start({
     title: `A lesson alone for ${visit.who}, ${momentIn(visit.timeZone, visit.starts)}`,
-    amount: lesson,
+    price: { teaching: true, field: "lesson" },
+    currency: paysIn,
     creates: { lessons: { ...visit, ends: time.ends } },
     returnTo: "/you",
   });
