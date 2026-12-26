@@ -1,0 +1,101 @@
+import { expect, it } from "vitest";
+
+import { browserOf, checkBooks } from "../people.ts";
+import { openMarket } from "../seller.ts";
+import { day, money } from "../site.ts";
+
+const titles = (payments: readonly { readonly title: string; readonly state: string }[]) =>
+  payments.map(({ title, state }) => `${title}: ${state}`);
+
+it("takes the money of one order in several payments, and tells the shop of each", async () => {
+  const { site, sell, latest } = await openMarket();
+  const asha = browserOf(site, null, "guest-1");
+  const first = await sell("deposit", 3000);
+  // A better price before they pay, and still one payment.
+  const deposit = await sell("deposit", 2500);
+  expect(deposit.id).toBe(first.id);
+  const rest = await sell("rest", 7500);
+  expect(rest.id).not.toBe(deposit.id);
+  expect(titles(latest())).toEqual(["The deposit: open", "The rest: open"]);
+
+  await asha.payAt(deposit.url);
+  expect(titles(latest())).toEqual(["The deposit: paid", "The rest: open"]);
+  await site.staff("money.record", {
+    payment: rest.id,
+    way: "transfer",
+    day: "2027-03-10",
+    buyer: null,
+  });
+  expect(latest()).toMatchObject([
+    { id: deposit.id, state: "paid", amount: 2500, way: null, refunded: 0 },
+    { id: rest.id, state: "paid", amount: 7500, way: "transfer", refunded: 0 },
+  ]);
+  // The deposit is paid, so asking again leads to where they go once they have.
+  expect((await sell("deposit", 2500)).url).toContain("/thanks");
+});
+
+it("says how much of an order went back, and who took it", async () => {
+  const { site, sell, latest } = await openMarket();
+  const { id, url } = await sell("whole", 10_000);
+  await browserOf(site, null, "guest-1").payAt(url);
+  await site.call("payments.refund", {
+    payment: id,
+    record: null,
+    amount: money(1000),
+    keep: true,
+    once: "late",
+  });
+  expect(latest()).toMatchObject([
+    { refunded: 1000, goingBack: 1000, takenOutside: 0, isCancelled: false },
+  ]);
+  await site.settleDown();
+  const [paid] = await site.bank.payments();
+  await site.bank.takeBack(paid?.reference ?? "", "dispute", 4000);
+  await site.advance(day);
+  expect(latest()).toMatchObject([
+    { refunded: 5000, goingBack: 0, takenOutside: 4000, isCancelled: false },
+  ]);
+  const dispute = (await site.bank.refunds()).find(({ why }) => why === "dispute");
+  await site.bank.decide(dispute?.id ?? "", "won");
+  await site.advance(day);
+  expect(latest()).toMatchObject([{ refunded: 1000, goingBack: 0, takenOutside: 0 }]);
+  await site.call("payments.refund", {
+    payment: id,
+    record: null,
+    amount: null,
+    keep: null,
+    once: null,
+  });
+  await site.settleDown();
+  expect(latest()).toMatchObject([{ refunded: 10_000, isCancelled: true }]);
+  const { bank, ours } = await checkBooks(site);
+  expect(ours).toEqual(bank);
+});
+
+it("gives money back if the things of its order are gone, and never keeps it because of the shop", async () => {
+  const { site, stall, sell, latest } = await openMarket();
+  const asha = browserOf(site, null, "guest-1");
+  const deposit = await sell("deposit", 2500);
+  await asha.payAt(deposit.url);
+  const rest = await sell("rest", 7500);
+  const checkout = asha.checkoutIn(await asha.agree(rest.url)) ?? "";
+  stall.isEmpty = true;
+  await expect(sell("extra", 500)).rejects.toMatchObject({ code: "full" });
+  await site.bank.pay(checkout);
+  await asha.get(`${new URL(rest.url).pathname}/back`);
+  await site.settleDown();
+  expect(latest()).toMatchObject([
+    { state: "paid", refunded: 0 },
+    { state: "paid", refunded: 7500, isCancelled: false },
+  ]);
+  await site.call("payments.refund", {
+    payment: deposit.id,
+    record: null,
+    amount: null,
+    keep: null,
+    once: null,
+  });
+  await site.settleDown();
+  expect(latest()).toMatchObject([{ refunded: 2500, isCancelled: true }, { refunded: 7500 }]);
+  expect(site.failures).toEqual([]);
+});

@@ -16,7 +16,7 @@ import {
   type Module,
 } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
-import { payments } from "@repo/payments/contract";
+import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -30,15 +30,7 @@ import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
 import { orderReady, orderSent } from "./orders/emails.ts";
-import {
-  expectMoney,
-  keepOrder,
-  orderIsCancelled,
-  orderIsOwed,
-  orderIsPaid,
-  releaseOrder,
-  whereOnReceipt,
-} from "./orders/paying.ts";
+import { followMoney, whereOnReceipt } from "./orders/paying.ts";
 import { getOrder, listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
@@ -98,13 +90,8 @@ export const shopModule: Module<PaymentsServices | Collections | Files> = {
     answerTo(accounts, "erased", forgetCart),
     answerTo(accounts, "opens", whatTheyOrdered),
     answerTo(published, "changed", followProducts),
-    answerTo(payments, "kept", keepOrder),
-    answerTo(payments, "expected", expectMoney),
-    answerTo(payments, "paid", orderIsPaid),
-    answerTo(payments, "released", releaseOrder),
-    answerTo(payments, "cancelled", orderIsCancelled),
-    answerTo(payments, "owed", orderIsOwed),
-    answerTo(payments, "receipt", whereOnReceipt),
+    answerTo(orderMoney, "changed", followMoney),
+    answerTo(orderMoney, "receipt", whereOnReceipt),
   ],
   pages: checkoutRoutes,
   finds: findOrders,

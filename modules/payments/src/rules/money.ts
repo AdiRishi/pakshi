@@ -5,8 +5,8 @@ export interface Holding {
   readonly amount: number;
 }
 
-export const totalOf = (holdings: readonly Holding[]) =>
-  holdings.reduce((sum, { amount }) => sum + amount, 0);
+export const totalOf = (parts: readonly { readonly amount: number }[]) =>
+  parts.reduce((sum, { amount }) => sum + amount, 0);
 
 /** Takes an amount out of these holdings, the first ones first. There must be enough. */
 export function take(holdings: readonly Holding[], amount: number): readonly Holding[] {

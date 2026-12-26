@@ -368,6 +368,62 @@ it("asks only for the money of an order that is on its way already", async () =>
   expect(await shop.staff("money.payment", { id: instead ?? "" })).toMatchObject({
     standing: "open",
     amount: pounds(3395),
-    order: null,
+    order: id,
+  });
+  // The buyer has the things, so this price is for good, and nobody packs them twice.
+  await shop.advance(40 * day);
+  const { link } = await shop.staff("money.payment", { id: instead ?? "" });
+  const { bank } = await asha.agree(link ?? "");
+  await shop.pay(bank ?? "");
+  await asha.comeBack(link ?? "");
+  expect(await shop.staff("money.payment", { id: instead ?? "" })).toMatchObject({
+    standing: "paid",
+  });
+  expect(await asha.order(id)).toMatchObject({ status: "sent" });
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
+    stock: 6,
+    held: 0,
+    toSend: 0,
+  });
+});
+
+it("cancels an order whose cash never came, if the buyer doesn't want it any more", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.goToPay(post);
+  const [order] = await shop.rows("SELECT id, payment_id FROM shop_orders");
+  const [id, payment] = [String(order?.["id"]), String(order?.["payment_id"])];
+  await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  await shop.staff("money.was_a_mistake", {
+    payment,
+    left: pounds(3395),
+    reason: "Another Asha paid",
+    outcome: "cancel",
+    due: null,
+  });
+  expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
+    stock: 9,
+    held: 0,
+    toSend: 0,
+  });
+});
+
+it("closes the order that somebody was about to pay when they delete their account", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "tab", "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.goToPay(post);
+  await shop.erase("asha");
+  expect(await shop.rows("SELECT state FROM shop_orders")).toEqual([{ state: "closed" }]);
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
+    stock: 9,
+    held: 0,
+    toSend: 0,
   });
 });

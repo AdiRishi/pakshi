@@ -27,7 +27,7 @@ import * as Schema from "effect/Schema";
 import { closeBooks, moveBooks, readdressBooks, showBooks, whatTheyPaid } from "./accounts.ts";
 import { Books } from "./books/books.ts";
 import { migrations } from "./books/tables.ts";
-import { payments } from "./contract/index.ts";
+import { orderMoney, payments } from "./contract/index.ts";
 import { money } from "./contract/staff.ts";
 import {
   compareJob,
@@ -56,6 +56,7 @@ import {
   listPayments,
   listSubscriptions,
 } from "./reading/calls.ts";
+import { paymentsOfOrder } from "./reading/for-order.ts";
 import { sendIfLate, sendLateDocument } from "./receipts/documents.ts";
 import { paymentEmails } from "./receipts/emails.ts";
 import { issueAgain, sendNews } from "./receipts/news.ts";
@@ -188,6 +189,9 @@ const forStudio = defineModule(money, {
   },
 });
 
+/** What the shop asks about the money of its orders. */
+const forOrders = defineModule(orderMoney, { migrations: [], handlers: { of: paymentsOfOrder } });
+
 /** `find` describes the providers, because they are other modules. */
 export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => {
   const own = defineModule(payments, {
@@ -264,5 +268,8 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
           }))
         : [],
   });
-  return { ...own, operations: [...own.operations, ...forStudio.operations] };
+  return {
+    ...own,
+    operations: [...own.operations, ...forStudio.operations, ...forOrders.operations],
+  };
 };
