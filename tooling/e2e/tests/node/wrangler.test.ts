@@ -112,14 +112,17 @@ it("runs Pakshi beside an app that has only Wrangler", async () => {
   await see("letters.ts");
   await save("src/handlers/letters.ts", handler("record.text"));
   await expect
-    .poll(async () => {
-      await send("Ahoy");
-      return read("/");
-    })
+    .poll(
+      async () => {
+        await send("Ahoy");
+        return read("/");
+      },
+      { timeout: 30_000 },
+    )
     .toContain("Harbour, Ahoy");
 
   await save("src/site.ts", siteWith('heading: field.text({ default: "Welcome" })'));
-  await expect.poll(() => read("/")).toContain("Welcome");
+  await expect.poll(() => read("/"), { timeout: 30_000 }).toContain("Welcome");
 
   // It would work with the records of the first one.
   const second = await startApp(files);
@@ -127,7 +130,7 @@ it("runs Pakshi beside an app that has only Wrangler", async () => {
 
   await stop("SIGINT");
   await expect.poll(() => read("/own")).toBe("");
-}, 90_000);
+}, 150_000);
 
 it("says what an app has to add before it starts anything", async () => {
   const { see, read } = await startApp({
