@@ -107,9 +107,10 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
                         {`${through ? text.through(titleOf(titles, through.collection, through.id)) : text.because[because]}, ${lasts}`}
                       </p>
                     </div>
-                    {canEdit && because === "gift" && !through && partOf(collection) !== undefined && (
-                      <Button {...end(grant, what)} />
-                    )}
+                    {canEdit &&
+                      because === "gift" &&
+                      !through &&
+                      partOf(collection) !== undefined && <Button {...end(grant, what)} />}
                   </li>
                 );
               })}
