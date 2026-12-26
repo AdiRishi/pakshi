@@ -36,6 +36,8 @@ The site asks for `forms.thanks` before it renders a page with `?sent=<form>`. I
 
 The site asks for `forms.questions` before it renders a page, if a form in the definition has `staffQuestions`.
 
+The site asks for `forms.check_sender` before it runs an action for an `<ActionForm>`, if nobody is signed in and something is typed in the form. It refuses with `invalid` what a program has filled in, and with `too_many` what comes too often from one network.
+
 ## Addresses that browsers use
 
 | Request                                                                                            | Answer                                                                                                                                                                                      |

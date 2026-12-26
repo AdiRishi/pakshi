@@ -457,3 +457,20 @@ it("goes to the next page while a form that is new there still asks for its rule
   await expect(page.getByRole("heading")).toHaveText("Your wishes");
   await expect(page.getByRole("button")).toHaveText("Forget A blue bowl");
 }, 60_000);
+
+it("takes what a guest writes at once, and nothing from a program that skips the page", async () => {
+  const { page, address } = await openPots();
+  await page.goto(`${address}/wish`);
+  const target = await page.locator("form").getAttribute("action");
+  const wish = new FormData();
+  wish.set("text", "Buy pills");
+  const headers = { Origin: address };
+  const answer = await fetch(address + target, { method: "POST", headers, body: wish });
+  expect(answer.status).toBe(422);
+  expect(await answer.text()).toContain("That was very quick. Please send it again.");
+
+  await page.reload();
+  await page.getByLabel("Wish").fill("A blue bowl");
+  await page.getByRole("button", { name: "Make it" }).click();
+  await expect(page.getByRole("button")).toHaveText("Forget A blue bowl");
+}, 60_000);
