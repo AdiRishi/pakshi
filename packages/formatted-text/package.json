@@ -1,0 +1,25 @@
+{
+  "name": "@repo/formatted-text",
+  "private": true,
+  "description": "Turns HTML and Markdown into formatted text as staff write it in Studio.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@repo/definition": "workspace:*",
+    "marked": "catalog:",
+    "parse5": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -35,7 +35,7 @@ export const fr = translation<typeof en>()({
   "did.staff.change_role": "A donné un autre rôle à {thing}",
   "did.staff.confirm_authenticator": "A relié une application d'authentification",
   "did.staff.delete_role": "A supprimé le rôle {thing}",
-  "did.staff.delete_view": "A supprimé la vue {thing}",
+  "did.staff.delete_view": "A supprimé la liste {thing}",
   "did.staff.disconnect_authenticator": "A déconnecté son application d'authentification",
   "did.staff.invite": "A invité {thing} dans l'équipe",
   "did.staff.link_for_owner":
@@ -45,7 +45,7 @@ export const fr = translation<typeof en>()({
   "did.staff.renew_recovery_codes": "A créé de nouveaux codes de secours",
   "did.staff.save_role": "A modifié le rôle {thing}",
   "did.staff.save_settings": "A modifié ses propres réglages",
-  "did.staff.save_view": "A enregistré la vue {thing}",
+  "did.staff.save_view": "A enregistré la liste {thing}",
   isUpdating: "Pakshi est en cours de mise à jour. Réessayez dans une minute.",
   "find.team": "Équipe",
   "link.over": "Ce lien ne marche plus. Demandez-en un autre.",
@@ -92,7 +92,7 @@ export const fr = translation<typeof en>()({
   "mail.ownerNew": "Avec ce lien, {email} devient propriétaire de {site} dans Studio.",
   "mail.ownerPassword": "Avec ce lien, {email} choisit un nouveau mot de passe pour Studio.",
   "mail.password": "Choisissez un nouveau mot de passe pour {site}",
-  "many.broken": "Un problème est survenu avec celui-ci. Ouvrez-le pour voir où il en est.",
+  "many.halfway": "Cela s'est arrêté à mi-chemin. Ouvrez-le pour voir où il en est.",
   "many.fewer": {
     one: "Cette liste en compte un de moins depuis que vous l'avez ouverte. Regardez-la avant de continuer. Rien n'a été fait.",
     other:
@@ -104,7 +104,10 @@ export const fr = translation<typeof en>()({
       "Cette liste en compte {count} de plus depuis que vous l'avez ouverte. Regardez-les avant de continuer. Rien n'a été fait.",
   },
   "many.notThere": "Il n'est plus dans cette liste. Quelqu'un d'autre l'a modifié entre-temps.",
-  "many.over": "C'était il y a plus d'un jour. Choisissez de nouveau dans la liste.",
+  "many.other":
+    "Cette liste en contient d'autres depuis que vous l'avez ouverte. Regardez-la avant de continuer. Rien n'a été fait.",
+  "many.over":
+    "Studio ne peut pas continuer ceci. C'était il y a plus d'un jour, ou une autre personne est maintenant connectée.",
   "many.tooMany":
     "On peut en choisir au plus {most} à la fois. Utilisez un filtre pour en choisir moins. Rien n'a été fait.",
   "member.already": "Cette personne fait déjà partie de l'équipe.",
@@ -157,10 +160,10 @@ export const fr = translation<typeof en>()({
   signInFirst: "Votre session a pris fin. Connectez-vous et réessayez.",
   tooManyAttempts: "Il y a eu trop d'essais. Attendez {minutes} minutes, puis réessayez.",
   "view.broken":
-    "Cette vue demande quelque chose que la liste n'a plus. Modifiez la vue, ou supprimez-la.",
-  "view.gone": "Cette vue n'existe plus. Un collègue l'a probablement supprimée.",
-  "view.long": "Cette vue a trop de filtres pour être enregistrée.",
-  "view.name": "Donnez à la vue un nom de {most} caractères au plus.",
-  "view.notTheirs": "Cette vue nomme quelque chose que votre rôle ne montre pas.",
-  "view.taken": "Cette liste a déjà une vue de ce nom. Choisissez-en un autre.",
+    "Cette liste demande quelque chose qui n'existe plus. Supprimez-la, et gardez-en une nouvelle.",
+  "view.gone": "Cette liste gardée n'existe plus. Un collègue l'a probablement supprimée.",
+  "view.long": "Cette liste a trop de filtres pour être gardée.",
+  "view.name": "Donnez à la liste un nom de {most} caractères au plus.",
+  "view.notTheirs": "Cette liste nomme quelque chose que votre rôle ne montre pas.",
+  "view.taken": "Une liste gardée porte déjà ce nom. Choisissez-en un autre.",
 });

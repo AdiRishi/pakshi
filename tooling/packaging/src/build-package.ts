@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // Builds a package for npm: `dist` is what gets published, with nothing from this workspace in it.
+// `build-package marked` gives the npm package marked a file of its own, so that a site which doesn't
+// use it leaves it out.
 import { existsSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
@@ -37,6 +39,8 @@ for (const [name, files] of byName)
     );
 const installed = Object.keys({ ...dependencies, ...peerDependencies });
 
+const apart = process.argv.slice(2);
+
 await build({
   entry: [...sourcesOf(bin), ...sourcesOf(exports), ...Object.values(imports).flatMap(sourcesOf)],
   platform: Object.keys(bin).length ? "node" : "neutral",
@@ -49,6 +53,11 @@ await build({
     alwaysBundle: [/./u],
     neverBundle: [/^node:/u, /^#/u, ...installed.map((name) => new RegExp(`^${name}(?:/|$)`, "u"))],
     onlyBundle: false,
+  },
+  outputOptions: {
+    codeSplitting: {
+      groups: apart.map((name) => ({ name, test: new RegExp(`/node_modules/${name}/`, "u") })),
+    },
   },
 });
 

@@ -5,6 +5,7 @@ import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "../app/context.ts";
 import type { Medium } from "../media/medium.ts";
 import { Thumbnail } from "../media/thumbnail.tsx";
+import { ToBar } from "./bulk-bar.tsx";
 import type { TitleColumn } from "./column.ts";
 import { isSelected, selectOnPage, type Selection } from "./view.ts";
 
@@ -16,6 +17,7 @@ interface TilesProps<Row> {
   selection: Selection;
   /** Missing if there is nothing to do with several of them. */
   onSelect: ((selection: Selection) => void) | undefined;
+  barId: string | undefined;
   isLoading?: boolean;
 }
 
@@ -34,6 +36,7 @@ export function Tiles<Row extends { readonly id: string }>({
   tile,
   selection,
   onSelect,
+  barId,
   isLoading = false,
 }: TilesProps<Row>) {
   const { texts } = useUi();
@@ -108,6 +111,7 @@ export function Tiles<Row extends { readonly id: string }>({
         </Checkbox>
         {texts.table.selectPage}
       </label>
+      {barId !== undefined && <ToBar barId={barId} />}
       {list}
     </>
   );

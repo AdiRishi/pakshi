@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { May, Name, Names, Path, PermissionSchema } from "../shared-schema.ts";
-import { WireMoney } from "../wire/wire-schema.ts";
+import { WireMoney, WireText } from "../wire/wire-schema.ts";
 
 const optional = Schema.optionalKey;
 
@@ -55,7 +55,14 @@ const Field = Schema.Union([
     maxLength: optional(Schema.Int),
   }),
   kind("slug", { ...named, ...translated, from: Name }),
-  kind("richText", { ...common, ...translated, ...labels, blocks: optional(BlockTypes) }),
+  kind("richText", {
+    ...common,
+    ...translated,
+    ...labels,
+    /** One text, or one for each language, as in a "text". */
+    default: optional(Schema.Union([WireText, Schema.Record(Name, WireText)])),
+    blocks: optional(BlockTypes),
+  }),
   kind("number", {
     ...common,
     default: optional(Schema.Finite),
@@ -95,6 +102,12 @@ const Field = Schema.Union([
   /** A person with an account, by their ID. */
   kind("account", forAccount),
   kind("privateLink", { ...named, path: Path }),
+  /** Where somebody lives or a parcel goes. */
+  kind("address", common),
+  /** Whatever the site's code keeps there. Nobody types it. */
+  kind("json", common),
+  /** Fields that belong together, with one value each. */
+  kind("group", { ...common, fields: FieldsSchema }),
   kind("list", {
     ...common,
     fields: FieldsSchema,

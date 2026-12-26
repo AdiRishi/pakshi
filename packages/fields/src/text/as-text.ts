@@ -1,4 +1,5 @@
-import { type FieldDefinition } from "@repo/definition";
+import { addressLines } from "@repo/addresses/world";
+import { type FieldDefinition, labelOf } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
 import {
   dayText,
@@ -13,15 +14,16 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { readAddress } from "../address.ts";
 import { amountsOf } from "../money.ts";
 import { storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { textOf } from "../stored/scalars.ts";
-import type { Stored } from "../stored/values.ts";
+import { Stored, type StoredValue } from "../stored/values.ts";
 import { forVisitors } from "../texts/index.ts";
 import { clockTimeOf } from "./clock-time.ts";
 
-const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+const readRows = Schema.decodeUnknownOption(Schema.Array(Stored));
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
 
 interface Reading {
@@ -37,7 +39,7 @@ const plainAmount = ({ $money: [minor, currency] }: WireMoney) =>
   `${(minor / 10 ** decimalsOf(currency)).toFixed(decimalsOf(currency))} ${currency}`;
 
 /** A stored value as people write it, for titles, emails and spreadsheets. */
-export function asText(field: FieldDefinition, value: Json, reading: Reading): string {
+export function asText(field: FieldDefinition, value: StoredValue, reading: Reading): string {
   if (value === null) return "";
   const { timeZone, nameOf, locale } = reading;
   if (locale !== undefined) {
@@ -76,6 +78,21 @@ export function asText(field: FieldDefinition, value: Json, reading: Reading): s
             .join(": "),
         )
         .join("\n");
+    case "group":
+      return Option.getOrElse(readRows(value), () => [])
+        .flatMap((group) =>
+          Object.entries(field.fields).flatMap(([name, inside]) => {
+            const text = asText(inside, storedOr(name, inside, group), reading);
+            return text ? [`${labelOf(name, inside)}: ${text}`] : [];
+          }),
+        )
+        .join(", ");
+    case "address": {
+      const address = readAddress(value);
+      return address ? addressLines(address, locale ?? "en").join(", ") : "";
+    }
+    case "json":
+      return JSON.stringify(list[0] ?? null);
     case "blocks":
     case "privateLink":
       return "";

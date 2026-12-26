@@ -1,9 +1,10 @@
 import { Empty, Loading, Page, useUi } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { api, meQuery } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { useMany } from "../many/provider.tsx";
 import { words } from "./words.ts";
 
 /**
@@ -13,7 +14,9 @@ import { words } from "./words.ts";
 export function SignOut() {
   const client = useQueryClient();
   const { explain } = useUi();
-  const { signOut, stillSignedIn } = useWords(words);
+  const { signOut, stillSignedIn, stillRunning, stillRunningWhy } = useWords(words);
+  const { works } = useMany();
+  const [asks, setAsks] = useState(() => works.some(({ standing }) => standing.kind === "running"));
   const { mutate: leave, error } = useMutation({
     mutationFn: () => api.call("staff.sign_out", {}),
     onSuccess: () => {
@@ -23,10 +26,16 @@ export function SignOut() {
       location.assign("/studio/");
     },
   });
-  useEffect(() => leave(), [leave]);
+  useEffect(() => {
+    if (!asks) leave();
+  }, [asks, leave]);
   return (
     <Page title={signOut}>
-      {error ? (
+      {asks ? (
+        <Empty title={stillRunning} action={{ label: signOut, onAction: () => setAsks(false) }}>
+          {stillRunningWhy}
+        </Empty>
+      ) : error ? (
         <Empty title={stillSignedIn} action={{ label: signOut, onAction: () => leave() }}>
           {explain(error)}
         </Empty>

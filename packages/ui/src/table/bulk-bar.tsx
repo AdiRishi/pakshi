@@ -1,3 +1,4 @@
+import { Button as BaseButton } from "@ui-sdk/react/button";
 import { useRef } from "react";
 
 import type { Action } from "../actions/action.ts";
@@ -5,6 +6,7 @@ import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
 
 interface BulkBarProps {
+  id: string;
   count: number;
   matching: number;
   actions: readonly Action[];
@@ -15,6 +17,7 @@ interface BulkBarProps {
 
 /** What to do with the rows that somebody chose. */
 export function BulkBar({
+  id,
   count,
   matching,
   actions,
@@ -27,6 +30,7 @@ export function BulkBar({
   return (
     <section
       ref={bar}
+      id={id}
       tabIndex={-1}
       aria-label={texts.table.selectedRows}
       className="bg-background border-foreground sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border p-2 ps-3 print:hidden"
@@ -50,5 +54,22 @@ export function BulkBar({
         <Button variant="quiet" label={texts.table.clearSelection} onAction={onClear} />
       </div>
     </section>
+  );
+}
+
+/**
+ * Leads a keyboard from the top of a long table to the bar below it. Nobody else needs it, so it
+ * shows only while it has the focus.
+ */
+export function ToBar({ barId }: { barId: string }) {
+  const { texts } = useUi();
+  return (
+    <BaseButton
+      data-variant="outline"
+      className="sr-only focus:not-sr-only focus:absolute focus:start-9 focus:top-1.5 focus:z-10 focus:w-max"
+      onClick={() => document.getElementById(barId)?.focus()}
+    >
+      {texts.table.toActions}
+    </BaseButton>
   );
 }

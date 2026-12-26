@@ -57,6 +57,8 @@ export const chooseRecords = Effect.fnUntraced(function* (input: StaffInput<"rec
     ...(yield* rowsOf(yield* findRecords(collection, input))),
     id: "e.id",
     version: "e.version",
+    addedAt: input.show === "deleted" ? "e.deleted_at" : "e.created_at",
+    changedAt: "e.updated_at",
     names: yield* namedIn(collection, input),
   };
 });
@@ -64,7 +66,7 @@ export const chooseRecords = Effect.fnUntraced(function* (input: StaffInput<"rec
 export const listRecords = Effect.fn("records.list")(function* (input: StaffInput<"records.list">) {
   const { seen: collection } = yield* findForRecords(input.collection);
   const limit = yield* checkLimit(input.limit);
-  const { rows, nextCursor, total } = yield* readRecords(collection, { ...input, limit });
+  const { rows, nextCursor, total, seen } = yield* readRecords(collection, { ...input, limit });
   const { records, titles } = yield* showRecords(collection, rows, false);
-  return { items: records, nextCursor, total, titles };
+  return { items: records, nextCursor, total, seen, titles };
 });

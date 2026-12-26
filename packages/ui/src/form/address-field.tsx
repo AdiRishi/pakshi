@@ -6,12 +6,12 @@ import {
   regionsAt,
   tidyPostcode,
 } from "@repo/addresses";
-import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
 
 import { useUi } from "../app/context.ts";
 import { Failed } from "../page/states.tsx";
 import { CountrySelect } from "./country-select.tsx";
-import { Field, TheirChange, type FieldProps } from "./field.tsx";
+import { Field, type FieldProps } from "./field.tsx";
+import { FieldsInside } from "./fields-inside.tsx";
 import { FieldRow } from "./form.tsx";
 import { SearchSelect } from "./search-select.tsx";
 import { TextField } from "./text-field.tsx";
@@ -97,52 +97,36 @@ export function AddressField<Value extends Place>({
   };
 
   return (
-    <FieldSet disabled={isDisabled}>
-      <FieldLegend>{label}</FieldLegend>
-      {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
-      {error !== undefined && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-      <TheirChange onTakeTheirs={onTakeTheirs} />
-      <FieldGroup>
-        {countries?.length !== 1 && (
-          <Field
-            label={texts.address.country}
-            error={mistakeAt?.("country")}
+    <FieldsInside {...{ label, hint, error, isDisabled, onTakeTheirs }}>
+      {countries?.length !== 1 && (
+        <Field label={texts.address.country} error={mistakeAt?.("country")} isRequired={isRequired}>
+          <CountrySelect
+            value={country || null}
+            countries={countries}
+            onChange={(chosen) =>
+              onChange({
+                ...value,
+                country: chosen,
+                line2: "",
+                city: "",
+                region: "",
+                postcode: "",
+              })
+            }
             isRequired={isRequired}
-          >
-            <CountrySelect
-              value={country || null}
-              countries={countries}
-              onChange={(chosen) =>
-                onChange({
-                  ...value,
-                  country: chosen,
-                  line2: "",
-                  city: "",
-                  region: "",
-                  postcode: "",
-                })
-              }
-              isRequired={isRequired}
-            />
-            {isRequired && !country && (
-              <Unreadable isShown={false}>{texts.form.missing}</Unreadable>
-            )}
-          </Field>
+          />
+          {isRequired && !country && <Unreadable isShown={false}>{texts.form.missing}</Unreadable>}
+        </Field>
+      )}
+      {failure && <Failed error={failure} onRetry={retry} />}
+      {!failure &&
+        form?.rows.map((row) =>
+          row.length === 1 ? (
+            row.map((part) => fieldOf(form, part))
+          ) : (
+            <FieldRow key={row.join()}>{row.map((part) => fieldOf(form, part))}</FieldRow>
+          ),
         )}
-        {failure && <Failed error={failure} onRetry={retry} />}
-        {!failure &&
-          form?.rows.map((row) =>
-            row.length === 1 ? (
-              row.map((part) => fieldOf(form, part))
-            ) : (
-              <FieldRow key={row.join()}>{row.map((part) => fieldOf(form, part))}</FieldRow>
-            ),
-          )}
-      </FieldGroup>
-    </FieldSet>
+    </FieldsInside>
   );
 }

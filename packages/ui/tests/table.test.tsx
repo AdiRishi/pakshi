@@ -27,9 +27,17 @@ const refused: SavedView = {
   empty: { title: "Nobody refused a parcel" },
 };
 
+/** The server narrows this one by more than a filter says. */
+const late: SavedView = { id: "late", name: "Late", view: {} };
+
 /** The orders of a shop that has 240, with a page of four on the screen. */
 function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
-  const [views, setViews] = useState<SavedView[]>([{ ...all, canChange: true }, paid, refused]);
+  const [views, setViews] = useState<SavedView[]>([
+    { ...all, canChange: true },
+    paid,
+    refused,
+    late,
+  ]);
   const [view, setView] = useState<ListView>(() => openView(all));
   const { cursor, pages } = useCursorPages(view);
   return (
@@ -57,7 +65,7 @@ function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
         view={view}
         onView={setView}
         views={views}
-        onSaveView={(name, shown) => {
+        onSaveView={(shown, { name }) => {
           const saved = { id: "mine", name, view: shown };
           setViews([...views, saved]);
           return Promise.resolve(saved);
@@ -147,7 +155,7 @@ test("another view starts at its first page", async () => {
   show(<Orders />);
   await press("Next");
   expect(askedFor().cursor).toBe("after-d");
-  await open("Paid");
+  await open("Late");
   expect(askedFor().cursor).toBeNull();
 });
 

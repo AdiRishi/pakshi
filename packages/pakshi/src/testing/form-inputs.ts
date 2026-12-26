@@ -7,13 +7,25 @@ export function fillInForm(values: ValueObject, timeZone: string) {
   const form = new FormData();
   form.set(formInputs.trap, "");
   form.set(formInputs.waited, "60000");
-  for (const [name, value] of Object.entries(values))
-    for (const one of Array.isArray(value) ? value : [value]) {
-      const written = writeInput(one, timeZone);
-      if (written !== null) form.append(name, written);
-    }
+  const fill = (some: ValueObject, prefix = "") => {
+    for (const [name, value] of Object.entries(some))
+      if (hasParts(value)) fill(value, `${prefix}${name}.`);
+      else
+        for (const one of Array.isArray(value) ? value : [value]) {
+          const written = writeInput(one, timeZone);
+          if (written !== null) form.append(prefix + name, written);
+        }
+  };
+  fill(values);
   return form;
 }
+
+/** A group or an address, whose inputs are called like `address.line1`. */
+const hasParts = (value: Value): value is ValueObject =>
+  value instanceof Object &&
+  !Array.isArray(value) &&
+  !(value instanceof Date || value instanceof File) &&
+  !("minorUnits" in value);
 
 function writeInput(value: Value, timeZone: string): string | File | null {
   if (value === undefined || value === null) return null;
@@ -24,7 +36,7 @@ function writeInput(value: Value, timeZone: string): string | File | null {
       .toPlainDateTime()
       .toString({ smallestUnit: "minute" });
   if (!(value instanceof Object)) return String(value);
-  // SAFETY: A form has no lists, so this is an amount.
+  // SAFETY: A form has no lists, and `hasParts` has taken groups and addresses, so this is an amount.
   const { minorUnits, currency } = value as Money;
   const decimals = decimalsOf(currency);
   return (minorUnits / 10 ** decimals).toFixed(decimals);

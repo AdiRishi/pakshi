@@ -1,4 +1,4 @@
-import { content, defineSite, field, money, records, refused } from "pakshi";
+import { content, defineSite, field, markdown, money, records, refused } from "pakshi";
 import { expect, it } from "vitest";
 
 import { openSite } from "./support/site-worker.ts";
@@ -35,6 +35,7 @@ const makeSite = () =>
           starts: field.datetime(),
           people: field.number({ min: 1 }),
           link: field.privateLink({ path: "/visit/$token" }),
+          report: field.richText({ default: markdown("*Nothing* yet.") }),
         },
       }),
     },
@@ -131,6 +132,36 @@ it("sends uploads beside the message, and values in the form that the Runtime re
     ],
   });
   expect(call?.files.map(({ name }) => name)).toEqual(["boat.jpg"]);
+});
+
+it("writes Markdown as Studio saves a formatted text", async () => {
+  const site = makeSite();
+  const { visit, calls } = openSite(site, { answer: () => [{ id: "v1" }] });
+  const report = markdown("Sang **well**.\n\nMore next week.");
+  await visit(() => site.data.visits.update("v1", { report }));
+
+  const content = [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Sang ", marks: [] },
+        { type: "text", text: "well", marks: [{ type: "bold" }] },
+        { type: "text", text: ".", marks: [] },
+      ],
+    },
+    { type: "paragraph", content: [{ type: "text", text: "More next week.", marks: [] }] },
+  ];
+  expect(calls.at(-1)?.input).toMatchObject({
+    changes: [
+      {
+        values: {
+          report: {
+            $text: { document: { type: "doc", content }, plain: "Sang well.\nMore next week." },
+          },
+        },
+      },
+    ],
+  });
 });
 
 it("saves a picture and a text again as they were read, also after a trip to the browser", async () => {

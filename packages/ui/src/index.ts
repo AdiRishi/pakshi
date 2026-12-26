@@ -15,14 +15,14 @@ export { Button } from "./actions/button.tsx";
 export { CopyButton, CopyText } from "./actions/copy.tsx";
 export { download } from "./actions/download.ts";
 export { ActionMenu } from "./actions/menu.tsx";
-export { askToLeave } from "./actions/question.tsx";
+export { askAndRun, askToLeave } from "./actions/question.tsx";
 export { TextLink } from "./actions/text-link.tsx";
 export { Dialog, SidePanel } from "./overlay/dialog.tsx";
 
 export { Disclosure } from "./page/disclosure.tsx";
 export { Mark, type Tone } from "./page/mark.tsx";
 export { Facts, NextStep, Page, PageTabs, Section } from "./page/page.tsx";
-export { Empty, Failed, Loaded, Loading, Notice } from "./page/states.tsx";
+export { Empty, Failed, Loaded, Loading, Notice, ProgressBar } from "./page/states.tsx";
 export { Timeline, type Happening } from "./page/timeline.tsx";
 
 export { AddressField } from "./form/address-field.tsx";
@@ -43,6 +43,7 @@ export {
   type Days,
 } from "./form/date-field.tsx";
 export type { FieldProps } from "./form/field.tsx";
+export { FieldsInside } from "./form/fields-inside.tsx";
 export { FieldRow, Fields, Form, GroupField } from "./form/form.tsx";
 export { FormDialog } from "./form/form-dialog.tsx";
 export { MoneyField, NumberField } from "./form/number-field.tsx";
@@ -63,6 +64,7 @@ export { useForm, type FormField, type Mistakes, type Refused } from "./form/use
 export type { Column, TitleColumn } from "./table/column.ts";
 export { DataTable, type Selected } from "./table/data-table.tsx";
 export { useCursorPages, type Pages } from "./table/use-cursor-pages.ts";
+export type { ViewsProps } from "./table/views.tsx";
 export {
   openView,
   type Filter,

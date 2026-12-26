@@ -12,6 +12,7 @@ import {
   readFile,
   readImage,
   readItems,
+  readObject,
   readText,
   type Item,
   type Values,
@@ -37,6 +38,16 @@ export function ChangeOf(props: ChangeProps) {
   const { field, before, now, titles, beforeName } = props;
   if (field.kind === "list" || field.kind === "blocks")
     return <ItemChanges {...props} field={field} />;
+  if (field.kind === "group")
+    return (
+      <Inside
+        fields={field.fields}
+        before={readObject(before) ?? {}}
+        now={readObject(now) ?? {}}
+        titles={titles}
+        beforeName={beforeName}
+      />
+    );
   const [oldLines, ownLines] = [linesOf(field, before), linesOf(field, now)];
   if (oldLines && ownLines) return <LineChanges {...props} before={oldLines} now={ownLines} />;
 

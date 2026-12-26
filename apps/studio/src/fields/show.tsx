@@ -21,6 +21,9 @@ import {
   readFile,
   readImage,
   readItems,
+  readJson,
+  readLines,
+  readObject,
   readPrivateLink,
   readText,
   readTexts,
@@ -132,6 +135,24 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
         )
       );
     }
+    case "address":
+      return (
+        <address className="not-italic">
+          {readLines(value).map((line) => (
+            <span key={line} className="block wrap-anywhere">
+              {line}
+            </span>
+          ))}
+        </address>
+      );
+    case "json":
+      return (
+        <pre className="max-h-72 overflow-auto text-sm wrap-anywhere whitespace-pre-wrap">
+          {JSON.stringify(readJson(value) ?? null, null, 2)}
+        </pre>
+      );
+    case "group":
+      return <ShowAll fields={field.fields} values={readObject(value) ?? {}} titles={titles} />;
     case "richText":
       return <Formatted field={field} lines={richLines(value)} titles={titles} />;
     case "list":

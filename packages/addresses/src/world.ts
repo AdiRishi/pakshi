@@ -89,5 +89,6 @@ export function placeForm(code: string, reader: Reader): PlaceForm | undefined {
   };
 }
 
+export { readAnywhere, type WrongPart } from "./check.ts";
 export { countries } from "./find.ts";
 export { addressLines } from "./lines.ts";
