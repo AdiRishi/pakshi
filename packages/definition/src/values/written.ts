@@ -1,0 +1,21 @@
+const inName = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
+const inDomain = "(?!-)[A-Za-z0-9-]+(?<!-)";
+const emailAddress = new RegExp(
+  String.raw`^${inName}(?:\.${inName})*@(?:${inDomain}\.)+(?:[A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]+(?<!-))$`,
+  "u",
+);
+
+/**
+ * Whether an email could arrive there, and somebody could sign in with it. Only sending one shows that
+ * it does. A domain in another script needs its `xn--` form, into which browsers turn it.
+ */
+export const isEmailAddress = (text: string) => text.length <= 254 && emailAddress.test(text);
+
+/** Turns digits of any script into 0 to 9. In each script, all ten follow each other. */
+export const plainDigits = (text: string) =>
+  text.normalize("NFKC").replaceAll(/\p{Nd}/gu, (digit) => {
+    const code = digit.codePointAt(0) ?? 0;
+    let zero = code;
+    while (code - zero < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero -= 1;
+    return String(code - zero);
+  });

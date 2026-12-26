@@ -19,6 +19,7 @@ export interface Limit {
 }
 
 const readCount = rowsOf(Schema.Struct({ count: Schema.Int }));
+const readEnd = rowsOf(Schema.Struct({ until: Schema.Int }));
 
 /** Counts what somebody does, to stop them when it's too often. */
 export class Limits extends Context.Service<
@@ -34,8 +35,8 @@ export class Limits extends Context.Service<
      * transaction afterwards.
      */
     readonly take: (limits: readonly Limit[]) => Effect.Effect<boolean, SqlError>;
-    /** Whether one more would be too many, without counting it. */
-    readonly areUsedUp: (limits: readonly Limit[]) => Effect.Effect<boolean, SqlError>;
+    /** In how many minutes all of them allow one more, or `null` if they do now. It counts nothing. */
+    readonly minutesLeft: (limits: readonly Limit[]) => Effect.Effect<number | null, SqlError>;
     /** Takes one off each count again, where only what fails should count. */
     readonly giveBack: (limits: readonly Limit[]) => Effect.Effect<void, SqlError>;
   }
@@ -69,15 +70,14 @@ export class Limits extends Context.Service<
             // It is no part of what they do, so it leaves no line of the activity log.
             return yield* Effect.provideService(transaction(count(limits)), Pending, null);
           }),
-          areUsedUp: Effect.fn("Limits.areUsedUp")(function* (limits) {
+          minutesLeft: Effect.fn("Limits.minutesLeft")(function* (limits) {
             const now = yield* Clock.currentTimeMillis;
-            for (const { name, most } of limits) {
-              const [taken] = yield* readCount(
-                sql`SELECT count FROM pakshi_limits WHERE key = ${keyOf(name)} AND until > ${now}`,
-              );
-              if (taken && taken.count >= most) return true;
-            }
-            return false;
+            const reached = yield* Effect.forEach(limits, ({ name, most }) =>
+              readEnd(sql`SELECT until FROM pakshi_limits
+                WHERE key = ${keyOf(name)} AND count >= ${most} AND until > ${now}`),
+            );
+            const ends = reached.flat().map(({ until }) => until);
+            return ends.length ? Math.ceil((Math.max(...ends) - now) / 60_000) : null;
           }),
           giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
             const keys = limits.map(({ name }) => keyOf(name));

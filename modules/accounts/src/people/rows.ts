@@ -20,14 +20,16 @@ export const PersonRow = Schema.Struct({
   fields: StoredFields,
   email_proven: Schema.BooleanFromBit,
   may_sign_in: Schema.BooleanFromBit,
-  created_at: Schema.Int,
+  created_at: Schema.String,
   /** When they first signed in, or `null` for somebody who never did. */
   joined_at: Schema.NullOr(Schema.Int),
+  /** Since when they are signing in for the first time. `null` once they have answered everything. */
+  unfinished_since: Schema.NullOr(Schema.Int),
 });
 export type PersonRow = typeof PersonRow.Type;
 /** The columns of `PersonRow`. */
 export const personColumns =
-  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, joined_at";
+  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, joined_at, unfinished_since";
 
 /** Somebody with an account, who always has an address to sign in with. */
 export const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });
@@ -35,9 +37,9 @@ export type AccountRow = typeof AccountRow.Type;
 
 const SignedInRow = Schema.Struct({
   ...AccountRow.fields,
-  session: Schema.String,
-  signed_in_at: Schema.Int,
-  expires_at: Schema.Int,
+  token: Schema.String,
+  signed_in_at: Schema.String,
+  expires_at: Schema.String,
 });
 export type SignedInRow = typeof SignedInRow.Type;
 
@@ -90,11 +92,12 @@ export const findSignedIn = Effect.gen(function* () {
   if (mine === null) return null;
   const { sql } = yield* Database;
   const [row] = yield* readSignedIn(sql`SELECT accounts.*,
-      accounts_sessions.id AS session, accounts_sessions.signed_in_at, accounts_sessions.expires_at
+      accounts_sessions.token, accounts_sessions.created_at AS signed_in_at,
+      accounts_sessions.expires_at
     FROM accounts_sessions JOIN accounts ON accounts.id = accounts_sessions.account_id
     WHERE ${mine}`);
   if (!row) return null;
-  yield* extendSession({ id: row.session, expires_at: row.expires_at });
+  yield* extendSession(row);
   return row;
 });
 

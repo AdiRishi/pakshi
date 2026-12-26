@@ -1,9 +1,8 @@
+import { askAuth, type AuthRefused } from "@repo/better-auth";
 import type { TextLanguage } from "@repo/module/runtime";
-import { isAPIError } from "better-auth/api";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 
 import {
   cookieAttributes,
@@ -13,19 +12,6 @@ import {
   type AuthOptions,
 } from "../sign-in/better-auth.ts";
 import { readMadeKeys } from "../sign-in/made-keys.ts";
-
-/** Better Auth said no, for a reason that the person can do something about. */
-export class AuthRefused extends Schema.TaggedError<AuthRefused, { readonly brand: unique symbol }>(
-  "@repo/staff/AuthRefused",
-)("AuthRefused", {
-  /** Better Auth's own, such as "INVALID_CODE". */
-  code: Schema.String,
-}) {}
-
-/** Better Auth itself failed. Nobody who asks can do anything about it. */
-class AuthFailed extends Schema.TaggedError<AuthFailed, { readonly brand: unique symbol }>(
-  "@repo/staff/AuthFailed",
-)("AuthFailed", { cause: Schema.Defect() }) {}
 
 interface AuthAnswer<Response> {
   readonly response: Response;
@@ -75,16 +61,10 @@ const open = (request: Request, options: Options): Browser["Service"] => {
     address: request.headers.get("CF-Connecting-IP"),
     language: request.headers.get("Pakshi-Language") === "fr" ? "fr" : "en",
     ask: Effect.fnUntraced(function* (question) {
-      const { response, headers } = yield* Effect.tryPromise({
-        try: () => {
-          auth ??= openAuth({ ...options, origin, madeKeys: madeKeys ?? [] });
-          return question(auth.api, new Headers({ Cookie: cookies }));
-        },
-        catch: (error) =>
-          isAPIError(error) && error.statusCode < 500
-            ? new AuthRefused({ code: error.body?.code ?? "" })
-            : new AuthFailed({ cause: error }),
-      }).pipe(Effect.catchTag("AuthFailed", Effect.die));
+      const { response, headers } = yield* askAuth(() => {
+        auth ??= openAuth({ ...options, origin, madeKeys: madeKeys ?? [] });
+        return question(auth.api, new Headers({ Cookie: cookies }));
+      });
       newCookies.push(...(headers?.getSetCookie() ?? []));
       return response;
     }),

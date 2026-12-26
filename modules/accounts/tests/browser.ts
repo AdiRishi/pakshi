@@ -18,6 +18,17 @@ export interface Page {
   readonly forms: readonly Form[];
 }
 
+const signs = new Map([
+  ["&lt;", "<"],
+  ["&gt;", ">"],
+  ["&quot;", '"'],
+  ["&#39;", "'"],
+  ["&amp;", "&"],
+]);
+/** `HTMLRewriter` gives an attribute as it is written, and a browser reads it. */
+const unescaped = (text: string) =>
+  text.replaceAll(/&(?:lt|gt|quot|#39|amp);/gu, (sign) => signs.get(sign) ?? sign);
+
 async function readForms(html: string) {
   const forms: Form[] = [];
   await new HTMLRewriter()
@@ -36,7 +47,7 @@ async function readForms(html: string) {
         const isOff = type === "checkbox" && !input.hasAttribute("checked");
         const name = input.getAttribute("name");
         if (name !== null && !isOff && type !== "file")
-          forms.at(-1)?.values.push([name, input.getAttribute("value") ?? ""]);
+          forms.at(-1)?.values.push([name, unescaped(input.getAttribute("value") ?? "")]);
       },
     })
     .transform(new Response(html))

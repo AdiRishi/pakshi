@@ -14,3 +14,4 @@ export { describeThing, nameOfThing } from "./values/parcel.ts";
 export { firstDayKept } from "./values/retain.ts";
 export { isDay, isTimeOfDay } from "./values/time-of-day.ts";
 export { isSigned, newSecret, sha256 } from "./values/secrets.ts";
+export { isEmailAddress, plainDigits } from "./values/written.ts";

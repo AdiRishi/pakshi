@@ -1,11 +1,10 @@
+import { forBetterAuth, openSession } from "@repo/better-auth";
 import type { SiteStorage } from "@repo/module/runtime";
 import { betterAuth } from "better-auth";
-import { createAuthEndpoint } from "better-auth/api";
-import { setSessionCookie } from "better-auth/cookies";
 import { twoFactor } from "better-auth/plugins/two-factor";
-import * as z from "zod";
+// The declaration of `openAuth` names types of zod.
+import type {} from "zod";
 
-import { forBetterAuth } from "./database.ts";
 import { isMadeFor, readMadeKeys } from "./made-keys.ts";
 
 export interface AuthOptions {
@@ -24,19 +23,6 @@ const day = 86_400;
  * reads the session again, so removing somebody or changing a password ends it at once.
  */
 const sessionSeconds = 14 * day;
-
-/** For somebody who has just proved who they are in another way than with a password. */
-const openSession = createAuthEndpoint.serverOnly(
-  { method: "POST", body: z.object({ userId: z.string() }) },
-  async (ctx) => {
-    const { internalAdapter } = ctx.context;
-    const user = await internalAdapter.findUserById(ctx.body.userId);
-    if (!user) throw new Error("There is no such member of staff.");
-    const session = await internalAdapter.createSession(user.id);
-    await setSessionCookie(ctx, { session, user });
-    return { token: session.token };
-  },
-);
 
 /** On `http://` a browser refuses the prefix, which keeps other addresses from setting a cookie. */
 export const cookiePrefix = (origin: string) =>

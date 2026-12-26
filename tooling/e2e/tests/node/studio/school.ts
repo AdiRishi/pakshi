@@ -101,6 +101,9 @@ export async function openStudio(size?: { width: number; height: number }) {
   return page;
 }
 
+/** What Studio says for a moment in a corner. It is there twice, because screen readers hear a copy. */
+export const messagesOn = (page: Page) => page.getByRole("region", { name: "Messages" });
+
 /** Goes to a page through the menu, such as "Website" and then "News". */
 export async function openPage(page: Page, ...names: readonly string[]) {
   const isPhone = (page.viewportSize()?.width ?? 0) < 768;

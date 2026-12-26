@@ -11,10 +11,13 @@ export const fr = translation<typeof en>()({
   "did.accounts.create": "A ajouté {thing}",
   "did.accounts.delete": "A supprimé la fiche d'une personne",
   "did.accounts.invite": "A invité {thing} à se connecter",
+  "did.accounts.link":
+    "Quelqu'un qui peut déployer le site a créé un lien pour se connecter comme {thing}",
   "did.accounts.update": "A modifié {thing}",
   "field.locked":
     "Votre rôle ne permet pas de changer « {label} ». Un propriétaire du site le peut.",
   "find.people": "Personnes",
+  "link.newcomer": "une nouvelle personne",
   "log.email": "E-mail",
   "log.language": "Langue",
   "log.name": "Nom",

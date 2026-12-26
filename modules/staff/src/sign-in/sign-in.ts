@@ -1,9 +1,10 @@
+import type { AuthRefused } from "@repo/better-auth";
 import type { InputOf } from "@repo/module/contract";
 import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { countAttempt } from "../browser/attempts.ts";
-import { Browser, type AuthRefused } from "../browser/browser.ts";
+import { Browser } from "../browser/browser.ts";
 import { readKnownBrowser, rememberBrowser } from "../browser/known-browser.ts";
 import type { signIn } from "../contract/index.ts";
 import { forStaff } from "../texts/staff/index.ts";

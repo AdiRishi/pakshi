@@ -39,7 +39,7 @@ const tooMany = () => staffRefusal("too_many", forStaff.said("tooManyAttempts", 
 /** Refuses an attempt beyond the limit, and counts nothing. */
 export const refuseBeyondLimit = Effect.fnUntraced(function* (email: string) {
   const limits = yield* limitsFor(email);
-  if (yield* (yield* Limits).areUsedUp(limits)) return yield* tooMany();
+  if ((yield* (yield* Limits).minutesLeft(limits)) !== null) return yield* tooMany();
 });
 
 /** Counts one attempt to prove who somebody is, and refuses it beyond the limit. */

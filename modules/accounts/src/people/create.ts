@@ -1,6 +1,6 @@
 import { inEnglish } from "@repo/definition/texts";
+import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
 import {
   checkLocked,
   inside,
@@ -23,6 +23,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { aboutFields, accountFields, splitAbout } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
+import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import {
   cleanEmail,
@@ -46,22 +47,24 @@ export const tellCreated = Effect.fnUntraced(function* (account: AccountRow) {
 
 /** The person and what saves them. The batch breaks the rule `accounts.email` if there is one. */
 export const newPerson = Effect.fnUntraced(function* (
-  person: Omit<PersonRow, "id" | "created_at">,
+  person: Omit<PersonRow, "id" | "created_at" | "unfinished_since">,
 ) {
   const { sql } = yield* Database;
   const row: PersonRow = {
     ...person,
     id: crypto.randomUUID(),
-    created_at: yield* Clock.currentTimeMillis,
+    created_at: timeText(yield* Clock.currentTimeMillis),
+    unfinished_since: null,
   };
   const { id, email, name, phone, language, fields } = row;
   const { email_proven, may_sign_in, created_at, joined_at } = row;
   const statements: readonly Statement<object>[] = [
     sql`INSERT INTO accounts
         (id, email, name, phone, language, fields, email_proven, may_sign_in, created_at,
-          joined_at)
+          updated_at, joined_at)
       VALUES (${id}, ${email}, ${name}, ${phone}, ${language}, ${yield* encodeFields(fields)},
-        ${Number(email_proven)}, ${Number(may_sign_in)}, ${created_at}, ${joined_at})`,
+        ${Number(email_proven)}, ${Number(may_sign_in)}, ${created_at}, ${created_at},
+        ${joined_at})`,
     ...(yield* useFiles(id, fields)),
     ...(may_sign_in ? yield* tellCreated(yield* asAccount(row)) : []),
   ];
@@ -127,7 +130,7 @@ export const addPerson = Effect.fnUntraced(function* (
   );
   yield* refuseProblems("accounts", [
     ...(email === null && needsEmail ? [problemWithEmail({ is: "required" })] : []),
-    ...(email !== null && !isAddress(email)
+    ...(email !== null && !isEmailAddress(email)
       ? [problemWithEmail({ is: "badly written", format: "email" })]
       : []),
     ...problems.filter(({ reason }) => email !== null || reason.is !== "required"),
@@ -137,11 +140,13 @@ export const addPerson = Effect.fnUntraced(function* (
   const person = { email, name: null, phone: null, language: null, ...about };
   yield* checkFindable(person);
 
-  const { batch, transaction } = yield* Database;
+  const { sql, batch, transaction } = yield* Database;
   return yield* transaction(
     Effect.gen(function* () {
       const known = email === null ? null : yield* findPersonByEmail(email);
-      if (known) return { row: known, isNew: false };
+      if (known && known.unfinished_since === null) return { row: known, isNew: false };
+      // Somebody proved the address and hasn't told the site about themselves yet. They sign in again.
+      if (known) yield* sql`DELETE FROM accounts WHERE id = ${known.id}`;
       const { row, statements } = yield* newPerson({
         ...person,
         fields,
