@@ -98,6 +98,26 @@ export const replacedAddressEmail = defineEmail({
   example: Effect.map(nameOfSite, (site) => ({ site })),
 });
 
+/** Whoever has somebody's phone or mailbox for a minute could add one for themselves. */
+export const passkeyEmail = defineEmail({
+  id: "accounts.passkey",
+  title: forStaff.said("email.passkey"),
+  when: forStaff.said("email.passkeyWhen"),
+  isAboutSafety: true,
+  says: forVisitors,
+  texts: {
+    subject: "mail.passkey",
+    heading: "mail.passkeyHeading",
+    opening: "mail.passkeyText",
+  },
+  labels: { site: siteLabel },
+  write: ({ site }: { readonly site: string }, reader) => ({
+    values: { site },
+    parts: [{ text: forVisitors.in(reader)("mail.passkeyCare") }],
+  }),
+  example: Effect.map(nameOfSite, (site) => ({ site })),
+});
+
 interface ReplacedByStaff {
   readonly site: string;
   readonly on: { readonly day: number; readonly timeZone: string };

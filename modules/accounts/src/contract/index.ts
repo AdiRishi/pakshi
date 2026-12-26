@@ -180,6 +180,31 @@ export const accounts = contract("accounts", {
       output: Schema.Void,
       ...byVisitor,
     }),
+    list_passkeys: operation({
+      says: "The passkeys of the visitor, the oldest first.",
+      input: {},
+      output: Schema.Array(
+        Schema.Struct({
+          ...id,
+          /** The address of the site where it was made, such as "www.saanjh.example". It works only there. */
+          host: Schema.String,
+          /** Such as "Chrome", if the browser said so. */
+          browser: Schema.NullOr(Schema.String),
+          /** Such as "Android". */
+          system: Schema.NullOr(Schema.String),
+          /** Milliseconds since 1970. */
+          createdAt: Schema.Int,
+        }),
+      ),
+      ...byVisitor,
+      reads: true,
+    }),
+    remove_passkey: operation({
+      says: "Deletes a passkey of the visitor, for example of a phone that they have lost.",
+      input: id,
+      output: Schema.Void,
+      ...byVisitor,
+    }),
     save: operation({
       says: "Changes the visitor's own account, and only what the person may change.",
       input: { changes: Values },

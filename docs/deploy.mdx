@@ -232,7 +232,7 @@ If something about money needs a person, such as a dispute or a refund that a ba
 npx pakshi domain add www.clinic.example
 ```
 
-The domain has to be in the same Cloudflare account. The certificate can take a few minutes. Run the command again until it says that the domain shows the site. The first domain becomes the main address, which emails and payments use. `--main` chooses another one, and `domain list` shows them all.
+The domain has to be in the same Cloudflare account. The certificate can take a few minutes. Run the command again until it says that the domain shows the site. The first domain becomes the main address, which emails and payments use. `--main` chooses another one, and `domain list` shows them all. After the main address changes, people who sign in with a passkey use a code by email once, and add a new passkey.
 
 On Pakshi Cloud, the domain can be anywhere. Deploy the site first. Then the command prints two records, and the owner sets them where the domain is managed:
 

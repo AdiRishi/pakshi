@@ -29,6 +29,18 @@ const describeRecords = ({ hostname, state, problem, records }: ProjectDomain) =
     ...(problem === null ? [] : [`Cloudflare says: ${problem}`]),
   ].join("\n");
 
+/** A browser offers a passkey only at the address where somebody made it. */
+const describePasskeys = ({
+  people,
+  address,
+}: {
+  readonly people: number;
+  readonly address: string;
+}) =>
+  people === 1
+    ? `One person signs in with a passkey that they made at ${address}. It doesn't work at the new address, so they use a code by email once and add a new passkey.`
+    : `${people} people sign in with a passkey that they made at ${address}. It doesn't work at the new address, so they use a code by email once and add a new passkey.`;
+
 export const addDomain = Effect.fnUntraced(function* (input: {
   readonly hostname: string;
   readonly main: boolean;
@@ -41,7 +53,8 @@ export const addDomain = Effect.fnUntraced(function* (input: {
       const text = data.ready
         ? isReady(data.main)
         : `${hostname} is connected, but doesn't show the site yet. Cloudflare is still making its certificate. Run the same command again in a few minutes.`;
-      return { text, data };
+      const { passkeys } = data;
+      return { text: passkeys ? `${text}\n${describePasskeys(passkeys)}` : text, data };
     }),
     Effect.fnUntraced(function* (project) {
       const domain = yield* project.cloud.domains.connect({
