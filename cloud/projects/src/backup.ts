@@ -1,12 +1,16 @@
+import { exportObject, siteObjectClass } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 
+import { findObjectNamespace } from "./account/scripts.ts";
+import { scriptsOf } from "./deploy/look.ts";
 import { openLive } from "./live-runtime.ts";
 import { Refused } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 import { listSecrets } from "./secrets.ts";
 
 /**
- * What a command has to know before it copies a project. This changes nothing. The data itself goes
+ * What a command has to know before it copies a project. This changes nothing. The files go
  * between the command and the project's Runtime, with what `openDoor` gives.
  */
 export const planBackup = Effect.fn("planBackup")(function* (project: Project) {
@@ -18,4 +22,18 @@ export const planBackup = Effect.fn("planBackup")(function* (project: Project) {
     /** Only their names. */
     secrets: yield* listSecrets(project),
   };
+});
+
+/**
+ * Cloudflare's own copy of the project's database, as the bytes of a ZIP. The project doesn't notice
+ * it, however large it is. Cloudflare starts ten of these a minute for the whole account.
+ */
+export const exportDatabase = Effect.fn("exportDatabase")(function* (project: Project) {
+  yield* openLive(project);
+  const { runtime } = yield* scriptsOf(project);
+  const namespace = yield* findObjectNamespace(runtime, siteObjectClass);
+  if (namespace === null)
+    return yield* new Refused({ reason: `${project.name} has no database yet.` });
+  const { stream } = yield* exportObject(namespace);
+  return { body: Stream.toReadableStream(stream) };
 });

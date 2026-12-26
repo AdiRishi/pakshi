@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -16,10 +16,14 @@ async function copy({ cloud, project, passOn, openRuntime }: OpenProject, folder
   const { release, secrets } = foundBy(await cloud.planBackup(project));
   const runtime = await openRuntime("backup");
   const from = { account: "Pakshi Cloud", site: project.name, release, secrets };
-  const { id, files } = await onComputer(
-    Effect.flatMap(runtime.databaseSize, (bytes) => backUp({ from, bytes, runtime }, folder)),
-    passOn,
-  );
+  const exportTo = (path: string) =>
+    Effect.promise(async () => {
+      const { body } = foundBy(await cloud.exportDatabase(project));
+      await writeFile(path, new Uint8Array(await new Response(body).arrayBuffer()), {
+        mode: 0o600,
+      });
+    });
+  const { id, files } = await onComputer(backUp({ from, runtime, exportTo }, folder), passOn);
   return { id, files };
 }
 

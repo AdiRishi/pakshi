@@ -31,6 +31,8 @@ const Binding = Schema.Struct({
   text: Schema.optionalKey(Schema.String),
   index_name: Schema.optionalKey(Schema.String),
   class_name: Schema.optionalKey(Schema.String),
+  /** Of a class of objects: where Cloudflare keeps them. */
+  namespace_id: Schema.optionalKey(Schema.String),
 });
 
 const Version = Schema.Struct({

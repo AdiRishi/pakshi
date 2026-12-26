@@ -1,4 +1,6 @@
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Stream from "effect/Stream";
 
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";
@@ -12,10 +14,16 @@ export const openProjectToBackUp = Effect.fnUntraced(function* ({
   params,
 }: CloudProject) {
   const { release, secrets } = yield* cloud.data.planBackup({ params });
-  const runtime = yield* openBackupCalls(patiently(cloud.data.openBackupDoor({ params })));
+  const fs = yield* FileSystem.FileSystem;
   return {
     from: { account: new URL(site).host, site: name, release, secrets },
-    bytes: yield* runtime.databaseSize,
-    runtime,
+    runtime: yield* openBackupCalls(patiently(cloud.data.openBackupDoor({ params }))),
+    exportTo: (path: string) =>
+      patiently(
+        Effect.flatMap(
+          cloud.data.exportDatabase({ params, responseMode: "response-only" }),
+          ({ stream }) => Stream.run(stream, fs.sink(path, { mode: 0o600 })),
+        ),
+      ),
   };
 });

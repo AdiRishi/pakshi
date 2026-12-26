@@ -3,18 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  backUp,
-  backupCalls,
-  databaseCalls,
-  fillSite,
-  openBackup,
-  type SiteToBackUp,
-} from "@repo/deploy";
+import { backUp, backupCalls, databaseCalls, fillSite, openBackup } from "@repo/deploy";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import { expect, it, onTestFinished } from "vitest";
 
 import { openOwnSite } from "./own-site.ts";
@@ -57,7 +52,7 @@ const openRuntime = (
     found(() => cloud.openDoor(project, purpose)),
     ({ url, headers }) => {
       const door = { who: "The Runtime", url, headers: Effect.succeed(headers) };
-      return { ...backupCalls(door), askDatabase: databaseCalls(door).askDatabase };
+      return { ...backupCalls(door), ...databaseCalls(door) };
     },
   );
 
@@ -66,12 +61,26 @@ const copy = ({ cloud, project, account }: Walks, folder: string) =>
     Effect.gen(function* () {
       const { release, secrets } = yield* found(() => cloud.planBackup(project));
       const runtime = yield* openRuntime({ cloud, project }, "backup");
-      const site: SiteToBackUp<never, never> = {
-        from: { account: "Pakshi Cloud", site: project.name, release, secrets },
-        bytes: yield* runtime.databaseSize,
-        runtime,
-      };
-      return yield* backUp(site, folder);
+      const fs = yield* FileSystem.FileSystem;
+      const exportTo = (path: string) =>
+        Effect.flatMap(
+          found(() => cloud.exportDatabase(project)),
+          ({ body }) =>
+            Effect.orDie(
+              Stream.run(
+                Stream.fromReadableStream({ evaluate: () => body, onError: String }),
+                fs.sink(path),
+              ),
+            ),
+        );
+      return yield* backUp(
+        {
+          from: { account: "Pakshi Cloud", site: project.name, release, secrets },
+          runtime,
+          exportTo,
+        },
+        folder,
+      );
     }),
     account.fetch,
   );

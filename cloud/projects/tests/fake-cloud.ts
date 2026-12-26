@@ -4,6 +4,7 @@ import {
   fakeAccount,
   type FakeVersion,
   fakeRuntime,
+  namespaceOf,
   newDatabase,
 } from "@repo/testing/cloudflare";
 import type * as Duration from "effect/Duration";
@@ -201,6 +202,14 @@ export function fakeCloud() {
         script: script ? { id: name, tags: script.tags, migration_tag: script.migrationTag } : null,
       });
     if (!script) return refuse(404, 10007, "This Worker does not exist on your account.");
+    if (part === "bindings")
+      return answer(
+        script.bindings.map(({ name, type, class_name }) => ({
+          name,
+          type,
+          ...(class_name !== undefined && { class_name, namespace_id: namespaceOf(key) }),
+        })),
+      );
     if (part === "secrets") {
       const secrets = script.bindings.filter(({ type }) => type === "secret_text");
       if (request.method === "GET") return answer(secrets.map(({ name }) => ({ name })));

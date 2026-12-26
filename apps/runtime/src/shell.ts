@@ -6,7 +6,12 @@ import type {
   MessageBatch,
   R2Bucket,
 } from "@cloudflare/workers-types";
-import { deadQueueEnding, deployPath, versionHeaderName } from "@repo/definition/hosting";
+import {
+  deadQueueEnding,
+  deployPath,
+  siteObjectName,
+  versionHeaderName,
+} from "@repo/definition/hosting";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
 import { withStoredBody } from "@repo/module/host";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
@@ -16,24 +21,29 @@ import { studioAssets, studioFile } from "./studio-files.ts";
 
 /*
  * The part of the Runtime Worker that stays when Pakshi's version changes. The Worker itself only
- * passes requests on, and sends the files that need no decision. The site's object owns the database, and holds one or two versions of the
- * Runtime, each a module of the same script. One row says which of them visitors get. So a new
- * version can make its tables and be tested on the site's real data while the other one goes on,
- * and the switch and the way back are one write. Cloudflare can't do that for code in an object:
- * its own way to test a version beside the live one stops at the Worker.
+ * passes requests on, and sends the files that need no decision. The site's object owns the
+ * database, and holds the versions of the Runtime that the script has, each a module of it. One
+ * row says which of them visitors get. So a new version can make its tables and be tested on the
+ * site's real data while the other one goes on, and the switch and the way back are one write.
+ * Cloudflare can't do that for code in an object: its own way to test a version beside the live
+ * one stops at the Worker.
  */
 
-/** What a version of the Runtime gets from the object that runs it. */
+/**
+ * What a version of the Runtime gets from the object that runs it.
+ *
+ * This is a contract between versions of Pakshi, and it may only grow. The shell comes from the
+ * newest version in the script, and an older Runtime runs inside it until a deployment has
+ * switched. So nothing here may go away or change its meaning, and a new member has to be
+ * optional for a Runtime that doesn't know it. The same holds for the header that says the door,
+ * for the addresses `/job` and `/clock` that the Worker asks, and for the header that names a
+ * stored file.
+ */
 export interface Host<Bound> {
   /** The object's database. */
   readonly storage: DurableObjectState["storage"];
   /** Keeps the object awake for work that goes on after an answer. */
   readonly waitUntil: (work: Promise<unknown>) => void;
-  /**
-   * Does something while nothing else happens in the object: what is on its way ends first, and
-   * every other request waits. So a copy of the database is of one moment.
-   */
-  readonly alone: <A>(work: () => Promise<A>) => Promise<A>;
   /**
    * Starts the object again once this answer has left, as after its database was taken to another
    * moment.
@@ -77,8 +87,6 @@ interface ShellBound {
   readonly SITE_ADDRESS: string;
 }
 
-/** One site has one object, and its name never changes. */
-const siteName = "site";
 const liveKey = "pakshi/live";
 
 /** Only a deployment names a version, and each version checks its key itself. */
@@ -100,7 +108,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const headers = new Headers(request.headers);
       headers.set(doorHeader, JSON.stringify(door));
       const { OBJECT, LOCATION_HINT: locationHint } = this.env;
-      return OBJECT.get(OBJECT.idFromName(siteName), {
+      return OBJECT.get(OBJECT.idFromName(siteObjectName), {
         ...(locationHint && { locationHint }),
       }).fetch(new Request(request, { headers }));
     }
@@ -114,6 +122,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return withStoredBody(FILES, await this.#ask(request, props));
     }
 
+    /** Each job succeeds or fails alone, so one that fails doesn't make the queue repeat the others. */
     override async queue({ queue, messages }: MessageBatch<JobDelivery["job"]>) {
       await Promise.all(
         messages.map(async (message) => {
@@ -122,14 +131,22 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
             attempts: message.attempts,
             dead: queue.endsWith(deadQueueEnding),
           };
-          const answer = await this.#ask(
-            new Request("https://runtime/job", { method: "POST", body: JSON.stringify(delivery) }),
-            { door: "platform" },
-          );
-          // SAFETY: the Runtime in this Worker's own object wrote the answer.
-          const { again } = (await answer.json()) as JobOutcome;
-          if (again === null) message.ack();
-          else message.retry({ delaySeconds: again });
+          try {
+            const answer = await this.#ask(
+              new Request("https://runtime/job", {
+                method: "POST",
+                body: JSON.stringify(delivery),
+              }),
+              { door: "platform" },
+            );
+            // SAFETY: the Runtime in this Worker's own object wrote the answer.
+            const { again } = (await answer.json()) as JobOutcome;
+            if (again === null) message.ack();
+            else message.retry({ delaySeconds: again });
+          } catch {
+            // The object started again in the middle, as after a deployment, or a restore is under way.
+            message.retry();
+          }
         }),
       );
     }
@@ -145,39 +162,12 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
   class SiteObject extends DurableObject<Bound> {
     readonly #open = new Map<string, Promise<Runtime>>();
     #live: string | undefined;
-    /** What is on its way: requests, and what they left for after their answer. */
-    #busy = 0;
-    #alone: Promise<void> | null = null;
-    #onQuiet: (() => void) | null = null;
 
-    #done = () => {
-      this.#busy -= 1;
-      this.#onQuiet?.();
-    };
-
-    /** `own` is how much of what is on its way belongs to whoever asks. */
-    async #doAlone<A>(work: () => Promise<A>, own: number) {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      this.#alone = promise;
-      try {
-        while (this.#busy > own) {
-          const quiet = Promise.withResolvers<void>();
-          this.#onQuiet = quiet.resolve;
-          await quiet.promise;
-        }
-        return await work();
-      } finally {
-        this.#onQuiet = null;
-        this.#alone = null;
-        resolve();
-      }
-    }
-
-    /** A row that names a version which this script doesn't have, as after a rewind, counts for nothing. */
+    /** A row that names a version which this script doesn't have counts for nothing. */
     get #liveVersion() {
       if (this.#live === undefined) {
         const saved = this.ctx.storage.kv.get<string>(liveKey);
-        this.#live = saved !== undefined && saved in versions ? saved : first;
+        this.#live = saved !== undefined && Object.hasOwn(versions, saved) ? saved : first;
       }
       return this.#live;
     }
@@ -188,11 +178,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const opened = load().then(({ open }) =>
         open({
           storage: this.ctx.storage,
-          waitUntil: (work) => {
-            this.#busy += 1;
-            this.ctx.waitUntil(work.finally(this.#done));
-          },
-          alone: (work) => this.#doAlone(work, 1),
+          waitUntil: (work) => this.ctx.waitUntil(work),
           restart: () =>
             this.ctx.waitUntil(
               scheduler
@@ -215,28 +201,13 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return opened;
     }
 
-    /** Cloudflare tries an alarm again if this throws. */
-    override async alarm() {
-      const headers = { [doorHeader]: JSON.stringify({ door: "platform" } satisfies Door) };
-      const answer = await this.fetch(
-        new Request("https://runtime/alarm", { method: "POST", headers }),
-      );
-      if (!answer.ok) throw new Error(`The alarm ended with ${answer.status}.`);
-    }
-
     override async fetch(request: Request) {
       const named = namesVersion(request) ? request.headers.get(versionHeaderName) : null;
       const version = named ?? this.#liveVersion;
-      const load = versions[version];
+      // Anybody can send the header, and an object has more names than its versions.
+      const load = Object.hasOwn(versions, version) ? versions[version] : undefined;
       if (!load) return new Response("This Runtime has no such version.", { status: 404 });
-      while (this.#alone) await this.#alone;
-      this.#busy += 1;
-      try {
-        const runtime = await this.#runtime(version, load);
-        return await runtime.fetch(request);
-      } finally {
-        this.#done();
-      }
+      return (await this.#runtime(version, load)).fetch(request);
     }
   }
 

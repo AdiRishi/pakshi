@@ -12,14 +12,16 @@ import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
 import { bindingOf, codeOf, type FakeVersion } from "./account.ts";
-import { exportOf } from "./export.ts";
+import { bookmarkOf } from "./object-export.ts";
 
 export interface FakeDatabase {
   readonly name: string;
   /** What a command writes through Cloudflare's API. */
   readonly sql: DatabaseSync;
-  /** Its earlier states, oldest first. */
+  /** Its earlier states, oldest first. The place in this list is the bookmark. */
   readonly past: { readonly at: number; readonly content: Uint8Array }[];
+  /** Somebody asked for the moment of now, and Cloudflare's own copy doesn't have it yet. */
+  exportIsBehind?: boolean;
   readonly releases: SiteDefinition[];
   live: number | null;
   /** The row of the site's object that names the version of the Runtime for visitors. */
@@ -63,7 +65,7 @@ const alsoFor = (method: string, pathname: string): readonly DeployerPurpose[] =
   if (pathname === "/deploy/files/known") return ["restore"];
   if (pathname === "/deploy/file") return [method === "GET" ? "backup" : "restore"];
   if (pathname === "/deploy/database") return ["restore"];
-  const forBackup = ["/backup/files", "/database/copy", "/database/copy/drop", "/database/size"];
+  const forBackup = ["/backup/files", "/database/now"];
   if (forBackup.some((path) => pathname === `/deploy${path}`)) return ["backup"];
   return [];
 };
@@ -168,31 +170,19 @@ export async function fakeRuntime(
     }
     case "/deploy/database":
       return runBatch(database, await Schema.decodeUnknownPromise(Batch)(await request.json()));
-    case "/deploy/database/copy": {
-      const key = `pakshi/copies/${database.past.length}-${files.size}.sql`;
-      files.set(`${bucket}/${key}`, new TextEncoder().encode(exportOf(database.sql)));
-      return Response.json({ key, takenAt: Date.now() });
-    }
-    case "/deploy/database/copy/drop": {
-      const { key } = await Schema.decodeUnknownPromise(Schema.Struct({ key: Schema.String }))(
-        await request.json(),
-      );
-      files.delete(`${bucket}/${key}`);
-      return new Response(null, { status: 204 });
-    }
-    case "/deploy/database/size":
-      return Response.json({ bytes: database.sql.serialize().byteLength });
     case "/deploy/database/now": {
       const { past, sql } = database;
+      database.exportIsBehind = true;
       return Response.json({
-        bookmark: String(past.push({ at: Infinity, content: sql.serialize() }) - 1),
+        bookmark: bookmarkOf(past.push({ at: Infinity, content: sql.serialize() }) - 1),
+        at: Date.now(),
       });
     }
     case "/deploy/database/moment": {
       const found = database.past.findLastIndex(({ at }) => at <= Number(searchParams.get("at")));
       return found < 0
         ? new Response("The database has no history of that time.", { status: 410 })
-        : Response.json({ bookmark: String(found) });
+        : Response.json({ bookmark: bookmarkOf(found) });
     }
     case "/deploy/database/go": {
       const { bookmark } = await Schema.decodeUnknownPromise(

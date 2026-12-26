@@ -33,7 +33,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
-import { finishRestore, openDoor, planBackup, startRestore } from "../data/data";
+import { exportDatabase, finishRestore, openDoor, planBackup, startRestore } from "../data/data";
 import { openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { endPreview, putPreview } from "../projects/previews";
@@ -269,6 +269,13 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
     .handle("planBackup", () => forProject(planBackup, Refused, NotNow))
     .handle("openBackupDoor", () =>
       forProject((project) => openDoor(project, "backup"), Refused, NotNow),
+    )
+    .handle("exportDatabase", () =>
+      Effect.map(forProject(exportDatabase, Refused, NotNow), (body) =>
+        HttpServerResponse.raw(
+          new Response(body, { headers: { "Content-Type": "application/zip" } }),
+        ),
+      ),
     )
     .handle("startRestore", ({ payload }) =>
       forProject(

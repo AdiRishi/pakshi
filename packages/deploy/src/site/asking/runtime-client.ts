@@ -36,8 +36,8 @@ const download = Effect.fnUntraced(function* (response: HttpClientResponse, path
 });
 
 /**
- * What a backup and a restore ask a Runtime for, with files on this computer. Only the site's object
- * can open the database, so it writes the copy itself.
+ * What a backup and a restore ask a Runtime for, with files on this computer. The records of a
+ * backup don't come from here: Cloudflare copies the object's database itself.
  */
 export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
   const asker = runtimeAsker(door);
@@ -46,15 +46,6 @@ export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
     about: aboutRuntime(asker),
     /** The files that the site's records name now. */
     listFiles: ask("list the site's files", ({ backup }) => backup.listFiles()),
-    /** Copies the database into the bucket, while the site waits. */
-    copyDatabase: ask("copy the site's database", ({ database }) => database.copy()),
-    dropCopy: (key: string) =>
-      ask("delete the copy of the database", ({ database }) =>
-        database.dropCopy({ payload: { key } }),
-      ),
-    databaseSize: ask("say how large the site's database is", ({ database }) =>
-      Effect.map(database.size(), ({ bytes }) => bytes),
-    ),
     /** The keys of these files that the bucket has. */
     knownFiles: (keys: readonly string[]) =>
       ask("look for the files", ({ backup }) => backup.knownFiles({ payload: keys })),
@@ -105,10 +96,8 @@ export function databaseCalls<E, R>(door: RuntimeDoor<E, R>) {
           ),
         ),
       ),
-    /** The moment of now, to come back to. */
-    momentNow: ask("name the state of the database", ({ database }) =>
-      Effect.map(database.now(), ({ bookmark }) => bookmark),
-    ),
+    /** The moment of now and its time in milliseconds, to come back to or to copy. */
+    momentNow: ask("name the state of the database", ({ database }) => database.now()),
     goTo: (bookmark: string) =>
       ask("take the database to another moment", ({ database }) =>
         database.goTo({ payload: { bookmark } }),

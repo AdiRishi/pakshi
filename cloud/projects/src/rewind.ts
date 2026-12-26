@@ -80,7 +80,7 @@ export const rewind = Effect.fn("rewind")(function* (
       return { problem: before.problem };
     }
     const { runtime } = yield* openLive(project);
-    const wayBack = before?.wayBack ?? (yield* runtime.momentNow);
+    const wayBack = before?.wayBack ?? (yield* runtime.momentNow).bookmark;
     if (!before) yield* progress.write({ wayBack, problem: null, isOver: false });
     yield* note(wayBack);
     if (before) yield* runtime.goTo(wayBack);

@@ -18,7 +18,7 @@ import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
 import { BucketKeys } from "./account/bucket.ts";
-import { planBackup } from "./backup.ts";
+import { exportDatabase, planBackup } from "./backup.ts";
 import { offerBuild } from "./builds/offer.ts";
 import { findFormats, listRuntimes, publishRuntime } from "./builds/runtimes.ts";
 import { refuseUpgrade } from "./deploy/check-build.ts";
@@ -159,6 +159,7 @@ export function openCloud(settings: CloudSettings) {
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
     /** See `backup.ts`. */
     planBackup: (project: Project) => answer(planBackup(project)),
+    exportDatabase: (project: Project) => answer(exportDatabase(project)),
     /** See `rewind.ts`. */
     findMoment: (project: Project, at: Date) => answer(findMoment(project, at)),
     rewind: (

@@ -17,5 +17,5 @@ export const openBackupCalls = Effect.fnUntraced(function* <E, R>(open: Effect.E
     url,
     headers: Effect.map(door, ({ headers }) => headers),
   };
-  return { ...backupCalls(runtime), askDatabase: databaseCalls(runtime).askDatabase };
+  return { ...backupCalls(runtime), ...databaseCalls(runtime) };
 });

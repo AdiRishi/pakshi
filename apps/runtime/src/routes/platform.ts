@@ -10,16 +10,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { runClock, runJob } from "../background.ts";
-import { dropOldCopy } from "./database.ts";
 
 const decodeDelivery = decodeInput(
   Schema.Struct({ job: JobMessage, attempts: Schema.Int, dead: Schema.Boolean }),
 );
 
-/**
- * What Cloudflare does by itself for a site in its owner's account: `queue` and `scheduled`. The
- * alarm is the object's own, wherever the site is.
- */
+/** What Cloudflare does by itself for a site in its owner's account: `queue` and `scheduled`. */
 export const platformRoutes = Layer.mergeAll(
   HttpRouter.add(
     "POST",
@@ -34,6 +30,4 @@ export const platformRoutes = Layer.mergeAll(
     }),
   ),
   HttpRouter.add("POST", "/clock", Effect.as(runClock, HttpServerResponse.empty())),
-  /** The object's own alarm. */
-  HttpRouter.add("POST", "/alarm", Effect.as(dropOldCopy, HttpServerResponse.empty())),
 );

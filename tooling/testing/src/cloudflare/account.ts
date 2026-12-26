@@ -2,8 +2,10 @@ import { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
+import { exportOf, keyOfNamespace, namespaceOf } from "./object-export.ts";
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./runtime.ts";
 
+export { namespaceOf } from "./object-export.ts";
 export { fakeRuntime, liveRuntimeOf, runtimeCode } from "./runtime.ts";
 
 /** The parts of a new version that change what the fake does. */
@@ -232,6 +234,7 @@ export function fakeAccount() {
       type,
       ...(text !== undefined && type !== "secret_text" && { text }),
       ...(class_name !== undefined && { class_name }),
+      ...(type === "durable_object_namespace" && { namespace_id: namespaceOfVersion(version) }),
       ...(index_name !== undefined && { index_name }),
     })),
     ...(withCode && { modules: version.modules }),
@@ -248,8 +251,19 @@ export function fakeAccount() {
     },
   });
 
+  /** The Worker of a version has the objects, under its own name. */
+  const namespaceOfVersion = (version: FakeVersion) =>
+    namespaceOf(
+      [...workers.values()].find(({ versions }) => versions.includes(version))?.name ?? "",
+    );
+
   async function workersApi(method: string, path: string[], url: URL, request: Request) {
     const [kind, name, part, id] = path;
+    if (kind === "durable_objects") {
+      const database = databases.get(keyOfNamespace(part ?? ""));
+      if (id !== "export" || !database) return notFound();
+      return exportOf(database);
+    }
     const body = <A>(schema: Schema.Codec<A, unknown>) =>
       request.json().then(Schema.decodeUnknownPromise(schema));
     if (kind === "domains") return domainsApi(method, name, url, request);
@@ -308,7 +322,8 @@ export function fakeAccount() {
         // A version without the class can be uploaded, and never deployed. The text is the one of a
         // real account on 26 Dec 2026, which showed no number with it.
         const namesClass = ({ version_id }: (typeof versions)[number]) =>
-          Object.keys(worker.versions.find(({ id }) => id === version_id)?.exports ?? {}).length > 0;
+          Object.keys(worker.versions.find(({ id }) => id === version_id)?.exports ?? {}).length >
+          0;
         if (databases.has(worker.name) && !versions.every(namesClass))
           return refuse(
             400,

@@ -1,4 +1,4 @@
-export { backUp, openToBackUp, pauseOf, type SiteToBackUp } from "./backup/back-up.ts";
+export { backUp, openToBackUp, type SiteToBackUp } from "./backup/back-up.ts";
 export type { KnownError } from "./backup/errors.ts";
 export { fillSite, openBackup, restoreSite, secretsToSet } from "./backup/restore.ts";
 export { BuildUnreadable, readFiles } from "./build/files.ts";

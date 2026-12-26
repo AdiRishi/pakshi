@@ -162,6 +162,29 @@ export const listSecretNames = Effect.fn("listSecretNames")(function* (script: S
   return found?.map(({ name }) => name) ?? [];
 });
 
+/** Where Cloudflare keeps the objects of a class that a script has, or `null`. */
+export const findObjectNamespace = Effect.fn("findObjectNamespace")(function* (
+  script: Script,
+  className: string,
+) {
+  const { id } = yield* Account;
+  const bindings = yield* orNull(
+    call({
+      doing: `look at what ${script.name} is bound to`,
+      permission,
+      method: "GET",
+      path: `/accounts/${id}${pathOf(script)}/bindings`,
+      answer: Schema.Array(
+        Schema.Struct({
+          class_name: Schema.optionalKey(Schema.String),
+          namespace_id: Schema.optionalKey(Schema.String),
+        }),
+      ),
+    }),
+  );
+  return bindings?.find((binding) => binding.class_name === className)?.namespace_id ?? null;
+});
+
 /** The script has it at once, and an upload keeps it. */
 export const putSecret = Effect.fn("putSecret")(function* (
   script: Script,

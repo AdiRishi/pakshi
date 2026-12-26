@@ -159,21 +159,10 @@ const database = HttpApiGroup.make("database")
       }),
       success: Schema.Array(Schema.Array(Schema.Array(Value))),
     }).annotate(AlsoFor, ["restore"]),
-    /**
-     * Writes the whole database into the bucket as SQL, one row on each line. The site waits
-     * meanwhile, so the copy is of one moment. `readFile` brings it, and `dropCopy` deletes it.
-     */
-    HttpApiEndpoint.post("copy", "/database/copy", {
-      success: Schema.Struct({ key: Schema.String, takenAt: Schema.Int }),
+    /** The moment of now, with its time in milliseconds: to come back to, or for a copy of it. */
+    HttpApiEndpoint.get("now", "/database/now", {
+      success: Schema.Struct({ ...Moment.fields, at: Schema.Int }),
     }).annotate(AlsoFor, ["backup"]),
-    HttpApiEndpoint.post("dropCopy", "/database/copy/drop", {
-      payload: Schema.Struct({ key: Schema.String }),
-    }).annotate(AlsoFor, ["backup"]),
-    HttpApiEndpoint.get("size", "/database/size", {
-      success: Schema.Struct({ bytes: Schema.Int }),
-    }).annotate(AlsoFor, ["backup"]),
-    /** The moment of now, to come back to. */
-    HttpApiEndpoint.get("now", "/database/now", { success: Moment }),
     /** The moment of a time. It answers 410 for a time that the database has no history of. */
     HttpApiEndpoint.get("momentAt", "/database/moment", {
       query: { at: Schema.FiniteFromString },

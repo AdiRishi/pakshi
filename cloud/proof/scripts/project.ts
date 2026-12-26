@@ -55,7 +55,7 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     if (outcome.status !== "done") throw new Error(outcome.reason);
     const { url, headers } = outcome;
     const door = { who: "The Runtime", url, headers: Effect.succeed(headers) };
-    return { ...backupCalls(door), askDatabase: databaseCalls(door).askDatabase };
+    return { ...backupCalls(door), ...databaseCalls(door) };
   };
 
   return {

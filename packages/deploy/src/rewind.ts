@@ -26,7 +26,11 @@ export const rewindSite = Effect.fn("rewindSite")(function* (name: string, at: D
   if (bookmark === null) return yield* new NoHistory({ at });
   const before = new Date(yield* Clock.currentTimeMillis);
   const undo = `npx pakshi rewind ${before.toISOString()}`;
-  yield* rewindDatabase(database, { at, bookmark, wayBack: yield* database.momentNow }).pipe(
+  yield* rewindDatabase(database, {
+    at,
+    bookmark,
+    wayBack: (yield* database.momentNow).bookmark,
+  }).pipe(
     Effect.catchTag("NotTakenBack", ({ message }) =>
       Effect.fail(new RewindStopped({ reason: message, undo })),
     ),

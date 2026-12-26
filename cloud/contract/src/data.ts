@@ -53,6 +53,14 @@ export const data = HttpApiGroup.make("data")
       success: Door,
       error,
     }).annotate(NeedsRole, "admin"),
+    /**
+     * Answers with Cloudflare's own copy of the project's database, as a ZIP. Nobody waits for it:
+     * the project doesn't notice. Only the platform's token can ask Cloudflare for it.
+     */
+    HttpApiEndpoint.post("exportDatabase", "/backup/database", { params, error }).annotate(
+      NeedsRole,
+      "admin",
+    ),
 
     /**
      * Makes a project ready for a backup, for this build. It returns at once, and `status` says how far

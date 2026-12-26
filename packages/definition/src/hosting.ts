@@ -19,6 +19,7 @@ export {
   studioPath,
 } from "./deployment-api/paths.ts";
 export { restoringTable } from "./hosting/restoring.ts";
+export { siteObjectName } from "./hosting/site-object.ts";
 export { nameOfPlace, type Place, placeNames, places } from "./hosting/places.ts";
 export { ownBindings } from "./hosting/own-bindings.ts";
 export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./hosting/workers.ts";

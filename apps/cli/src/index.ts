@@ -248,11 +248,11 @@ const folder = Argument.String("folder").pipe(
 );
 const backup = Command.make(
   "backup",
-  { folder, confirm },
+  { folder },
   answerWith(() => import("./commands/backup.ts").then(({ backup }) => backup)),
 ).pipe(
   Command.withDescription(
-    "Copy the site's records and files to this computer. Visitors wait for some seconds",
+    "Copy the site's records and files to this computer, while the site goes on",
   ),
 );
 
