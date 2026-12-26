@@ -8,7 +8,7 @@ import { refused } from "pakshi";
 import { site } from "./site";
 
 /** What somebody hands to the engine, with functions that know this request when it calls them back. */
-function forThisRequest(value: unknown): unknown {
+function forThisRequest<Value>(value: Value): Value | object {
   if (value instanceof Function)
     return AsyncLocalStorage.bind((...args: unknown[]) => Reflect.apply(value, undefined, args));
   if (!(value instanceof Object) || Object.getPrototypeOf(value) !== Object.prototype) return value;

@@ -5,6 +5,7 @@ import { deleteProject } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { before, type Invited, invite, local, outside } from "./cloud";
 
+const backup = crypto.randomUUID();
 const earlier = new Date("2026-12-01T09:00Z");
 const rewindTo = (to: Date) => ({ id: crypto.randomUUID(), to });
 
@@ -58,7 +59,7 @@ it("keeps a project offline until all data of a backup is there", async () => {
   await expect(fill(xenia, "SELECT 1")).rejects.toThrow("Run the restore again");
 
   const start = () =>
-    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
+    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
   await start();
   await local.advance("0 minutes");
   expect(await xenia.status()).toMatchObject({ restoring: true, working: null, live: null });
@@ -87,15 +88,15 @@ it("never puts a site online with half of a backup", async () => {
     await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
     await local.advance("0 minutes");
   };
-  await start("b1");
+  await start(backup);
   await fill(
     willa,
     "CREATE TABLE guests (id TEXT)",
     "CREATE TABLE pakshi_restoring (id TEXT NOT NULL, step INTEGER NOT NULL)",
-    "INSERT INTO pakshi_restoring VALUES ('b1', 1)",
+    `INSERT INTO pakshi_restoring VALUES ('${backup}', 1)`,
   );
   // A newer backup is refused, because some of the first one is there.
-  await start("b2");
+  await start(crypto.randomUUID());
   expect(await willa.status()).toMatchObject({
     refused: { reason: expect.stringContaining("another backup") },
   });
@@ -107,7 +108,7 @@ it("never puts a site online with half of a backup", async () => {
     refused: { reason: expect.stringContaining("Run `npx pakshi restore` again") },
   });
 
-  await start("b1");
+  await start(backup);
   await fill(willa, "DROP TABLE pakshi_restoring");
   await ask((cloud) => cloud.data.finishRestore({ params }));
   await local.advance("0 minutes");
@@ -118,7 +119,7 @@ it("lets a deployment take the place of a restore of which no data came", async 
   const yara = await invite("yara");
   const { params, ask } = yara;
   const build = await yara.upload("one");
-  await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
+  await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
   await local.advance("0 minutes");
   expect((await yara.status()).notices).toMatchObject([{ command: "npx pakshi restore <folder>" }]);
   await yara.deploy("two");
@@ -131,7 +132,7 @@ it("asks for a missing secret before a restore, and never deploys without the da
   const { params, ask } = tessa;
   const build = await tessa.upload("shop");
   const start = () =>
-    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
+    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
   await expect(start()).rejects.toThrow("needs WEATHER_KEY");
   await ask((cloud) =>
     cloud.secrets.set({

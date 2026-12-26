@@ -78,7 +78,7 @@ const door = {
   domainRecords: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   setDomain: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   removeDomain: [Project, Hostname],
-  openDoor: [Project, Schema.Literals(["backup", "restore"]), Schema.String],
+  openDoor: [Project, Schema.Literals(["import", "backup", "restore"]), Schema.String],
   linkForOwner: [Project, Schema.Struct({ email: Schema.String, askedBy: Schema.String })],
   findGivenUp: [Project],
   linkForAccount: [Project, Schema.String],
@@ -138,6 +138,7 @@ export function guard(engine: Engine): Engine {
   return Object.fromEntries(
     Object.entries(door).map(([name, takes]) => {
       const check = checkOf(Schema.Tuple(takes));
+      // SAFETY: The keys of the door are exactly those of Engine.
       const method: Method = methods[name as keyof Engine];
       const guarded: Method = async (...args) => {
         check(args);

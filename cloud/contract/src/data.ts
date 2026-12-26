@@ -74,7 +74,7 @@ export const data = HttpApiGroup.make("data")
       params,
       payload: Schema.Struct({
         build: BuildId,
-        backup: Schema.String,
+        backup: Schema.String.check(Schema.isUUID()),
         /** Where the source of the build was saved. */
         commit: Schema.optionalKey(Commit),
       }),
