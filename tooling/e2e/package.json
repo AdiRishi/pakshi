@@ -25,6 +25,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "create-pakshi": "workspace:*",
+    "miniflare": "catalog:",
     "pakshi": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",

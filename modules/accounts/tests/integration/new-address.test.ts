@@ -34,6 +34,9 @@ it("changes an address with a code that went to the new one, and closes every ol
   expect(signingIn.status).toBe(422);
   expect((await browser.submit(asked, codePage, { code: "1" })).status).toBe(422);
 
+  // An email that they got before they had an account.
+  await site.rows(`INSERT INTO pakshi_activity (id, at, operation, did, address, thing_name, changes,
+      has_failed) VALUES ('1', 1, 'email.send', '', '${asha}', '"${asha}"', '[]', 0)`);
   const copied = visitorOf(browser);
   const done = await browser.submit(asked, codePage, { code });
   expect(done.html).toContain(next);
@@ -48,13 +51,16 @@ it("changes an address with a code that went to the new one, and closes every ol
   const phone = site.browser();
   await signIn(site, phone, next);
   expect(await site.currentId(visitorOf(phone))).toBe(id);
-  expect(await site.rows("SELECT operation, account_id, changes FROM pakshi_activity")).toEqual([
-    {
+  const log = () =>
+    site.rows("SELECT operation, thing_name, address, changes FROM pakshi_activity");
+  expect(await log()).toContainEqual(
+    expect.objectContaining({
       operation: "accounts.new_address",
-      account_id: id,
       changes: expect.stringMatching(/asha@home\.example.*asha@work\.example/u),
-    },
-  ]);
+    }),
+  );
+  await site.ask("accounts.delete", { id });
+  expect(JSON.stringify(await log())).not.toContain(asha);
 });
 
 it("takes the address from a sign-in that the same person never finished", async () => {

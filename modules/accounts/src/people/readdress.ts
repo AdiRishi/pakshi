@@ -1,6 +1,6 @@
 import type { Reader } from "@repo/definition/texts";
 import { Email } from "@repo/email";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, keepLinesOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { replacedAddressEmail } from "../emails.ts";
@@ -39,6 +39,7 @@ export const readdress = Effect.fnUntraced(function* (
   const old = before.email ?? "";
   yield* batch([
     sql`UPDATE accounts SET email_proven = ${Number(isProven)} WHERE id = ${id}`,
+    ...(before.email_proven ? [yield* keepLinesOf(id, old)] : []),
     sql`DELETE FROM accounts_logins WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_sessions WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, { type: "sign-in", email: old })}`,

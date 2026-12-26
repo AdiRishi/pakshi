@@ -4,6 +4,7 @@ import { type CallAnswer, type Json, rememberGuestHeader } from "@repo/definitio
 import { neededFor } from "@repo/module/contract";
 import {
   activityAt,
+  answerRefusal,
   dispatcherOf,
   isReading,
   messageReader,
@@ -130,11 +131,7 @@ export const siteRoutes = HttpRouter.add(
         message.pressedBy
           ? around(call, input, answer(call, input), { together: message.pressedBy.press })
           : answer(call, input),
-      ).pipe(
-        Effect.catchTag("Refusal", (refusal) =>
-          Effect.succeed({ refused: Schema.encodeSync(Refusal)(refusal) }),
-        ),
-      ),
+      ).pipe(Effect.catchTag("Refusal", answerRefusal)),
     );
     return HttpServerResponse.jsonUnsafe(
       body,

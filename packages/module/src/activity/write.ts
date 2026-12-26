@@ -1,4 +1,4 @@
-import { SaidSchema } from "@repo/definition/schema";
+import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,6 +11,7 @@ import { Call } from "../calls/call.ts";
 import { type Answer, answerFailure } from "../calls/dispatch.ts";
 import type { Failure } from "../calls/failure.ts";
 import { Database } from "../database/database.ts";
+import { log as failures } from "../log/work.ts";
 import { alongside, Pending } from "./alongside.ts";
 import { KeptValue, type Logging, type ReadThing, type Thing } from "./thing.ts";
 
@@ -22,6 +23,9 @@ export const LoggedChange = Schema.Struct({
   before: KeptValue,
   after: KeptValue,
   entry: Schema.optionalKey(Schema.Struct({ collection: Schema.String, id: Schema.String })),
+  needs: Schema.optionalKey(PermissionSchema),
+  /** Somebody erased the values since. */
+  isForgotten: Schema.optionalKey(Schema.Literal(true)),
 });
 type LoggedChange = typeof LoggedChange.Type;
 const Changes = Schema.fromJsonString(Schema.Array(LoggedChange));
@@ -43,7 +47,7 @@ function compare(before: Thing | null, after: Thing | null): readonly LoggedChan
     const field = is ?? was;
     const [old, next] = [was?.value ?? null, is?.value ?? null];
     if (!field || isSame(old, next)) return [];
-    const { label, of, entry } = field;
+    const { label, of, entry, needs } = field;
     return [
       {
         name,
@@ -52,6 +56,7 @@ function compare(before: Thing | null, after: Thing | null): readonly LoggedChan
         after: cut(next),
         ...(of && { of }),
         ...(entry && { entry }),
+        ...(needs && { needs }),
       },
     ];
   });
@@ -85,7 +90,7 @@ const joined = (first: readonly LoggedChange[], then: readonly LoggedChange[]) =
 
 interface Deed {
   readonly operation: string;
-  /** The whole name of the sentence about it. Its places are {thing} and {button}. */
+  /** The whole name of the sentence about it. Its places are {thing} and {note}. */
   readonly did: string;
   readonly thing: Thing | null;
   /** How it was before, if the line is written once it is done. */
@@ -128,6 +133,9 @@ export const lineFor = Effect.fnUntraced(function* ({
     thing_name: thing && writeLabel(thing.name),
     needs: writeNeeds(thing),
     account_id: thing?.accountId ?? null,
+    address: thing?.address?.toLowerCase() ?? null,
+    from_collection: thing?.from?.collection ?? null,
+    from_id: thing?.from?.id ?? null,
     note: thing?.note ?? null,
     changes: writeChanges(compare(before, thing)),
     has_failed: 0,
@@ -191,7 +199,7 @@ export const withLine = <Services, R>(
     }));
     // It is done by now, so a line that stays short must not look like a failure to them.
     yield* finish(finished, { log, hasFailed }).pipe(
-      Effect.catchCause((cause) => Effect.logError("A line of the activity stays short", cause)),
+      Effect.catchCause((cause) => failures.error("A line of the activity stays short", cause)),
     );
     return answer;
   }).pipe(Effect.catchCause(answerFailure));
@@ -236,28 +244,58 @@ const finishing = Effect.fnUntraced(function* (
     sql<object>`UPDATE pakshi_activity SET kind = ${thing.kind},
       collection = ${thing.collection ?? null}, thing_id = ${thing.id}, needs = ${writeNeeds(before, after)},
       thing_name = ${isGone && thing.isPersonal ? null : writeLabel(thing.name)},
-      account_id = ${thing.accountId ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
+      account_id = ${thing.accountId ?? null}, address = ${thing.address?.toLowerCase() ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
       changes = ${writeChanges(running ? joined(running.changes, changes) : changes)}
       WHERE id = ${id}`,
   ];
 });
 
 /**
+ * Gives the lines that only know an address to the account that had it, because it gets another one.
+ * Otherwise nobody would find them any more when the person is erased.
+ */
+export const keepLinesOf = Effect.fnUntraced(function* (accountId: string, address: string) {
+  const { sql } = yield* Database;
+  return sql<object>`UPDATE pakshi_activity SET account_id = ${accountId}
+    WHERE account_id IS NULL AND address = ${address.toLowerCase()}`;
+});
+
+/**
  * Forgets who and what something was, because somebody erased it or the account that it belongs to.
  * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
- * their own lines. `ids` is a query.
+ * their own lines. `ids` and `addresses` are queries, and an address counts for lines about somebody
+ * who has no account.
  */
-export const forgetInActivity = Effect.fnUntraced(function* (
+export const forgetNames = Effect.fnUntraced(function* (
   gone:
-    | { readonly accountId: string }
-    | { readonly collection: string; readonly ids: Statement<object> },
+    | { readonly accountId: string; readonly address: string | null }
+    | {
+        readonly collection: string;
+        readonly ids: Statement<object>;
+        readonly addresses: Statement<object>;
+      },
 ) {
   const { sql } = yield* Database;
-  const lines =
+  const [lines, items] =
     "accountId" in gone
-      ? sql`account_id = ${gone.accountId}`
-      : sql`kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids})`;
-  return sql<object>`UPDATE pakshi_activity SET thing_name = NULL, changes = (
-    SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL), '$.of'))
-    FROM json_each(changes)) WHERE ${lines}`;
+      ? [
+          sql`account_id = ${gone.accountId} OR address = ${gone.address?.toLowerCase() ?? null}`,
+          sql`thing_id = ${gone.accountId}`,
+        ]
+      : [
+          sql`(kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids}))
+            OR (from_collection = ${gone.collection} AND from_id IN (${gone.ids}))
+            OR (account_id IS NULL AND address IN (${gone.addresses}))`,
+          sql`thing_id IN (${gone.ids})`,
+        ];
+  return [
+    sql<object>`UPDATE pakshi_activity SET thing_name = NULL, address = NULL,
+      from_collection = NULL, from_id = NULL, changes = (
+      SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL,
+        '$.isForgotten', json('true')), '$.of'))
+      FROM json_each(changes)) WHERE ${lines}`,
+    // What stayed as it was when somebody did something to many.
+    sql<object>`UPDATE pakshi_work_items SET name = NULL, message = NULL
+      WHERE ${items} AND message IS NOT NULL`,
+  ];
 });

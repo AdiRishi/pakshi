@@ -32,6 +32,8 @@ import {
   openToBackUp,
   openLiveRuntime,
   planDeployment,
+  readFailures,
+  readRequest,
   removeDomain,
   restoreSite,
   rewindSite,
@@ -219,6 +221,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       return result;
     },
     rollBack: (release: number | null = null) => run(rollBack(name, release)),
+    failures: (most = 20) => run(readFailures(name, most)),
+    requestLines: (id: string) => run(readRequest(name, id)),
     setSecret: async (secret: string, value: string, ofSite: readonly string[] = []) => {
       await run(setSecret(name, { name: secret, value: Redacted.make(value) }, ofSite));
     },

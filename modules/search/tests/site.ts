@@ -162,7 +162,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     /** What the clock starts every hour. */
     async checkHourly() {
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])
-        await site.runJob(job, { ...payload });
+        await site.runJob(job, payload);
     },
     /** What the clock starts every night to forget old releases. */
     tidy: () => site.runJob("data.tidy", {}),

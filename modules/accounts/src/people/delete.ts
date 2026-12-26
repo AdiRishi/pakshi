@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Database, Events, forgetInActivity, tell } from "@repo/module/runtime";
+import { Database, Events, forgetNames, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { accounts } from "../contract/index.ts";
@@ -16,7 +16,7 @@ export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
       yield* tell(accounts, "erased", { account: id });
       yield* batch([
         (yield* Files).forget("accounts", [id]),
-        yield* forgetInActivity({ accountId: id }),
+        ...(yield* forgetNames({ accountId: id, address: person.email })),
         sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, { type: "sign-in", email: person.email ?? "" })}`,
         // Their sessions go with it, and what Google calls them.
         sql`DELETE FROM accounts WHERE id = ${id}`,

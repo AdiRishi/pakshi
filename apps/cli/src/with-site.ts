@@ -44,6 +44,20 @@ export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
     }),
   );
 
+class NotOnCloud extends Schema.TaggedError<NotOnCloud, { readonly brand: unique symbol }>(
+  "@pakshi/cli/NotOnCloud",
+)("NotOnCloud", { message: Schema.String }) {}
+
+/** For a command that a project on Pakshi Cloud doesn't have yet. `otherwise` is what it says there. */
+export const withOwnSite = <A, E, R>(own: Work<A, E, R>, otherwise: string) =>
+  forCommand(
+    Effect.gen(function* () {
+      const site = yield* readProject;
+      if (!("account" in site)) return yield* new NotOnCloud({ message: otherwise });
+      return yield* inAccount(own, site);
+    }),
+  );
+
 class OnlyOnCloud extends Schema.TaggedError<OnlyOnCloud, { readonly brand: unique symbol }>(
   "@pakshi/cli/OnlyOnCloud",
 )("OnlyOnCloud", { message: Schema.String }) {}

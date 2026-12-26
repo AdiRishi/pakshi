@@ -248,7 +248,7 @@ export class Draft {
     const last = opened.state?.lastStep;
     const isNew = state && last && !last.isYours && last.at !== state.lastStep?.at;
     const step = isNew && !isMine ? last : this.#now.step;
-    // The same text, perhaps with new addresses for its files, or planned or sent back by a colleague.
+    // The same text, perhaps with new addresses for its files.
     if (opened.state && opened.state.revision === state?.revision) {
       this.#set({ saved: theirs, state: opened.state, step });
       return;

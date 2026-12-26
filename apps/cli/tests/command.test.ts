@@ -27,3 +27,14 @@ it("refuses a preview of a site that isn't on Pakshi Cloud, without a sign-in", 
   await write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
   expect((await pakshi("preview")).stderr).toContain("only on Pakshi Cloud");
 });
+
+it("says that it can't read the log of a project on Pakshi Cloud", async () => {
+  const { pakshi, write } = await openFolder();
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write("pakshi.json", JSON.stringify({ cloud: "shop" }));
+  const { code, stderr } = await pakshi("failures");
+  expect({ code, stderr }).toEqual({
+    code: 1,
+    stderr: expect.stringContaining("Pakshi Cloud yet"),
+  });
+});

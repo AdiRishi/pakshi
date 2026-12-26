@@ -1,6 +1,6 @@
 import { EmailPartSchema } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
-import { Call, Database, Refusal, Site } from "@repo/module/runtime";
+import { Call, Database, Refusal, Site, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -42,7 +42,7 @@ const markSent = Effect.fnUntraced(
     yield* sql`DELETE FROM email_sent WHERE sent_at < ${now - remember}`;
   },
   Effect.retry({ times: 2 }),
-  Effect.catch((error) => Effect.logError("An email is sent, but not marked", error)),
+  Effect.catch((error) => log.error("An email is sent, but not marked", error)),
 );
 
 /** `from` is an address, or a name with an address in angle brackets. */

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CallMessage } from "@repo/definition/wire";
 
+import type { Work } from "../worker/log.ts";
 import type { QuestionsByForm } from "../worker/questions.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
 
@@ -9,6 +10,8 @@ export type Visitor = NonNullable<CallMessage["visitor"]>;
 
 /** What belongs to one request, or to one run of a handler. */
 export interface Context {
+  /** For the log, which has the same ID in the Runtime. */
+  readonly work: Work;
   /** Sends a request to the Runtime Worker. */
   readonly askRuntime: (request: Request) => Promise<Response>;
   /** Looks up a secret of the site among the Worker's bindings. */
@@ -40,7 +43,7 @@ export interface Context {
 /** What the surroundings of a site say about every piece of its work. */
 type Surroundings = Pick<
   Context,
-  "askRuntime" | "findSecret" | "workflows" | "onlyLooks" | "origin"
+  "work" | "askRuntime" | "findSecret" | "workflows" | "onlyLooks" | "origin"
 >;
 
 /** For work without a visitor. Whoever starts it adds what it knows. */
@@ -59,6 +62,9 @@ export const contextOf = (surroundings: Surroundings): Context => ({
 const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
+
+/** For the log, which can also be asked outside of a request. */
+export const currentWork = () => contexts.getStore()?.work;
 
 /** Requests at the same time each find their own. */
 export function currentContext() {

@@ -1,4 +1,7 @@
 import { imageWidths } from "@repo/definition/wire";
+import { beginWork, requestIdOf } from "@repo/module/host";
+import { writeLine } from "@repo/module/log";
+import { CurrentWork } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -33,9 +36,10 @@ export const storedBody = (body: StoredBody) => ({
   [header]: Schema.encodeSync(StoredBody)(body),
 });
 
-/** Gives an answer of the object the body that it names. Any other answer stays as it is. */
+/** Gives the object's answer to a request the body that it names. Any other answer stays as it is. */
 export async function withStoredBody(
   { bucket, images }: { readonly bucket: R2Bucket; readonly images: ImagesBinding },
+  request: Request,
   answer: Response,
 ) {
   const named = answer.headers.get(header);
@@ -44,9 +48,12 @@ export async function withStoredBody(
   headers.delete(header);
   const { status } = answer;
   const { key, range, width } = Option.getOrThrow(Schema.decodeOption(StoredBody)(named));
+  const work = beginWork(requestIdOf(request), { method: request.method });
   const isServed = key.startsWith(servedFolder);
   if (isServed && width !== undefined) {
-    const copy = await Effect.runPromise(readCopy({ bucket, images }, key, width));
+    const copy = await Effect.runPromise(
+      Effect.provideService(readCopy({ bucket, images }, key, width), CurrentWork, work),
+    );
     if (copy) {
       headers.set("Content-Type", "image/webp");
       headers.set("Content-Length", String(copy.size));
@@ -58,6 +65,6 @@ export async function withStoredBody(
   }
   const found = isServed ? await bucket.get(key, range && { range }) : null;
   if (found) return new Response(found.body, { status, headers });
-  Effect.runSync(Effect.logError(`The bucket doesn't have the file ${key}.`));
+  writeLine("error", { what: "The bucket doesn't have a file", request: work.request });
   return new Response("This file is missing.", { status: 500 });
 }
