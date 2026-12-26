@@ -234,6 +234,9 @@ function People({ accounts }: { accounts: Accounts }) {
   const seesOrders = useSeesOrders();
   const ordersOf = useOrdersOf(rows?.map(({ id }) => id) ?? []);
   const columns: readonly Column<Row>[] = [
+    ...(join === "app"
+      ? [{ name: "userId", label: text.userId, cell: ({ userId }: Row) => userId }]
+      : []),
     { name: "email", label: text.email, onPhone: "below", cell: ({ email }) => email },
     {
       name: "phone",
@@ -332,7 +335,7 @@ function People({ accounts }: { accounts: Accounts }) {
   return (
     <Page
       title={names.people}
-      {...(canEdit && { mainAction: add })}
+      {...(canEdit && join !== "app" && { mainAction: add })}
       actions={[
         {
           label: textOfGroups.groups,
@@ -374,10 +377,12 @@ function People({ accounts }: { accounts: Accounts }) {
             ? text.noneWhyDomains(domains.join(", "))
             : join === null
               ? text.noneWhyShop
-              : join === "invited"
-                ? text.noneWhyInvited
-                : text.noneWhy,
-          ...(canEdit && { action: add }),
+              : join === "app"
+                ? text.noneWhyApp
+                : join === "invited"
+                  ? text.noneWhyInvited
+                  : text.noneWhy,
+          ...(canEdit && join !== "app" && { action: add }),
         }}
       />
       {many.dialog}

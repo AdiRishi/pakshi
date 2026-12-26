@@ -8,6 +8,8 @@ export const words = inLanguages({
     search: "Search by name, email or phone number",
     none: "Nobody is here yet",
     noneWhy: "Whoever signs up on your website shows up here. You can also add somebody yourself.",
+    noneWhyApp: "People appear here when they use the app.",
+    userId: "User ID",
     noneWhyInvited: "Only people whom you add here can sign in on your website.",
     noneWhyDomains: (domains: string) =>
       `Whoever has an address at ${domains} can sign in on your website, and whom you add here.`,
@@ -150,6 +152,8 @@ export const words = inLanguages({
     none: "Il n'y a encore personne ici",
     noneWhy:
       "Les personnes qui s'inscrivent sur votre site s'affichent ici. Vous pouvez aussi en ajouter vous-même.",
+    noneWhyApp: "Les personnes apparaissent ici quand elles utilisent l’application.",
+    userId: "Identifiant de l’utilisateur",
     noneWhyInvited:
       "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
     noneWhyDomains: (domains) =>
