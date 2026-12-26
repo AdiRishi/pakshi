@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
-import { amountIn, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
+import { priceOrder, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
 import { firstCurrency } from "./currencies.ts";
 import { checkSaved } from "./rows.ts";
 import type { Condition } from "./scope.ts";
@@ -61,9 +61,7 @@ const orderOf = Effect.fnUntraced(function* (
           collection: collection.name,
           fields: [name],
         });
-      // A price from before the site had this currency has no amount in it, and comes last.
-      const last = direction === "asc" ? Number.MAX_SAFE_INTEGER : -1;
-      const value = `coalesce(${amountIn(price, wanted, "e")}, ${last})`;
+      const value = priceOrder(price, wanted, "e", direction);
       order.push({ value, is: "number", direction });
       continue;
     }
