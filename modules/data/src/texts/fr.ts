@@ -39,4 +39,16 @@ export const fr = translation<typeof en>()({
   "form.preview": "Ceci est un aperçu, rien n'a été envoyé.",
   "form.gone": "Ce formulaire n'existe plus.",
   "form.another": "Choisissez autre chose.",
+  "refused.invalid": "Ce n'est pas possible ainsi.",
+  "refused.duplicate": "Cela existe déjà.",
+  "refused.condition": "Quelque chose a changé entre-temps. Regardez à nouveau, puis réessayez.",
+  "refused.range": "C'est plus ou moins que ce qui est possible.",
+  "refused.full": "Il n'y a plus de place.",
+  "refused.notFound": "Cela n'existe plus.",
+  "refused.inUse": "Autre chose en a encore besoin, donc cela reste.",
+  "refused.tooMany": "Cela a été fait trop souvent. Réessayez plus tard.",
+  "refused.signIn": "Connectez-vous d'abord.",
+  "refused.cannotPay": "Personne ne peut payer ici pour le moment.",
+  "refused.failed":
+    "Cela n'a pas marché. Réessayez. Si cela échoue encore, donnez-nous ce numéro : {id}.",
 });

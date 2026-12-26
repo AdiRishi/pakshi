@@ -1,8 +1,7 @@
-import type { FieldDefinition } from "@repo/definition";
+import { labelOf, type FieldDefinition } from "@repo/definition";
 import type { Filter, SearchFound } from "@repo/ui";
 
 import { api } from "../api.ts";
-import { nameOf } from "../fields/describe.ts";
 import type { Editing } from "../fields/editing.ts";
 import { useWords } from "../i18n/words.ts";
 import { nameOfPerson } from "../people/data.ts";
@@ -71,7 +70,7 @@ export function useFieldFilters(
   const choices = useChoices(collection, area);
 
   const filterOf = (name: string, field: FieldDefinition): Filter | undefined => {
-    const own = { name, label: nameOf(name, field), takesOne: takesOne(field) };
+    const own = { name, label: labelOf(name, field), takesOne: takesOne(field) };
     switch (field.kind) {
       case "select":
         return {

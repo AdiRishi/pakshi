@@ -1,6 +1,5 @@
-import { type FieldDefinition, hasOneText } from "@repo/definition";
+import { type FieldDefinition, hasOneText, isMinorUnits, readPlain } from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
-import { isDay, isTimeOfDay } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -14,7 +13,7 @@ export type Scalar = string | number;
 
 const readMoney = Schema.decodeUnknownOption(
   Schema.Struct({
-    $money: Schema.Tuple([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), Schema.String]),
+    $money: Schema.Tuple([Schema.Finite.check(Schema.makeFilter(isMinorUnits)), Schema.String]),
   }),
 );
 const readDate = Schema.decodeUnknownOption(WireDate);
@@ -33,34 +32,18 @@ export const textOf = (value: Json | undefined) => (Predicate.isString(value) ? 
 /** Turns one value of the wire into what is stored, or gives `undefined` if it doesn't fit. */
 export function toScalar(field: FieldDefinition, value: Json): Scalar | undefined {
   switch (field.kind) {
-    case "number":
-      return Predicate.isNumber(value) && Number.isFinite(value) ? value : undefined;
-    case "boolean":
-      return Predicate.isBoolean(value) ? Number(value) : undefined;
     case "money": {
-      const money = Option.getOrUndefined(readMoney(value));
-      return money?.$money[1] === field.currency ? money.$money[0] : undefined;
+      const [minorUnits, currency] = Option.getOrUndefined(readMoney(value))?.$money ?? [];
+      return currency === field.currency ? minorUnits : undefined;
     }
     case "datetime": {
       const time = Date.parse(Option.getOrUndefined(readDate(value))?.$date ?? "");
       return Number.isNaN(time) ? undefined : time;
     }
-    case "date":
-      return Predicate.isString(value) && isDay(value) ? value : undefined;
-    case "time":
-      return Predicate.isString(value) && isTimeOfDay(value) ? value : undefined;
-    case "text":
-      if (!Predicate.isString(value)) return undefined;
-      // Ann@x.org and ann@x.org reach one person, and `unique` compares letter by letter.
-      return field.format === "email" ? value.toLowerCase() : value;
-    case "slug":
-    case "select":
-    case "reference":
-    case "account":
-    case "privateLink":
-      return Predicate.isString(value) ? value : undefined;
-    default:
-      return undefined;
+    default: {
+      const plain = readPlain(field, value);
+      return Predicate.isBoolean(plain) ? Number(plain) : plain;
+    }
   }
 }
 

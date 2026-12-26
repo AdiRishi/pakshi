@@ -1,3 +1,4 @@
+import { dayOf, dayText } from "@repo/definition/values";
 import { Button, Loaded, Section, TextLink, toast, useFormat, type Action } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -8,7 +9,7 @@ import { useTitleOf } from "../fields/describe.ts";
 import { useWords } from "../i18n/words.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useCan } from "../shell/me.ts";
-import { useSite } from "../shell/site.ts";
+import { useClock, useSite } from "../shell/site.ts";
 import { AccessDialog, useParts } from "./access-dialog.tsx";
 import { everything, refreshPeople, useTitles } from "./data.ts";
 import { words } from "./words.ts";
@@ -25,6 +26,7 @@ interface AccessProps {
 export function Access({ accountId, name, hasAccount }: AccessProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
+  const clock = useClock();
   const client = useQueryClient();
   const { accounts, collections } = useSite();
   const canEdit = useCan()("people.edit");
@@ -38,6 +40,11 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
       .map(({ collection, opens }) => ({ collection, id: opens })),
   );
 
+  /** Somebody chose a last day, and the access ends with it. */
+  const sayUntil = (until: number) =>
+    dayOf(until, clock.timeZone) === dayOf(until - 1, clock.timeZone)
+      ? text.until(momentInside(until))
+      : text.untilDay(dayText(dayOf(until - 1, clock.timeZone), clock.locale));
   const partOf = (collection: string) =>
     accounts?.opens.find((one) => one.collection === collection)?.label ?? "";
   const whatIs = ({ collection, opens }: Grant) =>
@@ -82,7 +89,7 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
                 const { collection, opens, because, since, until } = grant;
                 const what = whatIs(grant);
                 const link = linkTo(grant);
-                const lasts = until === null ? text.forGood : text.until(momentInside(until));
+                const lasts = until === null ? text.forGood : sayUntil(until);
                 return (
                   <li
                     key={`${collection} ${opens} ${because} ${since}`}

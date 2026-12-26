@@ -1,3 +1,4 @@
+import { labelOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,
@@ -18,7 +19,6 @@ import { useState } from "react";
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { api } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
-import { nameOf } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
@@ -212,7 +212,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           <Section title={canEdit ? text.notYours : text.details}>
             <Facts
               items={shown.map(([field, one]) => [
-                nameOf(field, one),
+                labelOf(field, one),
                 field === "language" && person.language ? (
                   languageName(person.language)
                 ) : (

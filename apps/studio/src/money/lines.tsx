@@ -1,61 +1,62 @@
+import { CopyButton, LinkList, useFormat } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 
-import { CopyIcon } from "../components/copy-button.tsx";
-import { formatRecent } from "../format/dates.ts";
-import { useClock } from "../shell/site.ts";
+import { useWords } from "../i18n/words.ts";
 import type { MembershipLine, PaymentLine } from "./data.ts";
 import { MembershipMark, PaymentMark } from "./marks.tsx";
-import { useMoney } from "./words.ts";
+import { useMoney } from "./names.ts";
+import { words } from "./words.ts";
 
-const listClass = "divide-line border-line divide-y border-y";
-const lineClass =
-  "hover:bg-wash flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1 px-2 py-3";
+interface PaymentLinesProps {
+  label: string;
+  payments: readonly PaymentLine[];
+}
 
 /** A few payments on the page of what they belong to, each with the link for whoever has to pay. */
-export function PaymentLines({ payments }: { payments: readonly PaymentLine[] }) {
-  const { t } = useTranslation();
+export function PaymentLines({ label, payments }: PaymentLinesProps) {
+  const text = useWords(words);
+  const { moment } = useFormat();
   const money = useMoney();
-  const clock = useClock();
   return (
-    <ul className={listClass}>
-      {payments.map((payment) => (
-        <li key={payment.id} className="flex items-center gap-2">
-          <Link to="/payments/$id" params={{ id: payment.id }} className={lineClass}>
-            <span className="font-medium wrap-anywhere">{payment.title}</span>
-            <span>{money(payment.amount)}</span>
-            <span className="text-muted-foreground flex-1">
-              <PaymentMark payment={payment} />
-            </span>
-            <span className="text-muted-foreground text-sm">{formatRecent(payment.at, clock)}</span>
-          </Link>
-          {payment.link && (
-            <CopyIcon text={payment.link} label={`${t("payments.copyLink")}: ${payment.title}`} />
-          )}
-        </li>
-      ))}
-    </ul>
+    <LinkList
+      label={label}
+      rows={payments.map((payment) => ({
+        id: payment.id,
+        label: payment.title,
+        link: <Link to="/payments/$id" params={{ id: payment.id }} />,
+        detail: (
+          <span className="flex flex-wrap gap-x-3">
+            <PaymentMark payment={payment} />
+            {moment(payment.at)}
+          </span>
+        ),
+        end: money(payment.amount),
+        button: payment.link && (
+          <CopyButton text={payment.link} label={text.copyLinkOf(payment.title)} />
+        ),
+      }))}
+    />
   );
 }
 
-export function MembershipLines({ memberships }: { memberships: readonly MembershipLine[] }) {
-  const { t } = useTranslation();
+interface MembershipLinesProps {
+  label: string;
+  memberships: readonly MembershipLine[];
+}
+
+export function MembershipLines({ label, memberships }: MembershipLinesProps) {
+  const text = useWords(words);
   const money = useMoney();
   return (
-    <ul className={listClass}>
-      {memberships.map((membership) => (
-        <li key={membership.id} className="flex">
-          <Link to="/payments/memberships/$id" params={{ id: membership.id }} className={lineClass}>
-            <span className="font-medium wrap-anywhere">{membership.title}</span>
-            <span>
-              {t(`memberships.every.${membership.every}`, { amount: money(membership.amount) })}
-            </span>
-            <span className="text-muted-foreground flex-1 text-right">
-              <MembershipMark membership={membership} />
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <LinkList
+      label={label}
+      rows={memberships.map((membership) => ({
+        id: membership.id,
+        label: membership.title,
+        link: <Link to="/payments/memberships/$id" params={{ id: membership.id }} />,
+        detail: <MembershipMark membership={membership} />,
+        end: text.every[membership.every](money(membership.amount)),
+      }))}
+    />
   );
 }
