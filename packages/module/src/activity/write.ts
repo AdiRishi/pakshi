@@ -94,6 +94,12 @@ interface Deed {
   readonly together?: string | undefined;
 }
 
+/** Whoever reads what was there before and after needs what both of them need. */
+const writeNeeds = (...things: readonly (Thing | null)[]) => {
+  const all = new Set(things.flatMap((thing) => thing?.needs ?? []));
+  return all.size ? JSON.stringify([...all]) : null;
+};
+
 /** The statement that writes one line, if it isn't there yet, and the ID of that line. */
 export const lineFor = Effect.fnUntraced(function* ({
   operation,
@@ -117,7 +123,7 @@ export const lineFor = Effect.fnUntraced(function* ({
     collection: thing?.collection ?? null,
     thing_id: thing?.id ?? null,
     thing_name: thing && writeLabel(thing.name),
-    needs: thing?.needs ?? null,
+    needs: writeNeeds(thing),
     account_id: thing?.accountId ?? null,
     note: thing?.note ?? null,
     changes: "[]",
@@ -224,7 +230,7 @@ const finishing = Effect.fnUntraced(function* (
     ...failed,
     ...(running ? [sql<object>`DELETE FROM pakshi_activity WHERE id = ${running.id}`] : []),
     sql<object>`UPDATE pakshi_activity SET kind = ${thing.kind},
-      collection = ${thing.collection ?? null}, thing_id = ${thing.id}, needs = ${thing.needs ?? null},
+      collection = ${thing.collection ?? null}, thing_id = ${thing.id}, needs = ${writeNeeds(before, after)},
       thing_name = ${isGone && thing.isPersonal ? null : writeLabel(thing.name)},
       account_id = ${thing.accountId ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
       changes = ${writeChanges(running ? joined(running.changes, changes) : changes)}

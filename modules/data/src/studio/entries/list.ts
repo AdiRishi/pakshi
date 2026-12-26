@@ -58,7 +58,7 @@ export const chooseEntries = Effect.fnUntraced(function* (input: StaffInput<"con
     ...(yield* rowsOf(yield* findDrafts(draftsOf(collection, language), language, input))),
     id: "e.id",
     version: "e.revision",
-    names: yield* namedIn(collection, input.where),
+    names: yield* namedIn(collection, input),
   };
 });
 

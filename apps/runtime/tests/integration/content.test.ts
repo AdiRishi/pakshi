@@ -348,4 +348,16 @@ it("lets a writer change what is online only as a draft", async () => {
   await expect(
     wes.call("content.delete", { ...storm, revision: changed.revision }),
   ).rejects.toMatchObject(notAllowed);
+  // Of many, only that one stays.
+  await write(wes, "Draft", "draft");
+  const list = { collection: "articles", language: "en", show: "all" };
+  const everything = { search: null, where: {}, orderBy: [] };
+  expect(
+    await wes.callMany(
+      "content.delete",
+      { collection: "articles" },
+      { list: { ...list, ...everything }, ids: ["storm", "draft"] },
+      { id: crypto.randomUUID() },
+    ),
+  ).toMatchObject({ done: 1, refused: [{ id: "storm", name: "Storm over" }] });
 });

@@ -83,8 +83,7 @@ export const migrations: Migrations = [
       cancelled_at INTEGER) STRICT`,
     `CREATE INDEX shop_orders_newest ON shop_orders (paid_at, id) WHERE paid_at IS NOT NULL`,
     `CREATE INDEX shop_orders_state ON shop_orders (state, paid_at, id)`,
-    `CREATE INDEX shop_orders_to_pack ON shop_orders (paid_at, id)
-      WHERE state = 'paid' AND ready_at IS NULL`,
+    `CREATE INDEX shop_orders_to_pack ON shop_orders (state, ready_at, paid_at)`,
     `CREATE INDEX shop_orders_account ON shop_orders (account_id, paid_at)
       WHERE account_id IS NOT NULL`,
     `CREATE INDEX shop_orders_guest ON shop_orders (guest) WHERE guest IS NOT NULL`,

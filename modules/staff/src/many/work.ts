@@ -1,12 +1,13 @@
 import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
-import { type Many, inOrder, type ManyDone, mostChosen } from "@repo/module/host";
+import { type Many, doneOnce, inOrder, type ManyDone, mostChosen } from "@repo/module/host";
 import { type Chosen, Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import type { Member } from "../team/member.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 /*
@@ -14,6 +15,9 @@ import { forStaff } from "../texts/staff/index.ts";
  * so nothing that comes later is touched, and what is done is marked together with the change
  * itself, so nothing is done twice.
  */
+
+/** 5,000 are 250 requests. */
+const codeLasts = 10 * 60_000;
 
 const Work = Schema.Struct({
   operation: Schema.String,
@@ -50,8 +54,16 @@ const isOther = (before: number, now: number) =>
       : forStaff.said("many.fewer", { count: before - now }),
   );
 
-/** Writes down what somebody chose, with the version that each has now. */
-export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
+/**
+ * Writes down what somebody chose, with the version that each has now. If another request with the
+ * same ID was faster, that one has done it.
+ */
+export const beginWork = (beginning: Beginning) =>
+  Effect.catchTag(write(beginning), "RuleBroken", (broken) =>
+    broken.kind === "unique" ? Effect.void : Effect.die(broken),
+  );
+
+const write = Effect.fnUntraced(function* (beginning: Beginning) {
   const { id, staffId, operation, input, selection, chosen } = beginning;
   const { sql, batch } = yield* Database;
   const { from, where, order, version = "NULL" } = chosen;
@@ -80,20 +92,22 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   }
 
   const { total, except } = selection;
-  if (total - except.length > mostChosen) return yield* tooMany();
+  // Whoever leaves out something that the list doesn't have leaves out nothing.
+  const isLeftOut = sql`id IN (SELECT value FROM json_each(${JSON.stringify(except)}))`;
+  const counts = sql<{ readonly now: number; readonly left_out: number }>`
+    SELECT count(*) AS now, count(*) FILTER (WHERE ${isLeftOut}) AS left_out FROM (${found})`;
   const [[counted]] = yield* batch([
-    sql<{ readonly now: number }>`SELECT count(*) AS now FROM (${found})`,
+    counts,
     sql`INSERT INTO staff_work (id, staff_id, operation, input, began_at)
-      SELECT ${id}, ${staffId}, ${operation}, ${text}, ${now}
-      WHERE (SELECT count(*) FROM (${found})) = ${total}`,
+      SELECT ${id}, ${staffId}, ${operation}, ${text}, ${now} FROM (${counts})
+      WHERE now = ${total} AND now - left_out <= ${mostChosen}`,
     sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
-      SELECT ${id}, listed.id, listed.version, 1
-      FROM (${found} ORDER BY ${sql.literal(inOrder(order))}) listed
-      WHERE listed.id NOT IN (SELECT value FROM json_each(${JSON.stringify(except)}))
-        AND EXISTS (SELECT 1 FROM staff_work WHERE id = ${id})`,
+      SELECT ${id}, id, version, 1 FROM (${found} ORDER BY ${sql.literal(inOrder(order))})
+      WHERE NOT ${isLeftOut} AND EXISTS (SELECT 1 FROM staff_work WHERE staff_work.id = ${id})`,
   ]);
-  const there = counted?.now ?? 0;
+  const { now: there = 0, left_out = 0 } = counted ?? {};
   if (there !== total) return yield* isOther(total, there);
+  if (there - left_out > mostChosen) return yield* tooMany();
 });
 
 const tooMany = () => staffRefusal("too_many", forStaff.said("many.tooMany", { most: mostChosen }));
@@ -137,21 +151,49 @@ export const markDone = Effect.fnUntraced(function* ({ number }: Item, by: strin
   const { sql, guard } = yield* Database;
   return [
     guard(
-      "staff_work.once",
+      doneOnce,
       sql`SELECT 1 FROM staff_work_items WHERE number = ${number} AND state <> 'waiting'`,
     ),
     sql<object>`UPDATE staff_work_items SET state = 'done', done_by = ${by} WHERE number = ${number}`,
   ];
 });
 
-/** Marks one that stayed as it was, or that failed halfway in this request. */
+/**
+ * Marks one that stayed as it was, or that failed halfway in this request. It says whether it was for
+ * this request to say so, and not for a faster one.
+ */
 export const markRefused = Effect.fnUntraced(function* (
   { number }: Item,
-  { by, name, message }: { by: string; name: string | null; message: string },
+  { by, message }: { readonly by: string; readonly message: string },
 ) {
   const { sql } = yield* Database;
-  yield* sql`UPDATE staff_work_items SET state = 'refused', name = ${name}, message = ${message}
-    WHERE number = ${number} AND (state = 'waiting' OR done_by = ${by})`;
+  const marked = yield* sql`UPDATE staff_work_items SET state = 'refused', message = ${message}
+    WHERE number = ${number} AND (state = 'waiting' OR done_by = ${by}) RETURNING number`;
+  return marked.length > 0;
+});
+export const nameRefused = Effect.fnUntraced(function* ({ number }: Item, name: string) {
+  const { sql } = yield* Database;
+  yield* sql`UPDATE staff_work_items SET name = ${name} WHERE number = ${number}`;
+});
+
+/** Remembers that a code was right, for the rest of this work, on this browser, for a while. */
+export const rememberCode = Effect.fnUntraced(function* (
+  id: string,
+  { id: staffId, session }: Member["Service"],
+) {
+  const { sql } = yield* Database;
+  yield* sql`UPDATE staff_work
+    SET code_session = ${session}, code_until = ${(yield* Clock.currentTimeMillis) + codeLasts}
+    WHERE id = ${id} AND staff_id = ${staffId}`;
+});
+export const hadCode = Effect.fnUntraced(function* (
+  id: string,
+  { id: staffId, session }: Member["Service"],
+) {
+  const { sql } = yield* Database;
+  const found = yield* sql`SELECT 1 FROM staff_work WHERE id = ${id} AND staff_id = ${staffId}
+    AND code_session = ${session} AND code_until > ${yield* Clock.currentTimeMillis}`;
+  return found.length > 0;
 });
 
 const Count = Schema.Struct({ done: Schema.Int, left: Schema.Int });

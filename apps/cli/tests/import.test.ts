@@ -386,9 +386,9 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
 });
 
 it("finds what a row points at, also where staff don't see it", async () => {
-  await folder.write("shelves/shelves.csv", "name\nTop\n");
+  await folder.write("shelves/shelves.csv", "id,name\ntop,Top\n");
   await folder.write("stored/supplies.csv", "name,left,fresh,shelfId\nTea,4,yes,top\n");
-  expect(await run("shelves", "shelves")).toMatchObject({ new: ["Top"] });
+  expect(await run("shelves", "shelves")).toMatchObject({ new: ["top"] });
   expect(await run("supplies", "stored")).toMatchObject({ new: ["Tea"] });
 });
 

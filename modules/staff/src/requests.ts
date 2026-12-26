@@ -37,6 +37,7 @@ import * as Schema from "effect/Schema";
 import { Browser, Browsers } from "./browser/browser.ts";
 import { ownOperations, signInOperations, viewOperations } from "./calls.ts";
 import { doMany } from "./many/many.ts";
+import { hadCode, rememberCode } from "./many/work.ts";
 import { checkCode } from "./sign-in/codes.ts";
 import { Member, readMember, staffOf } from "./team/member.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -213,9 +214,9 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
         code: "invalid",
         message: `${operation} is only for one at a time.`,
       });
-    yield* check(operation, sent);
     return yield* doMany({
       ...asked,
+      check: (known) => check(operation, known),
       operation,
       many,
       staffId,
@@ -250,9 +251,19 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
     const member = yield* Member;
     // Without an app there is no code that could be right.
     const sent = member.hasAuthenticator ? code : undefined;
-    if (sent !== undefined) yield* onlyRefusals(checkCode(sent));
-    const staff = staffOf(member, (yield* Browser).language, sent !== undefined);
-    return yield* (many ? doToMany(call, input, many) : doOne(call, input)).pipe(
+    // The next code comes only after half a minute, so one is enough for all of a piece of work.
+    const wasProven = many !== undefined && (yield* onlyRefusals(hadCode(many.id, member)));
+    const proves = sent !== undefined && !wasProven;
+    if (proves) yield* onlyRefusals(checkCode(sent));
+    const isProven = proves || wasProven;
+    const staff = staffOf(member, (yield* Browser).language, isProven);
+    const remember = many && proves ? rememberCode(many.id, member) : Effect.void;
+    // Another window may wait for it, and the work itself may only begin now.
+    yield* remember;
+    const work = many
+      ? Effect.tap(doToMany(call, input, many), () => remember)
+      : doOne(call, input);
+    return yield* work.pipe(
       Effect.provideServiceEffect(Doors, doors),
       Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),
     );

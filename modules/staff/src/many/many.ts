@@ -15,6 +15,7 @@ import {
   type Item,
   markDone,
   markRefused,
+  nameRefused,
   nextItems,
   progressOf,
 } from "./work.ts";
@@ -33,6 +34,8 @@ interface Doing<R> extends ManyAsked {
   readonly many: Many;
   readonly staffId: string;
   readonly reader: Reader;
+  /** Refuses whoever may not do this at all. */
+  readonly check: (input: Json) => Effect.Effect<void, Refusal, R>;
   /** What the list finds for a question, if this member of staff may ask it. */
   readonly choose: (asked: Json) => Effect.Effect<Chosen, Refusal, R>;
   /** Does it to one of them, with their rights. It saves the statements together with the change. */
@@ -64,14 +67,21 @@ const encodeDone = Schema.encodeSync(ManyDone);
  * refused doesn't stop the others.
  */
 export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
-  const { id, selection, operation, input, staffId, choose } = doing;
-  const known = yield* findWork(id, staffId);
-  if (known && known.operation !== operation) return yield* over();
+  const { id, selection, operation, input, staffId, check, choose } = doing;
+  const find = Effect.map(findWork(id, staffId), (work) =>
+    work?.operation === operation ? work : undefined,
+  );
+  let known = yield* find;
+  // What was written down counts, and not what this request says.
+  yield* check(known?.input ?? input);
   if (!known) {
     if (!selection) return yield* over();
     yield* checkSame(selection, input);
     const chosen = yield* choose(selection.list);
     yield* beginWork({ id, staffId, operation, input, selection, chosen });
+    known = yield* find;
+    // Somebody else has this ID, or it was for another operation.
+    if (!known) return yield* over();
   } else if (!selection) {
     const stopped = yield* doNext({ ...doing, input: known.input });
     if (stopped) return stopped;
@@ -81,12 +91,15 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
 
 const over = () => staffRefusal("not_found", forStaff.said("many.over"));
 
-/** Does the next few. If they need a code first, nothing of them is done, and it answers that. */
+/**
+ * Does the next few. If they need a code first, or if this person may not do it any more, nothing of
+ * them is done, and it answers that.
+ */
 const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
   const [first, ...others] = yield* nextItems(doing.id, atOnce);
   if (!first) return undefined;
   const by = crypto.randomUUID();
-  // All of them need a code or none does, so the first one says it for the others.
+  // It is the same for all of them, so the first one says it for the others.
   const stopped = yield* doItem(doing, first, by);
   if (stopped) return stopped;
   const more = yield* Effect.forEach(others, (item) => doItem(doing, item, by), {
@@ -94,6 +107,10 @@ const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
   });
   return more.find((one) => one !== undefined);
 });
+
+/** Whether it is about the person, so that the others would be refused too. */
+const stopsAll = ({ code, fields = [] }: typeof Refusal.Encoded, { takes = "id" }: Many) =>
+  code === "second_step" || (code === "not_allowed" && !fields.includes(takes));
 
 /** Does one of them and marks how it went. It gives the answer that has to stop the others. */
 const doItem = Effect.fnUntraced(function* <R>(
@@ -103,12 +120,14 @@ const doItem = Effect.fnUntraced(function* <R>(
 ) {
   const one = inputFor(item, input, many);
   const refuse = Effect.fnUntraced(function* (message: string) {
-    yield* markRefused(item, { by, name: yield* nameOf(one), message });
+    if (!(yield* markRefused(item, { by, message }))) return;
+    const name = yield* nameOf(one);
+    if (name !== null) yield* nameRefused(item, name);
   });
   if (!item.is_listed) return yield* refuse(forStaff.in(reader)("many.notThere"));
   const answer = yield* doOne(one, yield* markDone(item, by));
   if ("ok" in answer) return undefined;
-  if ("refused" in answer && answer.refused.code === "second_step") return answer;
+  if ("refused" in answer && stopsAll(answer.refused, many)) return answer;
   return yield* refuse(
     "refused" in answer
       ? forReader(answer.refused, reader).message

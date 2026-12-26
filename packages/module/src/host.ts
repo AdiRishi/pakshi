@@ -10,7 +10,7 @@ export { answering, dispatcherOf, type AnyCalls, type Answer } from "./calls/dis
 export { messageReader } from "./calls/message.ts";
 export type { Choose } from "./lists/choosing.ts";
 export { inOrder } from "./lists/page.ts";
-export { type Many, ManyAsked, ManyDone, mostChosen } from "./lists/selection.ts";
+export { type Many, ManyAsked, ManyDone, doneOnce, mostChosen } from "./lists/selection.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";

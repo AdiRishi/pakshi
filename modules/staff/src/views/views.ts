@@ -1,3 +1,4 @@
+import type { Permission } from "@repo/definition";
 import { PermissionSchema } from "@repo/definition/schema";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, mayDo, Refusal, staffReader, staffRefusal } from "@repo/module/runtime";
@@ -15,25 +16,48 @@ const mostLetters = 60;
 /** Far more than any table keeps. */
 const mostText = 20_000;
 
-export const inList = (
-  sql: Database["Service"]["sql"],
-  { operation, collection }: typeof ViewedList.Type,
-) => sql`operation = ${operation} AND collection IS ${collection}`;
+export const inList = (sql: Database["Service"]["sql"], { operation, collection }: ViewedList) =>
+  sql`operation = ${operation} AND collection IS ${collection}`;
+
+/** What somebody has to be allowed to read to know what a view asks. */
+export const Names = Schema.fromJsonString(Schema.Array(PermissionSchema));
 
 const Row = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   asked: Schema.fromJsonString(Schema.JsonObject),
   view: Schema.fromJsonString(Schema.JsonObject),
-  names: Schema.fromJsonString(Schema.Array(PermissionSchema)),
+  names: Names,
   is_counted: Schema.BooleanFromBit,
+});
+
+const seesAll = Effect.map(
+  Call,
+  ({ staff }) =>
+    (names: readonly Permission[]) =>
+      names.every((one) => mayDo(staff, one)),
+);
+
+const gone = () => staffRefusal("not_found", forStaff.said("view.gone"));
+
+const Known = Schema.Struct({ id: Schema.String, name: Schema.String, names: Names });
+/** The views of a list that this person may know of. The others don't exist for them. */
+const readKnown = Effect.fnUntraced(function* (list: ViewedList) {
+  const { sql } = yield* Database;
+  const sees = yield* seesAll;
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Known,
+    execute: () => sql`SELECT id, name, names FROM staff_views WHERE ${inList(sql, list)}`,
+  });
+  return (yield* read()).filter(({ names }) => sees(names));
 });
 
 export const listViews = Effect.fnUntraced(function* ({ list }: InputOf<typeof views, "views">) {
   const { open, choose } = yield* Doors;
   yield* open(list);
   const { sql } = yield* Database;
-  const { staff } = yield* Call;
+  const isTheirs = yield* seesAll;
   const reader = yield* staffReader;
   const read = SqlSchema.findAll({
     Request: Schema.Void,
@@ -44,7 +68,6 @@ export const listViews = Effect.fnUntraced(function* ({ list }: InputOf<typeof v
   const all = yield* Effect.forEach(
     yield* read(),
     Effect.fnUntraced(function* ({ id, name, asked, view, names, is_counted }) {
-      const isTheirs = (needed: typeof names) => needed.every((one) => mayDo(staff, one));
       // What it named when somebody saved it counts too, because its field can be gone by now.
       if (!isTheirs(names)) return [];
       const about = { id, name, isCounted: is_counted };
@@ -83,10 +106,14 @@ export const saveView = Effect.fnUntraced(function* ({
       message: "The view asks for another collection than its list has.",
     });
   const { names } = yield* choose(list.operation, asked);
-  const { staff } = yield* Call;
-  if (!names.every((one) => mayDo(staff, one)))
+  if (!(yield* seesAll)(names))
     return yield* staffRefusal("not_allowed", forStaff.said("view.notTheirs"));
   const { sql, batch } = yield* Database;
+  const known = yield* readKnown(list);
+  const isSame = (one: string) => one.toLocaleLowerCase() === name.toLocaleLowerCase();
+  if (known.some((one) => one.id !== id && isSame(one.name)))
+    return yield* staffRefusal("duplicate", forStaff.said("view.taken"), { fields: ["name"] });
+  const mine = JSON.stringify(known.map((one) => one.id));
   const [saved] = yield* batch([
     sql`INSERT INTO staff_views
         (id, operation, collection, name, asked, view, names, is_counted, changed_at)
@@ -95,13 +122,9 @@ export const saveView = Effect.fnUntraced(function* ({
       ON CONFLICT (id) DO UPDATE SET name = excluded.name, asked = excluded.asked,
         view = excluded.view, names = excluded.names, is_counted = excluded.is_counted,
         changed_at = excluded.changed_at
-        WHERE operation = excluded.operation AND collection IS excluded.collection
+        WHERE id IN (SELECT value FROM json_each(${mine}))
       RETURNING id`,
-  ]).pipe(
-    Effect.catchTag("RuleBroken", () =>
-      staffRefusal("duplicate", forStaff.said("view.taken"), { fields: ["name"] }),
-    ),
-  );
+  ]);
   if (!saved.length) return yield* gone();
 });
 
@@ -110,12 +133,7 @@ export const deleteView = Effect.fnUntraced(function* ({
   list,
 }: InputOf<typeof views, "delete_view">) {
   yield* (yield* Doors).open(list);
+  if (!(yield* readKnown(list)).some((one) => one.id === id)) return yield* gone();
   const { sql, batch } = yield* Database;
-  const [deleted] = yield* batch([
-    sql`DELETE FROM staff_views WHERE id = ${id} AND ${inList(sql, list)} RETURNING id`,
-  ]);
-  if (!deleted.length) return yield* gone();
+  yield* batch([sql`DELETE FROM staff_views WHERE id = ${id}`]);
 });
-
-/** Somebody deleted it, or it belongs to another list. */
-const gone = () => staffRefusal("not_found", forStaff.said("view.gone"));

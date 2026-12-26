@@ -1,23 +1,24 @@
-import { type Permission, permissionOn, type Where } from "@repo/definition";
+import { type Permission, permissionOn } from "@repo/definition";
 import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
 import type { ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import type { Asked } from "./search.ts";
 
 /**
- * What somebody has to be allowed to read to know a filter: the customer that it names, the person
- * or the amount. Whoever may only see the records themselves gets no view that names one of these.
+ * What somebody has to be allowed to read to know a filter and an order: the customer that they name,
+ * the person or the amount. Whoever may only see the records themselves gets no view that names one of these.
  */
 export const namedIn = Effect.fnUntraced(function* (
   { definition: { fields } }: ShownCollection,
-  where: Where,
+  { where, orderBy }: Pick<Asked, "where" | "orderBy">,
 ) {
   const { release } = yield* Call;
   const collections = yield* (yield* Collections).forStaff;
   const names: Permission[] = [];
-  for (const name of Object.keys(where)) {
+  for (const name of [...Object.keys(where), ...orderBy.map(([one]) => one)]) {
     const field = fields[name];
     if (name === "accountId") names.push("people.read");
     if (name === "paymentId") names.push("payments.read");

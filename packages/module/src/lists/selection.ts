@@ -13,6 +13,9 @@ export interface Many {
   readonly version?: "version" | "revision";
 }
 
+/** The rule that undoes what another request has done already with one of many. */
+export const doneOnce = "work.once";
+
 /** Far more than anybody looks through. */
 export const mostChosen = 5000;
 

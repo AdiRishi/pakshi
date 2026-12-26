@@ -24,7 +24,7 @@ const Line = Schema.Struct({
   collection: Text,
   thing_id: Text,
   thing_name: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
-  needs: Schema.NullOr(PermissionSchema),
+  needs: Schema.NullOr(Schema.fromJsonString(Schema.Array(PermissionSchema))),
   changes: Schema.fromJsonString(Schema.Array(LoggedChange)),
   has_failed: Schema.BooleanFromBit,
   together: Text,
@@ -44,7 +44,8 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
   const { thing, together, kinds, from, until } = asked;
   const allowed = JSON.stringify(staff?.permissions ?? []);
   // A search must not tell that there is something which this person may not see.
-  const isTheirs = sql`(needs IS NULL OR needs IN (SELECT value FROM json_each(${allowed})))`;
+  const isTheirs = sql`(needs IS NULL OR NOT EXISTS (SELECT 1 FROM json_each(needs)
+    WHERE value NOT IN (SELECT value FROM json_each(${allowed}))))`;
   const words = (input.search ?? "").toLowerCase().split(/\s+/u).filter(Boolean);
   const wanted = sql.and([
     // What somebody did to many at once is one line, until somebody asks for one thing or for all of it.

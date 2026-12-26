@@ -20,7 +20,8 @@ export const activityModule = defineModule(activity, {
   migrations: [
     [
       /* "number" is the order in which it happened, also within one millisecond. "did" names the
-         sentence about it, and "by_button" the button whose code did it. "needs" is what somebody must have to read the name and the changes. */
+         sentence about it, and "by_button" the button whose code did it. "needs" is
+         a list of what somebody must have to read the name and the changes. */
       `CREATE TABLE pakshi_activity (
         number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, staff_id TEXT, staff_name TEXT,
         operation TEXT NOT NULL, did TEXT NOT NULL, note TEXT, by_button TEXT,

@@ -7,13 +7,13 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { ViewedList } from "../contract/views.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Doors } from "./doors.ts";
-import { inList } from "./views.ts";
+import { inList, Names } from "./views.ts";
 
 const readInput = Schema.decodeUnknownOption(
   Schema.Struct({ id: Schema.String, list: ViewedList }),
 );
 
-/** A view for the activity log. Its name can be that of a customer, so it is for who sees the list. */
+/** A view for the activity log. Its name can be that of a customer, so it is for who sees the view itself. */
 export const viewThing: ReadThing<Database | Doors> = Effect.fnUntraced(function* (input) {
   const asked = Option.getOrUndefined(readInput(input));
   if (!asked) return null;
@@ -22,8 +22,9 @@ export const viewThing: ReadThing<Database | Doors> = Effect.fnUntraced(function
   const { sql } = yield* Database;
   const read = SqlSchema.findAll({
     Request: Schema.Void,
-    Result: Schema.Struct({ name: Schema.String }),
-    execute: () => sql`SELECT name FROM staff_views WHERE id = ${id} AND ${inList(sql, list)}`,
+    Result: Schema.Struct({ name: Schema.String, names: Names }),
+    execute: () =>
+      sql`SELECT name, names FROM staff_views WHERE id = ${id} AND ${inList(sql, list)}`,
   });
   const [view] = yield* read();
   return view
@@ -32,7 +33,7 @@ export const viewThing: ReadThing<Database | Doors> = Effect.fnUntraced(function
         id,
         name: view.name,
         fields: { name: { label: forStaff.said("log.name"), value: view.name } },
-        ...(needs && { needs }),
+        needs: [...(needs ? [needs] : []), ...view.names],
       }
     : null;
 });

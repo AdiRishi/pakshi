@@ -57,7 +57,7 @@ export const chooseRecords = Effect.fnUntraced(function* (input: StaffInput<"rec
     ...(yield* rowsOf(yield* findRecords(collection, input))),
     id: "e.id",
     version: "e.version",
-    names: yield* namedIn(collection, input.where),
+    names: yield* namedIn(collection, input),
   };
 });
 

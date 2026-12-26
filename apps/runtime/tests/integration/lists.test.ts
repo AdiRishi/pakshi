@@ -21,7 +21,7 @@ const site: SiteDefinition = siteOf({
   },
   roles: {
     desk: { label: "Desk", can: ["rooms.edit", "bookings.read", "activity.read"] },
-    door: { label: "Door", can: ["bookings.read"] },
+    door: { label: "Door", can: ["bookings.read", "activity.read"] },
   },
   collections: {
     rooms: { made: "records", fields: { name: { kind: "text" } } },
@@ -175,52 +175,111 @@ it("goes on after a broken connection, and leaves alone what a colleague changed
   await expect(finish(olga, crypto.randomUUID())).rejects.toThrow("43 fewer");
 });
 
-it("asks for a code before it touches the first of them", async () => {
-  await openSite({
-    ...site,
-    payments: { currencies: { GBP: "stripe" } },
-    handlers: {
-      events: [],
-      jobs: [],
-      actions: [
-        {
-          collection: "rooms",
-          name: "give-back",
-          label: "Give it back",
-          input: {},
-          needs: "payments.refund",
-        },
-      ],
-      reports: [],
-      workflows: [],
-    },
-  });
-  const olga = await openAsOwner();
-  const ids = ["a", "b", "c"] as const;
-  for (const id of ids)
-    await olga.call("records.create", { collection: "rooms", id, values: { name: id } });
-  const { address } = await olga.call("staff.connect_authenticator", {
+const refunds: SiteDefinition = {
+  ...site,
+  payments: { currencies: { GBP: "stripe" } },
+  roles: { ...site.roles, till: { label: "Till", can: ["rooms.read", "payments.refund"] } },
+  handlers: {
+    events: [],
+    jobs: [],
+    actions: [
+      {
+        collection: "rooms",
+        name: "give-back",
+        label: "Give it back",
+        input: {},
+        needs: "payments.refund",
+      },
+    ],
+    reports: [],
+    workflows: [],
+  },
+};
+const allRooms = { collection: "rooms", show: "all", search: null, where: {}, orderBy: [] };
+const giveBack = { collection: "rooms", action: "give-back", language: "en", input: {} };
+
+/** Studio in a browser whose member of staff has the app on their phone. `asked` counts the codes. */
+async function withApp(studio: Studio) {
+  const { address } = await studio.call("staff.connect_authenticator", {
     password: "correct horse battery",
   });
-  await olga.call("staff.confirm_authenticator", { code: await codeFrom(address) });
-
+  await studio.call("staff.confirm_authenticator", { code: await codeFrom(address) });
   const asked: number[] = [];
-  const withApp = createStaffClient({
-    send: olga.send,
+  const client = createStaffClient({
+    send: studio.send,
     askForCode: async () => {
       asked.push((await handlersSeen()).length);
       return codeFrom(address);
     },
   });
-  const list = { collection: "rooms", show: "all", search: null, where: {}, orderBy: [] };
-  const done = await withApp.callMany(
-    "records.run_action",
-    { collection: "rooms", action: "give-back", language: "en", input: {} },
-    { list, ids },
-    { id: crypto.randomUUID() },
-  );
-  expect({ asked, done }).toEqual({ asked: [0], done: { done: 3, refused: [] } });
-  expect(await handlersSeen()).toHaveLength(3);
+  return { ...client, asked };
+}
+
+/** Stops a piece of work once its first 20 are done. */
+function closeAfterFirst() {
+  let answers = 0;
+  return () => {
+    answers += 1;
+    if (answers === 2) throw new Error("Somebody closes the window.");
+  };
+}
+
+const addRooms = async (studio: Studio, count: number) => {
+  for (const id of Array.from({ length: count }, (_, index) => `room${index}`))
+    await studio.call("records.create", { collection: "rooms", id, values: { name: id } });
+};
+
+it("asks for one code, before it touches the first, and does each once in two windows", async () => {
+  await openSite(refunds);
+  const olga = await openAsOwner();
+  await addRooms(olga, 65);
+  const before = (await handlersSeen()).length;
+  const studio = await withApp(olga);
+  const id = crypto.randomUUID();
+  const everything = { list: allRooms, total: 65, except: [] } as const;
+  const press = (onProgress = () => {}) =>
+    studio.callMany("records.run_action", giveBack, everything, { id, onProgress });
+  await expect(press(closeAfterFirst())).rejects.toThrow("closes the window");
+  // Both go on with the other 45 at the same time.
+  expect(await Promise.all([press(), press()])).toEqual([
+    { done: 65, refused: [] },
+    { done: 65, refused: [] },
+  ]);
+  expect(studio.asked).toEqual([before]);
+  expect((await handlersSeen()).length - before).toBe(65);
+  const lines = await olga.call("activity.list", {
+    together: id,
+    search: null,
+    cursor: null,
+    total: true,
+  });
+  expect(lines.total).toBe(65);
+});
+
+it("stops for somebody who may not do it any more, and names nothing", async () => {
+  await openSite(refunds);
+  const olga = await openAsOwner();
+  await addRooms(olga, 25);
+  const tim = await openAsColleague(olga, "Tim", "till");
+  const till = await withApp(tim);
+  const before = (await handlersSeen()).length;
+  const id = crypto.randomUUID();
+  const everything = { list: allRooms, total: 25, except: [] } as const;
+  const press = (onProgress = () => {}) =>
+    till.callMany("records.run_action", giveBack, everything, { id, onProgress });
+  await expect(press(closeAfterFirst())).rejects.toThrow("closes the window");
+  const { members } = await olga.call("staff.list", {});
+  const his = members.find(({ name }) => name === "Tim")?.id ?? "";
+  const owner = await withApp(olga);
+  await owner.call("staff.change_role", { id: his, role: "desk" });
+
+  await expect(press()).rejects.toMatchObject({
+    code: "not_allowed",
+    message: expect.not.stringContaining("room"),
+  });
+  expect((await handlersSeen()).length - before).toBe(20);
+  await owner.call("staff.change_role", { id: his, role: "till" });
+  expect(await press()).toEqual({ done: 25, refused: [] });
 });
 
 it("keeps a view for everybody who may see all that it names", async () => {
@@ -295,6 +354,14 @@ it("keeps a view for everybody who may see all that it names", async () => {
     ["Attic", inTheAttic.asked],
     ["New", asked],
   ]);
+  // For Wren the other view doesn't exist, whatever Wren tries with its ID.
+  for (const work of [
+    wren.call("staff.delete_view", { id: inTheAttic.id, list }),
+    wren.call("staff.save_view", { ...newOnes, id: inTheAttic.id, name: "Mine", asked }),
+  ])
+    await expect(work).rejects.toMatchObject({ code: "not_found" });
+  const log = await wren.call("activity.list", { search: "attic", cursor: null });
+  expect(log.items).toEqual([]);
   await dora.call("staff.delete_view", { id: newOnes.id, list });
   const again = dora.call("staff.delete_view", { id: newOnes.id, list });
   await expect(again).rejects.toMatchObject({ code: "not_found" });

@@ -65,14 +65,14 @@ export const migrations: Migrations = [
       id TEXT PRIMARY KEY, operation TEXT NOT NULL, collection TEXT, name TEXT NOT NULL,
       asked TEXT NOT NULL, view TEXT NOT NULL, names TEXT NOT NULL, is_counted INTEGER NOT NULL,
       changed_at INTEGER NOT NULL) STRICT`,
-    `CREATE UNIQUE INDEX staff_views_name
-      ON staff_views (operation, coalesce(collection, ''), name COLLATE NOCASE)`,
+    `CREATE INDEX staff_views_of ON staff_views (operation, collection)`,
 
     /* What somebody does to many at once, for a day. The items are those that they chose, in the
        order of the list, each with the version that it had then. */
     `CREATE TABLE staff_work (
       id TEXT PRIMARY KEY, staff_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
-      operation TEXT NOT NULL, input TEXT NOT NULL, began_at INTEGER NOT NULL) STRICT`,
+      operation TEXT NOT NULL, input TEXT NOT NULL, began_at INTEGER NOT NULL,
+      code_session TEXT, code_until INTEGER) STRICT`,
     `CREATE INDEX staff_work_by ON staff_work (staff_id)`,
     `CREATE TABLE staff_work_items (
       number INTEGER PRIMARY KEY,

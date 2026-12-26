@@ -49,6 +49,8 @@ export const en = {
   onlySite: "Only the site itself changes this.",
   "preview.noPage": "This has no page of its own, so there is nothing to show.",
   "publish.chooseLanguage": "Choose a language.",
+  "publish.onlyPublishers":
+    "The website shows this, and only somebody who may publish can take it away.",
   "publish.tooMany": "This is too much at once. Choose fewer.",
   "publish.timePassed": "This time has passed. Choose a later one, or publish it now.",
   "questions.changed": "Somebody else has changed the questions in the meantime. Open them again.",

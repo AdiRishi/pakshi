@@ -1,6 +1,6 @@
 import { type Fields, permissionOn } from "@repo/definition";
 import { encode, refuseProblems } from "@repo/fields";
-import { Call, checkRights } from "@repo/module/runtime";
+import { Call, mayDo as isAllowed, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -16,6 +16,7 @@ import { schedule, unschedule } from "../../publishing/schedule.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
 import { listVersions, restoreVersion } from "../../publishing/versions.ts";
+import { forStaff } from "../../texts/staff/index.ts";
 import { findForContent, mayDo } from "../find.ts";
 
 type Seo = NonNullable<StaffInput<"content.save_draft">["seo"]>;
@@ -74,8 +75,15 @@ export const beforeRepeat = Effect.fnUntraced(function* (input: EntryName) {
 const checkOnline = Effect.fnUntraced(function* (input: EntryName) {
   const { staff } = yield* Call;
   const { published, scheduled } = yield* stateAfter(input);
-  if (staff && (published.length || scheduled))
-    yield* checkRights(staff, permissionOn(input.collection, "publish"));
+  // About this one entry, and not about the person: they may delete the drafts beside it.
+  if (
+    (published.length || scheduled) &&
+    !isAllowed(staff, permissionOn(input.collection, "publish"))
+  )
+    return yield* staffRefusal("not_allowed", forStaff.said("publish.onlyPublishers"), {
+      collection: input.collection,
+      fields: ["id"],
+    });
 });
 
 export const removeEntry = Effect.fnUntraced(function* (input: StaffInput<"content.delete">) {

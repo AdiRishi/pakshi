@@ -54,6 +54,8 @@ export const fr = translation<typeof en>()({
   onlySite: "Seul le site lui-même peut modifier cela.",
   "preview.noPage": "Ceci n'a pas de page à soi, il n'y a donc rien à montrer.",
   "publish.chooseLanguage": "Choisissez une langue.",
+  "publish.onlyPublishers":
+    "Le site montre ceci, et seul quelqu'un qui peut publier peut l'enlever.",
   "publish.tooMany": "C'est trop à la fois. Choisissez-en moins.",
   "publish.timePassed": "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
   "questions.changed":
