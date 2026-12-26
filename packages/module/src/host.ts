@@ -25,6 +25,7 @@ export { answerAndLog, logRoutes } from "./log/request.ts";
 export { answerBroken, requestIdOf } from "./log/request-id.ts";
 export { guarded } from "./log/tracer.ts";
 export { beginWork, finishWork, ShowsWholeErrors, type Work } from "./log/work.ts";
+export { saveFailure } from "./jobs/failed.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { forReader } from "./refusal.ts";

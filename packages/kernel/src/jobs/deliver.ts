@@ -1,7 +1,6 @@
 import { SaidSchema } from "@repo/definition/schema";
-import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
-import { beginWork, finishWork, type JobMessage } from "@repo/module/host";
+import { beginWork, finishWork, type JobMessage, saveFailure } from "@repo/module/host";
 import { type Call, CurrentWork, Database, log, note, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -48,35 +47,17 @@ export const deliver = Effect.fn("deliver")(
     run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
   ) {
     const { sql } = yield* Database;
-    const request = (yield* CurrentWork)?.request ?? null;
     const { id, name, payload, shown } = message;
-    const kept = JSON.stringify(shown ?? payload);
-    const canRunAgain = shown === undefined ? 1 : 0;
-    const record = Effect.fnUntraced(function* (
-      status: "retrying" | "failed",
-      error: string,
-      reason: Said | null,
-    ) {
-      const says = reason && JSON.stringify(reason);
-      const now = yield* Clock.currentTimeMillis;
-      // A job with a key can be saved again with newer data, so only a first attempt replaces it.
-      const isNew = Number(attempts === 1);
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
-        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now})
-        ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
-          error = iif(${isNew} OR NOT is_forgotten, excluded.error, ''),
-          says = iif(${isNew} OR NOT is_forgotten, excluded.says, NULL),
-          request = excluded.request, failed_at = excluded.failed_at,
-          payload = iif(${isNew}, excluded.payload, payload),
-          can_run_again = iif(${isNew}, excluded.can_run_again, can_run_again),
-          is_forgotten = iif(${isNew}, 0, is_forgotten)`;
-    });
+    const about = {
+      id,
+      name,
+      payload: JSON.stringify(shown ?? payload),
+      canRunAgain: shown === undefined,
+      attempts,
+    };
     if (dead) {
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
-        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, 'failed', ${attempts},
-          ${"It didn't end in time."}, ${JSON.stringify(cutOff)}, ${request},
-          ${yield* Clock.currentTimeMillis})
-        ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
+      const error = "It didn't end in time.";
+      yield* saveFailure(sql, { ...about, status: "failed", error, says: cutOff, isCutOff: true });
       yield* note({ outcome: "given_up" });
       return true;
     }
@@ -91,11 +72,12 @@ export const deliver = Effect.fn("deliver")(
     // Trying again gives the same refusal.
     const hopeless = error instanceof Refusal;
     yield* note(hopeless ? { outcome: "refused", code: error.code } : { outcome: "again" });
-    yield* record(
-      hopeless ? "failed" : "retrying",
-      error instanceof Error ? error.message : String(error),
-      saysWhy(error) ? error.says : null,
-    );
+    yield* saveFailure(sql, {
+      ...about,
+      status: hopeless ? "failed" : "retrying",
+      error: error instanceof Error ? error.message : String(error),
+      says: saysWhy(error) ? error.says : null,
+    });
     return hopeless;
   },
   (effect, delivery) =>

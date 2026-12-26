@@ -12,7 +12,8 @@ import type { Statement } from "effect/sql/Statement";
 import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
 import { isOneOf } from "../database/rows.ts";
-import { CurrentWork, log } from "../log/work.ts";
+import { log } from "../log/work.ts";
+import { saveFailure } from "./failed.ts";
 
 /** A job on its way. It can arrive twice, so every job must allow that. */
 export interface JobMessage {
@@ -203,16 +204,16 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
           revision = excluded.revision`;
     }),
     giveUp: Effect.fnUntraced(function* (job, payload, { key, error, says, canRunAgain }) {
-      const value = JSON.stringify(yield* encode(job, payload));
-      yield* sql`INSERT INTO pakshi_jobs_failed
-        (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
-        VALUES (${idOf(job, key)}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
-          ${error}, ${says && JSON.stringify(says)}, ${(yield* CurrentWork)?.request ?? null},
-          ${yield* Clock.currentTimeMillis})
-        ON CONFLICT (id) DO UPDATE SET payload = excluded.payload,
-          can_run_again = excluded.can_run_again, status = excluded.status,
-          error = excluded.error, says = excluded.says, request = excluded.request,
-          failed_at = excluded.failed_at, is_forgotten = 0`;
+      yield* saveFailure(sql, {
+        id: idOf(job, key),
+        name: job._tag,
+        payload: JSON.stringify(yield* encode(job, payload)),
+        canRunAgain,
+        status: "failed",
+        attempts: 1,
+        error,
+        says,
+      });
     }),
     forgetFailure: (job, { key }) =>
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,
