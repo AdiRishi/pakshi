@@ -29,7 +29,7 @@ export const slugsInPath = ({ definition, fields }: Collection) =>
 export function addressesOf(collection: Collection, alias: string) {
   const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
   return `(SELECT json_group_array(json_array(l.language${slugs.join("")}))
-    FROM ${collection.source} l WHERE l.id = ${alias}.id)`;
+    FROM ${collection.everyLanguage ?? collection.source} l WHERE l.id = ${alias}.id)`;
 }
 export const Addresses = Schema.fromJsonString(
   Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),

@@ -21,7 +21,13 @@ export const needsAddresses = (needs: Selected["needs"]) => ["url", "seo", "lang
 /** What an entry has beside its fields. */
 const systemNames = (definition: CollectionDefinition) =>
   isContent(definition)
-    ? ["id", "publishedAt", "languages", ...(definition.path === undefined ? [] : ["url", "seo"])]
+    ? [
+        "id",
+        "publishedAt",
+        "language",
+        "languages",
+        ...(definition.path === undefined ? [] : ["url", "seo"]),
+      ]
     : [
         "id",
         "version",

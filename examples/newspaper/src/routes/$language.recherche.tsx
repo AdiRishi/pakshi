@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { LanguageNote, SectionLink } from "../components/stories";
@@ -9,7 +9,7 @@ import { search } from "../pages";
 export const Route = createFileRoute("/$language/recherche")({
   validateSearch: z.object({ q: z.coerce.string().max(200).catch("") }),
   loaderDeps: ({ search: { q } }) => ({ question: q }),
-  loader: ({ params, deps }) => search({ ...params, ...deps }),
+  loader: ({ deps }) => search(deps),
   head: ({ params: { language } }) => {
     const { meta } = pageHead(language, words[language].searchTitle);
     return { meta: [...meta, { name: "robots", content: "noindex" }] };
@@ -43,9 +43,7 @@ function Search() {
         {stories.map((story) => (
           <li key={story.id}>
             <h2 lang={story.language}>
-              <Link to="/$language/articles/$slug" params={{ language, slug: story.slug }}>
-                {story.title}
-              </Link>
+              <a href={story.url}>{story.title}</a>
             </h2>
             {story.passage && <p lang={story.language}>{story.passage}</p>}
             <p className="teaser-top">

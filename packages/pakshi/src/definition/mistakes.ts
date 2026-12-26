@@ -206,7 +206,7 @@ type Options<S, K extends keyof S & keyof SiteDefinition> = {
 type Option<K, O, Written> = [K, O] extends ["accounts", "fields"]
   ? AccountFields<Written>
   : [K, O] extends ["shop", "fields"]
-    ? TakenFields<Written, keyof ProductBase | OwnName<"content", true>>
+    ? TakenFields<Written, keyof ProductBase | Exclude<OwnName<"content", true>, "language">>
     : [K, O] extends ["payments", "currencies"]
       ? Currencies<Written>
       : Written;

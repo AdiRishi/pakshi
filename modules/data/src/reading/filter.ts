@@ -9,15 +9,14 @@ import * as Schema from "effect/Schema";
 import { filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { SiteCollections } from "../schema/collections.ts";
-import { isContent, type Collection, type StoredField } from "../schema/layout.ts";
-import { literal } from "../schema/text.ts";
+import type { Collection, StoredField } from "../schema/layout.ts";
 import { visible } from "./rows.ts";
-import { type Condition, readableTo } from "./scope.ts";
+import { type Condition, type InLanguage, readableTo, seenIn } from "./scope.ts";
 
 interface Reader {
   readonly collections: SiteCollections;
-  /** What a reference points at is found as it is published in this one. */
-  readonly language: string;
+  /** What a reference points at is found as it is published there. */
+  readonly asked: InLanguage;
 }
 
 const readLines = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
@@ -94,9 +93,10 @@ const through = Effect.fnUntraced(function* (
   { name, field }: StoredField,
   followed: string,
   wanted: Where[string],
-  { collections, language }: Reader,
+  { collections, asked }: Reader,
 ) {
-  const target = field.kind === "reference" ? collections.get(field.to) : undefined;
+  const known = field.kind === "reference" ? collections.get(field.to) : undefined;
+  const target = known && (yield* seenIn(known, asked));
   const line = Option.getOrUndefined(readLine(wanted));
   if (!target || !line || !Object.keys(line).length)
     return yield* refuse(
@@ -107,9 +107,8 @@ const through = Effect.fnUntraced(function* (
     );
   const reachable = yield* readableTo(target, "t");
   const filter = filterOf(target, yield* Effect.fromResult(readWhere(target, line)), "t");
-  const inLanguage = isContent(target.definition) ? `t.language = ${literal(language)}` : "1";
   const found = `SELECT t.id FROM ${target.source} t
-    WHERE ${visible(target, "t")} AND ${inLanguage} AND ${reachable.text} AND ${filter.text}`;
+    WHERE ${visible(target, "t")} AND ${reachable.text} AND ${filter.text}`;
   const value = valueOf(collection, name, "e");
   return {
     text: holdsMany(field)

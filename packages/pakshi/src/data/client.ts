@@ -5,11 +5,12 @@ import { isInQuery, noteHeadOf } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
-import { leaveOldAddress, onlyChosen, withPage } from "./old-address.ts";
+import { addressAsked, leaveOldAddress, onlyChosen, withPage } from "./old-address.ts";
 import { everything, listingOf, type PageOptions, showPage } from "./pages.ts";
 
 export interface ReadOptions {
   readonly language?: string;
+  readonly fallback?: boolean;
   readonly include?: { readonly [name: string]: true | undefined };
   readonly withPrivate?: boolean;
   readonly select?: { readonly [name: string]: true | undefined };
@@ -25,7 +26,10 @@ export type Group =
   | string
   | { readonly part: "day" | "week" | "month" | "year"; readonly of: string };
 export type By = string | { readonly [part: string]: string | undefined };
-export interface TallyOptions extends Pick<FindOptions, "where" | "language" | "withPrivate"> {
+export interface TallyOptions extends Pick<
+  FindOptions,
+  "where" | "language" | "fallback" | "withPrivate"
+> {
   readonly by?: readonly By[];
 }
 
@@ -68,9 +72,10 @@ const contentWrites = {
   delete: () => refuseToRun("deleteContent"),
 };
 
-const reading = (scope: Scope, name: string, { language }: ReadOptions) => ({
+const reading = (scope: Scope, name: string, { language, fallback }: ReadOptions) => ({
   collection: collectionOf(scope, name).fullName,
   language: languageOf(scope, language),
+  ...(fallback && { fallback }),
 });
 const chosenIn = (names: { readonly [name: string]: true | undefined }) =>
   Object.keys(names).filter((name) => names[name]);
@@ -131,8 +136,12 @@ function readsOf(scope: Scope, name: string) {
           : // SAFETY: The types only let in a text, and the Runtime names anything else.
             { id: id as string },
       });
-      if (path !== undefined) noteHeadOf(entry);
-      if (isByKey) leaveOldAddress(scope, name, key, entry, options);
+      if (entry && path !== undefined) {
+        const here = isByKey && addressAsked(scope, path, { ...entry, ...key }, options);
+        const isTranslated = here && entry["language"] === here.language;
+        noteHeadOf(entry, here && !isTranslated ? here.href : undefined);
+        if (isTranslated) leaveOldAddress(entry, here.href);
+      }
       return entry && asked !== options ? onlyChosen(entry, options) : entry;
     },
     list: async (options: ListOptions = {}) => read(options, listingOf(options)),
