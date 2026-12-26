@@ -101,9 +101,11 @@ function spanOf(from: string, until: string, unit: Unit, clock: Clock) {
   };
 }
 
+const hour = 3_600_000;
+
 /**
  * The days that a report is about, and as many before them to compare with. A period that isn't over
- * goes until today, and is compared with the same part of the one before.
+ * goes until today, and is compared with the one before up to the same hour.
  */
 export function timeOf({ time = usual, days: chosen }: TimeAddress, clock: Clock, at: number) {
   const today = dayOf(at, clock.timeZone);
@@ -118,14 +120,16 @@ export function timeOf({ time = usual, days: chosen }: TimeAddress, clock: Clock
   const count = daysBetween(from, until);
   const sameBefore = addDays(before, count);
   const unit = unitFor(count);
+  const now = spanOf(from, until, unit, clock);
+  const then = spanOf(before, isOver || sameBefore > from ? from : sameBefore, unit, clock);
+  // The next full hour, so that a report asks anew once an hour and not all the time.
+  const toCome = Math.max(0, now.until - Math.ceil(at / hour) * hour);
   return {
     unit,
-    now: spanOf(from, until, unit, clock),
-    before: spanOf(before, isOver || sameBefore > from ? from : sameBefore, unit, clock),
+    now,
+    before: isOver || from > today ? then : { ...then, until: then.until - toCome },
     first: from,
     last: addDays(until, -1),
-    /** A morning says nothing beside a whole day. */
-    isCompared: isOver || count > 1,
   };
 }
 export type ReportTime = ReturnType<typeof timeOf>;

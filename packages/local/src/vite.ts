@@ -1,18 +1,27 @@
-import { createHash, randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { join, resolve } from "node:path";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { workerCompatibility } from "@repo/definition/hosting";
-import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
+import { namesBeside, workerCompatibility } from "@repo/definition/hosting";
+import {
+  type EnvironmentModuleNode,
+  normalizePath,
+  type Plugin,
+  type PluginOption,
+  type UserConfig,
+  type ViteDevServer,
+} from "vite";
 
 import { guardBrowser } from "./browser-guard.ts";
-import { runtimeWorker } from "./bundled-runtime.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
-import { describeBuild } from "./describe.ts";
+import { checkApp, describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
+import { hasOwnCloudflare, hasTanStack, pluginsIn } from "./installed-plugins.ts";
 import { readLook } from "./look.ts";
+import { readOwnSite } from "./own-site.ts";
 import { pageFunctions } from "./page-functions.ts";
+import { generatedFile, registerApp, registerSite } from "./register.ts";
 import { readSecrets } from "./secrets.ts";
 import { noServerFilesAsText, noServerFilesInWorkers } from "./server-files.ts";
 
@@ -42,15 +51,12 @@ import.meta.hot.on("vite:beforeFullReload", () => {
   globalThis.pakshiSite = undefined;
 });
 `;
-/** Vite's server passes no `props` on. */
-const localProof = "Pakshi-Local";
-const askedLocally = `request.headers.get("${localProof}") === this.env.PAKSHI_LOCAL ? { from: "pakshi" } : {}`;
 const entryCode = (isBuild: boolean) => `
 import { WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 ${isBuild ? loadOnce : loadForEachReload}
 export default class extends WorkerEntrypoint {
   async fetch(request) {
-    return (await load()).fetch(request, this.env, ${isBuild ? "this.ctx.props" : askedLocally});
+    return (await load()).fetch(request, this.env, this.ctx.props);
   }
   // Pakshi Cloud calls it. A Worker in a dispatch namespace can't have a workflow of its own.
   async runWorkflow(event, step) {
@@ -72,7 +78,8 @@ import look from "${lookOfSite}";
 import.meta.glob("${handlerFilesGlob}", { eager: true });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 
-export const worker = createSiteWorker({ site, handler, texts, look });
+const serverFunctions = process.env.TSS_SERVER_FN_BASE;
+export const worker = createSiteWorker({ site, handler, texts, look, serverFunctions });
 `;
 
 /**
@@ -119,26 +126,30 @@ export const startInstance = createStart(async () => {
 const standIn = "\0virtual:pakshi/between/";
 const standInFor = (name: string) => standIn + name.slice(1);
 
+interface Project {
+  readonly isBuild: boolean;
+  /** The app was there before Pakshi, and brings Cloudflare's plugin and a Worker of its own. */
+  readonly isApp: boolean;
+}
+
 /** What Pakshi adds to the router is the same in development, and the browser has its own half. */
-const routerCode = (isBrowser: boolean, isBuild: boolean) => {
-  const watches = isBuild && !isBrowser;
+const routerCode = (isBrowser: boolean, { isBuild, isApp }: Project) => {
+  const watches = isBuild && !isBrowser && !isApp;
+  const prepare = isApp && !isBrowser ? "prepareRouterOfApp" : "prepareRouter";
   return `
 import { getRouter as own } from "${routerEntry}";
-import { prepareRouter${watches ? ", watchRouter" : ""} } from "pakshi/${isBrowser ? "browser" : "worker"}";
+import { ${prepare}${watches ? ", watchRouter" : ""} } from "pakshi/${isBrowser ? "browser" : "worker"}";
 
-export const getRouter = ${watches ? "watchRouter(prepareRouter(own))" : "prepareRouter(own)"};
+export const getRouter = ${watches ? `watchRouter(${prepare}(own))` : `${prepare}(own)`};
 `;
 };
 
 /** Vite leaves a linked package as it is. If it bundled this one, `pakshi` would be there twice. */
-const bundledByVite = import.meta.url.includes("/node_modules/") ? ["pakshi/worker"] : [];
+const isInstalled = import.meta.url.includes("/node_modules/");
+const bundledByVite = isInstalled ? ["pakshi/worker"] : [];
+const bundledInApp = isInstalled ? [...bundledByVite, "pakshi/app"] : [];
 
 const output = ".cloudflare/output/v1";
-/**
- * A site in development and its Runtime share it. Vite reads its configuration again while the
- * Runtime goes on, so it has to stay the same.
- */
-const secret = randomBytes(32).toString("hex");
 const text = (value: string) => ({ type: "text" as const, value });
 
 /**
@@ -148,13 +159,20 @@ const text = (value: string) => ({ type: "text" as const, value });
  * ```ts
  * export default defineConfig({ plugins: [pakshi(), tanstackStart(), react()] });
  * ```
+ *
+ * In an app that has Cloudflare's own plugin already, this only adds. The app keeps its Worker, whose
+ * handlers stand in `withPakshi` of `src/pakshi.gen.ts`.
  */
 export function pakshi(): PluginOption {
   if (process.env.VITEST) return import("./vite-test.ts").then(({ testPlugins }) => testPlugins());
 
   let isBuild = false;
+  let isApp = false;
   let siteChanged: ((modules: readonly EnvironmentModuleNode[]) => void) | undefined;
   let root = process.cwd();
+  let hasServerFunctions = false;
+  const writeOfApp = async () =>
+    registerApp(root, { look: (await readLook(root)).look, hasServerFunctions });
   /** What TanStack's names stand for, which Vite puts in their place before it asks anybody. */
   let entries = new Map<string, string>();
   // Two projects that run at the same time must not find each other's Runtime.
@@ -167,8 +185,9 @@ export function pakshi(): PluginOption {
   const joinSite: Plugin = {
     name: "pakshi",
     enforce: "pre",
-    config({ worker }, { command }) {
+    config({ worker, plugins }, { command }) {
       isBuild = command === "build";
+      isApp = hasOwnCloudflare(plugins, ours);
       return {
         server: { watch: { ignored: ["**/.pakshi/**"] } },
         // Vite builds the code of a web worker with these plugins alone.
@@ -182,12 +201,17 @@ export function pakshi(): PluginOption {
         },
       };
     },
-    configResolved(config) {
+    async configResolved(config) {
       if (/^\/./u.test(config.base))
         throw new Error(
-          `A Pakshi site begins at the root of its address, so its pages can't all be below "${config.base}". Take base out of vite.config.ts.`,
+          isApp
+            ? `This app has all of its pages below "${config.base}", and Pakshi doesn't work in such an app yet.`
+            : `A Pakshi site begins at the root of its address, so its pages can't all be below "${config.base}". Take base out of vite.config.ts.`,
         );
       root = config.root;
+      hasServerFunctions = hasTanStack(config);
+      if (isApp) await writeOfApp();
+      else await registerSite(root);
       entries = new Map(
         [routerEntry, ...between.keys()].flatMap((name) => [
           [name, name],
@@ -197,21 +221,27 @@ export function pakshi(): PluginOption {
         ]),
       );
     },
-    configEnvironment: (name) =>
-      name === "ssr"
-        ? // Otherwise Vite finds each package while the site loads, and starts that again.
-          { optimizeDeps: { entries: ["src/**/*.{ts,tsx}"], include: bundledByVite } }
-        : undefined,
+    // Otherwise Vite finds each package while the site loads, and starts that again. For a moment, there
+    // would be two of `pakshi`.
+    configEnvironment(name, { optimizeDeps }) {
+      if (!isApp)
+        return name === "ssr"
+          ? { optimizeDeps: { entries: ["src/**/*.{ts,tsx}"], include: bundledByVite } }
+          : undefined;
+      // Only Cloudflare's plugin lets Vite bundle the packages of a Worker.
+      const isWorker = name !== "client" && optimizeDeps?.noDiscovery === false;
+      return isWorker ? { optimizeDeps: { include: bundledInApp } } : undefined;
+    },
     resolveId(id, importer) {
       if (id === entry || id === loadedSite || id === lookOfSite) return `\0${id}`;
       const name = entries.get(id);
       if (name === undefined || importer?.startsWith(standIn)) return undefined;
-      const isWatched = isBuild && this.environment.name === "ssr";
+      const isWatched = isBuild && !isApp && this.environment.name === "ssr";
       return isWatched || name === routerEntry ? standInFor(name) : undefined;
     },
     async load(id) {
       if (id === standInFor(routerEntry))
-        return routerCode(this.environment.name === "client", isBuild);
+        return routerCode(this.environment.name === "client", { isBuild, isApp });
       if (id.startsWith(standIn)) return between.get(`#${id.slice(standIn.length)}`);
       if (id === `\0${entry}`) return entryCode(isBuild);
       if (id === `\0${loadedSite}`) return siteCode;
@@ -233,31 +263,45 @@ export function pakshi(): PluginOption {
       order: "post",
       /** The site loads again as a whole, and once for all files that are saved together. */
       handler({ modules }) {
-        if (this.environment.name !== "ssr" || !modules.length) return;
+        if (this.environment.name === "client" || !modules.length) return;
+        // What the site doesn't use changes as the app is used to.
+        if (isApp && !isPartOf(join(root, generatedFile), modules)) return;
         siteChanged?.(modules);
         return [];
       },
     },
     async configureServer(server) {
-      const development = await develop(server, {
-        root,
-        worker: await runtimeWorker(),
-        proof: { [localProof]: secret },
-        name: runtimeName,
-        secrets: new Set(secrets.keys()),
-      });
-      siteChanged = development.siteChanged;
+      let development: Awaited<ReturnType<typeof develop>> | undefined;
+      const start = async () => {
+        development = await develop(server, {
+          root,
+          name: isApp ? await runtimeOfApp(root) : runtimeName,
+          // An app can keep them elsewhere.
+          secrets: isApp ? null : new Set(secrets.keys()),
+          isApp,
+          hasRoutes: hasTanStack(server.config),
+        });
+        ({ siteChanged } = development);
+      };
+      if (isApp) {
+        beforeListening(server, start);
+        followFiles(server, root, writeOfApp);
+      } else await start();
       return () => {
         server.middlewares.use((request, response, goOn) => {
-          development.waitForSite(request, response).then(() => goOn(), goOn);
+          if (development) development.waitForSite(request, response).then(() => goOn(), goOn);
+          else goOn();
         });
       };
     },
   };
 
+  const isNoApp = ({ plugins }: UserConfig) => !hasOwnCloudflare(plugins, ours);
+
   /** Cloudflare's plugin writes its description of the Worker in the same moment, so this comes after it. */
   const describeSite: Plugin = {
     name: "pakshi:describe",
+    apply: isNoApp,
     buildApp: {
       order: "post",
       handler: ({ config }) =>
@@ -265,13 +309,20 @@ export function pakshi(): PluginOption {
     },
   };
 
-  return [
-    joinSite,
-    handlerFiles(),
-    pageFunctions(),
-    noServerFilesAsText(),
-    guardBrowser(),
-    checkPagesWithoutScripts(),
+  /** The build of an app has the form that its framework gives it, so this looks at the site alone. */
+  const checkSiteOfApp: Plugin = {
+    name: "pakshi:check-app",
+    apply: ({ plugins }, { command }) => command === "build" && hasOwnCloudflare(plugins, ours),
+    async configResolved(config) {
+      await checkApp(config.resolve.alias, {
+        root: config.root,
+        hasRoutes: hasTanStack(config),
+        warn: (line) => config.logger.warn(line),
+      });
+    },
+  };
+
+  const ofCloudflare = pluginsIn(
     cloudflare({
       inspectorPort: false,
       persistState: { path: ".pakshi/site" },
@@ -289,7 +340,6 @@ export function pakshi(): PluginOption {
             // A deployment has values of its own, and none of these may get into a build.
             ...(!isBuild && {
               ...Object.fromEntries([...secrets].map(([name, value]) => [name, text(value)])),
-              PAKSHI_LOCAL: text(secret),
               WORKFLOWS: {
                 type: "workflow" as const,
                 name: "workflows",
@@ -301,6 +351,64 @@ export function pakshi(): PluginOption {
         },
       }),
     }),
+  ).map((plugin): Plugin => ({ ...plugin, apply: isNoApp }));
+  const ours = new Set<object>(ofCloudflare);
+
+  return [
+    joinSite,
+    handlerFiles(),
+    pageFunctions(),
+    noServerFilesAsText(),
+    guardBrowser(),
+    checkPagesWithoutScripts(),
+    ...ofCloudflare,
     describeSite,
+    checkSiteOfApp,
   ];
+}
+
+/** The app's own configuration names the Runtime online, and here it has to have the same name. */
+async function runtimeOfApp(root: string) {
+  const { name } = await readOwnSite(root);
+  if (name === undefined)
+    throw new Error(
+      'Pakshi doesn\'t know what this app is called on Cloudflare. Write pakshi.json with the name of its Worker, as in { "name": "my-app" }.',
+    );
+  return namesBeside(name).runtime;
+}
+
+/** Whether this file imports one of the modules, directly or through others. */
+function isPartOf(file: string, modules: readonly EnvironmentModuleNode[]) {
+  const seen = new Set(modules);
+  // A set also goes through what is added on the way.
+  for (const module of seen) {
+    if (module.file === normalizePath(file)) return true;
+    for (const importer of module.importers) seen.add(importer);
+  }
+  return false;
+}
+
+/**
+ * Starts Pakshi for an app once its server listens. A framework can also open one for a moment while it
+ * builds, as Astro does, and nobody ever visits that.
+ */
+function beforeListening(server: ViteDevServer, start: () => Promise<void>) {
+  const listen = server.listen.bind(server);
+  server.listen = async (...args) => {
+    server.listen = listen;
+    await start();
+    return server.listen(...args);
+  };
+}
+
+/** `src/pakshi.gen.ts` names files, and has the colours of the stylesheets in it. */
+function followFiles({ watcher, config }: ViteDevServer, root: string, write: () => Promise<void>) {
+  const src = `${normalizePath(root)}/src/`;
+  const update = (path: string) => {
+    const file = normalizePath(path);
+    const isNamed = file.startsWith(`${src}handlers/`) || file.startsWith(`${src}texts/`);
+    if (!isNamed && !(file.startsWith(src) && file.endsWith(".css"))) return;
+    write().catch((error: Error) => config.logger.error(`Pakshi: ${error.message}`));
+  };
+  for (const event of ["add", "unlink", "change"] as const) watcher.on(event, update);
 }

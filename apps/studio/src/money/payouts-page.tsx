@@ -1,6 +1,6 @@
 import { dayOf } from "@repo/definition/values";
 import { download, Empty, Figure, Figures, Loaded, Section, useFormat } from "@repo/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 
@@ -29,10 +29,7 @@ export function PayoutsPage() {
   const time = timeOf(address, useClock(), useNow());
   const { from, until, steps } = time.now;
   const { before } = time;
-  const query = useQuery({
-    ...ask("money.payouts", { steps, until }),
-    placeholderData: keepPreviousData,
-  });
+  const query = useQuery(ask("money.payouts", { steps, until }));
   const { data: earlier } = useQuery(
     ask("money.payouts", { steps: before.steps, until: before.until }),
   );
@@ -98,9 +95,7 @@ function OneCurrency({ paidOut, earlier, time }: OneCurrencyProps) {
         <Figure
           label={text.received}
           value={money(received)}
-          change={
-            time.isCompared ? changeOf(received.$money[0], earlier?.received.$money[0]) : undefined
-          }
+          change={changeOf(received.$money[0], earlier?.received.$money[0])}
         />
         <Figure label={text.fees} value={money(fees)} />
         <Figure label={text.count} value={number(count)} />

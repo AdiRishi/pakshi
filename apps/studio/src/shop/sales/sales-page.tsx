@@ -1,6 +1,6 @@
 import { nameOfThing } from "@repo/definition/values";
 import { download, Empty, Figure, Figures, Loaded, Section, useFormat } from "@repo/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 
@@ -29,10 +29,7 @@ export function SalesPage() {
   const address = useSearch();
   const time = timeOf(address, useClock(), useNow());
   const { from, until } = time.now;
-  const sales = useQuery({
-    ...ask("shop.sales", { from, until }),
-    placeholderData: keepPreviousData,
-  });
+  const sales = useQuery(ask("shop.sales", { from, until }));
   return (
     <Page
       title={text.title}
@@ -71,15 +68,14 @@ function Numbers({ sold, time }: { sold: Sold; time: ReportTime }) {
   const changeOf = useChange();
   const { now, before } = time;
   const { data: earlier } = useQuery(ask("shop.sales", { from: before.from, until: before.until }));
-  const { data: points } = useQuery({
-    ...ask("shop.sales_over_time", { steps: now.steps, until: now.until }),
-    placeholderData: keepPreviousData,
-  });
+  const { data: points } = useQuery(
+    ask("shop.sales_over_time", { steps: now.steps, until: now.until }),
+  );
   const { data: pointsBefore } = useQuery(
     ask("shop.sales_over_time", { steps: before.steps, until: before.until }),
   );
   const change = (of: (sold: Sold) => number, isLessBetter = false) =>
-    time.isCompared && earlier ? changeOf(of(sold), of(earlier), isLessBetter) : undefined;
+    earlier ? changeOf(of(sold), of(earlier), isLessBetter) : undefined;
   const amount = (label: string, which: "total" | "delivery" | "refunded") => (
     <Figure
       label={label}

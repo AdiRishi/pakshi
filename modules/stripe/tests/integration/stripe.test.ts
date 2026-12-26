@@ -279,7 +279,7 @@ it("says what was in each payout that Stripe made by itself", async () => {
   expect(payouts).not.toBeNull();
   if (!payouts) return;
   const { settled } = await connection.run(payouts({ since: now, beyond: now }));
-  const payout = { id: "po_1", at: new Date(arrives * 1000) };
+  const payout = { id: "po_1", at: "2027-03-12" };
   expect(settled).toMatchObject([
     {
       kind: "payment",

@@ -52,6 +52,7 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
     "@pakshi/cli",
     "@tanstack/react-router",
     "@tanstack/start-storage-context",
+    "cloudflare:workers",
     "node:async_hooks",
     "node:crypto",
     "react",
