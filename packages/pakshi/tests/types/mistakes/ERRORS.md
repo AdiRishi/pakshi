@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 227 mistakes.
-- 133 answer with a sentence of Pakshi's in the first line.
+- 234 mistakes.
+- 136 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 86 are TypeScript's own message.
+- 90 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -30,7 +30,7 @@ Argument of type 'string' is not assignable to parameter of type 'Problem<"Only 
 ## 3. A private field without asking for it
 
 ```ts
-look((await school.data.courses.get("id"))!.modules[0]!.lessons[0]!.video);
+look((await school.data.courses.get({ id: "id" }))!.modules[0]!.lessons[0]!.video);
 ```
 
 ```text
@@ -40,7 +40,7 @@ Property 'video' does not exist on type '{ readonly id: string; readonly title: 
 ## 4. No check for null
 
 ```ts
-look((await school.data.courses.get("id")).title);
+look((await school.data.courses.get({ id: "id" })).title);
 ```
 
 ```text
@@ -90,7 +90,7 @@ Argument of type '"order.paid"' is not assignable to parameter of type '"order.p
 ## 9. `mine` on a collection that isn't owned
 
 ```ts
-await food.data.lots.mine.list();
+await food.data.lots.mine.list({ limit: 5 });
 ```
 
 ```text
@@ -114,13 +114,13 @@ await paper.data.articles.list({ limit: 10 });
 ```
 
 ```text
-Argument of type '{ limit: number; }' is not assignable to parameter of type 'Filtered<Where<{ title: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>; slug: Field<"slug", string, string, false…'.
+Argument of type '{ limit: number; }' is not assignable to parameter of type 'InLanguage<"en" | "fr" | "mfe"> & Filtered<Where<{ title: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>; slug: F…'.
 ```
 
 ## 12. A reference by its short name
 
 ```ts
-await paper.data.articles.list({ language: "en", where: { section: "id" } });
+await paper.data.articles.list({ language: "en", where: { section: "id" }, limit: 5 });
 ```
 
 ```text
@@ -130,7 +130,7 @@ Type 'string' is not assignable to type 'Problem<"Filter by sectionId.">'.
 ## 13. A read inside a batch
 
 ```ts
-data.lots.get("id");
+data.lots.get({ id: "id" });
 ```
 
 ```text
@@ -151,7 +151,7 @@ Property '"The changes in a batch can't be async. Read and wait before site.batc
 ## 15. An option of a select that doesn't exist
 
 ```ts
-await food.data.referrals.list({ where: { status: "done" } });
+await food.data.referrals.list({ where: { status: "done" }, limit: 5 });
 ```
 
 ```text
@@ -261,7 +261,7 @@ Object literal may only specify known properties, and 'increment' does not exist
 ## 27. An unknown thing to include
 
 ```ts
-await paper.data.articles.get("id", { language: "en", include: { writer: true } });
+await paper.data.articles.get({ id: "id" }, { language: "en", include: { writer: true } });
 ```
 
 ```text
@@ -281,7 +281,7 @@ Property 'list' does not exist on type 'SingleClient<Collection<"single", { head
 ## 31. A filter with a value that may be missing
 
 ```ts
-await food.data.referrals.list({ where: { accountId: maybe } });
+await food.data.referrals.list({ where: { accountId: maybe }, limit: 5 });
 ```
 
 ```text
@@ -291,7 +291,7 @@ Type 'string | undefined' is not assignable to type 'string & Problem<"accountId
 ## 32. A typo in a filter, beside a good one
 
 ```ts
-await food.data.referrals.list({ where: { status: "waiting", famly: "x" } });
+await food.data.referrals.list({ where: { status: "waiting", famly: "x" }, limit: 5 });
 ```
 
 ```text
@@ -763,7 +763,7 @@ Type 'undefined' is not assignable to type 'string'.
 ## 78. Someone else's records through `mine`
 
 ```ts
-await cookery.data.bookings.mine.list({ where: { accountId: "x" } });
+await cookery.data.bookings.mine.list({ where: { accountId: "x" }, limit: 5 });
 ```
 
 ```text
@@ -773,7 +773,7 @@ Object literal may only specify known properties, and 'accountId' does not exist
 ## 79. A private link without asking for it
 
 ```ts
-look((await wedding.data.households.get("id"))!.invitation);
+look((await wedding.data.households.get({ id: "id" }))!.invitation);
 ```
 
 ```text
@@ -1188,7 +1188,7 @@ Type '"Offline"' is not assignable to type 'Test<"In person" | "Online"> | undef
 ## 123. The address of an entry without a page
 
 ```ts
-look((await paper.data.authors.get("id", { language: "en" }))!.url);
+look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 ```
 
 ```text
@@ -1198,7 +1198,7 @@ Property 'url' does not exist on type '{ readonly id: string; readonly published
 ## 124. Search data of an entry without a page
 
 ```ts
-look((await paper.data.authors.get("id", { language: "en" }))!.seo);
+look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 ```
 
 ```text
@@ -1366,7 +1366,7 @@ Property '"There is no field \"film\" beside this one."' is missing in type 'Fie
 ## 140. The whole transcript of every talk in a list
 
 ```ts
-look((await archive.data.talks.list()).items.map((talk) => talk.transcript));
+look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.transcript));
 ```
 
 ```text
@@ -1406,7 +1406,7 @@ Argument of type '{}' is not assignable to parameter of type 'OneEntry<SearchNam
 ## 144. The address of a product without a page
 
 ```ts
-look((await defineSite({ ...bakery, shop: { deliverTo: ["GB"] } }).shop.products.get("id"))!.url);
+look(baked!.url);
 ```
 
 ```text
@@ -1416,7 +1416,7 @@ Property 'url' does not exist on type '{ readonly id: string; readonly slug: str
 ## 145. A component that would lose the pictures and quotes
 
 ```ts
-Plain({ value: (await paper.data.articles.get("id", { language: "en" }))!.body });
+Plain({ value: (await paper.data.articles.get({ id: "id" }, { language: "en" }))!.body });
 ```
 
 ```text
@@ -1780,7 +1780,7 @@ await school.data.courses.findMany({ where: { title: "x" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'where' does not exist in type 'Problem<"Use list({ where }), or all({ where }) for every match.">'.
+Object literal may only specify known properties, and 'where' does not exist in type 'Problem<"Use list({ where, limit }), or all({ where }) for every match.">'.
 ```
 
 ## 181. find
@@ -1790,7 +1790,7 @@ await school.data.courses.find({ slug: "raag-yaman" });
 ```
 
 ```text
-Object literal may only specify known properties, and 'slug' does not exist in type 'Problem<"Use get({ slug }) for one, and list({ where }) for several.">'.
+Object literal may only specify known properties, and 'slug' does not exist in type 'Problem<"Use get({ slug }) for one, and list({ where, limit }) for several.">'.
 ```
 
 ## 182. findFirst
@@ -1826,7 +1826,7 @@ Argument of type 'string' is not assignable to parameter of type 'Problem<"Use d
 ## 185. take
 
 ```ts
-await school.data.courses.list({ take: 5 });
+await school.data.courses.list({ take: 5, limit: 5 });
 ```
 
 ```text
@@ -1840,13 +1840,13 @@ await school.data.courses.list({ limit: 10, skip: 10 });
 ```
 
 ```text
-Type 'number' is not assignable to type 'Problem<"Use cursor, with the nextCursor of the page before.">'.
+Type 'number' is not assignable to type 'Problem<"Use page: 2 for page numbers, or cursor for Show more.">'.
 ```
 
 ## 187. sort
 
 ```ts
-await school.data.courses.list({ sort: { title: "asc" } });
+await school.data.courses.list({ sort: { title: "asc" }, limit: 5 });
 ```
 
 ```text
@@ -1856,7 +1856,7 @@ Object literal may only specify known properties, and 'title' does not exist in 
 ## 188. populate
 
 ```ts
-await food.data.referrals.list({ populate: ["account"] });
+await food.data.referrals.list({ populate: ["account"], limit: 5 });
 ```
 
 ```text
@@ -1866,7 +1866,7 @@ Property '"Use include, as in include: { course: true }."' is missing in type 's
 ## 189. filter
 
 ```ts
-await food.data.referrals.list({ filter: { family: "Okafor" } });
+await food.data.referrals.list({ filter: { family: "Okafor" }, limit: 5 });
 ```
 
 ```text
@@ -2026,7 +2026,7 @@ Property 'GBP' is missing in type '{ INR: Amount<"INR">; }' but required in type
 ## 205. A filter by a price
 
 ```ts
-await courses.list({ where: { price: { lte: money(50, "GBP") } } });
+await courses.list({ where: { price: { lte: money(50, "GBP") } }, limit: 5 });
 ```
 
 ```text
@@ -2086,7 +2086,7 @@ Argument of type 'Amount<"GBP">' is not assignable to parameter of type 'Amount<
 ## 211. A read in a currency that no price of the site has
 
 ```ts
-await courses.list({ currency: "EUR", orderBy: { price: "asc" } });
+await courses.list({ currency: "EUR", orderBy: { price: "asc" }, limit: 5 });
 ```
 
 ```text
@@ -2096,7 +2096,7 @@ Type '"EUR"' is not assignable to type '"GBP" | "INR" | undefined'.
 ## 212. A filter by an amount that can be in several currencies
 
 ```ts
-await courses.list({ where: { paid: money(25, "GBP") } });
+await courses.list({ where: { paid: money(25, "GBP") }, limit: 5 });
 ```
 
 ```text
@@ -2116,7 +2116,7 @@ Property '"cookId names a person with an account. Add accounts to the site, or n
 ## 214. A filter by the person and not by the field that holds the ID
 
 ```ts
-await cooked.list({ where: { cook: "u1" } });
+await cooked.list({ where: { cook: "u1" }, limit: 5 });
 ```
 
 ```text
@@ -2126,7 +2126,7 @@ Type 'string' is not assignable to type 'Problem<"Filter by cookId.">'.
 ## 215. An order by an amount that can be in several currencies
 
 ```ts
-await courses.list({ orderBy: { paid: "asc" } });
+await courses.list({ orderBy: { paid: "asc" }, limit: 5 });
 ```
 
 ```text
@@ -2166,7 +2166,7 @@ Property 'country' is missing in type '{ line1: string; city: string; }' but req
 ## 219. A filter by a part of an address
 
 ```ts
-await shops.list({ where: { address: { city: "Leeds" } } });
+await shops.list({ where: { address: { city: "Leeds" } }, limit: 5 });
 ```
 
 ```text
@@ -2279,6 +2279,76 @@ body: field.richText({ blocks: { quote: { words: field.text({ translated: true }
 
 ```text
 Type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>' is not assignable to type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never> & Problem<"A text goes to a language as a whole, with its blocks. Set translated: true on the field.richText.">'.
+```
+
+## 230. A list without a number
+
+```ts
+look((await food.data.referrals.list()).items);
+```
+
+```text
+Property 'items' does not exist on type 'Unavailable<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
+```
+
+## 231. A list with a filter and without a number
+
+```ts
+await food.data.referrals.list({ where: { status: "waiting" } });
+```
+
+```text
+Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'MayChoose<"en-GB"> & Filtered<Where<{ family: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; people: Field<"num…'.
+```
+
+## 232. A text that could be an ID or a slug
+
+```ts
+await food.data.referrals.get("okafor");
+```
+
+```text
+Argument of type '"okafor"' is not assignable to parameter of type '"okafor" & Problem<"A text could be an ID or a slug. Write get({ id }) or get({ slug }).">'.
+```
+
+## 233. The number of all matches, without asking for it
+
+```ts
+look((await food.data.referrals.list({ limit: 5 })).total);
+```
+
+```text
+Property 'total' does not exist on type '{ readonly items: readonly { readonly id: string; readonly version: string; readonly createdAt: Date; readonly updatedAt: Date; readonly paymentId: string | nul…'.
+```
+
+## 234. offset
+
+```ts
+await food.data.referrals.list({ limit: 5, offset: 5 });
+```
+
+```text
+Type 'number' is not assignable to type 'Problem<"Use page: 2 for page numbers, or cursor for Show more.">'.
+```
+
+## 235. All of them without `await`
+
+```ts
+look(food.data.referrals.all().length);
+```
+
+```text
+Property 'length' does not exist on type 'Everything<{ readonly id: string; readonly version: string; readonly createdAt: Date; readonly updatedAt: Date; readonly paymentId: string | null; readonly acco…'.
+```
+
+## 236. An account by a text
+
+```ts
+await food.accounts.get("asha@example.com");
+```
+
+```text
+Argument of type 'string' is not assignable to parameter of type '{ readonly id: string; } | { readonly email: string; }'.
 ```
 
 ## 240. A menu that begins with a page that the site doesn't have

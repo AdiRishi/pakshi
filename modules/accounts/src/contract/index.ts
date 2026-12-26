@@ -1,5 +1,15 @@
 import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
-import { call, calls, contract, hook, listing, operation, pageOf } from "@repo/module/contract";
+import {
+  call,
+  calls,
+  contract,
+  hook,
+  listing,
+  operation,
+  pageOf,
+  siteListing,
+  sitePageOf,
+} from "@repo/module/contract";
 import { Html } from "@repo/pages/html";
 import * as Schema from "effect/Schema";
 
@@ -86,13 +96,9 @@ export const accounts = contract("accounts", {
       says: "One page of all accounts, the newest first.",
       input: {
         where: Values,
-        limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
-        cursor: Schema.NullOr(Schema.String),
+        ...siteListing,
       },
-      output: Schema.Struct({
-        items: Schema.Array(Account),
-        nextCursor: Schema.NullOr(Schema.String),
-      }),
+      output: Schema.Struct(sitePageOf(Account)),
       who: site,
       reads: true,
     }),

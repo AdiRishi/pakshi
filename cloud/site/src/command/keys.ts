@@ -32,16 +32,14 @@ export async function addKey(project: Project, name: string, madeBy: string) {
 }
 
 export async function listKeys(projectId: string) {
-  const { items } = await site.data.deployKeys.list({
+  return await site.data.deployKeys.all({
     where: { projectId },
     orderBy: { createdAt: "asc" },
-    limit: 100,
   });
-  return items;
 }
 
 export async function endKey(projectId: string, id: string) {
-  const key = await site.data.deployKeys.get(id);
+  const key = await site.data.deployKeys.get({ id });
   if (key?.projectId !== projectId) return;
   await site.data.deployKeys.delete(id, { forever: true });
   await dropPreview(projectId);

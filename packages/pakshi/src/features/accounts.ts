@@ -4,7 +4,9 @@ import type {
   Changes,
   New,
   Read,
+  Say,
   Simplify,
+  Unavailable,
   Where,
   Field,
   Fields,
@@ -13,9 +15,9 @@ import type {
 
 import { currentContext, requireVisitor } from "../calling/context.ts";
 import { signInRedirect } from "../calling/redirect.ts";
-import type { Page } from "../data/client-types.ts";
-import { largestPage, pageSize, type ListOptions } from "../data/client.ts";
 import { encodeFields, encodeFilter } from "../data/encode.ts";
+import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
+import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import type { Scope } from "../scope.ts";
 
@@ -76,22 +78,23 @@ export interface Accounts<S extends SiteDefinition> {
   /** The visitor's account. Sends anyone else to the sign-in page and back. */
   require(): Promise<AccountOf<S>>;
   /** An account by its ID or its email, or `null`. Somebody who only ordered has none. */
-  get(who: string | { readonly email: string }): Promise<AccountOf<S> | null>;
+  get(who: { readonly id: string } | { readonly email: string }): Promise<AccountOf<S> | null>;
   /**
    * One page of all accounts, the newest first. It doesn't check who asks, so in a page look first
    * whether this visitor may see everybody. For who may open something, use `site.system.access.holders`.
    */
-  list<const W extends AccountWhere<S>>(options?: {
-    /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */
-    where?: W & Checked<W, AccountWhere<S>>;
-    /** Up to 100. The default is 25. */
-    limit?: number;
-    cursor?: string | null;
-  }): Promise<Page<AccountOf<S>>>;
-  /** Every match, for a `for await` loop in a job. */
+  list<const W extends AccountWhere<S>, T extends boolean = false>(
+    options: Paged<T> & {
+      /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */
+      where?: W & Checked<W, AccountWhere<S>>;
+    },
+  ): Promise<Page<AccountOf<S>, T>>;
+  /** @deprecated */
+  list(): Unavailable<Say<"noLimit">>;
+  /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<const W extends AccountWhere<S>>(options?: {
     where?: W & Checked<W, AccountWhere<S>>;
-  }): AsyncIterable<AccountOf<S>>;
+  }): Everything<AccountOf<S>>;
   /**
    * For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass
    * your own required account fields too. If they have an account, you get that one, unchanged. If
@@ -141,38 +144,29 @@ export function accountsClient({ ask, definition }: Scope) {
     return { values: encodeFields(fields, values, { name: "accounts", files }), files };
   };
 
-  const list = async ({
-    where = {},
-    limit = pageSize,
-    cursor = null,
-  }: Pick<ListOptions, "where" | "limit" | "cursor"> = {}): Promise<Page<FoundAccount>> =>
-    ask("accounts.page", {
-      where: encodeFilter("accounts", where),
-      limit,
-      cursor,
-    });
+  const read = async (
+    { where = {} }: { readonly where?: ValueObject },
+    listing: ReturnType<typeof listingOf>,
+  ) =>
+    showPage<FoundAccount, boolean>(
+      await ask("accounts.page", { where: encodeFilter("accounts", where), ...listing }),
+    );
 
   return {
     current,
     async require() {
-      requireVisitor("A handler has no visitor. Use site.accounts.get(accountId).");
+      requireVisitor("A handler has no visitor. Use site.accounts.get({ id: accountId }).");
       const account = await current();
       if (!account) throw signInRedirect(currentContext(), signInPath(definition));
       return account;
     },
-    get: async (who: string | { readonly email: string }): Promise<FoundAccount | null> =>
-      ask("accounts.get", {
-        by: who instanceof Object ? { email: who.email } : { id: who },
-      }),
-    list,
-    async *all({ where }: Pick<ListOptions, "where"> = {}) {
-      let cursor: string | null = null;
-      do {
-        const page = await list({ ...(where && { where }), limit: largestPage, cursor });
-        yield* page.items;
-        cursor = page.nextCursor;
-      } while (cursor !== null);
-    },
+    get: async (
+      who: { readonly id: string } | { readonly email: string },
+    ): Promise<FoundAccount | null> => ask("accounts.get", { by: who }),
+    list: async (options: PageOptions & { readonly where?: ValueObject } = {}) =>
+      read(options, listingOf(options)),
+    all: (options: { readonly where?: ValueObject } = {}) =>
+      everything("accounts", (listing) => read(options, listing)),
     async add(
       person: ValueObject,
       { invite = false }: { readonly invite?: boolean | Invitation } = {},

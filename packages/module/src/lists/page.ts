@@ -30,22 +30,69 @@ export const checkLimit = Effect.fnUntraced(function* (limit = usual) {
   return limit;
 });
 
+/** The most that `all()` reads at once. It goes on by itself, so nobody sees these pages. */
+const mostOfAll = 250;
+
+/** How much of a list the site's code wants. */
+interface SiteAsked {
+  readonly limit: number;
+  readonly cursor: string | null;
+  readonly page: number | null;
+  readonly total: boolean;
+  readonly isAll: boolean;
+}
+
+/** Checks what the site's code asks of a list, for `readPage`. */
+export const checkPage = Effect.fnUntraced(function* (asked: SiteAsked) {
+  const { limit, cursor, page, total, isAll } = asked;
+  if (isAll) return { limit: Math.min(limit, mostOfAll), cursor };
+  if (page !== null && page < 1)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `page is ${page}, and the first page is 1.`,
+    });
+  if (page !== null && cursor !== null)
+    return yield* new Refusal({
+      code: "invalid",
+      message: "A list takes a page or a cursor, not both.",
+      fix: 'Use page for page numbers, and cursor for "Show more".',
+    });
+  return {
+    limit: yield* checkLimit(limit),
+    cursor,
+    skip: ((page ?? 1) - 1) * limit,
+    counts: total,
+    isLenient: true,
+  } satisfies HowMuch;
+});
+
 /** SQL with a `?` for each value. */
 interface Condition {
   readonly text: string;
   readonly values: readonly unknown[];
 }
 
-export interface PageAsked {
+/** How much of a list to read, and from where. */
+export interface HowMuch {
+  readonly limit: number;
+  readonly cursor: string | null;
+  /** How many to leave out before the first one, for page numbers. */
+  readonly skip?: number;
+  /** Counts them all, and remembers which they were, for whoever chooses all of them. */
+  readonly total?: boolean | undefined;
+  /** Only counts them. */
+  readonly counts?: boolean;
+  /** A cursor that isn't one of this list starts from the top, such as one from an old address. */
+  readonly isLenient?: boolean;
+}
+
+export interface PageAsked extends HowMuch {
   readonly columns: string;
   /** The table, with a name for it if the rest uses one. */
   readonly from: string;
   readonly where: Condition;
   /** The last one tells any two rows apart, and is never empty. */
   readonly order: readonly Order[];
-  readonly limit: number;
-  readonly cursor: string | null;
-  readonly total?: boolean | undefined;
   /** What makes this list another one than the next, so that a cursor can't change it. */
   readonly list: readonly Json[];
 }
@@ -68,41 +115,52 @@ export const readPage = <Row extends object>({
   order,
   limit,
   cursor,
+  skip = 0,
   total = false,
+  counts = false,
+  isLenient = false,
   list,
 }: PageAsked) =>
   Effect.gen(function* () {
     const { sql, batch } = yield* Database;
     const query = yield* fingerprint(list);
     const whole: Part = { text: "1", values: [], order };
-    const parts =
-      cursor === null ? [whole] : partsAfter(order, yield* readCursor(cursor, query, order));
+    const after =
+      cursor === null
+        ? undefined
+        : yield* readCursor(cursor, query, order).pipe(
+            Effect.catchIf(
+              () => isLenient,
+              () => Effect.undefined,
+            ),
+          );
+    const parts = after ? partsAfter(order, after) : [whole];
     const keys = order.map(({ value }, index) => `${value} AS key${index}`).join(", ");
     type Keyed = Row & { readonly [key: `key${number}`]: string | number | null };
     const reading = parts.map((part) =>
       sql.unsafe<Keyed>(
         `SELECT ${columns}, ${keys} FROM ${from} WHERE ${where.text} AND ${part.text}
-          ORDER BY ${inOrder(part.order)} LIMIT ${limit + 1}`,
+          ORDER BY ${inOrder(part.order)} LIMIT ${limit + 1} OFFSET ${skip}`,
         [...where.values, ...part.values],
       ),
     );
-    const counting = sql.unsafe<Counted>(
-      total
-        ? `SELECT count(*) AS total, json_group_array(key) FILTER (WHERE number <= ${mostChosen}) AS keys
-            FROM (SELECT ${rowKey(order)} AS key, row_number() OVER () AS number
-              FROM ${from} WHERE ${where.text})`
-        : "SELECT NULL AS total, '[]' AS keys",
-      total ? where.values : [],
-    );
+    const counted = total
+      ? `SELECT count(*) AS total, json_group_array(key) FILTER (WHERE number <= ${mostChosen}) AS keys
+          FROM (SELECT ${rowKey(order)} AS key, row_number() OVER () AS number
+            FROM ${from} WHERE ${where.text})`
+      : counts
+        ? `SELECT count(*) AS total, '[]' AS keys FROM ${from} WHERE ${where.text}`
+        : "SELECT NULL AS total, '[]' AS keys";
+    const counting = sql.unsafe<Counted>(counted, total || counts ? where.values : []);
     // Together, so that the number and the rows are of the same moment.
-    const [[counted], ...found] = yield* batch([counting, ...reading]).pipe(
+    const [[all], ...found] = yield* batch([counting, ...reading]).pipe(
       Effect.catchTag("RuleBroken", Effect.die),
     );
-    const all = found.flat();
-    const rows = all.slice(0, limit);
+    const read = found.flat();
+    const rows = read.slice(0, limit);
     const last = rows.at(-1);
     const nextCursor =
-      last && all.length > limit
+      last && read.length > limit
         ? yield* writeCursor(
             query,
             order.map((_, index) => last[`key${index}`] ?? null),
@@ -110,7 +168,7 @@ export const readPage = <Row extends object>({
         : null;
     // Afterwards, so that nothing on this page is newer than that.
     const readAt = yield* Clock.currentTimeMillis;
-    const digest = yield* digestOf(readKeys(counted?.keys ?? "[]"));
+    const digest = yield* digestOf(readKeys(all?.keys ?? "[]"));
     const seen = total ? writeSeen({ readAt, digest }) : null;
-    return { rows, nextCursor, total: counted?.total ?? null, seen };
+    return { rows, nextCursor, total: all?.total ?? null, seen };
   });

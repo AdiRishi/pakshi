@@ -1,6 +1,6 @@
 import { chooseLanguage, Published } from "@repo/data";
 import { productsCollection } from "@repo/definition";
-import { Database, Refusal } from "@repo/module/runtime";
+import { checkPage, Database, type HowMuch } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 
@@ -11,8 +11,6 @@ import { shopOfSite } from "../site.ts";
 import { findCategory } from "./categories.ts";
 import { presentProducts } from "./product.ts";
 import { termOf } from "./terms.ts";
-
-const mostAtOnce = 100;
 
 export const getProduct = Effect.fn("shop.products.get")(function* ({
   by,
@@ -32,45 +30,40 @@ export const getProduct = Effect.fn("shop.products.get")(function* ({
 export const listProducts = Effect.fn("shop.products.list")(function* ({
   category,
   search,
-  limit,
-  cursor,
   language,
+  ...listing
 }: ShopInput<"shop.products.list">) {
   yield* shopOfSite;
   const published = yield* Published;
   const inLanguage = yield* chooseLanguage(language);
   const words = wordsOf(search ?? "", inLanguage);
   if (category === null && !words.length) {
-    const page = yield* published.list(productsCollection, { language, limit, cursor });
+    const page = yield* published.list(productsCollection, { ...listing, language });
     return { ...page, items: yield* presentProducts(page.items, language) };
   }
 
-  if (limit < 1 || limit > mostAtOnce)
-    return yield* new Refusal({
-      code: "invalid",
-      message: `limit is ${limit}, and can be from 1 to ${mostAtOnce}.`,
-      fix: "Use nextCursor for the rest.",
-    });
+  const asked = yield* checkPage(listing);
   const found = category === null ? null : yield* findCategory(category, inLanguage);
-  if (category !== null && found === null) return { items: [], nextCursor: null };
-  const { ids, nextCursor } = yield* findByWords(
+  if (category !== null && found === null)
+    return { items: [], nextCursor: null, total: listing.total ? 0 : null };
+  const { ids, nextCursor, total } = yield* findByWords(
     found === null ? termOf.all : termOf.category(found),
     words,
-    { language: inLanguage, limit, cursor },
+    { ...asked, language: inLanguage },
   );
   const rows = yield* published.read(productsCollection, ids, language);
   const items = yield* presentProducts(
     ids.map((id) => rows.get(id)).filter((row) => row !== undefined),
     language,
   );
-  return { items, nextCursor };
+  return { items, nextCursor, total };
 });
 
 /** The products with a term that have all of these words too, the newest first. */
 const findByWords = Effect.fnUntraced(function* (
   among: string,
   words: readonly string[],
-  { language, limit, cursor }: { language: string; limit: number; cursor: string | null },
+  { language, limit, cursor, skip = 0, counts = false }: HowMuch & { readonly language: string },
 ) {
   const { sql } = yield* Database;
   const { where, isShort } = yield* havingAll(
@@ -81,16 +74,20 @@ const findByWords = Effect.fnUntraced(function* (
       of: sql`t.product`,
     },
   );
+  const matching = sql`shop_terms t
+    WHERE t.language = ${language} AND t.term = ${among} AND ${where}`;
+  const [counted] = counts
+    ? yield* sql<{ total: number }>`SELECT count(*) AS total FROM ${matching}`
+    : [];
   const found = yield* sql<{ product: string; published_at: number }>`
-    SELECT t.product, t.published_at FROM shop_terms t
-    WHERE t.language = ${language} AND t.term = ${among} AND ${where}
+    SELECT t.product, t.published_at FROM ${matching}
       AND ${older(sql, cursor, { time: "t.published_at", id: "t.product" })}
     ORDER BY ${sql.literal(isShort ? "+" : "")}t.published_at DESC, t.product DESC
-    LIMIT ${limit + 1}`;
+    LIMIT ${limit + 1} OFFSET ${skip}`;
   const { items, nextCursor } = pageOf(
     found,
     ({ published_at: time, product }) => [time, product],
     limit,
   );
-  return { ids: items.map(({ product }) => product), nextCursor };
+  return { ids: items.map(({ product }) => product), nextCursor, total: counted?.total ?? null };
 });

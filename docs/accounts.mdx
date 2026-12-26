@@ -44,11 +44,11 @@ import { site } from "./site";
 
 export const listMine = createServerFn().handler(async () => {
   const account = await site.accounts.require();
-  const { items } = await site.data.absences.mine.list({
+  const absences = await site.data.absences.mine.all({
     where: { evening: { gte: site.today() } },
     orderBy: { evening: "asc" },
   });
-  return { voice: account.voice, absences: items };
+  return { voice: account.voice, absences };
 });
 
 const absence = z.object({ evening: z.iso.date() });
@@ -69,8 +69,8 @@ export const addAbsence = createServerFn({ method: "POST" })
 export const listAll = createServerFn().handler(async () => {
   const { leader } = await site.accounts.require();
   if (!leader) throw redirect({ to: "/" });
-  const { items } = await site.data.absences.list({ include: { account: true }, limit: 100 });
-  return items.map(({ evening, account }) => ({ evening, who: account?.name ?? account?.email ?? account?.phone }));
+  const absences = await site.data.absences.all({ include: { account: true } });
+  return absences.map(({ evening, account }) => ({ evening, who: account?.name ?? account?.email ?? account?.phone }));
 });
 ```
 
@@ -103,9 +103,9 @@ function Mine() {
 
 - `site.accounts.current()` is the visitor's account, or `null`.
 - `site.accounts.require()` sends anyone else to the sign-in page. They come back to the page that they were on.
-- `site.accounts.get(id)` and `get({ email })` find any account.
+- `site.accounts.get({ id })` and `get({ email })` find any account.
 - Every account has an `id` and an `email`. `name`, `phone` and `language` are `null` until somebody fills them in. `language` is one of your `languages`, and says in which of them Pakshi sends the person their invitation. At the first sign-in, it becomes the language of the page.
-- `site.accounts.list({ where: { voice: "Alto" } })` brings a page of them, the newest first, and `all({ where })` every one in a `for await` loop. `where` takes your own fields, `email`, `name`, `phone` and `language`, [as for records](./records.mdx#read). Neither checks who asks. To write to everybody, see [Letters to everybody](./letters.mdx).
+- `site.accounts.list({ where: { voice: "Alto" }, limit: 50 })` brings a page of them, the newest first, and `all({ where })` every one. They take `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read), and takes your own fields, `email`, `name`, `phone` and `language`. Neither checks who asks. To write to everybody, see [Letters to everybody](./letters.mdx).
 
 ## The pages that Pakshi serves
 
@@ -203,7 +203,7 @@ const foodBank = defineSite({
 async function listParcels() {
   const { partnerId } = await foodBank.accounts.require();
   if (!partnerId) return [];
-  return (await foodBank.data.parcels.list({ where: { partnerId } })).items;
+  return await foodBank.data.parcels.all({ where: { partnerId } });
 }
 ```
 
@@ -273,14 +273,14 @@ const plain = defineSite({
   languages: ["en"],
   data: { notes: records({ fields: { text: field.text() } }) },
 });
-await plain.data.notes.mine.list();
+await plain.data.notes.mine.list({ limit: 10 });
 // Error: Add owned: true to this collection in src/site.ts, so that each record belongs to an account.
 ```
 
 | Message | What to do |
 | --- | --- |
 | `accounts needs email, for sign-in codes` | Add `email: { from }`. |
-| `A handler has no visitor. Use site.accounts.get(accountId).` | Take the ID from the event or the record. |
+| `A handler has no visitor. Use site.accounts.get({ id: accountId }).` | Take the ID from the event or the record. |
 | `Your role can't change "Leader"` | The field has `changeNeeds`. An owner changes it. |
 | `A new account has no leader yet, and visitors can't set it` | Give the field a default or `optional: true`. |
 | `An invitation is an email, and this site doesn't send any` | Add `email: { from }`, or leave out `invite`. Nobody was added. |

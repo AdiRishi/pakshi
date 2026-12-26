@@ -74,12 +74,11 @@ site.report("unfinished", {
     by: field.text({ label: "How it gets there" }),
   },
   async rows() {
-    const { items } = await site.data.referrals.list({
+    const left = await site.data.referrals.all({
       where: { day: { lt: site.today() }, status: { in: [waiting, "To pack", "Packed"] } },
       orderBy: { day: "asc" },
       withPrivate: true,
-      limit: 100,
     });
-    return items.map(({ day, status, name, by }) => ({ day, status, name, by }));
+    return left.map(({ day, status, name, by }) => ({ day, status, name, by }));
   },
 });

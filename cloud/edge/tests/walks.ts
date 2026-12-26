@@ -34,8 +34,8 @@ async function doWhat(request: Request) {
   const { pathname } = new URL(request.url);
   switch (pathname) {
     case "/": {
-      const { items } = await site.data.bookings.list();
-      return items.map(({ name, photo }) => `${name} ${photo?.url ?? "without a photo"}`).join();
+      const bookings = await site.data.bookings.all();
+      return bookings.map(({ name, photo }) => `${name} ${photo?.url ?? "without a photo"}`).join();
     }
     case "/me":
       return (await site.accounts.current())?.email ?? "nobody";

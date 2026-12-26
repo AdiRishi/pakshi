@@ -79,7 +79,7 @@ const course = {
 it("reads dates, money, pictures and texts as the site's own values", async () => {
   const site = makeSite();
   const { visit } = openSite(site, { answer: () => course });
-  const { result } = await visit(() => site.data.courses.get("c1"));
+  const { result } = await visit(() => site.data.courses.get({ id: "c1" }));
 
   expect(result).toMatchObject({
     title: "Raag Yaman",
@@ -95,7 +95,7 @@ const write = <Value>(value: Value) => [value].join("");
 it("refuses to write an amount, a picture or a formatted text into a text", async () => {
   const site = makeSite();
   const { visit } = openSite(site, { answer: () => course });
-  const { result } = await visit(() => site.data.courses.get("c1"));
+  const { result } = await visit(() => site.data.courses.get({ id: "c1" }));
 
   expect(() => write(result?.price)).toThrow(/price\.text/u);
   expect(() => write(result?.cover)).toThrow(/\.url/u);
@@ -235,21 +235,40 @@ it("stops a filter that would match everything by mistake", async () => {
 
   await expect(
     // @ts-expect-error The compiler finds it here, but not in a filter that is put together in parts.
-    visit(() => site.data.visits.list({ where: { people: { gte: 2 }, accountId } })),
+    visit(() => site.data.visits.list({ where: { people: { gte: 2 }, accountId }, limit: 5 })),
   ).rejects.toThrow("The filter visits.accountId is undefined. Leave it out to match all.");
   expect(calls).toEqual([]);
 });
 
-it("brings every match of a long list, page by page", async () => {
+it("brings all matches of a long list in a loop, and up to 1,000 at once", async () => {
   const site = makeSite();
-  const pages = [
-    { items: [{ id: "c1" }, { id: "c2" }], nextCursor: "after-c2" },
-    { items: [{ id: "c3" }], nextCursor: null },
-  ];
-  const { visit } = openSite(site, { answer: () => pages.shift() ?? null });
-  const { result } = await visit(() => Array.fromAsync(site.data.courses.all()));
+  /** A Runtime with so many courses, whose cursor is the number of the next one. */
+  const visitWith = (many: number) =>
+    openSite(site, {
+      answer: ({ input }) => {
+        // SAFETY: It is only asked for lists here.
+        const { cursor, limit } = input as { cursor: string | null; limit: number };
+        const from = Number(cursor ?? 0);
+        const until = Math.min(many, from + limit);
+        const items = Array.from({ length: until - from }, (_, index) => ({
+          id: `c${from + index}`,
+        }));
+        return { items, nextCursor: until < many ? String(until) : null, total: null };
+      },
+    }).visit;
+  const all = await visitWith(1000)(async () => await site.data.courses.all());
+  expect(all.result).toHaveLength(1000);
+  expect(all.result.at(-1)).toMatchObject({ id: "c999" });
 
-  expect(result.map(({ id }) => id)).toEqual(["c1", "c2", "c3"]);
+  await expect(visitWith(1001)(async () => await site.data.courses.all())).rejects.toMatchObject({
+    code: "invalid",
+    fix: "Loop over it with for await, or narrow it with where.",
+  });
+  // A function that only gives the list on is over before anybody reads it.
+  const given = await visitWith(3)(async () => ({ all: site.data.courses.all() }));
+  expect(await given.result.all).toHaveLength(3);
+  const looped = await visitWith(1001)(() => Array.fromAsync(site.data.courses.all()));
+  expect(looped.result).toHaveLength(1001);
 });
 
 it("lets the site's code tell a refusal from a fault", async () => {

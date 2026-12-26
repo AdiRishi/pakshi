@@ -1,4 +1,4 @@
-import { checkLimit, Database } from "@repo/module/runtime";
+import { checkPage, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { filterOf } from "../conditions/sql.ts";
@@ -30,16 +30,15 @@ const conditionsOf = Effect.fnUntraced(function* (
 });
 
 export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) {
-  const { mine, orderBy, cursor, withPrivate, language, currency } = input;
+  const { mine, orderBy, withPrivate, language, currency } = input;
   const collection = yield* findCollection(input.collection);
-  const { rows, nextCursor } = yield* readPageOf({
+  const { rows, nextCursor, total } = yield* readPageOf({
+    ...(yield* checkPage(input)),
     collection,
     columns: columnsOf(collection, "e", false),
     wanted: yield* conditionsOf(collection, input),
     orderBy,
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
-    limit: yield* checkLimit(input.limit),
-    cursor,
     withPrivate,
     list: [mine],
     currency,
@@ -50,7 +49,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     language,
     currency,
   });
-  return { items, nextCursor };
+  return { items, nextCursor, total };
 });
 
 export const count = Effect.fnUntraced(function* (input: DataInput<"data.count">) {

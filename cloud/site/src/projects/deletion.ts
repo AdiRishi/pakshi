@@ -7,7 +7,7 @@ import type { Project } from "./projects";
 
 /** Whoever deleted it, or the admins if that person has left. */
 async function findReaders(project: Project, deletedBy: string | null) {
-  const account = deletedBy === null ? null : await site.accounts.get(deletedBy);
+  const account = deletedBy === null ? null : await site.accounts.get({ id: deletedBy });
   return account ? [account.email] : listAdmins(project);
 }
 
@@ -16,7 +16,10 @@ async function findReaders(project: Project, deletedBy: string | null) {
  * from others.
  */
 export async function forget(projectId: string, webhooks: LeftWebhooks) {
-  const project = await site.data.projects.get(projectId, { include: { mainDomain: true } });
+  const project = await site.data.projects.get(
+    { id: projectId },
+    { include: { mainDomain: true } },
+  );
   if (!project) return;
   const { name, mainDomain, deletedBy } = project;
   const byHand = describeLeftWebhooks(webhooks, mainAddressOf(name, mainDomain));

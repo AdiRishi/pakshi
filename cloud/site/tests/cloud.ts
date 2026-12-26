@@ -140,7 +140,7 @@ export async function invite(name: string) {
     params,
     ask,
     /** What the operator sees. */
-    record: () => visitor.run(async () => site.data.projects.get(projectId)),
+    record: () => visitor.run(async () => site.data.projects.get({ id: projectId })),
     status: () => ask((cloud) => cloud.project.status({ params })),
     upload: (page: Page) => upload(ask, params, page),
     want,

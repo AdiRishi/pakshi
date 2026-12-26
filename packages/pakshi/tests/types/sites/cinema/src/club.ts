@@ -10,7 +10,7 @@ export const book = createServerFn({ method: "POST" })
     z.object({ eveningId: z.string(), email: z.email(), people: z.number().int().min(1).max(6) }),
   )
   .handler(async ({ data }) => {
-    const evening = await site.data.evenings.get(data.eveningId);
+    const evening = await site.data.evenings.get({ id: data.eveningId });
     if (!evening || evening.starts < site.now()) throw notFound();
     let url;
     try {
@@ -33,7 +33,7 @@ export const openBooking = createServerFn()
   .handler(async ({ data }) => {
     const booking = await site.data.bookings.get({ link: data.token });
     const evening =
-      booking && (await site.data.evenings.get(booking.eveningId, { withPrivate: true }));
+      booking && (await site.data.evenings.get({ id: booking.eveningId }, { withPrivate: true }));
     if (!evening) throw notFound();
     const { film, starts, callUrl } = evening;
     return { film, starts, callUrl, people: booking.people };

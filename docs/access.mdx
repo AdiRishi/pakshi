@@ -46,7 +46,7 @@ export const openArticle = createServerFn()
     const article = await site.data.articles.get({ slug: data.slug });
     if (!article) throw notFound();
     if (!(await site.access.has("articles", article.id))) return { article, members: null };
-    const whole = await site.data.articles.get(article.id, { withPrivate: true });
+    const whole = await site.data.articles.get({ id: article.id }, { withPrivate: true });
     return { article, members: whole && { rest: whole.rest, paper: whole.paper } };
   });
 
@@ -138,7 +138,7 @@ async function openLesson(slug: string, number: number) {
   const course = await school.data.courses.get({ slug });
   if (!course) return null;
   const mayOpen = await school.access.has("courses", course.id);
-  const whole = mayOpen && (await school.data.courses.get(course.id, { withPrivate: true }));
+  const whole = mayOpen && (await school.data.courses.get({ id: course.id }, { withPrivate: true }));
   return {
     title: course.lessons[number]?.title,
     next: course.lessons[number + 1]?.title ?? null,

@@ -313,10 +313,7 @@ const readHours = () => bilingual.data.hours.get();
 async function listForEveryone(language: Language) {
   const { items: originals } = await bilingual.data.articles.list({ language: "fr", limit: 20 });
   const ids = originals.map(({ id }) => id);
-  const { items: translations } = await bilingual.data.articles.list({
-    language,
-    where: { id: { in: ids } },
-  });
+  const translations = await bilingual.data.articles.all({ language, where: { id: { in: ids } } });
   return originals.map(
     (original) => translations.find(({ id }) => id === original.id) ?? original,
   );

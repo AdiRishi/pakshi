@@ -10,7 +10,7 @@ const isFromToday = ({ receivedBy, createdAt }: Lot) =>
 
 export async function listArrivals() {
   const [foods, { items }] = await Promise.all([
-    Array.fromAsync(site.data.foods.all({ orderBy: { name: "asc" } })),
+    site.data.foods.all({ orderBy: { name: "asc" } }),
     site.data.lots.list({ orderBy: { createdAt: "desc" }, include: { food: true }, limit: 100 }),
   ]);
   return {
@@ -50,7 +50,7 @@ export async function receive({ donor, foodId, quantity, useBy }: Arrival, recei
 
 /** Undoes a line that was typed wrong today. Nothing older, and nothing that went into a parcel. */
 export async function takeBack(id: string) {
-  const lot = await site.data.lots.get(id);
+  const lot = await site.data.lots.get({ id });
   if (!lot || !isFromToday(lot)) return "Only a member of staff can change this.";
   try {
     await site.data.lots.delete(id, { if: { left: lot.arrived } });
