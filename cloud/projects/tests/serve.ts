@@ -17,8 +17,6 @@ const outside = [
   "r2.cloudflarestorage.com",
   "artifacts.cloudflare.net",
   "cloudflare-dns.com",
-  // Where D1 puts what it exports.
-  "exports.example",
   installation.sitesDomain,
   installation.studioDomain,
 ];
@@ -38,7 +36,7 @@ const Outside = Schema.fromJsonString(
         Schema.Struct({ provider: Schema.String, account: Schema.String, url: Schema.String }),
       ),
     ),
-    /** A time from which D1 still knows the records of all projects. They have changed since then. */
+    /** A time from which Cloudflare still knows the records of all projects. They have changed since then. */
     history: Schema.optionalKey(Schema.DateFromString),
   }),
 );

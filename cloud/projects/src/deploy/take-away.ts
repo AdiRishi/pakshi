@@ -1,6 +1,5 @@
 import {
   deleteBucket,
-  deleteDatabase,
   deleteFiles,
   deleteVectors,
   findBucket,
@@ -14,7 +13,7 @@ import { folderOf } from "../builds/store.ts";
 import { findDeleted, useUpName } from "../claims.ts";
 import { removeAllDomains } from "../domains.ts";
 import { Later } from "../outcome.ts";
-import { findDatabases, namesOf, Platform, type Project } from "../platform.ts";
+import { namesOf, Platform, type Project } from "../platform.ts";
 import { deleteSource } from "../source.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import { uploadPlaceholder } from "./placeholder.ts";
@@ -63,10 +62,8 @@ const orLater = <E, R>(deletion: Effect.Effect<boolean, E, R>) =>
 /** Lets the Runtime delete its webhooks. `null` if it can't say whether there are any. */
 const disconnect = Effect.fnUntraced(function* (project: Project, { runtime }: Found) {
   if (!runtime) return [];
-  const { database } = yield* findDatabases(project);
-  if (database === null) return null;
   const open = yield* openRuntime(project);
-  return yield* open(runtime, { live: true }).disconnect.pipe(
+  return yield* open().disconnect.pipe(
     // Whatever is wrong with the Runtime, the project has to go.
     Effect.catchTags({
       TimeoutError: () => Effect.succeed(null),
@@ -104,26 +101,17 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
   yield* step("Stopping the clock", stopClock(project.name));
   yield* step("Removing the domains", removeAllDomains(project));
   yield* takePreviewAway(project, step);
+  // The database is in the object of the Runtime's script, and Cloudflare deletes it with that.
   yield* step(
-    "Deleting the site and its Runtime",
+    "Deleting the site, its Runtime and the database",
     Effect.forEach(Object.values(scripts), deleteScript, {
       concurrency: "unbounded",
       discard: true,
     }),
   );
-  const { database, searchDatabase } = yield* findDatabases(project);
-  if (database !== null)
-    yield* step("Deleting the database", deleteDatabase(names.database, database));
-  if (searchDatabase !== null) {
-    yield* step(
-      "Deleting the search",
-      Effect.flatMap(findVectors(names.mark), (indexes) =>
-        Effect.forEach(indexes, deleteVectors, { discard: true }),
-      ),
-    );
-    // Its database goes last, because it says that there can be indexes.
-    yield* deleteDatabase(names.searchDatabase, searchDatabase);
-  }
+  const indexes = yield* findVectors(names.mark);
+  if (indexes.length)
+    yield* step("Deleting the search", Effect.forEach(indexes, deleteVectors, { discard: true }));
   if ((yield* findBucket(names.bucket)) !== null)
     yield* step("Deleting the files", orLater(deleteBucket(names.bucket, patience)));
   yield* step("Deleting the source", deleteSource(project));

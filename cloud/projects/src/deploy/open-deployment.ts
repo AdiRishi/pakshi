@@ -1,11 +1,11 @@
-import { createDatabase, findMissingSecrets } from "@repo/deploy/shared";
+import { findMissingSecrets } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { readRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { hasDomain } from "../claims.ts";
 import { Refused } from "../outcome.ts";
-import { findDatabases, namesOf, type Project } from "../platform.ts";
+import type { Project } from "../platform.ts";
 import { lastChange, listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { type Found, refuseUsedName } from "./look.ts";
@@ -14,9 +14,7 @@ import { runtimeSettingsOf } from "./runtime-script.ts";
 import { siteSettingsOf } from "./site-script.ts";
 import type { Step, WantedOnline } from "./step.ts";
 
-/**
- * Checks that a project can have a build, and finds or makes what its two scripts are bound to first.
- */
+/** Checks that a project can have a build, and says what its two scripts are bound to. */
 export const openDeployment = Effect.fn("openDeployment")(function* (
   project: Project,
   want: Omit<WantedOnline, "state" | "known">,
@@ -40,20 +38,11 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
   );
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
   yield* checkBuild(manifest, runtime, found.site, required);
-  const names = yield* namesOf(project);
-  const known = yield* findDatabases(project);
-  const database =
-    known.database ?? (yield* step("Creating the database", createDatabase(names.database)));
   // A project keeps its search, because an earlier build can come back.
-  const searchDatabase =
-    known.searchDatabase ??
-    (manifest.definition.search
-      ? yield* step("Creating the search", createDatabase(names.searchDatabase))
-      : null);
+  const hasSearch = !!manifest.definition.search || found.runtime?.search === "yes";
   const runtimeSettings = yield* runtimeSettingsOf(project, {
     version: runtime.version,
-    database,
-    searchDatabase,
+    hasSearch,
     domain: want.domain,
     secretsChange,
   });
@@ -65,8 +54,7 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
     runtime,
     runtimeSettings,
     siteSettings: yield* siteSettingsOf(project, manifest),
-    database,
-    hasSearch: searchDatabase !== null,
+    hasSearch,
     /** The companies with which nobody can pay yet, each with the names of the missing keys. */
     payments,
     open,

@@ -41,12 +41,18 @@ export interface NewScript {
     readonly rules: { readonly [file: string]: string };
   };
   readonly tags: readonly string[];
+  /** The classes of Durable Objects with SQLite that the code exports. */
+  readonly objects?: readonly string[];
 }
 
 const Found = Schema.Struct({
   id: Schema.String,
   tags: Schema.NullishOr(Schema.Array(Schema.String)),
+  migration_tag: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
+
+/** Cloudflare makes a class once, and names the script's state after that. */
+const withObjects = "objects";
 
 /** Cloudflare refuses a change of a script while it still works on another one, such as a secret. */
 const change = <A>(request: ApiCall<A>) =>
@@ -58,8 +64,7 @@ const change = <A>(request: ApiCall<A>) =>
     }),
   );
 
-/** The tags of a script, or `null` if there is none. */
-export const findTags = Effect.fn("findTags")(function* (script: Script) {
+const find = Effect.fnUntraced(function* (script: Script) {
   const { id } = yield* Account;
   const found = yield* call({
     doing: `look for ${script.name}`,
@@ -68,19 +73,35 @@ export const findTags = Effect.fn("findTags")(function* (script: Script) {
     path: `/accounts/${id}${pathOf(script)}`,
     answer: Schema.Struct({ script: Schema.NullOr(Found) }),
   });
-  return found.script && (found.script.tags ?? []);
+  return found.script;
+});
+
+/** The tags of a script, or `null` if there is none. */
+export const findTags = Effect.fn("findTags")(function* (script: Script) {
+  const found = yield* find(script);
+  return found && (found.tags ?? []);
 });
 
 /**
  * Uploads a script in place of the one with its name. For some seconds a few of Cloudflare's servers
- * still answer with the old one, and no request fails. Secrets that somebody set before stay.
+ * still answer with the old one, and no request fails. Secrets that somebody set before stay, and so
+ * does the data of its objects.
  */
 export const uploadScript = Effect.fn("uploadScript")(function* (
   script: Script,
-  { main, modules, compatibility, bindings, assets, tags }: NewScript,
+  { main, modules, compatibility, bindings, assets, tags, objects = [] }: NewScript,
 ) {
   const { id } = yield* Account;
+  // Cloudflare refuses a class that the script has already, so only the first upload names it.
+  const before = objects.length ? (yield* find(script))?.migration_tag : withObjects;
   const metadata = {
+    ...(before !== withObjects && {
+      migrations: {
+        new_tag: withObjects,
+        new_sqlite_classes: objects,
+        ...(before && { old_tag: before }),
+      },
+    }),
     main_module: main,
     compatibility_date: compatibility.date,
     compatibility_flags: compatibility.flags,

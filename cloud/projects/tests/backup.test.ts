@@ -6,7 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   backUp,
   backupCalls,
-  type DatabaseStatement,
+  databaseCalls,
   fillSite,
   openBackup,
   type SiteToBackUp,
@@ -55,24 +55,21 @@ const openRuntime = (
 ) =>
   Effect.map(
     found(() => cloud.openDoor(project, purpose)),
-    ({ url, headers }) =>
-      backupCalls({ who: "The Runtime", url, headers: Effect.succeed(headers) }),
+    ({ url, headers }) => {
+      const door = { who: "The Runtime", url, headers: Effect.succeed(headers) };
+      return { ...backupCalls(door), askDatabase: databaseCalls(door).askDatabase };
+    },
   );
 
 const copy = ({ cloud, project, account }: Walks, folder: string) =>
   onComputer(
     Effect.gen(function* () {
-      const { release, bytes, secrets } = yield* found(() => cloud.planBackup(project));
+      const { release, secrets } = yield* found(() => cloud.planBackup(project));
+      const runtime = yield* openRuntime({ cloud, project }, "backup");
       const site: SiteToBackUp<never, never> = {
         from: { account: "Pakshi Cloud", site: project.name, release, secrets },
-        bytes,
-        runtime: yield* openRuntime({ cloud, project }, "backup"),
-        listFiles: () =>
-          Effect.map(
-            found(() => cloud.listBackupFiles(project)),
-            ({ files }) => files,
-          ),
-        exportNow: found(() => cloud.exportDatabase(project)),
+        bytes: yield* runtime.databaseSize,
+        runtime,
       };
       return yield* backUp(site, folder);
     }),
@@ -95,12 +92,7 @@ async function restore(
       want({ state: "restoring", build, runtime, backup: backup.about.id });
       const ready = yield* Effect.promise(bring);
       if (ready.status !== "done") return ready;
-      const ask = (statements: readonly DatabaseStatement[]) =>
-        Effect.map(
-          found(() => cloud.fillDatabase(project, statements)),
-          ({ rows }) => rows,
-        );
-      yield* fillSite({ ask, runtime: yield* openRuntime({ cloud, project }, "restore") }, backup);
+      yield* fillSite(yield* openRuntime({ cloud, project }, "restore"), backup);
       return null;
     }),
     fetch,
@@ -122,7 +114,7 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
   const shop = openOwnSite("shop");
   const build = siteOf("shop");
   await shop.deploy(build);
-  const sql = databaseOf(shop.account, "shop-data");
+  const sql = databaseOf(shop.account, "shop-runtime");
   fillShop(sql, shop.account.files, 2500, build.definition);
   const there = await openFolder();
   await shop.backUp(there);
@@ -135,7 +127,7 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
     state: "online",
   });
   expect(await walks.page()).toMatchObject({ page: "hosted", trusted: true });
-  const hosted = databaseOf(account, "try-walks-id");
+  const hosted = databaseOf(account, "runtimes/walks");
   expect(contentOf(hosted)).toBe(contentOf(sql));
   expect(account.files.get("try-walks-id/files/a")).toEqual(new Uint8Array(Buffer.from("photo")));
 
@@ -148,7 +140,7 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
   expect((await copy(walks, back)).missingFiles).toEqual(["files/lost"]);
   const second = openOwnSite("second", shop.account);
   await second.restore(back, build);
-  expect(contentOf(databaseOf(shop.account, "second-data"))).toBe(contentOf(hosted));
+  expect(contentOf(databaseOf(shop.account, "second-runtime"))).toBe(contentOf(hosted));
   expect(await second.page()).toMatchObject({ page: "shop", trusted: true });
 });
 
@@ -156,7 +148,7 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
   const shop = openOwnSite("shop");
   const build = siteOf("shop");
   await shop.deploy(build);
-  const sql = databaseOf(shop.account, "shop-data");
+  const sql = databaseOf(shop.account, "shop-runtime");
   fillShop(sql, shop.account.files, 5, build.definition);
   const folder = await openFolder();
   await shop.backUp(folder);
@@ -173,7 +165,7 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
       await restore(walks, folder, { cloud, fetch: account.fetch }),
       `stopped at ${at}`,
     ).toMatchObject({ status: "done" });
-    expect(contentOf(databaseOf(account, "try-walks-id"))).toBe(contentOf(sql));
+    expect(contentOf(databaseOf(account, "runtimes/walks"))).toBe(contentOf(sql));
     expect(await walks.page()).toMatchObject({ page: "hosted", trusted: true });
     expect(account.files.size).toBe(2);
     return died;
@@ -185,13 +177,13 @@ it("never puts a backup into a project that has other data", async () => {
   const shop = openOwnSite("shop");
   const build = siteOf("shop");
   await shop.deploy(build);
-  fillShop(databaseOf(shop.account, "shop-data"), shop.account.files, 5, build.definition);
+  fillShop(databaseOf(shop.account, "shop-runtime"), shop.account.files, 5, build.definition);
   const folder = await openFolder();
   await shop.backUp(folder);
 
   const walks = await openWalks();
   await walks.deploy(buildOf("hosted"));
-  databaseOf(walks.account, "try-walks-id").exec("CREATE TABLE people (id TEXT)");
+  databaseOf(walks.account, "runtimes/walks").exec("CREATE TABLE people (id TEXT)");
   const { cloud, account } = walks;
   expect(await restore(walks, folder, { cloud, fetch: account.fetch })).toMatchObject({
     status: "refused",
@@ -248,7 +240,7 @@ it("goes on until today's records are back after a rewind that failed", async ()
   const walks = await openWalks();
   await walks.deploy(buildOf("hosted"));
   const { account, project } = walks;
-  const sql = databaseOf(account, "try-walks-id");
+  const sql = databaseOf(account, "runtimes/walks");
   const [database] = account.databases.values();
   fillShop(sql, account.files, 5, siteOf("shop").definition);
   const at = new Date("2026-12-25T09:00Z");
@@ -260,11 +252,8 @@ it("goes on until today's records are back after a rewind that failed", async ()
   const cloud = walks.cloudWith(async (input, init) => {
     const { url } = new Request(input, init);
     if (url.endsWith("/deploy/prepare")) return new Response("It is broken.", { status: 500 });
-    if (url.includes("/time_travel/restore") && (travels += 1) === 2)
-      return Response.json(
-        { success: false, errors: [{ code: 971, message: "Wait." }], result: null },
-        { status: 400 },
-      );
+    if (url.endsWith("/deploy/database/go") && (travels += 1) === 2)
+      return new Response("It is broken.", { status: 500 });
     return account.fetch(input, init);
   });
   const { bookmark } = foundBy(await cloud.findMoment(project, at));

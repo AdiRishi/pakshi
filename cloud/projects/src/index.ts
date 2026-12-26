@@ -7,7 +7,6 @@ import {
   describeLeftWebhooks,
   Progress,
   RequestsForOthers,
-  type DatabaseStatement,
   type RuntimeBuild,
 } from "@repo/deploy/shared";
 import * as Clock from "effect/Clock";
@@ -19,7 +18,7 @@ import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
 import { BucketKeys } from "./account/bucket.ts";
-import { exportDatabase, fillDatabase, listBackupFiles, planBackup } from "./backup.ts";
+import { planBackup } from "./backup.ts";
 import { offerBuild } from "./builds/offer.ts";
 import { findFormats, listRuntimes, publishRuntime } from "./builds/runtimes.ts";
 import { refuseUpgrade } from "./deploy/check-build.ts";
@@ -32,7 +31,7 @@ import { domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { lastTime, noteTime } from "./last-time.ts";
 import { type DoorPurpose, linkForAccount, linkForOwner, openDoor } from "./live-runtime.ts";
 import { outcomeOf } from "./outcome.ts";
-import { DatabaseIds, type Installation, Platform, type Project } from "./platform.ts";
+import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
@@ -40,7 +39,6 @@ import { askGit, openSource } from "./source.ts";
 
 export { describeLeftWebhooks, refuseUpgrade };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
-export type { DatabaseStatement } from "@repo/deploy/shared";
 export type { Wanted, Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
 export type { Reconciled, Seen };
@@ -52,7 +50,7 @@ export interface CloudSettings {
   readonly installation: Installation;
   /** The Cloudflare account of the projects. */
   readonly account: string;
-  /** Lets this program change Workers, D1, R2, KV and Artifacts there. */
+  /** Lets this program change Workers, R2, KV and Artifacts there. */
   readonly token: string;
   /** Every project's own secrets follow from it. Never change it. */
   readonly masterSecret: string;
@@ -80,7 +78,6 @@ export function openCloud(settings: CloudSettings) {
         Layer.succeed(RequestsForOthers, requestsForOthers),
         Layer.succeed(Platform, { ...installation, masterSecret: Redacted.make(masterSecret) }),
         Layer.succeed(Account, { id: account }),
-        Layer.succeed(DatabaseIds, new Map()),
         Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(token)) }),
         Layer.succeed(BucketKeys, {
           id: bucketKeys.id,
@@ -162,10 +159,6 @@ export function openCloud(settings: CloudSettings) {
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
     /** See `backup.ts`. */
     planBackup: (project: Project) => answer(planBackup(project)),
-    listBackupFiles: (project: Project) => answer(listBackupFiles(project)),
-    exportDatabase: (project: Project) => answer(exportDatabase(project)),
-    fillDatabase: (project: Project, statements: readonly DatabaseStatement[]) =>
-      answer(fillDatabase(project, statements)),
     /** See `rewind.ts`. */
     findMoment: (project: Project, at: Date) => answer(findMoment(project, at)),
     rewind: (

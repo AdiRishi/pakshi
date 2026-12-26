@@ -1,9 +1,17 @@
 import { entrypoints } from "@repo/cloud-edge/names";
-import { filesToKeep, fingerprint, runtimeBindings, uploadAssets } from "@repo/deploy/shared";
+import {
+  filesToKeep,
+  fingerprint,
+  runtimeBindings,
+  runtimeModule,
+  runtimeScript,
+  siteObjectClass,
+  uploadAssets,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script, uploadScript } from "../account/scripts.ts";
-import { listStudio, type StoredRuntime } from "../builds/runtimes.ts";
+import { findRuntime, type StoredRuntime } from "../builds/runtimes.ts";
 import { deriveSecret, namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
 import { edgeOf } from "./to-edge.ts";
@@ -16,14 +24,12 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   project: Project,
   {
     version,
-    database,
-    searchDatabase,
+    hasSearch,
     domain,
     secretsChange,
   }: {
     readonly version: string;
-    readonly database: string;
-    readonly searchDatabase: string | null;
+    readonly hasSearch: boolean;
     readonly domain: string | null;
     /** From `lastChange`. */
     readonly secretsChange: string;
@@ -39,12 +45,10 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   ];
   const bindingsOf = (id: string) =>
     runtimeBindings({
-      database,
       bucket,
-      search: searchDatabase === null ? null : { database: searchDatabase, index: searchIndex },
+      searchIndex: hasSearch ? searchIndex : null,
       address,
       studioAddress: studio,
-      version,
       JOBS: toEdge(entrypoints.jobQueue),
       EMAIL: toEdge(entrypoints.email),
       SITE: toEdge(entrypoints.toSite),
@@ -60,39 +64,60 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     // With the last change of its secrets, because a payment company is only connected when a release
     // goes live, and that must be a Runtime with the new key.
     settings: fingerprint([JSON.stringify([bindingsOf(""), secretsChange])]),
+    ...(hasSearch && { search: "yes" }),
   };
-  return { bindings: bindingsOf(runtimeVersionOf(label)), label };
+  return { bindings: bindingsOf(uploadOf(label)), label };
 });
 
 export type RuntimeSettings = Effect.Success<ReturnType<typeof runtimeSettingsOf>>;
 
-/** What the Runtime calls itself. A deployment's requests name the one that must answer. */
-export const runtimeVersionOf = ({ runtime, settings }: RuntimeLabel) => `${runtime}-${settings}`;
+/** What an upload of the script calls itself, so that a deployment knows when its object runs it. */
+export const uploadOf = ({ runtime, settings }: RuntimeLabel) => `${runtime}-${settings}`;
+
+/** Whether the script is the upload that this label describes. */
+export const isUpload = (found: RuntimeLabel | null, { runtime, settings }: RuntimeLabel) =>
+  found?.runtime === runtime && found.settings === settings;
 
 /**
- * Reads a Runtime once, and gives a function that uploads it as one of the project's scripts.
- * Studio can be open in a browser, so the scripts of the version `before` stay.
+ * Reads a Runtime once, and gives a function that uploads it as the project's script. `kept` is the
+ * version that visitors get now. It stays in the script, and the site's object goes on with it
+ * until a deployment has prepared the new one and switches. Without it the new one takes over with
+ * the upload. Studio can be open in a browser, so the scripts of the version `before` stay.
  */
 export const readyToUpload = Effect.fnUntraced(function* (
-  { compatibility, main, studio, readFiles }: StoredRuntime,
+  runtime: StoredRuntime,
   { bindings, label }: RuntimeSettings,
+  kept: StoredRuntime | null,
   before: RuntimeLabel | null,
 ) {
-  const files = yield* readFiles;
-  const earlier = before ? filesToKeep(yield* listStudio(before.runtime), studio) : [];
+  const files = yield* runtime.readFiles;
+  const keptFiles = kept && (yield* kept.readFiles);
+  const replaced = new Set(runtime.studio.map(({ path }) => path));
+  const earlier = kept
+    ? kept.studio.filter(({ path }) => !replaced.has(path))
+    : filesToKeep((before && (yield* findRuntime(before.runtime)))?.studio ?? [], runtime.studio);
+  const wanted = runtimeModule(runtime.version, files.code);
+  const script = runtimeScript(
+    kept && keptFiles ? [runtimeModule(kept.version, keptFiles.code), wanted] : [wanted],
+  );
   const code: Omit<NewScript, "assets"> = {
-    main,
-    modules: files.modules,
-    compatibility,
+    main: script.main,
+    modules: script.modules.map(({ name, content_type: type, content_base64 }) => ({
+      name,
+      type,
+      bytes: Buffer.from(content_base64, "base64"),
+    })),
+    compatibility: runtime.compatibility,
     bindings,
     tags: writeRuntimeLabel(label),
+    objects: [siteObjectClass],
   };
-  return Effect.fnUntraced(function* (script: Script) {
+  return Effect.fnUntraced(function* (target: Script) {
     const { proof } = yield* uploadAssets(
-      { name: script.name, path: pathOf(script) },
+      { name: target.name, path: pathOf(target) },
       files.studio.map(({ bytes, ...file }) => ({ ...file, read: Effect.succeed(bytes) })),
       earlier,
     );
-    yield* uploadScript(script, { ...code, assets: { proof, workerFirst: true, rules: {} } });
+    yield* uploadScript(target, { ...code, assets: { proof, workerFirst: true, rules: {} } });
   });
 });

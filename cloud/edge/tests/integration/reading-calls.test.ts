@@ -66,7 +66,7 @@ it("changes nothing with any call that is marked as reading", async () => {
   await walks.open(live, "/book", { method: "POST", body });
   await walks.signIn("asha@walks.example");
   const before = await walks.readAll();
-  const id = (table: string) => JSON.stringify(before.data[table]?.[0]?.["id"]).slice(1, -1);
+  const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
   const asked = inputs(id("records_bookings"), id("accounts"), id("files"));
   expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
   // A refusal would mean that a handler stopped before it did what it does.

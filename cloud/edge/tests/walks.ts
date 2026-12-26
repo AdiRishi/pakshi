@@ -80,9 +80,9 @@ export const [live, preview] = ["walks.sites.example", "walks--0123456789ab.site
 
 /** Gives orders to the live Runtime, as a deployment does. */
 async function openDeployer() {
-  const { key, statements } = await newDeployerKey();
-  await env.DB.batch(statements.map((statement) => env.DB.prepare(statement)));
-  return async (order: string, body: string) => {
+  const { key, file } = await newDeployerKey(Date.now());
+  await env.FILES.put(file, "");
+  return async <Answer = { readonly url?: string }>(order: string, body: string) => {
     const runtime = env.RUNTIMES.get("walks");
     const answer = await runtime.fetch(`https://walks.studio.example/deploy/${order}`, {
       method: "POST",
@@ -90,7 +90,7 @@ async function openDeployer() {
       body,
     });
     if (!answer.ok) throw new Error(await answer.text());
-    return answer.json<{ readonly url?: string }>();
+    return answer.json<Answer>();
   };
 }
 
@@ -101,17 +101,31 @@ async function readDefinition() {
   return (await worker.fetch(asked, bindings)).text();
 }
 
-async function readTables(database: D1Database) {
-  const { results } = await database
-    .prepare(
-      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
-    )
-    .all<{ name: string }>();
-  const tables = results.map(({ name }) => name);
-  const all = await database.batch<Record<string, Json>>(
-    tables.map((name) => database.prepare(`SELECT * FROM "${name}"`)),
+type Order = Awaited<ReturnType<typeof openDeployer>>;
+
+/** Every row of every table of the project. */
+async function readAll(order: Order) {
+  const ask = (batch: readonly { readonly sql: string }[]) =>
+    order<Json[][][]>("database", JSON.stringify({ batch }));
+  // Without the tables in which SQLite keeps the words of the search itself, which are bytes.
+  const [names = []] = await ask([
+    {
+      sql: "SELECT name FROM pragma_table_list WHERE type IN ('table', 'virtual') AND schema = 'main' AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
+    },
+  ]);
+  const tables = names.flat().map(String);
+  const columns = await ask(
+    tables.map((name) => ({ sql: `SELECT name FROM pragma_table_info('${name}')` })),
   );
-  return Object.fromEntries(tables.map((name, index) => [name, all[index]?.results]));
+  const all = await ask(tables.map((name) => ({ sql: `SELECT * FROM "${name}"` })));
+  return Object.fromEntries(
+    tables.map((name, table) => [
+      name,
+      all[table]?.map((row) =>
+        Object.fromEntries(row.map((value, column) => [columns[table]?.[column]?.[0], value])),
+      ),
+    ]),
+  );
 }
 
 /** The project "walks" with release 1 online, and release 2 as its preview. */
@@ -129,7 +143,6 @@ export async function openWalks() {
     ...env,
     SITES_DOMAIN: "sites.example",
     STUDIO_DOMAIN: "studio.example",
-    RUNTIME_CANDIDATES: fakeNamespace({}),
     SITES: fakeNamespace({
       walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live, PAKSHI_SECRET: "shared" }),
     }),
@@ -175,7 +188,7 @@ export async function openWalks() {
       });
       return headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
     },
-    /** Everything that is in the project's databases. */
-    readAll: async () => ({ data: await readTables(env.DB), search: await readTables(env.SEARCH) }),
+    /** Everything that is in the project's database. */
+    readAll: () => readAll(order),
   };
 }

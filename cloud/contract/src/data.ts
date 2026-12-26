@@ -21,9 +21,9 @@ const SecretNames = Schema.Struct({
 });
 
 /**
- * What a command does with a project's data. Files and content go between the command and the
- * project's Runtime. Only the database needs the Cloud site in between, and a command never gets what
- * opens it.
+ * What a command does with a project's data. The data itself goes between the command and the
+ * project's Runtime, which alone can open the database. The Cloud site only says where that is, and
+ * gives a key that works for one purpose.
  */
 export const data = HttpApiGroup.make("data")
   .add(
@@ -44,8 +44,6 @@ export const data = HttpApiGroup.make("data")
       params,
       success: Schema.Struct({
         release: Schema.Int,
-        /** The size of the database. */
-        bytes: Schema.Int,
         secrets: SecretNames,
       }),
       error,
@@ -53,17 +51,6 @@ export const data = HttpApiGroup.make("data")
     HttpApiEndpoint.post("openBackupDoor", "/backup/door", {
       params,
       success: Door,
-      error,
-    }).annotate(NeedsRole, "admin"),
-    HttpApiEndpoint.post("listFiles", "/backup/files", {
-      params,
-      success: Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int })),
-      error,
-    }).annotate(NeedsRole, "admin"),
-    /** The site waits until this answers. The address works for an hour. */
-    HttpApiEndpoint.post("exportDatabase", "/backup/database", {
-      params,
-      success: Schema.Struct({ takenAt: Schema.Int, address: Schema.String }),
       error,
     }).annotate(NeedsRole, "admin"),
 
@@ -86,21 +73,6 @@ export const data = HttpApiGroup.make("data")
     HttpApiEndpoint.post("openRestoreDoor", "/restore/door", {
       params,
       success: Door,
-      error,
-    }).annotate(NeedsRole, "admin"),
-    /** Runs statements as one transaction in the database of a project that is being restored. */
-    HttpApiEndpoint.post("fillDatabase", "/restore/database", {
-      params,
-      payload: Schema.Struct({
-        statements: Schema.Array(
-          Schema.Struct({
-            sql: Schema.String,
-            params: Schema.optionalKey(Schema.Array(Schema.Json)),
-          }),
-        ),
-      }),
-      /** The rows of each statement. */
-      success: Schema.Array(Schema.Array(Schema.Array(Schema.Json))),
       error,
     }).annotate(NeedsRole, "admin"),
     /** All data is there, so the build of `startRestore` can go online. */

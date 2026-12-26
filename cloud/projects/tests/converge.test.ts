@@ -46,9 +46,10 @@ it("waits a minute for a run that died, and then goes on without it", async () =
 it("keeps the search of a project for the builds before", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one", { search }));
-  const database = walks.boundTo("SEARCH")?.id;
+  const index = walks.boundTo("VECTORS")?.index_name;
+  expect(index).toBeDefined();
   await walks.deploy(buildOf("two"), "second");
-  expect(walks.boundTo("SEARCH")?.id).toBe(database);
+  expect(walks.boundTo("VECTORS")?.index_name).toBe(index);
   expect(walks.boundTo("AI")).toBeDefined();
 });
 
@@ -217,7 +218,7 @@ it("connects a payment company again once its key has a new value", async () => 
 it("deletes a secret everywhere, and refuses names that it can't keep", async () => {
   const walks = await openWalks();
   const { cloud, project } = walks;
-  for (const name of ["crm-key", "SEARCH"])
+  for (const name of ["crm-key", "OBJECT"])
     expect(await cloud.setSecret(project, { name, value: "a", reader: "site" })).toMatchObject({
       status: "refused",
     });
@@ -395,9 +396,6 @@ it("never touches a project with the same name, and finds what has no record", a
       "site",
       "runtime",
       "site candidate",
-      "runtime candidate",
-      "database",
-      "search database",
       "bucket",
       "search index",
       "builds",
@@ -407,7 +405,7 @@ it("never touches a project with the same name, and finds what has no record", a
       "domain claim",
     ].map((kind) => [kind, "walks-id"]),
   );
-  expect(missing).toMatchObject([{ things: ["site", "runtime", "database", "bucket"] }]);
+  expect(missing).toMatchObject([{ things: ["site", "runtime", "bucket"] }]);
   const find = () => walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }]);
   // The other project never got further than uploading its build.
   const builds = { kind: "builds", name: "other-id", owner: "other-id" };
