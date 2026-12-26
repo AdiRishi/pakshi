@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { termOf } from "../catalogue/terms.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { type DeliveryRow, listDeliveries, listZones, writeSteps } from "../delivery/rows.ts";
+import { type DeliveryRow, listDeliveries, listZones, writeDelivery } from "../delivery/rows.ts";
 import { goUp } from "../rules/delivery-price.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
@@ -69,19 +69,19 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
     : input.goesTo.length > 0;
   if (!isKnown || !goes)
     return yield* staffRefusal("invalid", forStaff.said("delivery.place"), { fields: ["goesTo"] });
-  const row = {
-    name: JSON.stringify(input.name),
-    help: JSON.stringify(input.help),
-    goes_to: JSON.stringify(input.goesTo),
-    not_to: JSON.stringify(input.notTo),
-    collects: Number(input.collects),
+  const row = writeDelivery({
+    name: input.name,
+    help: input.help,
+    goes_to: input.goesTo,
+    not_to: input.notTo,
+    collects: input.collects,
     currency,
     priced_by: input.price.by,
-    steps: writeSteps(yield* stepsOf(input.price)),
+    steps: yield* stepsOf(input.price),
     grams_without: input.price.by === "weight" ? input.price.gramsWithout : 0,
     free_from: yield* maybeMinor(input.freeFrom),
-    not_for: JSON.stringify(tagsIn(input.notFor.join(","))),
-  };
+    not_for: tagsIn(input.notFor.join(",")),
+  });
   yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
   return null;
