@@ -10,11 +10,20 @@ import type { Many } from "../lists/selection.ts";
  * see to that. Staff ask in Studio, and need this one thing. `public` is for whoever asks, also
  * before anybody has signed in.
  */
-interface Who<Staff extends StaffNeeds = StaffNeeds> {
+export interface AtTheDoors<Staff extends StaffNeeds = StaffNeeds> {
   readonly visitor?: true;
   readonly public?: true;
   readonly staff?: Staff;
+  readonly modules?: never;
 }
+/** Only other modules may ask, with `ask`. Not even the site's own code finds it. */
+export interface OnlyModules {
+  readonly modules: true;
+  readonly visitor?: never;
+  readonly public?: never;
+  readonly staff?: never;
+}
+type Who = AtTheDoors | OnlyModules;
 
 /** What the doors of the Runtime know about an operation. It is plain data. */
 export interface AboutOperation {
@@ -39,18 +48,41 @@ export interface AboutOperation {
 export interface Operation<
   Input extends Schema.Struct.Fields,
   Output extends Schema.Top,
-  Staff extends StaffNeeds,
+  Allowed extends Who,
 > extends AboutOperation {
   readonly input: Schema.Struct<Input>;
   readonly output: Output;
-  readonly who: Who<Staff>;
+  readonly who: Allowed;
 }
 
-export const operation = <
+interface Parts<Input extends Schema.Struct.Fields, Output extends Schema.Top> {
+  readonly says: string;
+  readonly input: Input;
+  readonly output: Output;
+  readonly reads?: boolean;
+  readonly waits?: boolean;
+  /** Without it, "change", and "never" for what only reads. */
+  readonly log?: Logging["log"];
+  /** Who knows what it changes: a name in `things` of `defineModule`. */
+  readonly thing?: string;
+  /** Without it, only to one at a time. */
+  readonly many?: Many;
+}
+
+export function operation<const Input extends Schema.Struct.Fields, Output extends Schema.Top>(
+  parts: Parts<Input, Output> & { readonly who: OnlyModules },
+): Operation<Input, Output, OnlyModules>;
+export function operation<
   const Input extends Schema.Struct.Fields,
   Output extends Schema.Top,
   const Staff extends StaffNeeds = never,
->({
+>(
+  parts: Parts<Input, Output> & {
+    /** Without it, only the business. */
+    readonly who?: AtTheDoors<Staff>;
+  },
+): Operation<Input, Output, AtTheDoors<Staff>>;
+export function operation<Input extends Schema.Struct.Fields, Output extends Schema.Top>({
   says,
   input,
   output,
@@ -60,30 +92,18 @@ export const operation = <
   log = reads ? "never" : "change",
   thing,
   many,
-}: {
-  readonly says: string;
-  readonly input: Input;
-  readonly output: Output;
-  /** Without it, only the business. */
-  readonly who?: Who<Staff>;
-  readonly reads?: boolean;
-  readonly waits?: boolean;
-  /** Without it, "change", and "never" for what only reads. */
-  readonly log?: Logging["log"];
-  /** Who knows what it changes: a name in `things` of `defineModule`. */
-  readonly thing?: string;
-  /** Without it, only to one at a time. */
-  readonly many?: Many;
-}): Operation<Input, Output, Staff> => ({
-  says,
-  input: Schema.Struct(input),
-  output,
-  who,
-  reads,
-  waits,
-  logging: { log, ...(thing !== undefined && { thing }) },
-  ...(many && { many }),
-});
+}: Parts<Input, Output> & { readonly who?: Who }): Operation<Input, Output, Who> {
+  return {
+    says,
+    input: Schema.Struct(input),
+    output,
+    who,
+    reads,
+    waits,
+    logging: { log, ...(thing !== undefined && { thing }) },
+    ...(many && { many }),
+  };
+}
 
 /** An operation whose values need no services to be read or written. */
 export interface AnyOperation extends AboutOperation {
@@ -114,8 +134,14 @@ type Named<One> =
         };
       }[keyof Operations & string]
     : never;
-/** The operations that a contract describes, for whoever asks them. */
-export type OperationsOf<One> = Named<One>;
+type AtSomeDoor<Operations extends AnyOperations> = {
+  [Name in keyof Operations]: Operations[Name]["who"] extends OnlyModules ? never : Name;
+}[keyof Operations];
+/** The operations that a contract describes, without those that are only for other modules. */
+export type OperationsOf<One> =
+  One extends Contract<infer Id, infer Operations>
+    ? Named<Contract<Id, Pick<Operations, AtSomeDoor<Operations>>>>
+    : never;
 
 type ForStaff<Operations extends AnyOperations> = {
   [Name in keyof Operations]: Extract<Operations[Name]["who"]["staff"], object> extends never

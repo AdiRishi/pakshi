@@ -24,6 +24,7 @@ import type {
   Jobs,
   Limits,
   Module,
+  Modules,
   ShownEmail,
   Site,
   Studio,
@@ -49,6 +50,7 @@ type Services =
   | Files
   | Jobs
   | Limits
+  | Modules
   | Site
   | Studio
   | WorkersAi

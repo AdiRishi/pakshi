@@ -2,7 +2,7 @@ import type * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 
 import type { Call } from "../calls/call.ts";
-import type { Failure } from "../calls/failure.ts";
+import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import type { Module } from "../module.ts";
 import type { AnyOperation, AnyOperations, Contract } from "./operation.ts";
 import { type Runnable, runnable } from "./run.ts";
@@ -79,6 +79,7 @@ export function defineModule<Name extends string, Services>(
     ({ says, who, reads, waits, logging, many, ...schemas }, name) => ({
       about: { says, who, reads, waits, logging, ...(many && { many }) },
       ...runnable(`${id}.${name}`, schemas, handlers[name]),
+      runValues: (input: never) => onlyRefusals(handlers[name](input)),
     }),
   );
   return { ...rest, id, operations: Object.values(all), work: jobs ?? [] };

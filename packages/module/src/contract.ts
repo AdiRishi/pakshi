@@ -12,9 +12,11 @@ export {
 } from "./calls/contract.ts";
 export {
   type AnyOperations,
+  type AtTheDoors,
   type Contract,
   contract,
   type InputOf,
+  type OnlyModules,
   type Operation,
   operation,
   type OperationsOf,
