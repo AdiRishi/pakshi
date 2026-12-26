@@ -36,7 +36,7 @@ export const Page = ({ title, back, note, actions, width = "wide", children }: P
   </div>
 );
 
-export const BackLink = ({ to, label }: { to: LinkProps; label: string }) => (
+const BackLink = ({ to, label }: { to: LinkProps; label: string }) => (
   <Link
     {...to}
     className="text-muted-foreground hover:text-ink mb-1 -ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 lg:min-h-8"

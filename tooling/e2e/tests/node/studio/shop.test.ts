@@ -145,7 +145,7 @@ it("sells a new product in two sizes and two colours", async () => {
   await expect(page.getByText("One number is saved")).toBeVisible();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page
-    .getByRole("dialog", { name: "Publish now" })
+    .getByRole("dialog", { name: /^Publish/u })
     .getByRole("button", { name: "Publish" })
     .click();
   await expect(page.getByText("It's online")).toBeVisible();

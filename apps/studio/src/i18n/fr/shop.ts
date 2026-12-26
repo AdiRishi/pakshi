@@ -209,9 +209,6 @@ export const shop: typeof english = {
     dontOffer: "Ne pas proposer {{name}}",
     offer: "Proposer {{name}}",
     notOffered: "Pas proposé :",
-    copy: "Faire une copie",
-    copied: "Voici la copie",
-    copiedHelp: "Modifiez ce qui diffère, puis publiez-la. Son stock est à compter.",
   },
   codes: {
     title: "Codes de réduction",

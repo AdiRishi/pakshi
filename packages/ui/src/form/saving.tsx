@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
-import type { NeedsPerson } from "../actions/action.ts";
+import type { DoAction, NeedsPerson } from "../actions/action.ts";
 import { Button, SubmitButton } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
@@ -44,6 +44,11 @@ export interface SavingOptions {
   isNew?: boolean;
   /** For a page whose changes everybody sees at once. */
   needsPerson?: NeedsPerson;
+  /**
+   * For what is stored while somebody types and counts for others when they press the button. They
+   * can leave at any time. "Discard" is there if it says what that does.
+   */
+  kept?: { readonly discard?: DoAction | undefined } | undefined;
   /** Runs when all of it is stored, such as to go to the page of what is new. */
   onSaved?: () => void;
   /** So that the app's router can ask before somebody leaves. */
@@ -61,6 +66,7 @@ export function Saving({
   done,
   isNew = false,
   needsPerson,
+  kept,
   onSaved,
   onHasChanges,
   children,
@@ -125,13 +131,14 @@ export function Saving({
 
   const hasBar = hasChanges || (isNew && all.length > 0);
   useShortcut(hasBar ? "mod+s" : null, saveFromKeyboard, { allowInInput: true });
-  useEffect(() => onHasChanges?.(hasChanges), [onHasChanges, hasChanges]);
+  const canGetLost = hasChanges && !kept;
+  useEffect(() => onHasChanges?.(canGetLost), [onHasChanges, canGetLost]);
   useEffect(() => {
-    if (!hasChanges) return undefined;
+    if (!canGetLost) return undefined;
     const stay = (event: BeforeUnloadEvent) => event.preventDefault();
     addEventListener("beforeunload", stay);
     return () => removeEventListener("beforeunload", stay);
-  }, [hasChanges]);
+  }, [canGetLost]);
 
   const scope = useMemo(
     () => ({ report, forget, saveAll: saveFromField }),
@@ -157,7 +164,8 @@ export function Saving({
           >
             {problem ?? needsPerson?.consequence ?? note ?? (hasChanges && texts.form.hasChanges)}
           </p>
-          {hasChanges && (
+          {kept?.discard && <Button {...kept.discard} isDisabled={isBusy} />}
+          {hasChanges && !kept && (
             <Button
               label={texts.form.discard}
               isDisabled={isBusy}

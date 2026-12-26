@@ -1,8 +1,9 @@
 import { Field as BaseField, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import type { ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
+import { MistakeContext } from "./unreadable.tsx";
 import type { FormField } from "./use-form.ts";
 
 /**
@@ -35,6 +36,11 @@ export function Field({
   onTakeTheirs,
   children,
 }: FrameProps) {
+  const [mistakes, setMistakes] = useState(0);
+  const mark = useCallback(() => {
+    setMistakes((count) => count + 1);
+    return () => setMistakes((count) => count - 1);
+  }, []);
   const labelPart = (
     <FieldLabel
       className={isLabelHidden ? "sr-only" : isInline ? "text-sm font-normal" : undefined}
@@ -44,18 +50,20 @@ export function Field({
     </FieldLabel>
   );
   return (
-    <BaseField invalid={error === undefined ? undefined : true} disabled={isDisabled}>
-      {isInline ? (
-        <div className="flex items-start gap-1.5">
-          {children}
-          {labelPart}
-        </div>
-      ) : (
-        <>
-          {labelPart}
-          {children}
-        </>
-      )}
+    <BaseField invalid={error !== undefined || mistakes > 0 || undefined} disabled={isDisabled}>
+      <MistakeContext value={mark}>
+        {isInline ? (
+          <div className="flex items-start gap-1.5">
+            {children}
+            {labelPart}
+          </div>
+        ) : (
+          <>
+            {labelPart}
+            {children}
+          </>
+        )}
+      </MistakeContext>
       {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
       {error !== undefined && <FieldError match>{error}</FieldError>}
       <TheirChange onTakeTheirs={onTakeTheirs} />

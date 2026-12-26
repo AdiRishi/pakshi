@@ -7,8 +7,7 @@ import { readMoment, readText, type Values } from "../fields/values.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { isSetBySite } from "./use-record-form.ts";
 
-/** A year of weeks. */
-const most = 52;
+export const weeksInYear = 52;
 
 /** The day of a date or of a moment, on the clock of the site. */
 function dayIn(value: Json | undefined, clock: Clock) {
@@ -52,7 +51,7 @@ export function startsIn(fields: Fields, values: Values, clock: Clock): readonly
 
 /** The same day of each week after this one, up to and with `until`. */
 export function weeksAfter(day: string, until: string): readonly string[] {
-  return Array.from({ length: most }, (_, week) => addDays(day, (week + 1) * 7)).filter(
+  return Array.from({ length: weeksInYear }, (_, week) => addDays(day, (week + 1) * 7)).filter(
     (one) => one <= until,
   );
 }

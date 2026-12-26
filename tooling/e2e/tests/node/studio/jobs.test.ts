@@ -31,6 +31,14 @@ function tomorrowAt(time: string) {
   return `${day}T${time}`;
 }
 
+/** Fills in a day and a time, such as "2027-05-03T06:00", in the British way. */
+async function fillMoment(within: Locator, moment: string) {
+  const [day = "", time = ""] = moment.split("T");
+  await within.getByLabel("Day and time: day").fill(day.split("-").toReversed().join("/"));
+  await within.getByLabel("Day and time: time").getByRole("spinbutton").first().click();
+  await within.page().keyboard.type(time.replace(":", ""));
+}
+
 /** What the Runtime has of a page that there is only one of. */
 async function draftOf(name: string) {
   const { languages } = await staff.call("content.open", { collection: name, id: name });
@@ -136,11 +144,11 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
 
   const openPlan = async () => {
     await page.getByRole("button", { name: "More" }).click();
-    await page.getByRole("menuitem", { name: "Plan" }).click();
+    await page.getByRole("menuitem", { name: "Publish later" }).click();
   };
   await openPlan();
   const plan = page.getByRole("dialog");
-  await plan.getByLabel("Day and time").fill(tomorrowAt("06:00"));
+  await fillMoment(plan, tomorrowAt("06:00"));
   await plan.getByRole("button", { name: /^Publish/u }).click();
   // It says what is missing, and where.
   await expect(page.getByText("2 things are missing")).toBeVisible();
@@ -154,13 +162,14 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   await page.getByLabel("What the picture shows").fill("A frog on a stone");
   await page.getByRole("textbox", { name: "Body" }).fill("Year 2 counted eleven of them.");
   await openPlan();
-  await plan.getByLabel("Day and time").fill(tomorrowAt("06:00"));
+  await fillMoment(plan, tomorrowAt("06:00"));
   await plan.getByRole("button", { name: /^Publish/u }).click();
-  await expect(page.getByText(/This goes online in English: Tomorrow, 06:00/u)).toBeVisible();
+  await expect(page.getByText(/This goes online in English: tomorrow, 06:00/u)).toBeVisible();
 
-  // French has the longer words, and nothing may be outside the screen.
+  // French has the longer words, and nothing may be outside the screen, with wide letters neither.
   await page.evaluate(() => localStorage.setItem("pakshi.studio.language", "fr"));
   await page.reload();
+  await page.addStyleTag({ content: "* { letter-spacing: 0.09em !important }" });
   await expect(page.getByRole("button", { name: "Publier", exact: true })).toBeInViewport({
     ratio: 1,
   });
@@ -280,7 +289,7 @@ it("adds and invites a parent, and says which club they run", async () => {
 
   // The person can't change this, and staff can.
   await page.getByRole("button", { name: "Change" }).click();
-  await page.getByRole("combobox", { name: /Runs the club/u }).click();
+  await page.getByRole("combobox", { name: /Runs the club/u }).fill("Pott");
   await page.getByRole("option", { name: "Pottery" }).first().click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "Pottery" })).toBeVisible();
@@ -412,6 +421,112 @@ it("repeats an event on the website once, also when the first answer never comes
     ["2027-05-01", 2],
     ["2027-05-08", 2],
   ]);
+});
+
+it("opens the field of what somebody presses on the page, and puts a change back", async () => {
+  await addFair();
+  const page = await openStudio({ width: 1440, height: 900 });
+  await openPage(page, "Website", "News");
+  await page.getByRole("link", { name: "Spring fair" }).first().click();
+  // Playwright finds no place to click in a frame that is made smaller.
+  await page.getByRole("button", { name: "As on a phone" }).click();
+  await page.frameLocator("iframe").getByRole("heading", { name: "Spring fair" }).click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeFocused();
+  await title.fill("Summer fair");
+  await page.getByRole("button", { name: "1 change" }).click();
+  const changes = page.getByRole("dialog", { name: "Changed since it went online" });
+  await expect(changes).toContainText("Summer fair");
+  await changes.getByRole("button", { name: /^Put back/u }).click();
+  await changes.getByRole("button", { name: "Close" }).click();
+  await expect(title).toHaveValue("Spring fair");
+});
+
+it("lets a writer ask for a review, and puts it online after it came back once", async () => {
+  const id = await addFair();
+  const { url } = await staff.call("staff.invite", {
+    email: "wendy@millstreet.example",
+    role: "writer",
+  });
+  const writer = await openBrowser();
+  await writer.goto(url);
+  await writer.getByLabel("Your name").fill("Wendy");
+  await writer.getByLabel("Choose a password").fill("frogs in the pond");
+  await writer.getByRole("button", { name: "Get started" }).click();
+  const write = async (title: string) => {
+    await writer.getByRole("textbox", { name: "Title" }).fill(title);
+    await writer.getByRole("button", { name: "Ask for a review" }).click();
+    await writer.getByRole("dialog").getByRole("button", { name: "Ask for a review" }).click();
+    await expect(writer.getByText("This waits for somebody who may publish it")).toBeVisible();
+  };
+  await openPage(writer, "Website", "News");
+  await writer.locator(`a[href$="${id}"]`).click();
+  await expect(writer.getByRole("button", { name: "Publish" })).toHaveCount(0);
+  await write("Winter fair");
+
+  const owner = await openStudio();
+  await owner.getByRole("main").getByRole("link", { name: "Winter fair" }).first().click();
+  await expect(owner.getByText("Wendy asks for a review")).toBeVisible();
+  await owner.getByRole("button", { name: "Send back" }).click();
+  await owner.getByLabel("What should change?").fill("Say that it is indoors.");
+  await owner.getByRole("dialog").getByRole("button", { name: "Send back" }).click();
+  await expect(owner.getByText("Wendy reads your note now")).toBeVisible();
+
+  await openPage(writer, "Home");
+  await writer.getByRole("main").getByRole("link", { name: "Winter fair" }).first().click();
+  await expect(writer.getByText("Say that it is indoors.")).toBeVisible();
+  await write("Winter fair in the hall");
+
+  await openPage(owner, "Home");
+  await owner
+    .getByRole("main")
+    .getByRole("link", { name: "Winter fair in the hall" })
+    .first()
+    .click();
+  await owner.getByRole("button", { name: "Publish" }).click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(owner.getByText("It's online")).toBeVisible();
+  const { state } = await staff.call("content.open", { collection: "articles", id });
+  expect(state).toMatchObject({ review: null, changed: [] });
+});
+
+it("publishes a colleague's change only after somebody has looked at it", async () => {
+  const id = await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "News");
+  await page.locator(`a[href$="${id}"]`).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Summer fair");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  // The words stay the same, and the link leads somewhere else.
+  const entry = { collection: "articles", id };
+  const { state, languages } = await staff.call("content.open", entry);
+  const link = { type: "link", attrs: { href: "https://elsewhere.example" } };
+  const text = { type: "text", text: "Pay for your stall here.", marks: [link] };
+  const document = { type: "doc", content: [{ type: "paragraph", content: [text] }] };
+  await staff.call("content.save_draft", {
+    ...entry,
+    language: "en-GB",
+    values: { body: { $text: { document, plain: "" } } },
+    seo: null,
+    revision: state?.revision ?? null,
+  });
+  expect(languages[0]?.values).toMatchObject({ title: "Summer fair" });
+
+  const publish = page.getByRole("button", { name: "Publish", exact: true });
+  const question = page.getByRole("dialog", { name: /^Publish “Summer fair”/u });
+  await publish.click();
+  await question.getByRole("button", { name: "Publish" }).click();
+  await expect(question).toBeHidden();
+  await expect(page.getByText("has changed this since you opened it")).toBeVisible();
+  await publish.click();
+  const changes = page.getByRole("dialog", { name: /^What .+ changed$/u });
+  await expect(changes).toContainText("(https://elsewhere.example)");
+  await expect(changes).not.toContainText("Summer fair");
+  await changes.getByRole("button", { name: "Close" }).click();
+  await publish.click();
+  await question.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("It's online")).toBeVisible();
 });
 
 it("makes a role for a weekend, and invites a colleague to it", async () => {

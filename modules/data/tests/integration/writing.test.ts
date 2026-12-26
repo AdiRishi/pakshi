@@ -392,8 +392,20 @@ it("lets a visitor name only what is their own", async () => {
     code: "invalid",
     fields: ["report"],
   });
+  const leadingTo = (href: string) => {
+    const words = { type: "text", text: "My pet", marks: [{ type: "link", attrs: { href } }] };
+    const content = [{ type: "paragraph", content: [words] }];
+    return { $text: { document: { type: "doc", content }, plain: "My pet" } };
+  };
+  await expect(
+    site.create("visits", { petId: milo.id, report: leadingTo("javascript:alert(1)") }, tom),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["report"] });
 
-  await site.create("visits", { petId: milo.id, vetId: vet.id }, tom);
+  await site.create(
+    "visits",
+    { petId: milo.id, vetId: vet.id, report: leadingTo("https://vet.example") },
+    tom,
+  );
   await site.create("visits", { petId: rex.id, friendIds: [rex.id], scan }, asha);
   // The site's own code may join what belongs to two people.
   await site.update("visits", own.id, { friendIds: [milo.id] });
