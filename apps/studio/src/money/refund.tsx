@@ -39,22 +39,22 @@ export const Refund = (props: RefundProps) => (
 function AskRefund(props: RefundProps) {
   const { payment, begins, onClose } = props;
   const text = useWords(words);
-  /** Why nothing happened, if a colleague was faster. The amounts are other ones since then. */
-  const [changed, setChanged] = useState<string>();
+  // It names this refund until the dialog closes, whatever is read again in between. If the first
+  // answer gets lost, nothing goes back twice.
+  const [once] = useState(() => crypto.randomUUID());
   const prepared = useQuery({
-    ...ask("money.prepare_refund", { payment: payment.id }),
+    ...ask("money.prepare_refund", { payment: payment.id, once }),
     gcTime: 0,
+    staleTime: 0,
     refetchOnWindowFocus: false,
   });
   if (prepared.data)
     return (
       <RefundForm
-        key={prepared.data.seen}
         {...props}
+        once={once}
         prepared={prepared.data}
-        changed={changed}
-        onChanged={async (why) => {
-          setChanged(why);
+        readAgain={async () => {
           await prepared.refetch();
         }}
       />
@@ -73,12 +73,13 @@ function AskRefund(props: RefundProps) {
 }
 
 interface RefundFormProps extends RefundProps {
+  once: string;
+  /** It is another one when a colleague or the bank was faster. */
   prepared: Answer<"money.prepare_refund">;
-  changed: string | undefined;
-  onChanged: (why: string) => Promise<void>;
+  readAgain: () => Promise<void>;
 }
 
-function RefundForm({ payment, begins, prepared, changed, onChanged, onClose }: RefundFormProps) {
+function RefundForm({ payment, begins, once, prepared, readAgain, onClose }: RefundFormProps) {
   const text = useWords(words);
   const { language } = useUi();
   const client = useQueryClient();
@@ -88,8 +89,7 @@ function RefundForm({ payment, begins, prepared, changed, onChanged, onClose }: 
   const { left, cancels, byHandAt, seen } = prepared;
   const { titleOf, labelOf, opened } = useNames(cancels?.records ?? [], cancels?.opens ?? null);
   const [, currency] = left.$money;
-  // It names this refund, so that nothing goes back twice if the first answer gets lost.
-  const [once] = useState(() => crypto.randomUUID());
+  const [seenFirst] = useState(seen);
 
   interface Asked {
     /** What somebody wrote in the place of the usual amount, in the smallest unit. */
@@ -124,7 +124,7 @@ function RefundForm({ payment, begins, prepared, changed, onChanged, onClose }: 
         await api.call("money.refund", refunding);
       } catch (error) {
         if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
-        await onChanged(error.message);
+        await readAgain();
         return {};
       }
       const said = byHandAt
@@ -163,14 +163,31 @@ function RefundForm({ payment, begins, prepared, changed, onChanged, onClose }: 
     byHandAt && !isNothing && text.byHand(byHandAt),
     payment.isTest && text.testWhy,
   ];
+  const overlay = {
+    isOpen: true,
+    onOpenChange: (isOpen: boolean) => {
+      if (!isOpen) onClose();
+    },
+    title: (begins === "cancel" ? text.cancelTitle : text.refundTitle)(payment.title),
+  };
+  if (prepared.given)
+    return (
+      <Dialog {...overlay} onClosed={() => void refreshShopAndMoney(client).catch(reportError)}>
+        <p>
+          {prepared.given.$money[0] > 0 ? text.goesTo(money(prepared.given), name) : text.cancelled}
+        </p>
+      </Dialog>
+    );
+  if (!hasMoney && !ends)
+    return (
+      <Dialog {...overlay}>
+        <p>{text.nothingLeft}</p>
+      </Dialog>
+    );
   return (
     <FormDialog
-      isOpen
-      onOpenChange={(isOpen) => {
-        if (!isOpen) onClose();
-      }}
+      {...overlay}
       form={form}
-      title={(begins === "cancel" ? text.cancelTitle : text.refundTitle)(payment.title)}
       submit={
         isNothing && !keeps
           ? text.cancel
@@ -181,7 +198,7 @@ function RefundForm({ payment, begins, prepared, changed, onChanged, onClose }: 
         consequence: happens ? happens.filter(Boolean).join(" ") : "",
       }}
     >
-      {changed !== undefined && <Notice tone="waiting">{changed}</Notice>}
+      {seen !== seenFirst && <Notice tone="waiting">{text.changedMeanwhile}</Notice>}
       {hasMoney && (
         <MoneyField
           label={text.howMuch}

@@ -199,8 +199,14 @@ export const money = contract("money", {
 
     prepare_refund: operation({
       says: "What a refund would do, before anybody agrees to it.",
-      input: { payment: Schema.String },
+      input: {
+        payment: Schema.String,
+        /** The name for `money.refund`, for `given`. */
+        once: Schema.optionalKey(Schema.NonEmptyString),
+      },
       output: Schema.Struct({
+        /** What went back already under this name, for when the answer to `money.refund` got lost. */
+        given: Schema.NullOr(WireMoney),
         /** At most, if they keep what they bought. */
         left: WireMoney,
         /** What they can lose with it, or `null` if there is nothing to lose. */
@@ -236,7 +242,7 @@ export const money = contract("money", {
         keep: Schema.Boolean,
         /** From `money.prepare_refund`. It is refused if something has changed since. */
         seen: Schema.String,
-        /** Studio makes it when the dialog opens, so that two clicks give the money back once. */
+        /** The same as before, so that two clicks give the money back once. */
         once: Schema.NonEmptyString,
       },
       output: Schema.Void,

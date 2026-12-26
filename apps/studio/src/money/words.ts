@@ -1,3 +1,4 @@
+import { de } from "../i18n/french.ts";
 import { inLanguages } from "../i18n/words.ts";
 import { words as ofLists } from "../lists/words.ts";
 import type { Membership } from "./data.ts";
@@ -120,6 +121,9 @@ export const words = inLanguages({
     refundConfirm: (amount: string) => `Refund ${amount}`,
     refunded: (amount: string, name: string) => `${amount} goes back to ${name}`,
     noMoney: "No money goes back.",
+    nothingLeft: "Nothing is left to refund. All of it has gone back.",
+    changedMeanwhile:
+      "Something about this payment has changed in the meantime. These are the amounts now.",
     cancel: "Cancel what they bought",
     cancelTitle: (title: string) => `Cancel “${title}”`,
     cancelled: "It's cancelled",
@@ -202,6 +206,9 @@ export const words = inLanguages({
     howLong: "How long?",
     month: "A month",
     quarter: "A quarter",
+    otherDays: "Other days",
+    otherDaysHint: "Such as a tax year.",
+    whichDays: "From when to when?",
     whichPeriod: "Which one?",
     download: "Download",
   },
@@ -238,7 +245,7 @@ export const words = inLanguages({
     alerts: "À régler",
     solve: "Retirer de la liste",
     solved: "Retiré de la liste",
-    allOf: (name) => `Tout de ${name}`,
+    allOf: (name) => `Tout ${de(name)}`,
     email: "E-mail",
     order: "Commande",
     seeOrder: "Voir la commande",
@@ -299,6 +306,9 @@ export const words = inLanguages({
     refundConfirm: (amount) => `Rembourser ${amount}`,
     refunded: (amount, name) => `${name} récupère ${amount}`,
     noMoney: "Aucun argent n'est remboursé.",
+    nothingLeft: "Il ne reste rien à rembourser. Tout a déjà été remboursé.",
+    changedMeanwhile:
+      "Quelque chose a changé pour ce paiement entre-temps. Voici les montants actuels.",
     cancel: "Annuler l'achat",
     cancelTitle: (title) => `Annuler « ${title} »`,
     cancelled: "L'achat est annulé",
@@ -396,6 +406,9 @@ export const words = inLanguages({
     howLong: "Quelle durée ?",
     month: "Un mois",
     quarter: "Un trimestre",
+    otherDays: "D'autres jours",
+    otherDaysHint: "Par exemple une année fiscale.",
+    whichDays: "De quand à quand ?",
     whichPeriod: "Lequel ?",
     download: "Télécharger",
   },

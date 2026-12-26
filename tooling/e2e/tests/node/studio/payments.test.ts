@@ -75,6 +75,61 @@ it("finds a payment, gives a part back, and then the rest with the booking", asy
   expect(items).toEqual([]);
 });
 
+it("gives the money back once if the connection breaks before the answer", async () => {
+  const id = await sell({ title: "Drum lessons", amount: 4500, buyer: nora });
+  const page = await openStudio();
+  await openPage(page, "Payments");
+  await page.goto(new URL(`/studio/payments/${id}`, page.url()).href);
+  await page.getByRole("button", { name: "Refund…" }).click();
+  await refundOf(page).getByLabel("How much?").fill("10.00");
+  let isBreaking = true;
+  await page.route("**/staff/call", async (route) => {
+    const isRefund = route.request().postData()?.includes('"money.refund"');
+    if (!isRefund || !isBreaking) return route.continue();
+    isBreaking = false;
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  await refundOf(page).getByRole("button", { name: "Refund £10.00" }).click();
+  await expect(refundOf(page).getByRole("alert")).toBeVisible();
+  await giveBack(page, "Refund £10.00");
+  const read = async () => {
+    const { left, refunds } = await staff.call("money.payment", { id });
+    return { left: left.$money[0], refunds: refunds.length };
+  };
+  expect(await read()).toEqual({ left: 3500, refunds: 1 });
+
+  // A colleague gives something back meanwhile. What somebody typed stays, and the dialog says it.
+  await page.getByRole("button", { name: "Refund…" }).click();
+  await refundOf(page).getByLabel("How much?").fill("5.00");
+  const once = crypto.randomUUID();
+  const { seen } = await staff.call("money.prepare_refund", { payment: id, once });
+  const theirs = {
+    payment: id,
+    amount: { $money: [1000, "GBP"] },
+    keep: true,
+    seen,
+    once,
+  } as const;
+  await staff.call("money.refund", theirs);
+  const reconnect = async () => {
+    await page.context().setOffline(true);
+    await page.context().setOffline(false);
+  };
+  await reconnect();
+  await expect(refundOf(page)).toContainText("These are the amounts now.");
+  await expect(refundOf(page)).toContainText("£5.00 goes back to Nora Lind, and £20.00 stays");
+
+  // If the amounts are read again after the answer got lost, there is nothing left to press.
+  isBreaking = true;
+  await refundOf(page).getByRole("button", { name: "Refund £5.00" }).click();
+  await expect(refundOf(page).getByRole("alert")).toBeVisible();
+  await reconnect();
+  await expect(refundOf(page)).toContainText("£5.00 goes back to Nora Lind.");
+  await expect(refundOf(page).getByRole("button", { name: /^Refund/u })).toHaveCount(0);
+  expect(await read()).toEqual({ left: 2000, refunds: 3 });
+});
+
 it("asks a colleague for an authenticator app first, and then goes on with the refund", async () => {
   const id = await sell({ title: "Donation", amount: 2000, buyer: nora });
   const invited = { email: "mira@millstreet.example", role: "manager" } as const;

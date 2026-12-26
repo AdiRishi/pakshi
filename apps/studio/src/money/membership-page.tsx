@@ -7,7 +7,6 @@ import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { ask } from "../api.ts";
-import { titleIn } from "../fields/describe.ts";
 import { Reference } from "../fields/show.tsx";
 import { nameDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
@@ -102,11 +101,7 @@ function OneMembership({ membership }: { membership: Membership }) {
               [
                 text.for,
                 record && (
-                  <Reference
-                    collection={record.collection}
-                    id={record.id}
-                    title={titleIn(titles, record.collection, record.id)}
-                  />
+                  <Reference collection={record.collection} id={record.id} titles={titles} />
                 ),
               ],
               [text.opens, opened.length > 0 && new Intl.ListFormat(language).format(opened)],

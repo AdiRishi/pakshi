@@ -22,7 +22,7 @@ import { useState } from "react";
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { ask } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
-import { titleIn, type Titles } from "../fields/describe.ts";
+import { type Titles } from "../fields/describe.ts";
 import { Reference } from "../fields/show.tsx";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";

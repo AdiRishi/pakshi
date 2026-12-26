@@ -22,11 +22,15 @@ import { openAlerts } from "./alerts.ts";
 import { staffName } from "./lines.ts";
 import { missing } from "./payments.ts";
 
+const nameOnce = (once: string) => `staff:${once}`;
+
 /** What can go back, and what would end with it. The rules answer it as they answer a refund. */
 export const prepareRefund = Effect.fnUntraced(function* ({
   payment: id,
+  once,
 }: InputOf<typeof money, "prepare_refund">) {
-  const payment = yield* (yield* Books).payments.one(id);
+  const { payments, refunds, sql } = yield* Books;
+  const payment = yield* payments.one(id);
   if (!payment) return yield* missing();
   yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
@@ -48,7 +52,10 @@ export const prepareRefund = Effect.fnUntraced(function* ({
     all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
   const others = Map.groupBy(all.parts, (part) => part.payment);
   others.delete(id);
+  const [given] =
+    once === undefined ? [] : yield* refunds.find(sql`target = ${id} AND once = ${nameOnce(once)}`);
   return {
+    given: given ? money(given.asked ?? 0) : null,
     left: money(leftOf(id)),
     cancels: canCancel
       ? {
@@ -97,7 +104,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     target: { payment },
     amount: { minorUnits, currency },
     keep,
-    once: `staff:${once}`,
+    once: nameOnce(once),
     cause: { _tag: "staff", name: yield* staffName },
     seen,
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
