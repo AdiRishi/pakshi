@@ -53,6 +53,25 @@ const Seo = Schema.Struct({
   image: Schema.NullOr(Schema.Json),
 });
 
+/** What a draft says. */
+const DraftContent = {
+  /** Every language of the site. */
+  languages: Schema.Array(
+    Schema.Struct({
+      language: Schema.String,
+      /**
+       * All fields. One that isn't `translated` has the same value in every language, and saving
+       * it in one language changes it in all.
+       */
+      values: Values,
+      seo: Seo,
+      /** What search engines get where staff wrote nothing. */
+      seoFromEntry: Seo,
+    }),
+  ),
+  titles: Titles,
+};
+
 export const contentCalls = [
   /** Entries as their drafts are, also those that were never published. */
   call("content.list", {
@@ -91,20 +110,7 @@ export const contentCalls = [
     output: Schema.Struct({
       /** `null` for a single that nobody has saved yet. Save it with the revision `null`. */
       state: Schema.NullOr(EntryState),
-      /** Every language of the site. */
-      languages: Schema.Array(
-        Schema.Struct({
-          language: Schema.String,
-          /**
-           * All fields. One that isn't `translated` has the same value in every language, and saving
-           * it in one language changes it in all.
-           */
-          values: Values,
-          seo: Seo,
-          /** What search engines get where staff wrote nothing. */
-          seoFromEntry: Seo,
-        }),
-      ),
+      ...DraftContent,
       /** Every address that it has or had, the newest first. An old one still leads to its page. */
       addresses: Schema.Array(
         Schema.Struct({
@@ -117,7 +123,6 @@ export const contentCalls = [
       ),
       /** The names of the actions that fit it as it is published. */
       actions: Schema.Array(Schema.String),
-      titles: Titles,
     }),
     staff: reading,
   }),
@@ -206,6 +211,12 @@ export const contentCalls = [
         isPublished: Schema.Boolean,
       }),
     ),
+    staff: reading,
+  }),
+  /** What that version said, to compare it with the draft or with another one. */
+  call("content.open_version", {
+    input: { ...entry, number: Schema.Int },
+    output: Schema.Struct(DraftContent),
     staff: reading,
   }),
   /**

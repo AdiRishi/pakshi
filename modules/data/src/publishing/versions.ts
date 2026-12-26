@@ -81,6 +81,25 @@ export const listVersions = Effect.fn("data.listVersions")(function* (name: Entr
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
 });
 
+/** The whole draft as it was in a version. */
+export const findVersion = Effect.fnUntraced(function* ({
+  collection,
+  id,
+  number,
+}: EntryName & { readonly number: number }) {
+  const { sql } = yield* Database;
+  const [version] = yield* SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({ draft: DraftText }),
+    execute: () => sql`SELECT draft FROM pakshi_versions
+      WHERE collection = ${collection} AND entry = ${id} AND number = ${number}`,
+  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  return (
+    version?.draft ??
+    (yield* staffRefusal("not_found", forStaff.said("version.gone"), { collection }))
+  );
+});
+
 /**
  * Makes the draft what it was in a version. Visitors see it once staff publish it. If the draft had
  * something that no version has, it is kept as one, so that the way back is the same.
@@ -91,29 +110,18 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
   const { live, draft } = yield* findEntry(input);
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Schema.Struct({ draft: DraftText, isKept: Schema.BooleanFromBit }),
-    execute: () => sql`SELECT draft, EXISTS (SELECT 1 FROM pakshi_versions
-        WHERE collection = ${input.collection} AND entry = ${input.id}
-          AND draft = ${writeDraft(draft)}) AS isKept
-      FROM pakshi_versions
-      WHERE collection = ${input.collection} AND entry = ${input.id} AND number = ${input.number}`,
-  });
-  const [version] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-  if (!version)
-    return yield* staffRefusal("not_found", forStaff.said("version.gone"), {
-      collection: input.collection,
-    });
+  const version = yield* findVersion(input);
   // It has every price as it was then.
   const { languages } = (yield* Call).release.definition;
   for (const language of languages)
     yield* checkLocked(
       fieldsOf(collection.definition),
       valuesIn(collection, draft, language, languages[0]),
-      valuesIn(collection, version.draft, language, languages[0]),
+      valuesIn(collection, version, language, languages[0]),
     );
-  const keep = version.isKept
+  const same = yield* sql`SELECT 1 FROM pakshi_versions
+    WHERE collection = ${input.collection} AND entry = ${input.id} AND draft = ${writeDraft(draft)}`;
+  const keep = same.length
     ? []
     : yield* keepVersion(collection, input.id, draft, {
         at: yield* Clock.currentTimeMillis,
@@ -122,7 +130,7 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   const { id, revision } = input;
   return yield* storeDrafts(
     collection,
-    [{ id, draft: version.draft, before: { revision, draft, live } }],
+    [{ id, draft: version, before: { revision, draft, live } }],
     keep,
   );
 });

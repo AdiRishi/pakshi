@@ -5,10 +5,12 @@ import * as Effect from "effect/Effect";
 
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import { withoutHidden } from "../../conditions/hidden.ts";
-import { emptyDraft, findEntry, type EntryName } from "../../publishing/draft.ts";
+import type { StaffInput } from "../../contract/staff.ts";
+import { emptyDraft, findEntry, type Draft, type EntryName } from "../../publishing/draft.ts";
 import { listAddresses } from "../../publishing/free-address.ts";
 import { readState } from "../../publishing/state.ts";
 import { valuesIn } from "../../publishing/values-in.ts";
+import { findVersion } from "../../publishing/versions.ts";
 import { seoFrom } from "../../reading/pages.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
@@ -24,13 +26,32 @@ const forVisitors = { withPrivate: false, whole: false };
 export const openEntry = Effect.fn("content.open")(function* ({ collection: name, id }: EntryName) {
   const collection = yield* findForContent(name);
   const { definition } = collection;
-  const { languages: known } = (yield* Call).release.definition;
   const state = (yield* readState(collection, id)) ?? null;
   // Nobody has to make the only entry of a single first.
   const isNew = state === null && definition.made === "single" && id === collection.name;
   const { draft } = isNew ? { draft: emptyDraft } : yield* findEntry({ collection: name, id });
 
-  const fields = fieldsOf(definition);
+  return {
+    state,
+    ...(yield* describeDraft(collection, draft)),
+    addresses: yield* listAddresses(collection, id),
+    actions: yield* fittingActions(collection, id),
+  };
+});
+
+/** An earlier version as a draft, to lay beside the one of today. */
+export const openVersion = Effect.fn("content.open_version")(function* ({
+  number,
+  ...entry
+}: StaffInput<"content.open_version">) {
+  const collection = yield* findForContent(entry.collection);
+  return yield* describeDraft(collection, yield* findVersion({ ...entry, number }));
+});
+
+/** What a draft says in each language of the site, with the titles of what it points at. */
+const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft: Draft) {
+  const { languages: known } = (yield* Call).release.definition;
+  const fields = fieldsOf(collection.definition);
   const inEach = known.map((language) => ({
     language,
     stored: valuesIn(collection, draft, language, known[0]),
@@ -49,7 +70,6 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
 
   const references = inEach.flatMap(({ stored }) => referencesIn(fields, stored));
   return {
-    state,
     languages: inEach.map(({ language, stored, written }) => {
       const shown = decode(fields, withoutHidden(collection, stored, language), {
         ...forVisitors,
@@ -71,8 +91,6 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
         },
       };
     }),
-    addresses: yield* listAddresses(collection, id),
-    actions: yield* fittingActions(collection, id),
     titles: yield* titlesOf(yield* (yield* Collections).all, references, known[0]),
   };
 });
