@@ -13,9 +13,10 @@
   "scripts": {
     "compile": "rm -rf dist && tsc",
     "test": "vitest run && vitest run -c vitest.worker.config.ts",
-    "typecheck": "tsc --noEmit && tsc -p tests"
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p tests/integration"
   },
   "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@repo/cloud-contract": "workspace:*",
     "@repo/cloud-edge": "workspace:*",
     "@repo/definition": "workspace:*",
@@ -24,6 +25,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
     "@effect/platform-node": "catalog:",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

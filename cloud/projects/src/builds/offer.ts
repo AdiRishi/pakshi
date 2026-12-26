@@ -2,10 +2,10 @@ import { workerCompatibility } from "@repo/definition/hosting";
 import { type BuildManifest, filesOf } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { signUpload } from "../account/bucket.ts";
+import { signUpload } from "../account/bucket-with-keys.ts";
 import { Refused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
-import { fileKey, writeBuild } from "./store.ts";
+import { fileKey, readBuild, writeBuild } from "./store.ts";
 import { tidyBuilds } from "./tidy.ts";
 
 /** `converge` reads each file for the candidate and for the live site, in one run of a Worker. */
@@ -20,7 +20,10 @@ const sizeOf = (files: readonly { readonly size: number }[]) =>
   files.reduce((sum, { size }) => sum + size, 0);
 
 /** Why the platform doesn't take a build, or `null`. */
-function refuse({ compatibility, modules, assets, added }: BuildManifest) {
+function refuse(manifest: BuildManifest) {
+  // The type has none, and a command can send whatever it likes. A site may never name a binding.
+  if ("services" in manifest) return "A site on Pakshi Cloud can't be bound to other Workers.";
+  const { compatibility, modules, assets, added } = manifest;
   const flags = compatibility.flags.filter(
     (flag) => !workerCompatibility.compatibilityFlags.includes(flag),
   );
@@ -50,9 +53,9 @@ export const filesMissing = (manifest: BuildManifest, known: ReadonlyMap<string,
   [...filesOf(manifest).values()].filter(({ hash, size }) => known.get(hash) !== size);
 
 /**
- * Takes the manifest of a build, and says which of its files the platform doesn't have yet. The CLI
- * uploads those with `PUT` and asks again. The build can be deployed once nothing is missing. `needed`
- * are the builds that have to stay, the most important first.
+ * Takes the manifest of a build, and says which of its files the platform doesn't have yet. The
+ * command uploads those and asks again. The build can be deployed once nothing is missing. `needed` are
+ * the builds that have to stay, the most important first.
  */
 export const offerBuild = Effect.fn("offerBuild")(function* (
   project: Project,
@@ -63,8 +66,18 @@ export const offerBuild = Effect.fn("offerBuild")(function* (
   // Before the look at what is there, so that another offer doesn't delete the files of this one.
   const build = yield* writeBuild(project, manifest);
   const known = yield* tidyBuilds(project, { build, manifest }, needed);
-  const missing = yield* Effect.forEach(
-    filesMissing(manifest, known),
+  return { build, missing: filesMissing(manifest, known) };
+});
+
+/** The same, with an address for each missing file to which a computer uploads it with `PUT`. */
+export const offerWithAddresses = Effect.fnUntraced(function* (
+  project: Project,
+  manifest: BuildManifest,
+  needed: readonly string[],
+) {
+  const { build, missing } = yield* offerBuild(project, manifest, needed);
+  const uploads = yield* Effect.forEach(
+    missing,
     ({ hash, size }) =>
       Effect.map(signUpload(fileKey(project, hash), { hash, size }), (upload) => ({
         hash,
@@ -72,5 +85,16 @@ export const offerBuild = Effect.fn("offerBuild")(function* (
       })),
     { concurrency: 16 },
   );
-  return { build, missing };
+  return { build, missing: uploads };
+});
+
+/** Where a file goes that a build has, and how large it is. Nobody can upload anything else. */
+export const findUpload = Effect.fnUntraced(function* (
+  project: Project,
+  build: string,
+  hash: string,
+) {
+  const file = filesOf(yield* readBuild(project, build)).get(hash);
+  if (!file) return yield* new Refused({ reason: "This build has no such file." });
+  return { key: fileKey(project, hash), size: file.size };
 });
