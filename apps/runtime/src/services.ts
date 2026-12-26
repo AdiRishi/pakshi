@@ -18,14 +18,8 @@ import {
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
-import {
-  cloudflareMeaning,
-  followChanges,
-  SearchIndex,
-  searchLayer,
-  wordsOnly,
-} from "@repo/search/runtime";
-import { followProducts, shopLayer } from "@repo/shop/runtime";
+import { cloudflareMeaning, SearchIndex, searchLayer, wordsOnly } from "@repo/search/runtime";
+import { shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -89,13 +83,8 @@ export const servicesOf = (bound: Bound, storage: SiteStorage, key: Redacted.Red
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, dataLayer)),
     Layer.provideMerge(Layer.mergeAll(Books.layer, providers(Boolean(SIMULATED)))),
-    Layer.provideMerge(followProducts),
     Layer.provideMerge(
-      followChanges.pipe(
-        Layer.provideMerge(
-          SearchIndex.layer(AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly),
-        ),
-      ),
+      SearchIndex.layer(AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly),
     ),
     Layer.provideMerge(signedInLayer),
     Layer.provideMerge(

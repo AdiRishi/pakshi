@@ -2,12 +2,13 @@ import { Stored } from "@repo/fields";
 import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { Row } from "./row.ts";
+
 /** Nobody else holds a place: a payment does, until it has arrived. */
 const who = { modules: true } as const;
 
 const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 export type RecordName = typeof RecordName.Type;
-const Row = Schema.Record(Schema.String, Schema.Json);
 const names = Schema.Array(RecordName);
 
 const hold = {

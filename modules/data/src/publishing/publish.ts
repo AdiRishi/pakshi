@@ -1,7 +1,7 @@
 import { differsByLanguage, isTranslated } from "@repo/definition";
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, type Events, Refusal } from "@repo/module/runtime";
+import { Call, Database, type Events, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,7 +10,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
-import { PublishedChanges } from "../published-changes.ts";
+import { published } from "../contract/published.ts";
 import { Seo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
@@ -216,15 +216,17 @@ const publishValues = Effect.fnUntraced(function* (
     ),
     ...(yield* takeAddresses(collection, addresses, now)),
     ...shown.flat(),
-    ...(yield* (yield* PublishedChanges)(
-      sql`SELECT ${name} AS collection, value AS id FROM json_each(${ids})`,
-    )),
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       SELECT ${name}, value, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])}
       FROM json_each(${ids})`,
     ...savingRules(collections, collection, new Set()).map(run),
     sql`DELETE FROM pakshi_touched`,
     sql`DELETE FROM pakshi_places_before`,
+    {
+      look: tell(published, "changed", {
+        entries: ready.map(({ id }) => ({ collection: name, id })),
+      }),
+    },
   ];
   if (parts.length > mostStatements)
     return yield* new Refusal({

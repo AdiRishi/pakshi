@@ -1,8 +1,8 @@
 import { Files } from "@repo/files";
-import { Database } from "@repo/module/runtime";
+import { Database, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { PublishedChanges } from "../published-changes.ts";
+import { published } from "../contract/published.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { saveAll } from "../writing/parts.ts";
@@ -63,8 +63,10 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
       sql`SELECT ${ownerOf.online(input).id} AS owner, '' AS names FROM pakshi_entries
         WHERE collection = ${collection.name} AND id = ${input.id} AND live = '{}'`,
     ),
-    ...(yield* (yield* PublishedChanges)(
-      sql`SELECT ${collection.name} AS collection, ${input.id} AS id`,
-    )),
+    {
+      look: tell(published, "changed", {
+        entries: [{ collection: collection.name, id: input.id }],
+      }),
+    },
   ]);
 });

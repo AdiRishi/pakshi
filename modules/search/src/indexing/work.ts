@@ -1,7 +1,8 @@
-import { Published } from "@repo/data";
+import { published } from "@repo/data/contract";
 import type { SiteDefinition } from "@repo/definition";
 import { call } from "@repo/module/contract";
 import {
+  ask,
   Call,
   Database,
   hash,
@@ -10,12 +11,13 @@ import {
   storedDefinitions,
   transaction,
 } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { learn } from "./learn.ts";
 import { howItIsMade, update } from "./update.ts";
-import { putOnList, Waiting } from "./waiting.ts";
+import { putOnList, selectNames, Waiting } from "./waiting.ts";
 
 /** Does a part of what is waiting, and leaves the rest to the next one. */
 export const workJob = call("search.work", { input: {}, output: Schema.Void });
@@ -40,14 +42,21 @@ const madeForThis = Effect.fnUntraced(function* ({
   return yield* hash(JSON.stringify([index?.id, howItIsMade, languages, searched]));
 });
 
+/** A value of a statement can have 2 MB. */
+const listedAtOnce = 10_000;
+
 /**
  * Lists every entry that should be in the index or is in it. What is there already stays and
  * answers until it is replaced, and the model doesn't read a passage again that stays the same.
  */
 const listEverything = Effect.fnUntraced(function* (searched: readonly string[], madeFor: string) {
   const { sql } = yield* Database;
-  const { names } = yield* Published;
-  for (const collection of searched) yield* putOnList(sql, yield* names(collection));
+  for (const collection of searched)
+    for (const ids of Arr.chunksOf(yield* ask(published, "ids", { collection }), listedAtOnce))
+      yield* putOnList(
+        sql,
+        sql`SELECT ${collection} AS collection, value AS id FROM json_each(${JSON.stringify(ids)})`,
+      );
   yield* putOnList(sql, sql`SELECT DISTINCT collection, entry AS id FROM passages`);
   yield* sql`DELETE FROM pakshi_search_made_for`;
   yield* sql`INSERT INTO pakshi_search_made_for VALUES (${madeFor})`;
@@ -61,12 +70,7 @@ const crossOff = Effect.fnUntraced(function* (some: readonly Waiting[], madeFor:
     RETURNING number`;
   // Another release can have gone live and been done with these before this one wrote them.
   const [made] = yield* readMade(sql`SELECT what FROM pakshi_search_made_for`);
-  if (made?.what !== madeFor)
-    yield* putOnList(
-      sql,
-      sql`SELECT value ->> 'collection' AS collection, value ->> 'id' AS id
-        FROM json_each(${JSON.stringify(some)})`,
-    );
+  if (made?.what !== madeFor) yield* putOnList(sql, selectNames(sql, some));
   return done.length;
 });
 
