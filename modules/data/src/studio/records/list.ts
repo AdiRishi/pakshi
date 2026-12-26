@@ -43,9 +43,9 @@ export const readRecords = Effect.fnUntraced(function* (
   collection: ShownCollection,
   input: Listed,
 ) {
-  const { limit, cursor, total, search } = input;
+  const { limit, cursor, total } = input;
   return yield* readPageOf({
-    ...(yield* inPieces(yield* findRecords(collection, input), search)),
+    ...(yield* inPieces(yield* findRecords(collection, input))),
     columns: yield* recordColumns(collection, false),
     limit,
     cursor,

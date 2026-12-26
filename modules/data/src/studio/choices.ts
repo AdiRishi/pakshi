@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { actionsOn } from "../actions/actions.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { isOnline } from "../publishing/summary.ts";
-import { chooseLanguage } from "../reading/scope.ts";
+import { chooseLanguage, sourceFor } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection, type ShownCollection } from "../schema/layout.ts";
 import { pointsInto } from "../titles/references.ts";
@@ -46,7 +46,7 @@ export const chooseFrom = Effect.fnUntraced(function* (
   const newest = isContent(target.definition) ? "updated_at" : "created_at";
   const rows = yield* readTitles(
     sql.unsafe(
-      `SELECT e.id, ${titleColumn(collections, source, "e", language)} AS title FROM ${source.source} e
+      `SELECT e.id, ${titleColumn(collections, source, "e", language)} AS title FROM ${sourceFor(source, found)} e
       WHERE ${there} AND ${found.text} ORDER BY e.${newest} DESC LIMIT 50`,
       found.values,
     ),

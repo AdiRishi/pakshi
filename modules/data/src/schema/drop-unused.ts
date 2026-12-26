@@ -1,3 +1,4 @@
+import { foldedIn } from "@repo/fields";
 import { Database, isOneOf, rowsOf, storedDefinitions, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -95,6 +96,7 @@ const dropApproved = Effect.fnUntraced(function* (table: string) {
   );
   yield* sql`DELETE FROM pakshi_moderated WHERE collection = ${name}`;
   yield* sql`DELETE FROM pakshi_columns WHERE table_name = ${table}`;
+  yield* sql`DROP TABLE IF EXISTS ${sql(foldedIn(table))}`;
   yield* sql`DROP TABLE ${sql(table)}`;
 });
 
@@ -109,12 +111,14 @@ const dropFrom = Effect.fnUntraced(function* (
   const keys = fields.map(({ key }) => key);
   const inMore = keysIn("more");
   // SQLite refuses to drop a column that an index or a trigger uses.
-  for (const name of indexes) yield* sql`DROP INDEX IF EXISTS ${sql(name)}`;
+  for (const name of indexes) yield* sql`DROP INDEX IF EXISTS ${sql.literal(identifier(name))}`;
   for (const key of keys) yield* sql`DROP TRIGGER IF EXISTS ${sql(`${table} ${key}`)}`;
   for (const key of keysIn("column"))
     yield* sql.unsafe(`ALTER TABLE ${identifier(table)} DROP COLUMN ${identifier(key)}`);
   if (inMore.length)
     yield* sql`UPDATE ${sql(table)} SET more = json_patch(more, ${withoutKeys(inMore)})`;
+  if (keys.length)
+    yield* sql`UPDATE ${sql(table)} SET folded = json_patch(folded, ${withoutKeys(keys)})`;
   if (keys.length) yield* Effect.all(yield* dropCopies(table, keys), { discard: true });
   yield* sql`DELETE FROM pakshi_columns WHERE table_name = ${table} AND ${isOneOf(sql, "key", keys)}`;
 });

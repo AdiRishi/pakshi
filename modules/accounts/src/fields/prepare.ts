@@ -5,7 +5,21 @@ import { Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/ru
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { foldedPerson, personColumns, PersonRow } from "../people/rows.ts";
 import { aboutFields, checkFields, personFields } from "./kinds.ts";
+
+const readPeople = rowsOf(PersonRow);
+const indexPeople = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  for (;;) {
+    const rows = yield* readPeople(
+      sql`SELECT ${sql.literal(personColumns)} FROM accounts WHERE folded = '{}' LIMIT 100`,
+    );
+    for (const row of rows)
+      yield* sql`UPDATE accounts SET folded = ${foldedPerson(row)} WHERE id = ${row.id} AND folded = '{}'`;
+    if (rows.length < 100) return;
+  }
+});
 
 const readCount = rowsOf(Schema.Struct({ accounts: Schema.Int }));
 const encodeFields = Schema.encodeEffect(Schema.fromJsonString(FieldsSchema));
@@ -17,6 +31,7 @@ const encodeFields = Schema.encodeEffect(Schema.fromJsonString(FieldsSchema));
 export const prepareAccounts = Effect.fn("accounts.prepare")(
   function* (site: SiteDefinition) {
     yield* checkFields(site);
+    yield* indexPeople;
     const needed = Object.entries(personFields(site)).filter(([, field]) => needsValue(field));
     if (!site.accounts || !needed.length) return;
     const { sql } = yield* Database;
