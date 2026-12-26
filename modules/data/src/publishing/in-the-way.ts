@@ -1,9 +1,9 @@
 import type { Json } from "@repo/definition/wire";
 import { type Stored, storedOr } from "@repo/fields";
-import { Call, Database, staffRefusal, type Refusal } from "@repo/module/runtime";
+import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { capacitiesOf } from "../capacity/rules.ts";
+import { fullPlace, type WriteRefusal } from "../capacity/rules.ts";
 import { withoutHidden } from "../conditions/hidden.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
@@ -15,13 +15,14 @@ export const inTheWay = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
   values: ReadonlyMap<string, Stored>,
-  refusal: Refusal,
+  refusal: WriteRefusal,
 ) {
   const { sql } = yield* Database;
-  const collections = yield* Collections.all;
   // The place is a rule of the site, and the names are for staff.
   const known = yield* Collections.forStaff;
   const named = known.get(collection.name);
+  const broken = refusal[fullPlace];
+  if (!broken || !named) return refusal;
   const { languages } = (yield* Call).release.definition;
   const [[language, first] = [languages[0], {}]] = values;
   const stored = withoutHidden(collection, first, language);
@@ -29,13 +30,6 @@ export const inTheWay = Effect.fnUntraced(function* (
     const field = collection.fields.get(name)?.field;
     return field ? storedOr(name, field, stored) : null;
   };
-  const fields = refusal.fields ?? [];
-  const broken = capacitiesOf(collections, collection).find(
-    ({ place, rule }) =>
-      rule.name === refusal.rule && [...place, ...(rule.during ?? [])].join() === fields.join(),
-  );
-  if (!broken || !named) return refusal;
-
   const { rule, place, table, takes, value } = broken;
   const [starts, ends] = rule.during ?? [];
   const tests = [
@@ -62,6 +56,6 @@ export const inTheWay = Effect.fnUntraced(function* (
   return staffRefusal(code, [says, forStaff.said("taken", { titles: { all: titles } })], {
     ...(name !== undefined && { collection: name }),
     ...(refusal.rule !== undefined && { rule: refusal.rule }),
-    fields,
+    fields: refusal.fields ?? [],
   });
 });
