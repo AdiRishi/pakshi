@@ -236,7 +236,7 @@ export const ShopStaffCalls = calls(
 );
 
 type StaffCall = RpcGroup.Rpcs<typeof ShopStaffCalls>;
-/** What one of these calls brings, as in `StaffInput<"shop.mark_sent">`. */
+/** What one of these calls brings, as in `StaffInput<"shop.sales">`. */
 export type StaffInput<Name extends StaffCall["_tag"]> = Rpc.Payload<
   Rpc.ExtractTag<StaffCall, Name>
 >;
