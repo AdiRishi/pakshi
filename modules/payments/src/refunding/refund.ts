@@ -1,4 +1,5 @@
 import { Records } from "@repo/data";
+import type { WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -31,7 +32,7 @@ export interface RefundRequest {
   /** What `stateOf` said when staff looked. Something else since then stops the refund. */
   readonly seen?: string;
   /** What was left of the payment then. Less of it now stops the refund too, and says how much went. */
-  readonly left?: number;
+  readonly left?: WireMoney;
   /** What the shop saves with it, such as the things that came back. */
   readonly also?: readonly Statement<object>[];
 }
@@ -47,13 +48,14 @@ export const leftOf = ({ payments }: ReturnFacts, id: string) =>
 /** Refuses whoever looks at a payment as it was before some of its money went back. */
 export const checkLeft = Effect.fnUntraced(function* (
   now: number,
-  before: number | undefined,
+  left: WireMoney | undefined,
   currency: string,
 ) {
-  if (before === undefined || before === now) return;
+  const [before, theirs] = left?.$money ?? [now, currency];
+  if (before === now && theirs === currency) return;
   return yield* staffRefusal(
     "condition",
-    before > now
+    before > now && theirs === currency
       ? forStaff.said("refund.wentBack", { amount: { minorUnits: before - now, currency } })
       : forStaff.said("refund.changed"),
   );

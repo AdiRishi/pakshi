@@ -12,9 +12,12 @@ export function useEnter() {
     const release = () => {
       isHeld.current = false;
     };
-    const press = ({ key, target }: KeyboardEvent) => {
+    const press = (event: KeyboardEvent) => {
+      const { key, target, repeat } = event;
       const isOnButton = target instanceof HTMLButtonElement && target.type === "submit";
       isHeld.current = key === "Enter" && !isOnButton;
+      // Whoever still holds it down since a field hasn't pressed the button yet.
+      if (key === "Enter" && isOnButton && repeat) event.preventDefault();
     };
     form.addEventListener("keydown", press, { signal: ends.signal });
     form.addEventListener("keyup", release, { signal: ends.signal });

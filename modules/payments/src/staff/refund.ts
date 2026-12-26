@@ -38,7 +38,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   const [given] =
     once === undefined ? [] : yield* refunds.find(sql`target = ${id} AND once = ${nameOnce(once)}`);
   // Whoever hears of their own refund doesn't have to know what is left.
-  if (!given) yield* checkLeft(leftOf(facts, id), left?.$money[0], payment.currency);
+  if (!given) yield* checkLeft(leftOf(facts, id), left ?? undefined, payment.currency);
   const { currency, opens, subscriptionId, accountId } = payment;
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
   const everything = { target: { payment: id }, amount: null, currency: null, keep: false };
@@ -109,7 +109,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     once: nameOnce(once),
     cause: { _tag: "staff", name: yield* staffName },
     seen,
-    left: left.$money[0],
+    left,
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
   yield* decideTaken(payment);
 });
