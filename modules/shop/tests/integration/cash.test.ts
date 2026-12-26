@@ -154,6 +154,7 @@ it("sells for cash before the owner has any payment keys, and offers nothing els
   const { text } = await asha.get(await asha.checkout());
   expect(text).toContain("Cash on delivery");
   expect(text).not.toContain("Pay now");
+  expect(text).toContain("Rounding -£0.95");
   const id = await asha.orderWithCash();
   expect(await shop.staff("orders.get", { order: id })).toMatchObject({ status: "to_send" });
 });

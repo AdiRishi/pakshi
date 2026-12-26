@@ -18,6 +18,7 @@ export const mfe = translation<typeof en>()({
   order: "Komann {number}",
   withCode: "{thing} (avek {code})",
   discount: "Rabe {code}",
+  rounding: "Arondi",
   forDelivery: "Livrezon",
   total: "Total",
   email: "Ladres imel",

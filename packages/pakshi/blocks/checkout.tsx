@@ -1,4 +1,4 @@
-import type { OpenedCheckout } from "pakshi";
+import { money, type OpenedCheckout } from "pakshi";
 import { ActionForm, Time, useQuery } from "pakshi/react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
@@ -38,6 +38,7 @@ const words = {
   payment: "How would you like to pay?",
   payNow: "Pay now",
   cash: "Cash on delivery",
+  rounding: "Rounding",
   orderFor: (amount: string) => `Order for ${amount}`,
   pay: (amount: string) => `Pay ${amount}`,
   place: "Place the order",
@@ -79,6 +80,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   const [atDoor, setAtDoor] = useState(false);
   const cash = (atDoor || !now.online) && way?.cash;
   const payment = cash || way;
+  const rounding = cash && money.subtract(money.add(way.total, cash.fee), cash.total);
   // Whoever could only collect it can write an address, and see whether somebody goes there.
   const hasAddress =
     (way && !way.collects) ||
@@ -119,6 +121,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
             />
           )}
           {cash && cash.fee.minorUnits > 0 && <Row name={words.cash} amount={cash.fee.text} />}
+          {rounding && rounding.minorUnits > 0 && (
+            <Row name={words.rounding} amount={`−${rounding.text}`} />
+          )}
           {payment && (
             <Row
               name={words.total}

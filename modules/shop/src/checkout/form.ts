@@ -29,8 +29,10 @@ export interface Shown {
 
 /** What is in the order and what it costs. */
 const sums = (
-  { things, code, discount }: Quote,
-  chosen: { readonly price: string; readonly total: string } | undefined,
+  { things, code, discount, deliveries }: Quote,
+  chosen:
+    | { readonly price: string; readonly total: string; readonly rounding?: string | null }
+    | undefined,
   /** For paying at the door, which nobody pays online. */
   cash: { readonly fee: string; readonly isPaid: boolean } | null,
   say: SayToBuyers,
@@ -66,6 +68,13 @@ const sums = (
             <dd>${cash.fee}</dd>
           </div>`
         }
+        ${
+          deliveries.some(({ cash }) => cash?.odd) &&
+          html`<div${attributes({ id: ofCash.rounding, hidden: !chosen.rounding })}>
+            <dt>${say("rounding")}</dt>
+            <dd>${chosen.rounding ?? ""}</dd>
+          </div>`
+        }
         <div class="total">
           <dt>${say("total")}</dt>
           <dd id="${ofDelivery.total}" aria-live="polite">${chosen.total}</dd>
@@ -83,6 +92,7 @@ const writeWay = (way: Way, say: SayToBuyers, money: (minorUnits: number) => str
   const atDoor = cash && {
     seen: cash.seen,
     total: money(cash.total),
+    rounding: cash.odd ? money(-cash.odd) : null,
     button: say("orderFor", { amount: money(cash.total) }),
   };
   return {
@@ -120,6 +130,7 @@ const deliveries = (
             "data-button": button,
             "data-cash-seen": atDoor && atDoor.seen,
             "data-cash-total": atDoor && atDoor.total,
+            "data-rounding": atDoor && atDoor.rounding,
             "data-cash-button": atDoor && atDoor.button,
           })} />
           <span

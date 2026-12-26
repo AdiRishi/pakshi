@@ -5,7 +5,11 @@ export const ofDelivery = {
   button: "delivery-button",
 } as const;
 /** The rows for the fee, and the choice of how to pay. */
-export const ofCash = { fee: "cash-fee", choice: "cash-choice" } as const;
+export const ofCash = {
+  fee: "cash-fee",
+  rounding: "cash-rounding",
+  choice: "cash-choice",
+} as const;
 
 /** Shows what the order costs with the ways that are chosen. The server wrote it beside each delivery. */
 export const followDelivery = `
@@ -28,6 +32,11 @@ export const followDelivery = `
       document.getElementById(id).textContent = { price: dataset.price, ...totals }[part];
     const fee = document.getElementById("${ofCash.fee}");
     if (fee) fee.hidden = !isCash;
+    const rounding = document.getElementById("${ofCash.rounding}");
+    if (rounding) {
+      rounding.hidden = !isCash || !dataset.rounding;
+      rounding.querySelector("dd").textContent = dataset.rounding ?? "";
+    }
     if (!online && cash) cash.checked = true;
     form.elements.namedItem("seen").value = isCash ? dataset.cashSeen : dataset.seen;
   };
