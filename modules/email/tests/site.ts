@@ -175,7 +175,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     /** What a backup of the module and of the jobs would have. */
     everythingStored: async () =>
       JSON.stringify([
-        await rows("SELECT * FROM pakshi_jobs_saved"),
+        await rows("SELECT * FROM pakshi_jobs"),
         await rows("SELECT * FROM pakshi_jobs_failed"),
         await rows("SELECT * FROM email_once"),
       ]),

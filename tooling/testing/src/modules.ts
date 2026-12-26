@@ -10,7 +10,6 @@ import {
   limitsModule,
   releasesModule,
   siteModule,
-  takeJobs,
   tick,
 } from "@repo/kernel";
 import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
@@ -72,9 +71,9 @@ interface Options<Services, E> {
   readonly storage?: (real: SiteStorage) => SiteStorage;
   /** Runs before a test sees the jobs that are due. If it throws, they stay in the database. */
   readonly beforeSending?: () => void;
-  /** Lets the queue bring each job twice at the same moment, because it can. */
+  /** Does each job twice at the same moment, as after an object that ended in the middle of one. */
   readonly twice?: boolean;
-  /** Hears of a job that the queue would bring again. Without it, the test fails. */
+  /** Hears of a job that would be tried again. Without it, the test fails. */
   readonly onFailedJob?: (message: JobMessage) => void;
 }
 
@@ -84,6 +83,14 @@ const SiteJob = Schema.Struct({
   input: Schema.Record(Schema.String, Schema.Json),
 });
 const readSiteJob = Schema.decodeUnknownSync(SiteJob);
+const readSaved = Schema.decodeUnknownSync(
+  Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    payload: Schema.fromJsonString(Schema.Json),
+    is_secret: Schema.Int,
+  }),
+);
 
 /**
  * Starts some modules in a site's object with its real database, as the Runtime does, and a queue
@@ -153,26 +160,34 @@ export async function openModules<Services, E>({
     ),
   );
 
-  /** Puts the jobs that are due into `queue`, where a test sees them and does them one by one. */
+  /**
+   * Puts the jobs that are due into `queue`, where a test sees them and does them one by one. `false`
+   * if `beforeSending` keeps them where they are.
+   */
   const collect = async () => {
-    const due = await run(takeJobs("a test", 1000));
-    if (!due.length) return;
     try {
       beforeSending?.();
     } catch {
-      return run(Effect.flatMap(Database, ({ sql }) => sql`UPDATE pakshi_jobs SET runner = NULL`));
+      return false;
     }
+    const due = await inObject(({ sql }) =>
+      sql
+        .exec("DELETE FROM pakshi_jobs WHERE due_at <= ? RETURNING *", clock?.now ?? Date.now())
+        .toArray(),
+    );
     const { secretOf } = Context.get(context, Jobs);
-    for (const { id, name, payload, is_secret: isSecret } of due)
+    for (const row of due.toSorted(
+      (one, other) => Number(one["due_at"]) - Number(other["due_at"]),
+    )) {
+      const { id, name, payload, is_secret: isSecret } = readSaved(row);
       queue.push({
         id,
         name,
         payload: secretOf(id) ?? payload,
         ...(isSecret && { shown: payload }),
       });
-    await run(
-      Effect.flatMap(Database, ({ sql }) => sql`DELETE FROM pakshi_jobs WHERE runner IS NOT NULL`),
-    );
+    }
+    return true;
   };
 
   let live: Release;
@@ -232,7 +247,7 @@ export async function openModules<Services, E>({
     modules.flatMap((one) => one.work ?? []),
   );
 
-  /** The queue brings one job. `false` means that it will bring it again. */
+  /** One attempt of one job. `false` means that there will be another one. */
   const deliverOne = (message: JobMessage, attempts = 1) =>
     during(deliver({ message, attempts, dead: false }, jobs.run));
 
@@ -265,6 +280,8 @@ export async function openModules<Services, E>({
   const advanceTo = async (time: number) => {
     if (!clock) throw new Error("Give openModules a clock that it can move.");
     for (;;) {
+      // Nothing more happens after the moment in which a test stops the site.
+      if (!(await collect())) return;
       await settle();
       const [saved] = await rows("SELECT min(due_at) AS at FROM pakshi_jobs");
       const due = saved?.["at"] ?? null;
