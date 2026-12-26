@@ -4,7 +4,7 @@ import { Image, RichText, seoHead } from "pakshi/react";
 import { openArticle } from "../school";
 
 export const Route = createFileRoute("/news/$slug")({
-  loader: ({ params }) => openArticle({ data: params }),
+  loader: ({ params }) => openArticle(params),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Article,
 });

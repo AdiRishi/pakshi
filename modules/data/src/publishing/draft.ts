@@ -2,11 +2,10 @@ import { isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
 import { checkLocked, encode, refuseProblems, Stored, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { Row } from "../contract/index.ts";
 import { Seo } from "../reading/pages.ts";
@@ -50,6 +49,7 @@ const Entry = Schema.Struct({
   planned_by: Schema.NullOr(Schema.String),
 });
 export type Entry = typeof Entry.Type;
+const readRows = rowsOf(Entry);
 
 /** Why Pakshi couldn't publish an entry when its time came. Nobody knows yet who will read it. */
 export const PublishProblem = Schema.fromJsonString(SaidSchema);
@@ -83,14 +83,10 @@ export const readEntries = Effect.fnUntraced(function* (
   ids: readonly string[],
 ) {
   const { sql } = yield* Database;
-  const entries = yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Entry,
-    execute:
-      () => sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by
+  const entries =
+    yield* readRows(sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
-        AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+        AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
   return new Map(entries.map((entry) => [entry.id, entry]));
 });
 

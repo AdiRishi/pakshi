@@ -10,8 +10,14 @@ import { isContent, type Collection } from "../schema/layout.ts";
 import { include } from "./include.ts";
 import { whatOpens } from "./opened.ts";
 import { present } from "./present.ts";
-import { columnsOf, parseMore, type SavedRow, visible } from "./rows.ts";
-import { asksForThemselves, chooseLanguage, scopeOf, type Condition } from "./scope.ts";
+import { columnsOf, parseMore, readSaved, type SavedRow, visible } from "./rows.ts";
+import {
+  asksForThemselves,
+  chooseLanguage,
+  namesOnlyOf,
+  scopeOf,
+  type Condition,
+} from "./scope.ts";
 import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
@@ -33,15 +39,17 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
       : undefined;
   const rows = single
     ? [single.row]
-    : yield* sql.unsafe<SavedRow>(
-        `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+    : yield* readSaved(
+        sql.unsafe(
+          `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
             WHERE ${scope.text} AND ${by.text} LIMIT 1`,
-        [...scope.values, ...by.values],
+          [...scope.values, ...by.values],
+        ),
       );
   const { withPrivate, language, currency } = input;
   const found = yield* present(collection, rows, {
     withPrivate,
-    ...(withPrivate && { opens: yield* whatOpens(collection, rows) }),
+    ...(withPrivate && (yield* whatOpens(collection, rows))),
     whole: true,
     currency,
   });
@@ -74,11 +82,11 @@ export const keyCondition = Effect.fnUntraced(function* (
   const names = Object.keys(key);
   const same = (rule: readonly string[]) =>
     rule.length === names.length && rule.every((one) => names.includes(one));
+  const isForThemselves = yield* asksForThemselves;
+  const withoutOwner = (rule: readonly string[]) => rule.filter((one) => one !== "accountId");
   const rules = [
-    // A visitor only finds their own, so the rule needs no account.
-    ...((yield* asksForThemselves)
-      ? (definition.unique ?? []).map((rule) => rule.filter((one) => one !== "accountId"))
-      : (definition.unique ?? [])),
+    // A visitor finds their own by such a rule, so they don't name an account.
+    ...(definition.unique ?? []).map(isForThemselves ? withoutOwner : (rule) => rule),
     ...[...fields.values()]
       .filter(({ field }) => field.kind === "slug" || field.kind === "privateLink")
       .map((field) => [field.name]),
@@ -128,9 +136,18 @@ export const keyCondition = Effect.fnUntraced(function* (
       ],
     } satisfies Condition;
   }
+  // Somebody can also read the records of others, which can have the same values.
+  const isOwn =
+    isForThemselves &&
+    (definition.unique ?? []).some(
+      (rule) => rule.includes("accountId") && same(withoutOwner(rule)),
+    );
   return {
-    text: names.map((one) => `${valueOf(collection, one, "e")} = ?`).join(" AND ") || "1",
-    values: known,
+    text: [
+      ...names.map((one) => `${valueOf(collection, one, "e")} = ?`),
+      ...(isOwn ? ["e.account_id = ?"] : []),
+    ].join(" AND "),
+    values: isOwn ? [...known, (yield* namesOnlyOf) ?? ""] : known,
   } satisfies Condition;
 });
 
@@ -144,10 +161,12 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
   const { sql } = yield* Database;
   const { name } = collection;
   const language = yield* chooseLanguage(asked);
-  const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+  const [row] = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
       WHERE e.id = ? ORDER BY e.language = ? DESC LIMIT 1`,
-    [name, language],
+      [name, language],
+    ),
   );
   if (row?.language === language) return { row, gaps: [] };
 

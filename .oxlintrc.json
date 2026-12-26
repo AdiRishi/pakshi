@@ -150,7 +150,11 @@
   "overrides": [
     {
       // `run` of `useAction` never rejects: what goes wrong is its answer.
-      "files": ["examples/**/*.tsx", "cloud/site/**/*.tsx"],
+      "files": [
+        "examples/**/*.tsx",
+        "cloud/site/**/*.tsx",
+        "packages/pakshi/tests/types/sites/**/*.tsx"
+      ],
       "rules": {
         "typescript/no-floating-promises": "error",
         "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }]
@@ -187,13 +191,8 @@
       }
     },
     {
-      // These still name the rows that they expect. A module leaves this list when it moves onto
-      // `defineModule`, and nothing is ever added.
-      "files": [
-        "modules/shop/src/**",
-        "modules/data/src/{publishing,reading,studio/entries}/**",
-        "packages/module/src/lists/page.ts"
-      ],
+      // The shop still names the rows that it expects.
+      "files": ["modules/shop/src/**"],
       "rules": { "pakshi/no-unchecked-rows": "off" }
     },
     {

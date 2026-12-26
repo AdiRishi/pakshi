@@ -35,7 +35,7 @@ export {
   type SiteStorage,
   transaction,
 } from "./database/database.ts";
-export { isOneOf, rowsOf } from "./database/rows.ts";
+export { checkRows, isOneOf, rowsOf } from "./database/rows.ts";
 export type { Migrations } from "./database/migrations.ts";
 export {
   defineEmail,

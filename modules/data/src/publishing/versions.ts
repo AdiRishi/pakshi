@@ -1,10 +1,9 @@
 import { checkLocked, withoutFiles } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, staffRefusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Collections } from "../schema/collections.ts";
@@ -38,6 +37,8 @@ const Version = Schema.Struct({
   published_at: Schema.NullOr(Schema.Int),
   was_planned: Schema.BooleanFromBit,
 });
+const readVersions = rowsOf(Version);
+const readDrafts = rowsOf(Schema.Struct({ draft: DraftText }));
 
 const most = 50;
 
@@ -92,13 +93,9 @@ export const keepVersion = Effect.fnUntraced(function* (
 export const listVersions = Effect.fn("data.listVersions")(function* (name: EntryName) {
   const { sql } = yield* Database;
   yield* findEntry(name);
-  return yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Version,
-    execute: () => sql`SELECT number, title, languages, made_at, made_by, published_at, was_planned
+  return yield* readVersions(sql`SELECT number, title, languages, made_at, made_by, published_at, was_planned
       FROM pakshi_versions WHERE collection = ${name.collection} AND entry = ${name.id}
-      ORDER BY number DESC LIMIT ${most}`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+      ORDER BY number DESC LIMIT ${most}`);
 });
 
 /** The whole draft as it was in a version. */
@@ -108,12 +105,8 @@ export const findVersion = Effect.fnUntraced(function* ({
   number,
 }: EntryName & { readonly number: number }) {
   const { sql } = yield* Database;
-  const [version] = yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Schema.Struct({ draft: DraftText }),
-    execute: () => sql`SELECT draft FROM pakshi_versions
-      WHERE collection = ${collection} AND entry = ${id} AND number = ${number}`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  const [version] = yield* readDrafts(sql`SELECT draft FROM pakshi_versions
+      WHERE collection = ${collection} AND entry = ${id} AND number = ${number}`);
   return (
     version?.draft ??
     (yield* staffRefusal("not_found", forStaff.said("version.gone"), { collection }))

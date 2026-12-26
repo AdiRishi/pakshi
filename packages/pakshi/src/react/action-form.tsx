@@ -70,6 +70,7 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   children,
   ...props
 }: Omit<ComponentProps<"form">, "action" | "method" | "onSubmit" | "children" | "id"> & {
+  /** What it runs. */
   action: Action<I, V, C>;
   /**
    * What the visitor doesn't type, such as the ID of the class. It also tells several forms of one
@@ -84,6 +85,7 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   thanks?: string;
   /** Your design around that text, as in `(text) => <div className="card">{text}</div>`. */
   showThanks?: (text: ReactNode) => ReactNode;
+  /** Your inputs and the button, as a function that gets `form`. */
   children: FormChildren<Omit<I, keyof F>, C>;
 }): ReactNode {
   const id = useId();

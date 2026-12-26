@@ -1,5 +1,5 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { createFileRoute } from "@tanstack/react-router";
+import { useAction } from "pakshi/react";
 
 import { cancelMembership, openAccount } from "../buying";
 
@@ -10,8 +10,7 @@ export const Route = createFileRoute("/account")({
 
 function AccountPage() {
   const { name, membership } = Route.useLoaderData();
-  const router = useRouter();
-  const cancel = useServerFn(cancelMembership);
+  const { run, pending } = useAction(cancelMembership);
   if (!membership) return <p>Hello {name}. You aren’t a member yet.</p>;
   const until = membership.paidUntil.toLocaleDateString("en-IN", { dateStyle: "long" });
   return (
@@ -27,9 +26,9 @@ function AccountPage() {
       ) : (
         <>
           <p>Your membership renews on {until}.</p>
-          <form action={() => cancel().then(() => router.invalidate())}>
-            <button>Cancel</button>
-          </form>
+          <button disabled={pending} onClick={() => run()}>
+            Cancel
+          </button>
         </>
       )}
     </main>

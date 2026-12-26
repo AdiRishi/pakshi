@@ -1,5 +1,6 @@
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { Database, staffRefusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -13,15 +14,19 @@ export interface AddressName extends EntryName {
   readonly slug: string;
 }
 
+const readSaved = rowsOf(
+  Schema.Struct({ key: Schema.String, language: Schema.String, slug: Schema.String }),
+);
+
 /** Every address that an entry has or had, the newest first. The first of each field is its own. */
 export const listAddresses = Effect.fnUntraced(function* (
   { name, fields }: Collection,
   id: string,
 ) {
   const { sql } = yield* Database;
-  const saved = yield* sql<{ key: string; language: string; slug: string }>`
+  const saved = yield* readSaved(sql`
     SELECT key, language, slug FROM pakshi_addresses
-    WHERE collection = ${name} AND entry = ${id} ORDER BY since DESC`;
+    WHERE collection = ${name} AND entry = ${id} ORDER BY since DESC`);
   const names = new Map([...fields.values()].map(({ key, name: field }) => [key, field]));
   // An earlier release may have had a slug that this one doesn't.
   const rows = saved.flatMap(({ key, ...row }) => {

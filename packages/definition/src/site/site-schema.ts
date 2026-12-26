@@ -53,6 +53,8 @@ export const Collection = Schema.Struct({
    * "refuseIfUsed": the records go, and the account stays only while something still needs one.
    */
   whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
+  /** Fields that name an account. That person reads the record too, and doesn't write it. */
+  readers: optional(Names),
   staff: optional(May),
   /** Which records staff still have to do something with. */
   todo: optional(Where),

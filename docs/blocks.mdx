@@ -42,19 +42,24 @@ body {
 
 Link it in the root route, and put the header above every page:
 
-```tsx title="src/routes/__root.tsx"
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
+```ts title="src/queries.ts"
+import { query } from "pakshi";
 
-import { Header } from "../blocks/header";
-import { site } from "../site";
+import { site } from "./site";
 
-import css from "../styles.css?url";
-
-const whoIsHere = createServerFn().handler(async () => {
+export const whoIsHere = query(async () => {
   const account = await site.accounts.current();
   return account && { name: account.name };
 });
+```
+
+```tsx title="src/routes/__root.tsx"
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
+
+import { Header } from "../blocks/header";
+import { whoIsHere } from "../queries";
+
+import css from "../styles.css?url";
 
 export const Route = createRootRoute({
   loader: () => whoIsHere(),
@@ -104,7 +109,7 @@ export const Route = createFileRoute("/concerts")({
 });
 ```
 
-On a site without accounts, leave out `account`, the loader and the server function.
+On a site without accounts, leave out `account`, the loader and the query.
 
 ## What the command writes
 

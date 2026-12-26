@@ -57,7 +57,7 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
   const accountId = asha.accountId ?? "";
 
   await asha.run(async () => {
-    expect(await site.accounts.require()).toMatchObject({ id: accountId, voice: "alto" });
+    expect(await site.accounts.current()).toMatchObject({ id: accountId, voice: "alto" });
     await site.data.absences.create({ evening: "2027-03-01" });
     await site.system.access.give({ accountId, opens: { songs: "all" } });
     expect(await site.access.has("songs", "all")).toBe(true);
@@ -156,6 +156,6 @@ it("signs visitors in after the clock has moved past the end of a session", asyn
   await local.advance("95 days");
   const jon = await local.visitor({ email: "jon@choir.example", voice: "bass" });
   await jon.run(async () => {
-    expect(await site.accounts.require()).toMatchObject({ id: jon.accountId });
+    expect(await site.accounts.current()).toMatchObject({ id: jon.accountId });
   });
 });

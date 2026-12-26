@@ -58,25 +58,27 @@ export const site = defineSite({
 ```
 
 ```ts title="src/club.ts"
-import { redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
 /** Joins, and also changes from one plan to another. */
-export const joinClub = createServerFn({ method: "POST" })
-  .validator(z.object({ level: z.enum(["silver", "gold"]), every: z.enum(["month", "year"]) }))
-  .handler(async ({ data: { level, every } }) => {
-    await site.accounts.require();
+export const joinClub = action({
+  signedIn: true,
+  input: {
+    level: field.select({ options: ["silver", "gold"] }),
+    every: field.select({ options: ["month", "year"] }),
+  },
+  refusals: { no_price: "You can't join yet. Please come back in a few days." },
+  run: async ({ input: { level, every }, refuse }) => {
     const fees = await site.data.fees.get();
     const amount = {
       silver: { month: fees.silverMonth, year: fees.silverYear },
       gold: { month: fees.goldMonth, year: fees.goldYear },
     }[level][every];
     // Nobody has published the prices yet.
-    if (!amount) throw redirect({ to: "/member" });
-    const { url } = await site.payments.start({
+    if (!amount) return refuse("no_price");
+    return site.payments.start({
       title: level === "gold" ? "Gold member" : "Silver member",
       amount,
       every,
@@ -84,19 +86,21 @@ export const joinClub = createServerFn({ method: "POST" })
       opens: level === "gold" ? { articles: "all", films: "all" } : { articles: "all" },
       returnTo: "/member",
     });
-    throw redirect({ href: url });
-  });
+  },
+});
 
-export const openMember = createServerFn().handler(async () => {
-  const { name } = await site.accounts.require();
-  const [membership] = await site.payments.subscriptions();
-  if (!membership) return { name, membership: null };
-  const { title, renewal, lastPaymentFailed, manageUrl, paidUntil } = membership;
-  const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
-  return {
-    name,
-    membership: { title, renewal, lastPaymentFailed, manageUrl, until: day.format(paidUntil) },
-  };
+export const openMember = query({
+  signedIn: true,
+  run: async ({ account: { name } }) => {
+    const [membership] = await site.payments.subscriptions();
+    if (!membership) return { name, membership: null };
+    const { title, renewal, lastPaymentFailed, manageUrl, paidUntil } = membership;
+    const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
+    return {
+      name,
+      membership: { title, renewal, lastPaymentFailed, manageUrl, until: day.format(paidUntil) },
+    };
+  },
 });
 ```
 
@@ -146,19 +150,21 @@ Starting the same plan again charges nothing, and `url` is `returnTo`. A plan in
 
 ```ts
 /** £5 for the first month, once for each person. */
-async function joinForLess() {
-  await site.accounts.require();
-  const before = await Array.fromAsync(site.payments.all());
-  const isNew = !before.some(({ subscription }) => subscription);
-  return site.payments.start({
-    title: "Silver member",
-    amount: money(12, "GBP"),
-    ...(isNew && { first: money(5, "GBP") }),
-    every: "month",
-    opens: { articles: "all" },
-    returnTo: "/member",
-  });
-}
+export const joinForLess = action({
+  signedIn: true,
+  run: async () => {
+    const before = await Array.fromAsync(site.payments.all());
+    const isNew = !before.some(({ subscription }) => subscription);
+    return site.payments.start({
+      title: "Silver member",
+      amount: money(12, "GBP"),
+      ...(isNew && { first: money(5, "GBP") }),
+      every: "month",
+      opens: { articles: "all" },
+      returnTo: "/member",
+    });
+  },
+});
 ```
 
 The payment page and the receipt say both prices, and the buyer agrees to both.

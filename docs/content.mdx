@@ -60,12 +60,11 @@ export const site = defineSite({
 
 ```ts title="src/news.ts"
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { field, query } from "pakshi";
 
 import { site } from "./site";
 
-export const openFront = createServerFn().handler(async () => {
+export const openFront = query(async () => {
   const front = await site.data.front.get({ include: { lead: true } });
   const { items } = await site.data.articles.list({
     where: { kind: "News" },
@@ -75,13 +74,11 @@ export const openFront = createServerFn().handler(async () => {
   return { front, articles: items };
 });
 
-export const openArticle = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => {
-    const article = await site.data.articles.get({ slug: data.slug }, { include: { authors: true } });
-    if (!article) throw notFound();
-    return article;
-  });
+export const openArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) =>
+    (await site.data.articles.get(input, { include: { authors: true } })) ?? notFound(),
+});
 ```
 
 ```tsx title="src/routes/news.$slug.tsx"
@@ -91,7 +88,7 @@ import { Image, RichText, seoHead } from "pakshi/react";
 import { openArticle } from "../news";
 
 export const Route = createFileRoute("/news/$slug")({
-  loader: ({ params }) => openArticle({ data: params }),
+  loader: ({ params }) => openArticle(params),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ArticlePage,
 });
@@ -320,7 +317,7 @@ async function listForEveryone(language: Language) {
 }
 ```
 
-A route is then called `src/routes/$language.news.$slug.tsx`. Check `params.language` with `z.enum(languages)` in the server function. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
+A route is then called `src/routes/$language.news.$slug.tsx`. Take the language in the query with `field.select({ options: languages })`. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
 
 A `single()` that is published in one language has its untranslated fields in every language. Its translated fields have their defaults in a language that isn't published yet. The `default` of a translated text can be one text, or one for each language. A `single()` in which nothing is translated is published in all languages at once. If it has a `path`, staff can still write a title and a description for search engines in each language.
 

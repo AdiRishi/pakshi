@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Call, checkLimit, Database, readPage, rowsOf } from "@repo/module/runtime";
+import { Call, checkLimit, checkRows, Database, readPage, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -32,7 +32,7 @@ interface Condition {
   readonly values?: readonly string[];
 }
 
-const checkRows = Schema.decodeUnknownEffect(Schema.Array(Row));
+const checkFiles = checkRows(Row);
 const readSize = rowsOf(Schema.Struct({ files: Schema.Int, bytes: Schema.Int }));
 
 export const list = Effect.fn("files.list")(function* ({
@@ -59,7 +59,7 @@ export const list = Effect.fn("files.list")(function* ({
     ...(maxBytes === undefined ? [] : [{ text: `f.bytes <= ${Math.floor(maxBytes)}` }]),
     ...(words ? [{ text: hasWords, values: [words, words] }] : []),
   ];
-  const { rows, ...found } = yield* readPage<object>({
+  const { rows, ...found } = yield* readPage({
     columns,
     from: "files f",
     where: {
@@ -80,7 +80,7 @@ export const list = Effect.fn("files.list")(function* ({
     (SELECT coalesce(sum(bytes), 0) FROM files WHERE in_library)
       + (SELECT coalesce(sum(bytes), 0) FROM files_former) AS bytes`);
   const present = yield* showing;
-  return { ...found, items: (yield* Effect.orDie(checkRows(rows))).map(present), size };
+  return { ...found, items: (yield* checkFiles(rows)).map(present), size };
 });
 
 export const open = Effect.fn("files.open")(function* ({ id, sight }: Opening) {
