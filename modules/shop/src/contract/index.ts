@@ -43,13 +43,18 @@ export const Order = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
-  status: Schema.Literals(["unpaid", "paid", "sent", "collected", "cancelled"]),
+  status: Schema.Literals(["unpaid", "paid", "part_sent", "sent", "collected", "cancelled"]),
   lines: Schema.Array(
     Schema.Struct({
+      id: Schema.String,
       title: Schema.String,
       options: Options,
       quantity: Schema.Int,
-      /** How many came back. */
+      /** How many the shop left out, or never sent because the order was cancelled. */
+      cancelled: Schema.Int,
+      /** How many have left in parcels. */
+      sent: Schema.Int,
+      /** How many of these came back. */
       returned: Schema.Int,
       note: Text,
       total: WireMoney,
@@ -62,9 +67,25 @@ export const Order = Schema.Struct({
   address: Schema.NullOr(Address),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   accountId: Text,
-  /** The number of the parcel at the courier, or `null`. */
-  tracking: Text,
-  trackingUrl: Text,
+  /** Those that have left, the first one first. */
+  parcels: Schema.Array(
+    Schema.Struct({
+      /** Its place among the parcels of the order, from 1. */
+      number: Schema.Int,
+      things: Schema.Array(
+        Schema.Struct({
+          line: Schema.String,
+          title: Schema.String,
+          options: Options,
+          quantity: Schema.Int,
+        }),
+      ),
+      /** The number that the courier gave it, or `null`. */
+      tracking: Text,
+      trackingUrl: Text,
+      sentAt: WireDate,
+    }),
+  ),
   /** When the buyer placed it, also if the money came later. */
   createdAt: WireDate,
 });

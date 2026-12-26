@@ -7,6 +7,7 @@ import {
   findModule,
   jobsModule,
   limitsModule,
+  notesModule,
   problemsModule,
   releasesModule,
   siteModule,
@@ -44,7 +45,13 @@ const problems = problemsModule(parts, (kind, factsFor, once) =>
 export const emails = [...parts, problems].flatMap(({ emails = [] }) => emails);
 
 /** Everything that Pakshi can do, in the order in which their tables are made. */
-export const modules = [...parts, problems, attentionModule(parts), findModule(parts)];
+export const modules = [
+  ...parts,
+  problems,
+  attentionModule(parts),
+  findModule(parts),
+  notesModule(parts),
+];
 
 /** What visitors open under `/pakshi/`, and what a build has of it that only staff look at. */
 export const pages = Layer.mergeAll(Layer.empty, ...modules.flatMap(({ pages }) => pages ?? []));

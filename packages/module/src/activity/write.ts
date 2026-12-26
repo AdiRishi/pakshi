@@ -263,40 +263,43 @@ export const keepLinesOf = Effect.fnUntraced(function* (accountId: string, addre
     WHERE account_id IS NULL AND address = ${address.toLowerCase()}`;
 });
 
+/** Things of one kind, as the log and the notes name them. `ids` is a query. */
+export interface Things {
+  readonly kind: "order" | "payment" | "subscription" | "entry";
+  /** Of entries. */
+  readonly collection?: string;
+  readonly ids: Statement<object>;
+}
+
 /**
- * Forgets who and what something was, also in work that failed, because somebody erased it or the account
- * that it belongs to.
- * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
- * their own lines. `ids` and `addresses` are queries, and an address counts for lines about somebody
- * who has no account. Those of an account are all that it has had, for the work that failed.
+ * Says whose something is from now on, such as an order of a guest who has made an account. What is
+ * known of it then goes with that account.
  */
-export const forgetNames = Effect.fnUntraced(function* (
-  gone:
-    | {
-        readonly accountId: string;
-        readonly address: string | null;
-        readonly addresses: Statement<object>;
-      }
-    | {
-        readonly collection: string;
-        readonly ids: Statement<object>;
-        readonly addresses: Statement<object>;
-      },
-) {
+export const keepThingsOf = Effect.fnUntraced(function* (accountId: string, things: Things) {
   const { sql } = yield* Database;
-  const [lines, items] =
-    "accountId" in gone
-      ? [
-          sql`account_id = ${gone.accountId} OR address = ${gone.address?.toLowerCase() ?? null}`,
-          sql`thing_id = ${gone.accountId}`,
-        ]
-      : [
-          sql`(kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids}))
-            OR (from_collection = ${gone.collection} AND from_id IN (${gone.ids}))
-            OR (account_id IS NULL AND address IN (${gone.addresses}))`,
-          sql`thing_id IN (${gone.ids})`,
-        ];
+  const { kind, collection = null, ids } = things;
+  return ["pakshi_activity", "pakshi_notes"].map(
+    (table) => sql<object>`UPDATE ${sql(table)} SET account_id = ${accountId}
+      WHERE account_id IS NULL AND kind = ${kind} AND collection IS ${collection}
+        AND thing_id IN (${ids})`,
+  );
+});
+
+interface Forgetting {
+  readonly notes: Statement<object>;
+  readonly lines: Statement<object>;
+  /** What somebody did something to with many others. */
+  readonly items: Statement<object>;
+  readonly failures: Parameters<typeof forgetFailures>[0];
+}
+/**
+ * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
+ * their own lines.
+ */
+const forget = Effect.fnUntraced(function* ({ notes, lines, items, failures }: Forgetting) {
+  const { sql } = yield* Database;
   return [
+    sql<object>`DELETE FROM pakshi_notes WHERE ${notes}`,
     sql<object>`UPDATE pakshi_activity SET thing_name = NULL, address = NULL,
       from_collection = NULL, from_id = NULL, changes = (
       SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL,
@@ -305,9 +308,58 @@ export const forgetNames = Effect.fnUntraced(function* (
     // What stayed as it was when somebody did something to many.
     sql<object>`UPDATE pakshi_work_items SET name = NULL, message = NULL
       WHERE ${items} AND message IS NOT NULL`,
-    ...(yield* forgetFailures({
-      addresses: gone.addresses,
-      ...("ids" in gone && { records: gone }),
-    })),
+    ...(yield* forgetFailures(failures)),
   ];
+});
+
+interface Forgotten extends Things {
+  /** Selects those that were in them, for lines about somebody who has no account. */
+  readonly addresses?: Statement<object>;
+  /**
+   * Whether the log goes on saying what they were. It does for what was in the bin for 30 days, or
+   * somebody could hide what they deleted by waiting.
+   */
+  readonly staysInLog?: boolean;
+}
+
+/**
+ * Whatever deletes things for good runs this with it, before they are gone: an erase, the end of the
+ * 30 days in the bin, `retain`, and what nobody paid for. It takes the notes about them, and the names in
+ * the log and in work that failed.
+ */
+export const forgetThings = Effect.fnUntraced(function* (things: Forgotten) {
+  const { sql } = yield* Database;
+  const { kind, collection = null, ids, addresses = sql`SELECT NULL WHERE 0` } = things;
+  const isIt = sql`kind = ${kind} AND collection IS ${collection} AND thing_id IN (${ids})`;
+  if (things.staysInLog) return [sql<object>`DELETE FROM pakshi_notes WHERE ${isIt}`];
+  return yield* forget({
+    notes: isIt,
+    lines: sql`(${isIt})
+      OR (from_collection = ${collection} AND from_id IN (${ids}))
+      OR (account_id IS NULL AND address IN (${addresses}))`,
+    items: sql`thing_id IN (${ids})`,
+    failures: { addresses, ...(collection !== null && { records: { collection, ids } }) },
+  });
+});
+
+/**
+ * The same for an account that somebody erases, with all that is theirs. `addresses` selects those
+ * that it has had.
+ */
+export const forgetAccount = Effect.fnUntraced(function* ({
+  accountId,
+  address,
+  addresses,
+}: {
+  readonly accountId: string;
+  readonly address: string | null;
+  readonly addresses: Statement<object>;
+}) {
+  const { sql } = yield* Database;
+  return yield* forget({
+    notes: sql`account_id = ${accountId}`,
+    lines: sql`account_id = ${accountId} OR address = ${address?.toLowerCase() ?? null}`,
+    items: sql`thing_id = ${accountId}`,
+    failures: { addresses },
+  });
 });

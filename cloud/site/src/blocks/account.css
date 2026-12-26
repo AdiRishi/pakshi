@@ -1,0 +1,218 @@
+/* Copied from pakshi 0.0.0. Keep this line, because an update reads it. */
+/*
+ * What the classes in account.tsx mean. A site with Tailwind has most of them already, and its own win.
+ * A site without Tailwind changes the look of the block here.
+ */
+:where([data-block], [data-block] *) {
+  box-sizing: border-box;
+}
+@layer properties;
+.m-0:where([data-block], [data-block] *) {
+  margin: 0px;
+}
+.mt-1:where([data-block], [data-block] *) {
+  margin-top: 0.25rem;
+}
+.mb-0:where([data-block], [data-block] *) {
+  margin-bottom: 0px;
+}
+.mb-1:where([data-block], [data-block] *) {
+  margin-bottom: 0.25rem;
+}
+.block:where([data-block], [data-block] *) {
+  display: block;
+}
+.flex:where([data-block], [data-block] *) {
+  display: flex;
+}
+.grid:where([data-block], [data-block] *) {
+  display: grid;
+}
+.inline-flex:where([data-block], [data-block] *) {
+  display: inline-flex;
+}
+.min-h-11:where([data-block], [data-block] *) {
+  min-height: calc(0.25rem * 11);
+}
+.w-full:where([data-block], [data-block] *) {
+  width: 100%;
+}
+.max-w-md:where([data-block], [data-block] *) {
+  max-width: 28rem;
+}
+.list-none:where([data-block], [data-block] *) {
+  list-style-type: none;
+}
+.flex-wrap:where([data-block], [data-block] *) {
+  flex-wrap: wrap;
+}
+.content-start:where([data-block], [data-block] *) {
+  align-content: flex-start;
+}
+.items-center:where([data-block], [data-block] *) {
+  align-items: center;
+}
+.justify-between:where([data-block], [data-block] *) {
+  justify-content: space-between;
+}
+.justify-center:where([data-block], [data-block] *) {
+  justify-content: center;
+}
+.justify-items-start:where([data-block], [data-block] *) {
+  justify-items: start;
+}
+.gap-2:where([data-block], [data-block] *) {
+  gap: calc(0.25rem * 2);
+}
+.gap-3:where([data-block], [data-block] *) {
+  gap: calc(0.25rem * 3);
+}
+.gap-4:where([data-block], [data-block] *) {
+  gap: calc(0.25rem * 4);
+}
+.gap-10:where([data-block], [data-block] *) {
+  gap: calc(0.25rem * 10);
+}
+.gap-x-6:where([data-block], [data-block] *) {
+  column-gap: calc(0.25rem * 6);
+}
+.rounded-lg:where([data-block], [data-block] *) {
+  border-radius: var(--radius, 0.5rem);
+}
+.border:where([data-block], [data-block] *) {
+  border-style: var(--tw-border-style);
+  border-width: 1px;
+}
+.border-0:where([data-block], [data-block] *) {
+  border-style: var(--tw-border-style);
+  border-width: 0px;
+}
+.border-border:where([data-block], [data-block] *) {
+  border-color: var(--border, currentColor);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: var(--border, color-mix(in oklab, currentColor 18%, transparent));
+  }
+}
+.border-input:where([data-block], [data-block] *) {
+  border-color: var(--input, currentColor);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: var(--input, color-mix(in oklab, currentColor 48%, transparent));
+  }
+}
+.bg-muted:where([data-block], [data-block] *) {
+  background-color: var(--muted, currentColor);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: var(--muted, color-mix(in oklab, currentColor 7%, transparent));
+  }
+}
+.bg-primary:where([data-block], [data-block] *) {
+  background-color: var(--primary, #1f2937);
+}
+.bg-transparent:where([data-block], [data-block] *) {
+  background-color: transparent;
+}
+.p-0:where([data-block], [data-block] *) {
+  padding: 0px;
+}
+.px-3:where([data-block], [data-block] *) {
+  padding-inline: calc(0.25rem * 3);
+}
+.px-4:where([data-block], [data-block] *) {
+  padding-inline: calc(0.25rem * 4);
+}
+.py-2:where([data-block], [data-block] *) {
+  padding-block: calc(0.25rem * 2);
+}
+.py-3:where([data-block], [data-block] *) {
+  padding-block: calc(0.25rem * 3);
+}
+.\[font-family\:inherit\]:where([data-block], [data-block] *) {
+  font-family: inherit;
+}
+.text-base:where([data-block], [data-block] *) {
+  font-size: 1rem;
+  line-height: var(--tw-leading, calc(1.5 / 1));
+}
+.text-xl:where([data-block], [data-block] *) {
+  font-size: 1.25rem;
+  line-height: var(--tw-leading, calc(1.75 / 1.25));
+}
+.font-bold:where([data-block], [data-block] *) {
+  --tw-font-weight: 700;
+  font-weight: 700;
+}
+.font-medium:where([data-block], [data-block] *) {
+  --tw-font-weight: 500;
+  font-weight: 500;
+}
+.font-semibold:where([data-block], [data-block] *) {
+  --tw-font-weight: 600;
+  font-weight: 600;
+}
+.wrap-anywhere:where([data-block], [data-block] *) {
+  overflow-wrap: anywhere;
+}
+.text-destructive:where([data-block], [data-block] *) {
+  color: var(--destructive, currentColor);
+}
+.text-inherit:where([data-block], [data-block] *) {
+  color: inherit;
+}
+.text-primary-foreground:where([data-block], [data-block] *) {
+  color: var(--primary-foreground, #ffffff);
+}
+.no-underline:where([data-block], [data-block] *) {
+  text-decoration-line: none;
+}
+.underline:where([data-block], [data-block] *) {
+  text-decoration-line: underline;
+}
+.underline-offset-4:where([data-block], [data-block] *) {
+  text-underline-offset: 4px;
+}
+@media (hover: hover) {
+  .hover\:bg-muted:hover:where([data-block], [data-block] *) {
+    background-color: var(--muted, currentColor);
+  }
+  @supports (color: color-mix(in lab, red, red)) {
+    .hover\:bg-muted:hover:where([data-block], [data-block] *) {
+      background-color: var(--muted, color-mix(in oklab, currentColor 7%, transparent));
+    }
+  }
+  .hover\:no-underline:hover:where([data-block], [data-block] *) {
+    text-decoration-line: none;
+  }
+  .hover\:opacity-90:hover:where([data-block], [data-block] *) {
+    opacity: 90%;
+  }
+}
+.disabled\:opacity-60:disabled:where([data-block], [data-block] *) {
+  opacity: 60%;
+}
+.aria-invalid\:border-destructive[aria-invalid="true"]:where([data-block], [data-block] *) {
+  border-color: var(--destructive, currentColor);
+}
+.\[\&\>form\]\:w-full > form:where([data-block], [data-block] *) {
+  width: 100%;
+}
+@property --tw-border-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or
+    ((-moz-orient: inline) and (not (color: rgb(from red r g b)))) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      --tw-border-style: solid;
+      --tw-font-weight: initial;
+    }
+  }
+}

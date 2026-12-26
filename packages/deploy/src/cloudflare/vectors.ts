@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { call, ensure, orNull } from "./client.ts";
+import { at, call, ensure, orNull } from "./client.ts";
 
 const permission = "Vectorize: Edit";
 const Index = Schema.Struct({
@@ -18,7 +18,7 @@ export const listVectors = Effect.gen(function* () {
     doing: "list the search indexes",
     permission,
     method: "GET",
-    path: `/accounts/${id}/vectorize/v2/indexes`,
+    path: at`/accounts/${id}/vectorize/v2/indexes`,
     answer: Schema.Array(Index),
   });
 });
@@ -37,7 +37,7 @@ export const hasVectors = Effect.fn("hasVectors")(function* (name: string, mark:
       doing: `look for the search index ${name}`,
       permission,
       method: "GET",
-      path: `/accounts/${id}/vectorize/v2/indexes/${name}`,
+      path: at`/accounts/${id}/vectorize/v2/indexes/${name}`,
       answer: Index,
     }),
   );
@@ -53,7 +53,7 @@ const filters = ["collection", "entry"];
  */
 export const createVectors = Effect.fn("createVectors")(function* (name: string, mark: string) {
   const { id } = yield* Account;
-  const indexes = `/accounts/${id}/vectorize/v2/indexes`;
+  const indexes = at`/accounts/${id}/vectorize/v2/indexes`;
   const doing = `create the search index ${name}`;
   const { dimensions } = embedding;
   if (!(yield* hasVectors(name, mark)))
@@ -73,7 +73,7 @@ export const createVectors = Effect.fn("createVectors")(function* (name: string,
     doing,
     permission,
     method: "GET",
-    path: `${indexes}/${name}/metadata_index/list`,
+    path: at`${indexes}/${name}/metadata_index/list`,
     answer: Schema.Struct({
       metadataIndexes: Schema.Array(Schema.Struct({ propertyName: Schema.String })),
     }),
@@ -88,7 +88,7 @@ export const createVectors = Effect.fn("createVectors")(function* (name: string,
           doing,
           permission,
           method: "POST",
-          path: `${indexes}/${name}/metadata_index/create`,
+          path: at`${indexes}/${name}/metadata_index/create`,
           body: { propertyName, indexType: "string" },
           answer: Schema.Unknown,
         }),
@@ -106,7 +106,7 @@ export const deleteVectors = Effect.fn("deleteVectors")(function* (name: string)
       doing: `delete the search index ${name}`,
       permission,
       method: "DELETE",
-      path: `/accounts/${id}/vectorize/v2/indexes/${name}`,
+      path: at`/accounts/${id}/vectorize/v2/indexes/${name}`,
       answer: Schema.Unknown,
     }),
   );

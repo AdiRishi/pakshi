@@ -24,6 +24,7 @@ import { useWords } from "../i18n/words.ts";
 import { searchPeople } from "../lists/filters.ts";
 import { wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
+import { Notes } from "../notes/notes.tsx";
 import { nameOfPerson } from "../people/data.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
@@ -178,6 +179,7 @@ function Record({ collection, opened }: RecordProps) {
           <MoneyAbout about={{ record: { collection: name, id: record.id } }} />
         </div>
         <Related collection={name} id={record.id} title={title} />
+        <Notes about={{ kind: "entry", collection: name, id: record.id }} />
       </div>
       {site.dialog}
       {moderating.dialog}

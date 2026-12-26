@@ -1,4 +1,4 @@
-import { isOneOf, transaction } from "@repo/module/runtime";
+import { forgetThings, isOneOf, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { watchedStates } from "../rules/attempts.ts";
@@ -22,5 +22,6 @@ export const forgetUnpaid = Effect.fnUntraced(function* (goods: readonly string[
     "payments_attempts",
   ])
     yield* sql`DELETE FROM ${sql(table)} WHERE payment_id IN (${unpaid})`;
+  for (const statement of yield* forgetThings({ kind: "payment", ids: unpaid })) yield* statement;
   yield* sql`DELETE FROM payments WHERE id IN (${unpaid})`;
 }, transaction);

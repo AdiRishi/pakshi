@@ -22,6 +22,12 @@ interface NewProduct {
     readonly stock?: number;
     /** The picture of just this one. */
     readonly image?: File;
+    readonly sku?: string;
+    readonly barcode?: string;
+    readonly grams?: number;
+    readonly hsCode?: string;
+    /** For goods with another rate than the rest. */
+    readonly taxClass?: string;
   }[];
   readonly images?: readonly File[];
   /** Pakshi makes the ones that aren't there yet. */
@@ -56,8 +62,14 @@ export interface TestShop<S extends SiteDefinition> {
       most?: number;
     } & ({ percent: number } | { amount: Money }),
   ): Promise<void>;
-  /** The buyer gets the email that their order was sent. */
-  send(orderId: string, options?: { tracking?: string }): Promise<void>;
+  /**
+   * The buyer gets the email that a parcel was sent. `items` is what is in it, by the ID of the variant.
+   * Without it, everything goes that still has to be sent and is there.
+   */
+  send(
+    orderId: string,
+    options?: { tracking?: string; items?: { readonly [variantId: string]: number } },
+  ): Promise<void>;
   /** Some things of an order come back into the stock, by the ID of their variant. The buyer gets back what they paid for them. */
   takeBack(orderId: string, things: { readonly [variantId: string]: number }): Promise<void>;
   /** Cancels the order and gives everything back. */
@@ -122,6 +134,17 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     await settle();
   };
 
+  /** An order with the lines of these variants. */
+  const linesOf = async (id: string, things: { readonly [variantId: string]: number }) => {
+    const order = await staff.call("orders.get", { order: id });
+    const asked = Object.entries(things).map(([variant, quantity]) => {
+      const line = order.lines.find((one) => one.variant === variant);
+      if (!line) throw new Error(`The order has no variant ${variant}.`);
+      return { line: line.id, quantity };
+    });
+    return { order, things: asked };
+  };
+
   return {
     async addProduct({
       variants,
@@ -131,7 +154,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     }: NewProduct & ValueObject) {
       const categoryIds: string[] = [];
       for (const title of titles) categoryIds.push(await categoryOf(title));
-      const made = variants.map(({ options = {}, price, was, stock = null, image }) => ({
+      const made = variants.map(({ options = {}, price, was, stock = null, image, ...facts }) => ({
         stock,
         item: {
           id: crypto.randomUUID(),
@@ -139,6 +162,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
           price,
           was: was ?? null,
           image: image ?? null,
+          ...facts,
         },
       }));
       const { id } = await publish(productsCollection, {
@@ -198,24 +222,32 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
         isNew: true,
       });
     },
-    async send(id: string, { tracking }: { tracking?: string } = {}) {
-      await staff.call("orders.send", { id, tracking: tracking ?? null });
+    async send(
+      id: string,
+      { tracking, items }: Parameters<TestShop<SiteDefinition>["send"]>[1] = {},
+    ) {
+      await staff.call("orders.send", {
+        id,
+        ...(items && { items: (await linesOf(id, items)).things }),
+        tracking: tracking ?? null,
+      });
       await settle();
     },
     async takeBack(id: string, things: { readonly [variantId: string]: number }) {
-      const { lines } = await staff.call("orders.get", { order: id });
-      const asked = Object.entries(things).map(([variant, quantity]) => {
-        const line = lines.find((one) => one.variant === variant);
-        if (!line) throw new Error(`The order has no variant ${variant}.`);
-        return { line: line.id, quantity, restock: true };
-      });
-      const amount = await staff.call("orders.price_of", { id, things: asked });
-      await staff.call("orders.take_back_and_refund", {
-        id,
-        once: crypto.randomUUID(),
-        things: asked,
-        amount,
-      });
+      const { order, things: asked } = await linesOf(id, things);
+      // What hasn't left can only be left out.
+      const froms = Map.groupBy(asked, ({ line }) =>
+        order.lines.some(({ id: one, withBuyer }) => one === line && withBuyer > 0)
+          ? ("buyer" as const)
+          : ("shelf" as const),
+      );
+      for (const [from, some] of froms) {
+        const restocked = some.map((thing) => ({ ...thing, restock: true }));
+        const amount = await staff.call("orders.price_of", { id, things: restocked });
+        const once = crypto.randomUUID();
+        const taken = { id, once, from, things: restocked, amount };
+        await staff.call("orders.take_back_and_refund", taken);
+      }
       await settle();
     },
     async cancel(id: string) {

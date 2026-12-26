@@ -3,6 +3,7 @@ import { type GitUse, commitMessageOf, Refused } from "@repo/cloud-contract";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
+import { listReleases } from "./releases";
 
 /** A deployment asks three times, and somebody who gets a source also does. */
 const limitGit = ({ id }: Project) => limitTo(300, "source", id);
@@ -17,25 +18,24 @@ export async function openSource(project: Project) {
 
 /** What a release was built from, or for `null` the live one. */
 export async function findSource({ id, name }: Project, release: number | null) {
-  const project = await site.system.data.projects.get({ id }, { include: { liveBuild: true } });
-  const live = project?.liveBuild;
-  const build =
+  const { items } = await listReleases(id, null, 100);
+  const found =
     release === null
-      ? live
-      : (await site.system.data.builds.list({ where: { projectId: id, release }, limit: 1 }))
-          .items[0];
-  if (!build?.release)
+      ? items.find(({ isLive }) => isLive)
+      : items.find(({ number }) => number === release);
+  if (!found)
     throw new Refused({
       reason:
         release === null
           ? `${name} isn't online yet, so its source isn't here.`
-          : `${name} has no release ${release}. The project's page shows which it has: ${site.url(`/projects/${name}`)}`,
+          : `${name} has no release ${release}. The site's page shows which it has: ${site.url(`/sites/${name}/releases`)}`,
     });
-  if (build.commit === null)
+  const build = await site.system.data.builds.get({ id: found.buildId });
+  if (!build || build.commit === null)
     throw new Refused({
-      reason: `The source of release ${build.release} of ${name} wasn't saved. Whoever deployed it still has it, and the next deployment saves it.`,
+      reason: `The source of release ${found.number} of ${name} wasn't saved. Whoever deployed it still has it, and the next deployment saves it.`,
     });
-  return { release: build.release, isLive: build.id === live?.id, commit: build.commit };
+  return { release: found.number, isLive: found.isLive, commit: build.commit };
 }
 
 /** What a build was made from, if that is the newest commit. A record from a backup doesn't know it. */

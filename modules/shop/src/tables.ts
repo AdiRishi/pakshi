@@ -5,10 +5,12 @@ export const migrations: Migrations = [
   [
     /* Each variant that was ever published or counted. "stock" is how many can be sold, and empty
        for something that nobody counts. Until staff have said one of the two, "counted" is 0. Below zero
-       is how many buyers have paid for and aren't there. */
+       is how many buyers have paid for and aren't there. The last four are as the product was last
+       published. An empty "tax_class" is what most goods are. */
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
-      stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0)
+      stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
+      barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT)
       STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_variants_product ON shop_variants (product)`,
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
@@ -138,5 +140,33 @@ export const migrations: Migrations = [
     /* The number that the courier gave it, as a scanner reads it. "tracking_url" is there if staff have a
        link instead. */
     `ALTER TABLE shop_parcels ADD COLUMN tracking TEXT`,
+  ],
+  [
+    /* An order can leave in several parcels. A parcel that has left names its pieces here, and "sent" of a
+       line counts them. "cancelled" are the pieces that never leave, and "returned" those that came back
+       from the buyer. "told_at" of an order isn't used any more. */
+    `CREATE TABLE shop_parcel_lines (
+      parcel_id TEXT NOT NULL, line_id TEXT NOT NULL, units INTEGER NOT NULL CHECK (units > 0),
+      PRIMARY KEY (parcel_id, line_id)) STRICT, WITHOUT ROWID`,
+    `ALTER TABLE shop_parcels ADD COLUMN number INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE shop_parcels ADD COLUMN told_at INTEGER`,
+    /* The name of whoever sent it, so that the same call sends it a single time. */
+    `ALTER TABLE shop_parcels ADD COLUMN once TEXT`,
+    `UPDATE shop_parcels SET told_at = (SELECT told_at FROM shop_orders WHERE id = order_id)`,
+    `ALTER TABLE shop_order_lines ADD COLUMN sent INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE shop_order_lines SET cancelled = cancelled + returned, returned = 0
+      WHERE order_id IN (SELECT id FROM shop_orders WHERE fulfilment_state IN ('unsent', 'packed'))`,
+    `INSERT INTO shop_parcel_lines SELECT p.id, l.id, l.quantity - l.cancelled
+      FROM shop_parcels p JOIN shop_order_lines l ON l.order_id = p.order_id
+      WHERE p.state <> 'packed' AND l.kind = 'item' AND l.quantity > l.cancelled`,
+    `UPDATE shop_order_lines SET sent = quantity - cancelled WHERE kind = 'item'
+      AND order_id IN (SELECT order_id FROM shop_parcels WHERE state <> 'packed')`,
+    /* Whether the pieces never left, and nothing came back. */
+    `ALTER TABLE shop_returns ADD COLUMN never_left INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE shop_returns SET never_left = 1 WHERE order_id IN
+      (SELECT id FROM shop_orders WHERE fulfilment_state IN ('unsent', 'packed'))`,
+    `CREATE INDEX shop_orders_waiting ON shop_orders (coalesce(placed_at, updated_at), id)
+      WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
+    `DROP INDEX shop_orders_here`,
   ],
 ];

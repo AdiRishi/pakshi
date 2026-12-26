@@ -38,6 +38,16 @@ export const refuseWith = Effect.map(
     refuse(staffRefusal("condition", says), broken),
 );
 
+/** Stops a batch if a colleague was faster, so that this step doesn't fit the order any more. */
+export const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>) {
+  const { sql } = yield* Database;
+  const refuse = yield* refuseWith;
+  return refuse(
+    forStaff.said("order.changed"),
+    sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE id = ${id} AND (${fits}))`,
+  );
+});
+
 /**
  * Saves what a click in Studio asks for. `once` names a row that only this click makes, so the
  * second of two changes nothing.

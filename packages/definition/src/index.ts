@@ -99,4 +99,5 @@ export {
   productsCollection,
   shopCollections,
   shopCurrency,
+  variantFacts,
 } from "./site/shop.ts";

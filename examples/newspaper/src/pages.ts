@@ -46,7 +46,7 @@ export const openStory = query({
     });
     if (!story) return notFound();
     const { language } = site;
-    const { body, seo, photoCredit, photoCaption, publishedAt, corrections } = story;
+    const { body, seo, photoCredit, photoCaption, updatedAt, corrections } = story;
     return {
       ...toTeaser(story, language),
       body,
@@ -60,9 +60,7 @@ export const openStory = query({
         text,
         when: `${formatDay(at, language)}, ${formatTime(at, language)}`,
       })),
-      changedAt: new Date(
-        Math.max(Number(publishedAt), ...corrections.map(({ at }) => Number(at))),
-      ).toISOString(),
+      updatedAt: updatedAt.toISOString(),
       next: await readNext(story, story.others),
     };
   },

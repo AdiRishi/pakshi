@@ -19,6 +19,7 @@ import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { wayOf } from "../../lists/way.ts";
 import { Refund } from "../../money/refund.tsx";
+import { NewestNote } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
@@ -27,11 +28,13 @@ import type { Order } from "../data.ts";
 import { Beside } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
+import type { Items as Chosen } from "./counts.tsx";
 import { Happened } from "./happened.tsx";
 import { Items } from "./items.tsx";
 import { JustDoneNotice } from "./just-done.tsx";
 import { First } from "./next-step.tsx";
 import { OrderMark } from "./order-mark.tsx";
+import { ParcelList } from "./parcel-list.tsx";
 import { Return } from "./return.tsx";
 import { useSlips } from "./slips.tsx";
 import { useOrderCall } from "./use-order-call.ts";
@@ -39,10 +42,11 @@ import { isStillHere, nameOf, useQueue } from "./use-queue.ts";
 import { words } from "./words.ts";
 
 /** The email about the last step goes out half a minute later. */
-const isBeingTold = ({ sentAt, readyAt, toldAt }: Order) => {
-  const stepAt = sentAt ?? readyAt;
-  return stepAt !== null && Date.now() - stepAt < 60_000 && (toldAt === null || toldAt < stepAt);
-};
+const isBeingTold = ({ parcels }: Order) =>
+  parcels.some(({ sentAt, packedAt, toldAt }) => {
+    const stepAt = sentAt ?? packedAt;
+    return stepAt !== null && Date.now() - stepAt < 60_000 && (toldAt === null || toldAt < stepAt);
+  });
 
 /** Leads back to the list as somebody left it. */
 function useBack() {
@@ -77,7 +81,7 @@ export function OrderPage() {
   return <OneOrder key={order.id} order={order} />;
 }
 
-type Dialog = "refund" | "return" | "cancel" | "buyer";
+type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer";
 
 function OneOrder({ order }: { order: Order }) {
   const text = useWords(words);
@@ -88,8 +92,9 @@ function OneOrder({ order }: { order: Order }) {
   const slips = useSlips();
   const call = useOrderCall();
   const [open, setOpen] = useState<Dialog>();
+  const [chosen, setChosen] = useState<Chosen>();
   const close = () => setOpen(undefined);
-  const { id, number, status, buyer, address, at, sentAt, paidAt, canComeBack } = order;
+  const { id, number, status, buyer, address, at, paidAt, canLeaveOut, parcels } = order;
   const payment = useQuery({
     ...ask("money.payment", { id: order.payment ?? "" }),
     enabled: order.payment !== null && can("payments.read"),
@@ -102,13 +107,15 @@ function OneOrder({ order }: { order: Order }) {
   });
 
   const here = isStillHere(order);
+  const isWithBuyer = order.lines.some(({ withBuyer }) => withBuyer > 0);
   const isPlaced = status !== "started" && status !== "cancelled";
   const canRefund = can("payments.refund") && payment !== undefined;
   const beside = (name: string | undefined, label: string): LinkAction | undefined =>
     name === undefined
       ? undefined
       : { label, link: <Link to="/orders/$order" params={{ order: name }} /> };
-  const stepsBack = status === "ready" || status === "sent" || status === "collected";
+  // Each parcel that was sent has its own way back beside it.
+  const collected = status === "ready" || status === "collected" ? { from: status } : undefined;
   const when = (isThere: boolean, action: Action) => (isThere ? [action] : []);
 
   return (
@@ -125,7 +132,7 @@ function OneOrder({ order }: { order: Order }) {
         ...when(paidAt !== null && can("orders.fulfil"), {
           label: text.printSlip,
           icon: <Printer aria-hidden />,
-          onAction: () => slips.print([id]),
+          onAction: () => slips.print([id], here && chosen ? { items: chosen } : undefined),
         }),
         ...when(canRefund && paidAt !== null && payment.left.$money[0] > 0, {
           label: text.refund,
@@ -140,16 +147,23 @@ function OneOrder({ order }: { order: Order }) {
             icon: <MapPin aria-hidden />,
             onAction: () => setOpen("buyer"),
           }),
-          ...when(canComeBack !== "none" && can("orders.edit"), {
-            label: sentAt === null ? text.leaveOut : text.return,
-            icon: sentAt === null ? <PackageMinus aria-hidden /> : <PackageOpen aria-hidden />,
+          ...when(canLeaveOut !== "none" && can("orders.edit"), {
+            label: text.leaveOut,
+            icon: <PackageMinus aria-hidden />,
+            onAction: () => setOpen("leave out"),
+          }),
+          ...when(paidAt !== null && isWithBuyer && can("orders.edit"), {
+            label: text.return,
+            icon: <PackageOpen aria-hidden />,
             onAction: () => setOpen("return"),
           }),
-          ...when(stepsBack && can("orders.fulfil"), {
-            label: stepsBack ? text.not[status] : "",
+          ...when(collected !== undefined && can("orders.fulfil"), {
+            label: collected ? text.not[collected.from] : "",
             icon: <RotateCcw aria-hidden />,
             onAction: async () => {
-              if (stepsBack) await call("orders.step_back", { id, from: status });
+              const [parcel] = parcels;
+              if (collected && parcel)
+                await call("orders.step_back", { id, parcel: parcel.id, ...collected });
             },
           }),
         ],
@@ -167,10 +181,16 @@ function OneOrder({ order }: { order: Order }) {
           {problem}
         </Notice>
       ))}
+      <div className="empty:hidden">
+        <NewestNote about={{ kind: "order", collection: null, id }} />
+      </div>
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
-        <First order={order} findNext={queue.findNext} payment={payment} />
+        <First order={order} findNext={queue.findNext} onChoose={setChosen} payment={payment} />
       </div>
       <JustDoneNotice />
+      <div className={clsx("empty:hidden", here && "max-md:order-2")}>
+        <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
+      </div>
       {/* On a phone, whoever packs takes the things from the shelf first, and then has a number to scan. */}
       <div className={clsx(here && "max-md:order-1")}>
         <Items order={order} />
@@ -184,7 +204,8 @@ function OneOrder({ order }: { order: Order }) {
         isOpen={open === "buyer"}
         onOpenChange={(isOpen) => setOpen(isOpen ? "buyer" : undefined)}
       />
-      {open === "return" && <Return order={order} onClose={close} />}
+      {open === "leave out" && <Return order={order} from="shelf" onClose={close} />}
+      {open === "return" && <Return order={order} from="buyer" onClose={close} />}
       {open === "cancel" && <Cancel order={order} onClose={close} />}
       {open === "refund" && payment && <Refund payment={payment} begins="keep" onClose={close} />}
     </Page>

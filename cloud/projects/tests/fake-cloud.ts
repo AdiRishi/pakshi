@@ -1,4 +1,4 @@
-import { isPreviewName } from "@repo/cloud-edge/names";
+import { isPreviewName, scriptNames } from "@repo/cloud-edge/names";
 import {
   accountId,
   fakeAccount,
@@ -70,6 +70,14 @@ const Written = Schema.Array(
   }),
 );
 const NewHostname = Schema.Struct({ hostname: Schema.String });
+
+/** The keys of `scripts`. */
+export const scriptOf = {
+  site: (namespace: string, name: string) =>
+    `${namespace}/${scriptNames.site(installation.prefix, name)}`,
+  runtime: (name: string) =>
+    `${installation.runtimes}/${scriptNames.runtime(installation.prefix, name)}`,
+};
 
 interface FakeScript extends Omit<Metadata, "migrations"> {
   readonly code: string;
@@ -378,7 +386,7 @@ export function fakeCloud() {
     if (script.code.includes("throw"))
       return new Response("Error: It can't start.", { status: 500 });
     if (script.files.has(path)) return new Response(script.files.get(path));
-    const runtime = scripts.get(`${installation.runtimes}/${pakshi.project}`);
+    const runtime = scripts.get(scriptOf.runtime(pakshi.project));
     if (!runtime) return new Response("no Runtime", { status: 502 });
     if (path === "/pakshi/release") return Response.json({ release: pakshi.release });
     const headers = { "Pakshi-Version": bindingOf(script, "VERSION")?.json?.id ?? "" };
@@ -398,7 +406,7 @@ export function fakeCloud() {
 
   async function askRuntime(name: string, request: Request, url: URL) {
     if (areRuntimesSilent) return new Response("<html>Cloudflare has a problem.", { status: 503 });
-    const key = `${installation.runtimes}/${name}`;
+    const key = scriptOf.runtime(name);
     const newest = scripts.get(key);
     const script =
       (newest && behind.get(`${key} ${bindingOf(newest, "VERSION")?.json?.id}`)) ?? newest;
@@ -433,7 +441,7 @@ export function fakeCloud() {
     );
     if (!ok) return new Response("Not found", { status: 404 });
     const page = openSite(
-      scripts.get(`${installation.siteCandidates}/${name}`),
+      scripts.get(scriptOf.site(installation.siteCandidates, name)),
       url.searchParams.get("path") ?? "",
     );
     return Response.json({
@@ -445,7 +453,7 @@ export function fakeCloud() {
 
   const visit = (name: string, path = "/") => {
     const namespace = isPreviewName(name) ? installation.previews : installation.sites;
-    return openSite(scripts.get(`${namespace}/${name}`), path);
+    return openSite(scripts.get(scriptOf.site(namespace, name)), path);
   };
 
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;

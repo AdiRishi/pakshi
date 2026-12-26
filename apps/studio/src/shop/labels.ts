@@ -15,11 +15,19 @@ export function inStaffWords(site: Site, text: (typeof words)["en"]): Site {
     ["variants", text.variants],
     ["categoryIds", text.categories],
   ]);
+  const ofVariant = new Map(Object.entries(text.variant));
+  const inEachVariant = (fields: Fields): Fields =>
+    Object.fromEntries(
+      Object.entries(fields).map(([name, field]) => [name, { ...field, ...ofVariant.get(name) }]),
+    );
   const named = (fields: Fields): Fields =>
     Object.fromEntries(
       Object.entries(fields).map(([name, field]) => {
         const label = labels.get(name);
-        return [name, label === undefined ? field : { ...field, label }];
+        if (label === undefined) return [name, field];
+        return name === "variants" && field.kind === "list"
+          ? [name, { ...field, label, fields: inEachVariant(field.fields) }]
+          : [name, { ...field, label }];
       }),
     );
   const { names } = site;
