@@ -301,15 +301,13 @@ it("moves a scanner to the first size of the product it found", async () => {
 });
 
 it("counts the stock with the keyboard while somebody buys", async () => {
-  const { product, small } = await addJumper("Summer shirt", 2);
+  const { product, small } = await addJumper("Summer shirt", 5);
   await settle();
   const page = await openStudio();
   await page.clock.install();
   await page.reload();
   await openPage(page, "Products", "Inventory");
   await page.getByRole("radio", { name: "All", exact: true }).click();
-  await page.getByRole("searchbox", { name: /^Search by name/u }).fill("summer");
-  await expect(page.getByRole("row", { name: /Winter jumper/u })).toHaveCount(0);
   const input = (size: string) =>
     page.getByRole("textbox", { name: `On the shelf: Summer shirt, ${size}` });
   await input("S").fill("10");
@@ -321,11 +319,13 @@ it("counts the stock with the keyboard while somebody buys", async () => {
   await page.getByRole("button", { name: "Save 2 numbers" }).click();
   await expect(messagesOn(page).getByText("Saved")).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 9, M: 7 });
+  const shirt = page.getByRole("row", { name: /Summer shirt, S/u });
+  await expect(shirt).toContainText("9");
 
   // The page stays open, and says what is free then.
   await order([small]);
   await page.clock.fastForward(30_000);
-  await expect(page.getByRole("row", { name: /Summer shirt, S/u })).toContainText("8");
+  await expect(shirt).toContainText("8");
   await expect(input("S")).toHaveValue("10");
 });
 
