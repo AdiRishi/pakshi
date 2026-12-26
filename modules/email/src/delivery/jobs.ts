@@ -1,4 +1,4 @@
-import { EmailPartSchema, SaidSchema } from "@repo/definition/schema";
+import { EmailPartSchema, EmailPurposeSchema, SaidSchema } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
 import { Bucket, Call, Database, Refusal, Site, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -14,6 +14,7 @@ import { Delivery, DeliveryFailed, type DeliveryRefused } from "./delivery.ts";
 export const deliverJob = job("email.deliver", {
   /** Names this email to one person, also when the job runs twice. */
   id: Schema.String,
+  purpose: EmailPurposeSchema,
   to: Schema.String,
   replyTo: Schema.NullOr(Schema.String),
   unsubscribe: Schema.NullOr(Schema.String),
@@ -86,15 +87,17 @@ const readAttachment = Effect.fnUntraced(function* ({ name, type, key }: Attachm
 });
 
 export const deliver = Effect.fn("email.deliver")(
-  function* ({
-    id,
-    to,
-    replyTo,
-    unsubscribe,
-    until,
-    attachments: attached,
-    ...letter
-  }: typeof deliverJob.payloadSchema.Type) {
+  function* (asked: typeof deliverJob.payloadSchema.Type) {
+    const {
+      id,
+      purpose,
+      to,
+      replyTo,
+      unsubscribe,
+      until,
+      attachments: attached,
+      ...letter
+    } = asked;
     const { sql } = yield* Database;
     const { definition: site } = (yield* Call).release;
     if (!site.email)
@@ -115,7 +118,7 @@ export const deliver = Effect.fn("email.deliver")(
     const composed = composeEmail(letter, { site, address, logo: yield* readLogo });
     const from = senderOf(site.email.from, site.name);
     const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
-    const sending = { id, from, to, replyTo, unsubscribe, ...composed, attachments };
+    const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
     yield* (yield* Delivery).deliver(sending).pipe(
       Effect.timeoutOrElse({
         duration: until === null ? "1 minute" : "5 seconds",

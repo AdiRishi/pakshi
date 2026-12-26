@@ -59,19 +59,30 @@ const nowhere = Effect.fnUntraced(function* (visit: Visit) {
   return yield* message(visit, say("missing"), say("missingWhy"), { status: 404 });
 });
 
+/** Whether the buyer is here, in the browser or with the account that this payment belongs to. */
+const isTheirBrowser = Effect.fnUntraced(function* (payment: Payment) {
+  const person = yield* currentPerson;
+  const guest = (yield* Call).visitor?.guest ?? null;
+  const isKnown = person !== null || guest !== null;
+  return isKnown && isSamePerson(payment, { accountId: person?.id ?? null, guest });
+});
+
 /** What the page says instead when nobody can pay this any more. */
 const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { say } = yield* writingFor(visit);
   const owed = yield* (yield* Books).payments.one(payment.instead);
   if (owed) return yield* goOn(visit, yield* payUrl(owed));
-  if (payment.state === "processing" && payment.goods !== null) {
-    // The site has nothing to show yet, because an order is only there once it is paid.
+  if (payment.state !== "closed" && !payment.mistaken) {
+    if (payment.goods === null || (yield* isTheirBrowser(payment)))
+      return yield* toReturn(visit, payment);
+    // The page of an order says where its buyer lives, and anybody can have the link for paying it.
     const more = html`<p>
       <a class="button second" href="/" target="_top">${say("goneBack")}</a>
     </p>`;
-    return yield* message(visit, say("onItsWay"), say("onItsWayWhy"), { more });
+    return payment.state === "processing"
+      ? yield* message(visit, say("onItsWay"), say("onItsWayWhy"), { more })
+      : yield* message(visit, say("arrived"), say("orderPaidWhy"), { more });
   }
-  if (payment.state !== "closed" && !payment.mistaken) return yield* toReturn(visit, payment);
   const back = html`<p>
     <a class="button second" href="${(yield* cameFrom(payment)).href}" target="_top"
       >${say("goneBack")}</a

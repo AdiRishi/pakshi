@@ -1,3 +1,4 @@
+import { whichReleasePath } from "@repo/definition/hosting";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -12,12 +13,15 @@ import { refuseMissing } from "../missing-module.ts";
  */
 export const releaseRoute = HttpRouter.add(
   "GET",
-  "/pakshi/release",
+  whichReleasePath,
   Effect.map(Call, ({ release }) => {
     const missing = refuseMissing(release.definition);
     return HttpServerResponse.jsonUnsafe(
       missing
-        ? { refused: [missing.message, missing.fix].filter(Boolean).join(" ") }
+        ? {
+            refused: [missing.message, missing.fix].filter(Boolean).join(" "),
+            release: release.number,
+          }
         : { release: release.number },
       { status: missing ? 422 : 200, headers: { "Cache-Control": "no-store" } },
     );

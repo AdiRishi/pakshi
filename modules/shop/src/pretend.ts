@@ -24,7 +24,15 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
   const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
     WHERE order_id = ${order.id}`;
   const [country = ""] = (yield* shopOfSite).deliverTo;
-  const quote = yield* quoteFor(cart?.owner ?? "", order, country);
+  const place = {
+    line1: "1 Mill Street",
+    line2: "",
+    city: "Leeds",
+    region: "",
+    postcode: "LS1 1AA",
+    country,
+  };
+  const quote = yield* quoteFor(cart?.owner ?? "", order, place);
   const delivery = deliveryOf(quote, "");
   if (!quote.things.length) return yield* missing("Everything in the cart is sold out.");
   if (!delivery)
@@ -35,16 +43,7 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
     email: order.email ?? "buyer@home.example",
     name: order.name ?? "Asha Verma",
     phone: null,
-    address: delivery.collects
-      ? null
-      : {
-          line1: "1 Mill Street",
-          line2: "",
-          city: "Leeds",
-          region: "",
-          postcode: "LS1 1AA",
-          country,
-        },
+    address: delivery.collects ? null : place,
     delivery,
   });
   return payment && payment.url;

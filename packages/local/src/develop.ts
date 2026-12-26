@@ -15,6 +15,8 @@ interface Options {
   readonly secrets: ReadonlySet<string> | null;
   /** The app was there before Pakshi. It has a Worker of its own, and prints its addresses itself. */
   readonly isApp: boolean;
+  /** Whether the pages are in `src/routes`, as TanStack Start has them. */
+  readonly hasRoutes: boolean;
 }
 
 /**
@@ -31,7 +33,10 @@ const notJoined = (runtime: string) =>
 const notHere = `NODE_ENV is "${process.env.NODE_ENV}" here. The app then takes itself for one online, and lets no local Runtime in. Start it without NODE_ENV, or with "development".`;
 
 /** Runs Pakshi beside Vite's server. The site's definition is read again after every change. */
-export async function develop(server: ViteDevServer, { root, name, secrets, isApp }: Options) {
+export async function develop(
+  server: ViteDevServer,
+  { root, name, secrets, isApp, hasRoutes }: Options,
+) {
   if (isApp && process.env.NODE_ENV !== "development") throw new Error(notHere);
   const { client } = server.environments;
   /** Where the site's code runs. An app can call it as it likes. */
@@ -42,6 +47,7 @@ export async function develop(server: ViteDevServer, { root, name, secrets, isAp
     root,
     name,
     secrets,
+    hasRoutes,
     address: `http://localhost:${server.config.server.port}`,
     notJoined: isApp ? notJoined(name) : null,
     terminal: server.config.logger,

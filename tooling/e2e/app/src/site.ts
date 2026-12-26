@@ -4,6 +4,11 @@ export const site = defineSite({
   name: "Tidewater Studio",
   timeZone: "Europe/London",
   languages: ["en-GB"],
+  email: { from: "hello@tidewater.example" },
+  secrets: ["PIER_KEY"],
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"] },
+  pages: { order: "/order" },
   data: {
     home: single({
       path: "/",

@@ -1,11 +1,12 @@
+import { moneyText } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, Database, type ReadThing, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, type ReadThing, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { listDeliveries } from "../checkout/deliveries.ts";
 import type { StaffInput } from "../contract/staff.ts";
+import { type DeliveryRow, listDeliveries, listZones, writeSteps } from "../delivery/rows.ts";
+import { goUp } from "../rules/delivery-price.ts";
+import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { maybeMinor, minorOf } from "./amounts.ts";
@@ -14,17 +15,44 @@ import { idIn } from "./thing.ts";
 export const showDeliveries = Effect.fnUntraced(function* () {
   const { currency } = yield* shopOfSite;
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
-  return (yield* listDeliveries(currency)).map(
-    ({ id, name, help, countries, collects, price, free_from: freeFrom }) => ({
-      id,
-      name,
-      help,
-      countries,
-      collects,
+  const priceOf = ({ priced_by: by, steps, grams_without: gramsWithout }: DeliveryRow) => {
+    if (by === "order") return { by, price: money(steps[0]?.price ?? 0) };
+    if (by === "weight") {
+      const priced = steps.map(({ upTo, price }) => ({ upTo, price: money(price) }));
+      return { by, steps: priced, gramsWithout };
+    }
+    const priced = steps.map(({ upTo, price }) => ({
+      upTo: upTo === null ? null : money(upTo),
       price: money(price),
-      freeFrom: freeFrom === null ? null : money(freeFrom),
-    }),
-  );
+    }));
+    return { by, steps: priced };
+  };
+  return (yield* listDeliveries(currency)).map((row) => ({
+    id: row.id,
+    name: row.name,
+    help: row.help,
+    goesTo: row.goes_to,
+    notTo: row.not_to,
+    collects: row.collects,
+    price: priceOf(row),
+    freeFrom: row.free_from === null ? null : money(row.free_from),
+    notFor: row.not_for,
+  }));
+});
+
+/** The steps in smallest units. What has one price has one step. */
+const stepsOf = Effect.fnUntraced(function* (price: StaffInput<"shop.save_delivery">["price"]) {
+  if (price.by === "order") return [{ upTo: null, price: yield* minorOf(price.price) }];
+  const steps =
+    price.by === "weight"
+      ? yield* Effect.forEach(price.steps, ({ upTo, price: one }) =>
+          Effect.map(minorOf(one), (minor) => ({ upTo, price: minor })),
+        )
+      : yield* Effect.forEach(price.steps, ({ upTo, price: one }) =>
+          Effect.all({ upTo: maybeMinor(upTo), price: minorOf(one) }),
+        );
+  if (goUp(steps)) return steps;
+  return yield* staffRefusal("invalid", forStaff.said("delivery.steps"), { fields: ["steps"] });
 });
 
 export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop.save_delivery">) {
@@ -33,22 +61,30 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
   const [first] = (yield* Call).release.definition.languages;
   if (!input.name[first]?.trim())
     return yield* staffRefusal("invalid", forStaff.said("delivery.name"));
-  const elsewhere = input.countries.find((country) => !deliverTo.includes(country));
-  if (elsewhere !== undefined || input.collects === input.countries.length > 0)
-    return yield* staffRefusal("invalid", forStaff.said("delivery.country"));
+  const known = new Set([...deliverTo, ...(yield* listZones).map(({ id }) => id)]);
+  const isKnown = [...input.goesTo, ...input.notTo].every((place) => known.has(place));
+  const goes = input.collects
+    ? !input.goesTo.length && !input.notTo.length
+    : input.goesTo.length > 0;
+  if (!isKnown || !goes)
+    return yield* staffRefusal("invalid", forStaff.said("delivery.place"), { fields: ["goesTo"] });
   const row = {
     name: JSON.stringify(input.name),
     help: JSON.stringify(input.help),
-    countries: JSON.stringify(input.countries),
+    goes_to: JSON.stringify(input.goesTo),
+    not_to: JSON.stringify(input.notTo),
     collects: Number(input.collects),
     currency,
-    price: yield* minorOf(input.price),
+    priced_by: input.price.by,
+    steps: writeSteps(yield* stepsOf(input.price)),
+    grams_without: input.price.by === "weight" ? input.price.gramsWithout : 0,
     free_from: yield* maybeMinor(input.freeFrom),
+    not_for: JSON.stringify(tagsIn(input.notFor.join(","))),
   };
   yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
   return null;
-});
+}, transaction);
 
 export const deleteDelivery = Effect.fnUntraced(function* ({
   id,
@@ -58,26 +94,17 @@ export const deleteDelivery = Effect.fnUntraced(function* ({
   return null;
 });
 
-const DeliveryRow = Schema.Struct({
-  name: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
-  countries: Schema.fromJsonString(Schema.Array(Schema.String)),
-  currency: Schema.String,
-  price: Schema.Int,
-  free_from: Schema.NullOr(Schema.Int),
-});
-
 export const deliveryThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
-  const { sql } = yield* Database;
+  const { currency } = yield* shopOfSite;
   const [language] = (yield* Call).release.definition.languages;
   const id = idIn(input);
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: DeliveryRow,
-    execute: () => sql`SELECT name, countries, currency, price, free_from FROM shop_deliveries
-      WHERE id = ${id}`,
-  });
-  const [row] = yield* read();
+  const row = (yield* listDeliveries(currency)).find((one) => one.id === id);
   if (!row) return null;
+  const zones = new Map((yield* listZones).map((zone) => [zone.id, zone.name]));
+  const named = (places: readonly string[]) =>
+    places.map((place) => zones.get(place) ?? place).join(", ") || null;
+  const limitOf = (upTo: number) =>
+    row.priced_by === "weight" ? `≤ ${upTo} g` : `≤ ${moneyText(upTo, currency, language)}`;
   const name = row.name[language] ?? "";
   return {
     kind: "delivery",
@@ -86,15 +113,23 @@ export const deliveryThing: ReadThing<Database> = Effect.fnUntraced(function* (i
     needs: "settings.edit",
     fields: {
       name: { label: forStaff.said("log.name"), value: name },
-      countries: {
-        label: forStaff.said("log.countries"),
-        value: row.countries.join(", ") || null,
-      },
-      price: { label: forStaff.said("log.price"), value: wireMoney(row.price, row.currency) },
+      goesTo: { label: forStaff.said("log.places"), value: named(row.goes_to) },
+      notTo: { label: forStaff.said("log.notTo"), value: named(row.not_to) },
+      ...Object.fromEntries(
+        row.steps.map(({ upTo, price }) => [
+          `price ${upTo}`,
+          {
+            label: forStaff.said("log.price"),
+            ...(upTo !== null && { of: limitOf(upTo) }),
+            value: wireMoney(price, currency),
+          },
+        ]),
+      ),
       freeFrom: {
         label: forStaff.said("log.freeFrom"),
-        value: row.free_from === null ? null : wireMoney(row.free_from, row.currency),
+        value: row.free_from === null ? null : wireMoney(row.free_from, currency),
       },
+      notFor: { label: forStaff.said("log.notFor"), value: row.not_for.join(", ") || null },
     },
   };
 });

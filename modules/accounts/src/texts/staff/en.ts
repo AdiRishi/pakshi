@@ -4,6 +4,11 @@ export const en = {
   "address.proven":
     'They have signed in already, so it takes a code to give them another address, with "Change the address".',
   "address.taken": "Somebody here has this address already.",
+  "codes.many": "Strangers may be asking for codes to sign in",
+  "codes.manyWhy":
+    "{count} codes were asked for and nobody has typed them. Until {until}, only people with an account get one. New people read when to ask again.",
+  "codes.allWhy":
+    "{count} codes were asked for in one day. Until {until}, only people whose account is older than a day get one. New people read when to ask again.",
   "did.accounts.add": "Added {thing}",
   "did.accounts.block": "Blocked {thing}",
   "did.accounts.unblock": "Let {thing} sign in again",
@@ -33,8 +38,19 @@ export const en = {
   "person.noAccount": "This person has no account yet.",
   "person.opensMore":
     "This person has something in {things} that your role doesn't show. Ask somebody who may see it.",
+  "person.joinsMore":
+    "Whoever belongs there may open {things}, which your role doesn't show. Ask somebody who may see it.",
   "person.noAmounts": "Your role doesn't show amounts, so you can't look for people by one.",
+  "person.noSet": "Your role doesn't show what this list goes by.",
   "person.noEmail": "Add an email address first. Nobody can sign in without one.",
+  "did.groups.create": "Made the group {thing}",
+  "did.groups.rename": "Renamed the group {thing}",
+  "did.groups.delete": "Deleted the group {thing}",
+  "did.groups.join": 'Put {thing} into the group "{note}"',
+  "did.groups.leave": 'Took {thing} out of the group "{note}"',
+  "group.gone": "This group isn't there any more.",
+  "group.nameless": "Give the group a name of up to 60 letters.",
+  "group.taken": "There is a group with this name already.",
   "email.code": "Code for signing in",
   "email.codeWhen": "When somebody signs in with their email address.",
   "email.newAddress": "Code for a new address",

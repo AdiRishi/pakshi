@@ -1,3 +1,4 @@
+import type { Json } from "@repo/definition/wire";
 import type {
   Actor,
   Problem,
@@ -27,7 +28,9 @@ import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
 import type { ProductOf, Shop, ShopSystem } from "./features/shop.ts";
 import type { EventsOf, HandlerWithoutName, NeedsFeature, NoSuchEvent } from "./handlers/events.ts";
+import type { SignedAs } from "./handlers/signatures.ts";
 import type { StaffMember } from "./handlers/staff.ts";
+import type { MessageName, NamesItself } from "./handlers/webhooks.ts";
 import type { Step, Workflow } from "./handlers/workflows.ts";
 
 type Awaitable<T> = T | Promise<T>;
@@ -43,6 +46,10 @@ type Emit<Events, Sent> = <const E extends keyof Events & string>(
   values: Events extends { readonly [K in E]: infer F extends Fields } ? New<F> : never,
   options?: { readonly once?: string },
 ) => Sent;
+
+type SecretName<S extends SiteDefinition> = S["secrets"] extends readonly string[]
+  ? S["secrets"][number]
+  : never;
 
 /** What `site` and `site.system` both have, with the same names. */
 interface Parts<S extends SiteDefinition, A extends Actor> {
@@ -282,6 +289,59 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
         readonly to?: TargetIn<S["data"]> | { readonly report: string };
       }>;
     },
+  ): void;
+  /**
+   * Hears another service. Give it the address `https://<your site>/pakshi/hooks/<name>`. Pakshi checks
+   * who sent a message, answers the sender at once, and calls `run` as it calls any handler: again if
+   * it fails, and a single time for a message that comes twice. A message can have 1 MB. A service
+   * that signs nothing can't call it: write a server route for that one, and ask the service whether
+   * what it says is true.
+   */
+  webhook<const As extends SignedAs, const I extends Fields = {}>(
+    name: string,
+    options: {
+      signedWith: {
+        /**
+         * One of `secrets`. While you change it, name two, as in `["CALENDAR_KEY_NEW", "CALENDAR_KEY"]`,
+         * so that a message with either of them gets through.
+         */
+        readonly secret: SecretName<S> | readonly SecretName<S>[];
+        /**
+         * How the sender signs. "standard" is for whoever follows Standard Webhooks, such as Resend,
+         * Clerk and OpenAI. For others, say the header with the HMAC of the body, as in
+         * `{ header: "X-Shopify-Hmac-Sha256", hmac: "sha256" }`. For "github", choose
+         * `application/json` there.
+         */
+        readonly as: As;
+      };
+      /**
+       * Fields of the JSON that `run` needs, checked and typed. What isn't named here is left out of
+       * `input`, and `body` has it. If one is wrong, the sender hears it and can send the message again,
+       * and staff see it on Home. Where one address gets several kinds of messages, such as the "ping"
+       * of GitHub, leave this out and read `body`.
+       */
+      input?: I;
+      run: (message: {
+        readonly input: Filled<I>;
+        /** The JSON in it, or the text if it isn't JSON. */
+        readonly body: Json;
+        readonly headers: Headers;
+        /** Stays the same if the message comes again. Pass it on as `once`. */
+        readonly eventId: string;
+      }) => Awaitable<void>;
+    } & (As extends NamesItself
+      ? {
+          /** Where the sender's ID of a message is, if it isn't at the usual place. */
+          once?: MessageName;
+        }
+      : {
+          /**
+           * Where the sender's ID of a message is, so that one that comes twice runs once: in a header,
+           * as in `{ header: "X-Shopify-Webhook-Id" }`, or in the JSON, as in `{ field: "event.id" }`.
+           * The ID of an order or a person isn't one: every later message about it would be lost.
+           */
+          once: MessageName;
+        }),
   ): void;
   /** Code that can wait for days and continues after a restart. Export it to start it from other files. */
   workflow<const I extends Fields>(

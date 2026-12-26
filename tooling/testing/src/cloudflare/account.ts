@@ -106,6 +106,8 @@ interface FakeWorker {
 interface FakeLog {
   readonly at: number;
   readonly worker: string;
+  /** The dispatch namespace that the Worker is in. */
+  readonly namespace?: string;
   readonly source: Schema.Json;
   /** Whether it is a part of a trace and no line of a log. */
   readonly isSpan?: true;
@@ -165,6 +167,7 @@ export const newDatabase = (name: string): FakeDatabase => ({
   key: randomUUID(),
   isResting: false,
   preparedBy: null,
+  versionsOf: new Map(),
 });
 
 export function fakeAccount() {
@@ -356,25 +359,31 @@ export function fakeAccount() {
 
   function logsApi({ timeframe, parameters }: typeof Bodies.logs.Type) {
     if (!access.mayReadLogs) return refuse(403, 10000, "Authentication error");
-    const valueOf = ({ worker, source }: FakeLog, key: string) =>
+    const valueOf = ({ worker, namespace, source }: FakeLog, key: string) =>
       key === "$metadata.service"
         ? worker
-        : Schema.is(Schema.JsonObject)(source)
-          ? source[key.replace("$metadata.", "")]
-          : undefined;
+        : key === "$workers.dispatchNamespace"
+          ? namespace
+          : Schema.is(Schema.JsonObject)(source)
+            ? source[key.replace("$metadata.", "")]
+            : undefined;
     const { datasets = ["cloudflare-workers", "otel"] } = parameters;
-    const events = logs
+    const all = logs
       .filter(({ isSpan }) => datasets.includes(isSpan ? "otel" : "cloudflare-workers"))
-      .filter(({ at }) => at >= timeframe.from && at <= timeframe.to)
-      .filter((log) =>
-        parameters.filters.every(({ key, value }) =>
-          value.split(",").some((one) => one === valueOf(log, key)),
-        ),
-      )
-      .map(({ at, worker, source }) => ({
+      .filter(({ at }) => at >= timeframe.from && at <= timeframe.to);
+    const found = all.filter((log) =>
+      parameters.filters.every(({ key, value }) =>
+        value.split(",").some((one) => one === valueOf(log, key)),
+      ),
+    );
+    // Lines of one millisecond have one ID, also those of other Workers, and Cloudflare gives them along.
+    const events = all
+      .filter(({ at }) => found.some((one) => one.at === at))
+      .map(({ at, worker, namespace = null, source }) => ({
         timestamp: at,
         source,
         $metadata: { service: worker },
+        ...(namespace !== null && { $workers: { dispatchNamespace: namespace } }),
       }));
     return answer({ events: { count: events.length, events } });
   }

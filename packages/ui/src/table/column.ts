@@ -29,6 +29,8 @@ export interface TitleColumn<Row> extends ColumnBase {
   /** What else tells it from others with this name, for somebody who hears which one they tick. */
   readonly saysMore?: (row: Row) => string;
   readonly linkTo?: (row: Row) => ReactElement;
+  /** How many others a row is inside of, for a list whose rows follow the one that they belong to. */
+  readonly depthOf?: ((row: Row) => number) | undefined;
   /** The address of a small picture. */
   readonly pictureOf?: (row: Row) => string | undefined;
 }

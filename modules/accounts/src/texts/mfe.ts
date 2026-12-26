@@ -47,6 +47,20 @@ export const mfe = translation<typeof en>()({
     one: "Nou finn avoy enn imel lor {email}. So kod marse pou {count} minit.",
     other: "Nou finn avoy enn imel lor {email}. So kod marse pou {count} minit.",
   },
+  onlyAccounts:
+    "Ena telman boukou kod pe demande aster ki nou avoy enn zis si sa ladres-la ena enn kont isi deza. Ziska lerla, sak kont gagn trwa par zour maximum.",
+  onlyOldAccounts:
+    "Finn demann telman boukou kod zordi ki nou avoy enn zis si sa ladres-la ena enn kont isi depi plis ki enn zour. Ziska lerla, sak kont gagn trwa par zour maximum.",
+  onlyFromHere:
+    "Finn demann tro boukou kod pou sa ladres-la zordi. Nou avoy enn lot zis si ou finn deza konekte avan lor sa navigater-la ouswa lor sa rezo-la.",
+  elseMinutes: {
+    one: "Si okenn imel pa vini, redemann enn kod dan {count} minit.",
+    other: "Si okenn imel pa vini, redemann enn kod dan {count} minit.",
+  },
+  elseHours: {
+    one: "Si okenn imel pa vini, redemann enn kod dan {count} er-tan.",
+    other: "Si okenn imel pa vini, redemann enn kod dan {count} er-tan.",
+  },
   code: "Kod",
   codeHelp: "8 sif ki dan dernie imel. Pa donn zot personn. Si ou pa trouv imel-la, get dan spam.",
   codeWrong: "Sa kod-la pa bon, ouswa li nepli marse.",

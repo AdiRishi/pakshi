@@ -141,6 +141,7 @@ export async function developWithWrangler(
     address: `http://localhost:${port}`,
     // Wrangler takes them from several files.
     secrets: null,
+    hasRoutes: false,
     notJoined,
     workersList,
     terminal,

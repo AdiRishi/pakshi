@@ -70,6 +70,7 @@ async function open(real: SiteStorage) {
   const storage: SiteStorage = { sql, transactionSync: (work) => real.transactionSync(work) };
   const cooked: string[] = [];
   let broken = false;
+  let closedUntil: number | null = null;
   const later: Effect.Effect<void>[] = [];
 
   const kernel = Layer.mergeAll(Jobs.layer({ secret: Redacted.make("secret"), begin: null })).pipe(
@@ -163,12 +164,18 @@ async function open(real: SiteStorage) {
   const finish = (job: Taken) =>
     during(
       runTaken(job, (name, payload) =>
-        name === whenLive.job ? whenLive.run(payload) : work.run(name, payload),
+        closedUntil !== null
+          ? Effect.die(Object.assign(new Error("It is closed."), { againAt: closedUntil }))
+          : name === whenLive.job
+            ? whenLive.run(payload)
+            : work.run(name, payload),
       ),
     );
   return {
     cooked,
     breakStove: (value: boolean) => (broken = value),
+    /** Every job then fails, and says from when it can work. */
+    closeUntil: (time: number | null) => (closedUntil = time),
     ask: async (tag: string, payload: { readonly [key: string]: string | number }) => {
       const answer = await during(site.answer(tag, payload));
       for (const work of later.splice(0)) await run(work);

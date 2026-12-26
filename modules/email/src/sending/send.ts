@@ -68,8 +68,9 @@ const make = Effect.gen(function* () {
         return yield* log.warning("Nobody of the staff gets emails, so this one has no reader");
       const name = yield* nameOf(sending, about);
       // One job for each person, so that one bad address doesn't hold up the others.
-      const deliveries = letters.map((letter) => ({
+      const deliveries = letters.map((letter): typeof deliverJob.payloadSchema.Type => ({
         id: crypto.randomUUID(),
+        purpose: secret ? "code" : letter.unsubscribe === null ? "notice" : "letter",
         until: secret ? secret.until : null,
         attachments,
         ...letter,

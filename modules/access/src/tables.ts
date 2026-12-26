@@ -21,4 +21,11 @@ export const migrations: Migrations = [
       PRIMARY KEY (account_id, collection, entry)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX access_told_until ON access_told (holds_until) WHERE holds_until IS NOT NULL`,
   ],
+  [
+    /* What a record holds for everybody whose account points at it. `through` is its collection. */
+    `CREATE TABLE access_shared (
+      through TEXT NOT NULL, holder TEXT NOT NULL, collection TEXT NOT NULL, entry TEXT NOT NULL,
+      since INTEGER NOT NULL, until INTEGER,
+      PRIMARY KEY (through, holder, collection, entry)) STRICT, WITHOUT ROWID`,
+  ],
 ];

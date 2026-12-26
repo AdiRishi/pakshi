@@ -1,5 +1,5 @@
 import type { Fields } from "@repo/definition";
-import type { ValueObject } from "@repo/module/site";
+import type { Value, ValueObject } from "@repo/module/site";
 
 import type { Context } from "../calling/context.ts";
 import { encodeFields } from "../data/encode.ts";
@@ -11,7 +11,9 @@ import { isObject, loosen } from "./loosen.ts";
 function encode(fields: Fields, values: ValueObject) {
   // Such as a time that the clocks skip. The Runtime says so at its input.
   const unread = Object.entries(values).flatMap(([name, value]) =>
-    fields[name]?.kind === "datetime" && typeof value === "string" ? [[name, value] as const] : [],
+    fields[name]?.kind === "datetime" && (typeof value === "string" || typeof value === "number")
+      ? [[name, value] as const]
+      : [],
   );
   const left = Object.fromEntries(unread.map(([name]) => [name, undefined]));
   try {
@@ -24,9 +26,18 @@ function encode(fields: Fields, values: ValueObject) {
     return encoded;
   } catch (error) {
     if (isRefusal(error)) throw error;
+    const isWrong = ([name, value]: [string, Value]) => {
+      try {
+        encodeFields(fields, { [name]: value }, { name: "input", files: [] });
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    const [wrong = "The input"] = Object.entries({ ...values, ...left }).find(isWrong) ?? [];
     throw new RefusalError({
       code: "invalid",
-      message: "The input doesn't have the form of its fields.",
+      message: `${wrong} doesn't have the form that its field says.`,
     });
   }
 }

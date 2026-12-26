@@ -10,5 +10,9 @@
   "account": {
     "says": "What visitors change about themselves: their details, and signing out. It links to their payments.",
     "files": ["account.tsx", "account-actions.ts", "parts.ts"]
+  },
+  "order": {
+    "says": "The page of an order: the thanks, where it is, what was paid and what came back. Give its path in `pages: { order: \"/order\" }`.",
+    "files": ["order.tsx", "order-queries.ts", "parts.ts"]
   }
 }

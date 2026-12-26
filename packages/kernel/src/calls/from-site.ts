@@ -26,3 +26,26 @@ export const workflows = contract("workflows", {
     }),
   },
 });
+
+/** What other services send to the site, whose own code has checked who sent it. */
+export const webhooks = contract("webhooks", {
+  operations: {
+    /**
+     * Answers once the message is saved. The same one is saved a single time. If something is `wrong`
+     * with it, staff see that, and the sender hears it and can send it again.
+     */
+    received: operation({
+      says: "Another service sent a message to one of the site's webhooks.",
+      input: {
+        webhook: Schema.String,
+        /** The sender's own name for the message. */
+        id: Schema.NonEmptyString,
+        body: Schema.Json,
+        headers: Schema.Record(Schema.String, Schema.String),
+        wrong: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Void,
+      log: "never",
+    }),
+  },
+});

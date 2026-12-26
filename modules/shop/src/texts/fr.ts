@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "account.order":
+    "Une commande n'est pas encore payée ou est encore en route. Une fois qu'elle est arrivée ou annulée, la suppression sera possible.",
   notEnough: "Il n'y a plus assez d'un article de la commande.",
   title: "Finaliser la commande",
   lead: "Où faut-il envoyer votre commande ?",
@@ -25,6 +27,14 @@ export const fr = translation<typeof en>()({
   address: "Adresse",
   addressOnly: "Seulement si nous la livrons.",
   none: "Nous ne livrons pas pour le moment dans ce pays : {country}. Choisissez un autre pays, ou écrivez-nous.",
+  noneHere:
+    "Nous ne livrons pas pour le moment à cette adresse. Essayez une autre adresse, ou écrivez-nous.",
+  tooMuch:
+    "Nous ne pouvons pas vous livrer une commande de cette taille. Retirez quelque chose de votre panier, ou écrivez-nous.",
+  notTaken:
+    "Nous ne pouvons pas vous livrer ceci : {things}. Retirez-le de votre panier, ou écrivez-nous.",
+  placeFirst: "Indiquez votre adresse pour voir comment votre commande peut vous parvenir.",
+  showDeliveries: "Afficher les livraisons",
   pay: "Payer {amount}",
   placeOrder: "Passer la commande",
   totalNow:
@@ -59,6 +69,10 @@ export const fr = translation<typeof en>()({
   "mail.ready": "Votre commande {number} est prête",
   "mail.readyText":
     "Bonjour {name}, votre commande {number} est prête. Vous pouvez venir la chercher.",
+  "mail.link": "Le nouveau lien vers votre commande {number}",
+  "mail.linkHeading": "Le nouveau lien vers votre commande",
+  "mail.linkText":
+    "Bonjour {name}, voici le nouveau lien vers votre commande {number}. Le lien de nos e-mails précédents ne fonctionne plus.",
   "mail.unpaid": "Votre commande {number} est annulée",
   "mail.unpaidHeading": "Votre commande est annulée",
   "mail.unpaidText":
@@ -70,4 +84,27 @@ export const fr = translation<typeof en>()({
   "mail.tracking": "Numéro de suivi",
   "mail.later": "Ceci arrive dans un autre colis :",
   "mail.track": "Suivre le colis",
+  "page.thanks": "Merci, {name}",
+  "page.thanksWhy":
+    "Nous avons reçu votre commande {number} et votre paiement. Nous vous écrirons quand elle sera en route.",
+  "page.thanksCollect":
+    "Nous avons reçu votre commande {number} et votre paiement. Nous vous écrirons quand vous pourrez venir la chercher.",
+  "page.toPay": "Votre commande {number} attend votre paiement",
+  "page.paying": "Votre paiement est en route",
+  "page.payingWhy":
+    "Vous n'avez pas à payer une deuxième fois. Nous vous écrirons quand l'argent sera arrivé.",
+  "page.collected": "Vous avez retiré votre commande",
+  "page.returned": { one: "Un article est revenu.", other: "{count} articles sont revenus." },
+  "page.sent": "Nous avons envoyé votre commande le {day}",
+  "page.partSent": "Une partie de votre commande est en route",
+  "page.parcel": "Colis {number}",
+  "page.cancelled": { one: "Un article a été retiré.", other: "{count} articles ont été retirés." },
+  "page.goingBack": "Remboursement en cours",
+  "page.leftOut": "Le nom, l'adresse et le suivi ne restent ici que 30 jours.",
+  "page.signIn": "Se connecter pour tout voir",
+  "page.refunded": "Remboursé",
+  "page.gone":
+    "L'adresse est incomplète, ou la commande a été supprimée. Cherchez le lien dans le dernier e-mail au sujet de votre commande.",
+  "page.shop": "Aller à la boutique",
+  "page.see": "Voir votre commande",
 });

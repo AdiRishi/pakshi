@@ -13,7 +13,12 @@ import { codeMinutes } from "./digits.ts";
  */
 const Progress = Schema.Union([
   /** `isNew` until the page has said it once. */
-  Schema.Struct({ sentTo: Schema.String, isNew: Schema.Boolean }),
+  Schema.Struct({
+    sentTo: Schema.String,
+    isNew: Schema.Boolean,
+    /** Why not everybody gets a code at the moment, in the words for the page. */
+    notForAll: Schema.optionalKey(Schema.String),
+  }),
   /** Why somebody is back at the beginning, for the page to say once. */
   Schema.Struct({ problem: Schema.String }),
   /** They went to Google from there, and come back to it if that doesn't work. */
