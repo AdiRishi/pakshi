@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
 import { Records } from "@repo/data";
-import { isOneOf, Refusal } from "@repo/module/runtime";
+import { isOneOf, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -8,7 +8,7 @@ import { Books } from "../books/books.ts";
 import { nameFor, nameOfOnce } from "../books/names.ts";
 import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { Goods, soldBy } from "../goods.ts";
+import { payments as contract } from "../contract/index.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "../renewing/access.ts";
@@ -111,10 +111,9 @@ export const carryOut = Effect.fnUntraced(function* (
 /** What was bought once goes back: the access that it opened, or the order of the shop. */
 const cancelSale = Effect.fnUntraced(function* (payment: Payment | undefined) {
   if (!payment) return;
-  const { id, accountId, subscriptionId } = payment;
-  const sold = soldBy(payment);
-  if (sold) return yield* runTheirs((yield* Goods).cancel(sold));
-  if (accountId !== null && subscriptionId === null)
+  const { id, goods, accountId, subscriptionId } = payment;
+  if (goods !== null) yield* tell(contract, "cancelled", { order: goods, payment: id });
+  else if (accountId !== null && subscriptionId === null)
     yield* runTheirs((yield* Access).end({ accountId, kind: "payment", id }, "refunded"));
 });
 

@@ -1,6 +1,6 @@
 import { PlaceSchema } from "@repo/addresses/schema";
-import { WireDate, WireMoney } from "@repo/definition/schema";
-import { contract, operation } from "@repo/module/contract";
+import { EmailPartSchema, WireDate, WireMoney } from "@repo/definition/schema";
+import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 const Text = Schema.NullOr(Schema.String);
@@ -55,6 +55,9 @@ export const Payment = Schema.Struct({
 export type Payment = typeof Payment.Type;
 /** What somebody else paid for the same record. */
 const PaidByAnother = Schema.Struct({ ...paid, buyer: Schema.Null });
+
+/** An order of the shop, and the payment that something happens to. */
+const orderAndPayment = { order: Schema.String, payment: Schema.String };
 
 const byVisitor = { visitor: true } as const;
 
@@ -167,6 +170,39 @@ export const payments = contract("payments", {
       output: Subscription,
       who: byVisitor,
       thing: "subscription",
+    }),
+  },
+  hooks: {
+    kept: hook({
+      says: "A buyer goes on to pay an order. Keep its things until then, or refuse if they are gone.",
+      input: { ...orderAndPayment, until: Schema.Int },
+      output: Schema.Void,
+    }),
+    expected: hook({
+      says: "The buyer has paid an order, and their bank takes its time. Its things are still kept.",
+      input: orderAndPayment,
+      output: Schema.Void,
+    }),
+    paid: hook({
+      says: "The money for an order is there. Give the buyer its things, or refuse, and all of the money goes back.",
+      input: { ...orderAndPayment, paidAt: Schema.Int },
+      output: Schema.Void,
+    }),
+    released: hook({
+      says: "Nobody pays an order any more. Others can have its things.",
+      input: orderAndPayment,
+      output: Schema.Void,
+    }),
+    cancelled: hook({
+      says: "A paid order is cancelled as a whole, and its money goes back.",
+      input: orderAndPayment,
+      output: Schema.Void,
+    }),
+    receipt: hook({
+      says: "The buyer of an order gets their receipt. Say what stands below its amounts, such as where the things go.",
+      input: { order: Schema.String, language: Schema.String },
+      output: Schema.Array(EmailPartSchema),
+      reads: true,
     }),
   },
 });

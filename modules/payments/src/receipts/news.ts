@@ -6,6 +6,7 @@ import {
   type EventPayload,
   readerFor,
   rowsOf,
+  tell as tellShop,
   transaction,
   log,
 } from "@repo/module/runtime";
@@ -16,7 +17,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { Goods, soldBy } from "../goods.ts";
+import { payments as contract } from "../contract/index.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
@@ -194,7 +195,10 @@ const sendEmail = Effect.fnUntraced(
           if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
           return;
         }
-        const sold = soldBy(payment);
+        const about =
+          payment.goods === null
+            ? []
+            : yield* tellShop(contract, "receipt", { order: payment.goods, language: reader.tag });
         const receipt = {
           title,
           amount: money(amount),
@@ -205,7 +209,7 @@ const sendEmail = Effect.fnUntraced(
           document,
           renewal,
           manage,
-          about: sold ? yield* (yield* Goods).receipt(sold, reader) : [],
+          about: about.flat(),
         };
         return yield* tell(paidEmail, receipt, sending);
       }

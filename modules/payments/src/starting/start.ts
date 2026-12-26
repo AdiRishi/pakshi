@@ -38,7 +38,7 @@ export const start = Effect.fn("payments.start")(function* (
 
 /** An order of the shop, which is sold once. */
 export interface GoodsSale {
-  /** The ID of the order. `Goods` hears it again when something happens to the payment. */
+  /** The ID of the order. The hooks bring it back when something happens to the payment. */
   readonly goods: string;
   readonly title: string;
   readonly currency: string;

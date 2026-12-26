@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
 import { Records } from "@repo/data";
-import { transaction } from "@repo/module/runtime";
+import { tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -16,7 +16,7 @@ import {
   type UnusableReason,
 } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { Goods, soldBy } from "../goods.ts";
+import { payments as contract } from "../contract/index.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
@@ -65,8 +65,8 @@ export const deliver = Effect.fnUntraced(function* (
   if (arrived) yield* attemptIsPaid(arrived);
   if (amount > 0) yield* holdings.add(payment.id, payment.id, amount);
   const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal);
-  const sold = soldBy(payment);
-  if (sold) yield* runTheirs((yield* Goods).deliver(sold, paidAt));
+  if (payment.goods !== null)
+    yield* tell(contract, "paid", { order: payment.goods, payment: payment.id, paidAt });
   if (payment.creates.length) yield* runTheirs((yield* Records).keep(payment.creates, null));
   for (const { collection, id } of payment.creates)
     yield* sql`INSERT INTO payments_created (payment_id, collection, record_id)
