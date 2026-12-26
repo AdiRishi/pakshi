@@ -278,7 +278,7 @@ it("says what was in each payout that Stripe made by itself", async () => {
   const { payouts } = withKey(key);
   expect(payouts).not.toBeNull();
   if (!payouts) return;
-  const { settled } = await connection.run(payouts(now));
+  const { settled } = await connection.run(payouts({ since: now, beyond: now }));
   const payout = { id: "po_1", at: new Date(arrives * 1000) };
   expect(settled).toMatchObject([
     {
@@ -294,4 +294,24 @@ it("says what was in each payout that Stripe made by itself", async () => {
   ]);
   // They add up to what the bank got.
   expect(settled.reduce((sum, { amount, fee }) => sum + amount.minorUnits - fee, 0)).toBe(2755);
+});
+
+it("gets further with each reading, however many payouts there are a day", async () => {
+  const company = new PretendStripe();
+  const connection = new Connection(company);
+  const dayOf = (days: number) => Date.parse("2027-01-01T00:00:00Z") + days * 86_400_000;
+  for (let number = 0; number < 60; number += 1)
+    company.payouts.push({
+      payout: {
+        id: `po_${number}`,
+        arrival_date: dayOf(Math.floor(number / 6)) / 1000,
+        automatic: true,
+      },
+      had: [],
+    });
+  const { payouts } = withKey(key);
+  if (!payouts) throw new Error("Stripe can say what it paid out.");
+  const beyond = new Date(dayOf(3));
+  const { until } = await connection.run(payouts({ since: new Date(dayOf(0)), beyond }));
+  expect(until).toEqual(new Date(dayOf(4)));
 });

@@ -202,8 +202,16 @@ export interface PaymentProvider {
    * and a database can be restored from a backup. `null` if the provider can't say.
    */
   readonly history: ((since: Date) => Effect.Effect<History, ProviderUnclear>) | null;
-  /** What the owner's bank account got since a time. `null` if the provider can't say. */
-  readonly payouts: ((since: Date) => Effect.Effect<Payouts, ProviderUnclear>) | null;
+  /**
+   * What the owner's bank account got since a time. If there is a lot of it, one answer can stop at any
+   * day later than `beyond`. `null` if the provider can't say.
+   */
+  readonly payouts:
+    | ((asked: {
+        readonly since: Date;
+        readonly beyond: Date;
+      }) => Effect.Effect<Payouts, ProviderUnclear>)
+    | null;
 
   /**
    * Checks who sent a message, with the bytes as they came. `null` is a genuine one that is about

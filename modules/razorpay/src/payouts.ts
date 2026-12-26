@@ -7,7 +7,7 @@ import { ours } from "./currencies.ts";
 import { Reconciled } from "./objects.ts";
 
 const pageSize = 1000;
-/** Razorpay answers for one day at a time, so one run asks about so many. */
+/** Razorpay answers for one day at a time, so one run asks about so many. That is always far enough. */
 const mostDays = 10;
 
 type Line = (typeof Reconciled.Type)["items"][number];
@@ -36,7 +36,7 @@ function settledIn(line: Line): readonly Settled[] {
 
 /** What was in the settlements of each day. https://razorpay.com/docs/api/settlements/fetch-recon */
 export const payouts = (api: RazorpayApi) =>
-  Effect.fn("Razorpay.payouts")(function* (since: Date) {
+  Effect.fn("Razorpay.payouts")(function* ({ since }: { readonly since: Date }) {
     const dayOf = (time: number) =>
       Temporal.Instant.fromEpochMilliseconds(time).toZonedDateTimeISO("Asia/Kolkata").toPlainDate();
     const today = dayOf(yield* Clock.currentTimeMillis);

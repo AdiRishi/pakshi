@@ -25,11 +25,22 @@ it("finds a refund by its name first, then by its amount, and none of them twice
     line(-1000, ["ours-c"]),
     line(-200, ["ours-d"]),
   ];
-  expect(matchSettled(lines, items).map(({ item }) => item?.refund)).toEqual([
+  const found = matchSettled(lines, items);
+  expect(found.lines.map(({ item }) => item?.refund)).toEqual([
     null,
     "rfnd_2",
     "rfnd_1",
     undefined,
     undefined,
+  ]);
+  expect(found.others.map(({ refund }) => refund)).toEqual(["rfnd_3"]);
+});
+
+it("leaves a refund to the line that has its name, also if one without a name comes first", () => {
+  const items = [back("rfnd_1", -1000), back("rfnd_2", -1000)];
+  const lines = [line(-1000, ["ours-a"]), line(-1000, ["rfnd_1"])];
+  expect(matchSettled(lines, items).lines.map(({ item }) => item?.refund)).toEqual([
+    "rfnd_2",
+    "rfnd_1",
   ]);
 });

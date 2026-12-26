@@ -174,6 +174,8 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
           : said("alert.account_unknown", { email, provider, reference }),
         plan ? said("alert.plan_of_nobody") : null,
       ),
+    payouts_unread: ({ provider, since }) =>
+      said("alert.payouts_unread", { provider, day: { day: since, timeZone } }),
     compare_own_money: ({ since }) =>
       said("alert.compare_own_money", { day: { day: since, timeZone } }),
     compare_by_hand: ({ provider, since }) =>

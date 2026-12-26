@@ -278,7 +278,7 @@ it("says what each day's settlement had, with the number on the bank statement",
   expect(payouts).not.toBeNull();
   if (!payouts) return;
   const since = new Date("2026-12-20T10:00:00Z");
-  const { settled } = await new Connection(company).run(payouts(since));
+  const { settled } = await new Connection(company).run(payouts({ since, beyond: since }));
   const payout = { id: "1568176960vxp0rj", at: new Date(settled_at * 1000) };
   expect(settled).toMatchObject([
     { kind: "payment", payment: "pay_1", amount: { minorUnits: 100_000 }, fee: 2900, payout },

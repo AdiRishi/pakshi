@@ -7,7 +7,7 @@ import type { StripeApi } from "./api.ts";
 import { ours } from "./currencies.ts";
 import { BalanceTransaction, Payout } from "./objects.ts";
 
-/** Each payout is a question of its own, so one run asks about so many. */
+/** Each payout is a question of its own, so one run asks about so many, or more to get any further. */
 const mostAtOnce = 10;
 
 function settledIn(
@@ -34,7 +34,13 @@ function settledIn(
 
 /** What was in the payouts that Stripe made by itself. https://docs.stripe.com/payouts/reconciliation */
 export const payouts = (api: StripeApi) =>
-  Effect.fn("Stripe.payouts")(function* (since: Date) {
+  Effect.fn("Stripe.payouts")(function* ({
+    since,
+    beyond,
+  }: {
+    readonly since: Date;
+    readonly beyond: Date;
+  }) {
     const now = yield* Clock.currentTimeMillis;
     const all = yield* Stream.runCollect(
       api.list("payouts", Payout, {
@@ -46,7 +52,11 @@ export const payouts = (api: StripeApi) =>
       .filter((one) => one.automatic)
       .toSorted((one, other) => one.arrival_date - other.arrival_date);
     // Those of one day stay together, because the next run begins with a day.
-    const last = automatic[mostAtOnce - 1]?.arrival_date ?? Infinity;
+    const last =
+      automatic.find(
+        ({ arrival_date }, index) =>
+          index >= mostAtOnce - 1 && arrival_date * 1000 > beyond.getTime(),
+      )?.arrival_date ?? Infinity;
     const next = automatic.filter(({ arrival_date }) => arrival_date <= last);
     const settled = yield* Effect.forEach(next, (payout) =>
       api

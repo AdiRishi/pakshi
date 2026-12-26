@@ -85,7 +85,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "invoices.list": { search: null, cursor: null, kind: null, issuer: null, days: null },
   "money.about": { about: { accountId: account } },
   "money.alerts": {},
-  "money.export": { from: 0, until: 1 },
+  "money.export": { from: 0, until: 1, by: "sale" },
   "money.membership": { id: "membership" },
   "money.memberships": { search: "", cursor: null, show: "running" },
   "money.payment": { id: "payment" },

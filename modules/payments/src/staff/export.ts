@@ -1,8 +1,9 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { type Cell, rowsOf, staffReader, toCsv } from "@repo/module/runtime";
+import { type Cell, isOneOf, rowsOf, staffReader, toCsv } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
 import type { money } from "../contract/staff.ts";
@@ -51,6 +52,7 @@ const readLines = rowsOf(
 const Settled = Schema.Struct({
   provider: Schema.String,
   kind: Schema.Literals(["payment", "back", "other"]),
+  id: Schema.String,
   payment: Text,
   refund: Text,
   amount: Schema.Int,
@@ -60,61 +62,91 @@ const Settled = Schema.Struct({
   payout: Schema.String,
   paid_out_at: Schema.Int,
 });
+type Settled = typeof Settled.Type;
 const readSettled = rowsOf(Settled);
-
 const settledColumns = Object.keys(Settled.fields).join(", ");
 
 /**
  * Each payment on the day when the money arrived, and each refund on the day when it was decided. One
  * that a bank refused is there once it has gone back. A dispute that the owner wins has a second line
- * for the money that is theirs again. Beside each stands what the bank account got for it. What else was
- * in a payout has a line of its own, so that the lines of a payout add up to what the bank says.
+ * for the money that is theirs again.
  */
-export const exportPayments = Effect.fnUntraced(function* ({
-  from,
-  until,
-}: InputOf<typeof money, "export">) {
+const readBooks = Effect.fnUntraced(function* (which: Statement<object>) {
   const { sql } = yield* Books;
-  const timeZone = yield* siteTimeZone;
   const lines = yield* readLines(sql`SELECT * FROM (
       SELECT a.paid_at AS at, 'payment' AS kind, a.amount, a.currency, p.title, p.buyer_name,
         p.buyer_email, a.provider, a.account, a.reference, p.id, NULL AS refund, NULL AS refund_name
       FROM payments_attempts a JOIN payments p ON p.id = a.payment_id
-      WHERE a.state = 'paid' AND a.paid_at >= ${from} AND a.paid_at < ${until}
-        AND a.amount > 0 AND a.account NOT LIKE ${testAccounts}
+      WHERE a.state = 'paid' AND a.amount > 0
       UNION ALL
       SELECT r.counts_at, CASE WHEN r.kind = 'dispute' THEN 'dispute'
           WHEN r.cause ->> '_tag' = 'mistake' THEN 'mistake' ELSE 'refund' END,
-        -r.amount, r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.account, a.reference, p.id, r.id, r.name
+        -r.amount, r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.account,
+        a.reference, p.id, r.id, r.name
       FROM payments_refunds r JOIN payments p ON p.id = r.source
         JOIN payments_attempts a ON a.id = r.attempt_id
-      WHERE r.counts_at >= ${from} AND r.counts_at < ${until}
-        AND a.account NOT LIKE ${testAccounts}
+      WHERE r.counts_at IS NOT NULL
       UNION ALL
       SELECT s.at, 'dispute', CASE s.note ->> 'decided' WHEN 'won' THEN r.amount ELSE -r.amount END,
-        r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.account, a.reference, p.id, r.id, r.name
+        r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.account, a.reference, p.id,
+        r.id, r.name
       FROM payments_refunds r JOIN payments p ON p.id = r.source
         JOIN payments_attempts a ON a.id = r.attempt_id
         JOIN payments_story s ON s.payment_id = r.payment_id AND s.note ->> 'refund' = r.id
       WHERE r.kind = 'dispute' AND s.note ->> '_tag' = 'dispute_decided'
-        AND 'won' IN (s.note ->> 'decided', s.note ->> 'before')
-        AND s.at >= ${from} AND s.at < ${until} AND a.account NOT LIKE ${testAccounts})
-    ORDER BY at, id`);
-  const references = JSON.stringify(lines.flatMap(({ reference }) => reference ?? []));
-  const items = yield* readSettled(sql`SELECT ${sql.literal(settledColumns)} FROM payments_settled
-    WHERE payment IN (SELECT value FROM json_each(${references})) ORDER BY paid_out_at, id`);
-  const others =
-    yield* readSettled(sql`SELECT ${sql.literal(settledColumns)} FROM payments_settled s
+        AND 'won' IN (s.note ->> 'decided', s.note ->> 'before'))
+    WHERE account NOT LIKE ${testAccounts} AND (${which}) ORDER BY at, id`);
+  return lines.map((line) => ({
+    ...line,
+    refunds: [line.refund, line.refund_name].filter((name) => name !== null),
+  }));
+});
+
+/** Everything of a time in the books and in the payouts, each beside what it belongs to. */
+const compareWithBank = Effect.fnUntraced(function* (from: number, until: number) {
+  const { sql } = yield* Books;
+  const inTime = yield* readBooks(sql`at >= ${from} AND at < ${until}`);
+  const paidOut = yield* readSettled(sql`SELECT ${sql.literal(settledColumns)} FROM payments_settled
     WHERE paid_out_at >= ${from} AND paid_out_at < ${until} AND account NOT LIKE ${testAccounts}
-      AND NOT EXISTS (SELECT 1 FROM payments_attempts a WHERE a.reference = s.payment)
-    ORDER BY paid_out_at, id`);
+    ORDER BY paid_out_at, payout, id`);
+  // Two refunds of one payment can look the same, so each needs all that there is about its payment.
+  const payments = [
+    ...inTime.flatMap(({ reference }) => reference ?? []),
+    ...paidOut.flatMap(({ payment }) => payment ?? []),
+  ];
+  const lines = yield* readBooks(isOneOf(sql, "reference", payments));
+  const items = yield* readSettled(sql`SELECT ${sql.literal(settledColumns)} FROM payments_settled
+    WHERE ${isOneOf(sql, "payment", payments)} ORDER BY paid_out_at, id`);
+  return matchSettled(
+    [...lines, ...inTime.filter(({ reference }) => reference === null)],
+    [...items, ...paidOut.filter(({ payment }) => payment === null)],
+  );
+});
+type Compared = Effect.Success<ReturnType<typeof compareWithBank>>;
+type Line = Compared["lines"][number]["line"];
+
+/**
+ * The file of a time for the bookkeeper. By the day of the sale, it has the books, and beside each line
+ * what the bank account got for it. By the day of the payout, it has whole payouts, each with its sum, so
+ * that they are easy to find on the bank statement. What the provider paid out and the books don't have
+ * is in both.
+ */
+export const exportPayments = Effect.fnUntraced(function* ({
+  from,
+  until,
+  by,
+}: InputOf<typeof money, "export">) {
+  const timeZone = yield* siteTimeZone;
   const say = forStaff.in(yield* staffReader);
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
-  const paidWith = (line: { readonly provider: string; readonly account: string }) => {
+  const isIn = (time: number) => time >= from && time < until;
+  const { lines, others } = yield* compareWithBank(from, until);
+
+  const paidWith = (line: Line) => {
     const way = wayOf(line);
     return way ? say(`way.${way}`) : line.provider;
   };
-  const bank = (item: typeof Settled.Type | null): readonly Cell[] =>
+  const bank = (item: Settled | null): readonly Cell[] =>
     item
       ? [
           wireMoney(item.fee, item.currency),
@@ -124,43 +156,74 @@ export const exportPayments = Effect.fnUntraced(function* ({
           day.format(item.paid_out_at),
         ]
       : ["", "", "", "", ""];
-  const own = matchSettled(
-    lines.map((line) => ({
-      ...line,
-      refunds: [line.refund, line.refund_name].filter((name) => name !== null),
-    })),
-    items,
-  );
-  const rows = [
-    ...own.map(({ line, item }): readonly Cell[] => [
-      day.format(line.at),
-      say(`kind.${line.kind}`),
-      wireMoney(line.amount, line.currency),
-      line.currency,
-      line.title,
-      line.buyer_name ?? "",
-      line.buyer_email ?? "",
-      paidWith(line),
-      line.reference ?? "",
-      line.id,
-      ...bank(item),
-    ]),
-    ...others.map((item): readonly Cell[] => [
-      day.format(item.paid_out_at),
-      say("kind.other"),
-      wireMoney(item.amount, item.currency),
-      item.currency,
-      item.title ?? "",
-      "",
-      "",
-      item.provider,
-      item.payment ?? "",
-      "",
-      ...bank(item),
-    ]),
+  const ofBooks = ({ line, item }: Compared["lines"][number]): readonly Cell[] => [
+    day.format(line.at),
+    say(`kind.${line.kind}`),
+    wireMoney(line.amount, line.currency),
+    line.currency,
+    line.title,
+    line.buyer_name ?? "",
+    line.buyer_email ?? "",
+    paidWith(line),
+    line.reference ?? "",
+    line.id,
+    ...bank(item),
   ];
+  const ofBank = (item: Settled): readonly Cell[] => [
+    day.format(item.paid_out_at),
+    say("kind.other"),
+    wireMoney(item.amount, item.currency),
+    item.currency,
+    say("export.notInBooks", { what: item.title ?? item.refund ?? item.payment ?? item.id }),
+    "",
+    "",
+    item.provider,
+    item.payment ?? "",
+    "",
+    ...bank(item),
+  ];
+  const unknown = others.filter((item) => isIn(item.paid_out_at));
+
+  const byPayout = () => {
+    const all = [
+      ...lines.flatMap((both) =>
+        both.item && isIn(both.item.paid_out_at) ? [{ item: both.item, cells: ofBooks(both) }] : [],
+      ),
+      ...unknown.map((item) => ({ item, cells: ofBank(item) })),
+    ].toSorted((one, other) => one.item.paid_out_at - other.item.paid_out_at);
+    const payouts = Map.groupBy(all, ({ item }) =>
+      [item.provider, item.payout, item.currency].join(" "),
+    );
+    return [...payouts.values()].flatMap((parts) => {
+      const [first] = parts;
+      if (!first) return [];
+      const amount = parts.reduce((sum, { item }) => sum + item.amount, 0);
+      const fee = parts.reduce((sum, { item }) => sum + item.fee, 0);
+      const { provider, paid_out_at: at } = first.item;
+      return [
+        ...parts.map(({ cells }) => cells),
+        [
+          day.format(at),
+          say("kind.payout"),
+          "",
+          "",
+          say("export.sum"),
+          "",
+          "",
+          provider,
+          "",
+          "",
+          ...bank({ ...first.item, amount, fee }),
+        ],
+      ];
+    });
+  };
+  const rows =
+    by === "payout"
+      ? byPayout()
+      : [...lines.filter(({ line }) => isIn(line.at)).map(ofBooks), ...unknown.map(ofBank)];
   return {
-    name: `payments-${day.format(from)}-to-${day.format(until - 1)}.csv`,
+    name: `${by === "payout" ? "payouts" : "payments"}-${day.format(from)}-to-${day.format(until - 1)}.csv`,
     csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),
   };
 });

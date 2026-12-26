@@ -17,28 +17,36 @@ interface Item {
 
 /**
  * Finds for each line what the provider paid out for it. A refund goes by its name. Not every provider
- * knows ours, so then it is one of the same payment with the same amount. Nothing is found twice.
+ * knows ours, so then it is one of the same payment with the same amount. Nothing is found twice, and
+ * `others` are those that no line took.
  */
 export function matchSettled<L extends Line, I extends Item>(
   lines: readonly L[],
   items: readonly I[],
 ) {
-  const left = new Set(items);
   const ofPayment = Map.groupBy(items, ({ payment }) => payment);
-  const find = ({ amount, currency, reference, refunds }: L) => {
-    if (reference === null) return null;
-    const own = (ofPayment.get(reference) ?? []).filter((item) => left.has(item));
-    if (!refunds.length) return own.find(({ kind }) => kind === "payment") ?? null;
-    const back = own.filter((item) => item.kind === "back" && item.amount < 0 === amount < 0);
-    return (
-      back.find(({ refund }) => refund !== null && refunds.includes(refund)) ??
-      back.find((item) => item.amount === amount && item.currency === currency) ??
-      null
-    );
+  const found = new Map<L, I>();
+  const taken = new Set<I>();
+  const findBy = (fits: (item: I, line: L) => boolean) => {
+    for (const line of lines) {
+      if (line.reference === null || found.has(line)) continue;
+      const item = ofPayment
+        .get(line.reference)
+        ?.find((one) => !taken.has(one) && isSameKind(one, line) && fits(one, line));
+      if (!item) continue;
+      found.set(line, item);
+      taken.add(item);
+    }
   };
-  return lines.map((line) => {
-    const item = find(line);
-    if (item) left.delete(item);
-    return { line, item };
-  });
+  findBy(({ kind, refund }, { refunds }) =>
+    kind === "payment" ? true : refund !== null && refunds.includes(refund),
+  );
+  findBy(({ amount, currency }, line) => amount === line.amount && currency === line.currency);
+  return {
+    lines: lines.map((line) => ({ line, item: found.get(line) ?? null })),
+    others: items.filter((item) => !taken.has(item)),
+  };
 }
+
+const isSameKind = ({ kind, amount }: Item, { refunds, amount: asked }: Line) =>
+  refunds.length ? kind === "back" && amount < 0 === asked < 0 : kind === "payment";
