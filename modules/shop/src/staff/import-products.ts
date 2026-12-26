@@ -1,0 +1,394 @@
+import { draftsWithItem, openDraft, saveDraft, undone } from "@repo/data";
+import { drafts, published, type Row } from "@repo/data/contract";
+import { categoriesCollection, productsCollection } from "@repo/definition";
+import { write } from "@repo/definition/texts";
+import type { Json } from "@repo/definition/wire";
+import { textOf } from "@repo/fields";
+import { Files } from "@repo/files";
+import {
+  ask,
+  Call,
+  checkPerson,
+  Database,
+  forReader,
+  type Refusal,
+  staffReader,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+
+import type { StaffInput, StaffOutput } from "../contract/staff.ts";
+import { nameOfPicture } from "../rules/products-file.ts";
+import { tagsIn } from "../rules/tags.ts";
+import { changeStock } from "../stock/staff.ts";
+import { forStaff } from "../texts/staff/index.ts";
+
+type ProductInFile = StaffInput<"shop.import_products">["products"][number];
+type VariantInFile = ProductInFile["variants"][number];
+type Done = StaffOutput<"shop.import_products">;
+
+/** An item of a list in a draft, with whatever else it says. */
+const Item = Schema.StructWithRest(Schema.Struct({ id: Schema.String }), [
+  Schema.Record(Schema.String, Schema.Json),
+]);
+type Item = typeof Item.Type;
+const Items = Schema.NullOr(Schema.Array(Item));
+const readItems = (value: Json | undefined) =>
+  Effect.map(
+    Effect.orDie(Schema.decodeUnknownEffect(Items)(value ?? null)),
+    (items) => items ?? [],
+  );
+const readPicture = Schema.decodeUnknownOption(
+  Schema.Struct({ $image: Schema.Struct({ id: Schema.String }) }),
+);
+
+const plain = (text: string) => text.trim().toLowerCase();
+
+const mostInList = 100;
+/** The drafts in which a field has one of these values, or all of them. */
+const listDrafts = Effect.fnUntraced(function* (collection: string, where: Row) {
+  const [language] = (yield* Call).release.definition.languages;
+  const rows: Row[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: { readonly items: readonly Row[]; readonly nextCursor: string | null } = yield* ask(
+      drafts,
+      "list",
+      { collection, language, where, orderBy: [], withPrivate: false, limit: mostInList, cursor },
+    );
+    rows.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return rows;
+});
+
+/** Gives a function that finds the product of the shop that a product of the file is, by its ID. */
+const findKnown = Effect.fnUntraced(function* (products: readonly ProductInFile[]) {
+  const [language] = (yield* Call).release.definition.languages;
+  const slugs = products.flatMap(({ slug }) => slug ?? []);
+  const titles = products.map(({ title }) => title);
+  const [skus, withSlug, withTitle] = yield* Effect.all([
+    draftsWithItem({
+      collection: productsCollection,
+      list: "variants",
+      field: "sku",
+      texts: products.flatMap(({ variants }) => variants.flatMap(({ sku }) => sku ?? [])),
+    }),
+    slugs.length ? listDrafts(productsCollection, { slug: { in: slugs } }) : Effect.succeed([]),
+    listDrafts(productsCollection, { title: { in: titles } }),
+  ]);
+  const idsBy = (rows: readonly Row[], field: string, wanted: string) =>
+    rows.flatMap((row) => (textOf(row[field]) === wanted ? [textOf(row["id"])] : []));
+
+  return Effect.fnUntraced(function* ({ title, slug, variants }: ProductInFile) {
+    const found = new Set(
+      variants.flatMap(({ sku }) =>
+        skus.flatMap(({ id, text }) => (sku && plain(sku) === text ? [id] : [])),
+      ),
+    );
+    if (slug !== null) {
+      for (const id of idsBy(withSlug, "slug", slug)) found.add(id);
+      // An address from before a rename still leads to its product.
+      const online = yield* ask(published, "find", {
+        collection: productsCollection,
+        by: { key: { slug } },
+        language,
+      });
+      if (online) found.add(textOf(online["id"]));
+    } else if (!found.size) for (const id of idsBy(withTitle, "title", title)) found.add(id);
+    const [id = null, ...others] = found;
+    return others.length ? yield* severalFit : id;
+  });
+});
+const severalFit = staffRefusal("invalid", forStaff.said("import.several"));
+
+/** Finds categories by their names from the top, and makes those that aren't there. */
+const findCategories = Effect.gen(function* () {
+  const [language] = (yield* Call).release.definition.languages;
+  const known = (yield* listDrafts(categoriesCollection, {})).map((row) => ({
+    id: textOf(row["id"]),
+    title: plain(textOf(row["title"])),
+    parent: textOf(row["parentId"]) || null,
+  }));
+  const made: Done["categories"][number][] = [];
+  const idOf = Effect.fnUntraced(function* (path: readonly string[]) {
+    let parent: string | null = null;
+    for (const [depth, title] of path.entries()) {
+      const named = known.filter((one) => one.title === plain(title));
+      const inPlace = named.find((one) => one.parent === parent);
+      // Whoever writes only "Knitwear" means the one inside of "Clothes", if there is no other.
+      const only = path.length === 1 && named.length === 1 ? named[0] : undefined;
+      const found = inPlace ?? only;
+      if (found) {
+        parent = found.id;
+        continue;
+      }
+      const id = crypto.randomUUID();
+      const { revision } = yield* saveDraft({
+        collection: categoriesCollection,
+        id,
+        revision: null,
+        language,
+        values: { title, parentId: parent },
+      });
+      known.push({ id, title: plain(title), parent });
+      made.push({ id, revision, name: path.slice(0, depth + 1).join(" > ") });
+      parent = id;
+    }
+    return parent;
+  });
+  return { made, idOf };
+});
+
+const sizeOf = (options: readonly Item[] | VariantInFile["options"] = []) =>
+  JSON.stringify(options.map(({ value }) => plain(textOf(value))).toSorted());
+
+/**
+ * An item as Studio sends it back. An amount is hidden, which keeps it, also for somebody who may not see
+ * or change it.
+ */
+const asBefore = ({ id, ...item }: Item): Item => ({
+  id,
+  ...Object.fromEntries(
+    Object.entries(item).flatMap(([name, value]): [string, Json][] => {
+      if (value === null) return [];
+      return [[name, Predicate.hasProperty(value, "$money") ? { $money: null } : value]];
+    }),
+  ),
+});
+
+/** The sizes of a product with what the file says of them. `ofFile` has the ID of each one that it names. */
+const mergeVariants = Effect.fnUntraced(function* (
+  before: readonly Item[],
+  inFile: readonly VariantInFile[],
+) {
+  const known = yield* Effect.forEach(before, (item) =>
+    Effect.map(readItems(item["options"]), (options) => ({ item, options })),
+  );
+  const left = new Set(known);
+  const take = (fits: (one: (typeof known)[number]) => boolean) => {
+    const found = [...left].find(fits);
+    if (found) left.delete(found);
+    return found;
+  };
+  // All SKUs come first, so that a size which only has the same name doesn't take the place of one.
+  const bySku = new Map(
+    inFile.map((variant) => {
+      const { sku } = variant;
+      return [
+        variant,
+        sku ? take(({ item }) => plain(textOf(item["sku"])) === plain(sku)) : undefined,
+      ];
+    }),
+  );
+  const merged = inFile.map((variant) => {
+    const { line, stock, options, ...facts } = variant;
+    const found = bySku.get(variant) ?? take((one) => sizeOf(one.options) === sizeOf(options));
+    const id = found?.item.id ?? crypto.randomUUID();
+    const isOther = (name: string, value: Json) =>
+      JSON.stringify(value) !==
+      JSON.stringify(found?.item[name] ?? (name === "options" ? [] : null));
+    const named = options?.map((option, at) => ({ ...found?.options[at], ...option }));
+    const changes: Row = {
+      ...Object.fromEntries(Object.entries(facts).filter((fact) => isOther(...fact))),
+      ...(named && isOther("options", named) && { options: named }),
+    };
+    return {
+      line,
+      stock,
+      id,
+      isChanged: !found || Object.keys(changes).length > 0,
+      values: { ...(found && asBefore(found.item)), ...changes, id },
+    };
+  });
+  const written = new Map(merged.map((one) => [one.id, one.values]));
+  const isKnown = new Set(before.map(({ id }) => id));
+  return {
+    ofFile: merged,
+    isChanged: merged.some(({ isChanged }) => isChanged),
+    all: [
+      ...before.map((item) => written.get(item.id) ?? asBefore(item)),
+      ...merged.flatMap(({ id, values }) => (isKnown.has(id) ? [] : [values])),
+    ],
+  };
+});
+
+/** The pictures of a product as the file names them, and those that somebody still has to upload. */
+const mergePictures = Effect.fnUntraced(function* (
+  before: readonly Item[],
+  inFile: NonNullable<ProductInFile["pictures"]>,
+) {
+  const files = yield* Files;
+  const known = new Map(
+    before.flatMap((item) => {
+      const picture = readPicture(item["image"]);
+      return picture._tag === "Some" ? [[picture.value.$image.id, item]] : [];
+    }),
+  );
+  const described = yield* files.describe([...known.keys()], { private: false });
+  const byName = new Map([...described.values()].map(({ id, name }) => [name, id]));
+  const addresses = inFile.filter((one) => typeof one === "string");
+  const ours = yield* files.idsAt(addresses);
+  const missing: string[] = [];
+  const pictures = inFile.flatMap((one): Row[] => {
+    const id = typeof one === "string" ? (ours.get(one) ?? byName.get(nameOfPicture(one))) : one.id;
+    if (id !== undefined) return [known.get(id) ?? { image: { $image: { id, alt: "" } } }];
+    if (typeof one === "string") missing.push(one);
+    return [];
+  });
+  return { pictures: pictures.length ? pictures : null, missing };
+});
+
+/** Gives the sizes the stock that the file says, and answers for how many that was something else. */
+const countVariants = Effect.fnUntraced(function* (
+  product: string,
+  variants: readonly { readonly id: string; readonly stock?: number | null | undefined }[],
+) {
+  const { sql } = yield* Database;
+  const known = new Map(
+    (yield* sql<{ id: string; stock: number | null; counted: number }>`SELECT id, stock, counted
+      FROM shop_variants WHERE product = ${product}`).map((row) => [row.id, row]),
+  );
+  const changes = variants.flatMap(({ id, stock }) => {
+    if (stock === undefined) return [];
+    const { stock: from, counted } = known.get(id) ?? { stock: 0, counted: 0 };
+    return counted && from === stock ? [] : [{ product, variant: id, from, to: stock }];
+  });
+  if (!changes.length) return 0;
+  yield* checkPerson("stock.edit");
+  yield* changeStock({ once: crypto.randomUUID(), changes });
+  return changes.length;
+});
+
+type Problem = Done["products"][number]["problems"][number];
+class RowsRefused extends Schema.TaggedError<RowsRefused, { readonly brand: unique symbol }>(
+  "@repo/shop/RowsRefused",
+)("RowsRefused", {
+  problems: Schema.Array(Schema.Struct({ line: Schema.Int, text: Schema.String })),
+}) {}
+
+/** Says what is wrong with a draft beside the row that it came from. */
+const besideRows = Effect.fnUntraced(function* (
+  refusal: Refusal,
+  { all, ofFile }: Effect.Success<ReturnType<typeof mergeVariants>>,
+) {
+  const { message, problems = [] } = forReader(refusal, yield* staffReader);
+  const [first] = ofFile;
+  const lineAt = (path: string) => {
+    const [, place] = /^variants\.(\d+)/u.exec(path) ?? [];
+    const id = all[Number(place) - 1]?.id;
+    return (ofFile.find((one) => one.id === id) ?? first)?.line ?? 1;
+  };
+  return new RowsRefused({
+    problems: problems.length
+      ? problems.map(({ path, label, message: text }) => ({
+          line: lineAt(path),
+          text: `${label}: ${text}`,
+        }))
+      : [{ line: lineAt(""), text: message }],
+  });
+});
+
+interface Before {
+  readonly revision: string | null;
+  readonly isOnline: boolean;
+  readonly values: Row;
+}
+type FindKnown = Effect.Success<ReturnType<typeof findKnown>>;
+type Categories = Effect.Success<typeof findCategories>;
+
+const importOne = Effect.fnUntraced(function* (
+  product: ProductInFile,
+  findProduct: FindKnown,
+  { idOf }: Categories,
+) {
+  const [language] = (yield* Call).release.definition.languages;
+  const known = yield* findProduct(product);
+  const id = known ?? crypto.randomUUID();
+  const entry = { collection: productsCollection, id };
+  const before: Before =
+    known === null
+      ? { revision: null, isOnline: false, values: {} }
+      : yield* openDraft(entry, language);
+  const { title, slug, description, tags } = product;
+  const variants = yield* mergeVariants(
+    yield* readItems(before.values["variants"]),
+    product.variants,
+  );
+  const pictures =
+    product.pictures &&
+    (yield* mergePictures(yield* readItems(before.values["images"]), product.pictures));
+  const categoryIds = product.categories && (yield* Effect.forEach(product.categories, idOf));
+  const tagsBefore = tagsIn(textOf(before.values["tags"])).join(", ") || null;
+  const values: Row = {
+    title,
+    ...(variants.isChanged && { variants: variants.all }),
+    ...(slug !== null && { slug }),
+    ...(description !== undefined && { description }),
+    ...(tags !== undefined && tags !== tagsBefore && { tags }),
+    ...(pictures && { images: pictures.pictures }),
+    ...(categoryIds && { categoryIds: categoryIds.length ? categoryIds : null }),
+  };
+  const { revision } = yield* saveDraft({
+    ...entry,
+    revision: before.revision,
+    language,
+    values,
+  }).pipe(
+    Effect.catchTag("Refusal", (refusal) =>
+      Effect.flatMap(besideRows(refusal, variants), Effect.fail),
+    ),
+  );
+  const stock = yield* countVariants(id, variants.ofFile);
+  const missing = pictures?.missing ?? [];
+  const isSame = revision === before.revision && !stock && !missing.length;
+  return {
+    id,
+    did: known === null ? ("new" as const) : isSame ? ("same" as const) : ("changed" as const),
+    revision,
+    isOnline: before.isOnline,
+    problems: [],
+    stock,
+    pictures: missing,
+  };
+});
+
+const importAll = Effect.fnUntraced(function* ({ products }: StaffInput<"shop.import_products">) {
+  const findProduct = yield* findKnown(products);
+  const categories = yield* findCategories;
+  const reader = yield* staffReader;
+  const refused = (problems: readonly Problem[]): Done["products"][number] => ({
+    id: null,
+    revision: null,
+    did: "refused",
+    isOnline: false,
+    problems,
+    stock: 0,
+    pictures: [],
+  });
+  const done = yield* Effect.forEach(products, (product) =>
+    importOne(product, findProduct, categories).pipe(
+      transaction,
+      Effect.map((one): Done["products"][number] => one),
+      Effect.catchTags({
+        Refusal: ({ message, says }) =>
+          Effect.succeed(
+            refused([
+              { line: product.variants[0]?.line ?? null, text: write(says ?? message, reader) },
+            ]),
+          ),
+        RowsRefused: ({ problems }) => Effect.succeed(refused(problems)),
+      }),
+    ),
+  );
+  return { products: done, categories: categories.made };
+});
+
+export const importProducts = (input: StaffInput<"shop.import_products">) =>
+  transaction(importAll(input));
+
+/** Imports them in a transaction that is always undone, so it finds all that an import would refuse. */
+export const checkImport = (input: StaffInput<"shop.check_import">) => undone(importAll(input));

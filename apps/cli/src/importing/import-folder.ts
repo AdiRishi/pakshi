@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 
 import type { Outcomes } from "@repo/data/contract/importing";
+import { productsCollection } from "@repo/definition";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { checkAll, refuseMistakes, slugsOf } from "./check.ts";
 import { convertEntry, type Converted, type Target } from "./convert.ts";
 import { type ImportFile, lookAtFile, openFile } from "./files.ts";
 import { inGroups } from "./groups.ts";
+import { importProducts, readProducts } from "./import-products.ts";
 import { withoutTwins } from "./old-addresses.ts";
 import { type NamedEntry, readFolder } from "./read-folder.ts";
 import { readTable } from "./read-table.ts";
@@ -171,6 +173,9 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const staff = createStaffClient({ send });
   const opened = yield* ask(() => staff.call("import.open", { collection }));
   const target: Target = { ...opened, collection, now: yield* Clock.currentTimeMillis };
+  const spreadsheet = collection === productsCollection && (yield* readProducts(folder));
+  if (spreadsheet)
+    return yield* importProducts(spreadsheet, { staff, target, folder, publish, dryRun, report });
   const { entries: written, mistakes } = yield* readEntries(folder, target);
   const { entries, leftOut } = withoutTwins(written);
   yield* report(`Checking ${count(entries.length)}`);

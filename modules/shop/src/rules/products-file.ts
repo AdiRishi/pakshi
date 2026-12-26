@@ -1,0 +1,274 @@
+import { readCsv } from "@repo/definition/csv";
+import { decimalsOf } from "@repo/definition/values";
+import { type WireMoney, wireMoney } from "@repo/definition/wire";
+
+import { tagsIn } from "./tags.ts";
+
+/*
+ * A spreadsheet of products, with a row for each size. Studio and the command both read it here, so that
+ * they find the same mistakes. Nothing here knows what the shop has already.
+ */
+
+/** What a column can be. The export writes the first name of each, and the others are those of other shops. */
+export const columnNames = {
+  title: ["Product", "Title", "Name", "Product title", "Product name"],
+  slug: ["Address", "Handle", "Product handle", "Slug", "URL"],
+  description: ["Description", "Body (HTML)", "Product description", "Body"],
+  categories: ["Categories", "Category", "Collections", "Collection", "Product category", "Type"],
+  tags: ["Tags", "Product tags"],
+  option1: ["Option 1", "Option1 name", "Variant option 1 name"],
+  value1: ["Value 1", "Option1 value", "Variant option 1 value"],
+  option2: ["Option 2", "Option2 name", "Variant option 2 name"],
+  value2: ["Value 2", "Option2 value", "Variant option 2 value"],
+  option3: ["Option 3", "Option3 name", "Variant option 3 name"],
+  value3: ["Value 3", "Option3 value", "Variant option 3 value"],
+  price: ["Price", "Variant price"],
+  stock: ["Stock", "Quantity", "Inventory", "Variant inventory qty", "Variant inventory quantity"],
+  sku: ["SKU", "Variant SKU"],
+  barcode: ["Barcode", "Variant barcode", "EAN", "UPC", "GTIN"],
+  grams: ["Weight in grams", "Grams", "Variant grams", "Variant weight", "Weight"],
+  hsCode: ["HS code", "HSN code", "HSN", "Variant HS code", "Product HS code"],
+  taxClass: ["Kind of goods", "Tax class"],
+  pictures: [
+    "Pictures",
+    "Images",
+    "Image",
+    "Image src",
+    "Product image 1 URL",
+    "Product thumbnail",
+  ],
+} as const;
+export type ProductColumn = keyof typeof columnNames;
+
+const plain = (name: string) => name.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, "");
+const meanings = new Map(
+  // SAFETY: These are the keys of `columnNames`, which `Object.entries` gives as texts.
+  Object.entries(columnNames).flatMap(([column, names]) =>
+    names.map((name) => [plain(name), column as ProductColumn] as const),
+  ),
+);
+
+/** What a mistake is, for whoever says it in the reader's language. */
+export type ProductMistake =
+  | "no_name"
+  | "no_price"
+  | "not_a_price"
+  | "not_a_number"
+  | "same_size"
+  | "same_sku";
+interface Mistake {
+  /** The number of the row in the file. */
+  readonly line: number;
+  readonly column: ProductColumn;
+  readonly is: ProductMistake;
+  /** What stands there. */
+  readonly value: string;
+}
+
+/** Without a key, the file has no such column, and `null` is an empty cell. */
+export interface FileVariant {
+  readonly line: number;
+  readonly options?: readonly { readonly name: string; readonly value: string }[];
+  readonly price?: WireMoney | null;
+  /** `null` if it never runs out. An empty cell says nothing, so that nobody clears a number by mistake. */
+  readonly stock?: number | null;
+  readonly sku?: string | null;
+  readonly barcode?: string | null;
+  readonly grams?: number | null;
+  readonly hsCode?: string | null;
+  readonly taxClass?: string | null;
+}
+export interface FileProduct {
+  readonly title: string;
+  readonly slug: string | null;
+  /** As it stands there, which can be HTML. */
+  readonly description?: string | null;
+  /** Each as the names from the top, such as `["Clothes", "Knitwear"]`. */
+  readonly categories?: readonly (readonly string[])[];
+  readonly tags?: string | null;
+  readonly pictures?: readonly string[];
+  readonly variants: readonly FileVariant[];
+}
+
+interface ProductsFile {
+  /** What stands in the first line. */
+  readonly names: readonly string[];
+  readonly columns: readonly (ProductColumn | null)[];
+  readonly products: readonly FileProduct[];
+  readonly mistakes: readonly Mistake[];
+}
+
+/** Guesses what each column of the first line is. One that nobody knows is `null`. */
+export function guessColumns(names: readonly string[]): readonly (ProductColumn | null)[] {
+  const taken = new Set<ProductColumn>();
+  return names.map((name) => {
+    const found = meanings.get(plain(name));
+    if (!found || taken.has(found)) return null;
+    taken.add(found);
+    return found;
+  });
+}
+
+/** A number as people write it, or `undefined`. "1 234,50" is one where the comma belongs to the numbers. */
+function numberIn(text: string, hasDecimalComma: boolean) {
+  const digits = text.replaceAll(/[\s\u00A0]/gu, "");
+  const wanted = hasDecimalComma
+    ? digits.replaceAll(".", "").replace(",", ".")
+    : digits.replaceAll(/,(?=\d{3}(?:\D|$))/gu, "");
+  return /^\d+(?:\.\d+)?$/u.test(wanted) ? Number(wanted) : undefined;
+}
+/** Some write the currency beside it, such as "£18.00", "Rs 1,200" or "18,00 EUR". */
+const withoutCurrency = (text: string) =>
+  text.replaceAll(/^(?:\p{Sc}|[A-Z]{3}\b|Rs\.?)|(?:\p{Sc}|\b[A-Z]{3})$/gu, "").trim();
+
+/** Divides names at a sign. One that belongs to a name has a backslash before it. */
+const divide = (text: string, sign: "," | ">") =>
+  text.split(new RegExp(`(?<!\\\\)${sign}`, "u")).flatMap((part) => part.trim() || []);
+const unescaped = (name: string) => name.replaceAll(/\\([,>])/gu, "$1");
+
+/** What a picture is called at the end of its address. Pakshi knows it again by that. */
+export function nameOfPicture(source: string) {
+  const [path = ""] = source.split(/[?#]/u);
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+const places = [1, 2, 3] as const;
+const endless = new Set(["∞", "unlimited", "endless", "illimité"]);
+
+/**
+ * Reads the products of a file. `columns` says what each column is, in the place of the guess. The first
+ * row of a product that says something about it counts, and the others can leave it empty.
+ */
+export function readProductsFile(
+  text: string,
+  {
+    currency,
+    columns,
+  }: { readonly currency: string; readonly columns?: readonly (ProductColumn | null)[] },
+): ProductsFile {
+  const { rows, hasDecimalComma } = readCsv(text);
+  const [heading, ...others] = rows;
+  const names = heading?.cells ?? [];
+  const known = columns ?? guessColumns(names);
+  const has = (column: ProductColumn) => known.includes(column);
+  const mistakes: Mistake[] = [];
+
+  const lines = others.map(({ line, cells }) => ({
+    line,
+    cellOf: (column: ProductColumn) => cells[known.indexOf(column)] ?? "",
+  }));
+  type Line = (typeof lines)[number];
+
+  // Shopify writes the handle in every row, and others leave all but the first one empty.
+  let last = "";
+  const grouped = Map.groupBy(lines, ({ cellOf }) => {
+    last = (cellOf("slug") || cellOf("title")).toLowerCase() || last;
+    return last;
+  });
+
+  const unit = 10 ** decimalsOf(currency);
+  const skus = new Set<string>();
+  const readVariant = ({ line, cellOf }: Line, optionNames: readonly (string | null)[]) => {
+    const report = (column: ProductColumn, is: ProductMistake) =>
+      mistakes.push({ line, column, is, value: cellOf(column) });
+    const text = <Name extends "sku" | "barcode" | "hsCode" | "taxClass">(name: Name) =>
+      has(name) ? { [name]: cellOf(name) || null } : {};
+    const price = () => {
+      const cell = cellOf("price");
+      if (!cell) report("price", "no_price");
+      const amount = numberIn(withoutCurrency(cell), hasDecimalComma) ?? NaN;
+      const minor = Math.round(amount * unit);
+      if (minor / unit === amount) return wireMoney(minor, currency);
+      if (cell) report("price", "not_a_price");
+      return null;
+    };
+    const number = (name: "stock" | "grams") => {
+      const found = numberIn(cellOf(name), hasDecimalComma);
+      if (found !== undefined && (name === "grams" || Number.isSafeInteger(found))) return found;
+      if (cellOf(name)) report(name, "not_a_number");
+      return null;
+    };
+
+    const sku = cellOf("sku").toLowerCase();
+    if (skus.has(sku)) report("sku", "same_sku");
+    if (sku) skus.add(sku);
+    const variant: FileVariant = {
+      line,
+      ...(has("value1") && {
+        options: places.flatMap((at) => {
+          const value = cellOf(`value${at}`);
+          // Shopify writes this for a product that comes in one kind.
+          if (!value || value === "Default Title") return [];
+          return [{ name: optionNames[at - 1] ?? `Option ${at}`, value }];
+        }),
+      }),
+      ...(has("price") && { price: price() }),
+      ...(cellOf("stock") && {
+        stock: endless.has(cellOf("stock").toLowerCase()) ? null : number("stock"),
+      }),
+      ...text("sku"),
+      ...text("barcode"),
+      ...(has("grams") && { grams: number("grams") }),
+      ...text("hsCode"),
+      ...text("taxClass"),
+    };
+    return variant;
+  };
+
+  const products = [...grouped.values()].map((group): FileProduct => {
+    const [first] = group;
+    const say = (column: ProductColumn) =>
+      group.map(({ cellOf }) => cellOf(column)).find(Boolean) ?? null;
+    const title = say("title");
+    if (title === null && first)
+      mistakes.push({ line: first.line, column: "title", is: "no_name", value: "" });
+    // A row of Shopify that only has one more picture is no size.
+    const sizes = group.filter(
+      ({ cellOf }, index) => index === 0 || cellOf("price") || cellOf("sku") || cellOf("value1"),
+    );
+    // The names of the options can stand in the first row only.
+    const optionNames = places.map((at) => say(`option${at}`));
+    const variants = sizes.map((line) => readVariant(line, optionNames));
+    const seen = new Set<string>();
+    for (const { line, options = [] } of variants) {
+      const size = options.map(({ value }) => value).join(", ");
+      if (seen.has(size.toLowerCase()))
+        mistakes.push({ line, column: "value1", is: "same_size", value: size });
+      seen.add(size.toLowerCase());
+    }
+    return {
+      title: title ?? "",
+      slug: say("slug"),
+      ...(has("description") && { description: say("description") }),
+      ...(has("categories") && {
+        categories: divide(say("categories") ?? "", ",").map((path) =>
+          divide(path, ">").map(unescaped),
+        ),
+      }),
+      ...(has("tags") && { tags: tagsIn(say("tags")).join(", ") || null }),
+      ...(has("pictures") && {
+        pictures: [
+          ...new Set(
+            group.flatMap(({ cellOf }) =>
+              cellOf("pictures")
+                .split(/\s*[,;\n]\s*(?=https?:)|,\s+/u)
+                .flatMap((one) => one.trim() || []),
+            ),
+          ),
+        ],
+      }),
+      variants,
+    };
+  });
+  return {
+    names,
+    columns: known,
+    products,
+    mistakes: mistakes.toSorted((one, other) => one.line - other.line),
+  };
+}

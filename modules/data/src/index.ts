@@ -1,6 +1,9 @@
+export { undone } from "./importing/records.ts";
 export { copyEntry } from "./publishing/copy-entry.ts";
+export { draftsWithItem } from "./publishing/drafts-with-item.ts";
 export { deleteEntry } from "./publishing/delete-entry.ts";
 export { saveDraft } from "./publishing/save-draft.ts";
+export { openDraft } from "./publishing/from-code.ts";
 export { publish } from "./publishing/publish.ts";
 export { unpublish } from "./publishing/unpublish.ts";
 export { chooseLanguage } from "./reading/scope.ts";

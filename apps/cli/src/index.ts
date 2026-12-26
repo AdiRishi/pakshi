@@ -311,7 +311,9 @@ const importEntries = Command.make(
       ),
     ),
     folder: Argument.String("folder").pipe(
-      Argument.withDescription("Has a .json file for each entry, and its pictures"),
+      Argument.withDescription(
+        "Has a .json file for each entry, and its pictures. Products can also be in products.csv, with a row for each size",
+      ),
     ),
     local: Flag.Boolean("local").pipe(
       Flag.withDefault(false),

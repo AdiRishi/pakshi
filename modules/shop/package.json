@@ -8,6 +8,7 @@
     "./contract/orders": "./dist/contract/orders.js",
     "./contract/staff": "./dist/contract/staff.js",
     "./pretend": "./dist/pretend.js",
+    "./products-file": "./dist/rules/products-file.js",
     "./runtime": "./dist/runtime.js"
   },
   "scripts": {

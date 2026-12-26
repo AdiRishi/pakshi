@@ -181,6 +181,8 @@ async function ask(call: string, input: Json) {
   const { ok }: { ok: Json } = JSON.parse(await answer.text());
   return ok;
 }
+const productsIn = (category: string) =>
+  ask("shop.products.list", { category, search: null, limit: 25, cursor: null, language: "en" });
 const findMoved = (path: string) => ask("data.find_moved", { path });
 
 /** A picture of one pixel. */
@@ -645,6 +647,48 @@ it("finds a product by its slug, or by the file that it came from", async () => 
   });
   const products = new Set(items.map(({ values }) => JSON.stringify(values["productId"])));
   expect([items.length, products.size]).toEqual([2, 1]);
+});
+
+it("brings products of a spreadsheet with their categories, stock and pictures", async () => {
+  const rows = [
+    "Product,Description,Categories,Option 1,Value 1,Price,Stock,SKU,Pictures,Supplier",
+    "Red kite,<p>Flies <strong>high</strong>.</p>,Toys > Kites,Size,S,20,3,KITE-S,kite.png,Ali",
+    "Red kite,,,Size,L,30,∞,KITE-L,,",
+    "String,,Toys,,,4,10,STRING,,",
+  ];
+  await folder.write("toys/kite.png", pixel);
+  await folder.write("toys/products.csv", rows.join("\n"));
+  expect(await run("shop/products", "toys", "--dry-run")).toMatchObject({
+    new: ["Red kite", "String"],
+  });
+  expect(await run("shop/products", "toys", "--publish")).toMatchObject({
+    new: ["Red kite", "String"],
+    published: ["Red kite", "String"],
+    remarks: ["Nobody knows what these columns are, so they were left out: Supplier."],
+  });
+  await runtime.settle();
+  expect(await productsIn("toys")).toMatchObject({
+    items: [
+      { title: "String" },
+      {
+        title: "Red kite",
+        images: [{ $image: { width: 1 } }],
+        categories: [{ title: "Kites" }],
+        variants: [
+          { options: { Size: "S" }, price: { $money: [2000, "EUR"] }, inStock: true },
+          { options: { Size: "L" }, inStock: true },
+        ],
+      },
+    ],
+  });
+  expect(await run("shop/products", "toys", "--publish")).toMatchObject({
+    same: ["Red kite", "String"],
+    published: [],
+  });
+
+  await folder.write("toys/products.csv", ["Product,Price", "Kite,cheap"].join("\n"));
+  const { stderr } = await folder.pakshi("import", "shop/products", "toys", "--local");
+  expect(stderr).toContain('products.csv line 2: has a price that isn\'t an amount: "cheap".');
 });
 
 it("says once what is wrong in the same way in many rows", async () => {
