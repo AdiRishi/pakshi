@@ -93,9 +93,19 @@ export function openWork(site: Surroundings) {
     };
   }
 
-  /** Has to run after everything that can have saved a job. */
+  /**
+   * Has to run after everything that can have saved a job. Whoever got an answer keeps it, also if
+   * this fails, and the next wake tries again.
+   */
   function plan() {
-    if (site.isOpen()) site.wakeAt(nextIn(site.storage, { after: -Infinity }));
+    let next = Date.now() + beat;
+    try {
+      if (!site.isOpen()) return;
+      next = nextIn(site.storage, { after: -Infinity });
+    } catch (error) {
+      site.waitUntil(site.run(log.error("Nobody knows when the next job is due", error)));
+    }
+    site.wakeAt(next);
   }
 
   async function doOne(job: Taken) {

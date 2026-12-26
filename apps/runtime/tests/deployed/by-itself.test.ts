@@ -89,6 +89,9 @@ it("asks to be called again while its database fails, and goes on afterwards", a
   await runInDurableObject(object(), (_, { storage }) => storage.setAlarm(Date.now()));
   await scheduler.wait(200);
   expect(await alarm()).toBeGreaterThan(Date.now() + 50_000);
+  const page = exports.default({ props: { door: "site", release: 1 } });
+  const release = new Request("https://site.example/pakshi/release");
+  expect((await page.fetch(release)).status).toBe(200);
   await rows("ALTER TABLE away RENAME TO pakshi_schedules");
   const before = (await seen()).length;
   await makeDue(Date.now());
