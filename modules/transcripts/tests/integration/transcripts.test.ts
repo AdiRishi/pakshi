@@ -123,6 +123,21 @@ it("counts what a site has heard, also when its recording is deleted", async () 
   expect(answer.why).toContain("It goes on tomorrow.");
 });
 
+it("writes down what is said in the recording that replaced another, and forgets the first", async () => {
+  const site = await openSite(pretendModel().layer);
+  const recording = await site.upload(await film());
+  await site.write(recording);
+  await site.settle();
+  const before = await site.look(recording);
+  await site.replace(recording, await talk());
+  expect(await site.look(recording)).toMatchObject({ state: "writing", lines: [] });
+  await site.settle();
+  const after = await site.look(recording);
+  expect(after.state).toBe("done");
+  expect(after.lines.length).toBeGreaterThan(0);
+  expect(after.lines).not.toEqual(before.lines);
+});
+
 it("shows what is said only to staff who can see the entry", async () => {
   const site = await openSite(pretendModel().layer);
   const recording = await site.upload(await film());
