@@ -15,6 +15,7 @@ export {
   nameRelease,
   releaseMigrations,
   findNamedRelease,
+  rememberAsked,
   releasesModule,
 } from "./releases.ts";
 export { whenLiveOf } from "./when-live.ts";

@@ -1,5 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { sha256 } from "@repo/definition/values";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -20,9 +21,22 @@ const withPlaces = (name: string, more: Partial<SiteDefinition> = {}) =>
 const deploy = async (...definitions: readonly SiteDefinition[]) => {
   await env.SITE.fetch("https://site/deploy", {
     method: "POST",
-    body: JSON.stringify(definitions),
+    body: JSON.stringify({ definitions }),
   });
 };
+
+const object = () => env.OBJECT.get(env.OBJECT.idFromName("site"));
+/** Nobody comes. Only the object's own alarm rings. */
+async function rest(minutes: number) {
+  for (let left = minutes * 60; left > 0; left -= 10) {
+    later(10);
+    await runDurableObjectAlarm(object());
+  }
+}
+const startAgain = () =>
+  runInDurableObject(object(), (_, state) => state.abort("It starts again.")).catch(
+    () => undefined,
+  );
 
 /** Asks as the code of one release of the site does, and brings its definition if that is wanted. */
 async function askAs(definition: SiteDefinition, collection: string) {
@@ -47,7 +61,7 @@ async function askAs(definition: SiteDefinition, collection: string) {
       }),
     );
   const first = await ask();
-  if (first.status !== 409) return first.json();
+  if (first.headers.get("Pakshi-Release") !== "unknown") return first.json();
   const told = await site.fetch(
     new Request("https://runtime/release", { method: "POST", body: text }),
   );
@@ -65,48 +79,124 @@ async function live() {
 
 const [one, two] = [withPlaces("rooms"), withPlaces("halls")];
 
+const studio = () => exports.default.fetch(new Request("https://studio.example/studio/"));
+
 it("works from the first visitor on, with nothing between a deployment and them", async () => {
   await deploy(one);
   expect(await askAs(one, "rooms")).toEqual({ ok: 0 });
   expect(await live()).toBe("rooms");
   await deploy(two);
   expect(await askAs(two, "halls")).toEqual({ ok: 0 });
+  await rest(1);
   expect(await live()).toBe("halls");
   // A page of the release before can still be open.
   expect(await askAs(one, "rooms")).toEqual({ ok: 0 });
+  await rest(1);
   expect(await live()).toBe("halls");
+});
+
+it("lets no visitor wait until the site has said which release is live", async () => {
+  await deploy(one);
+  await askAs(one, "rooms");
+  await env.SITE.fetch("https://site/deploy", {
+    method: "POST",
+    body: JSON.stringify({ definitions: [one], isSlow: true }),
+  });
+  const began = performance.now();
+  const answers = await Promise.all(Array.from({ length: 50 }, () => askAs(two, "halls")));
+  expect(new Set(answers.map((answer) => JSON.stringify(answer)))).toEqual(new Set(['{"ok":0}']));
+  expect(performance.now() - began).toBeLessThan(4_000);
 });
 
 it("opens Studio for a site that nobody has visited yet", async () => {
   await deploy(one);
-  await exports.default.fetch(new Request("https://studio.example/studio/"));
+  await studio();
   expect(await live()).toBe("rooms");
 });
 
-it("doesn't take a version for live that only somebody tries", async () => {
+it("follows a site that got one visit, before the Runtime could reach the new version", async () => {
   await deploy(one);
   await askAs(one, "rooms");
-  later(60);
-  expect(await askAs(two, "halls")).toEqual({ ok: 0 });
-  expect(await live()).toBe("rooms");
-});
-
-it("goes back with the site, and not while a part of the visitors still gets the new one", async () => {
-  await deploy(one);
-  await askAs(one, "rooms");
-  await deploy(one, two);
   await askAs(two, "halls");
-  for (let minutes = 0; minutes < 3; minutes += 1) {
-    later(60);
-    await askAs(one, "rooms");
-    await vi.waitFor(async () => expect(await live()).toBe("halls"));
-  }
+  later(20);
+  await startAgain();
+  await deploy(two);
+  await rest(5);
+  expect(await live()).toBe("halls");
+  await askAs(one, "rooms");
   await deploy(one);
-  await vi.waitFor(async () => {
-    later(20);
+  await rest(5);
+  expect(await live()).toBe("rooms");
+});
+
+it("follows a deployment that nobody has visited, once staff open Studio", async () => {
+  await deploy(one);
+  await askAs(one, "rooms");
+  await deploy(two);
+  later(60);
+  await studio();
+  await rest(1);
+  expect(await live()).toBe("halls");
+});
+
+it("rests once the site and the Runtime agree", async () => {
+  await deploy(one);
+  await askAs(one, "rooms");
+  await askAs(two, "halls");
+  await rest(30);
+  const looking = await runInDurableObject(object(), (_, { storage }) =>
+    storage.kv.get("pakshi/looking"),
+  );
+  expect(looking).toBeUndefined();
+  expect(await live()).toBe("rooms");
+});
+
+it("stays with the version that most visitors have", async () => {
+  await deploy(one);
+  await askAs(one, "rooms");
+  const visitors = async (...definitions: readonly SiteDefinition[]) => {
+    await deploy(...definitions);
+    for (let minutes = 0; minutes < 10; minutes += 1) {
+      await askAs(two, "halls");
+      await askAs(one, "rooms");
+      await rest(1);
+    }
+    return live();
+  };
+  const nineOf = <A>(definition: A) => Array.from({ length: 9 }, () => definition);
+  expect(await visitors(...nineOf(one), two)).toBe("rooms");
+  expect(await visitors(one, two)).toBe("rooms");
+  expect(await visitors(...nineOf(two), one)).toBe("halls");
+  expect(await visitors(one, two)).toBe("halls");
+});
+
+it("keeps a release as long as somebody asks as it", async () => {
+  await deploy(one);
+  await askAs(one, "rooms");
+  await deploy(two);
+  await askAs(two, "halls");
+  await rest(1);
+  for (let days = 0; days < 40; days += 1) {
+    later(86_400);
     await askAs(one, "rooms");
-    expect(await live()).toBe("rooms");
-  });
+    await runDurableObjectAlarm(object());
+  }
+  await startAgain();
+  expect(await askAs(one, "rooms")).toEqual({ ok: 0 });
+  expect(await rows("SELECT number FROM pakshi_releases ORDER BY number")).toHaveLength(2);
+});
+
+it("goes on with a release that fits, if a new Runtime can't read the live one", async () => {
+  await deploy(one);
+  await askAs(one, "rooms");
+  await rows(
+    `UPDATE pakshi_releases SET definition = replace(definition, '"format":5', '"format":99')`,
+  );
+  await startAgain();
+  await deploy(two);
+  expect(await askAs(two, "halls")).toEqual({ ok: 0 });
+  await rest(1);
+  expect(await live()).toBe("halls");
 });
 
 it("stays with the release before if a new one doesn't fit, and says why", async () => {
@@ -114,10 +204,10 @@ it("stays with the release before if a new one doesn't fit, and says why", async
   await askAs(one, "rooms");
   const broken = withPlaces("halls", { format: 99 });
   await deploy(broken);
-  later(60);
   expect(await askAs(broken, "halls")).toEqual({
     refused: expect.stringContaining("npx pakshi runtime"),
   });
+  await rest(1);
   expect(await live()).toBe("rooms");
   expect(await askAs(one, "rooms")).toEqual({ ok: 0 });
 });

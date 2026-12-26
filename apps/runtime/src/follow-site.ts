@@ -1,7 +1,7 @@
 import type { DurableObjectStorage, Fetcher } from "@cloudflare/workers-types";
 import { describeIssue } from "@repo/definition/schema";
 import { sha256 } from "@repo/definition/values";
-import { findNamedRelease, nameRelease } from "@repo/kernel";
+import { findNamedRelease, nameRelease, rememberAsked } from "@repo/kernel";
 import { StoredDefinition } from "@repo/module/host";
 import { log, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -9,12 +9,24 @@ import * as Schema from "effect/Schema";
 
 import { bringUpToDate, goLive, prepareRelease } from "./releases.ts";
 
-/** One look at the site costs a request to it, so there are at least so many milliseconds between two. */
-const pause = 5_000;
-/** While somebody still asked as the live release in this time, the site hasn't gone back. */
-const recently = 30_000;
-/** A deployment in steps gives some requests the new version and some the old one. */
-const looksAtOnce = 5;
+/**
+ * One look asks the site so often. Cloudflare chooses a version for each question, as it does for each
+ * visitor, so the answers show how many visitors have which one.
+ */
+const questions = 20;
+/** Of these. Fewer would let Studio go back and forth while two versions share the visitors. */
+const nearlyAll = 18;
+/** Two looks have to agree before another release is live. */
+const beforeSecondLook = 3_000;
+const shortestPause = 5_000;
+const longestPause = 5 * 60_000;
+/** So long after somebody asked as another release than the live one, the Runtime goes on looking. */
+const patience = 15 * 60_000;
+/** A site that nobody visits can still have been deployed with other schedules. */
+const longAgo = 3600_000;
+/** While a release doesn't fit, not every visitor makes the Runtime try it again. */
+const refusedFor = 30_000;
+const aDay = 86_400_000;
 
 const decodeDefinition = Effect.fnUntraced(function* (text: string) {
   return yield* Schema.decodeEffect(StoredDefinition)(text).pipe(
@@ -40,6 +52,17 @@ type Services = Effect.Services<
   ReturnType<typeof goLive> | ReturnType<typeof prepareRelease> | typeof bringUpToDate
 >;
 const workerKey = "pakshi/worker";
+const lookingKey = "pakshi/looking";
+
+/** What the Runtime still wants to find out. It outlives the object, which ends when nobody comes. */
+interface Looking {
+  /** When somebody last asked as another release than the live one. */
+  readonly otherAt: number | null;
+  /** What the last look found, if that isn't live yet. */
+  readonly candidate: number | null;
+  readonly pause: number;
+  readonly next: number;
+}
 
 interface Surroundings {
   readonly storage: Pick<DurableObjectStorage, "kv">;
@@ -48,56 +71,80 @@ interface Surroundings {
   readonly site: Pick<Fetcher, "fetch">;
   readonly run: <A, E>(work: Effect.Effect<A, E, Services>) => Promise<A>;
   readonly waitUntil: (work: Promise<unknown>) => void;
+  /** Calls `wake` then, or earlier. */
+  readonly wakeAt: (time: number) => void;
 }
 
 /**
  * Finds the releases of a site that its owner deploys with a tool of their own, so no command says
  * which one is live. Every request of the site names the release that asks. One that nobody knows
- * brings its definition, and the database is made to fit. Which one is live, the site says through its
- * binding, because that always leads to what is deployed now.
+ * brings its definition, and the database is made to fit. The live one is what the Runtime's binding
+ * to the site leads to nearly every time, because a visitor can also have come to a version that
+ * somebody only tries.
  */
-export function followSite({ site, storage, worker, run, waitUntil }: Surroundings) {
-  const numbers = new Map<string, number>();
+export function followSite({ site, storage, worker, run, waitUntil, wakeAt }: Surroundings) {
+  const { kv } = storage;
+  /** The number of each release, and when the database last heard that somebody asks as it. */
+  const known = new Map<string, { readonly number: number; readonly noted: number }>();
+  const learning = new Map<string, Promise<number>>();
   const refused = new Map<string, { readonly at: number; readonly error: Refusal }>();
-  const heard = new Map<number, number>();
+  /** Everybody that asked as another release than the live one since the Runtime began to look. */
+  const others = new Set<number>();
+  let live: number | null | undefined;
+  let looking = kv.get<Looking>(lookingKey) ?? null;
   let looked = 0;
-  let isOlder = false;
+  let look: Promise<void> | undefined;
   let ready: Promise<void> | undefined;
   let turn: Promise<unknown> = Promise.resolve();
 
-  /** Whether somebody asked as this release just now. */
-  const isRecent = (number: number) => Date.now() - (heard.get(number) ?? 0) < recently;
-
-  /** One after the other, because two can bring the same release. */
+  /** One after the other, because each changes the tables. */
   function inTurn<A>(work: () => Promise<A>) {
     const next = turn.then(work, work);
     turn = next.catch(() => undefined);
     return next;
   }
+  const findLive = async () => (live ??= await run(liveNumber));
 
+  /** `null` for one that nobody knows, or that was forgotten since. */
   async function find(name: string) {
-    const known = numbers.get(name) ?? (await run(findNamedRelease(name)));
-    if (known !== null) numbers.set(name, known);
-    return known;
+    const before = known.get(name);
+    if (before && Date.now() - before.noted < aDay) return before.number;
+    const number = await run(
+      Effect.tap(findNamedRelease(name), (found) =>
+        found === null ? Effect.void : rememberAsked(found),
+      ),
+    );
+    if (number === null) known.delete(name);
+    else known.set(name, { number, noted: Date.now() });
+    return number;
   }
 
-  /** Learns a release from its definition, as the site wrote it, and gives its number. */
-  async function learn(text: string) {
-    const name = await sha256(text);
-    const known = await find(name);
-    if (known !== null) return known;
+  async function prepare(name: string, text: string) {
+    const number = await find(name);
+    if (number !== null) return number;
     const before = refused.get(name);
-    if (before && Date.now() - before.at < recently) throw before.error;
+    if (before && Date.now() - before.at < refusedFor) throw before.error;
     try {
-      const number = await run(
+      const added = await run(
         Effect.flatMap(decodeDefinition(text), (definition) => prepareRelease(definition, name)),
       );
-      numbers.set(name, number);
-      return number;
+      known.set(name, { number: added, noted: Date.now() });
+      return added;
     } catch (error) {
-      if (error instanceof Refusal) refused.set(name, { at: Date.now(), error });
+      if (error instanceof Refusal) {
+        refused.set(name, { at: Date.now(), error });
+        await run(log.error("A new release of the site doesn't fit", error));
+      }
       throw error;
     }
+  }
+
+  /** Learns a release from its definition, as the site wrote it. All who bring the same wait together. */
+  async function learn(text: string) {
+    const name = await sha256(text);
+    const already = learning.get(name) ?? inTurn(() => prepare(name, text));
+    learning.set(name, already);
+    return already.finally(() => learning.delete(name));
   }
 
   async function askSite() {
@@ -111,53 +158,99 @@ export function followSite({ site, storage, worker, run, waitUntil }: Surroundin
     return null;
   }
 
-  /** Finds out which release is live, and switches Studio, the jobs and the events to it. */
-  async function look() {
-    looked = Date.now();
-    const live = await run(liveNumber);
-    const newest = Math.max(live ?? 0, ...[...heard.keys()].filter(isRecent));
-    let found: number | null = null;
-    for (let asked = 0; asked < looksAtOnce; asked += 1) {
-      const text = await askSite();
-      if (text === null) return;
-      found = Math.max(found ?? 0, await learn(text));
-      if (found >= newest) break;
+  /** The definition that nearly all visitors get, or `null` if there is none. */
+  async function findMost(first: string | null) {
+    const more = await Promise.all(Array.from({ length: questions - 1 }, askSite));
+    const times = Map.groupBy([first, ...more], (text) => text);
+    for (const [text, { length }] of times) if (length >= nearlyAll) return text;
+    return null;
+  }
+
+  async function makeLive(number: number) {
+    await inTurn(() => run(goLive(number)));
+    live = number;
+    if (worker !== null) kv.put(workerKey, worker);
+  }
+
+  function goOn(next: Looking | null) {
+    looking = next;
+    if (next) {
+      kv.put(lookingKey, next);
+      wakeAt(next.next);
+    } else {
+      kv.delete(lookingKey);
+      others.clear();
     }
-    if (found === null || found === live) {
-      isOlder = false;
+  }
+
+  /** Looks once, and says what is left to find out. */
+  async function lookOnce(): Promise<Looking | null> {
+    const now = await findLive();
+    const first = await askSite();
+    if (now === null) {
+      if (first !== null) await makeLive(await learn(first));
+      return null;
+    }
+    const wasOpen = looking;
+    if (!wasOpen && first !== null && (await find(await sha256(first))) === now) return null;
+    const most = await findMost(first);
+    const found = most === null ? null : await learn(most);
+    if (found !== null && found !== now) {
+      if (wasOpen?.candidate === found) {
+        await makeLive(found);
+        return null;
+      }
+      const { otherAt, pause } = looking ?? { otherAt: null, pause: shortestPause };
+      return { otherAt, pause, candidate: found, next: Date.now() + beforeSecondLook };
+    }
+    return goOnLater();
+  }
+
+  /** The next look, as long as somebody asks as another release. */
+  function goOnLater(): Looking | null {
+    const { otherAt = null, pause = shortestPause } = looking ?? {};
+    if (otherAt === null || Date.now() - otherAt > patience) return null;
+    const next = Date.now() + pause;
+    return { otherAt, candidate: null, pause: Math.min(pause * 2, longestPause), next };
+  }
+
+  /** Everybody who asks while a look is under way waits for the same one. */
+  const lookNow = () =>
+    (look ??= lookOnce()
+      .catch(async (error) => {
+        if (!(error instanceof Refusal))
+          await run(log.error("Nobody knows which release of the site is live", error));
+        return goOnLater();
+      })
+      .then(goOn)
+      .finally(() => {
+        looked = Date.now();
+        look = undefined;
+      }));
+
+  /** Somebody asked as this release. If it isn't the live one, the site may have changed. */
+  async function hear(number: number) {
+    if ((await findLive()) === number) return;
+    const at = Date.now();
+    if (looking && others.has(number)) {
+      looking = { ...looking, otherAt: at };
       return;
     }
-    if (live !== null && found < live) {
-      const isStillThere = isRecent(live);
-      const wasOlder = isOlder;
-      isOlder = !isStillThere;
-      // Some of Cloudflare's servers are behind for a moment, so one look isn't enough.
-      if (isStillThere || !wasOlder) return;
-    }
-    isOlder = false;
-    await run(goLive(found));
+    others.add(number);
+    // If the object ends during this look, its alarm brings it back.
+    goOn({ otherAt: at, candidate: null, pause: shortestPause, next: at });
+    waitUntil(lookNow());
   }
-  const lookNow = () =>
-    inTurn(look).catch((error) =>
-      run(log.error("Nobody knows which release of the site is live", error)),
-    );
 
   /**
    * Another version of this Worker can have other settings, such as a key of a payment company or the
    * address of the site. Making the same release live again tells everybody whom that concerns.
    */
   async function begin() {
-    await run(bringUpToDate);
-    const { kv } = storage;
-    const live = await run(liveNumber);
-    if (worker === null || live === null || kv.get<string>(workerKey) === worker) return;
-    await run(goLive(live));
-    kv.put(workerKey, worker);
-  }
-
-  /** Looks after the answer, if the last time is long enough ago. */
-  function lookSoon(after = pause) {
-    if (Date.now() - looked >= after) waitUntil(lookNow());
+    const { isReadable } = await run(bringUpToDate);
+    const now = await findLive();
+    if (isReadable && worker !== null && now !== null && kv.get<string>(workerKey) !== worker)
+      await makeLive(now);
   }
 
   return {
@@ -170,21 +263,25 @@ export function followSite({ site, storage, worker, run, waitUntil }: Surroundin
     /** The number of the release that asks, or `null` if it has to bring its definition. */
     async numberOf(name: string) {
       const number = await find(name);
-      if (number === null) return null;
-      heard.set(number, Date.now());
-      if ((await run(liveNumber)) !== number) lookSoon();
+      if (number !== null) await hear(number);
       return number;
     },
     /** The site brings a release. It becomes the live one only if the site's binding leads to it. */
     async introduce(text: string) {
-      const number = await inTurn(() => learn(text));
-      heard.set(number, Date.now());
-      await lookNow();
+      const number = await learn(text);
+      if ((await findLive()) === null) await lookNow();
+      await hear(number);
     },
-    lookSoon,
-    /** For whoever can't go on without a live release. */
-    async lookIfNone() {
-      if (Date.now() - looked >= pause && (await run(liveNumber)) === null) await lookNow();
+    /** For whoever opens Studio, or asks which release is live. Without one they have to wait. */
+    async lookForStaff() {
+      if (Date.now() - looked < shortestPause) return;
+      if ((await findLive()) === null) await lookNow();
+      else waitUntil(lookNow());
+    },
+    /** Looks if it is time for that, and says when to come again. */
+    async wake() {
+      if (Date.now() >= (looking?.next ?? looked + longAgo)) await lookNow();
+      return looking?.next ?? Infinity;
     },
   };
 }
