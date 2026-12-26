@@ -264,5 +264,18 @@ export const SiteDefinitionSchema = Schema.Struct({
   extensionEvents: optional(
     Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
   ),
+  /** The modules by other authors, under the names that the site gave them. */
+  modules: optional(
+    Schema.Record(
+      Name,
+      Schema.Struct({
+        id: Name,
+        /** Where the build finds its part for the Runtime. */
+        package: Name,
+        /** What the site chose. Only the module itself knows what it means. */
+        options: AnyJson,
+      }),
+    ),
+  ),
   handlers: Handlers,
 });

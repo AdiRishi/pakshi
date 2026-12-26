@@ -4,7 +4,7 @@ import { dataModule } from "@repo/data/runtime";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
 import { invoicesModule } from "@repo/invoices/runtime";
-import type { Module } from "@repo/module/runtime";
+import type { Module, ServicesOf } from "@repo/module/runtime";
 import { type FindProvider, paymentsModule } from "@repo/payments/runtime";
 import { searchModule } from "@repo/search/runtime";
 import { shopModule } from "@repo/shop/runtime";
@@ -24,7 +24,6 @@ const withEmails = (findProvider: FindProvider) => [
   staffModule,
 ];
 
-type ServicesOf<One> = One extends Module<infer Services> ? Services : never;
 type Services = ServicesOf<
   ReturnType<typeof withEmails>[number] | typeof filesModule | ReturnType<typeof emailModule<never>>
 >;

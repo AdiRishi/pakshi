@@ -55,7 +55,7 @@ export { choosing, type Chosen } from "./lists/choosing.ts";
 export { type Cell, linesOf, startOfCsv, toCsv } from "./lists/csv.ts";
 export type { Order } from "./lists/cursor.ts";
 export { checkLimit, checkPage, type HowMuch, readPage } from "./lists/page.ts";
-export type { Module, Pages } from "./module.ts";
+export type { Module, Pages, ServicesOf } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
 export { answerTo } from "./operations/hook.ts";
 export { ModuleFailed } from "./operations/module-failed.ts";

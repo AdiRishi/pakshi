@@ -1,4 +1,7 @@
 export const en = {
+  "added.job": "Something that the module {id} does by itself failed",
+  "added.silent": "The module {id} couldn't say what needs you",
+  "added.silentWhy": "The reason is in the logs. Tell whoever built the site.",
   "did.jobs.dismiss": "Took off the list: {thing}",
   "did.jobs.run_again": "Tried again: {thing}",
   "job.locked": "The site got another key before this was done, and only the old one opens it.",
