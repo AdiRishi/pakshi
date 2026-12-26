@@ -1,8 +1,9 @@
 import type { SiteDefinition } from "@repo/definition";
 import { keyOf } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, storedDefinitions } from "@repo/module/runtime";
+import { Database, rowsOf, storedDefinitions } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { accountFields } from "./kinds.ts";
 
@@ -14,15 +15,16 @@ const keysIn = (...sites: readonly SiteDefinition[]) =>
     ),
   );
 
-/** How many accounts have a value that none of these releases knows, by what it is kept under. */
+const readUnknown = rowsOf(Schema.Struct({ key: Schema.String, entries: Schema.Int }));
+
+/** How many people have a value that none of these releases knows, by what it is kept under. */
 const findUnknown = Effect.fnUntraced(function* (...sites: readonly SiteDefinition[]) {
   const { sql } = yield* Database;
   const known = JSON.stringify([...keysIn(...sites).keys()]);
-  return yield* sql<{ key: string; entries: number }>`
-    SELECT one.key, count(*) AS entries FROM accounts, json_each(accounts.fields) one
+  return yield* readUnknown(sql`SELECT one.key, count(*) AS entries FROM accounts, json_each(accounts.fields) one
     WHERE one.key NOT IN (SELECT value FROM json_each(${known})) AND one.type <> 'null'
       AND one.value <> '[]'
-    GROUP BY one.key`;
+    GROUP BY one.key`);
 });
 
 /**
@@ -49,9 +51,6 @@ export const dropUnused = Effect.gen(function* () {
   const without = JSON.stringify(Object.fromEntries(unknown.map(({ key }) => [key, null])));
   yield* batch([
     sql`UPDATE accounts SET fields = json_patch(fields, ${without})`,
-    files.forgetUnnamed(
-      "accounts",
-      sql<{ owner: string; names: string }>`SELECT id AS owner, fields AS names FROM accounts`,
-    ),
+    files.forgetUnnamed("accounts", sql`SELECT id AS owner, fields AS names FROM accounts`),
   ]);
 });

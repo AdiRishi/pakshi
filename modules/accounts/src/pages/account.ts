@@ -1,7 +1,8 @@
 import { labelOf } from "@repo/definition";
-import { write } from "@repo/definition/texts";
+import { type Reader, write } from "@repo/definition/texts";
+import { languageName } from "@repo/definition/values";
 import { textIn as writtenIn, type Reason, type Stored } from "@repo/fields";
-import { Call } from "@repo/module/runtime";
+import { Call, tell } from "@repo/module/runtime";
 import {
   button,
   form as formTo,
@@ -18,12 +19,19 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { askFor, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
-import { accountFields, isAsked, isShown, type AccountFields } from "../fields/kinds.ts";
+import { accounts } from "../contract/index.ts";
+import { askFor, errorOf, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
+import {
+  aboutFields,
+  accountFields,
+  isAsked,
+  isShown,
+  longestName,
+  splitAbout,
+  type AccountFields,
+} from "../fields/kinds.ts";
 import { readAnswered, type Faults } from "../fields/values.ts";
-import { AccountSections } from "../hooks.ts";
-import { saveAccount } from "../people/change.ts";
-import { longestName } from "../people/create.ts";
+import { savePerson } from "../people/change.ts";
 import { deleteAccount } from "../people/delete.ts";
 import { findSignedIn, type SignedInRow } from "../people/rows.ts";
 import { endAllSessions, endSession, noSession } from "../sessions/sessions.ts";
@@ -66,11 +74,47 @@ const forOwner = (method: "GET" | "POST", path: `/pakshi/${string}`, answer: Ans
     }),
   );
 
+/** The inputs for what every person has, by the names of `aboutFields`. */
+function askAbout(
+  row: SignedInRow,
+  { language, form, faults }: Pick<Tried, "form" | "faults"> & { readonly language: Reader },
+  languages: readonly string[],
+) {
+  const say = forVisitors.in(language);
+  const parts = formParts(language);
+  const inputFor = (name: "name" | "phone" | "language", label: string) => ({
+    name,
+    label,
+    value: form ? textIn(form, name) : (row[name] ?? ""),
+    error: errorOf(faults.get(name), language),
+    optional: true,
+  });
+  return [
+    parts.input({
+      ...inputFor("name", say("name")),
+      attributes: { autocomplete: "name", maxlength: longestName },
+    }),
+    parts.input({
+      ...inputFor("phone", say("phone")),
+      attributes: { type: "tel", autocomplete: "tel" },
+    }),
+    languages.length > 1 &&
+      parts.select({
+        ...inputFor("language", say("emailLanguage")),
+        options: languages.map((tag) => ({
+          value: tag,
+          label: languageName(tag, language.locale),
+        })),
+      }),
+  ];
+}
+
 const askedFields = Effect.map(Call, ({ release: { definition } }) => {
   const all = Object.entries(accountFields(definition));
   const asked: AccountFields = Object.fromEntries(all.filter(([, field]) => isAsked(field)));
   const shown: AccountFields = Object.fromEntries(all.filter(([, field]) => isShown(field)));
-  return { fields: withLimits(asked), shown, timeZone: definition.timeZone };
+  const { timeZone, languages } = definition;
+  return { fields: withLimits(asked), shown, timeZone, languages, about: aboutFields(definition) };
 });
 
 /**
@@ -98,34 +142,29 @@ function showOnly(
 interface Tried {
   readonly form: FormData | null;
   readonly faults: Faults;
-  readonly nameError?: string | undefined;
 }
 
 const showAccount = Effect.fnUntraced(function* (
   visit: Visit,
-  { id, email, name, fields: stored }: SignedInRow,
-  { form, faults, nameError }: Tried,
+  account: SignedInRow,
+  { form, faults }: Tried,
 ) {
+  const { id, email, fields: stored } = account;
   const { language } = visit;
   const say = forVisitors.in(language);
   const parts = formParts(language);
-  const { fields, shown, timeZone } = yield* askedFields;
-  const others = yield* (yield* AccountSections).show(id, visit);
-  const isWrong = faults.size > 0 || nameError !== undefined;
+  const { fields, shown, timeZone, languages } = yield* askedFields;
+  const others = yield* Effect.orDie(
+    tell(accounts, "section", { account: id, language: language.tag }),
+  );
+  const isWrong = faults.size > 0;
   const body = html`<p class="lead">${inBold(say("signedInAs", { email }), email)}</p>
     ${visit.url.searchParams.has("saved") && !isWrong && notice(say("saved"))}
     <section>
       <h2>${say("details")}</h2>
       ${formTo(
         { to: accountPath, hasFiles: hasFiles(fields) },
-        parts.input({
-          name: "name",
-          label: say("name"),
-          value: form ? textIn(form, "name") : (name ?? ""),
-          error: nameError,
-          optional: true,
-          attributes: { autocomplete: "name", maxlength: longestName },
-        }),
+        askAbout(account, { language, form, faults }, languages),
         askFor(fields, { parts, language, timeZone, stored, form, faults }),
         button(say("save")),
       )}
@@ -162,24 +201,29 @@ export const accountRoutes = [
     "POST",
     accountPath,
     Effect.fnUntraced(function* (visit, account, form) {
-      const say = forVisitors.in(visit.language);
-      const { fields, timeZone } = yield* askedFields;
-      const name = textIn(form, "name").trim();
-      const nameError =
-        name.length > longestName ? say("nameTooLong", { most: longestName }) : undefined;
+      const { fields, timeZone, about } = yield* askedFields;
+      const theirs = Object.fromEntries(
+        Object.keys(about).flatMap((name) =>
+          form.has(name) ? [[name, textIn(form, name).trim() || null] as const] : [],
+        ),
+      );
       const { values, uploads } = readAnswers(fields, form, {
         timeZone,
         stored: account.fields,
       });
-      const { stored, faults } = yield* readAnswered(fields, values, uploads);
+      const { stored, faults } = yield* readAnswered(
+        { ...about, ...fields },
+        { ...theirs, ...values },
+        uploads,
+      );
       const left = Object.keys(missingFields(fields, { ...account.fields, ...stored })).map(
         (field): [string, Reason] => [field, { is: "required" }],
       );
       const wrong = new Map([...left, ...faults]);
-      if (wrong.size || nameError !== undefined)
-        return yield* showAccount(visit, account, { form, faults: wrong, nameError });
-      yield* saveAccount(account.id, ({ fields: before }) =>
-        Effect.succeed({ name: name || null, fields: { ...before, ...stored } }),
+      if (wrong.size) return yield* showAccount(visit, account, { form, faults: wrong });
+      const next = splitAbout(stored);
+      yield* savePerson(account.id, ({ fields: before }) =>
+        Effect.succeed({ ...next.about, fields: { ...before, ...next.fields } }),
       ).pipe(Effect.orDie);
       return yield* goOn(visit, `${accountPath}?saved`);
     }),

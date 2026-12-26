@@ -29,6 +29,7 @@ it("signs somebody in with a code, and brings them and their cart back", async (
   expect(await site.rows("SELECT owner FROM carts")).toEqual([{ owner: account.id }]);
   expect(await site.events()).toMatchObject([
     { name: "account.created", event: { account: { email: asha } } },
+    { name: "account.joined", event: { account: { email: asha } } },
   ]);
 
   const page = await browser.open("/pakshi/account");

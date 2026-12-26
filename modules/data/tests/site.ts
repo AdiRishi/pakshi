@@ -8,7 +8,6 @@ import {
 } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
-import { noShelf } from "@repo/files/pretend";
 import { Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
@@ -135,11 +134,18 @@ const accountsInMemory = Layer.effectContext(
             new Map(
               ids.map((one) => [
                 one,
-                { id: one, email: `${one}@home.example`, name: `Name of ${one}` },
+                {
+                  id: one,
+                  email: `${one}@home.example`,
+                  name: `Name of ${one}`,
+                  phone: null,
+                  language: null,
+                },
               ]),
             ),
           ),
         titles: (ids) => Effect.succeed(new Map(ids.map((one) => [one, `Name of ${one}`]))),
+        canSignIn: () => Effect.succeed(true),
         findByEmail: () => Effect.succeed(null),
         exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
       }),
@@ -171,7 +177,7 @@ export async function openSite(
     definition: first,
     modules: [dataModule],
     layer: dataLayer.pipe(
-      Layer.provideMerge(Layer.mergeAll(files.layer, noShelf, accountsInMemory, noEmails)),
+      Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
     ),
     caller: {
       staff: {

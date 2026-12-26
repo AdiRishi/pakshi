@@ -6,6 +6,7 @@ const isMembership = ({ collection, entryId }: { collection: string; entryId: st
 site.on("access.started", async ({ eventId, account, ...opened }) => {
   if (!isMembership(opened)) return;
   await site.data.memberMoves.upsert({ event: eventId }, { at: site.now(), move: "Came" });
+  if (!account.email) return;
   await site.email.send({
     to: account.email,
     subject: "The whole music room is yours",

@@ -20,7 +20,7 @@ export type {
   SiteDefinition,
 } from "./definition/site-definition.ts";
 export type { TurnedOff } from "@repo/module/site";
-export type { Account } from "./features/accounts.ts";
+export type { Account, Person } from "./features/accounts.ts";
 export type { Payment, Subscription } from "./features/payments.ts";
 export type { Cart, Order, Variant } from "./features/shop.ts";
 export type { StaffMember } from "./handlers/staff.ts";

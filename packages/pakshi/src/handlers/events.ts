@@ -2,7 +2,7 @@ import type { Problem, Collection, ReadOne, Simplify, Value } from "@repo/module
 
 import type { RecordLists } from "../data/client-types.ts";
 import type { Extension, SiteDefinition, Language } from "../definition/site-definition.ts";
-import type { AccountOf } from "../features/accounts.ts";
+import type { AccountOf, PersonOf } from "../features/accounts.ts";
 import {
   paymentForOwner,
   subscriptionForOwner,
@@ -21,7 +21,7 @@ type FormNames<D> = {
   [N in keyof D]: D[N] extends Collection<"form", any, any, any> ? N : never;
 }[keyof D];
 type AccessChange<S extends SiteDefinition> = {
-  readonly account: AccountOf<S>;
+  readonly account: PersonOf<S>;
   readonly collection: keyof S["data"] & string;
   /** The ID of the entry, or "all". */
   readonly entryId: string;
@@ -45,8 +45,11 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
     }[FormNames<S["data"]>];
   } & (S["accounts"] extends object
     ? {
+        /** Somebody can sign in from now on, because they joined or somebody added them. */
         "account.created": { readonly account: AccountOf<S> };
-        /** Pakshi has already stopped its subscriptions and deleted the records that it owned. */
+        /** They signed in for the first time. It comes once for each person. */
+        "account.joined": { readonly account: AccountOf<S> };
+        /** A person is gone, also one without an account. Pakshi has already stopped their subscriptions and deleted the records that they owned. */
         "account.deleted": { readonly accountId: string };
         /** They could not open this before, and now they can. */
         "access.started": AccessChange<S>;
@@ -106,6 +109,7 @@ export type NoSuchEvent<E extends string> = E extends `payment.${string}`
 /** The events that a feature brings, for the message when it is off. */
 export interface NeedsFeature {
   "account.created": "accounts";
+  "account.joined": "accounts";
   "account.deleted": "accounts";
   "access.started": "accounts";
   "access.ended": "accounts";

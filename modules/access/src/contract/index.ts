@@ -1,4 +1,4 @@
-import { Account } from "@repo/accounts/contract";
+import { Person } from "@repo/accounts/contract";
 import { WireDate } from "@repo/definition/schema";
 import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
@@ -11,7 +11,7 @@ const Opens = Schema.Record(
 export type Opens = typeof Opens.Type;
 
 const Holder = Schema.Struct({
-  account: Account,
+  account: Person,
   /** One for each payment, subscription or gift, the oldest first. */
   grants: Schema.NonEmptyArray(
     Schema.Struct({

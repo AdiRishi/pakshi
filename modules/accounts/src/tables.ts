@@ -2,10 +2,18 @@ import type { Migrations } from "@repo/module/runtime";
 
 export const migrations: Migrations = [
   [
-    /* `fields` holds the site's own fields as JSON. The email is in lower case. */
+    /*
+     * Everybody whom the site knows, also somebody who only ordered. Those with `may_sign_in` have an
+     * account. `email_proven` says that they have read an email there, and `joined_at` when they first
+     * signed in. The email is in lower case, and `fields` holds the site's own fields as JSON.
+     */
     `CREATE TABLE accounts (
-      id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT,
-      fields TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT`,
+      id TEXT PRIMARY KEY, email TEXT UNIQUE, name TEXT, phone TEXT, language TEXT,
+      fields TEXT NOT NULL,
+      email_proven INTEGER NOT NULL DEFAULT 0 CHECK (email_proven IN (0, 1)),
+      may_sign_in INTEGER NOT NULL DEFAULT 0 CHECK (may_sign_in IN (0, 1)),
+      created_at INTEGER NOT NULL, joined_at INTEGER,
+      CHECK (may_sign_in = 0 OR email IS NOT NULL)) STRICT`,
     `CREATE INDEX accounts_newest ON accounts (created_at, id)`,
     /* Of every secret in a cookie only the hash is here, so nobody can sign in with a copy. */
     `CREATE TABLE accounts_sessions (

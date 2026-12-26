@@ -49,7 +49,7 @@ An object is one program in one place, and it does one thing at a time. So long 
 | `modules/data`              | Content, singles, records and forms: everything in `data` of a site.                                                           |
 | `modules/files`             | Photos and documents that staff and visitors upload.                                                                           |
 | `modules/email`             | Emails from the site to visitors and staff.                                                                                    |
-| `modules/accounts`          | The people who sign in on the website, and the pages where they do it.                                                         |
+| `modules/accounts`          | The people whom a site knows, their accounts, and the pages where they sign in.                                                |
 | `modules/access`            | What each account may open, and why.                                                                                           |
 | `modules/payments`          | Collects money: single sales, bills, memberships that renew, and refunds.                                                      |
 | `modules/stripe`            | Collects money for `modules/payments` with Stripe.                                                                             |

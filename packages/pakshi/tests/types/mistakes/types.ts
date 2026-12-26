@@ -46,9 +46,10 @@ is<Same<NonNullable<NonNullable<typeof article>["section"]>["name"], string>>();
 look(article?.authors);
 
 const owned = await food.data.referrals.list({ include: { account: true } });
-is<Same<NonNullable<(typeof owned.items)[number]["account"]>["school"], string>>();
+// Somebody without an account has no address or lacks what a new account must have.
+is<Same<NonNullable<(typeof owned.items)[number]["account"]>["school"], string | null>>();
 school.on("access.ended", ({ reason, account }) => {
-  is<Same<typeof account.email, string>>();
+  is<Same<typeof account.email, string | null>>();
   look(reason);
 });
 // An unowned collection doesn't ask for an owner, and `upsert` knows the unique rules.

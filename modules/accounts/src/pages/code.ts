@@ -75,7 +75,9 @@ export const goOnAs = Effect.fnUntraced(function* (
   cookies: readonly NewCookie[] = [],
 ) {
   const say = forVisitors.in(visit.language);
-  const next = yield* Effect.orDie(continueAs(id, email));
+  const next = yield* Effect.orDie(
+    continueAs({ attemptId: id, email, language: visit.language.tag }),
+  );
   switch (next.is) {
     case "signed_in":
       return yield* leave(visit, new URL(return_to), next.cookies);

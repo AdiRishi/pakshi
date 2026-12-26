@@ -1,11 +1,17 @@
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
-import { Call, type Database, type Events, type Limits, type Settings } from "@repo/module/runtime";
+import {
+  Call,
+  type Database,
+  type Events,
+  type Limits,
+  type Modules,
+  type Settings,
+} from "@repo/module/runtime";
 import { html, show, type PageRoute, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http/HttpClient";
 
-import type { AccountDeletion, AccountSections, GuestMoves } from "../hooks.ts";
 import { forVisitors } from "../texts/index.ts";
 
 /** What the pages of this module need from others. */
@@ -17,9 +23,7 @@ export type PageServices =
   | Files
   | Settings
   | HttpClient
-  | GuestMoves
-  | AccountDeletion
-  | AccountSections;
+  | Modules;
 
 /** A route that only a site with accounts has. */
 export const accountRoute = <Services>(

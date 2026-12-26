@@ -1263,3 +1263,12 @@ records({
     last: field.group({ fields: { answer: field.json<{ asked: Date }>() } }),
   },
 });
+// 228. An email to the owner of a record, who may have no address
+const [booking] = (await cookery.data.bookings.list({ include: { account: true } })).items;
+if (booking?.account)
+  await cookery.email.send({
+    // @ts-expect-error
+    to: booking.account.email,
+    subject: "x",
+    text: "x",
+  });

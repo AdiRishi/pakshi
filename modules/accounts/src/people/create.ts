@@ -1,122 +1,156 @@
+import { inEnglish } from "@repo/definition/texts";
+import type { Json } from "@repo/definition/wire";
 import { isAddress } from "@repo/email";
 import {
   checkLocked,
   inside,
-  keyOf,
   namedFiles,
   problemAt,
   readAll,
   refuseProblems,
-  textOf,
   type Reason,
   type Stored,
   type Values,
   withHiddenAmounts,
 } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Events } from "@repo/module/runtime";
+import { Call, Database, Events, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import { accountFields } from "../fields/kinds.ts";
+import { aboutFields, accountFields, splitAbout } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
-import { emailInvitation, type Inviting } from "./invitation.ts";
-import { cleanEmail, describeRow, findByEmail, type AccountRow } from "./rows.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import {
+  cleanEmail,
+  describeRow,
+  findPersonByEmail,
+  type AccountRow,
+  type PersonRow,
+} from "./rows.ts";
 
-export const longestName = 200;
-
-export const nameField = { kind: "text", optional: true, maxLength: longestName } as const;
-
-/** Takes the name out of the values that were read together with the site's own fields. */
-export function splitName(stored: Stored) {
-  const { [keyOf("name", nameField)]: name = null, ...fields } = stored;
-  return { name: textOf(name).trim() || null, fields };
-}
-
-/** Which files an account uses from now on. */
+/** Which files a person uses from now on. */
 export const useFiles = (id: string, stored: Stored) =>
   Effect.map(Files, (files) => files.use({ collection: "accounts", id }, namedFiles(stored)));
 
-/** A new account, and whether its owner hears about it. */
-export interface Adding {
-  readonly person: Values;
-  readonly invite: Inviting | null;
-}
+export const encodeFields = (stored: Stored) =>
+  Effect.orDie(Schema.encodeEffect(StoredFields)(stored));
 
-export interface Person {
-  readonly email: string;
-  readonly name: string | null;
-  readonly fields: Stored;
-}
+/** Tells the site about a person who can sign in from now on. */
+export const tellCreated = Effect.fnUntraced(function* (account: AccountRow) {
+  return yield* (yield* Events).save("account.created", { account: yield* describeRow(account) });
+});
 
-/** The account and what saves it. The batch breaks the rule `accounts.email` if there is one. */
-export const newAccount = Effect.fnUntraced(function* ({ email, name, fields }: Person) {
+/** The person and what saves them. The batch breaks the rule `accounts.email` if there is one. */
+export const newPerson = Effect.fnUntraced(function* (
+  person: Omit<PersonRow, "id" | "created_at">,
+) {
   const { sql } = yield* Database;
-  const row: AccountRow = { id: crypto.randomUUID(), email: cleanEmail(email), name, fields };
-  const text = yield* Effect.orDie(Schema.encodeEffect(StoredFields)(fields));
-  const now = yield* Clock.currentTimeMillis;
+  const row: PersonRow = {
+    ...person,
+    id: crypto.randomUUID(),
+    created_at: yield* Clock.currentTimeMillis,
+  };
+  const { id, email, name, phone, language, fields } = row;
+  const { email_proven, may_sign_in, created_at, joined_at } = row;
   const statements: readonly Statement<object>[] = [
-    sql`INSERT INTO accounts (id, email, name, fields, created_at)
-      VALUES (${row.id}, ${row.email}, ${name}, ${text}, ${now})`,
-    ...(yield* useFiles(row.id, fields)),
-    ...(yield* (yield* Events).save("account.created", { account: yield* describeRow(row) })),
+    sql`INSERT INTO accounts
+        (id, email, name, phone, language, fields, email_proven, may_sign_in, created_at,
+          joined_at)
+      VALUES (${id}, ${email}, ${name}, ${phone}, ${language}, ${yield* encodeFields(fields)},
+        ${Number(email_proven)}, ${Number(may_sign_in)}, ${created_at}, ${joined_at})`,
+    ...(yield* useFiles(id, fields)),
+    ...(may_sign_in ? yield* tellCreated(yield* asAccount(row)) : []),
   ];
   return { row, statements };
 });
 
-/** What is wrong with the address of a new account. */
-const problemWith = (email: string): Reason | undefined =>
-  email
-    ? isAddress(email)
-      ? undefined
-      : { is: "badly written", format: "email" }
-    : { is: "required" };
+export const problemWithEmail = (reason: Reason) => problemAt(inside([], "email", {}), reason);
 
-const readPerson = Effect.fnUntraced(function* (person: Values, email: string) {
-  const { email: _, ...values } = person;
-  const own = accountFields((yield* Call).release.definition);
+const isTaken = forStaff.said("address.taken");
+export const addressTaken = staffRefusal("duplicate", isTaken, {
+  fields: ["email"],
+  problems: [
+    {
+      field: "email",
+      path: "email",
+      label: "Email",
+      message: inEnglish(isTaken),
+      says: isTaken,
+    },
+  ],
+});
+
+/** The same person, as somebody who has an address to sign in with. */
+export const asAccount = Effect.fnUntraced(function* (row: PersonRow) {
+  const { email } = row;
+  if (email !== null) return { ...row, email };
+  return yield* staffRefusal("invalid", forStaff.said("person.noEmail"), { fields: ["email"] });
+});
+
+/** An address as somebody wrote it, or `null` if they wrote none. */
+export function writtenEmail(email: Json | undefined) {
+  if (email === undefined || email === null) return null;
+  // Anything else than a text is a wrong address, and not a missing one.
+  return cleanEmail(Predicate.isString(email) ? email : JSON.stringify(email)) || null;
+}
+
+/** Whoever is in the list has something that staff can find them by. */
+export const checkFindable = ({
+  email,
+  name,
+  phone,
+}: Pick<PersonRow, "email" | "name" | "phone">) =>
+  (email ?? name ?? phone)
+    ? Effect.void
+    : staffRefusal("invalid", forStaff.said("person.nameless"));
+
+/**
+ * Saves somebody new. With an address they have an account from now on, and otherwise their required
+ * fields can wait. Whoever has this address already comes back as they are.
+ */
+export const addPerson = Effect.fnUntraced(function* (
+  values: Values,
+  { needsEmail }: { readonly needsEmail: boolean },
+) {
+  const { definition } = (yield* Call).release;
+  const own = accountFields(definition);
+  const { email: written, ...others } = values;
+  const email = writtenEmail(written);
+  // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readAll(
-    { name: nameField, ...own },
-    yield* withHiddenAmounts(own, values, {}),
+    { ...aboutFields(definition), ...own },
+    yield* withHiddenAmounts(own, others, {}),
   );
-  const wrong = problemWith(email);
   yield* refuseProblems("accounts", [
-    ...(wrong ? [problemAt(inside([], "email", {}), wrong)] : []),
-    ...problems,
+    ...(email === null && needsEmail ? [problemWithEmail({ is: "required" })] : []),
+    ...(email !== null && !isAddress(email)
+      ? [problemWithEmail({ is: "badly written", format: "email" })]
+      : []),
+    ...problems.filter(({ reason }) => email !== null || reason.is !== "required"),
   ]);
-  const { name, fields } = splitName(stored);
+  const { about, fields } = splitAbout(stored);
   yield* checkLocked(own, {}, fields, { mayBring: true });
-  return { email, name, fields };
-});
+  const person = { email, name: null, phone: null, language: null, ...about };
+  yield* checkFindable(person);
 
-/** The account with this email, made now unless there is one. */
-export const findOrAdd = Effect.fnUntraced(function* (values: Values) {
-  const email = Predicate.isString(values.email) ? cleanEmail(values.email) : "";
-  const known = yield* findByEmail(email);
-  if (known) return { row: known, isNew: false };
-
-  const { batch } = yield* Database;
-  const { row, statements } = yield* newAccount(yield* readPerson(values, email));
-  return yield* batch(statements).pipe(
-    Effect.as({ row, isNew: true }),
-    Effect.catchTag("RuleBroken", (broken) =>
-      Effect.flatMap(findByEmail(email), (other) =>
-        // Two at the same moment, and the other one was first.
-        broken.rule === "accounts.email" && other
-          ? Effect.succeed({ row: other, isNew: false })
-          : Effect.die(broken),
-      ),
-    ),
+  const { batch, transaction } = yield* Database;
+  return yield* transaction(
+    Effect.gen(function* () {
+      const known = email === null ? null : yield* findPersonByEmail(email);
+      if (known) return { row: known, isNew: false };
+      const { row, statements } = yield* newPerson({
+        ...person,
+        fields,
+        email_proven: false,
+        may_sign_in: email !== null,
+        joined_at: null,
+      });
+      yield* batch(statements);
+      return { row, isNew: true };
+    }),
   );
-});
-
-/** For somebody who hasn't signed in yet, as `site.accounts.add` does. */
-export const addAccount = Effect.fnUntraced(function* ({ person, invite }: Adding) {
-  const { row, isNew } = yield* findOrAdd(person);
-  // Whoever had one knows how to sign in, and code can run twice.
-  if (invite && isNew) yield* emailInvitation(row.email, invite);
-  return yield* describeRow(row);
 });
