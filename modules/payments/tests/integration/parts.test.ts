@@ -203,3 +203,42 @@ it("takes one part from somebody who helps out, and charges neither of them for 
   expect(await asha.plans()).toMatchObject([{ renewal: "by_link" }]);
   expect(site.emails.at(-1)).toMatchObject({ to: "asha@home.example" });
 });
+
+it("never sells the same thing whole or in other parts to somebody who pays for it in parts", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const whole = { title: "The course", amount: 14_000, opens: course.opens };
+  // They opened the page for all of it before they chose the parts.
+  const before = await asha.start(whole);
+  const checkout = asha.checkoutIn(await asha.agree(before.url));
+  await asha.buy(course);
+  const [plan] = await asha.plans();
+  for (const other of [whole, { ...course, times: 2, amount: 7500 }])
+    expect((await asha.start(other)).url).toBe(plan?.manageUrl);
+  const page = await asha.get(before.url);
+  expect(page.text).toContain("You are paying for this in parts already");
+  expect(page.html).toContain(plan?.manageUrl);
+
+  // The bank's page was still open, so all of that money goes back.
+  await site.bank.pay(checkout ?? "");
+  await site.advance(day);
+  expect((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)).toEqual([14_000]);
+  await site.advance(100 * day);
+  expect(await partsOf(asha)).toEqual({ paid: 3, of: 3 });
+  // A bigger thing isn't the same one, and neither is one that they stopped paying for.
+  const more = { ...whole, title: "All", opens: { videos: "all", workshops: "all" } };
+  expect((await asha.start(more)).url).toContain("/pakshi/pay/");
+});
+
+it("sells the whole thing to somebody who has stopped paying for it in parts", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(course);
+  const [plan] = await asha.plans();
+  await site.call("payments.cancel", { id: plan?.id ?? "" }, { visitor: asha.visitor });
+  await asha.buy({ title: "The course", amount: 14_000, opens: course.opens });
+  await site.advance(100 * day);
+  const charged = (await site.bank.payments()).map(({ minorUnits }) => minorUnits);
+  expect(sorted(charged)).toEqual([5000, 14_000]);
+  expect(await site.has("asha", "videos")).toBe(true);
+});

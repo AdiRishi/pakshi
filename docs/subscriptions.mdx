@@ -250,6 +250,7 @@ const payInParts = () =>
 - **The payment page says how many payments there are,** and each receipt says which one it was.
 - **After the last one it is theirs for good.** `renewal` is `"paid"`, nothing more is charged, and `subscription.ended` isn't sent. `parts` has how many are paid, as in `{ paid: 2, of: 3 }`.
 - **Until then the buyer can stop it,** and loses what it opened at the end of what is paid. If a card fails, it ends after seven days.
+- **Nobody pays for the same thing twice.** Whoever pays in parts and then starts the same thing whole, or in other parts, gets a `url` that leads to the page of their plan. They can't pay all that is left at once.
 - **It goes on beside a membership.** A bigger plan never takes the place of something that somebody is buying.
 
 ## Before a card is charged

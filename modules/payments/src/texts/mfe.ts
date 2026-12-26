@@ -74,6 +74,10 @@ export const mfe = translation<typeof en>()({
     "Li pou ou pou touletan, alor pena nanye pou peye. Ou ankor pe pey {plans}. Eski ou anvi aret li?",
   ownedStop: "Aret li le {day}",
   ownedKeep: "Gard li",
+  byParts: "Ou deza pe pey sa an plizir fwa",
+  byPartsWhy:
+    "{plan} mem sa, alor pena nanye lot pou aste. Kan tou peyman finn fer, li pou ou pou touletan.",
+  byPartsSee: "Get mo bann peyman",
   other: "Sa pou enn lot kont",
   otherWhy: "Konekte avek kont pou ki sa peyman-la ti fer.",
   signIn: "Konekte",

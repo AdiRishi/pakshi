@@ -67,6 +67,10 @@ export const en = {
     "You own this for good, so there is nothing to pay. You still pay for {plans}. Do you want to stop that?",
   ownedStop: "Stop it on {day}",
   ownedKeep: "Keep it",
+  byParts: "You are paying for this in parts already",
+  byPartsWhy:
+    "{plan} is this, so there is nothing more to buy. Once all payments are made, it is yours for good.",
+  byPartsSee: "See my payments",
   other: "This belongs to another account",
   otherWhy: "Sign in with the account that it was made for.",
   signIn: "Sign in",
