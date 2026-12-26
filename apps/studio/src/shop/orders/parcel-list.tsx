@@ -1,5 +1,5 @@
 import { ActionMenu, CopyButton, Section, TextLink, toast, useFormat } from "@repo/ui";
-import { Pencil, RotateCcw } from "lucide-react";
+import { Pencil, Printer, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import { Anchor } from "../../components/anchor.tsx";
@@ -21,8 +21,14 @@ export const whenTold = ({ toldAt }: Parcel, stepAt: number | null) =>
 
 const aMinute = 60_000;
 
+interface ParcelListProps {
+  order: Order;
+  /** Prints the slip of a parcel once more, by its ID. */
+  onPrint: (parcel: string) => Promise<void>;
+}
+
 /** The parcels that have left, as the answer for a buyer who calls. */
-export function ParcelList({ order }: { order: Order }) {
+export function ParcelList({ order, onPrint }: ParcelListProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const sent = order.parcels.filter(({ state }) => state !== "packed");
@@ -37,21 +43,26 @@ export function ParcelList({ order }: { order: Order }) {
     <Section title={isOnly ? text.whereIsIt : text.parcels}>
       <ul aria-label={text.parcels} className="border-border divide-border divide-y border-y">
         {sent.map((parcel) => (
-          <OneParcel key={parcel.id} order={order} parcel={parcel} isOnly={isOnly} />
+          <OneParcel
+            key={parcel.id}
+            order={order}
+            parcel={parcel}
+            isOnly={isOnly}
+            onPrint={onPrint}
+          />
         ))}
       </ul>
     </Section>
   );
 }
 
-interface OneParcelProps {
-  order: Order;
+interface OneParcelProps extends ParcelListProps {
   parcel: Parcel;
   /** Everything is in it, so it needs no name and no contents. */
   isOnly: boolean;
 }
 
-function OneParcel({ order, parcel, isOnly }: OneParcelProps) {
+function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const now = useNow();
@@ -98,6 +109,11 @@ function OneParcel({ order, parcel, isOnly }: OneParcelProps) {
           label={text.parcelActions(number)}
           groups={[
             [
+              {
+                label: text.printSlip,
+                icon: <Printer aria-hidden />,
+                onAction: () => onPrint(id),
+              },
               {
                 label: tracking || trackingUrl ? text.correct : text.add,
                 icon: <Pencil aria-hidden />,

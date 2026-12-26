@@ -153,15 +153,28 @@ interface Goods<S extends SiteDefinition> {
   /** All of them, in the order of their titles, for a menu. */
   categories(options?: InLanguage<Language<S>>): Promise<readonly Category[]>;
 }
-/** Which orders. One that is packed and not sent is "paid". */
+/**
+ * Which orders. One that is packed and not sent is "paid". What still has to be sent is in those that are
+ * "paid" and in those that are "part_sent".
+ */
 export interface WithStatus {
   status?: Order["status"];
 }
-export interface SendOptions {
-  /** `line` is the `id` of a line of the order. */
-  items?: readonly { readonly line: string; readonly quantity: number }[];
+export type SendOptions = {
+  /** The number of the parcel, or the link to follow it. */
   tracking?: string;
-}
+} & (
+  | { items?: never; once?: string }
+  | {
+      /** `line` is the `id` of a line of the order, and not of a variant. */
+      items: readonly { readonly line: string; readonly quantity: number }[];
+      /**
+       * Names this parcel in its order, as in `once: shipment.id`. A handler that runs again sends it a
+       * single time.
+       */
+      once: string;
+    }
+);
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly orders: {
@@ -178,10 +191,10 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /**
      * Says that a parcel of a paid order is on its way, as staff do in Studio. The buyer gets an email.
      * `items` is what is in it. Without it, everything goes that still has to be sent and is there.
-     * `tracking` is the number of the parcel, or the link to follow it.
      *
-     * It is refused as "condition" if nothing is left to send, if nobody has paid the order, and if the
-     * buyer collects it, so that its `address` is `null`.
+     * It is refused as "condition" if nothing is left to send, if `items` has more of a line than is still
+     * to be sent, if nobody has paid the order, and if the buyer collects it, so that its `address` is
+     * `null`. It is refused as "invalid" if the order has no such line.
      */
     send(which: { readonly id: string }, options?: SendOptions): Promise<void>;
     /**
@@ -301,8 +314,16 @@ export function shopClient(scope: Scope) {
         readOrders(options, listingOf(options)),
       all: (options: WithStatus = {}) =>
         everything("orders", (listing) => readOrders(options, listing)),
-      send: async ({ id }: { readonly id: string }, { items, tracking }: SendOptions = {}) => {
-        await ask("orders.send", { id, ...(items && { items }), tracking: tracking ?? null });
+      send: async (
+        { id }: { readonly id: string },
+        { items, once, tracking }: SendOptions = {},
+      ) => {
+        await ask("orders.send", {
+          id,
+          ...(items && { items }),
+          ...(once !== undefined && { once }),
+          tracking: tracking ?? null,
+        });
       },
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },

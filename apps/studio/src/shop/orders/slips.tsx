@@ -2,7 +2,7 @@ import { dayOf, dayText, localeFor, nameOfThing } from "@repo/definition/values"
 import { Printout, Sheet, toast } from "@repo/ui";
 import { useMemo, useState } from "react";
 
-import { api } from "../../api.ts";
+import { api, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useSite } from "../../shell/site.ts";
 import type { Slip } from "../data.ts";
@@ -30,8 +30,9 @@ export function useSlips() {
   const [slips, setSlips] = useState<readonly Slip[]>();
   const done = useMemo(() => () => setSlips(undefined), []);
   return {
-    print: async (orders: readonly string[]) => {
-      const found = await api.call("orders.slips", { orders });
+    /** `only` is the parcel of a single order, or what somebody has chosen for its next one. */
+    print: async (orders: readonly string[], only?: Question<"orders.slips">["only"]) => {
+      const found = await api.call("orders.slips", { orders, ...(only && { only }) });
       if (found.length) setSlips(found);
       else toast.error(nothingToPrint);
     },

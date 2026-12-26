@@ -1,3 +1,4 @@
+import { nameOfThing } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
 import { Database, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -41,9 +42,11 @@ interface Change {
   readonly sent_at?: number;
   readonly tracking?: string | null;
   readonly tracking_url?: string | null;
+  readonly once?: string | null;
 }
 /** Pieces of lines. */
 type Pieces = readonly { readonly line: string; readonly quantity: number }[];
+type Chosen = NonNullable<InputOf<typeof orders, "send">["items"]>;
 
 /**
  * The next parcel of an order: the one that is packed, or a new one. It gives its ID, and the statements
@@ -87,31 +90,60 @@ const linesOfOrder = Effect.fnUntraced(function* (id: string) {
   return (yield* linesOf([id])).get(id) ?? [];
 });
 
+/** Says what is wrong with a choice, to whoever has to correct it. */
+const checkChosen = Effect.fnUntraced(function* (chosen: Chosen, lines: readonly LineRow[]) {
+  const items = itemsIn(lines);
+  for (const [id, some] of Map.groupBy(chosen, ({ line }) => line)) {
+    const line = items.find((one) => one.id === id);
+    const wrong = { fields: ["items"] };
+    if (!line) return yield* staffRefusal("invalid", forStaff.said("order.noLine", { id }), wrong);
+    const here = hereOf(line);
+    // Two people look at the same order, and one of them was faster.
+    if (some.some(({ of = here }) => of !== here))
+      return yield* staffRefusal("condition", forStaff.said("order.changed"));
+    if (some.reduce((sum, { quantity }) => sum + quantity, 0) > here) {
+      const says = forStaff.said("order.tooMany", { most: String(here), thing: nameOfThing(line) });
+      return yield* staffRefusal("condition", says, wrong);
+    }
+  }
+});
+
 export const markSent = Effect.fn("orders.send")(function* ({
   id,
   items,
+  once,
   tracking,
   canTakeBack,
 }: InputOf<typeof orders, "send">) {
   const { sql } = yield* Database;
   const typed = yield* readTracking(tracking);
   yield* orderThat("is sent", id);
+  const before = (yield* parcelsOf([id]))
+    .get(id)
+    ?.find((one) => once !== undefined && one.once === once);
+  if (before) return { parcel: before.id };
+  const lines = yield* linesOfOrder(id);
+  if (items) yield* checkChosen(items, lines);
   const missing = yield* missingOf([id]);
-  const wanted = items ?? pieces(yield* linesOfOrder(id), (line) => hereOf(line) - missing(line));
+  const wanted = items ?? pieces(lines, (line) => hereOf(line) - missing(line));
   if (!wanted.length) {
-    const isDone = !(yield* linesOfOrder(id)).some((line) => hereOf(line) > 0);
+    const isDone = !lines.some((line) => hereOf(line) > 0);
     const why = forStaff.said(isDone ? "order.changed" : "order.allMissing");
     return yield* staffRefusal("condition", why);
   }
   const at = yield* Clock.currentTimeMillis;
-  const parcel = yield* nextParcel(id, { state: "sent", sent_at: at, ...typed }, wanted);
+  const parcel = yield* nextParcel(
+    id,
+    { state: "sent", sent_at: at, once: once ?? null, ...typed },
+    wanted,
+  );
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_send", "part_sent")),
     ...parcel.statements,
     yield* emailBuyer(id, { about: "sent", parcel: parcel.id }, canTakeBack),
   ]);
   return { parcel: parcel.id };
-});
+}, transaction);
 
 const noParcel = staffRefusal("not_found", forStaff.said("order.noParcel"));
 

@@ -125,6 +125,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
   const { id, code } = order;
   const now = yield* Clock.currentTimeMillis;
   const cancelled = { ...order, status: "cancelled" } as const;
+  const ended = lines.map((line) => ({ ...line, cancelled: line.cancelled + hereOf(line) }));
   yield* carryOut([
     ...(yield* moveStock(lines, 1)),
     ...(yield* dropLines(parcels.some(hasLeft) ? itemsIn(lines) : lines)),
@@ -133,7 +134,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
       updated_at = ${now} WHERE id = ${id}`,
     ...countParcels(sql, id),
     ...(wasPaid
-      ? yield* save("order.cancelled", { order: presentOrder(cancelled, lines, parcels) })
+      ? yield* save("order.cancelled", { order: presentOrder(cancelled, ended, parcels) })
       : []),
   ]);
 });

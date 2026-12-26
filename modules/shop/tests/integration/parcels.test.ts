@@ -51,6 +51,11 @@ it("sends an order in two parcels, and writes to the buyer about each", async ()
 
 it("leaves what isn't there for a later parcel", async () => {
   const { shop, id, order, jumper, scarf } = await sellThree();
+  const slips = (only?: { readonly items: readonly { line: string; quantity: number }[] }) =>
+    shop.staff("orders.slips", { orders: [id], ...(only && { only }) });
+  expect(await slips({ items: [{ line: scarf, quantity: 1 }] })).toMatchObject([
+    { things: [{ title: "Scarf" }], later: [{ title: "Moor jumper", quantity: 2 }] },
+  ]);
   // Both jumpers are torn, and somebody else has paid for the last ones.
   await shop.rows("UPDATE shop_variants SET stock = -2 WHERE id = ? ", jumper.ids["S"] ?? "");
   expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([
@@ -65,6 +70,13 @@ it("leaves what isn't there for a later parcel", async () => {
   await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toThrow(
     "Nothing of this order is there",
   );
+  expect(await slips()).toMatchObject([{ things: [], later: [{ quantity: 2 }] }]);
+  const { items } = await shop.staff("orders.list", {
+    show: "to_send",
+    search: null,
+    cursor: null,
+  });
+  expect(items[0]?.things).toMatchObject([{ title: "Moor jumper", quantity: 2 }]);
 });
 
 it("puts back only what hasn't left when an order in parts is cancelled", async () => {
@@ -73,6 +85,10 @@ it("puts back only what hasn't left when an order in parts is cancelled", async 
   await shop.staff("orders.cancel", { id });
   await shop.settle();
   expect(await stock()).toEqual({ stock: 8, held: 0, toSend: 0 });
+  expect(shop.events.at(-1)).toMatchObject({
+    name: "order.cancelled",
+    event: { order: { lines: [{ cancelled: 1, sent: 1 }, { cancelled: 1 }] } },
+  });
   expect(await asha.order(id)).toMatchObject({
     status: "cancelled",
     lines: [{ cancelled: 1, sent: 1 }, { cancelled: 1 }],
@@ -99,10 +115,12 @@ it("leaves out what can't be sent after a part has left, and calls the order sen
   });
 });
 
-it("puts a piece into one parcel only when two people send it at the same time", async () => {
-  const { shop, id, order, scarf } = await sellThree();
-  const items = [{ line: scarf, quantity: 1 }];
-  const send = () => shop.staff("orders.send", { id, items, tracking: null });
+it("tells the second of two people who send some of the same thing at the same time", async () => {
+  const { shop, id, order, jumpers } = await sellThree();
+  // Both have seen two of them.
+  const items = [{ line: jumpers, quantity: 1, of: 2 }];
+  const send = () =>
+    shop.staff("orders.send", { id, items, once: crypto.randomUUID(), tracking: null });
   const ends = await Promise.allSettled([send(), send()]);
   expect(ends.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
   expect((await order()).parcels).toHaveLength(1);
@@ -125,4 +143,12 @@ it("takes one of two parcels back, and not once something of it came back", asyn
   await expect(shop.staff("orders.step_back", { id, parcel: first, from: "sent" })).rejects.toThrow(
     "came back already",
   );
+});
+
+it("says which line is wrong, and how many are left", async () => {
+  const { shop, id, jumper, jumpers } = await sellThree();
+  const send = (line: string, quantity: number) =>
+    shop.staff("orders.send", { id, items: [{ line, quantity }], tracking: null });
+  await expect(send(jumper.ids["S"] ?? "", 1)).rejects.toThrow("not the ID of a variant");
+  await expect(send(jumpers, 3)).rejects.toThrow("Only 2 of Moor jumper, S can still be sent");
 });

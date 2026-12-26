@@ -52,7 +52,7 @@ const Listed = Schema.Struct({
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
   buyer: Order.fields.buyer,
-  /** What is in it, without what came back. */
+  /** What is still to be sent. If that is nothing, what the buyer has or waits for. */
   things: Schema.Array(Named),
   /** `null` if the buyer collects it. */
   town: Text,
@@ -77,10 +77,8 @@ const Things = Schema.Array(
   }),
 ).check(Schema.isMinLength(1));
 
-/** Pieces of lines, for a parcel. */
-const Pieces = Schema.Array(Schema.Struct({ line: Schema.String, quantity: Count })).check(
-  Schema.isMinLength(1),
-);
+/** Some pieces of a line, for a parcel. */
+const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
 
 /** The search finds a number, and the beginning of a name, an email or a part of a phone number. */
 export const OrdersAsked = Schema.Struct({
@@ -215,7 +213,16 @@ export const orders = contract("orders", {
     }),
     slips: operation({
       says: "What goes into some parcels, and to whom, in the order that you ask for them.",
-      input: { orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)) },
+      input: {
+        orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
+        /** Of a single order: the parcel that has left, or what somebody has chosen for the next one. */
+        only: Schema.optionalKey(
+          Schema.Union([
+            Schema.Struct({ parcel: Schema.String }),
+            Schema.Struct({ items: Schema.Array(Piece) }),
+          ]),
+        ),
+      },
       output: Schema.Array(
         Schema.Struct({
           number: Schema.String,
@@ -227,7 +234,7 @@ export const orders = contract("orders", {
           paidAt: Time,
           /** What goes in now, or everything that the buyer has if nothing waits. */
           things: Schema.Array(Slipped),
-          /** What comes in another parcel, because it isn't there. */
+          /** What comes in another parcel, because it isn't there or stays here for now. */
           later: Schema.Array(Slipped),
         }),
       ),
@@ -239,7 +246,17 @@ export const orders = contract("orders", {
       input: {
         id: Schema.String,
         /** What is in it. Without it, everything that still has to be sent and isn't missing. */
-        items: Schema.optionalKey(Pieces),
+        items: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              ...Piece.fields,
+              /** How many of the line the person saw to be sent. It is refused if that has changed. */
+              of: Schema.optionalKey(Schema.Int),
+            }),
+          ).check(Schema.isMinLength(1)),
+        ),
+        /** Names this parcel in its order. A second call with the same name changes nothing. */
+        once: Schema.optionalKey(once),
         /** The number that the courier gave the parcel, or the web address where the buyer follows it. */
         tracking: Text,
         /** Somebody can still press "Take back", so the email waits for half a minute. */

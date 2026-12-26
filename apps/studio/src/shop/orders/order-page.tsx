@@ -28,6 +28,7 @@ import type { Order } from "../data.ts";
 import { Beside } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
+import type { Items as Chosen } from "./counts.tsx";
 import { Happened } from "./happened.tsx";
 import { Items } from "./items.tsx";
 import { JustDoneNotice } from "./just-done.tsx";
@@ -91,6 +92,7 @@ function OneOrder({ order }: { order: Order }) {
   const slips = useSlips();
   const call = useOrderCall();
   const [open, setOpen] = useState<Dialog>();
+  const [chosen, setChosen] = useState<Chosen>();
   const close = () => setOpen(undefined);
   const { id, number, status, buyer, address, at, paidAt, canLeaveOut, parcels } = order;
   const payment = useQuery({
@@ -130,7 +132,7 @@ function OneOrder({ order }: { order: Order }) {
         ...when(paidAt !== null && can("orders.fulfil"), {
           label: text.printSlip,
           icon: <Printer aria-hidden />,
-          onAction: () => slips.print([id]),
+          onAction: () => slips.print([id], here && chosen ? { items: chosen } : undefined),
         }),
         ...when(canRefund && paidAt !== null && payment.left.$money[0] > 0, {
           label: text.refund,
@@ -183,11 +185,11 @@ function OneOrder({ order }: { order: Order }) {
         <NewestNote about={{ kind: "order", collection: null, id }} />
       </div>
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
-        <First order={order} findNext={queue.findNext} payment={payment} />
+        <First order={order} findNext={queue.findNext} onChoose={setChosen} payment={payment} />
       </div>
       <JustDoneNotice />
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
-        <ParcelList order={order} />
+        <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
       </div>
       {/* On a phone, whoever packs takes the things from the shelf first, and then has a number to scan. */}
       <div className={clsx(here && "max-md:order-1")}>

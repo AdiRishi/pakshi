@@ -174,6 +174,17 @@ export const hereOf = ({ quantity, cancelled, sent }: LineRow) => quantity - can
 /** How many the buyer has, or are on their way to them. */
 export const withBuyer = ({ sent, returned }: LineRow) => sent - returned;
 
+/** What is still to be sent of an order, with how many of each. */
+export const toSendOf = (
+  { status }: Pick<OrderRow, "status">,
+  lines: readonly LineRow[],
+): readonly LineRow[] =>
+  status === "placed"
+    ? itemsIn(lines)
+        .map((line) => ({ ...line, quantity: hereOf(line) }))
+        .filter(({ quantity }) => quantity > 0)
+    : [];
+
 /**
  * What a buyer still has of the things in an order, or waits for. A cancelled order has what was in it when
  * it ended.

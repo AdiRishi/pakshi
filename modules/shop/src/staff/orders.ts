@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
-import { parcelsOf } from "../orders/parcels.ts";
+import { linesIn, parcelsOf } from "../orders/parcels.ts";
 import {
   costOf,
   findOrders,
@@ -20,6 +20,7 @@ import {
   type OrderRow,
   presentAddress,
   stillTheirs,
+  toSendOf,
   withBuyer,
 } from "../orders/rows.ts";
 import { notedAmong, orderLine, refundedOf } from "./lines.ts";
@@ -133,6 +134,7 @@ const slipped = ({ title, options, quantity, sku, note }: LineRow) => ({
 
 export const showSlips = Effect.fn("orders.slips")(function* ({
   orders,
+  only,
 }: InputOf<typeof contract, "slips">) {
   const { sql } = yield* Database;
   const wanted = sql`SELECT value FROM json_each(${JSON.stringify(orders)})`;
@@ -140,17 +142,27 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   const ids = found.map(({ id }) => id);
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
-  /** What goes in now, and what comes later because it isn't there. */
+  const parcels = only && "parcel" in only ? yield* parcelsOf(ids) : null;
+  /** What goes in now, and what comes later because it isn't there or somebody left it here. */
   const packed = (order: OrderRow) => {
-    const all = itemsIn(lines.get(order.id) ?? []);
-    const waits = order.status === "placed" ? all.filter((line) => hereOf(line) > 0) : [];
+    const all = lines.get(order.id) ?? [];
+    const waits = toSendOf(order, all);
+    if (parcels && only && "parcel" in only) {
+      const parcel = parcels.get(order.id)?.find(({ id }) => id === only.parcel);
+      return { things: parcel ? linesIn(parcel, all) : [], later: waits };
+    }
     if (!waits.length) return { things: stillTheirs(order, all), later: [] };
+    const chosen = only && "items" in only ? only.items : null;
+    const now = (line: LineRow) =>
+      chosen
+        ? Math.min(line.quantity, chosen.find((one) => one.line === line.id)?.quantity ?? 0)
+        : line.quantity - missing(line);
     const some = (of: (line: LineRow) => number) =>
       waits.map((line) => ({ ...line, quantity: of(line) })).filter(({ quantity }) => quantity > 0);
-    const things = some((line) => hereOf(line) - missing(line));
-    return things.length
-      ? { things, later: some(missing) }
-      : { things: waits.map((line) => ({ ...line, quantity: hereOf(line) })), later: [] };
+    return {
+      things: some(now),
+      later: some((line) => line.quantity - now(line)),
+    };
   };
   const slips = new Map(
     found.map((order) => [

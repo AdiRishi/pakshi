@@ -22,7 +22,7 @@ import type { Payment } from "../../money/data.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
-import { chosenOf, Counts } from "./counts.tsx";
+import { chosenOf, Counts, type Items } from "./counts.tsx";
 import { whenTold } from "./parcel-list.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
@@ -31,6 +31,8 @@ import { words } from "./words.ts";
 
 interface StepProps {
   order: Order;
+  /** Hears what somebody has chosen for the next parcel, for its slip. */
+  onChoose: (items: Items) => void;
   /** Gives the order that waits next, to go on with. */
   findNext: () => Promise<string | undefined>;
 }
@@ -77,7 +79,7 @@ function useGoOn({ order: { id, number }, findNext }: StepProps) {
 }
 
 function Send(props: StepProps) {
-  const { order } = props;
+  const { order, onChoose } = props;
   const text = useWords(words);
   const call = useOrderCall();
   const goOn = useGoOn(props);
@@ -87,6 +89,8 @@ function Send(props: StepProps) {
   const before = parcels.find(({ state }) => state === "packed");
   // Whoever packs sends what is there, unless they choose something else.
   const [isPart, setIsPart] = useState(missing > 0);
+  // It names this parcel, so that nothing goes twice if the first answer gets lost.
+  const [once] = useState(() => crypto.randomUUID());
   const form = useForm({
     saved: {
       tracking: before?.tracking ?? before?.trackingUrl ?? "",
@@ -102,7 +106,12 @@ function Send(props: StepProps) {
         try {
           const { parcel } = await call("orders.send", {
             id,
-            items: chosenOf(lines, counts),
+            // Whoever sends some of the same thing at this moment has changed what is left of it.
+            items: chosenOf(lines, counts).map((item) => ({
+              ...item,
+              of: lines.find(({ id: line }) => line === item.line)?.toSend ?? 0,
+            })),
+            once,
             tracking: typed || null,
             canTakeBack: true,
           });
@@ -142,7 +151,10 @@ function Send(props: StepProps) {
               lines={lines}
               mostOf={({ toSend }) => toSend}
               counts={counts}
-              onChange={(changed) => form.change("counts", changed)}
+              onChange={(changed) => {
+                form.change("counts", changed);
+                onChoose(chosenOf(lines, changed));
+              }}
               error={form.field("counts").error}
             />
           ) : (

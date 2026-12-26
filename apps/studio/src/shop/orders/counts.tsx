@@ -10,8 +10,10 @@ type Line = Order["lines"][number];
 /** How many pieces somebody chose of each line, by its ID. */
 export type Chosen = Readonly<Record<string, number>>;
 
+export type Items = readonly { readonly line: string; readonly quantity: number }[];
+
 /** The lines that somebody chose something of, as the operations take them. */
-export const chosenOf = (lines: readonly Line[], counts: Chosen) =>
+export const chosenOf = (lines: readonly Line[], counts: Chosen): Items =>
   lines.flatMap(({ id: line }) => {
     const quantity = counts[line] ?? 0;
     return quantity > 0 ? [{ line, quantity }] : [];

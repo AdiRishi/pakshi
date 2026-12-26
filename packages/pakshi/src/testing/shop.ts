@@ -64,7 +64,7 @@ export interface TestShop<S extends SiteDefinition> {
   ): Promise<void>;
   /**
    * The buyer gets the email that a parcel was sent. `items` is what is in it, by the ID of the variant.
-   * Without it, everything goes that still has to be sent.
+   * Without it, everything goes that still has to be sent and is there.
    */
   send(
     orderId: string,
@@ -235,16 +235,19 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     },
     async takeBack(id: string, things: { readonly [variantId: string]: number }) {
       const { order, things: asked } = await linesOf(id, things);
-      const restocked = asked.map((thing) => ({ ...thing, restock: true }));
-      const amount = await staff.call("orders.price_of", { id, things: restocked });
-      await staff.call("orders.take_back_and_refund", {
-        id,
-        once: crypto.randomUUID(),
-        // What hasn't left can only be left out.
-        from: order.parcels.some(({ state }) => state !== "packed") ? "buyer" : "shelf",
-        things: restocked,
-        amount,
-      });
+      // What hasn't left can only be left out.
+      const froms = Map.groupBy(asked, ({ line }) =>
+        order.lines.some(({ id: one, withBuyer }) => one === line && withBuyer > 0)
+          ? ("buyer" as const)
+          : ("shelf" as const),
+      );
+      for (const [from, some] of froms) {
+        const restocked = some.map((thing) => ({ ...thing, restock: true }));
+        const amount = await staff.call("orders.price_of", { id, things: restocked });
+        const once = crypto.randomUUID();
+        const taken = { id, once, from, things: restocked, amount };
+        await staff.call("orders.take_back_and_refund", taken);
+      }
       await settle();
     },
     async cancel(id: string) {

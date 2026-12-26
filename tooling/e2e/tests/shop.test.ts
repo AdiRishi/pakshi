@@ -24,6 +24,17 @@ site.on("order.paid", {
   name: "Note the order",
   run: ({ order }) => void paid.push(`${order.number} ${order.total.text}`),
 });
+let failures = 0;
+site.on("order.paid", {
+  name: "Send the first hat from the other warehouse",
+  run: async ({ order }) => {
+    const [hats] = order.lines;
+    if (hats?.title !== "Warehouse hat") return;
+    const items = [{ line: hats.id, quantity: 1 }];
+    await site.system.shop.orders.send(order, { items, once: "hats", tracking: "HAT1" });
+    if (failures++ === 0) throw new Error("The warehouse doesn't answer.");
+  },
+});
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
@@ -98,6 +109,25 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   await (
     await local.visitor()
   ).run(async () => expect(await site.shop.orders.get({ id })).toBeNull());
+});
+
+it("sends a part of an order a single time, also if its handler runs again", async () => {
+  const { variantIds } = await local.shop.addProduct({
+    title: "Warehouse hat",
+    variants: [{ price: pounds(20), stock: 9 }],
+  });
+  const guest = await local.visitor();
+  await guest.run(() => site.shop.cart.add(variantIds[0] ?? "", 3));
+  const { returnedTo } = await local.pay(await checkOut(guest));
+  await local.advance("1 day");
+  expect(failures).toBeGreaterThan(1);
+  const id = orderIn(returnedTo) ?? "";
+  expect(await guest.run(() => site.shop.orders.get({ id }))).toMatchObject({
+    status: "part_sent",
+    lines: [{ quantity: 3, sent: 1 }],
+    parcels: [{ tracking: "HAT1" }],
+  });
+  expect((await local.emails()).filter(({ text }) => text.includes("HAT1"))).toHaveLength(1);
 });
 
 it("shows the picture of a variant in the basket, and else the first one of the product", async () => {

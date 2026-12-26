@@ -150,6 +150,8 @@ export const migrations: Migrations = [
       PRIMARY KEY (parcel_id, line_id)) STRICT, WITHOUT ROWID`,
     `ALTER TABLE shop_parcels ADD COLUMN number INTEGER NOT NULL DEFAULT 1`,
     `ALTER TABLE shop_parcels ADD COLUMN told_at INTEGER`,
+    /* The name of whoever sent it, so that the same call sends it a single time. */
+    `ALTER TABLE shop_parcels ADD COLUMN once TEXT`,
     `UPDATE shop_parcels SET told_at = (SELECT told_at FROM shop_orders WHERE id = order_id)`,
     `ALTER TABLE shop_order_lines ADD COLUMN sent INTEGER NOT NULL DEFAULT 0`,
     `UPDATE shop_order_lines SET cancelled = cancelled + returned, returned = 0

@@ -27,6 +27,8 @@ const ParcelRow = Schema.Struct({
   packed_at: Time,
   /** When it left, or when the buyer came for it. */
   sent_at: Time,
+  /** What the call that sent it is named, if it has a name. */
+  once: Text,
   /** When the buyer got an email about it. */
   told_at: Time,
   things: Schema.fromJsonString(
