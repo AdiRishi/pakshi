@@ -94,8 +94,12 @@ export const words = inLanguages({
     chooseCountry: "Choose the country, and an example shows here.",
     saved: "Saved",
     firstTitle: (number: string) => `The first invoice gets ${number}`,
-    firstWhy: (waiting: number) =>
+    firstCredit: (number: string) => `The first credit note gets ${number}`,
+    firstWhy: (waiting: number, mayHaveForgotten: boolean) =>
       [
+        mayHaveForgotten
+          ? "This site was put back from a backup, so a buyer may have this number already. Begin above the last one that you gave."
+          : "",
         "After that you can only go higher.",
         waiting === 1 ? "The invoice that waits is issued now, and then it can't change." : "",
         waiting > 1
@@ -112,6 +116,11 @@ export const words = inLanguages({
     known: (number: string) => `Up to the backup, the next one was ${number}.`,
     confirmDone: "Invoices go on",
     confirmButton: "Go on from here",
+    asksBuyers: {
+      region: "The tax depends on where the buyer is, so the payment page asks for their state.",
+      address:
+        "The law there wants the name and the address of the buyer, so the payment page asks for them. A buyer can leave the address out.",
+    },
     otherCurrency:
       "A document in another currency doesn't show the tax in the currency of this country. Some countries ask for that.",
     remove: "Remove…",
@@ -216,8 +225,12 @@ export const words = inLanguages({
     chooseCountry: "Choisissez le pays, et un exemple s'affiche ici.",
     saved: "Enregistré",
     firstTitle: (number) => `La première facture reçoit ${number}`,
-    firstWhy: (waiting) =>
+    firstCredit: (number) => `Le premier avoir reçoit ${number}`,
+    firstWhy: (waiting, mayHaveForgotten) =>
       [
+        mayHaveForgotten
+          ? "Ce site vient d'une sauvegarde : un acheteur a peut-être déjà ce numéro. Commencez au-dessus du dernier que vous avez donné."
+          : "",
         "Ensuite, vous ne pouvez aller que plus haut.",
         waiting === 1
           ? "La facture qui attend est émise maintenant, et ne change plus ensuite."
@@ -236,6 +249,12 @@ export const words = inLanguages({
     known: (number) => `Jusqu'à la sauvegarde, le prochain était ${number}.`,
     confirmDone: "Les factures continuent",
     confirmButton: "Continuer à partir d'ici",
+    asksBuyers: {
+      region:
+        "La taxe dépend de l'endroit où se trouve l'acheteur : la page de paiement demande donc son État.",
+      address:
+        "La loi demande le nom et l'adresse de l'acheteur : la page de paiement les demande donc. L'acheteur peut ne pas donner son adresse.",
+    },
     otherCurrency:
       "Un document dans une autre devise n'indique pas la taxe dans la devise de ce pays. Certains pays le demandent.",
     remove: "Retirer…",

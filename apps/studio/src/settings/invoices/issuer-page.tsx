@@ -31,7 +31,7 @@ import { atFields } from "../../saving/refused.ts";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { CollectsField } from "./collects-field.tsx";
-import { countryQuery, type Collects, type Issuer, type Law } from "./data.ts";
+import { countryQuery, issuersQuery, type Collects, type Issuer, type Law } from "./data.ts";
 import { words } from "./words.ts";
 
 interface Values extends Omit<Issuer, "id" | "next" | "otherNumbers" | "keepsFor" | "width"> {
@@ -154,6 +154,11 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
     if (!values.creditFormat) form.change("creditFormat", law.creditFormat);
   }
 
+  const { data: all } = useQuery(issuersQuery);
+  /** Whether saving starts a new series. Buyers may have numbers like these from before a restore. */
+  const begins = (format: "invoiceFormat" | "creditFormat") =>
+    issuer?.[format] !== values[format] || issuer.yearStarts !== values.yearStarts;
+
   const example = usePreview(values, law !== undefined);
   const paper = example ? (
     <Paper html={example.html} title={text.preview} />
@@ -205,12 +210,14 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
       }
       saving={{
         done: text.saved,
-        ...(!issuer &&
-          example && {
+        ...(example &&
+          (begins("invoiceFormat") || begins("creditFormat")) && {
             asks: {
               kind: "publish",
-              question: text.firstTitle(example.invoice),
-              consequence: text.firstWhy(waiting),
+              question: begins("invoiceFormat")
+                ? text.firstTitle(example.invoice)
+                : text.firstCredit(example.credit_note),
+              consequence: text.firstWhy(waiting, all?.mayHaveForgotten === true),
               confirm: text.firstConfirm,
             },
           }),
@@ -239,6 +246,9 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
             isRequired
           />
           {law && <Names form={form} law={law} />}
+          {law?.asksBuyersFor && (
+            <p className="text-muted-foreground">{text.asksBuyers[law.asksBuyersFor]}</p>
+          )}
           {law?.hasSeveralCurrencies && (
             <p className="text-muted-foreground">{text.otherCurrency}</p>
           )}
