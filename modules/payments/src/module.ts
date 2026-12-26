@@ -28,8 +28,16 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { closeBooks, moveBooks, readdressBooks, showBooks, whatTheyPaid } from "./accounts.ts";
+import {
+  closeBooks,
+  moveBooks,
+  claimBooks,
+  readdressBooks,
+  showBooks,
+  whatTheyPaid,
+} from "./accounts.ts";
 import { Books } from "./books/books.ts";
+import { copyBooks } from "./books/personal.ts";
 import { migrations } from "./books/tables.ts";
 import { orderMoney, payments } from "./contract/index.ts";
 import { MembershipsAsked, money, PaymentsAsked } from "./contract/staff.ts";
@@ -104,6 +112,7 @@ import {
   refundWasMarked,
 } from "./staff/refund.ts";
 import { paymentThing, subscriptionThing } from "./staff/things.ts";
+import { cashNeverCame, takeCash } from "./starting/at-the-door.ts";
 import { remindOfBill } from "./starting/due.ts";
 import { nameOrder, preparePayment, startPayment } from "./starting/for-order.ts";
 import { start } from "./starting/start.ts";
@@ -213,7 +222,14 @@ const forStudio = defineModule(money, {
 /** What the shop asks about the money of its orders. */
 const forOrders = defineModule(orderMoney, {
   migrations: [],
-  handlers: { prepare: preparePayment, start: startPayment, name: nameOrder, of: paymentsOfOrder },
+  handlers: {
+    prepare: preparePayment,
+    start: startPayment,
+    cash: takeCash,
+    no_cash: cashNeverCame,
+    name: nameOrder,
+    of: paymentsOfOrder,
+  },
 });
 
 /** `find` describes the providers, because they are other modules. */
@@ -256,7 +272,9 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     answers: [
       answerTo(accounts, "moved", moveBooks),
       answerTo(accounts, "readdressed", readdressBooks),
+      answerTo(accounts, "claimed", claimBooks),
       answerTo(accounts, "erased", closeBooks),
+      answerTo(accounts, "copied", copyBooks),
       answerTo(accounts, "opens", whatTheyPaid),
       answerTo(accounts, "section", showBooks),
       answerTo(invoices, "issued", sendIfLate),

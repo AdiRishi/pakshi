@@ -6,10 +6,11 @@ import { Collections, leftApproved } from "../schema/collections.ts";
 import { cascade } from "../writing/deleting.ts";
 import { afterLosing } from "../writing/moderation.ts";
 import { finish } from "../writing/needed.ts";
-import { saveAll, toPart } from "../writing/parts.ts";
+import { toPart } from "../writing/parts.ts";
 import { followPeople } from "../writing/people.ts";
 import { deletingRules } from "../writing/rules.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import { savePublication } from "./products.ts";
 
 /** Takes an entry away for everybody. Staff can still see it for 30 days. */
 export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
@@ -31,12 +32,16 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
   const followed = cascade(collections, [name], now, yield* leftApproved(collections));
   const { names } = followed;
   const people = followPeople((yield* Call).release.definition, { names, stoppable: names, now });
-  yield* saveAll([
-    isUnchanged(input, input.revision),
-    sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
-    ...[...followed.steps, ...people.steps].map(run),
-    ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
-    ...[...deletingRules(collections, followed, "record"), ...people.rules].map(run),
-    { look: finish(collections) },
-  ]);
+  yield* savePublication(
+    input.collection,
+    [input.id],
+    [
+      isUnchanged(input, input.revision),
+      sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
+      ...[...followed.steps, ...people.steps].map(run),
+      ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
+      ...[...deletingRules(collections, followed, "record"), ...people.rules].map(run),
+      { look: finish(collections) },
+    ],
+  );
 });

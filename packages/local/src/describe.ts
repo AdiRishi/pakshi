@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
@@ -53,6 +53,9 @@ export async function checkApp(
   await checkSite({ root, definition, ...how });
 }
 
+/** Vite names these files by content. A file copied from public/assets can keep the same name. */
+export const hashedAssets = "assets/hashed";
+
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build, with
  * the modules that it added. So a site that can't start fails here, and not when it is deployed.
@@ -105,8 +108,12 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     const definition: SiteDefinition = JSON.parse(answer);
     await checkSite({ root, definition, hasRoutes: true, warn });
     await writeFile(join(output, "definition.json"), `${answer}\n`);
-    const added = await buildAddedModules(root, definition.modules);
+    const added = await buildAddedModules(root, definition);
     await writeFile(join(output, addedModulesFile), added.code);
+    await appendFile(
+      join(output, "workers/default/assets/_headers"),
+      `\n/${hashedAssets}/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n`,
+    );
     await nameWorker(root, output, definition);
   } finally {
     await miniflare.dispose();

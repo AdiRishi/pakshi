@@ -479,6 +479,9 @@ importers:
       '@repo/runtime-bundle':
         specifier: workspace:*
         version: link:../../packages/runtime-bundle
+      '@repo/shop':
+        specifier: workspace:*
+        version: link:../../modules/shop
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client
@@ -2191,6 +2194,9 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.19
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2263,6 +2269,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      '@repo/staff-client':
+        specifier: workspace:*
+        version: link:../staff-client
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0
@@ -2390,6 +2399,9 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

@@ -36,6 +36,7 @@ import { invoiceRoutes } from "./page/routes.ts";
 import { downloadAddress } from "./reading/download.ts";
 import { findDocuments, listDocuments } from "./reading/list.ts";
 import {
+  copies,
   documentsAbout,
   forEmail,
   issuedBetween,
@@ -114,6 +115,7 @@ export const invoicesModule = defineModule(invoices, {
     issue,
     correct,
     about: documentsAbout,
+    copies,
     issued_between: issuedBetween,
     attach: forEmail,
     needs_place: () => needsPlace,
@@ -143,6 +145,6 @@ export const invoicesModule = defineModule(invoices, {
   finds: findDocuments,
   attention: findOwed,
   explainJob,
-  backup: { files: filesInSql, without: ["invoices_downloads"] },
+  backup: { files: filesInSql, without: ["invoices_downloads", "invoices_expired"] },
   schedules: (site) => [nightly(tidyJob, site)],
 });

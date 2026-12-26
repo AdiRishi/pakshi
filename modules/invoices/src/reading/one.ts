@@ -1,6 +1,14 @@
 import { placeInWords } from "@repo/addresses/world";
 import type { InputOf } from "@repo/module/contract";
-import { Database, Jobs, Refusal, staffReader, staffRefusal, log } from "@repo/module/runtime";
+import {
+  Database,
+  isOneOf,
+  Jobs,
+  Refusal,
+  staffReader,
+  staffRefusal,
+  log,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { invoices } from "../contract/index.ts";
@@ -18,6 +26,12 @@ type Input<Name extends keyof (typeof invoices)["operations"]> = InputOf<typeof 
 export const documentsAbout = Effect.fnUntraced(function* ({ source, sourceId }: Input<"about">) {
   const { sql } = yield* Database;
   return yield* findNamed(sql`source = ${source} AND source_id = ${sourceId}`);
+});
+
+export const copies = Effect.fnUntraced(function* ({ source, ids }: Input<"copies">) {
+  const { sql } = yield* Database;
+  const found = yield* findStored(sql`source = ${source} AND ${isOneOf(sql, "source_id", ids)}`);
+  return found.map(({ content }) => content.document);
 });
 
 export const issuedBetween = Effect.fnUntraced(function* ({

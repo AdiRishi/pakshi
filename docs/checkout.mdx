@@ -1,0 +1,76 @@
+---
+title: "Take orders on your own checkout page"
+description: "Let buyers choose delivery or collection, pay online or at the door, and follow their order on your site."
+---
+
+```sh
+touch src/styles.css
+npx pakshi add checkout order
+```
+
+```ts title="src/site.ts"
+import { defineSite, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Moor & Loom",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "orders@moor.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: {
+    path: "/products/$slug",
+    deliverTo: ["GB"],
+    fields: { care: field.text({ label: "Care instructions", optional: true }) },
+  },
+  pages: { checkout: "/checkout", order: "/order" },
+  data: {},
+});
+```
+
+```tsx title="src/routes/checkout.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Checkout } from "../blocks/checkout";
+import { openCheckout } from "../blocks/checkout-actions";
+
+export const Route = createFileRoute("/checkout")({
+  loader: () => openCheckout(),
+  component: () => <Checkout checkout={Route.useLoaderData()} />,
+});
+```
+
+```tsx title="src/routes/order.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Order } from "../blocks/order";
+import { openOrder } from "../blocks/order-queries";
+
+export const Route = createFileRoute("/order")({
+  validateSearch: (search) => ({ order: String(search.order ?? "") }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => (deps.order ? openOrder(deps) : null),
+  component: () => <Order order={Route.useLoaderData()} />,
+});
+```
+
+This adds `pages` to [the shop](./shop.mdx). Keep its other settings. [Link the stylesheet](./blocks.mdx) in the root route and edit the files in `src/blocks`. If Pakshi's own checkout and order pages suit the site, skip the code above. Both versions start with [the cart action](./cart.mdx) that returns `site.shop.checkout.start()`. Linking to `/checkout` alone loses the checkout identifier.
+
+## Set up delivery in Studio
+
+1. Open **Settings**, then **Delivery**. Under **New way of delivery**, choose **We send it**. Name the service, choose the UK and enter the agreed charge. `deliverTo` alone creates no service.
+2. Add another way. Choose **They come for it**. Give the address, hours and price for collection. Staff mark the whole order ready before the buyer comes.
+3. In **Ways to pay**, turn on **Cash on delivery** for the services whose drivers collect payment. Agree on the fee, rounding and limit with the owner. For exact payment without a surcharge or limit, leave both amounts empty and rounding off. Collection at the shop requires online payment. [Connect the provider](./payments.mdx) for online orders.
+
+For regional prices, make zones by state or postcode. Include or exclude them on each service. Set one price per order or rates by weight or value. A final weight limit still applies above the free delivery threshold. Staff can exclude products by tag. [Booking a courier](./orders.mdx) has a separate price.
+
+## Check the tax with the owner
+
+In **Settings**, fill in **Business and invoices** and check **Tax**. Record where the business collects tax. With no registrations the shop charges none. Prices include tax. The shop uses the destination, kind of goods and date. Check the displayed rates and set exceptions with their start dates. A missing standard rate can stop sales there. Set the kind of goods on each variant that needs another rate. `payments.tax` applies to direct payments outside the shop.
+
+## Keep the total the buyer saw
+
+The copied query calls `site.shop.checkout.open(chosen)` again when the country, region or postcode changes. Show `changes`, `codeProblem` and `noDelivery` even when collection is available. For online payment pass the chosen delivery's `seen` to `site.shop.checkout.place`. For cash show `cash.total` and submit `cash.seen` with `payBy: "cash"`. A null `cash` means the option is unavailable. On `condition`, refresh and ask again. The provider collects card details.
+
+## Show the order
+
+The buyer gets a private link by email. Anyone with its `?order=` value can read the order on another device. Keep the link out of logs and shared caches. The copied query passes that value to `site.shop.orders.get({ link })`. An order number or ID won't work. For a missing link pass `null` to the block. Check `news` for the heading, `toPay` for an outstanding payment and `parcels` for tracking. A return to this page alone proves no payment.
+
+After 30 days past completion the link can hide the name, address and tracking. Use `leftOut.signInUrl` when available. On a site with accounts, `site.shop.orders.mine()` lists the signed-in buyer's orders.

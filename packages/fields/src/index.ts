@@ -1,4 +1,14 @@
 /** What the value of a field may be, and how it is stored: for collections, accounts and products. */
+export {
+  foldedValues,
+  foldedIn,
+  identifier,
+  literal,
+  isSearchText,
+  searchableIn,
+  searchPhrase,
+  textIndex,
+} from "./stored/search.ts";
 export { loggedFields } from "./text/logged.ts";
 export { asText, textIn } from "./text/as-text.ts";
 export { partsOfAddress } from "./address.ts";
@@ -39,6 +49,7 @@ export {
 } from "./stored/filters.ts";
 export { chooseIn, inOrderOf, type MoneyTable, pageOfIds } from "./stored/money-list.ts";
 export { asRead, wordsAsRead } from "./stored/as-read.ts";
+export { copyValues } from "./stored/copy.ts";
 export { findFiles } from "./stored/find-files.ts";
 export { plainText } from "./text/rich-text.ts";
 export { withoutUnfinished } from "./checking/unfinished.ts";
@@ -60,6 +71,7 @@ export {
   isNothingInSql,
   isOptional,
   needsValue,
+  phoneNumber,
   textOf,
   toScalar,
 } from "./stored/scalars.ts";

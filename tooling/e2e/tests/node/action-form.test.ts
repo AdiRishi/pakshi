@@ -4,6 +4,7 @@ import { it, onTestFinished } from "vitest";
 import { buildSite, openBuiltSite } from "./built-site";
 
 const files = {
+  "src/texts/en.json": JSON.stringify({ "browser.formMissing": "Reload to see the pottery form." }),
   "src/site.ts": `
 import { defineSite, field, form, records, single } from "pakshi";
 
@@ -488,10 +489,9 @@ it("keeps the page when the rules of a new form can't come, and asks for them ag
   });
   await page.getByLabel("Wish").fill("A blue bowl");
   await page.getByRole("button", { name: "Make it" }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "This form couldn't load. Please check your connection and reload the page.",
-    { timeout: 15_000 },
-  );
+  await expect(page.getByRole("alert")).toHaveText("Reload to see the pottery form.", {
+    timeout: 15_000,
+  });
   await expect(page.getByRole("heading")).toHaveText("Your wishes");
   expect(asked).toBeLessThan(10);
 }, 60_000);

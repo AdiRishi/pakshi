@@ -505,3 +505,58 @@ it("leads somebody who is signed in away from the sign-in page", async () => {
     "https://saanjh.example/notes",
   );
 });
+
+it("sends only the profile fields when syncing a Better Auth user", async () => {
+  const site = defineSite({
+    name: "Harbour",
+    timeZone: "Europe/London",
+    languages: ["en"],
+    data: {},
+    accounts: {},
+    pages: { signIn: "/enter" },
+  });
+  const { visit, calls } = openSite(site);
+  const profile = {
+    id: "user_asha",
+    email: "asha@school.example",
+    emailVerified: true,
+    name: "Asha",
+  };
+  const user = { ...profile, image: null, createdAt: new Date(), updatedAt: new Date() };
+  await visit(() => site.system.accounts.sync(user));
+  expect(calls.find(({ call }) => call === "accounts.sync")?.input).toEqual(profile);
+});
+
+it.each([
+  [undefined, "frame-ancestors 'self'"],
+  ["default-src 'self'", "default-src 'self', frame-ancestors 'self'"],
+  ["Frame-Ancestors https://school.example", "Frame-Ancestors https://school.example"],
+])("protects a site's own pages and respects its framing rules (%s)", async (policy, expected) => {
+  const { open } = openSite(makeSite(), {
+    pages: async () => {
+      const headers = new Headers({ "Content-Type": "text/html" });
+      if (policy) headers.set("Content-Security-Policy", policy);
+      return new Response("A page", { headers });
+    },
+  });
+  const { headers } = await open("/courses");
+  expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(headers.get("Content-Security-Policy")).toBe(expected);
+});
+
+it("lets the configured Studio frame both a live page and a draft", async () => {
+  const { open } = openSite(makeSite(), {
+    answer: () => ({ isWhole: true, endsAt: 2000000000000 }),
+    pages: async () =>
+      new Response("<body>Lesson</body>", { headers: { "Content-Type": "text/html" } }),
+  });
+  for (const Cookie of ["", "__Host-pakshi-preview=draft"]) {
+    const response = await open("/lesson", {
+      headers: { Cookie, "Sec-Fetch-Dest": "iframe", Referer: "https://unrelated.example/" },
+    });
+    expect(response.headers.get("Content-Security-Policy")).toBe(
+      "frame-ancestors 'self' https://desk.school.example",
+    );
+    expect((await response.text()).includes('pakshi: "pressed"')).toBe(Boolean(Cookie));
+  }
+});

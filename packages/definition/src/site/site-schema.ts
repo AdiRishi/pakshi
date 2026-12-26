@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { FieldsSchema } from "../fields/fields-schema.ts";
 import { May, Name, Names, Path, PermissionSchema, structOf } from "../shared-schema.ts";
 import type { SiteTexts } from "../texts/said.ts";
+import type { SiteCourier } from "../wire/courier.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
@@ -40,7 +41,7 @@ export const RecordsViewSchema = Schema.Union([
 ]);
 
 export const JoinSchema: Schema.Codec<Join> = Schema.Union([
-  Schema.Literals(["anyone", "invited"]),
+  Schema.Literals(["anyone", "invited", "app"]),
   Schema.Struct({ domains: Schema.NonEmptyArray(Name) }),
 ]);
 
@@ -108,6 +109,7 @@ export const StudioMenuItem = Schema.Union([
   Schema.Literals(studioPages),
   Schema.Struct({ collection: Name }),
   Schema.Struct({ report: Name }),
+  Schema.Struct({ page: Name }),
 ]);
 export const StudioMenuEntry = Schema.Union([
   StudioMenuItem,
@@ -178,6 +180,15 @@ export const Handlers = Schema.Struct({
   ),
   /** The collections for which the site has a rule that can refuse what somebody saves. */
   checks: optional(Names),
+  pages: optional(
+    Schema.Array(
+      Schema.Struct({
+        name: Name,
+        label: Schema.Union([Name, Schema.Struct({ en: Name, fr: Name })]),
+        needs: Needs,
+      }),
+    ),
+  ),
   /** Numbers on the first page of Studio. */
   tiles: optional(Schema.Array(Schema.Struct({ name: Name, label: Schema.String, needs: Needs }))),
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
@@ -201,6 +212,14 @@ const PaymentProvider = structOf<SitePaymentProvider>()({
   refunds: Schema.Boolean,
   history: Schema.Boolean,
   notices: optional(Schema.Struct({ thanks: Schema.String })),
+});
+
+const Courier = structOf<SiteCourier>()({
+  title: Name,
+  secrets: ByName,
+  cancels: Schema.Boolean,
+  follows: Schema.Boolean,
+  notices: Schema.Boolean,
 });
 
 const Look = structOf<SiteLook>()({
@@ -265,7 +284,15 @@ export const SiteDefinitionSchema = Schema.Struct({
       tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite })),
     }),
   ),
-  shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),
+  shop: optional(
+    Schema.Struct({
+      deliverTo: Names,
+      path: optional(Path),
+      fields: FieldsSchema,
+      /** Those that the site brings. Each runs there, as `provider:courier.<name>`. */
+      couriers: optional(Schema.Record(Name, Courier)),
+    }),
+  ),
   search: optional(Schema.Record(Name, Names)),
   menus: optional(Schema.Record(Name, Menu)),
   studio: optional(Studio),

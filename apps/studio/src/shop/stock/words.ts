@@ -3,8 +3,35 @@ import { inLanguages } from "../../i18n/words.ts";
 /** What the page of the inventory and the history of a number say. */
 export const words = inLanguages({
   en: {
-    lists: { low: "Running out", out: "Sold out", all: "All" },
+    expected: "Incoming stock",
+    late: "Overdue",
+    paused:
+      "Advance orders for this size are paused until you change the date or record what arrived.",
+    arrive: "They are here",
+    move: "Change date",
+    add: "Add a delivery",
+    received: "Put on the shelf",
+    confirm: "Save",
+    arrived: "How many arrived?",
+    arriveWhy: "This closes the delivery. Enter zero if none will arrive.",
+    expectedUnits: "How many are coming?",
+    day: "Expected on",
+    sell: "Take orders before these arrive",
+    sellWhy: "Buyers see the date at checkout. Orders stop when all these units are spoken for.",
+    tell: "Email buyers whose date changes",
+    saveAndTell: "Save and email buyers",
+    anotherDay: "Choose a different day.",
+    waiting: (n: number) =>
+      n === 1
+        ? "1 order is waiting."
+        : n === 0
+          ? "No orders are waiting."
+          : `${n} orders are waiting.`,
+    noOrders: "Orders open when these arrive.",
+    coming: (n: string) => `${n} coming`,
+    lists: { expected: "Incoming", low: "Running out", out: "Sold out", all: "All" },
     none: {
+      expected: "No deliveries are due",
       low: "There is enough of everything",
       out: "Nothing is sold out",
       all: "Nothing is on sale yet",
@@ -90,8 +117,36 @@ export const words = inLanguages({
     oldOrder: "An order that nobody paid",
   },
   fr: {
-    lists: { low: "Bientôt épuisé", out: "Épuisé", all: "Tout" },
+    expected: "Livraisons prévues",
+    late: "En retard",
+    paused:
+      "Les précommandes sont suspendues pour cette taille. Changez la date ou indiquez la quantité reçue.",
+    arrive: "Livraison reçue",
+    move: "Changer la date",
+    add: "Ajouter une livraison",
+    received: "Mettre en rayon",
+    confirm: "Enregistrer",
+    arrived: "Combien en avez-vous reçu ?",
+    arriveWhy: "La livraison sera clôturée. Saisissez zéro si rien ne sera livré.",
+    expectedUnits: "Quelle quantité attendez-vous ?",
+    day: "Date prévue",
+    sell: "Accepter les commandes avant la livraison",
+    sellWhy:
+      "La date est indiquée avant le paiement. Les commandes s'arrêtent dès que tout est réservé.",
+    tell: "Prévenir par e-mail les acheteurs dont la date change",
+    saveAndTell: "Enregistrer et prévenir les acheteurs",
+    anotherDay: "Choisissez une autre date.",
+    waiting: (n) =>
+      n === 1
+        ? "1 commande en attente."
+        : n === 0
+          ? "Aucune commande en attente."
+          : `${n} commandes en attente.`,
+    noOrders: "Les commandes ouvriront à la réception.",
+    coming: (n) => `${n} à venir`,
+    lists: { expected: "À venir", low: "Bientôt épuisé", out: "Épuisé", all: "Tout" },
     none: {
+      expected: "Aucune livraison prévue",
       low: "Il y a assez de tout",
       out: "Rien n'est épuisé",
       all: "Rien n'est encore en vente",

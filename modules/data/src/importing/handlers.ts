@@ -1,4 +1,5 @@
 import { Accounts } from "@repo/accounts";
+import { productsCollection, shopCurrency } from "@repo/definition";
 import { Call, defineModule, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -20,7 +21,8 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
   const { made } = definition;
   const refuse = (message: string) => new Refusal({ code: "invalid", message, collection: name });
   if (made === "form") return yield* refuse(`${name} is a form, and only visitors send those.`);
-  const { languages, timeZone } = (yield* Call).release.definition;
+  const { languages, timeZone, payments } = (yield* Call).release.definition;
+  const currency = name === productsCollection && shopCurrency(payments);
   const products = yield* productsBySlug;
   return {
     made,
@@ -29,6 +31,7 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
     owner: ownerIn(collection),
     moderated: isModerated(collection),
     fields: definition.fields,
+    ...(currency && { currency }),
     ...(products && { products }),
     hasPages: definition.path !== undefined,
     languages,

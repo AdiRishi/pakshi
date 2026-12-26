@@ -38,7 +38,7 @@ export type Medium = typeof Medium.Type;
 /** What a file was before somebody replaced it. Its `id` is for `bring_back`. */
 export const Former = Schema.Struct({
   ...shown,
-  /** Until then it can come back, and links to it still work. */
+  /** Until then staff can bring it back. */
   until: Schema.Int,
 });
 

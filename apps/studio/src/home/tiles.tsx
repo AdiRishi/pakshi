@@ -59,6 +59,7 @@ function Tile({ name, label }: Site["tiles"][number]) {
 type Target = NonNullable<Answer<"tiles.run">["to"]>;
 
 function linkOf(to: Target, { collections }: Site): LinkProps | undefined {
+  if ("page" in to) return { to: "/own/$page", params: { page: to.page } };
   if ("report" in to) return { to: "/reports/$report", params: { report: to.report } };
   const collection = collections.find(({ name }) => name === to.collection);
   if (!collection) return undefined;

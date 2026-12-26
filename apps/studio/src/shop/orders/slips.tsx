@@ -14,12 +14,14 @@ const words = {
     order: (number: string) => `Order ${number}`,
     wish: (note: string) => `Your wish: ${note}`,
     later: "This comes in another parcel:",
+    collect: (amount: string) => `To pay at the door: ${amount}`,
     thanks: "Thank you for your order.",
   },
   fr: {
     order: (number: string) => `Commande ${number}`,
     wish: (note: string) => `Votre souhait : ${note}`,
     later: "Ceci arrive dans un autre colis :",
+    collect: (amount: string) => `À payer à la livraison : ${amount}`,
     thanks: "Merci pour votre commande.",
   },
 };
@@ -38,8 +40,8 @@ export function useSlips() {
     },
     printout: slips && (
       <Printout onDone={done}>
-        {slips.map((slip) => (
-          <SlipSheet key={slip.number} slip={slip} />
+        {slips.map((slip, index) => (
+          <SlipSheet key={index} slip={slip} />
         ))}
       </Printout>
     ),
@@ -48,7 +50,7 @@ export function useSlips() {
 
 function SlipSheet({ slip }: { slip: Slip }) {
   const { name: shop, timeZone, languages } = useSite();
-  const { number, name, address, delivery, language, paidAt, things, later } = slip;
+  const { number, name, address, delivery, language, paidAt, collect, things, later } = slip;
   const say = words[language.startsWith("fr") ? "fr" : "en"];
   return (
     <div lang={language}>
@@ -68,6 +70,11 @@ function SlipSheet({ slip }: { slip: Slip }) {
             </span>
           ))}
         </address>
+        {collect && (
+          <p className="border-foreground mt-6 border-2 p-3 text-lg font-semibold">
+            {say.collect(collect)}
+          </p>
+        )}
         <Things things={things} say={say} />
         {later.length > 0 && (
           <>

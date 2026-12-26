@@ -1,4 +1,5 @@
 import {
+  backupClass,
   fromPakshi,
   observability,
   type Place,
@@ -55,6 +56,12 @@ function buildOutput(
     env: {
       OBJECT: { type: "durable-object", worker: names.runtime, exportName: siteObject },
       FILES: { type: "r2", name: names.bucket },
+      BACKUPS: {
+        type: "workflow",
+        name: names.backups,
+        worker: names.runtime,
+        exportName: backupClass,
+      },
       IMAGES: { type: "images" },
       AI: { type: "ai" },
       BROWSER: { type: "browser" },
@@ -68,7 +75,10 @@ function buildOutput(
       ...(place !== null && { LOCATION_HINT: text(places[place].hint) }),
       ...(hasSearch && { VECTORS: { type: "vectorize", name: names.searchIndex } }),
     },
-    exports: { [siteObject]: { type: "durable-object", storage: "sqlite" } },
+    exports: {
+      [siteObject]: { type: "durable-object", storage: "sqlite" },
+      [backupClass]: { type: "workflow", name: names.backups },
+    },
     manifest: { type: "partial", mainModule: "worker.js", modules: {} },
   };
   return {
@@ -103,6 +113,7 @@ function wranglerConfig({ account, name, place, address, studioAddress, hasSearc
     observability,
     durable_objects: { bindings: [{ name: "OBJECT", class_name: siteObject }] },
     exports: { [siteObject]: { type: "durable-object", storage: "sqlite" } },
+    workflows: [{ binding: "BACKUPS", name: names.backups, class_name: backupClass }],
     r2_buckets: [{ binding: "FILES", bucket_name: names.bucket }],
     images: { binding: "IMAGES" },
     ai: { binding: "AI" },

@@ -14,7 +14,7 @@ const online = (page: string, release: number) => ({ page, release, secrets: {},
 it("puts a site online, and says before what it will do", async () => {
   const shop = openShop();
   const plan = await shop.plan(buildOf("one"));
-  expect(plan.missing).toHaveLength(3);
+  expect(plan.missing).toContain("the workflow shop-backups");
   expect(shop.account.workers.size).toBe(0);
 
   expect(await shop.deploy(buildOf("one"))).toEqual({
@@ -25,6 +25,7 @@ it("puts a site online, and says before what it will do", async () => {
   });
   expect(await shop.page()).toEqual(online("one", 1));
   expect(shop.activated()).toBe(1);
+  expect(shop.account.workflows.get("shop-backups")).toBe("shop-runtime");
   expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
 });
 

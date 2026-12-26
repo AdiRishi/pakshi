@@ -6,6 +6,7 @@ import { html, notice, pageRoutes, type PageRoute, show, type Visit } from "@rep
 import * as Effect from "effect/Effect";
 
 import type { OpenedOrder } from "../contract/index.ts";
+import { stockNotices } from "../orders/stock-notice.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
 
@@ -29,6 +30,8 @@ function newsIn(
         say("page.thanks", { name: buyerName ?? "" }),
         say(collect ? "page.thanksCollect" : "page.thanksWhy", { number }),
       ];
+    case "placed":
+      return [say("page.thanks", { name: buyerName ?? "" }), say("page.placedWhy", { number })];
     case "ready":
       return [say("mail.readyHeading")];
     case "part_sent":
@@ -56,7 +59,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   const say = forVisitors.in(language);
   const money = ({ $money: [amount, currency] }: WireMoney) =>
     moneyText(amount, currency, language.locale);
-  const { number, status, lines, discount, delivery, total, refunded, goingBack } = order;
+  const { number, status, lines, discount, delivery, fee, total, refunded, goingBack, due } = order;
   const { toPay, toCome, collect, address, parcels, leftOut } = order;
   const isInParts = status === "part_sent" || parcels.length > 1;
   const listed = (things: readonly Parameters<typeof describeThing>[0][]) =>
@@ -97,7 +100,9 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     // The money can come at any moment, and nobody has to press anything for that.
     ...(order.news === "paying" && { refreshAfter: 60 }),
     body: html`${why !== undefined && html`<p class="lead">${why}</p>`}
+      ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
       ${toPay && html`<p><a class="button" href="${toPay.url}">${say("pay", { amount: money(toPay.amount) })}</a></p>`}
+      ${due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
       ${parcels.map(aboutParcel)}
       ${
         status === "part_sent" &&
@@ -127,6 +132,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
             </div>`,
         )}
         ${row(say("forDelivery"), delivery.$money[0] === 0 ? say("free") : money(delivery))}
+        ${fee && row(say("cash"), money(fee))}
         <div class="total">
           <dt>${say("total")}</dt>
           <dd>${money(total)}</dd>

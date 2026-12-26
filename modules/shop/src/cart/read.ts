@@ -8,7 +8,6 @@ import { problemOf } from "../rules/codes.ts";
 import { priceOfThings } from "../rules/totals.ts";
 import { shopOfSite } from "../site.ts";
 import { allot } from "../stock/allot.ts";
-import { freeStock } from "../stock/free.ts";
 import { findCodes } from "./code.ts";
 
 interface LineRow {
@@ -36,13 +35,10 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
     rows.map(({ product }) => product),
     language,
   );
-  const free = yield* freeStock(
-    rows.map(({ variant }) => variant),
-    order,
-  );
-  const given = allot(rows, (variant) => (offered.has(variant) ? free(variant) : 0));
+  const quantities = yield* allot(rows, order);
   const lines = rows.map((row, index) => {
     const now = offered.get(row.variant) ?? null;
+    const stock = now && quantities[index];
     return {
       id: row.id,
       variant: row.variant,
@@ -55,7 +51,9 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
       title: now?.title ?? row.title,
       options: now?.options ?? readOptions(row.options),
       /** How many of these the buyer can have. */
-      given: given[index] ?? 0,
+      given: stock?.given ?? 0,
+      comesOn: stock?.comesOn ?? null,
+      waiting: stock?.waiting ?? 0,
     };
   });
   return { order, code, currency, lines };
@@ -65,8 +63,8 @@ export type CartLine = CartNow["lines"][number];
 
 /** What can be bought of a cart now: as many of each thing as there are. */
 export const buyable = ({ lines }: Pick<CartNow, "lines">) =>
-  lines.flatMap(({ offered, given, note }) =>
-    offered && given > 0 ? [{ ...offered, quantity: given, note }] : [],
+  lines.flatMap(({ offered, given, note, comesOn, waiting }) =>
+    offered && given > 0 ? [{ ...offered, quantity: given, note, comesOn, waiting }] : [],
   );
 
 /** The code of a cart, with what is wrong with it for things of this price. */

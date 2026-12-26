@@ -28,7 +28,7 @@ export function Search() {
   const beginnings = useBeginnings();
   const settings = useSettingsPages();
   const site = useSite();
-  const mayAdd = useCan()("people.edit") && site.accounts !== null;
+  const mayAdd = useCan()("people.edit") && site.accounts !== null && site.accounts.join !== "app";
   const navigate = useNavigate();
   const go = (to: LinkProps) => navigate(to);
 

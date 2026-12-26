@@ -8,7 +8,7 @@ import { Accounts } from "./accounts.ts";
 import { bringIn } from "./people/bring-in.ts";
 import { callPeople } from "./people/called.ts";
 import { canSignIn, countUninvited } from "./people/may-sign-in.ts";
-import { describeRows, findPeopleByIds, findPerson } from "./people/rows.ts";
+import { byAddress, describeRows, findPeopleByIds, findPerson } from "./people/rows.ts";
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 const readVersions = rowsOf(Schema.Struct({ version: Schema.Int }));
@@ -30,7 +30,7 @@ export const accountsServiceLayer = Layer.effect(
       findByEmail: (email, { proven } = { proven: false }) =>
         Effect.map(
           // Whoever hasn't answered the site's questions yet is nobody so far, and goes after a day.
-          readIds(sql`SELECT id FROM accounts WHERE email = ${email.toLowerCase()}
+          readIds(sql`SELECT id FROM accounts WHERE ${byAddress(sql, email)}
             AND email_proven >= ${Number(proven)} AND unfinished_since IS NULL`),
           ([found]) => found?.id ?? null,
         ),

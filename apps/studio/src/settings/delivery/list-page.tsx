@@ -1,4 +1,4 @@
-import { Empty, LinkList, Loaded, Notice, Page, Section, useFormat, useUi } from "@repo/ui";
+import { Empty, LinkList, Loaded, Mark, Notice, Page, Section, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -6,7 +6,10 @@ import { Plus } from "lucide-react";
 import { useWords } from "../../i18n/words.ts";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
+import { canBookWith, couriersQuery } from "../../shop/couriers/data.ts";
 import { useBackToSettings } from "../back.tsx";
+import { words as settingsWords } from "../words.ts";
+import { words as courierWords } from "./courier-words.ts";
 import { deliveriesQuery, type Delivery, placeFormQuery, type Zone, zonesQuery } from "./data.ts";
 import { usePriceText } from "./use-price-text.ts";
 import { words } from "./words.ts";
@@ -27,6 +30,7 @@ export function DeliveriesPage() {
           <div className="grid max-w-3xl gap-8">
             <Loaded from={deliveries}>{(all) => <Ways deliveries={all} zones={named} />}</Loaded>
             <Zones zones={named} />
+            <WithCourier />
           </div>
         )}
       </Loaded>
@@ -103,6 +107,43 @@ function Zones({ zones }: { zones: readonly Zone[] }) {
           }))}
         />
       )}
+    </Section>
+  );
+}
+
+/** What a shop has said about sending with the couriers of its site. */
+function WithCourier() {
+  const text = useWords(courierWords);
+  const { states } = useWords(settingsWords);
+  const { language } = useUi();
+  const { data } = useQuery({ ...couriersQuery, enabled: Boolean(useSite().shop?.hasCouriers) });
+  if (!data?.couriers.length) return null;
+  const { couriers, sender, boxes } = data;
+  const broken = couriers.find((courier) => !canBookWith(courier));
+  const list = new Intl.ListFormat(language);
+  return (
+    <Section title={text.title}>
+      <LinkList
+        label={text.title}
+        rows={[
+          {
+            id: "courier",
+            label: list.format(couriers.map(({ title }) => title)),
+            detail: [
+              sender && text.sentFrom([sender.line1, sender.city].join(", ")),
+              boxes.length > 0 && text.boxCount(list.format(boxes.map(({ name }) => name))),
+            ]
+              .filter(Boolean)
+              .join(". "),
+            end: broken ? (
+              <Mark tone="bad">{states[broken.state]}</Mark>
+            ) : (
+              !sender && <Mark tone="waiting">{text.noSender}</Mark>
+            ),
+            link: <Link to="/settings/delivery/courier" />,
+          },
+        ]}
+      />
     </Section>
   );
 }

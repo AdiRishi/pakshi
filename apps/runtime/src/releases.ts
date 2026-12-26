@@ -1,10 +1,9 @@
+import { eraseAgain, erasedIds } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
-import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { activateRelease, addRelease, findRelease, pretendReceivers } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
 import { Database, log, Refusal, transaction, rowsOf } from "@repo/module/runtime";
-import { pretendMigrations } from "@repo/payments/pretend";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -13,7 +12,7 @@ import { calling, Host } from "./calling.ts";
 import { hasTable } from "./has-table.ts";
 import { refuseMissing } from "./missing-module.ts";
 import { modules, whenLive } from "./modules.ts";
-import { simulationMigrations } from "./simulation/clock.ts";
+import { simulation } from "./simulation/module.ts";
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
 const refuseHalfRestored = Effect.gen(function* () {
@@ -53,10 +52,6 @@ export const knownReleases = Effect.gen(function* () {
 const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) {
   const missing = definition && refuseMissing(definition);
   if (missing) return yield* missing;
-  const simulation = {
-    id: "simulation",
-    migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],
-  };
   const all = (yield* Bindings).SIMULATED ? [...modules, simulation] : modules;
   yield* migrate(all);
   if (definition)
@@ -96,6 +91,16 @@ export const prepareRelease = Effect.fnUntraced(function* (
 ) {
   yield* refuseHalfRestored;
   yield* makeFit(definition);
+  const rewind = yield* hasTable(rewindingTable);
+  if (rewind || (yield* hasTable(restoredTable))) {
+    if (rewind) {
+      const { sql } = yield* Database;
+      const ids = yield* erasedIds;
+      for (let i = 0; i < ids.length; i += 1000)
+        yield* sql`INSERT OR IGNORE INTO accounts_erased SELECT value FROM json_each(${JSON.stringify(ids.slice(i, i + 1000))})`;
+    }
+    if (yield* liveRelease) yield* calling({ actor: "business" }, eraseAgain);
+  }
   return yield* addRelease(definition, name);
 });
 

@@ -21,7 +21,7 @@ import {
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
 import { cloudflareMeaning, SearchIndex, wordsOnly } from "@repo/search/runtime";
-import { shopLayer } from "@repo/shop/runtime";
+import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -35,6 +35,7 @@ import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
+import { simulation } from "./simulation/module.ts";
 import { online, wholeErrors } from "./watching.ts";
 
 interface Options {
@@ -50,11 +51,12 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
   Layer.mergeAll(
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
-    Modules.layer(modules, { areAll: true }),
+    Modules.layer(bound.SIMULATED ? [...modules, simulation] : modules, { areAll: true }),
     AddedModules.layer(added, { storage, address: bound.SITE_ADDRESS }),
     Limits.layer(key),
     Settings.layer(settingValues(bound)),
     Site.layer({
+      ...(added.studioPages && { studioPages: added.studioPages }),
       send: (request) => bound.SITE.fetch(request),
       address: bound.SITE_ADDRESS,
     }),
@@ -95,7 +97,13 @@ export const servicesOf = (options: Options) => {
   const { AI, FILES, SIMULATED, VECTORS } = bound;
   return Layer.mergeAll(staffLayer({ storage, secret: key }), shopLayer).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, Collections.layer)),
-    Layer.provideMerge(Layer.mergeAll(Books.layer, providers(Boolean(SIMULATED)))),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Books.layer,
+        providers(Boolean(SIMULATED)),
+        SIMULATED ? pretendCouriers : couriersThroughSite,
+      ),
+    ),
     Layer.provideMerge(
       SearchIndex.layer(AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly),
     ),

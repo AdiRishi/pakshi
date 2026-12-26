@@ -13,7 +13,7 @@ import {
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { AtSign, Ban, Mail, Trash2, Undo2 } from "lucide-react";
+import { AtSign, Ban, Download, Mail, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
@@ -36,6 +36,7 @@ import { useSite, useSiteLanguageName, type Collection } from "../shell/site.ts"
 import { OrdersOf } from "../shop/orders/of-person.tsx";
 import { Access } from "./access.tsx";
 import { ChangeAddress } from "./change-address.tsx";
+import { downloadCopy } from "./copy.ts";
 import { nameOfPerson, personQuery, refreshPeople, valuesOf, type Person } from "./data.ts";
 import {
   languageField,
@@ -84,13 +85,15 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
   const { collections } = useSite();
   const languageName = useSiteLanguageName();
   const hasLanguages = useHasLanguages();
-  const canEdit = useCan()("people.edit");
+  const can = useCan();
+  const canEdit = can("people.edit");
   const name = nameOfPerson(person);
   const back = useBack();
   const saved = valuesOf(person);
   const titles = useTitlesIn(accounts, [saved]);
 
-  const about = useAbout(!hasSignedIn);
+  const contact = useAbout(!hasSignedIn);
+  const about = person.userId === undefined ? contact : {};
   const all = useOwnFields(accounts);
   const own = editable(all);
   const form = useRecordForm({
@@ -116,6 +119,11 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
 
   const { invite, block, remove, held } = useActions(person);
   const [isReaddressing, setIsReaddressing] = useState(false);
+  const copy: Action = {
+    label: text.copy,
+    icon: <Download aria-hidden />,
+    onAction: () => downloadCopy(person, text.fileUnavailable),
+  };
   const address: Action = {
     label: text.address,
     icon: <AtSign aria-hidden />,
@@ -124,7 +132,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
   const history = useHistoryOf({ kind: "person", collection: null, id, name });
   const { join } = accounts;
   const sayAccount = () => {
-    if (join === null) return null;
+    if (join === null || join === "app") return null;
     if (blockedAt !== null) return text.blockedOn(momentInside(blockedAt));
     if (hasAccount)
       return joinedAt === null ? text.neverSignedIn : text.joined(momentInside(joinedAt));
@@ -158,6 +166,11 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           {joinedAt === null && invitedAt !== null && (
             <span>{text.invitedOn(momentInside(invitedAt))}</span>
           )}
+          {person.userId && (
+            <span>
+              {text.userId} <bdi>{person.userId}</bdi>
+            </span>
+          )}
           {email && <TextLink link={<Anchor href={`mailto:${email}`} />}>{email}</TextLink>}
           {phone && (
             <TextLink link={<Anchor href={`tel:${phone.replaceAll(/[^\d+]/gu, "")}`} />}>
@@ -170,10 +183,14 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
       more={[
         [
           ...(invite && joinedAt !== null ? [invite] : []),
-          ...(canEdit && hasSignedIn ? [address] : []),
+          ...(canEdit && hasSignedIn && join !== "app" ? [address] : []),
         ],
         history,
-        ...(canEdit ? [[...(block ? [block] : []), remove]] : []),
+        [
+          ...(canEdit && block ? [block] : []),
+          ...(can("people.export") ? [copy] : []),
+          ...(canEdit ? [remove] : []),
+        ],
       ]}
       beside={{
         previous: beside(text.previous, ids[at - 1]),
@@ -210,9 +227,9 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
         )}
         <OrdersOf person={{ id, name }} />
         <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
-        {email && <MessagesFrom email={email} />}
+        {join !== "app" && email && <MessagesFrom email={email} />}
         {collections
-          .filter(({ owned }) => owned)
+          .filter(({ owned, made }) => owned || (join === "app" && made === "form"))
           .map((collection) => (
             <RecordsOf
               key={collection.name}
@@ -222,11 +239,13 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           ))}
         <Notes about={{ kind: "person", collection: null, id }} />
         <GroupsOf person={person} />
-        {canEdit && (
+        {canEdit && (!person.userId || hasLanguages || Object.keys(own).length > 0) && (
           <Section title={text.details}>
             <Form form={form}>
               <PersonFields about={about} own={own} form={form} titles={titles} />
-              {hasSignedIn && <p className="text-muted-foreground">{text.emailFixed}</p>}
+              {hasSignedIn && join !== "app" && (
+                <p className="text-muted-foreground">{text.emailFixed}</p>
+              )}
             </Form>
           </Section>
         )}
@@ -245,7 +264,10 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           </Section>
         )}
         {sameMailbox.length > 0 && (
-          <Section title={text.sameMailbox} description={text.sameMailboxWhy}>
+          <Section
+            title={text.sameMailbox}
+            {...(join !== "app" && { description: text.sameMailboxWhy })}
+          >
             <ul className="grid gap-1.5">
               {sameMailbox.map((other) => (
                 <li key={other.id}>
@@ -295,7 +317,7 @@ function useActions(person: Person): PersonActions {
   const canEdit = useCan()("people.edit");
   const { accounts, collections } = useSite();
   const whatStays = useWhatStays();
-  const canSignIn = accounts !== null && accounts.join !== null;
+  const canSignIn = accounts !== null && accounts.join !== null && accounts.join !== "app";
   const [held, setHeld] = useState<PersonActions["held"]>();
   const name = nameOfPerson(person);
   return {

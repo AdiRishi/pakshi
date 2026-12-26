@@ -208,6 +208,8 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     },
     facts,
   );
+  // The order must already reflect the returned goods when it hears about the refund.
+  yield* runTheirs(Effect.succeed(also));
   yield* carryOut(facts, plan, {
     request: crypto.randomUUID(),
     cause,
@@ -215,7 +217,6 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     once,
     asked: amount?.minorUnits ?? null,
   });
-  yield* runTheirs(Effect.succeed(also));
 });
 
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */

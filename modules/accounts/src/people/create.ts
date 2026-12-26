@@ -29,9 +29,9 @@ import { needsInvitation } from "./may-sign-in.ts";
 import { checkJoins } from "./opens.ts";
 import {
   cleanEmail,
+  foldedPerson,
   describeRow,
   findPersonByEmail,
-  type AccountRow,
   type PersonRow,
 } from "./rows.ts";
 
@@ -43,7 +43,7 @@ export const encodeFields = (stored: Stored) =>
   Effect.orDie(Schema.encodeEffect(StoredFields)(stored));
 
 /** Tells the site about a person who can sign in from now on. */
-export const tellCreated = Effect.fnUntraced(function* (account: AccountRow) {
+export const tellCreated = Effect.fnUntraced(function* (account: PersonRow) {
   return yield* (yield* Events).save("account.created", { account: yield* describeRow(account) });
 });
 
@@ -53,6 +53,7 @@ export const refuseBlocked = staffRefusal("not_allowed", forStaff.said("person.b
 export const newPerson = Effect.fnUntraced(function* (
   person: Omit<
     PersonRow,
+    | "user_id"
     | "id"
     | "created_at"
     | "updated_at"
@@ -62,17 +63,19 @@ export const newPerson = Effect.fnUntraced(function* (
     | "blocked_at"
     | "unfinished_since"
   >,
+  userId: string | null = null,
 ) {
   const { sql } = yield* Database;
   const now = timeText(yield* Clock.currentTimeMillis);
   const row: PersonRow = {
     ...person,
+    user_id: userId,
     id: crypto.randomUUID(),
     created_at: now,
     updated_at: now,
     version: 1,
     invited_at: null,
-    is_exception: person.may_sign_in && (yield* needsInvitation(person.email)),
+    is_exception: userId === null && person.may_sign_in && (yield* needsInvitation(person.email)),
     blocked_at: null,
     unfinished_since: null,
   };
@@ -80,13 +83,13 @@ export const newPerson = Effect.fnUntraced(function* (
   const { email_proven, may_sign_in, is_exception, created_at, joined_at } = row;
   const statements: readonly Statement<object>[] = [
     sql`INSERT INTO accounts
-        (id, email, name, phone, language, fields, email_proven, may_sign_in, is_exception,
-          created_at, updated_at, joined_at)
-      VALUES (${id}, ${email}, ${name}, ${phone}, ${language}, ${yield* encodeFields(fields)},
+        (id, user_id, email, name, phone, language, fields, email_proven, may_sign_in, is_exception,
+          created_at, updated_at, joined_at, folded)
+      VALUES (${id}, ${userId}, ${email}, ${name}, ${phone}, ${language}, ${yield* encodeFields(fields)},
         ${Number(email_proven)}, ${Number(may_sign_in)}, ${Number(is_exception)}, ${created_at},
-        ${created_at}, ${joined_at})`,
+        ${created_at}, ${joined_at}, ${foldedPerson(row)})`,
     ...(yield* useFiles(id, fields)),
-    ...(may_sign_in ? yield* tellCreated(yield* asAccount(row)) : []),
+    ...(may_sign_in ? yield* tellCreated(row) : []),
   ];
   return { row, statements };
 });

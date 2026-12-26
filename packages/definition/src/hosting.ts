@@ -35,6 +35,7 @@ export {
   fromPakshi,
   isTruePath,
   localProofHeader,
+  studioOriginPath,
   type SiteCaller,
 } from "./hosting/site-caller.ts";
 export {
@@ -62,3 +63,16 @@ export {
   workflowClass,
   workerCompatibility,
 } from "./hosting/workers.ts";
+export {
+  copyNight,
+  type BackupAction,
+  type Night,
+  backupClass,
+  nights,
+  erasedAccounts,
+  snapshotPrefix,
+  quoted,
+  readSchemaSql,
+  keptNights,
+  keepObjects,
+} from "./hosting/backups.ts";

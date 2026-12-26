@@ -240,6 +240,7 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
             ? unknown
             : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
       multiline?: boolean;
+      /** A phone number uses the region of the site's first language, such as GB in en-GB. */
       format?: "email" | "url" | "phone";
       maxLength?: number;
       /** Each language has its own text. */

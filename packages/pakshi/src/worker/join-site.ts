@@ -3,6 +3,7 @@ import {
   isTruePath,
   localProofHeader,
   requestHeaderName,
+  studioOriginPath,
   type SiteCaller,
 } from "@repo/definition/hosting";
 import { cameFromHeader, type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
@@ -17,7 +18,7 @@ import type {
 import { type Context, contextOf, runIn } from "../calling/context.ts";
 import { readCookie, signInOf, visitorOf } from "../calling/cookies.ts";
 import { decode } from "../data/decode.ts";
-import { type AnySite, type FilesOfTexts, partsOfSite } from "../define-site.ts";
+import { type AnySite, type FilesOfTexts, type StudioFiles, partsOfSite } from "../define-site.ts";
 import { signInPath } from "../features/accounts.ts";
 import { UnknownHandler } from "../handlers/registry.ts";
 import { receive, webhookAt } from "../handlers/webhooks.ts";
@@ -46,6 +47,7 @@ export interface SiteParts {
   readonly site: AnySite;
   /** What `src/texts` holds. */
   readonly texts?: FilesOfTexts;
+  readonly studio?: StudioFiles;
   /** What its stylesheet says, for emails. */
   readonly look?: SiteLook;
   /** What the addresses of TanStack Start's server functions begin with. An app can be without it. */
@@ -56,11 +58,12 @@ export interface SiteParts {
 interface Opened {
   readonly visit: Context;
   readonly draft: Draft | null;
+  readonly studio: string | null;
 }
 
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
-export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
-  const { definition, registry } = partsOfSite(site, texts, look);
+export function joinSite({ site, texts, look, serverFunctions, studio }: SiteParts) {
+  const { definition, registry, sitemap } = partsOfSite(site, texts, look, studio);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -68,13 +71,18 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
   const business = { actor: "business", extension: null, definition, ask: askAsBusiness } as const;
 
   /** For work that no visitor began. */
-  const contextIn = (env: SiteBindings, origin: string | null, work: Work) =>
+  const contextIn = (
+    env: SiteBindings,
+    origin: string | null,
+    work: Work,
+    readUser?: () => Promise<string | null>,
+  ) =>
     contextOf({
       work,
       site: { ask, definition },
       askRuntime: (call) => {
         call.headers.set(requestHeaderName, work.request);
-        return release.ask(env, call, work, { isOwn: true });
+        return release.ask(env, call, work, { isOwn: true, readUser });
       },
       findSecret: (name) => findText(env, name),
       workflows: env.WORKFLOWS,
@@ -83,11 +91,18 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     });
 
   /** For a request, before anybody knows who sent it. */
-  function contextFor(request: Request, env: SiteBindings, work: Work): Context {
+  function contextFor(
+    request: Request,
+    env: SiteBindings,
+    work: Work,
+    readUser?: () => Promise<string | null>,
+  ): Context {
     const page = pageOf(request);
     return {
-      ...contextIn(env, new URL(request.url).origin, work),
+      ...contextIn(env, new URL(request.url).origin, work, readUser),
+      ...(env.VERSION && { version: env.VERSION.id }),
       page,
+      country: request.headers.get("CF-IPCountry"),
       reads: languagesReadBy(request, page, definition),
       cameFrom: wayBack(
         request.headers.get(cameFromHeader) ?? request.headers.get("Referer"),
@@ -126,11 +141,12 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       // The page says it once.
       newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
     };
-    return { visit, draft: null };
+    return { visit, draft: null, studio: null };
   }
 
   return {
     definition,
+    sitemap,
     ask,
     openWithoutAsking,
     contextIn,
@@ -142,7 +158,13 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       release.ask(env, new Request(request), work),
 
     /** Answers everything below `/pakshi/`. `caller` is what the binding says through which it came. */
-    async answerPakshi(request: Request, env: SiteBindings, work: Work, caller: SiteCaller) {
+    async answerPakshi(
+      request: Request,
+      env: SiteBindings,
+      work: Work,
+      caller: SiteCaller,
+      readUser?: () => Promise<string | null>,
+    ) {
       const { pathname } = new URL(request.url);
       const webhook = webhookAt(pathname);
       if (webhook !== null)
@@ -150,7 +172,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
           receive(registry.webhooks, webhook, request, { scope: business, work }),
         );
       if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
-        return release.ask(env, new Request(request), work);
+        return release.ask(env, new Request(request), work, { readUser });
       const isTrue = await isFromRuntime(request, env, work, caller);
       if (!isTrue)
         return new Response("Not found", {
@@ -174,7 +196,10 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       const visitor = { ...visiting, preview: draft && visiting.preview };
       const { visit } = openWithoutAsking(request, context);
       const onlyLooks = context.onlyLooks || draft !== null;
-      return { draft, visit: { ...visit, visitor, onlyLooks } };
+      // Studio frames the live page before the first draft exists.
+      const framed = request.headers.get("Sec-Fetch-Dest") === "iframe";
+      const studio = framed || draft !== null ? await studioOrigin(context) : null;
+      return { draft, studio, visit: { ...visit, visitor, onlyLooks } };
     },
 
     /** What staff wrote for the forms of the page, which it only needs when it renders. */
@@ -215,6 +240,11 @@ async function isFromRuntime(
   await answer.body?.cancel();
   const said = answer.headers.get(localProofHeader);
   return said === null ? null : said === "true";
+}
+
+async function studioOrigin({ askRuntime }: Context) {
+  const response = await askRuntime(new Request(new URL(studioOriginPath, "https://runtime")));
+  return response.ok ? (URL.parse(await response.text())?.origin ?? null) : null;
 }
 
 function findText(env: SiteBindings, name: string) {

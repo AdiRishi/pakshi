@@ -118,9 +118,9 @@ export type FieldsBeside<D, F> = {
 type TakenFields<F, Names> = {
   readonly [K in keyof F]: K extends Names ? Problem<Taken<Pick<F, K>, Names>> : F[K];
 };
-type AccountFields<F> = {
-  readonly [K in keyof F]: K extends keyof Account
-    ? Problem<Taken<Pick<F, K>, keyof Account>>
+type AccountFields<F, Reserved> = {
+  readonly [K in keyof F]: K extends Reserved
+    ? Problem<Taken<Pick<F, K>, Reserved>>
     : F[K] extends { staff: "read" | "hidden" }
       ? Problem<`Staff change what the site keeps about a person. Remove staff from ${K & string}. To leave a field to some of them, use changeNeeds.`>
       : F[K] extends { visitor: "read" | "hidden"; optional: false; hasDefault: false }
@@ -218,7 +218,10 @@ type Options<S, K extends keyof S & keyof SiteDefinition> = {
     : Problem<`${K} has no option "${O & string}".`>;
 };
 type Option<S, K, O, Written> = [K, O] extends ["accounts", "fields"]
-  ? AccountFields<Written>
+  ? AccountFields<
+      Written,
+      keyof Account | (S extends { accounts: { join: unknown } } ? never : "userId")
+    >
   : [K, O] extends ["shop", "fields"]
     ? TakenFields<Written, keyof ProductBase | Exclude<OwnName<"content", true>, "language">>
     : [K, O] extends ["payments", "currencies"]
@@ -234,9 +237,13 @@ type CurrencyField<F, Name> = Name extends keyof F
 type LanguagesOf<S> = S extends { languages: readonly (infer L extends string)[] } ? L : never;
 /** Why a part can't work without another one. `never` if it can. */
 type Needing<S, K> = K extends "accounts"
-  ? S extends { email: object }
-    ? never
-    : 'accounts needs email, for sign-in codes. Add email: { from: "hello@your-domain.example" } to defineSite.'
+  ? S extends { accounts: { join: unknown } }
+    ? S extends { email: object }
+      ? never
+      : 'accounts needs email, for sign-in codes. Add email: { from: "hello@your-domain.example" } to defineSite.'
+    : S extends { pages: { signIn: string } }
+      ? never
+      : "Set pages.signIn to the sign-in page of your app and pass visitor to withPakshi, or set accounts.join for Pakshi sign-in."
   : K extends "payments"
     ? S extends { email: object }
       ? never

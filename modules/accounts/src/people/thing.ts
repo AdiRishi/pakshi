@@ -12,15 +12,26 @@ import { findPerson, findPersonByEmail, type PersonRow } from "./rows.ts";
 type Known = Pick<PersonRow, "name" | "email" | "phone">;
 
 /** What staff call somebody who may never have told the site a name. */
-export const nameOf = ({ name, email, phone }: Known) => name ?? email ?? phone ?? "";
+export const nameOf = ({
+  name,
+  email,
+  phone,
+  userId,
+}: Known & { readonly userId?: string | null }) => name ?? email ?? phone ?? userId ?? "";
 
 /** A person for the activity log, also of other modules that change something about them. */
-export const personThing = ({ id, ...person }: Known & Pick<PersonRow, "id">) =>
+export const personThing = ({
+  id,
+  name,
+  phone,
+  email,
+  user_id,
+}: Known & Pick<PersonRow, "id"> & { readonly user_id?: string | null }) =>
   ({
     kind: "person",
     id,
     accountId: id,
-    name: nameOf(person),
+    name: nameOf({ name, phone, email, userId: user_id ?? null }),
     needs: "people.read",
     isPersonal: true,
   }) satisfies Omit<Thing, "fields">;

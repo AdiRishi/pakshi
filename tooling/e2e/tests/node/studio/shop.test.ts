@@ -6,6 +6,7 @@ import {
   advanceTo,
   emails,
   messagesOn,
+  openCheckout,
   openPage,
   openStudio,
   order,
@@ -166,6 +167,43 @@ it("decides about a parcel that came back with a torn piece", async () => {
   await expect(page.getByRole("textbox", { name: "Tracking number" })).toBeVisible();
   // Another one goes to the buyer for the torn one.
   expect(await stockOf(product)).toEqual({ S: 2, M: 3 });
+});
+
+it("sells with cash on delivery, from the switch in Settings to what the courier asks for", async () => {
+  const { small } = await addJumper("Cash scarf", 4);
+  const page = await openStudio();
+  await openPage(page, "Settings");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Ways to pay/u })
+    .click();
+  await page.getByRole("switch", { name: "Offer cash on delivery" }).click();
+  await page.getByLabel("Fee").fill("2");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
+
+  const buyer = await openCheckout([small]);
+  await buyer.getByLabel("Email address").fill("cara@home.example");
+  await buyer.getByLabel("Name", { exact: true }).fill("Cara Rao");
+  await buyer.getByLabel("Street and number").fill("1 Mill Street");
+  await buyer.getByLabel("Town").fill("Leeds");
+  await buyer.getByLabel("Postcode").fill("LS1 1AA");
+  await expect(buyer.getByRole("button", { name: "Pay £21.95" })).toBeVisible();
+  await buyer.getByRole("radio", { name: /Cash on delivery/u }).check();
+  await buyer.getByRole("button", { name: "Order for £23.95" }).click();
+  await expect(buyer.getByRole("heading", { level: 1 })).toHaveText("Thank you, Cara Rao");
+  await expect(buyer.getByText("To pay at the door: £23.95")).toBeVisible();
+
+  const { page: packing, id, name } = await openOrder("Cash scarf");
+  await expect(packing.getByText("The courier asks for £23.95 at the door.")).toBeVisible();
+  await packing.getByRole("textbox", { name: "Tracking number" }).fill("CASH1");
+  await packing.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(packing.getByText(`${name} is sent`)).toBeVisible();
+  await staff.call("orders.report", { id, parcel: null, state: "delivered" });
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    status: "delivered",
+    due: { $money: [0, "GBP"] },
+  });
 });
 
 it("sends many orders with one scan after the other, and takes all of them back", async () => {
@@ -405,6 +443,9 @@ it("sells a new product in two sizes and two colours", async () => {
   await add("Colour", ["Moss", "Rust"]);
   await page.getByLabel("All, Price").fill("30");
   await page.getByLabel("Long, Rust, Price").fill("35");
+  await page.getByRole("button", { name: "More about Long, Rust" }).click();
+  await page.getByRole("menuitem", { name: "Recommended price" }).click();
+  await page.getByLabel("Long, Rust, Recommended price").fill("42");
   await page.getByLabel("Short, Moss, In stock").fill("4");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page
@@ -414,21 +455,45 @@ it("sells a new product in two sizes and two colours", async () => {
   await expect(messagesOn(page).getByText("It's in the shop")).toBeVisible();
 
   const id = page.url().split("/").at(-1) ?? "";
-  const { languages } = await staff.call("content.open", { collection: "shop/products", id });
-  expect(languages[0]?.values).toMatchObject({
-    variants: [
-      { options: [{ value: "Short" }, { value: "Moss" }], price: { $money: [3000, "GBP"] } },
-      { options: [{ value: "Short" }, { value: "Rust" }], price: { $money: [3000, "GBP"] } },
-      { options: [{ value: "Long" }, { value: "Moss" }], price: { $money: [3000, "GBP"] } },
-      { options: [{ value: "Long" }, { value: "Rust" }], price: { $money: [3500, "GBP"] } },
-    ],
+  const prices = await staff.call("shop.prices", { products: [id] });
+  expect(prices.find(({ price }) => price?.$money?.[0] === 3500)?.recommended).toEqual({
+    $money: [4200, "GBP"],
   });
-  expect(await staff.call("stock.of", { products: [id] })).toMatchObject([
+  const amounts = new Map(prices.map(({ variant, price }) => [variant, price?.$money?.[0]]));
+  const stock = await staff.call("stock.of", { products: [id] });
+  expect(stock.map(({ variant, options }) => [options, amounts.get(variant)])).toEqual([
+    [{ Size: "Short", Colour: "Moss" }, 3000],
+    [{ Size: "Short", Colour: "Rust" }, 3000],
+    [{ Size: "Long", Colour: "Moss" }, 3000],
+    [{ Size: "Long", Colour: "Rust" }, 3500],
+  ]);
+  expect(stock).toMatchObject([
     { options: { Size: "Short", Colour: "Moss" }, free: 4, isCounted: true },
     { isCounted: false },
     { isCounted: false },
     { isCounted: false },
   ]);
+});
+
+it("sets prices for several products in the list without republishing them", async () => {
+  const first = await addJumper("Shetland jumper", 4);
+  const second = await addJumper("Fair Isle jumper", 5);
+  const page = await openStudio();
+  await openPage(page, "Products");
+  await page.getByRole("button", { name: "Edit prices" }).click();
+  await paste(page.getByLabel("Shetland jumper, S, Price"), "23.50\n24");
+  await page.getByLabel("Fair Isle jumper, M, Price").fill("26");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  const prices = await staff.call("shop.prices", { products: [first.product, second.product] });
+  expect(
+    Object.fromEntries(prices.map(({ variant, price }) => [variant, price?.$money?.[0]])),
+  ).toEqual({
+    [first.small]: 2350,
+    [first.medium]: 2400,
+    [second.small]: 1800,
+    [second.medium]: 2600,
+  });
 });
 
 it("pastes warning numbers for several sizes and clears one to follow the shop", async () => {

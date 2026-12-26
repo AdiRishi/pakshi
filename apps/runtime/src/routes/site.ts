@@ -1,6 +1,11 @@
 import { onlyLooks } from "@repo/data/runtime";
 import { PressedBySchema } from "@repo/definition/schema";
-import { type CallAnswer, type Json, rememberGuestHeader } from "@repo/definition/wire";
+import {
+  appUserHeader,
+  type CallAnswer,
+  type Json,
+  rememberGuestHeader,
+} from "@repo/definition/wire";
 import { neededFor } from "@repo/module/contract";
 import {
   activityAt,
@@ -146,7 +151,14 @@ export const siteRoutes = HttpRouter.add(
       isRemembered = true;
     };
     const body = yield* calling(
-      { ...caller, visitor, browser, files, rememberGuest },
+      {
+        ...caller,
+        visitor,
+        browser,
+        files,
+        rememberGuest,
+        appUser: headers[appUserHeader.toLowerCase()],
+      },
       Effect.andThen(
         Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call, input)]),
         // What the code of a button does is done by whoever pressed it.

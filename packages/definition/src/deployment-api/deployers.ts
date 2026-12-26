@@ -8,7 +8,7 @@ import { newSecret, sha256 } from "../values/secrets.ts";
  */
 
 /** What a key opens. On Pakshi Cloud, a command gets one that is only for what it does. */
-export type DeployerPurpose = "everything" | "import" | "backup" | "restore";
+export type DeployerPurpose = "everything" | "import" | "backup" | "erasures" | "restore";
 
 const secondsValid = 900;
 

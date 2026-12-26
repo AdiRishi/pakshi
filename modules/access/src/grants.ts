@@ -1,6 +1,6 @@
 import { Accounts } from "@repo/accounts";
 import { labelOf, permissionToSee } from "@repo/definition";
-import { Call, Database, Jobs, rowsOf } from "@repo/module/runtime";
+import { Call, Database, Jobs, rowsOf, readCopyRows } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -75,6 +75,14 @@ export const forgetGrants = Effect.fnUntraced(function* ({
   ]);
 });
 
+export const copyGrants = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
+  const { sql } = yield* Database;
+  const access =
+    yield* readCopyRows(sql`SELECT collection, entry, kind, since, until, closes_at, ended
+    FROM access_grants WHERE account_id = ${account}`);
+  return { data: { access } };
+});
+
 const readOpen = rowsOf(Schema.Struct({ collection: Schema.String }));
 
 /** The collections in which somebody may open something now. */
@@ -132,3 +140,23 @@ export const accessServiceLayer = Layer.effect(
     });
   }),
 );
+
+export const claimGrants = Effect.fnUntraced(function* ({
+  account,
+  person,
+}: {
+  readonly account: string;
+  readonly person: string | null;
+}) {
+  if (!person) return;
+  const { sql, batch } = yield* Database;
+  yield* batch([
+    ...(yield* withNews(
+      account,
+      sql`UPDATE OR IGNORE access_grants SET account_id = ${account}
+      WHERE account_id = ${person}`,
+    )),
+    sql`DELETE FROM access_grants WHERE account_id = ${person}`,
+    sql`DELETE FROM access_told WHERE account_id = ${person}`,
+  ]);
+});

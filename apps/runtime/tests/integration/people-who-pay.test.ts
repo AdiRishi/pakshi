@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition/wire";
+import type { AppUser, Json } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
@@ -35,7 +35,7 @@ const stable = siteOf({
 });
 
 /** The site asks for a place in the stable, every month: for a visitor who is signed in, or by itself. */
-async function startPlace(more: { readonly [key: string]: Json }, session?: string) {
+async function startPlace(more: { readonly [key: string]: Json }, session?: string | AppUser) {
   const sale = {
     title: "Stable",
     amount: { $money: [1000, "GBP"] },
@@ -95,8 +95,23 @@ it("ends a subscription once when its owner goes, together with the record that 
   const states = () => rows("SELECT state, ended_because FROM payments_subscriptions");
   expect(await states()).toEqual([{ state: "active", ended_because: null }]);
 
+  const { version } = await olga.call("accounts.open", { id: accountId });
+  const { data } = await olga.call("accounts.copy", { id: accountId, version });
+  expect(data).toMatchObject({
+    payments: [{ title: "Stable", amount: 1000, currency: "GBP" }],
+    subscriptions: [{ title: "Stable", every: "month" }],
+  });
   await olga.call("accounts.delete", { id: accountId });
   await settle();
+  for (const table of [
+    "payments",
+    "payments_attempts",
+    "payments_subscriptions",
+    "pretend_bank",
+    "email_simulated",
+  ]) {
+    expect(JSON.stringify(await rows(`SELECT * FROM ${table}`))).not.toContain("ines@home.example");
+  }
   expect(await states()).toEqual([{ state: "ended", ended_because: "removed" }]);
   expect((await handlersSeen()).toSorted()).toEqual([
     "event:account.deleted:Hear it",
@@ -163,4 +178,139 @@ it("keeps a course for somebody who has never signed in and whose bill another o
   expect(await olga.call("access.list", { accountId: ann?.id ?? "" })).toMatchObject([
     { collection: "courses", opens: "all", because: "payment" },
   ]);
+});
+
+it("moves a guest's paid access only after the app verifies their address", async () => {
+  await openSite({
+    ...stable,
+    pages: { signIn: "/login" },
+    accounts: { join: "app", fields: { school: { kind: "text", optional: true } }, signInWith: [] },
+  });
+  const user = { id: "user_ines", email: "ines@home.example", emailVerified: false };
+  const canOpen = async (who: AppUser) =>
+    (await askAsSite("access.has", { collection: "courses", id: "art" }, null, who)).json();
+  expect(await canOpen(user)).toEqual({ ok: false });
+  const { ok } = await startPlace({
+    every: null,
+    opens: { courses: "all" },
+    buyer: { name: "Ines", email: user.email, place: null },
+  });
+  const deployer = await openDeployer(studioAddress);
+  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
+  expect(await canOpen(user)).toEqual({ ok: false });
+  const staff = await openAsOwner();
+  const people = async () =>
+    (await staff.call("accounts.list", { search: user.email, cursor: null })).items;
+  const guest = (await people()).find((who) => !who.hasAccount);
+  const about = { kind: "person", collection: null, id: guest?.id ?? "" } as const;
+  const { version } = await staff.call("accounts.open", { id: about.id });
+  await staff.call("accounts.change", {
+    id: about.id,
+    version,
+    values: { school: "École du Nord" },
+  });
+  await staff.call("notes.write", { about, text: "Collects the course book on Monday." });
+  const verified = { ...user, emailVerified: true };
+  expect(await canOpen(verified)).toEqual({ ok: true });
+  const [member] = await people();
+  const atSchool = await staff.call("accounts.list", {
+    search: "USER_INES",
+    where: { school: { contains: "ecole" } },
+    cursor: null,
+  });
+  expect(atSchool.items).toMatchObject([{ id: member?.id }]);
+  expect(
+    await staff.call("notes.list", { about: { ...about, id: member?.id ?? "" } }),
+  ).toMatchObject([{ text: "Collects the course book on Monday." }]);
+  expect(await canOpen({ ...verified, id: "user_other" })).toEqual({ ok: false });
+  expect(await canOpen({ ...verified, email: "new@home.example" })).toEqual({ ok: true });
+});
+
+it("keeps a plan and its payments with the app user after an address change", async () => {
+  await openSite({
+    ...stable,
+    pages: { signIn: "/login" },
+    accounts: { join: "app", fields: {}, signInWith: [] },
+  });
+  const user = { id: "user_ann", email: "ann@home.example", emailVerified: true };
+  const { ok } = await startPlace({}, user);
+  const deployer = await openDeployer(studioAddress);
+  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
+  const plans = async (who: AppUser) =>
+    (await askAsSite("payments.subscriptions", { accountId: null }, null, who)).json();
+  const payments = async (who: AppUser) =>
+    (
+      await askAsSite(
+        "payments.all",
+        { accountId: null, from: null, until: null, cursor: null },
+        null,
+        who,
+      )
+    ).json();
+
+  const moved = { ...user, email: "new@home.example" };
+  await askAsSite("accounts.sync", moved, null);
+  const other = { ...user, id: "user_ines" };
+  expect(await plans(other)).toEqual({ ok: [] });
+  expect(await payments(other)).toMatchObject({ ok: { items: [] } });
+  expect(await plans(moved)).toMatchObject({ ok: [{ title: "Stable" }] });
+  expect(await payments(moved)).toMatchObject({
+    ok: { items: [{ buyer: { email: moved.email } }] },
+  });
+});
+
+it("keeps a class readable when its guest student verifies their app account", async () => {
+  await openSite({
+    ...stable,
+    pages: { signIn: "/login" },
+    accounts: { join: "app", fields: {}, signInWith: [] },
+    collections: {
+      ...stable.collections,
+      classes: {
+        made: "records",
+        readers: ["studentId"],
+        fields: {
+          studentId: { kind: "account" },
+          roster: { kind: "group", fields: { leaderId: { kind: "account" } } },
+        },
+      },
+    },
+  });
+  const user = { id: "user_mira", email: "mira@home.example", emailVerified: false };
+  const { ok } = await startPlace({
+    every: null,
+    opens: { courses: "all" },
+    buyer: { name: "Mira", email: user.email, place: null },
+  });
+  const deployer = await openDeployer(studioAddress);
+  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
+  const staff = await openAsOwner();
+  const [guest] = (await staff.call("accounts.list", { search: user.email, cursor: null })).items;
+  await staff.call("records.create", {
+    collection: "classes",
+    id: "monday",
+    values: { studentId: guest?.id ?? "", roster: { leaderId: guest?.id ?? "" } },
+  });
+  const read = async (who: AppUser) =>
+    (
+      await askAsSite(
+        "data.get",
+        {
+          collection: "classes",
+          by: { id: "monday" },
+          language: null,
+          include: [],
+          withPrivate: false,
+        },
+        null,
+        who,
+      )
+    ).json();
+  expect(await read(user)).toEqual({ ok: null });
+  const verified = { ...user, emailVerified: true };
+  const current = await askAsSite("accounts.current", {}, null, verified);
+  const { ok: member } = await current.json<{ ok: { id: string } }>();
+  expect(await read(verified)).toMatchObject({
+    ok: { id: "monday", studentId: member.id, roster: { leaderId: member.id } },
+  });
 });

@@ -116,8 +116,8 @@ export type Ordered<V> = AnyOf<{
 }>;
 type Letters = AnyOf<{
   /**
-   * Finds these letters anywhere in the text. It takes A to Z as the same as a to z. Every other
-   * letter has to be the same, also an accent: "école" finds neither "École" nor "ecole".
+   * Finds these letters anywhere in the text. "ECOLE" finds "École", and "strasse" finds
+   * "Straße". Hindi and Arabic vowel signs still have to match.
    */
   readonly contains?: string;
   /** The same at the start of the text. */

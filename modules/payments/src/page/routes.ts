@@ -2,7 +2,7 @@ import { pageRoutes, type PageRoute, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { answerSubscription, cardGiven, showSubscription } from "./manage.ts";
-import { answerPayment, comeBack, showPayment, tellState } from "./pay.ts";
+import { answerPayment, comeBack, goToProvider, showPayment, tellState } from "./pay.ts";
 
 const pay = "/pakshi/pay/:secret";
 const manage = "/pakshi/subscriptions/:secret";
@@ -22,6 +22,7 @@ const route = <Answer, Failure, Services>(
 export const paymentRoutes = pageRoutes([
   route("GET", pay, showPayment),
   route("POST", pay, answerPayment),
+  route("GET", `${pay}/go`, goToProvider),
   route("GET", `${pay}/back`, comeBack),
   route("GET", `${pay}/state`, tellState),
   route("GET", manage, showSubscription),

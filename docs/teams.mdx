@@ -1,0 +1,29 @@
+---
+title: "Give a team its own site"
+description: "Give developers access to one team's projects and let the owner run the new site in Studio."
+---
+
+```sh
+PAKSHI_CLOUD=https://pakshi.acme-sites.com npx pakshi login
+```
+
+After [installation](./host.mdx), give developers this command with your organization's address. Run it in a site project with `@pakshi/cli` installed. Open the printed link, approve this computer and enter the code in the terminal. The code lasts ten minutes. Use `npx pakshi logout` when the computer should lose access.
+
+## Choose who can deploy
+
+People with an allowed email domain sign in by email code. Only administrators can invite outsiders. The first team has the organization's name. While it is the only team, new arrivals join it as developers. A developer can deploy code that reads every record on the team's sites. Check the allowed domains before putting private data there.
+
+For separate groups, open **Teams**, choose **New team**, then **Add somebody**. With multiple teams, new arrivals wait for a team assignment. Check **People** for anyone in no team. A person can belong to several teams.
+
+- Developers deploy, roll back, read source and set secrets for their team.
+- Leads also manage team membership, sites, domains, deploy keys, [backups](./backups.mdx) and [handovers](./move.mdx).
+- Administrators manage all teams, people and versions of Pakshi.
+
+## Create another site
+
+1. As a lead, choose **New site**. Select the team, a name such as `lake`, and where most visitors live. The name and database location stay fixed.
+2. Give the developer the project name. In the site's folder, set `pakshi.json` to `{ "cloud": "lake" }`. Follow [the deployment checks](./deploy.mdx) and deploy with the owner's agreement.
+3. Check `npx pakshi status`. For this example visitors go to `lake.acme-sites.com` and staff go to `lake--studio.acme-sites.com`. Use host-only cookies with the `__Host-` prefix in your own code. Sites share the parent domain.
+4. As a lead, run `npx pakshi owner owner@example.org` with the verified owner's email. Give the link privately to that person. Staff who only edit the site need [Studio roles](./roles.mdx). They need no deployment access.
+
+When someone leaves the organization, remove them in **People**. Check **Removed** for Studios still waiting to confirm removal and sites that need a new owner. Taking someone out of one team leaves their other memberships intact.

@@ -6,7 +6,7 @@ export const releasedProtocol = 0;
  * change adds a sentence to its reason, as for the format of a site.
  */
 export const protocolReasons = [
-  "The first one. A module sends the parts of an email and names a permission when it writes to staff.",
+  "The first one. A module sends the parts of an email and names a permission when it writes to staff. An app can sign in its own users, who can have no email address.",
 ];
 
 /**
