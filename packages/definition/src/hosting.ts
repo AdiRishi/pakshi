@@ -4,6 +4,7 @@ export {
   deployerFileOf,
   deployerKeyEnd,
   deployersFolder,
+  ownFolder,
   isOldDeployerFile,
   newDeployerKey,
   versionHeaderName,

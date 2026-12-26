@@ -111,12 +111,17 @@ const activate = Effect.fnUntraced(function* (release: number) {
 
 /** What the old key has locked can't be opened with another one, so it goes. */
 const renewKey = Effect.gen(function* () {
+  if (!(yield* hasTable("pakshi_releases")))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "This site has no data yet, so nobody can have its key.",
+    });
   const { storage, renewKey: renew } = yield* SiteObject;
   storage.transactionSync(() => {
     for (const statement of backupRules.withoutKey) storage.sql.exec(statement);
     renew();
   });
-});
+}).pipe(orRefuse);
 
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
@@ -154,6 +155,7 @@ export const newDatabase = (name: string): FakeDatabase => ({
   releases: [],
   live: null,
   liveRuntime: null,
+  key: randomUUID(),
   preparedBy: null,
 });
 

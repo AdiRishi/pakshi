@@ -61,7 +61,7 @@ const answerFor = (name: string, { at, isExact }: Found, undo: string): Answer =
   const mayBeEarlier =
     ", or up to a few minutes before that: Cloudflare notes the time of a state only every few minutes";
   return {
-    text: `The records of ${name} are as they were at ${when}${isExact ? "" : mayBeEarlier}. Everybody has to sign in again. Files that were deleted since then don't come back.\nTo return to the records from before this command, run:\n${undo}`,
+    text: `The records of ${name} are as they were at ${when}${isExact ? "" : mayBeEarlier}. Everybody has to sign in again. Files that were deleted since then don't come back. If the site's key was renewed since then, the old one stays worthless, and staff connect their authenticator apps again.\nTo return to the records from before this command, run:\n${undo}`,
     data: { at: when, undo },
   };
 };

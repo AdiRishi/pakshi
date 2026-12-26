@@ -12,8 +12,10 @@ export type DeployerPurpose = "everything" | "import" | "backup" | "restore";
 
 const secondsValid = 900;
 
-/** Where the files for keys are in the bucket. No file that somebody uploads gets there. */
-export const deployersFolder = "pakshi/deployers/";
+/** Where Pakshi keeps files of its own in a site's bucket. No file that somebody uploads gets there. */
+export const ownFolder = "pakshi/";
+/** Where the files for keys are in the bucket. */
+export const deployersFolder = `${ownFolder}deployers/`;
 
 const fileOf = async (endsAt: string, key: string) =>
   `${deployersFolder}${endsAt}.${await sha256(key)}`;

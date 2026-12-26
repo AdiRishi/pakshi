@@ -218,6 +218,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       fiber.interruptUnsafe();
       return result;
     },
+    renewKey: () => run(renewKey(name)),
     rollBack: (release: number | null = null) => run(rollBack(name, release)),
     setSecret: async (secret: string, value: string, ofSite: readonly string[] = []) => {
       await run(setSecret(name, { name: secret, value: Redacted.make(value) }, ofSite));

@@ -144,7 +144,7 @@ export const renewKey = Effect.fnUntraced(function* ({ confirm }: Confirmed) {
       Effect.as(Effect.andThen(check(name), cloud.secrets.renewKey({ params })), name),
   );
   return {
-    text: `${name} has another key now. Everybody has to sign in again, and staff connect their authenticator apps again.`,
+    text: `${name} has another key now. Everybody has to sign in again, and staff connect their authenticator apps again. Links for signing in that you made before don't work any more.`,
     data: { name },
   };
 });

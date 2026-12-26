@@ -58,7 +58,6 @@ export interface CloudSettings {
   readonly account: string;
   /** Lets this program change Workers, R2, KV and Artifacts there. */
   readonly token: string;
-  /** Every project's own secrets follow from it. Never change it. */
   /** For R2's S3 API. They read and write the bucket with the builds, and sign the uploads. */
   readonly bucketKeys: { readonly id: string; readonly secret: string };
   /** Instead of the global one. */

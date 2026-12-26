@@ -3,7 +3,7 @@ import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
-import { openAsOwner, openSite, openStudio, siteOf, studioAddress } from "../support/studio.ts";
+import { openAsOwner, openSite, openStudio, onSite, siteOf, studioAddress } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
 it("lets the first owner in with a link from the command line", async () => {
@@ -82,6 +82,20 @@ it("signs everybody out with another key for the site", async () => {
     password: "correct horse battery",
   });
   expect(await studio.call("staff.me", {})).toMatchObject({ name: "Olga" });
+});
+
+it("sends another code after the site got another key", async () => {
+  await openSite(siteOf({ accounts: { join: "anyone", signInWith: ["email"], fields: {} } }));
+  const askForCode = () =>
+    onSite("/pakshi/sign-in", {
+      method: "POST",
+      redirect: "manual",
+      headers: { Origin: "https://site.example" },
+      body: new URLSearchParams({ email: "asha@home.example", returnTo: "/" }),
+    });
+  expect((await askForCode()).status).toBe(200);
+  await (await openDeployer(studioAddress)).post("/deploy/key", "");
+  expect((await askForCode()).status).toBe(200);
 });
 
 it("keeps Studio's requests and the site's apart", async () => {

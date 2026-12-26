@@ -68,7 +68,7 @@ export const staffModule = defineModule(team, {
 
 export interface StaffOptions {
   readonly storage: SiteStorage;
-  /** Signs what browsers keep and locks the secrets of authenticator apps. It must never change. */
+  /** Signs what browsers keep and locks the secrets of authenticator apps. */
   readonly secret: Redacted.Redacted;
 }
 

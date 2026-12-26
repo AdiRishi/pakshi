@@ -189,7 +189,7 @@ This is for visitors. For Studio, use `pakshi owner`.
 
 `npx pakshi secret set WEATHER_KEY` asks for a value and stores it. It also works before the first deployment. `secret list` shows the names, and nobody can read a value again. Never put a secret in the code or in a chat.
 
-The site also has a key of its own, with which it signs sessions and the addresses of private files. It makes that key itself, and nobody ever sees it. If you think that somebody got it, for example from a file on a lost computer, run `npx pakshi secret renew`. It gives the site another one. Everybody then has to sign in again, and staff connect their authenticator apps again.
+The site also has a key of its own, with which it signs sessions and the addresses of private files. It makes that key itself, and nobody ever sees it. If you think that somebody got it, for example from a file on a lost computer, run `npx pakshi secret renew`. It gives the site another one. Everybody then has to sign in again, and staff connect their authenticator apps again. Links for signing in that you made before stop working too.
 
 Your code can only read the names that are in `secrets` in the definition. The others are for Pakshi, such as those of a payment provider.
 
