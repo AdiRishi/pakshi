@@ -1,3 +1,4 @@
+import { labelOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
@@ -20,7 +21,6 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { api, ask, type Answer } from "../api.ts";
-import { nameOf } from "../fields/describe.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
@@ -126,7 +126,7 @@ function Questions({ collection: { name, fields }, saved }: QuestionsProps) {
             .filter(([field]) => field !== "answers")
             .map(([field, one]) => (
               <li key={field} className="py-2.5">
-                {nameOf(field, one)}
+                {labelOf(field, one)}
               </li>
             ))}
         </ul>

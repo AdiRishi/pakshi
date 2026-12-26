@@ -16,7 +16,7 @@ import { announce } from "../receipts/announce.ts";
 import { askFirst } from "../refunding/ask-first.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { undoRecord } from "../refunding/mistake.ts";
-import { closeUnpaid } from "../refunding/refund.ts";
+import { checkLeft, closeUnpaid, leftOf } from "../refunding/refund.ts";
 import { takenByHand, wayOf } from "../rules/by-hand.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
@@ -174,6 +174,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
 /** There never was any money. Staff say whether the buyer still has to pay. */
 export const recordWasAMistake = Effect.fnUntraced(function* ({
   payment: id,
+  left,
   reason,
   outcome,
 }: InputOf<typeof money, "was_a_mistake">) {
@@ -189,6 +190,8 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
       const attempt = yield* recordOf(latest);
       if (!attempt) return yield* refuse(said("mistake.notByHand"));
       if (latest.mistaken) return { instead: latest.instead };
+      const facts = yield* readFacts({ payment: latest });
+      yield* checkLeft(leftOf(facts, id), left, latest.currency);
       const mistake = { payment: latest, attempt, staff, reason, outcome };
       return { instead: yield* undoRecord(mistake) };
     }),

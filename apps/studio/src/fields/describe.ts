@@ -1,4 +1,4 @@
-import { labelOf, type FieldDefinition } from "@repo/definition";
+import type { FieldDefinition } from "@repo/definition";
 import { dayText, moneyText, timeOfDayText } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { useTranslation } from "react-i18next";
@@ -137,5 +137,3 @@ export function useDescribe() {
     }
   };
 }
-
-export const nameOf = labelOf;

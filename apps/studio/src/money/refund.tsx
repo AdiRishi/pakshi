@@ -1,200 +1,258 @@
-import { wireMoney } from "@repo/definition/wire";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
-
-import { api, ask, type Answer, type Question } from "../api.ts";
-import { Choices } from "../components/choices.tsx";
-import { Dialog, FormDialog } from "../components/dialog.tsx";
-import { Loading, LoadFailed } from "../components/states.tsx";
-import { toasts } from "../components/toasts.tsx";
-import { useExplain } from "../errors.ts";
-import type { Payment } from "./data.ts";
 import {
-  amountBack,
-  RefundAmount,
-  useRefundWords,
-  useWhoGivesBack,
-  type TypedAmount,
-} from "./refund-amount.tsx";
+  Dialog,
+  FormDialog,
+  Loaded,
+  MoneyField,
+  Notice,
+  RadioField,
+  toast,
+  useForm,
+  useUi,
+} from "@repo/ui";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useState } from "react";
+
+import { api, ask, type Answer } from "../api.ts";
+import { useWords } from "../i18n/words.ts";
+import { refreshShopAndMoney, type Payment } from "./data.ts";
+import { useBuyerName, useMoney, useNames } from "./names.ts";
+import { useRefundWords, useWhoGivesBack } from "./refund-amount.tsx";
 import { SecondStep } from "./second-step.tsx";
-import { useBuyerName, useMoney, useNames } from "./words.ts";
+import { words } from "./words.ts";
 
 interface RefundProps {
-  payment: Pick<Payment, "id" | "title" | "buyer" | "isTest">;
+  payment: Pick<Payment, "id" | "title" | "buyer" | "isTest" | "left">;
   /** Begins with cancelling what they bought and no money, or with money alone. */
   begins?: "cancel" | "keep";
   onClose: () => void;
 }
 
+const isSameAmount = (one: WireMoney, other: WireMoney) => one.$money[0] === other.$money[0];
+
 /** Gives all or a part of a payment back, and says before that what will happen. */
-export const Refund = (props: RefundProps) => (
-  <SecondStep onClose={props.onClose}>
-    <AskRefund {...props} />
-  </SecondStep>
-);
-
-type Refunding = Pick<Question<"money.refund">, "amount" | "keep" | "seen">;
-
-function AskRefund({ payment, begins, onClose }: RefundProps) {
-  const { t } = useTranslation();
+export function Refund({ onClose, ...props }: RefundProps) {
   const client = useQueryClient();
-  const explain = useExplain();
-  const money = useMoney();
-  const name = useBuyerName()(payment.buyer);
-  // It names this refund, so that nothing goes back twice if the first answer gets lost.
-  const [once] = useState(() => crypto.randomUUID());
-  const prepared = useQuery({
-    ...ask("money.prepare_refund", { payment: payment.id }),
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-  });
-  const refund = useMutation({
-    mutationFn: (refunding: Refunding) =>
-      api.call("money.refund", { payment: payment.id, once, ...refunding }),
-    onSuccess: async (_, { amount }) => {
-      await client.invalidateQueries();
-      const provider = prepared.data?.byHandAt;
-      const back = { amount: money(amount), name };
-      const done = provider
-        ? t("refund.doneByHand", { ...back, provider })
-        : t(prepared.data?.wasByHand ? "refund.doneYourself" : "refund.done", back);
-      toasts.add({ title: amount.$money[0] > 0 ? done : t("refund.cancelled") });
-      onClose();
-    },
-    onError: async (error) => {
-      // A colleague was faster, so the amounts here are old.
-      if (error instanceof StaffRefusal && error.code === "condition") await prepared.refetch();
-    },
-  });
-  const help = t("refund.help", { name, title: payment.title });
-  const title = t(begins === "cancel" ? "refund.cancelTitle" : "refund.title");
-
-  if (!prepared.data)
-    return (
-      <Dialog open title={title} description={help} onClose={onClose}>
-        {prepared.error ? (
-          <LoadFailed error={prepared.error} retry={() => prepared.refetch()} />
-        ) : (
-          <Loading rows={3} />
-        )}
-      </Dialog>
-    );
+  // Also after an answer that got lost, and before anybody can refund once more.
+  const close = () => {
+    onClose();
+    refreshShopAndMoney(client).catch(reportError);
+  };
   return (
-    <RefundForm
-      key={prepared.data.seen}
-      prepared={prepared.data}
-      begins={begins}
-      title={title}
-      name={name}
-      help={help}
-      isTest={payment.isTest}
-      pending={refund.isPending}
-      problem={refund.error ? explain(refund.error) : undefined}
-      onClose={onClose}
-      onRefund={(refunding) => refund.mutate(refunding)}
-    />
+    <SecondStep onClose={close}>
+      <AskRefund {...props} onClose={close} />
+    </SecondStep>
   );
 }
 
-interface RefundFormProps {
+function AskRefund(props: RefundProps) {
+  const { payment, begins, onClose } = props;
+  const text = useWords(words);
+  // It names this refund until the dialog closes, whatever is read again in between. If the first
+  // answer gets lost, nothing goes back twice.
+  const [once] = useState(() => crypto.randomUUID());
+  const client = useQueryClient();
+  const readAgain = () => refreshShopAndMoney(client);
+  const [leftFirst] = useState(payment.left);
+  const prepared = useQuery({
+    ...ask("money.prepare_refund", { payment: payment.id, once, left: payment.left }),
+    placeholderData: keepPreviousData,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  // The page that leads here is older than a refund. Once it is read again, this asks again too.
+  const isOld = prepared.error instanceof StaffRefusal && prepared.error.code === "condition";
+  const readPayment = useEffectEvent(() => {
+    readAgain().catch(reportError);
+  });
+  useEffect(() => {
+    if (isOld) readPayment();
+  }, [isOld]);
+  if (prepared.data)
+    return (
+      <RefundForm
+        {...props}
+        once={once}
+        prepared={prepared.data}
+        isOther={!isSameAmount(leftFirst, payment.left)}
+        readAgain={readAgain}
+      />
+    );
+  return (
+    <Dialog
+      isOpen
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose();
+      }}
+      title={(begins === "cancel" ? text.cancelTitle : text.refundTitle)(payment.title)}
+    >
+      <Loaded from={prepared}>{() => null}</Loaded>
+    </Dialog>
+  );
+}
+
+interface RefundFormProps extends RefundProps {
+  once: string;
+  /** It is another one when a colleague or the bank was faster. */
   prepared: Answer<"money.prepare_refund">;
-  begins: RefundProps["begins"];
-  title: string;
-  name: string;
-  help: string;
-  isTest: boolean;
-  pending: boolean;
-  problem: string | undefined;
-  onClose: () => void;
-  onRefund: (refunding: Refunding) => void;
+  /** The page behind says something else than when somebody opened this. */
+  isOther: boolean;
+  readAgain: () => Promise<void>;
 }
 
 function RefundForm({
-  prepared,
+  payment,
   begins,
-  name,
-  help,
-  isTest,
-  onRefund,
-  ...dialog
+  once,
+  prepared,
+  isOther,
+  readAgain,
+  onClose,
 }: RefundFormProps) {
-  const { t, i18n } = useTranslation();
+  const text = useWords(words);
+  const { language } = useUi();
   const money = useMoney();
   const sayRefund = useRefundWords();
+  const name = useBuyerName()(payment.buyer);
   const whoGivesBack = useWhoGivesBack();
-  const { left, cancels, seen } = prepared;
+  const { left, cancels, byHandAt, wasByHand, seen } = prepared;
   const { titleOf, labelOf, opened } = useNames(cancels?.records ?? [], cancels?.opens ?? null);
-  const [typed, setTyped] = useState<TypedAmount>(
-    begins === "cancel" ? { amount: wireMoney(0, left.$money[1]) } : undefined,
-  );
-  const [chosen, setChosen] = useState(begins === "cancel" ? "end" : begins);
-  const [tried, setTried] = useState(false);
+  const [, currency] = left.$money;
+  const [seenFirst] = useState(seen);
 
-  // Whoever writes an amount mostly means a part, and then people keep what they bought.
-  const keeps = cancels === null || (chosen ?? (typed === undefined ? "end" : "keep")) === "keep";
-  const most = keeps ? left : cancels.most;
-  const refund = { typed, usual: keeps ? left : cancels.usual, most, orNothing: !keeps };
-  const amount = amountBack(refund);
-  const isNothing = amount?.$money[0] === 0;
+  interface Asked {
+    /** What somebody wrote in the place of the usual amount, in the smallest unit. */
+    readonly typed: { readonly units: number | null } | null;
+    readonly chosen: "ends" | "keeps" | null;
+  }
+  /** What the fields say together. */
+  const read = ({ typed, chosen }: Asked) => {
+    // Whoever writes an amount mostly means a part, and then people keep what they bought.
+    const keeps = cancels === null || (chosen ?? (typed ? "keeps" : "ends")) === "keeps";
+    const [most] = (keeps ? left : cancels.most).$money;
+    const [usual] = (keeps ? left : cancels.usual).$money;
+    return { keeps, most, units: typed ? typed.units : usual };
+  };
+  const form = useForm<Asked>({
+    saved:
+      begins === "cancel"
+        ? { typed: { units: 0 }, chosen: "ends" }
+        : { typed: null, chosen: begins === "keep" ? "keeps" : null },
+    check: (asked) => {
+      const { keeps, most, units } = read(asked);
+      const isEnough = units !== null && (units > 0 || !keeps);
+      if (isEnough && units <= most) return {};
+      return { typed: isEnough ? text.tooMuch(money(wireMoney(most, currency))) : text.aboveZero };
+    },
+    save: async (asked) => {
+      const { keeps, units } = read(asked);
+      if (units === null) return undefined;
+      const amount = wireMoney(units, currency);
+      try {
+        const refunding = { payment: payment.id, amount, keep: keeps, left, seen, once };
+        await api.call("money.refund", refunding);
+      } catch (error) {
+        const isRefused = error instanceof StaffRefusal;
+        // Without an answer, it may have worked. Nobody waits for that while the connection is gone.
+        if (!isRefused) readAgain().catch(reportError);
+        if (!isRefused || error.code !== "condition") throw error;
+        await readAgain();
+        return {};
+      }
+      const said = byHandAt
+        ? text.nowByHand(money(amount), byHandAt)
+        : (wasByHand ? text.nowYourself : text.refunded)(money(amount), name);
+      toast.success(units > 0 ? said : text.cancelled);
+      onClose();
+      return undefined;
+    },
+  });
+
+  const { keeps, most, units } = read(form.values);
+  const amount = units === null || units > most ? undefined : wireMoney(units, currency);
+  const isNothing = units === 0;
   // The bank took all of it already, so there is only something to cancel.
   const hasMoney = left.$money[0] > 0 || (cancels !== null && cancels.most.$money[0] > 0);
 
-  const list = new Intl.ListFormat(i18n.language);
+  const list = new Intl.ListFormat(language);
   const ends = cancels && [
-    ...cancels.records.map((record) =>
-      t("refund.record", { title: titleOf(record), label: labelOf(record.collection) }),
-    ),
-    ...(cancels.order === null ? [] : [t("refund.order", { title: cancels.order })]),
-    ...cancels.memberships.map((title) => t("refund.membership", { title })),
-    ...(opened.length ? [t("refund.access", { what: list.format(opened) })] : []),
+    ...cancels.records.map((record) => text.recordIn(titleOf(record), labelOf(record.collection))),
+    ...(cancels.order === null ? [] : [text.orderEnds(cancels.order)]),
+    ...cancels.memberships.map(text.membershipEnds),
+    ...(opened.length ? [text.accessEnds(list.format(opened))] : []),
   ];
-  const others = keeps ? [] : cancels.others.map(({ title }) => t("refund.other", { title }));
-
+  const others = keeps || !cancels ? [] : cancels.others.map(({ title }) => text.quoted(title));
+  const goesBack = (all: NonNullable<typeof amount>) => {
+    if (isNothing) return text.noMoney;
+    return others.length && units === most
+      ? text.allWith(money(all), name, list.format(others))
+      : sayRefund(all, wireMoney(most, currency), name);
+  };
+  const happens = amount && [
+    goesBack(amount),
+    ends && (keeps ? text.theyKeep : text.isCancelled(list.format(ends))),
+    !isNothing && whoGivesBack(prepared),
+    payment.isTest && text.testWhy,
+  ];
+  const overlay = {
+    isOpen: true,
+    onOpenChange: (isOpen: boolean) => {
+      if (!isOpen) onClose();
+    },
+    title: (begins === "cancel" ? text.cancelTitle : text.refundTitle)(payment.title),
+  };
+  if (prepared.given)
+    return (
+      <Dialog {...overlay}>
+        <p>
+          {prepared.given.$money[0] > 0 ? text.goesTo(money(prepared.given), name) : text.cancelled}
+        </p>
+      </Dialog>
+    );
+  if (!hasMoney && !ends)
+    return (
+      <Dialog {...overlay}>
+        <p>{text.nothingLeft}</p>
+      </Dialog>
+    );
   return (
     <FormDialog
-      {...dialog}
-      description={help}
-      action={
-        isNothing
-          ? t("refund.cancelTitle")
-          : amount
-            ? t("refund.confirm", { amount: money(amount), name })
-            : t("refund.action")
+      {...overlay}
+      form={form}
+      submit={
+        isNothing && !keeps
+          ? text.cancel
+          : text.refundConfirm(amount && !isNothing ? money(amount) : "")
       }
-      danger
-      onSubmit={() => {
-        setTried(true);
-        if (amount) onRefund({ amount, keep: keeps, seen });
+      needsPerson={{
+        kind: "refund",
+        consequence: happens ? happens.filter(Boolean).join(" ") : "",
       }}
     >
-      {hasMoney && <RefundAmount {...refund} tried={tried} onType={setTyped} />}
-      {ends && hasMoney && (
-        <Choices
-          label={t("refund.keepOrEnd")}
-          value={keeps ? "keep" : "end"}
-          onChange={setChosen}
-          options={[
-            { value: "end", label: t("refund.end"), help: list.format(ends) },
-            { value: "keep", label: t("refund.keep"), help: t("refund.keepHelp") },
-          ]}
+      {(isOther || seen !== seenFirst) && <Notice tone="waiting">{text.changedMeanwhile}</Notice>}
+      {hasMoney && (
+        <MoneyField
+          label={text.howMuch}
+          hint={text.atMost(money(wireMoney(most, currency)))}
+          currency={currency}
+          {...form.field("typed")}
+          value={units}
+          onChange={(next) => form.change("typed", { units: next })}
         />
       )}
-      <output className="bg-wash block rounded-xl px-4 py-3 text-pretty">
-        <span className="sr-only">{t("refund.summary")}: </span>
-        {amount && (
-          <>
-            {isNothing
-              ? t("refund.nothing")
-              : others.length && amount.$money[0] === most.$money[0]
-                ? t("refund.allWith", { amount: money(amount), name, others: list.format(others) })
-                : sayRefund(amount, most, name)}{" "}
-            {ends && (keeps ? t("refund.keeps") : t("refund.ends", { what: list.format(ends) }))}{" "}
-            {!isNothing && whoGivesBack(prepared)} {isTest && t("payments.testHelp")}
-          </>
-        )}
-      </output>
+      {ends && hasMoney && (
+        <RadioField
+          label={text.keepOrEnd}
+          choices={[
+            { value: "ends", label: text.ends, hint: list.format(ends) },
+            { value: "keeps", label: text.keeps, hint: text.keepsHint },
+          ]}
+          {...form.field("chosen")}
+          value={keeps ? "keeps" : "ends"}
+        />
+      )}
     </FormDialog>
   );
 }

@@ -267,6 +267,8 @@ test("Enter in a field of a dialog that moves money only leads to its button", a
     expect(refunded).toEqual([]);
     expect(document.activeElement).toBe(button);
   }
+  // Whoever holds it down has the focus on the button by then, and hasn't pressed that.
+  expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
   await press("Send it");
   expect(refunded).toEqual([50_00]);
 });

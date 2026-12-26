@@ -1,12 +1,13 @@
+import { Section, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 
 import { ask, type Question } from "../api.ts";
-import { Section } from "../layout/page.tsx";
+import { useWords } from "../i18n/words.ts";
 import { useSite } from "../shell/site.ts";
 import { MembershipLines, PaymentLines } from "./lines.tsx";
-import { useMoney } from "./words.ts";
+import { useMoney } from "./names.ts";
+import { words } from "./words.ts";
 
 /** Whether `MoneyAbout` has something to show. */
 export function useHasMoney(about: Question<"money.about">["about"]) {
@@ -29,40 +30,38 @@ export function MoneyAbout(props: MoneyAboutProps) {
 }
 
 function Money({ about, email }: MoneyAboutProps) {
-  const { t, i18n } = useTranslation();
+  const text = useWords(words);
+  const { language } = useUi();
   const money = useMoney();
   const { data } = useQuery(ask("money.about", { about }));
   if (!data) return null;
   const { paid, open, memberships, payments, hasMore } = data;
   if (!open.length && !memberships.length && !payments.length) return null;
-  const amounts = new Intl.ListFormat(i18n.language).format(paid.map(money));
+  const amounts = new Intl.ListFormat(language).format(paid.map(money));
   return (
     <Section
-      title={t("payments.about")}
-      help={paid.length > 0 && t("payments.aboutPaid", { amounts })}
-      actions={
-        hasMore &&
-        email && (
-          <Link to="/payments" search={{ q: email }} className="underline underline-offset-4">
-            {t("listing.showAll")}
-          </Link>
-        )
+      title={text.title}
+      description={paid.length > 0 ? text.paidInAll(amounts) : undefined}
+      action={
+        hasMore && email
+          ? { label: text.all, link: <Link to="/payments" search={{ q: email }} /> }
+          : undefined
       }
     >
       <div className="grid gap-6">
         {open.length > 0 && (
-          <div>
-            <h3 className="text-muted-foreground mb-1.5 font-normal">{t("payments.aboutOpen")}</h3>
-            <PaymentLines payments={open} />
+          <div className="grid gap-1.5">
+            <h3 className="text-muted-foreground font-normal">{text.stillOpen}</h3>
+            <PaymentLines label={text.stillOpen} payments={open} />
           </div>
         )}
         {memberships.length > 0 && (
-          <div>
-            <h3 className="text-muted-foreground mb-1.5 font-normal">{t("payments.aboutNext")}</h3>
-            <MembershipLines memberships={memberships} />
+          <div className="grid gap-1.5">
+            <h3 className="text-muted-foreground font-normal">{text.comesNext}</h3>
+            <MembershipLines label={text.comesNext} memberships={memberships} />
           </div>
         )}
-        {payments.length > 0 && <PaymentLines payments={payments} />}
+        {payments.length > 0 && <PaymentLines label={text.title} payments={payments} />}
       </div>
     </Section>
   );

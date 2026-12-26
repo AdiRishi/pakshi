@@ -148,9 +148,9 @@ it("gives back one month of a locker, and refuses if a repair would go back with
 
 /** What staff press in Studio, with what they see there. */
 async function decide(site: TestSite, payment: string, minorUnits: number, keep: boolean) {
-  const { seen } = await site.staff("money.prepare_refund", { payment });
+  const { seen, left } = await site.staff("money.prepare_refund", { payment, left: null });
   const amount = money(minorUnits);
-  await site.staff("money.refund", { payment, amount, keep, seen, once: "the-dialog" });
+  await site.staff("money.refund", { payment, amount, keep, left, seen, once: "the-dialog" });
   await site.settleDown();
 }
 
@@ -669,7 +669,7 @@ it("works a refund out from what the provider still has, before any notice of th
   const reference = paid?.reference ?? "";
   await site.bank.takeBack(reference, "refund", 7857);
   // Staff see it as soon as they want to refund.
-  expect(await site.staff("money.prepare_refund", { payment: id })).toMatchObject({
+  expect(await site.staff("money.prepare_refund", { payment: id, left: null })).toMatchObject({
     left: money(22_143),
   });
   await site.bank.takeBack(reference, "refund", 10_000);

@@ -1,88 +1,83 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
-import * as z from "zod/mini";
+import { DataTable, Page, useCursorPages, type ListView } from "@repo/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 
-import { Segments } from "../components/choices.tsx";
-import { Empty } from "../components/states.tsx";
-import { ListPage } from "../listing/list-page.tsx";
-import { Table } from "../listing/table.tsx";
-import type { ListView } from "../listing/view.ts";
-import { membershipsQuery } from "./data.ts";
+import { useWords } from "../i18n/words.ts";
+import { toAddress, toView, withKnownColumns } from "../lists/address.ts";
+import { useWhileHere } from "../lists/use-while-here.ts";
+import { keepWay } from "../lists/way.ts";
+import { membershipLists, membershipsQuery, type MembershipLine } from "./data.ts";
 import { MembershipMark } from "./marks.tsx";
+import { useBuyerName, useMoney } from "./names.ts";
 import { MoneyTabs } from "./tabs.tsx";
-import { useBuyerName, useMoney } from "./words.ts";
-
-const route = getRouteApi("/studio/payments/memberships");
-const Show = z.catch(z.enum(["running", "failing", "stopped", "over"]), "running");
+import { words } from "./words.ts";
 
 export function MembershipsPage() {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const money = useMoney();
   const nameOf = useBuyerName();
   const navigate = useNavigate();
-  const view = route.useSearch();
-  const show = Show.parse(view.show);
-  const query = useInfiniteQuery(membershipsQuery({ search: view.q ?? "", show }));
-  const memberships = query.data ?? [];
-  const onView = (change: Partial<ListView>) => {
-    navigate({
-      to: "/payments/memberships",
-      search: { ...view, ...change },
-      replace: true,
-    }).catch(reportError);
-  };
+  const whileHere = useWhileHere();
+  const columns = [
+    { name: "title", label: text.what, isText: true, cell: ({ title }: MembershipLine) => title },
+    {
+      name: "state",
+      label: text.comesNext,
+      onPhone: "below",
+      cell: (membership: MembershipLine) => <MembershipMark membership={membership} />,
+    },
+    {
+      name: "amount",
+      label: text.price,
+      isNumber: true,
+      onPhone: "beside",
+      cell: ({ amount, every }: MembershipLine) => text.every[every](money(amount)),
+    },
+  ] as const;
+  const address = withKnownColumns(
+    getRouteApi("/studio/payments/memberships").useSearch(),
+    columns,
+  );
+  const show = membershipLists.find((one) => one === address.list) ?? "running";
+  const view = toView({ ...address, list: show }, "running");
+  const { cursor, pages } = useCursorPages(view);
+  const query = useQuery({
+    ...membershipsQuery({ search: view.search.trim(), show, cursor }),
+    placeholderData: keepPreviousData,
+  });
+  const rows = query.data?.items;
+  useEffect(() => {
+    if (rows) keepWay("memberships", { address, ids: rows.map(({ id }) => id) });
+  }, [address, rows]);
   return (
-    <ListPage
-      title={t("memberships.title")}
-      intro={<MoneyTabs />}
-      tabs={
-        <Segments
-          label={t("listing.show")}
-          value={show}
-          onChange={(next) => onView({ show: next === "running" ? undefined : next })}
-          options={Show.def.innerType.options.map((value) => ({
-            value,
-            label: t(`memberships.show.${value}`),
-          }))}
-        />
-      }
-      view={view}
-      onView={onView}
-      query={query}
-      isEmpty={memberships.length === 0}
-      empty={<Empty title={t("memberships.none")} help={t("memberships.noneHelp")} />}
-    >
-      <Table
-        label={t("memberships.title")}
-        rows={memberships}
-        titleOf={({ buyer }) => nameOf(buyer)}
-        title={{ name: "buyer", label: t("payments.who"), isSortable: false }}
-        linkTo={({ id }) => ({ to: "/payments/memberships/$id", params: { id } })}
-        columns={[
-          {
-            name: "title",
-            label: t("payments.what"),
-            isSortable: false,
-            cell: ({ title }) => title,
-          },
-          {
-            name: "state",
-            label: t("memberships.next"),
-            isSortable: false,
-            cell: (membership) => <MembershipMark membership={membership} />,
-          },
-          {
-            name: "amount",
-            label: t("memberships.price"),
-            isSortable: false,
-            isNumber: true,
-            cell: ({ amount, every }) => t(`memberships.every.${every}`, { amount: money(amount) }),
-          },
-        ]}
+    <Page title={text.memberships} tabs={<MoneyTabs />}>
+      <DataTable
+        label={text.memberships}
+        rows={rows}
+        title={{
+          name: "buyer",
+          label: text.who,
+          textOf: ({ buyer }) => nameOf(buyer),
+          linkTo: ({ id }) => <Link to="/payments/memberships/$id" params={{ id }} />,
+        }}
+        columns={columns}
+        search={text.search}
         view={view}
-        onView={onView}
+        onView={(next: ListView) =>
+          whileHere(() =>
+            navigate({ to: "/payments/memberships", search: toAddress(next), replace: true }),
+          )
+        }
+        views={membershipLists.map((id) => ({ id, name: text.membershipLists[id], view: {} }))}
+        pages={pages(query.data?.nextCursor)}
+        isLoading={query.isPlaceholderData}
+        error={query.error}
+        onRetry={async () => {
+          await query.refetch();
+        }}
+        empty={{ title: text.membershipsNone, text: text.membershipsNoneWhy }}
       />
-    </ListPage>
+    </Page>
   );
 }

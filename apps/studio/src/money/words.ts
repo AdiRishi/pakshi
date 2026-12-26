@@ -1,58 +1,425 @@
-import { moneyText } from "@repo/definition/values";
-import type { HiddenMoney, WireMoney } from "@repo/definition/wire";
-import { useTranslation } from "react-i18next";
+import { de } from "../i18n/french.ts";
+import { inLanguages } from "../i18n/words.ts";
+import { words as ofLists } from "../lists/words.ts";
+import type { Membership } from "./data.ts";
 
-import { useTitles } from "../people/data.ts";
-import { useClock, useSite } from "../shell/site.ts";
+type State = Readonly<Record<Membership["state"], (when: string) => string>>;
+type Next = "charge" | "chargeAgain" | "remind" | "end" | "endFailing" | "start";
+/** What Pakshi does next, and what it takes from which card. */
+type SayNext = (when: string, amount: string, card: string) => string;
 
-/**
- * Gives a function that writes an amount as this reader does, such as "£12.50". One that they may not
- * see is empty.
- */
-export function useMoney() {
-  const { locale } = useClock();
-  return ({ $money: amount }: WireMoney | HiddenMoney) =>
-    amount ? moneyText(amount[0], amount[1], locale) : "";
-}
+const states: State = {
+  waiting: (when) => `Starts: ${when}`,
+  active: (when) => `Renews: ${when}`,
+  failing: (when) => `Payment failed. Ends unless paid: ${when}`,
+  paused: () => "Waits for your decision",
+  stopped: (when) => `Ends: ${when}`,
+  over: (when) => `Ended: ${when}`,
+};
+const next: Readonly<Record<Next, SayNext>> = {
+  charge: (when, amount, card) => `${amount} is charged to ${card}: ${when}`,
+  chargeAgain: (when, _, card) => `The card failed. Pakshi tries ${card} again: ${when}`,
+  remind: (when, amount) => `They get a link to pay ${amount}: ${when}`,
+  end: (when) => `It ends: ${when}`,
+  endFailing: (when) => `It ends if nobody pays: ${when}`,
+  start: (when) => `It starts: ${when}`,
+};
 
-/** Gives a function that says who paid. Somebody who didn't get that far has no name yet. */
-export function useBuyerName() {
-  const { t } = useTranslation();
-  return ({ name, email }: { name: string | null; email: string | null }) =>
-    name || email || t("payments.unknown");
-}
+export const words = inLanguages({
+  en: {
+    ...ofLists.en,
+    title: "Payments",
+    search: "Search by name, email, title or amount",
+    none: "Nobody has paid yet",
+    noneWhy: "What people pay on your website shows up here.",
+    lists: { all: "All", bills: "Open bills", failed: "Failed", refunded: "Refunded" },
+    listDone: { bills: "Every bill is paid", failed: "No payment failed" },
+    who: "From",
+    what: "For",
+    amount: "Amount",
+    state: "Status",
+    when: "When",
+    unknown: "No name yet",
+    standing: {
+      open: "Open",
+      started: "Not paid yet",
+      later: "Paid later",
+      processing: "On its way",
+      paid: "Paid",
+      refunded: "Refunded",
+      mistaken: "Never paid",
+      failed: "Failed",
+      cancelled: "Cancelled",
+    },
+    partBack: (amount: string) => `Paid, ${amount} refunded`,
+    partGoesBack: (amount: string) => `Paid, refund of ${amount} on its way`,
+    goesBack: "Refund on its way",
+    test: "Test",
+    testWhy: "This was paid with test keys, so no real money moved.",
 
-type Opens = Readonly<Record<string, readonly string[]>>;
-interface RecordName {
-  readonly collection: string;
-  readonly id: string;
-}
+    alerts: "Needs somebody",
+    solve: "Take it off the list",
+    solved: "It's off the list",
+    allOf: (name: string) => `Everything from ${name}`,
+    email: "Email",
+    order: "Order",
+    seeOrder: "See the order",
+    created: "Created",
+    opens: "Opens",
+    everythingIn: (part: string) => `Everything in ${part}`,
+    part: "Part of",
+    credit: "Taken off for an older membership",
+    left: "Still with you",
+    reference: (provider: string) => `At ${provider}`,
+    details: "Details",
+    refunds: "Refunds",
+    refundState: {
+      asked: "On its way",
+      processing: "On its way",
+      done: "Done",
+      failed: "Didn't work",
+      by_hand: "Waits for you",
+      won: "You have it again",
+    },
+    story: "What happened",
+    bill: "This is still open",
+    billWhy: "The link leads to the page where they pay it.",
+    copyLink: "Copy the link",
+    copyLinkOf: (title: string) => `Copy the link: ${title}`,
+    writeEmail: "Write an email",
+    mail: (amount: string, title: string, link: string) =>
+      `Hello,\n\nyou can pay ${amount} for “${title}” here:\n${link}\n`,
 
-/** Gives functions that name records, and what access opens, for a sentence. */
-export function useNames(records: readonly RecordName[], opens: Opens | null) {
-  const { t } = useTranslation();
-  const { collections, accounts } = useSite();
-  const entries = Object.entries(opens ?? {}).flatMap(([collection, ids]) =>
-    ids.filter((id) => id !== "all").map((id) => ({ collection, id })),
-  );
-  const titles = useTitles([...records, ...entries]);
-  const titleOf = ({ collection, id }: RecordName) =>
-    titles.find((one) => one.collection === collection && one.id === id)?.title ||
-    t("common.untitled");
-  const labelOf = (name: string) =>
-    collections.find((collection) => collection.name === name)?.label ??
-    accounts?.opens.find(({ collection }) => collection === name)?.label ??
-    name;
-  return {
-    titles,
-    titleOf,
-    labelOf,
-    opened: Object.entries(opens ?? {}).flatMap(([collection, ids]) =>
-      ids.map((id) =>
-        id === "all"
-          ? t("payments.everything", { label: labelOf(collection) })
-          : titleOf({ collection, id }),
-      ),
-    ),
-  };
-}
+    paidInAll: (amounts: string) => `Paid: ${amounts}`,
+    stillOpen: "Still open",
+    comesNext: "Comes next",
+
+    refund: "Refund…",
+    refundTitle: (title: string) => `Refund “${title}”`,
+    howMuch: "How much?",
+    atMost: (amount: string) => `At most ${amount}`,
+    tooMuch: (amount: string) => `Only ${amount} is left to refund.`,
+    aboveZero: "Enter an amount above zero.",
+    keepOrEnd: "What about what they bought?",
+    ends: "It's cancelled",
+    keeps: "They keep it",
+    keepsHint: "Only the money goes back.",
+    summary: "What happens",
+    goesTo: (amount: string, name: string) => `${amount} goes back to ${name}.`,
+    allWith: (amount: string, name: string, others: string) =>
+      `${amount} goes back to ${name}. That includes what was paid for ${others}.`,
+    quoted: (title: string) => `“${title}”`,
+    some: (amount: string, name: string, rest: string) =>
+      `${amount} goes back to ${name}, and ${rest} stays with you.`,
+    theyKeep: "They keep what they bought.",
+    isCancelled: (what: string) => `This is cancelled: ${what}.`,
+    recordIn: (title: string, list: string) => `“${title}” in ${list}`,
+    orderEnds: (title: string) => `“${title}”, and what wasn't sent goes back into the stock`,
+    membershipEnds: (title: string) => `the membership “${title}”`,
+    accessEnds: (what: string) => `access to ${what}`,
+    byHand: (provider: string) =>
+      `Pakshi can't refund with ${provider}. You do that there, and Studio reminds you until it's done.`,
+    yourself:
+      "This wasn't paid online, so you give the money back yourself. Studio reminds you until it's done.",
+    nowYourself: (amount: string, name: string) => `Now give ${amount} back to ${name}`,
+    refundConfirm: (amount: string) => `Refund ${amount}`,
+    refunded: (amount: string, name: string) => `${amount} goes back to ${name}`,
+    noMoney: "No money goes back.",
+    nothingLeft: "Nothing is left to refund. All of it has gone back.",
+    changedMeanwhile:
+      "Something about this payment has changed in the meantime. These are the amounts now.",
+    cancel: "Cancel what they bought",
+    cancelTitle: (title: string) => `Cancel “${title}”`,
+    cancelled: "It's cancelled",
+    refundRest: "Refund the rest",
+    leave: "Leave it as it is",
+    nowByHand: (amount: string, provider: string) => `Now refund ${amount} at ${provider}`,
+
+    settle: {
+      isDone: {
+        action: "I've refunded it",
+        title: "Is the money back?",
+        why: "Pakshi doesn't send it any more, and this goes off your list.",
+        saved: "Noted. It's off your list",
+      },
+      again: {
+        action: "Try again",
+        title: "Try to send it again?",
+        why: "Pakshi asks the payment provider once more. If the money went back already, it isn't sent twice.",
+        saved: "Pakshi tries it again now",
+      },
+      wasMarked: {
+        action: "Send the other one",
+        title: "Send the other one now?",
+        why: "The buyer still has to get it, so Pakshi sends it.",
+        saved: "Noted. Pakshi sends the other one now",
+      },
+    },
+    wasMarked: "The marked one",
+    wasOther: "The other one",
+    stepTitle: "First, a code from your phone",
+    stepWhy:
+      "A refund needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
+    stepAction: "Set it up",
+
+    memberships: "Memberships",
+    membershipsNone: "Nobody has a membership",
+    membershipsNoneWhy:
+      "When somebody buys something that renews every month or year, it shows up here.",
+    membershipLists: {
+      running: "Running",
+      failing: "Payment failed",
+      stopped: "Ending",
+      over: "Over",
+    },
+    every: {
+      month: (amount: string) => `${amount} a month`,
+      year: (amount: string) => `${amount} a year`,
+    },
+    price: "Price",
+    membershipState: states,
+    next,
+    replaced: "Another membership takes its place",
+    seeIt: "See it",
+    card: "Card",
+    noCard: "None. They pay each time with a link.",
+    for: "For",
+    noPayments: "Nothing was paid yet.",
+    stop: "End it…",
+    stopNow: "End it now…",
+    stopTitle: (title: string) => `End “${title}”?`,
+    stopWhy: "No money goes back. You can refund the last payment on its own page.",
+    stopConfirm: "End it",
+    whenEnds: "When?",
+    atEnd: "When what is paid is over",
+    atEndHint: (when: string) => `${when}. It doesn't renew.`,
+    now: "Now",
+    nowHint: "They lose it at once.",
+    nowHintRecord: (title: string, list: string) =>
+      `They lose it at once, and “${title}” in ${list} is deleted.`,
+    stopped: (when: string) => `It ends: ${when}`,
+    ended: "It has ended",
+
+    onlyTest: "This is a test. Your website has test keys, so no real money moves yet.",
+    cannotPay: (provider: string) => `Nobody can pay with ${provider} at the moment.`,
+    seeWhat: "See what to do",
+
+    file: "For the bookkeeper…",
+    fileTitle: "A file for the bookkeeper",
+    fileWhy:
+      "Every payment and every refund, for Excel or an accounting program. Tests aren't in it.",
+    howLong: "How long?",
+    month: "A month",
+    quarter: "A quarter",
+    otherDays: "Other days",
+    otherDaysHint: "Such as a tax year.",
+    whichDays: "From when to when?",
+    whichPeriod: "Which one?",
+    download: "Download",
+  },
+  fr: {
+    ...ofLists.fr,
+    title: "Paiements",
+    search: "Rechercher un nom, un e-mail, un titre ou un montant",
+    none: "Personne n'a encore payé",
+    noneWhy: "Ce que les gens paient sur votre site s'affiche ici.",
+    lists: { all: "Tous", bills: "À payer", failed: "Échoués", refunded: "Remboursés" },
+    listDone: { bills: "Tout est payé", failed: "Aucun paiement n'a échoué" },
+    who: "De",
+    what: "Pour",
+    amount: "Montant",
+    state: "État",
+    when: "Date",
+    unknown: "Pas encore de nom",
+    standing: {
+      open: "À payer",
+      started: "Pas encore payé",
+      later: "Payé plus tard",
+      processing: "En route",
+      paid: "Payé",
+      refunded: "Remboursé",
+      mistaken: "Jamais payé",
+      failed: "Échoué",
+      cancelled: "Annulé",
+    },
+    partBack: (amount) => `Payé, ${amount} remboursés`,
+    partGoesBack: (amount) => `Payé, remboursement de ${amount} en route`,
+    goesBack: "Remboursement en route",
+    test: "Essai",
+    testWhy: "Payé avec des clés d'essai : aucun argent réel n'a circulé.",
+
+    alerts: "À régler",
+    solve: "Retirer de la liste",
+    solved: "Retiré de la liste",
+    allOf: (name) => `Tout ${de(name)}`,
+    email: "E-mail",
+    order: "Commande",
+    seeOrder: "Voir la commande",
+    created: "A créé",
+    opens: "Donne accès à",
+    everythingIn: (part) => `Tout dans ${part}`,
+    part: "Fait partie de",
+    credit: "Déduit pour un ancien abonnement",
+    left: "Encore chez vous",
+    reference: (provider) => `Chez ${provider}`,
+    details: "Détails",
+    refunds: "Remboursements",
+    refundState: {
+      asked: "En route",
+      processing: "En route",
+      done: "Fait",
+      failed: "Échoué",
+      by_hand: "À faire par vous",
+      won: "De nouveau à vous",
+    },
+    story: "Ce qui s'est passé",
+    bill: "Ceci reste à payer",
+    billWhy: "Le lien mène à la page de paiement.",
+    copyLink: "Copier le lien",
+    copyLinkOf: (title) => `Copier le lien : ${title}`,
+    writeEmail: "Écrire un e-mail",
+    mail: (amount, title, link) =>
+      `Bonjour,\n\nvous pouvez payer ${amount} pour « ${title} » ici :\n${link}\n`,
+
+    paidInAll: (amounts) => `Payé : ${amounts}`,
+    stillOpen: "Reste à payer",
+    comesNext: "Prochainement",
+
+    refund: "Rembourser…",
+    refundTitle: (title) => `Rembourser « ${title} »`,
+    howMuch: "Combien ?",
+    atMost: (amount) => `Au plus ${amount}`,
+    tooMuch: (amount) => `Il ne reste que ${amount} à rembourser.`,
+    aboveZero: "Saisissez un montant supérieur à zéro.",
+    keepOrEnd: "Et l'achat ?",
+    ends: "Il est annulé",
+    keeps: "Il reste valable",
+    keepsHint: "Seul l'argent est remboursé.",
+    summary: "Ce qui va se passer",
+    goesTo: (amount, name) => `${name} récupère ${amount}.`,
+    allWith: (amount, name, others) =>
+      `${name} récupère ${amount}, y compris ce qui a été payé pour ${others}.`,
+    quoted: (title) => `« ${title} »`,
+    some: (amount, name, rest) => `${name} récupère ${amount}, et vous gardez ${rest}.`,
+    theyKeep: "L'achat reste valable.",
+    isCancelled: (what) => `Annulé : ${what}.`,
+    recordIn: (title, list) => `« ${title} » dans ${list}`,
+    orderEnds: (title) => `« ${title} », et ce qui n'a pas été envoyé revient dans le stock`,
+    membershipEnds: (title) => `l'abonnement « ${title} »`,
+    accessEnds: (what) => `l'accès à ${what}`,
+    byHand: (provider) =>
+      `Pakshi ne peut pas rembourser avec ${provider}. Vous le faites là-bas, et Studio vous le rappelle jusqu'à ce que ce soit fait.`,
+    yourself:
+      "Cela n'a pas été payé en ligne, vous rendez donc l'argent vous-même. Studio vous le rappelle jusqu'à ce que ce soit fait.",
+    nowYourself: (amount, name) => `Rendez maintenant ${amount} à ${name}`,
+    refundConfirm: (amount) => `Rembourser ${amount}`,
+    refunded: (amount, name) => `${name} récupère ${amount}`,
+    noMoney: "Aucun argent n'est remboursé.",
+    nothingLeft: "Il ne reste rien à rembourser. Tout a déjà été remboursé.",
+    changedMeanwhile:
+      "Quelque chose a changé pour ce paiement entre-temps. Voici les montants actuels.",
+    cancel: "Annuler l'achat",
+    cancelTitle: (title) => `Annuler « ${title} »`,
+    cancelled: "L'achat est annulé",
+    refundRest: "Rembourser le reste",
+    leave: "Ne rien changer",
+    nowByHand: (amount, provider) => `Remboursez maintenant ${amount} chez ${provider}`,
+
+    settle: {
+      isDone: {
+        action: "J'ai remboursé",
+        title: "L'argent est-il remboursé ?",
+        why: "Pakshi n'essaie plus de l'envoyer, et ceci disparaît de votre liste.",
+        saved: "C'est noté, et retiré de votre liste",
+      },
+      again: {
+        action: "Réessayer",
+        title: "Réessayer d'envoyer l'argent ?",
+        why: "Pakshi demande encore une fois au prestataire de paiement. Si l'argent est déjà remboursé, il n'est pas envoyé deux fois.",
+        saved: "Pakshi réessaie maintenant",
+      },
+      wasMarked: {
+        action: "Envoyer l'autre",
+        title: "Envoyer l'autre maintenant ?",
+        why: "L'acheteur doit encore le recevoir, donc Pakshi l'envoie.",
+        saved: "C'est noté. Pakshi envoie l'autre maintenant",
+      },
+    },
+    wasMarked: "Celui déjà marqué",
+    wasOther: "L'autre",
+    stepTitle: "D'abord, un code de votre téléphone",
+    stepWhy:
+      "Pour rembourser, il faut une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",
+    stepAction: "Relier l'application",
+
+    memberships: "Abonnements",
+    membershipsNone: "Personne n'a d'abonnement",
+    membershipsNoneWhy:
+      "Les achats qui se renouvellent chaque mois ou chaque année s'affichent ici.",
+    membershipLists: {
+      running: "En cours",
+      failing: "Paiement échoué",
+      stopped: "Bientôt finis",
+      over: "Terminés",
+    },
+    every: {
+      month: (amount) => `${amount} par mois`,
+      year: (amount) => `${amount} par an`,
+    },
+    price: "Prix",
+    membershipState: {
+      waiting: (when) => `Début : ${when}`,
+      active: (when) => `Renouvellement : ${when}`,
+      failing: (when) => `Paiement échoué. Fin sans paiement : ${when}`,
+      paused: () => "Attend votre décision",
+      stopped: (when) => `Fin : ${when}`,
+      over: (when) => `Terminé : ${when}`,
+    },
+    next: {
+      charge: (when, amount, card) => `${amount} débités sur ${card} : ${when}`,
+      chargeAgain: (when, _, card) => `La carte n'a pas marché. Pakshi réessaie ${card} : ${when}`,
+      remind: (when, amount) => `Un lien pour payer ${amount} est envoyé : ${when}`,
+      end: (when) => `Fin : ${when}`,
+      endFailing: (when) => `Fin si personne ne paie : ${when}`,
+      start: (when) => `Début : ${when}`,
+    },
+    replaced: "Un autre abonnement prend sa place",
+    seeIt: "Voir",
+    card: "Carte",
+    noCard: "Aucune. Chaque paiement se fait avec un lien.",
+    for: "Pour",
+    noPayments: "Rien n'a encore été payé.",
+    stop: "Mettre fin…",
+    stopNow: "Mettre fin maintenant…",
+    stopTitle: (title) => `Mettre fin à « ${title} » ?`,
+    stopWhy: "Rien n'est remboursé. Vous pouvez rembourser le dernier paiement sur sa propre page.",
+    stopConfirm: "Mettre fin",
+    whenEnds: "Quand ?",
+    atEnd: "À la fin de ce qui est payé",
+    atEndHint: (when) => `${when}. Il n'est pas renouvelé.`,
+    now: "Maintenant",
+    nowHint: "L'accès s'arrête tout de suite.",
+    nowHintRecord: (title, list) =>
+      `L'accès s'arrête tout de suite, et « ${title} » dans ${list} est supprimé.`,
+    stopped: (when) => `Fin : ${when}`,
+    ended: "L'abonnement est terminé",
+
+    onlyTest:
+      "Ceci est un essai. Votre site a des clés d'essai : aucun argent réel ne circule encore.",
+    cannotPay: (provider) => `Personne ne peut payer avec ${provider} en ce moment.`,
+    seeWhat: "Voir quoi faire",
+
+    file: "Pour la comptabilité…",
+    fileTitle: "Un fichier pour la comptabilité",
+    fileWhy:
+      "Tous les paiements et tous les remboursements, pour Excel ou un logiciel de comptabilité. Les essais n'y sont pas.",
+    howLong: "Quelle durée ?",
+    month: "Un mois",
+    quarter: "Un trimestre",
+    otherDays: "D'autres jours",
+    otherDaysHint: "Par exemple une année fiscale.",
+    whichDays: "De quand à quand ?",
+    whichPeriod: "Lequel ?",
+    download: "Télécharger",
+  },
+});

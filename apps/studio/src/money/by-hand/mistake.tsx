@@ -1,11 +1,10 @@
 import { FormDialog, LongTextField, RadioField, toast, useForm } from "@repo/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { api, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import type { Payment } from "../data.ts";
-import { useBuyerName } from "../words.ts";
+import { useBuyerName } from "../names.ts";
 import { words } from "./words.ts";
 
 interface MistakeProps {
@@ -16,7 +15,6 @@ interface MistakeProps {
 /** Money that staff wrote down never came, and they say what is true now. */
 export function Mistake({ payment, onClose }: MistakeProps) {
   const text = useWords(words);
-  const client = useQueryClient();
   const navigate = useNavigate();
   const name = useBuyerName()(payment.buyer);
   const form = useForm<{
@@ -27,9 +25,8 @@ export function Mistake({ payment, onClose }: MistakeProps) {
     required: ["outcome", "reason"],
     save: async ({ outcome, reason }) => {
       if (!outcome) return;
-      const asked = { payment: payment.id, reason, outcome };
+      const asked = { payment: payment.id, left: payment.left, reason, outcome };
       const { instead } = await api.call("money.was_a_mistake", asked);
-      await client.invalidateQueries();
       toast.success(outcome === "owed" ? text.owedDone : text.cancelDone);
       onClose();
       if (instead !== null) await navigate({ to: "/payments/$id", params: { id: instead } });
