@@ -65,3 +65,14 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `This checkout isn't open any more`   | Start again from the cart. Keep the query string on [the checkout route](./checkout.mdx).                             |
 | `condition` when placing an order     | Refresh the quote. Submit the new `seen` for the selected delivery and payment only after the buyer agrees.           |
 | `Shippo needs a live key`             | Check `SHIPPO_TOKEN` for [live postage](./orders.mdx). For a pending purchase, check the courier before trying again. |
+
+## In an existing app
+
+| Message or symptom                      | What to do                                                                                    |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `Install Pakshi in the app first`       | Install both packages beside the Worker configuration and [run add](./existing-app.mdx).      |
+| `The binding PAKSHI lacks its props`    | Copy the service binding with `door: "site"` from `npx pakshi check`.                         |
+| `The app doesn't answer for Pakshi yet` | Wrap the Worker handlers with [withPakshi](./worker.mdx) and check the configured entry file. |
+| Sign-in serves the app homepage         | Send `/pakshi/*` to [the Worker](./existing-app.mdx) before static assets.                    |
+| `Pass visitor to withPakshi`            | [Read the app's session](./app-users.mdx), or set `accounts.join` to use Pakshi accounts.     |
+| `withPakshi could not read visitor`     | Check the session reader and its return value. The request continues as a guest.              |

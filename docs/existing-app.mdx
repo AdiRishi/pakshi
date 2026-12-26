@@ -1,0 +1,85 @@
+---
+title: "Add a blog and a contact form to an existing app"
+description: "Keep a TanStack Start app on its own Cloudflare Worker and let staff publish articles and read enquiries in Studio."
+---
+
+```sh
+npm install pakshi
+npm install -D @pakshi/cli
+npx pakshi add
+```
+
+```ts title="src/worker.ts"
+import handler from "@tanstack/react-start/server-entry";
+import { withPakshi } from "./pakshi.gen";
+
+export default withPakshi({ fetch: handler.fetch });
+```
+
+```ts title="src/site.ts"
+import { content, defineSite, field, form } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    articles: content({
+      label: "Journal",
+      path: "/journal/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        story: field.richText(),
+      },
+    }),
+    enquiries: form({
+      label: "Enquiries",
+      fields: {
+        email: field.text({ format: "email" }),
+        message: field.text({ multiline: true, maxLength: 2000 }),
+      },
+    }),
+  },
+});
+```
+
+```tsx title="src/routes/contact.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Form } from "pakshi/react";
+
+export const Route = createFileRoute("/contact")({
+  component: () => (
+    <Form to="enquiries" button={<button>Send</button>} thanks="We have your message.">
+      {(form) => (
+        <>
+          <label>
+            Email <input {...form.field("email")} />
+          </label>
+          {form.errors.email}
+          <label>
+            Message <textarea {...form.field("message")} />
+          </label>
+          {form.errors.message}
+        </>
+      )}
+    </Form>
+  ),
+});
+```
+
+Run the commands beside the app's `package.json` and `cloudflare.config.ts` or Wrangler file. Use Node 26. For an app [without Vite](./worker.mdx), use the same installation commands and the Worker example there.
+
+## Connect the Worker
+
+1. Review what `add` wrote. It creates missing files and prints edits for your existing files. If the framework supplied the Worker, point the entry at the new `src/worker.ts`. If you have a Worker already, wrap its default export in `withPakshi`. Keep its `fetch`, `queue`, `scheduled` and other handlers together. Leave named exports such as Durable Objects in place.
+2. Copy the printed `PAKSHI` binding into the Worker configuration alongside existing services. It points to a separate Runtime Worker. Keep `props: { door: "site" }`. Add `nodejs_compat`. For a single page app, route `/pakshi/*` to the Worker before static assets. Preserve the app's other Worker paths too.
+3. In the existing Vite config, add `import { pakshi } from "pakshi/vite"`. Put `pakshi()` first in `plugins`. Keep the Cloudflare, TanStack Start and React plugins. The app needs Vite 8. Ignore `.pakshi/` in Git and commit `pakshi.json` and `src/pakshi.gen.ts`. Pakshi rewrites the generated file.
+4. Copy `src/articles.ts` from [publish articles](./content.mdx) and add the [journal routes](./pages.mdx). Use the definition above. For a site with its own login, [connect the existing session](./app-users.mdx).
+5. Run `npx pakshi check` for missing edits. Run the app's own checks too. Start the usual development server. Open Studio at the separate address in the terminal.
+
+Publish one article and open its page. Send a message at `/contact` and check **Enquiries**. Try the app's own sign-in and an unrelated route. Pakshi handles `/pakshi/` and the app keeps its other routes. Staff sign in to Studio separately. To add email notifications, see [forms](./forms.mdx).
+
+## Launch with the app
+
+Confirm the account, Worker name and site address in `pakshi.json`. Keep `ownTool: true`. With permission to launch, run `npx pakshi runtime` and follow the printed upload command for your deployment tool. Upload the Runtime first, then deploy the app as usual. Repeat after each Pakshi upgrade. The command prints the live Studio address. Use [the owner command](./deploy.mdx) to give the first owner access. Keep the app's existing release process.

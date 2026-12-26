@@ -42,6 +42,7 @@ export default defineConfig({
         ],
       },
       { label: "Shop", items: ["/shop", "/products", "/cart", "/checkout", "/orders"] },
+      { label: "Existing apps", items: ["/existing-app", "/app-users", "/worker"] },
       { label: "Studio", items: ["/studio", "/roles", "/views", "/staff-language"] },
       {
         label: "Services",

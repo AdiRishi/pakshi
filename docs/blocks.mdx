@@ -48,6 +48,6 @@ Use the starter's site definition. Keep any existing root route settings when ad
 
 For a sign-in link, load the current account with [a query](./accounts.mdx) and pass the result as `account`. A null account shows the sign-in link. Omitting the prop hides both links.
 
-Run `npx pakshi add` to list the blocks in an installed site. `npx pakshi add sign-in account` copies editable pages. For a page that only needs your layout, set `pages.signIn` to your route and render `<SignIn />` from `pakshi/react` there. Set `pages.look` for colours and fonts.
+Run `npx pakshi add` to list the blocks in a site made with the starter. In [an existing app](./existing-app.mdx) the same command checks setup. `npx pakshi add sign-in account` copies editable pages. For a page that only needs your layout, set `pages.signIn` to your route and render `<SignIn />` from `pakshi/react` there. Set `pages.look` for colours and fonts.
 
 Commit `pakshi.blocks.json` with your edits before upgrading. `npx pakshi doctor` lists changes to copied blocks. Use `npx pakshi update` to merge them and inspect the result.

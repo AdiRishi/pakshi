@@ -31,6 +31,15 @@ import { site } from "../src/site";
 it("starts", async () => (await startTestSite(site)).stop());
 `;
 
+const continues = new Map([
+  ["pages", "content"],
+  ["cart", "shop"],
+]);
+const copiedBlocks = new Map([
+  ["blocks", ["header"]],
+  ["checkout", ["checkout", "order"]],
+]);
+
 async function samples(page: string) {
   const files = new Map<string, string>();
   const text = await readFile(page, "utf8");
@@ -42,11 +51,7 @@ async function samples(page: string) {
           : link.replace("node_modules/pakshi", installed),
       );
   }
-  const name = parse(page).name;
-  const base = new Map([
-    ["pages", "content"],
-    ["cart", "shop"],
-  ]).get(name);
+  const base = continues.get(parse(page).name);
   const source = base ? (await readFile(join(docs, base + ".md"), "utf8")) + text : text;
   for (const [, language, info, code] of source.matchAll(
     /^```(tsx?|css|json)\b(.*)\n([\s\S]*?)^```$/gmu,
@@ -73,7 +78,8 @@ for (const page of pages) {
   if (!files.has("src/site.ts"))
     await cp(join(starter, "src/site.ts"), join(folder, "src/site.ts"));
   if (!files.has("src/routes/index.tsx")) files.set("src/routes/index.tsx", homepage);
-  files.set("src/pakshi.gen.ts", register);
+  const hasWorker = files.has("src/worker.ts");
+  if (!hasWorker) files.set("src/pakshi.gen.ts", register);
   if (![...files.keys()].some((file) => file.endsWith(".test.ts")))
     files.set("tests/starts.test.ts", starts);
   for (const [file, code] of files) {
@@ -81,12 +87,16 @@ for (const page of pages) {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, code);
   }
-  if (name === "blocks" || name === "checkout") {
-    await cp(join(starter, "package.json"), join(folder, "package.json"));
+  const blocks = copiedBlocks.get(name);
+  if (hasWorker || blocks) {
+    const manifest = join(folder, "package.json");
+    if (name === "worker")
+      await writeFile(manifest, JSON.stringify({ dependencies: { pakshi: "*" } }));
+    else await cp(join(starter, "package.json"), manifest);
     if (name === "checkout") await writeFile(join(folder, "src/styles.css"), "");
-    const blocks = name === "blocks" ? ["header"] : ["checkout", "order"];
-    execFileSync("pakshi", ["add", ...blocks], { cwd: folder, stdio: "inherit" });
-    await rm(join(folder, "package.json"));
+    const args = blocks ? ["add", ...blocks] : ["generate"];
+    execFileSync("pakshi", args, { cwd: folder, stdio: "inherit" });
+    await rm(manifest);
   }
   await new Generator({ config: getConfig({ disableLogging: true }, folder), root: folder }).run();
 }
