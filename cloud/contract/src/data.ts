@@ -1,6 +1,7 @@
 import { BuildId } from "@repo/deploy/shared";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as Schema from "effect/Schema";
 
 import { OnProject, params, projectPath, WithLogin } from "./access.ts";
@@ -61,6 +62,7 @@ export const data = HttpApiGroup.make("data")
       params,
       /** The moment, as the project's Runtime names the one of now. Cloudflare has it two minutes later. */
       payload: Schema.Struct({ bookmark: Schema.String }),
+      success: HttpApiSchema.StreamUint8Array({ contentType: "application/zip" }),
       error,
     }).annotate(NeedsRole, "admin"),
 

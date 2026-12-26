@@ -20,13 +20,8 @@ export const openProjectToBackUp = Effect.fnUntraced(function* ({
     runtime: yield* openBackupCalls(patiently(cloud.data.openBackupDoor({ params }))),
     exportTo: (path: string, bookmark: string) =>
       patiently(
-        Effect.flatMap(
-          cloud.data.exportDatabase({
-            params,
-            payload: { bookmark },
-            responseMode: "response-only",
-          }),
-          ({ stream }) => Stream.run(stream, fs.sink(path, { mode: 0o600 })),
+        Effect.flatMap(cloud.data.exportDatabase({ params, payload: { bookmark } }), (copy) =>
+          Stream.run(copy, fs.sink(path, { mode: 0o600 })),
         ),
       ).pipe(Effect.as(true)),
   };
