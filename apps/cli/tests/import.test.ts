@@ -62,6 +62,12 @@ const definition: SiteDefinition = {
     },
     shelves: { made: "records", staff: "hidden", fields: { name: { kind: "text" } } },
     visits: { made: "records", fields: { day: { kind: "date" } } },
+    quotes: {
+      made: "records",
+      moderated: true,
+      unique: [["words"]],
+      fields: { words: { kind: "text" } },
+    },
   },
   pages: {},
   secrets: [],
@@ -479,6 +485,16 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   expect(await run("supplies", "sheets")).toMatchObject({ changed: ["Milk"], left: ["Rice"] });
   const after = (await listStock()).map(({ title, values }) => [title, values["left"]]);
   expect(Object.fromEntries(after)).toEqual({ 'Beans; "red"': 12, Rice: 1, Milk: 8 });
+});
+
+it("approves records only if whoever imports them says so", async () => {
+  await folder.write("sheets/quotes.csv", "words\nA gem\nSo kind\n");
+  const countOnline = () => ask("data.count", { collection: "quotes", language: null, where: {} });
+  expect(await run("quotes", "sheets")).toMatchObject({ new: ["A gem", "So kind"], published: [] });
+  expect(await countOnline()).toBe(0);
+  expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: { length: 2 } });
+  expect(await countOnline()).toBe(2);
+  expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: [] });
 });
 
 it("finds what a row points at, also where staff don't see it", async () => {

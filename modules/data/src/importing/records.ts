@@ -1,9 +1,10 @@
-import { Refusal } from "@repo/module/runtime";
+import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
 import type { Change } from "../contract/index.ts";
 import type { Collection } from "../schema/layout.ts";
+import { approve, type Moderated } from "../writing/moderation.ts";
 import { write } from "../writing/write.ts";
 import { findImported, rememberImported } from "./standing.ts";
 
@@ -28,6 +29,19 @@ export const saveRecords = Effect.fnUntraced(function* (
   );
   const changes = toSave.map(({ entry }) => changeFor(collection, entry, known.has(entry.id)));
   yield* write({ changes }, yield* rememberImported(collection, saved));
+});
+
+/** Everybody can read them from now on. */
+export const approveRecords = Effect.fnUntraced(function* (
+  collection: Moderated,
+  ids: readonly string[],
+) {
+  const { batch } = yield* Database;
+  const which = {
+    text: "m.id IN (SELECT value FROM json_each(?))",
+    values: [JSON.stringify(ids)],
+  };
+  yield* Effect.orDie(batch(yield* approve(collection, which)));
 });
 
 const isRight = new Refusal({ code: "condition", message: "This was only a check." });
