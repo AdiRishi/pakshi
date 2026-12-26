@@ -17,7 +17,7 @@ it("keeps a guest's cart when they sign in, and joins it with the one of their a
   await guest.add(small, 2);
   await shop.advance(1);
   await guest.add(medium);
-  const paying = await guest.goToPay(post);
+  const { url: paying } = await guest.goToPay(post);
 
   await shop.signIn("phone", "asha");
   const asha = browserOf(shop, "phone", "asha");
@@ -45,8 +45,7 @@ it("keeps what a guest is paying for when their account has an order already", a
   await atHome.goToPay(post);
   const guest = browserOf(shop, "phone");
   await guest.add(jumper.ids["S"] ?? "");
-  const paying = await guest.goToPay(post);
-  const { bank } = await guest.agree(paying);
+  const { url: paying, bank } = await guest.goToPay(post);
 
   await shop.signIn("phone", "asha");
   const asha = browserOf(shop, "phone", "asha");
@@ -130,7 +129,7 @@ it("adds up only what can be bought, as the checkout does", async () => {
     codeProblem: null,
     total: pounds(1620),
   });
-  expect((await asha.get(await asha.checkout())).text).toContain("Before delivery £16.20");
+  expect((await asha.get(await asha.checkout())).text).toContain("Total £20.15");
 });
 
 it("forgets a cart after a month, with everything that says whose it was", async () => {
@@ -139,7 +138,7 @@ it("forgets a cart after a month, with everything that says whose it was", async
   const jumper = await addProduct(shop, { sizes: { S: [1800, 9] } });
   const asha = browserOf(shop, "a-browser");
   await asha.add(jumper.ids["S"] ?? "", 2);
-  await asha.agree(await asha.goToPay({ ...post, name: "Asha Verma" }));
+  await asha.goToPay({ ...post, name: "Asha Verma" });
   const tables = (await shop.rows("SELECT name FROM sqlite_schema WHERE type = 'table'")).map(
     ({ name }) => String(name),
   );

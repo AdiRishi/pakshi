@@ -80,9 +80,10 @@ async function walk(seed: number) {
     pay: async () => {
       const buyer = pick(buyers);
       if ((await buyer?.cart())?.count === 0) await buyer?.add(variant);
-      const url = await buyer?.goToPay({ delivery: pick(["post", "post", "collect"]) ?? "post" });
-      const { bank = null } = url === undefined ? {} : ((await buyer?.agree(url)) ?? {});
-      if (bank === null || url === undefined) return;
+      const delivery = pick(["post", "post", "collect"]) ?? "post";
+      const paying = await buyer?.goToPay({ delivery });
+      if (!paying?.bank) return;
+      const { bank, url } = paying;
       if (next() < 0.2) return;
       const how = pick([{}, {}, { days: 3 }, { days: 3 }, { days: 2, bounces: true }]);
       if (next() < 0.7) await shop.pay(bank, how);
