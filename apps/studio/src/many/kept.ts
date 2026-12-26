@@ -6,6 +6,8 @@ const manyCalls = [
   "records.change",
   "records.delete",
   "records.bring_back",
+  "records.approve",
+  "records.send_back",
   "records.run_action",
   "content.publish",
   "content.unpublish",
