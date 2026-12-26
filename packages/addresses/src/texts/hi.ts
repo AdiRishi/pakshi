@@ -4,13 +4,16 @@ import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
   line1: "सड़क और मकान नंबर",
+  "line1.townland": "सड़क और मकान नंबर, या गाँव",
   line2: "फ़्लैट, मंज़िल या बिल्डिंग",
+  "line2.apartment": "अपार्टमेंट, सुइट या मंज़िल",
+  "line2.area": "इलाक़ा",
   "line2.district": "ज़िला",
   "line2.neighborhood": "मोहल्ला",
   "line2.suburb": "इलाक़ा",
-  "line2.townland": "गाँव या इलाक़ा",
   "line2.village_township": "गाँव या क़स्बा",
   "city.city": "शहर या क़स्बा",
+  "city.only": "शहर",
   "city.district": "ज़िला",
   "city.post_town": "शहर या क़स्बा",
   "city.suburb": "इलाक़ा या शहर",

@@ -14,6 +14,7 @@ export const en = {
   phone: "Phone number",
   phoneHelp: "In case there is a problem with the delivery.",
   country: "Country",
+  showFields: "Show the fields for this country",
   delivery: "How should it reach you?",
   free: "free",
   address: "Address",

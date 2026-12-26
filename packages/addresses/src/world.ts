@@ -61,22 +61,24 @@ export function placeForm(code: string, reader: Reader): PlaceForm | undefined {
   if (!country) return undefined;
   const say = forVisitors.in(reader);
   const { format, latin = format, needs, postcode } = country;
-  const { city = "city", area, region = "province", zip = "postal" } = country;
+  const { city = "city", area, flat, region = "province", street, zip = "postal", phone } = country;
   const rows = rowsOf(readsIt(country, reader.tag) ? format : latin);
   const asked = rows.flat();
+  const second = area ?? flat;
   const [pattern = "", example = ""] = postcode ?? [];
   const prefix = /([^\s%]+)%Z/u.exec(format)?.[1];
   return {
     country: code,
     rows,
     labels: {
-      line1: say("line1"),
-      line2: say(area ? `line2.${area}` : "line2"),
+      line1: say(street ? `line1.${street}` : "line1"),
+      line2: say(second ? `line2.${second}` : "line2"),
       city: say(`city.${city}`),
       region: say(`region.${region}`),
       postcode: say(`postcode.${zip}`),
     },
     needs: asked.filter((part) => needs.includes(letters[part])),
+    needsPhone: phone !== undefined,
     postcode: asked.includes("postcode") ? { pattern, example, ...(prefix && { prefix }) } : null,
     regions: asked.includes("region") ? regionsFor(country, reader) : [],
     mistakes: {

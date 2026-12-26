@@ -1,10 +1,11 @@
-import { autoComplete, type PlaceForm, type PlacePart } from "@repo/addresses";
+import { autoComplete, isNumber, type PlaceForm, type PlacePart } from "@repo/addresses";
 import type { Reader } from "@repo/definition/texts";
 import { describeThing, moneyText } from "@repo/definition/values";
 import { button, form, formParts, hidden, html, notice } from "@repo/pages";
 
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
-import type { Mistakes, Typed } from "./answers.ts";
+import { type Field, fieldsOf, type Mistakes, type Typed } from "./answers.ts";
+import { followCountry, ofCountry, showFields } from "./follow-country.ts";
 import { textOf, type Difference, type Quote } from "./quote.ts";
 
 export interface Shown {
@@ -83,9 +84,15 @@ const deliveries = (
   return html`<fieldset class="field">
     <legend>${say("delivery")}</legend>
     ${ways.map(
-      ({ id, name, help, price }) =>
+      ({ id, name, help, price }, index) =>
         html`<label class="check"
-          ><input type="radio" name="delivery" value="${id}" ${id === chosen && html`checked`} />
+          ><input
+            type="radio"
+            name="delivery"
+            value="${id}"
+            ${index === 0 && html`id="field-delivery"`}
+            ${id === chosen && html`checked`}
+          />
           <span
             >${name}, <strong>${price === 0 ? say("free") : money(price)}</strong>${
               help && html`<span class="help"><br />${help}</span>`
@@ -96,14 +103,6 @@ const deliveries = (
     ${mistakes.delivery !== undefined && html`<p class="wrong">${mistakes.delivery}</p>`}
   </fieldset>`;
 };
-
-/** The options of a country can be others, so the page is made again. It also works without this. */
-const followCountry = `
-const country = document.getElementById("field-country");
-country?.addEventListener("change", () => {
-  document.getElementById("looks").value = "yes";
-  country.form.submit();
-});`;
 
 /** The page for the address and the delivery. */
 export function checkoutForm(shown: Shown) {
@@ -121,7 +120,10 @@ export function checkoutForm(shown: Shown) {
       value: typed[part],
       error: mistakes[part],
       optional: !place.needs.includes(part),
-      attributes: { autocomplete: autoComplete[part] },
+      attributes: {
+        autocomplete: autoComplete[part],
+        inputmode: part === "postcode" && place.postcode && isNumber(place.postcode) && "numeric",
+      },
     };
     return part === "region" && place.regions.length
       ? select({
@@ -140,22 +142,42 @@ export function checkoutForm(shown: Shown) {
           </option>`,
       )}
     </select>
+    <p id="${showFields}">
+      <button class="second" name="looks" value="yes">${say("showFields")}</button>
+    </p>
   </div>`;
+  /** In the order of the page. */
+  const labels: readonly (readonly [Field, string])[] = [
+    ["email", say("email")],
+    ["name", say("name")],
+    ["phone", say("phone")],
+    ["delivery", say("delivery")],
+    ...place.rows.flat().map((part) => [part, place.labels[part]] as const),
+  ];
+  const wrong = labels.flatMap(([name, label]) => {
+    const error = mistakes[name];
+    return error === undefined ? [] : [{ name, label, error }];
+  });
 
   return {
     title: say("title"),
     wide: true,
     ...(countries.length > 1 && { script: followCountry }),
     body: html`<p class="lead">${say("lead")}</p>
-      ${trouble !== null && notice(trouble, true)}
-      ${quote.differences.map((difference) => notice(tell(difference, say, quote.currency)))}
-      ${codeProblem !== null && notice(codeProblem)}
-      <h2>${say("yourOrder")}</h2>
-      ${sums(quote, say, money)}
+      ${parts.mistakes(wrong)} ${trouble !== null && notice(trouble, true)}
+      <div id="${ofCountry.sums}">
+        ${quote.differences.map((difference) => notice(tell(difference, say, quote.currency)))}
+        ${codeProblem !== null && notice(codeProblem)}
+        <h2>${say("yourOrder")}</h2>
+        ${sums(quote, say, money)}
+      </div>
       ${form(
         { to: path },
-        hidden("seen", textOf(quote)),
-        html`<input type="hidden" id="looks" name="looks" value="" />`,
+        // Enter in a field presses the first button of a form.
+        html`<button hidden></button>`,
+        html`<div id="${ofCountry.seen}">
+          ${hidden("seen", textOf(quote))}${hidden(fieldsOf, quote.country)}
+        </div>`,
         input({
           name: "email",
           label: say("email"),
@@ -171,24 +193,32 @@ export function checkoutForm(shown: Shown) {
           error: mistakes.name,
           attributes: { autocomplete: "name" },
         }),
-        input({
-          name: "phone",
-          label: say("phone"),
-          help: say("phoneHelp"),
-          value: typed.phone,
-          error: mistakes.phone,
-          optional: true,
-          attributes: { type: "tel", autocomplete: "tel" },
-        }),
+        html`<div id="${ofCountry.phone}">
+          ${input({
+            name: "phone",
+            label: say("phone"),
+            help: say("phoneHelp"),
+            value: typed.phone,
+            error: mistakes.phone,
+            optional: !place.needsPhone,
+            attributes: { type: "tel", autocomplete: "tel" },
+          })}
+        </div>`,
         countries.length > 1 ? chooseCountry : hidden("country", quote.country),
-        deliveries(shown, say, money),
-        quote.deliveries.length > 0 && [
-          html`<h2>${say("address")}</h2>
-            ${collects && html`<p>${say("addressOnly")}</p>`}`,
-          place.rows.flat().map(ofPlace),
-        ],
-        // With another country there may be a way.
-        (quote.deliveries.length > 0 || countries.length > 1) && button(say("goOn")),
+        html`<div id="${ofCountry.place}">
+          ${deliveries(shown, say, money)}
+          ${
+            quote.deliveries.length > 0 && [
+              html`<h2>${say("address")}</h2>
+                ${collects && html`<p>${say("addressOnly")}</p>`}`,
+              place.rows.flat().map(ofPlace),
+            ]
+          }
+          ${
+            // With another country there may be a way.
+            (quote.deliveries.length > 0 || countries.length > 1) && button(say("goOn"))
+          }
+        </div>`,
       )}
       <p class="help">${say("goOnWhy")}</p>
       <p class="others"><a href="${back}" target="_top">${say("back")}</a></p>`,

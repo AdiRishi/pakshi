@@ -13,10 +13,16 @@ export interface Country {
   readonly language?: string;
   /** A regular expression for all of it, and an example. */
   readonly postcode?: readonly [pattern: string, example: string];
-  /** What people call a town, if it isn't a city. */
-  readonly city?: "city" | "district" | "post_town" | "suburb";
+  /** What the street line asks for, if that isn't only a street. */
+  readonly street?: "townland";
+  /** What the second line asks for, if it isn't a flat as in Britain. Without `area`. */
+  readonly flat?: "apartment" | "area";
+  /** Couriers phone the buyer there before they come. */
+  readonly phone?: "needed";
+  /** What people call a town, if it isn't a city. `only` is a city and never a town. */
+  readonly city?: "city" | "district" | "only" | "post_town" | "suburb";
   /** A part of a town, if addresses there have one. */
-  readonly area?: "district" | "neighborhood" | "suburb" | "townland" | "village_township";
+  readonly area?: "district" | "neighborhood" | "suburb" | "village_township" | undefined;
   /** A part of the country, if it isn't a province. */
   readonly region?:
     | "area"
@@ -41,7 +47,7 @@ interface Regions {
   readonly codes: string;
   /** What the post writes, where that isn't the code. */
   readonly keys?: string;
-  readonly names?: string;
+  readonly names?: string | undefined;
   readonly latin?: string;
   /** How their postcodes begin, as regular expressions. */
   readonly postcodes?: string;

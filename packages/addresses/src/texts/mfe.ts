@@ -4,13 +4,16 @@ import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
   line1: "Lari ek nimero",
+  "line1.townland": "Lari ek nimero, ouswa landrwa",
   line2: "Lapartman, letaz ouswa batiman",
+  "line2.apartment": "Lapartman, swit ouswa letaz",
+  "line2.area": "Landrwa",
   "line2.district": "Distrik",
   "line2.neighborhood": "Kartie",
   "line2.suburb": "Kartie",
-  "line2.townland": "Landrwa",
   "line2.village_township": "Vilaz",
   "city.city": "Lavil ouswa vilaz",
+  "city.only": "Lavil",
   "city.district": "Distrik",
   "city.post_town": "Lavil ouswa vilaz",
   "city.suburb": "Landrwa",

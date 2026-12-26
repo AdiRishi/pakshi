@@ -1,7 +1,7 @@
 import { readerOf } from "@repo/definition/texts";
 import { describe, expect, it } from "vitest";
 
-import { moveTo, type Place, readPlace, regionsAt, tidyPostcode } from "../src/index.ts";
+import { type Place, readPlace, regionsAt, tidyPostcode } from "../src/index.ts";
 import { addressLines, countries, placeForm } from "../src/world.ts";
 
 const formOf = (country: string, language = "en") => {
@@ -34,6 +34,8 @@ describe("lines", () => {
       ["Centro", "Rio de Janeiro-RJ", "20040-020"],
     ],
     ["AE", { city: "Marina", region: "DU" }, ["Dubai", "Marina"]],
+    ["MU", { city: "Port Louis", postcode: "11213" }, ["Port Louis 11213"]],
+    ["IE", { line2: "Flat 4", city: "Dublin", region: "D" }, ["Flat 4", "Dublin", "Co. Dublin"]],
   ])("writes one in %s as the post there does: %j", (country, parts, lines) => {
     expect(addressLines(place(country, { line1: "1 High Street", ...parts }), "en-GB")).toEqual([
       "1 High Street",
@@ -77,6 +79,9 @@ describe("a form", () => {
     expect(formOf("AE")).toMatchObject({ postcode: null, needs: ["line1", "region"] });
     expect(formOf("MU").needs).toEqual(["line1", "city"]);
     expect(formOf("AU").labels.city).toBe("Suburb");
+    expect(formOf("US").labels).toMatchObject({ line2: "Apartment, suite or floor", city: "City" });
+    expect(formOf("IE").labels.line2).toBe("Flat, floor or building");
+    expect(formOf("AE")).toMatchObject({ needsPhone: true, labels: { line2: "Area" } });
     expect(formOf("CA", "fr").regions.map(({ name }) => name)).toContain("Québec");
     expect(formOf("JP", "ja").rows[0]).toEqual(["postcode"]);
     expect(formOf("KR", "ko").rows).toEqual([
@@ -134,9 +139,14 @@ describe("what somebody typed", () => {
     };
     const { place: dubai } = readPlace(formOf("AE"), place("AE", { ...portland, region: "DU" }));
     expect(dubai).toEqual(place("AE", { line1: "2210 Thurman St", region: "DU" }));
-    expect(moveTo(formOf("IN"), place("IN", portland))).toEqual(
-      place("IN", { line1: "2210 Thurman St", city: "Portland" }),
-    );
+  });
+
+  it("takes a state only together with the country that somebody chose it for", () => {
+    const atlanta = { line1: "1 Peachtree St", city: "Atlanta", region: "GA" };
+    const goa = readPlace(formOf("IN"), place("IN", { ...atlanta, postcode: "403001" }));
+    expect(goa.place.region).toBe("GA");
+    const moved = readPlace(formOf("IN"), place("US", { ...atlanta, postcode: "999999" }));
+    expect(moved).toMatchObject({ place: { region: "" }, mistakes: { region: expect.anything() } });
   });
 
   it("says beside each part what is wrong with it, with an example", () => {

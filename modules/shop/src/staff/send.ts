@@ -90,7 +90,7 @@ export const stepBack = Effect.fn("shop.stepBack")(function* ({
 });
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
-const placeOf = Effect.fnUntraced(function* (typed: Place | null) {
+const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
   const form = typed && placeForm(typed.country, yield* staffReader);
   if (!form) return yield* staffRefusal("invalid", forStaff.said("order.address"));
   const { place, mistakes } = readPlace(form, typed);
@@ -99,7 +99,11 @@ const placeOf = Effect.fnUntraced(function* (typed: Place | null) {
     if (message === undefined) return [];
     return [{ field: "address", path: `address.${part}`, label: form.labels[part], message }];
   });
-  if (!problems.length) return place;
+  if (!problems.length) {
+    if (form.needsPhone && !phone?.trim())
+      return yield* staffRefusal("invalid", forStaff.said("order.phone"), { fields: ["phone"] });
+    return place;
+  }
   const says = { lines: problems.map(({ label, message }) => `${label}: ${message}`) };
   return yield* staffRefusal("invalid", says, { problems });
 });
@@ -120,7 +124,7 @@ export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
     return yield* staffRefusal("invalid", forStaff.said("order.country"));
   if (!name)
     return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
-  const place = order.collects ? null : yield* placeOf(address);
+  const place = order.collects ? null : yield* placeOf(address, phone);
   yield* saveOnce([
     yield* onlyIf(id, sql`state = 'paid'`),
     sql`UPDATE shop_orders SET ${sql.update({

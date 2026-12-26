@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../../api.ts";
+import { atFields } from "../../saving/refused.ts";
 import { useCountryName } from "../countries.ts";
 import { type Order, refreshShopAndMoney } from "../data.ts";
 
@@ -23,16 +24,17 @@ export function ChangeBuyer({ order, isOpen, onOpenChange }: ChangeBuyerProps) {
   const form = useForm({
     saved: { ...buyer, phone: phone ?? "", ...(place && { address: place }) },
     required: ["name", "email"],
-    save: async (values) => {
-      await api.call("shop.change_buyer", {
-        id,
-        name: values.name,
-        email: values.email,
-        phone: values.phone || null,
-        address: values.address ?? null,
-      });
-      await refreshShopAndMoney(client);
-    },
+    save: (values) =>
+      atFields(async () => {
+        await api.call("shop.change_buyer", {
+          id,
+          name: values.name,
+          email: values.email,
+          phone: values.phone || null,
+          address: values.address ?? null,
+        });
+        await refreshShopAndMoney(client);
+      }),
   });
   const { address: typed } = form.values;
   return (

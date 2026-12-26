@@ -1,7 +1,7 @@
 export { type Address, partsOfPlace, type Place, placeIn, type PlacePart } from "./address.ts";
 export {
   autoComplete,
-  moveTo,
+  isNumber,
   type PlaceForm,
   type PlaceMistakes,
   readPlace,

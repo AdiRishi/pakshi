@@ -5,6 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { Country } from "../src/country.ts";
+import { corrections } from "./corrections.ts";
 
 /** What Google has for one country, or for one in another of its languages. */
 interface Source {
@@ -20,7 +21,7 @@ interface Source {
   readonly state_name_type?: Country["region"];
   readonly zip_name_type?: Country["zip"];
   readonly locality_name_type?: Country["city"];
-  readonly sublocality_name_type?: Country["area"];
+  readonly sublocality_name_type?: Country["area"] | "townland";
   readonly sub_keys?: string;
   readonly sub_isoids?: string;
   readonly sub_names?: string;
@@ -87,6 +88,10 @@ function regionsOf(source: Source, others: readonly (readonly [language: string,
   };
 }
 
+/** Only Ireland has townlands, and it is corrected. */
+const areaOf = ({ sublocality_name_type: area }: Source) =>
+  area === "townland" ? "suburb" : (area ?? "suburb");
+
 async function countryOf(code: string): Promise<Country> {
   const source = await read(`/${code}`);
   const { lang = "en", languages = "", fmt = "%N%n%A%n%C", require: needs = "AC" } = source;
@@ -95,7 +100,7 @@ async function countryOf(code: string): Promise<Country> {
       .filter((language) => language !== lang && ours.includes(language))
       .map(async (language) => [language, await read(`/${code}--${language}`)] as const),
   );
-  return {
+  const country: Country = {
     format: cutFormat(fmt),
     ...(source.lfmt !== undefined && { latin: cutFormat(source.lfmt) }),
     needs: needs.replaceAll(/[^ACSZ]/gu, ""),
@@ -105,12 +110,13 @@ async function countryOf(code: string): Promise<Country> {
         postcode: [source.zip, split(source.zipex?.replaceAll(",", "~"))[0] ?? ""],
       }),
     ...(source.locality_name_type && { city: source.locality_name_type }),
-    ...(fmt.includes("%D") && { area: source.sublocality_name_type ?? "suburb" }),
+    ...(fmt.includes("%D") && { area: areaOf(source) }),
     ...(source.state_name_type && { region: source.state_name_type }),
     ...(source.zip_name_type && { zip: source.zip_name_type }),
     ...(source.sub_keys !== undefined &&
       fmt.includes("%S") && { regions: regionsOf(source, others) }),
   };
+  return { ...country, ...corrections.get(code)?.(country) };
 }
 
 const codes = split((await read("")).countries);

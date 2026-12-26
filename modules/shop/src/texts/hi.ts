@@ -18,6 +18,7 @@ export const hi = translation<typeof en>()({
   phone: "फ़ोन नंबर",
   phoneHelp: "डिलीवरी में कोई दिक़्क़त हो तो।",
   country: "देश",
+  showFields: "इस देश के लिए फ़ील्ड दिखाएँ",
   delivery: "यह आप तक कैसे पहुँचे?",
   free: "मुफ़्त",
   address: "पता",

@@ -23,6 +23,8 @@ export interface PlaceForm {
   readonly labels: Readonly<Record<PlacePart, string>>;
   /** What can't be left out. */
   readonly needs: readonly PlacePart[];
+  /** Whether nothing arrives there without a phone number. */
+  readonly needsPhone: boolean;
   /** Where the country has none, nobody is asked for one. */
   readonly postcode: {
     readonly pattern: string;
@@ -57,6 +59,10 @@ const plainDigits = (text: string) =>
     while (code - zero < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero -= 1;
     return String(code - zero);
   });
+
+/** Whether a phone can show its keys for numbers. */
+export const isNumber = ({ pattern }: { readonly pattern: string }) =>
+  !/[A-Z]/iu.test(pattern.replaceAll("\\d", ""));
 
 /** Puts spaces and hyphens where the example has them, counted from the end. */
 function spacedLike(example: string, bare: string) {
@@ -116,7 +122,7 @@ const findRegion = ({ regions }: PlaceForm, typed: string) =>
 /**
  * Reads what somebody typed: the postcode as the post writes it, the region as its code, and from the
  * postcode if they left it out. What the country doesn't have in its addresses is dropped, such as a ZIP
- * code from before they chose the Emirates. A postcode that is of another region than the chosen one is fine,
+ * code from before they chose the Emirates, and so is a region that they chose for another country. A postcode that is of another region than the chosen one is fine,
  * because no list is always right, and nobody should be unable to order for that.
  */
 export function readPlace(form: PlaceForm, typed: Place) {
@@ -124,18 +130,16 @@ export function readPlace(form: PlaceForm, typed: Place) {
   const asked = new Set(rows.flat());
   const postcode = tidyPostcode(form, typed.postcode);
   const [only, ...others] = postcode === null ? [] : regionsAt(form, postcode);
-  const known = typed.region.trim()
-    ? findRegion(form, typed.region)?.code
-    : others.length
-      ? undefined
-      : only?.code;
+  // "GA" is Georgia in the US and Goa in India.
+  const region = typed.country === form.country ? typed.region.trim() : "";
+  const known = region ? findRegion(form, region)?.code : others.length ? undefined : only?.code;
   const askedFor = (part: PlacePart, text = typed[part]) => (asked.has(part) ? text.trim() : "");
   const place: Place = {
     country: form.country,
     line1: askedFor("line1"),
     line2: askedFor("line2"),
     city: askedFor("city"),
-    region: askedFor("region", known),
+    region: askedFor("region", known ?? region),
     postcode: askedFor("postcode", postcode ?? undefined),
   };
   const mistakes: { [Part in PlacePart]?: string } = Object.fromEntries(
@@ -149,16 +153,3 @@ export function readPlace(form: PlaceForm, typed: Place) {
   return { place, mistakes };
 }
 export type PlaceMistakes = ReturnType<typeof readPlace>["mistakes"];
-
-/**
- * What is left of an address when somebody chooses this country for it. A browser that fills in a form
- * chooses the country at the same moment, so what can be right there stays.
- */
-export function moveTo(form: PlaceForm, typed: Place): Place {
-  const { place, mistakes } = readPlace(form, typed);
-  return {
-    ...place,
-    region: mistakes.region === undefined ? place.region : "",
-    postcode: mistakes.postcode === undefined ? place.postcode : "",
-  };
-}

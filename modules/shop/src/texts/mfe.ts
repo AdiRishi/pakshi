@@ -18,6 +18,7 @@ export const mfe = translation<typeof en>()({
   phone: "Nimero telefonn",
   phoneHelp: "Si ena enn problem avek livrezon.",
   country: "Pei",
+  showFields: "Montre bann detay pou sa pei-la",
   delivery: "Kouma ou anvi gagn li?",
   free: "gratis",
   address: "Ladres",

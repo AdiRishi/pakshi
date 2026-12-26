@@ -2,6 +2,7 @@ export const en = {
   done: "Done",
   goOn: "Go on",
   optional: "optional",
+  checkAgain: "Please look at this again.",
   elsewhere: "This form can't be used here",
   elsewhereWhy:
     "It was sent from another website, or your browser hides where it came from. Open the page on this website and try again.",

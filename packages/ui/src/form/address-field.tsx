@@ -1,5 +1,4 @@
 import {
-  autoComplete,
   type Place,
   type PlaceForm,
   type PlacePart,
@@ -37,7 +36,8 @@ function regionFor(form: PlaceForm, postcode: string, chosen: string) {
 
 /**
  * An address with the parts that it has in its country, in their order and by their names there. The
- * postcode chooses the state. A form isn't sent while something is missing or can't be right.
+ * postcode chooses the state. A form isn't sent while something is missing or can't be right. The
+ * address is somebody else's, so the browser doesn't offer the one of whoever types.
  */
 export function AddressField<Value extends Place>({
   label,
@@ -91,7 +91,6 @@ export function AddressField<Value extends Place>({
             ...(part === "postcode" && { region: regionFor(place, text, value.region) }),
           })
         }
-        autoComplete={autoComplete[part]}
         unreadable={unreadable}
       />
     );

@@ -18,6 +18,7 @@ export const ar = translation<typeof en>()({
   phone: "رقم الهاتف",
   phoneHelp: "في حال حدوث مشكلة في التوصيل.",
   country: "البلد",
+  showFields: "اعرض حقول هذا البلد",
   delivery: "كيف تريد استلامه؟",
   free: "مجاني",
   address: "العنوان",

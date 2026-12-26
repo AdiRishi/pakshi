@@ -17,7 +17,7 @@ const fields = [
   "region",
   "postcode",
 ] as const;
-type Field = (typeof fields)[number];
+export type Field = (typeof fields)[number];
 export type Typed = Readonly<Record<Field, string>>;
 export type Mistakes = { readonly [Name in Field]?: string };
 
@@ -45,6 +45,19 @@ export const readTyped = (form: FormData, known: Partial<Typed> = {}): Typed => 
   };
 };
 
+/** The name of the hidden field with the country whose fields a page has. */
+export const fieldsOf = "fieldsOf";
+
+/**
+ * What somebody typed, for the country that they chose. A state and a postcode count only where they
+ * were asked for: "GA" is Georgia in the US and Goa in India.
+ */
+export const typedFor = (country: string, from: string | File, typed: Typed): Typed => ({
+  ...typed,
+  country,
+  ...(from !== country && { region: "", postcode: "" }),
+});
+
 /** Checks what the buyer typed, for the ways of delivery that the page showed. */
 export function check(
   typed: Typed,
@@ -57,6 +70,7 @@ export function check(
   const { place, mistakes: inPlace } = readPlace(form, typed);
   const mistakes: Mistakes = {
     ...(isDelivered && inPlace),
+    ...(isDelivered && form.needsPhone && !typed.phone && { phone: form.mistakes.missing }),
     ...(!typed.name && { name: form.mistakes.missing }),
     ...(!isAddress(typed.email) && { email: say("emailWrong") }),
     ...(!delivery && { delivery: say("choose") }),

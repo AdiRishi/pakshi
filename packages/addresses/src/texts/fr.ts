@@ -4,13 +4,16 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   line1: "Rue et numéro",
+  "line1.townland": "Rue et numéro, ou lieu-dit",
   line2: "Appartement, étage ou bâtiment",
+  "line2.apartment": "Appartement, suite ou étage",
+  "line2.area": "Quartier",
   "line2.district": "District",
   "line2.neighborhood": "Quartier",
   "line2.suburb": "Quartier ou commune",
-  "line2.townland": "Lieu-dit",
   "line2.village_township": "Village ou commune",
   "city.city": "Ville",
+  "city.only": "Ville",
   "city.district": "District",
   "city.post_town": "Ville",
   "city.suburb": "Localité",

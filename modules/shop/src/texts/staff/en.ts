@@ -16,6 +16,7 @@ export const en = {
   "order.country":
     "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",
   "order.email": "Write an email address, such as asha@example.com.",
+  "order.phone": "Write a phone number. Couriers there call the buyer before they come.",
   "order.none": "There is no such order.",
   "order.tracking": "Paste the whole address, such as https://www.royalmail.com/track/AB123.",
   "price.wrong": "Write an amount in {currency}, and none below zero.",
