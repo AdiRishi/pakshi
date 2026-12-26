@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { defineModule, deriveKey, doing, type SiteStorage } from "@repo/module/runtime";
+import { defineModule, deriveKey, doing, nightly, type SiteStorage } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
@@ -10,6 +10,7 @@ import { colleagueEmail, guessedEmail, ownerEmail, passwordEmail } from "./email
 import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
+import { requireApp } from "./team/app-required.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { findColleagues } from "./team/finds.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
@@ -43,6 +44,7 @@ export const staffModule = defineModule(team, {
   handlers: {
     list: () => list,
     invite,
+    require_app: requireApp,
     cancel_invitation: cancelInvitation,
     change_role: changeRole,
     remove,
@@ -53,15 +55,7 @@ export const staffModule = defineModule(team, {
   },
   things: { member: memberThing, role: roleThing },
   jobs: [doing(cleanUpJob, () => cleanUp)],
-  schedules: () => [
-    {
-      name: cleanUpJob._tag,
-      job: cleanUpJob._tag,
-      payload: {},
-      cron: "41 * * * *",
-      timeZone: "UTC",
-    },
-  ],
+  schedules: (site) => [nightly(cleanUpJob, site)],
 });
 
 export interface StaffOptions {

@@ -1,4 +1,4 @@
-import { EmailPartSchema } from "@repo/definition/schema";
+import { EmailPartSchema, SaidSchema } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
 import { Bucket, Call, Database, Refusal, Site, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -9,10 +9,10 @@ import { readLogo } from "../changing/logo.ts";
 import type { Attachment } from "../email.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.ts";
-import { Delivery } from "./delivery.ts";
+import { Delivery, DeliveryFailed, type DeliveryRefused } from "./delivery.ts";
 
 export const deliverJob = job("email.deliver", {
-  /** Names this email to one person, also when the queue brings it twice. */
+  /** Names this email to one person, also when the job runs twice. */
   id: Schema.String,
   to: Schema.String,
   replyTo: Schema.NullOr(Schema.String),
@@ -33,24 +33,42 @@ export const ShownEmail = Schema.Struct({
   subject: Schema.optionalKey(Schema.String),
 });
 
-/** Longer than the queue or a colleague can bring an email back. */
+/** Longer than a job or a colleague can bring an email back. */
 export const remember = 31 * 86_400_000;
 
 /** If this failed the job, everybody would get the email again. */
 const markSent = Effect.fnUntraced(
-  function* (id: string) {
+  function* (id: string, address: string) {
     const { sql } = yield* Database;
     const now = yield* Clock.currentTimeMillis;
     yield* sql`INSERT INTO email_sent (id, sent_at) VALUES (${id}, ${now})
       ON CONFLICT DO NOTHING`;
     yield* sql`DELETE FROM email_sent WHERE sent_at < ${now - remember}`;
+    yield* sql`INSERT INTO email_last (one, address, sent_at) VALUES (1, ${address}, ${now})
+      ON CONFLICT DO UPDATE SET address = excluded.address, sent_at = excluded.sent_at, trouble = NULL, says = NULL`;
   },
   Effect.retry({ times: 2 }),
   Effect.catch((error) => log.error("An email is sent, but not marked", error)),
 );
 
+const writeSaid = Schema.encodeSync(Schema.fromJsonString(SaidSchema));
+
+/** Remembers that the last one didn't go out, and why, if that says nothing about its reader. */
+const markTrouble = Effect.fnUntraced(function* (
+  error: DeliveryRefused | DeliveryFailed,
+  address: string,
+) {
+  const { sql } = yield* Database;
+  const about = error._tag === "DeliveryRefused" ? error.about : "service";
+  const says = about === "reader" || !error.says ? null : writeSaid(error.says);
+  yield* sql`INSERT INTO email_last (one, address, trouble, says)
+    VALUES (1, ${address}, ${about}, ${says})
+    ON CONFLICT DO UPDATE SET trouble = excluded.trouble, says = excluded.says,
+      sent_at = iif(address = excluded.address, sent_at, NULL), address = excluded.address`;
+});
+
 /** `from` is an address, or a name with an address in angle brackets. */
-function senderOf(from: string, site: string) {
+export function senderOf(from: string, site: string) {
   const [, name = "", address = from] = /^(.*)<([^<>]+)>\s*$/u.exec(from) ?? [];
   return { name: name.trim() || site, address: address.trim() };
 }
@@ -99,12 +117,18 @@ export const deliver = Effect.fn("email.deliver")(
     const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
     const sending = { id, from, to, replyTo, unsubscribe, ...composed, attachments };
     yield* (yield* Delivery).deliver(sending).pipe(
-      // The queue doesn't bring back a job that ends with a refusal.
+      Effect.timeoutOrElse({
+        duration: until === null ? "1 minute" : "5 seconds",
+        orElse: () =>
+          Effect.fail(new DeliveryFailed({ message: "The email service didn't answer in time." })),
+      }),
+      Effect.tapError((error) => markTrouble(error, from.address)),
+      // A job that ends with a refusal isn't tried again.
       Effect.catchTag("DeliveryRefused", ({ message, says }) =>
         Effect.fail(new Refusal({ code: "invalid", message, says })),
       ),
     );
-    yield* markSent(id);
+    yield* markSent(id, from.address);
   },
   Effect.catchTags({ DeliveryFailed: Effect.die, SqlError: Effect.die }),
 );

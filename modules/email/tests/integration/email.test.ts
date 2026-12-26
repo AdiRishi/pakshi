@@ -34,7 +34,7 @@ it("doesn't repeat the emails of a job that runs again", async () => {
   expect(await site.emails()).toHaveLength(4);
 });
 
-it("sends an email once when the queue brings it twice", async () => {
+it("sends an email once when its job runs twice", async () => {
   const site = await openSite();
   await site.send({ to: "asha@home.example" });
   site.queue.push(...site.queue);
@@ -435,4 +435,44 @@ it("follows Pakshi again where the words of staff have a value that is gone", as
   // The site isn't in French any more.
   const all = await site.asStaff("email.list", {}, asEditor);
   expect(all.find(({ id }) => id === parcel.id)?.changed).toEqual(["en"]);
+});
+
+it("says that emails work only while the last one went out", async () => {
+  let code: string | undefined = "E_SENDER_NOT_VERIFIED";
+  const site = await openSite({
+    binding: {
+      send: async () => {
+        if (code) throw Object.assign(new Error("refused"), { code });
+        return { messageId: "1" };
+      },
+    },
+  });
+  const standing = async (to = "asha@home.example") => {
+    await site.send({ to });
+    await site.deliverAll();
+    return site.asStaff("email.standing", {}, asEditor);
+  };
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({ state: "unused" });
+  expect(await standing()).toMatchObject({
+    state: "unverified",
+    lastSentAt: null,
+    why: expect.stringContaining("hello@school.example"),
+  });
+  // Whoever puts the failed one away still reads it.
+  const [problem] = await site.problems();
+  await site.dismiss(problem?.failedJobs?.ids ?? []);
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({ state: "unverified" });
+  code = undefined;
+  expect(await standing()).toMatchObject({ state: "ready", why: null });
+  code = "E_RECIPIENT_SUPPRESSED";
+  // The page doesn't name whoever didn't get it, because this role may not see people.
+  expect(await standing("ben@home.example")).toMatchObject({ state: "refused", why: null });
+  // A release can give the site another address, of which nobody knows anything yet.
+  code = undefined;
+  expect(await standing()).toMatchObject({ state: "ready" });
+  await site.rows("UPDATE email_last SET address = 'old@school.example'");
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+    state: "unused",
+    lastSentAt: null,
+  });
 });

@@ -50,11 +50,10 @@ const list = Effect.fnUntraced(function* (prefix: string) {
   return keys.map(({ name }) => name.slice(prefix.length));
 });
 
-/** Lets the clock wake a project every minute. Doing it twice changes nothing. */
-export const startClock = (project: string) => write(directory.project(project), "1");
-export const stopClock = (project: string) => remove(directory.project(project));
-/** The names of the projects that the clock wakes. */
-export const listClockProjects = list(directory.project(""));
+/** Lets the runs of a project's workflows go on, or wait. Doing it twice changes nothing. */
+export const tellOnline = (project: string) => write(directory.online(project), "1");
+export const tellOffline = (project: string) => remove(directory.online(project));
+export const listOnline = list(directory.online(""));
 
 /** Sends the visitors of a hostname to a project. */
 export const connectDomain = (hostname: string, project: string) =>

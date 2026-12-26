@@ -8,17 +8,21 @@ import * as Schema from "effect/Schema";
 import type { StaffInput } from "../../contract/staff.ts";
 import { bringBackEntry } from "../../publishing/bring-back.ts";
 import { deleteEntry } from "../../publishing/delete-entry.ts";
-import { saveDraft, type EntryName } from "../../publishing/draft.ts";
+import type { EntryName } from "../../publishing/draft.ts";
 import { freeAddress } from "../../publishing/free-address.ts";
 import { publish } from "../../publishing/publish.ts";
 import { describeRepeat, repeat } from "../../publishing/repeat.ts";
 import { askForReview, sendBack, withdrawReview } from "../../publishing/review.ts";
+import { saveDraft } from "../../publishing/save-draft.ts";
 import { schedule, unschedule } from "../../publishing/schedule.ts";
+import { setPublishedAt } from "../../publishing/set-published-at.ts";
 import { stateAfter } from "../../publishing/state.ts";
+import { takeOfflineAt } from "../../publishing/take-offline-at.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
 import { listVersions, restoreVersion } from "../../publishing/versions.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForContent, mayDo } from "../find.ts";
+import { namingWhatNeeds } from "../still-needed.ts";
 
 type Seo = NonNullable<StaffInput<"content.save_draft">["seo"]>;
 
@@ -56,6 +60,8 @@ const changing =
 export const publishEntry = changing(publish);
 export const unpublishEntry = changing(unpublish);
 export const unscheduleEntry = changing(unschedule);
+export const takeEntryOfflineAt = changing(takeOfflineAt);
+export const setPublishedAtOfEntry = changing(setPublishedAt);
 export const askForReviewOfEntry = changing(askForReview);
 export const withdrawReviewOfEntry = changing(withdrawReview);
 export const sendEntryBack = changing(sendBack);
@@ -92,7 +98,7 @@ const checkOnline = Effect.fnUntraced(function* (input: EntryName) {
 
 export const removeEntry = Effect.fnUntraced(function* (input: StaffInput<"content.delete">) {
   yield* checkOnline(input);
-  yield* deleteEntry(input);
+  yield* deleteEntry(input).pipe(Effect.catchTag("Refusal", namingWhatNeeds(input.id)));
   return null;
 });
 

@@ -3,6 +3,21 @@ import { inLanguages } from "../i18n/words.ts";
 /** What the frame says itself. The pages have their own words beside them. */
 export const words = inLanguages({
   en: {
+    menu: {
+      home: "Home",
+      orders: "Orders",
+      products: "Products",
+      categories: "Categories",
+      stock: "Stock",
+      codes: "Discount codes",
+      media: "Pictures and files",
+      menus: "Menus",
+      oldAddresses: "Old addresses",
+      people: "People",
+      payments: "Payments",
+      settings: "Settings",
+    },
+    untitled: "Without a title",
     daily: "Day to day",
     website: "Website",
     reports: "Reports",
@@ -30,6 +45,21 @@ export const words = inLanguages({
     forDeveloper: "Details for whoever built your site",
   },
   fr: {
+    menu: {
+      home: "Accueil",
+      orders: "Commandes",
+      products: "Articles",
+      categories: "Catégories",
+      stock: "Stock",
+      codes: "Codes de réduction",
+      media: "Images et fichiers",
+      menus: "Menus",
+      oldAddresses: "Anciennes adresses",
+      people: "Personnes",
+      payments: "Paiements",
+      settings: "Réglages",
+    },
+    untitled: "Sans titre",
     daily: "Au quotidien",
     website: "Site web",
     reports: "Rapports",

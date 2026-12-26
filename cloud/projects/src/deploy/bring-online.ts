@@ -1,7 +1,7 @@
 import { waitEverywhere } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { startClock } from "../account/directory.ts";
+import { tellOnline } from "../account/directory.ts";
 import { Later } from "../outcome.ts";
 import { type Project, siteAddress } from "../platform.ts";
 import { deployRelease } from "./deploy-release.ts";
@@ -42,7 +42,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     else if ((yield* live.status).live !== site.release)
       yield* step(`Making release ${site.release} live`, live.activate(site.release));
     else {
-      yield* step("Starting the clock", startClock(project.name));
+      yield* step("Letting its workflows go on", tellOnline(project.name));
       const isEverywhere =
         !!atFirst.site ||
         (yield* step(

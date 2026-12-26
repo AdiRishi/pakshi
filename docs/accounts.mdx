@@ -36,47 +36,47 @@ export const site = defineSite({
 
 ```ts title="src/absences.ts"
 import { redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { refused } from "pakshi";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
-export const listMine = createServerFn().handler(async () => {
-  const account = await site.accounts.require();
-  const absences = await site.data.absences.all({
-    where: { evening: { gte: site.today() } },
-    orderBy: { evening: "asc" },
-  });
-  return { voice: account.voice, absences };
+export const listMine = query({
+  signedIn: true,
+  run: async ({ account }) => {
+    const absences = await site.data.absences.all({
+      where: { evening: { gte: site.today() } },
+      orderBy: { evening: "asc" },
+    });
+    return { voice: account.voice, absences };
+  },
 });
 
-const absence = z.object({ evening: z.iso.date() });
-
-export const addAbsence = createServerFn({ method: "POST" })
-  .validator((form: FormData) => absence.parse(Object.fromEntries(form)))
-  .handler(async ({ data }) => {
-    try {
-      await site.data.absences.create(data);
-    } catch (error) {
-      if (refused(error, "duplicate")) return "We know that already.";
-      throw error;
-    }
-    throw redirect({ to: "/" });
-  });
+export const addAbsence = action({
+  signedIn: true,
+  input: { evening: field.date() },
+  refusals: { duplicate: "We know that already." },
+  run: async ({ input }) => {
+    await site.data.absences.create(input);
+  },
+});
 
 /** For the leader of the choir, who is a visitor with a flag that only owners and code can set. */
-export const listAll = createServerFn().handler(async () => {
-  const { leader } = await site.accounts.require();
-  if (!leader) throw redirect({ to: "/" });
-  const absences = await site.system.data.absences.all({ include: { account: true } });
-  return absences.map(({ evening, account }) => ({ evening, who: account?.name ?? account?.email ?? account?.phone }));
+export const listAll = query({
+  signedIn: true,
+  run: async ({ account }) => {
+    if (!account.leader) throw redirect({ to: "/" });
+    const absences = await site.system.data.absences.all({ include: { account: true } });
+    return absences.map(({ evening, account: owner }) => ({
+      evening,
+      who: owner?.name ?? owner?.email ?? owner?.phone,
+    }));
+  },
 });
 ```
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { ActionForm } from "pakshi/react";
 
 import { addAbsence, listMine } from "../absences";
 
@@ -84,25 +84,29 @@ export const Route = createFileRoute("/")({ loader: () => listMine(), component:
 
 function Mine() {
   const { voice, absences } = Route.useLoaderData();
-  const add = useServerFn(addAbsence);
   return (
     <main>
       <h1>{voice}: when you can’t come</h1>
       {absences.map(({ id, evening }) => (
         <p key={id}>{evening}</p>
       ))}
-      <form action={(data) => void add({ data })}>
-        <input name="evening" type="date" required aria-label="Evening" />
-        <button>I can’t come</button>
-      </form>
+      <ActionForm action={addAbsence}>
+        {(form) => (
+          <>
+            <input {...form.field("evening")} aria-label="Evening" />
+            {form.errors.evening}
+            <button disabled={form.pending}>I can’t come</button>
+          </>
+        )}
+      </ActionForm>
       <a href="/pakshi/account">Your account</a> <a href="/pakshi/sign-out">Sign out</a>
     </main>
   );
 }
 ```
 
-- `site.accounts.current()` is the visitor's account, or `null`.
-- `site.accounts.require()` sends anyone else to the sign-in page. They come back to the page that they were on.
+- **`signedIn: true` on a query or an action** gives `run` the visitor's `account`. Anyone else goes to the sign-in page first, and comes back to the page that they were on. A form [goes on by itself](./actions.mdx#somebody-has-to-sign-in-first) then.
+- `site.accounts.current()` is the visitor's account, or `null`, for a page that is open to everybody.
 - `site.system.accounts.get({ id })` and `get({ email })` find any account.
 - Every account has an `id` and an `email`. `name`, `phone` and `language` are `null` until somebody fills them in. `language` is one of your `languages`, and says in which of them Pakshi sends the person their invitation. At the first sign-in, it becomes the language of the page.
 - `site.system.accounts.list({ where: { voice: "Alto" }, limit: 50 })` brings a page of them, the newest first, and `all({ where })` every one. They take `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read). `where` takes your own fields, `email`, `name`, `phone` and `language`. Look first whether this visitor may see everybody. To write to everybody, see [Letters to everybody](./letters.mdx).
@@ -128,7 +132,7 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 `owned: true` gives each record an `accountId`.
 
 - **`site.data.absences` has only the visitor's own records.** Somebody else's is `null`, whatever ID is in the address, and changing it is refused with `not_found`. A new record belongs to the visitor.
-- **Somebody who isn't signed in has none:** a list is empty and a count is 0. Call `site.accounts.require()` first if the page is only for people who are signed in. Saving something sends them to the sign-in page.
+- **Somebody who isn't signed in has none:** a list is empty and a count is 0. Write `signedIn: true` if the page is only for people who are signed in.
 - **`site.system.data.absences` finds everybody's.** Use it in handlers, or after you checked who is asking.
 - `include` and a filter that follows a reference also stop at what the visitor may read. A record of somebody else comes as `null`.
 - `include: { account: true }` adds the owner. A page gets the `id` and the `name`, and `site.system` the whole account.
@@ -205,16 +209,17 @@ async function handIn(classId: string, answer: string) {
 }
 
 /** For the teacher. `all()` alone would also bring homework of their own. */
-async function listToRead() {
-  const me = await school.accounts.require();
-  return school.data.homework.all({ where: { teacherId: me.id }, include: { account: true } });
-}
+export const toRead = query({
+  signedIn: true,
+  run: ({ account }) =>
+    school.data.homework.all({ where: { teacherId: account.id }, include: { account: true } }),
+});
 
 /** For the child. */
-async function listMine() {
-  const me = await school.accounts.require();
-  return school.data.homework.all({ where: { accountId: me.id } });
-}
+export const myHomework = query({
+  signedIn: true,
+  run: ({ account }) => school.data.homework.all({ where: { accountId: account.id } }),
+});
 
 async function remark(homeworkId: string, text: string) {
   const work = await school.data.homework.get({ id: homeworkId });
@@ -279,9 +284,9 @@ const foodBank = defineSite({
 
 /** What the visitor's partner has ordered. */
 async function listParcels() {
-  const { partnerId } = await foodBank.accounts.require();
-  if (!partnerId) return [];
-  return await foodBank.system.data.parcels.all({ where: { partnerId } });
+  const account = await foodBank.accounts.current();
+  if (!account?.partnerId) return [];
+  return foodBank.system.data.parcels.all({ where: { partnerId: account.partnerId } });
 }
 ```
 
@@ -289,7 +294,7 @@ The parcels belong to the partner, so they stay when one of its people deletes t
 
 ## Helpers who may see only a part
 
-Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-what). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
+Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-what). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each query and action, and return only what they need.
 
 ## Only people who were invited
 
@@ -336,7 +341,7 @@ async function addPupil(email: string, teacher: string) {
 - **There are no passwords.** A code by email has eight digits and works once, for ten minutes, in any browser. Somebody can ask for it on a computer and type it on a phone. If they ask again within these ten minutes, they get the same code, and it works for ten more. So no code works for longer than 20 minutes. After five wrong codes they wait 15 minutes, and after ten they wait until a day after the first of them. The page says how long. This counts for each network, so a stranger who guesses from one place doesn't keep the owner of the address out. Somebody who comes back within 90 days is still signed in.
 - **An email address has the letters a to z before the `@`,** digits, and signs such as `.`, `+` and `&`. A domain in another script works in its `xn--` form, into which browsers turn it. Pakshi refuses any other address on every page and in Studio, because nobody could sign in with it.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
-- **Ask people to sign in before they fill in a form.** `require()` in the function that saves it sends them to the sign-in page, and when they come back, the form is empty. If `current()` is `null` in the loader, show a link to sign in in place of the form.
+- **People may fill in a form before they sign in.** An `<ActionForm>` keeps what they typed. If the page itself needs the account, such as to show what is left of a membership, look at `site.accounts.current()` in its query, and show a link to sign in while that is `null`.
 - **Handlers have no visitor.** `site.accounts` and `site.data` throw there. Use `site.system`, and the `accountId` that the event or the record brings.
 - **For who may open what, use [access](./access.mdx),** not a flag on the account. Access knows when it ends.
 
@@ -358,7 +363,7 @@ await plain.data.notes.list({ limit: 10 });
 | Message | What to do |
 | --- | --- |
 | `accounts needs email, for sign-in codes` | Add `email: { from }`. |
-| `This runs without a visitor, so site has nobody to act for` | A handler called `site.accounts.current()` or `require()`. Use `site.system.accounts.get({ id })`, with the ID from the event or the record. |
+| `This runs without a visitor, so site has nobody to act for` | A handler called `site.accounts.current()`. Use `site.system.accounts.get({ id })`, with the ID from the event or the record. |
 | `Your role can't change "Leader"` | The field has `changeNeeds`. An owner changes it. |
 | `A new account has no leader yet, and visitors can't set it` | Give the field a default or `optional: true`. |
 | `An invitation is an email, and this site doesn't send any` | Add `email: { from }`, or leave out `invite`. Nobody was added. |

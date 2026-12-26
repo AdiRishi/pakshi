@@ -31,7 +31,7 @@ function useBack() {
   const { memberships } = useWords(words);
   return {
     label: memberships,
-    link: <Link to="/payments/memberships" search={wayOf("memberships")?.address ?? {}} />,
+    link: <Link to="/payments/memberships" search={wayOf("money.memberships")?.address ?? {}} />,
   };
 }
 

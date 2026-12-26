@@ -1,15 +1,12 @@
-import { randomUUID } from "node:crypto";
-
-import { rewindingTable } from "@repo/definition/hosting";
+import { createRewinding, rewindingTable } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { readAs } from "./backup/progress.ts";
-import { createRewinding, rewindDatabase } from "./backup/rewind.ts";
+import { rewindDatabase } from "./backup/rewind.ts";
 import { NoHistory } from "./cloudflare/errors.ts";
-import { deleteFile, leaveFile, listFileKeys } from "./cloudflare/storage.ts";
 import { report } from "./progress.ts";
-import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
+import { type Moment, openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "./site/finding/look.ts";
 
 class RewindStopped extends Schema.TaggedError<RewindStopped, { readonly brand: unique symbol }>(
@@ -32,76 +29,32 @@ interface Earlier {
   readonly bookmark: string | null;
 }
 
-/** The state to come back to, and when it was. */
-interface WayBack {
-  readonly id: string;
-  readonly at: number;
-  readonly bookmark: string;
-}
+const readWayBack = readAs(Schema.Tuple([Schema.String, Schema.Int]));
 
-/**
- * What the site's bucket knows of a rewind: an empty file whose name says it all. The database can't
- * keep it, because the step back takes everything away that was written for it.
- */
-const folder = "pakshi/rewind/";
-const fileOf = ({ id, at, bookmark }: WayBack) => `${folder}${id}/${at}/${bookmark}`;
-
-const findNotes = Effect.fnUntraced(function* (bucket: string) {
-  const files = yield* listFileKeys(bucket, folder);
-  return files.map((file): WayBack => {
-    const [id = "", at, bookmark = ""] = file.slice(folder.length).split("/");
-    return { id, at: Number(at), bookmark };
-  });
-});
-
-const readTexts = readAs(Schema.Tuple([Schema.String]));
-
-/**
- * What an earlier rewind left that was stopped. A note counts until the database has its ID, which it
- * gets with the last step. The site is closed before there is a note, and opened again only after the
- * note is gone. So a site that is open and has a note without its ID was stopped right after the step
- * back.
- */
-const findUnfinished = Effect.fnUntraced(function* (
-  { askDatabase }: RuntimeClient,
-  notes: readonly WayBack[],
-) {
-  if (notes.length === 0) return null;
-  const [rows] = yield* askDatabase([{ sql: `SELECT id FROM pakshi_restores` }]);
-  const over = (yield* readTexts(rows)).flat();
-  return notes.find(({ id }) => !over.includes(id)) ?? null;
-});
-
-const deleteNotes = Effect.fnUntraced(function* (bucket: string) {
-  yield* Effect.forEach(yield* findNotes(bucket), (note) => deleteFile(bucket, fileOf(note)), {
-    discard: true,
-  });
-});
-
-/** Closes the site, and notes how to come back to its records as they are then. */
-const closeSite = Effect.fnUntraced(function* (
-  { askDatabase, momentNow }: RuntimeClient,
-  bucket: string,
-) {
-  yield* deleteNotes(bucket);
-  yield* askDatabase([{ sql: createRewinding }]);
-  const { bookmark, at } = yield* momentNow;
-  const wayBack: WayBack = { id: randomUUID(), at, bookmark };
-  yield* leaveFile(bucket, fileOf(wayBack));
-  return wayBack;
-});
-
-/** Opens the site again after a failure. `false` if it doesn't have today's records. */
-const openAgain = Effect.fnUntraced(function* ({ askDatabase }: RuntimeClient, bucket: string) {
+/** Whether a rewind has closed the site, and the state from before it if the records are earlier. */
+const look = Effect.fnUntraced(function* ({ askDatabase }: RuntimeClient) {
   const [closed] = yield* askDatabase([
     { sql: `SELECT 1 FROM sqlite_schema WHERE name = ?`, params: [rewindingTable] },
   ]);
-  // Nothing has happened yet, or the step back was the last thing.
-  if (!closed?.length) return (yield* findNotes(bucket)).length === 0;
-  const [earlier] = yield* askDatabase([{ sql: `SELECT 1 FROM ${rewindingTable}` }]);
-  if (earlier?.length) return false;
-  yield* deleteNotes(bucket);
-  yield* askDatabase([{ sql: `DROP TABLE ${rewindingTable}` }]);
+  if (!closed?.length) return { isClosed: false, wayBack: null };
+  const [rows] = yield* askDatabase([{ sql: `SELECT way_back, at FROM ${rewindingTable}` }]);
+  const [found] = yield* readWayBack(rows);
+  const wayBack: Moment | null = found ? { bookmark: found[0], at: found[1] } : null;
+  return { isClosed: true, wayBack };
+});
+
+/** Closes the site, and gives the state to come back to. Nothing is saved after it. */
+const closeSite = Effect.fnUntraced(function* ({ askDatabase, momentNow }: RuntimeClient) {
+  yield* askDatabase([{ sql: createRewinding }]);
+  const { bookmark, at } = yield* momentNow;
+  return { bookmark, at } satisfies Moment;
+});
+
+/** Opens the site again after a failure. `false` if it doesn't have today's records. */
+const openAgain = Effect.fnUntraced(function* (database: RuntimeClient) {
+  const { isClosed, wayBack } = yield* look(database);
+  if (wayBack) return false;
+  if (isClosed) yield* database.askDatabase([{ sql: `DROP TABLE ${rewindingTable}` }]);
   return true;
 });
 
@@ -122,22 +75,20 @@ export const rewindSite = Effect.fn("rewindSite")(function* (
   const database = open();
   const bookmark = given ?? (yield* database.momentAt(at));
   if (bookmark === null) return yield* new NoHistory({ at });
-  const unfinished = yield* findUnfinished(database, yield* findNotes(bucket));
+  const { wayBack: unfinished } = yield* look(database);
 
   let undo: string | null = null;
   const work = Effect.gen(function* () {
-    const wayBack = unfinished ?? (yield* closeSite(database, bucket));
+    const wayBack = unfinished ?? (yield* closeSite(database));
     const command = `npx pakshi rewind ${new Date(wayBack.at).toISOString()} --bookmark ${wayBack.bookmark}`;
     undo = command;
     yield* report(`This leads back to the records of now: ${command}`);
     // Whatever the database has now is half of an earlier rewind.
-    if (unfinished) yield* database.goTo(unfinished.bookmark);
-    yield* rewindDatabase(open, { id: wayBack.id, at, bookmark, wayBack: wayBack.bookmark });
-    // The database has its ID, so the next rewind takes away what stays here.
-    yield* Effect.ignore(deleteNotes(bucket));
+    if (unfinished) yield* database.goTo(unfinished.bookmark, null);
+    yield* rewindDatabase(open, { at, bookmark, wayBack });
     return command;
   });
-  const reopen = openAgain(database, bucket).pipe(Effect.orElseSucceed(() => false));
+  const reopen = openAgain(database).pipe(Effect.orElseSucceed(() => false));
   return yield* work.pipe(
     Effect.onInterrupt(() => reopen),
     Effect.catch(

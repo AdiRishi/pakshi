@@ -48,6 +48,9 @@ export const words = inLanguages({
     disconnectApp: "Turn off the phone code",
     disconnectWhy: "From then on, your password is enough to sign in.",
     disconnected: "The phone code is off",
+    teamUsesApp: "Your team uses a phone code",
+    teamUsesAppWhy:
+      "An app on your phone shows a code that you type when you sign in. Set it up to go on. It takes about two minutes, and what you had open stays.",
   },
   fr: {
     title: "Votre compte",
@@ -96,5 +99,8 @@ export const words = inLanguages({
     disconnectApp: "Désactiver le code par téléphone",
     disconnectWhy: "Votre mot de passe suffira alors pour vous connecter.",
     disconnected: "Le code par téléphone est désactivé",
+    teamUsesApp: "Votre équipe utilise un code de téléphone",
+    teamUsesAppWhy:
+      "Une application sur votre téléphone affiche un code que vous tapez en vous connectant. Reliez-la pour continuer. Cela prend environ deux minutes, et ce que vous aviez ouvert reste là.",
   },
 });

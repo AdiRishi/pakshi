@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 
 import { Browser, Browsers } from "../browser/browser.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { isAppRequired } from "./app-required.ts";
 import { nameRole, permissionsOfRole, readRoles } from "./roles.ts";
 
 /** The member of staff who asks, as the database knows them at this moment. */
@@ -28,6 +29,8 @@ export class Member extends Context.Service<
     /** `null` until they have chosen one, and Studio then follows their browser. */
     readonly language: TextLanguage | null;
     readonly hasAuthenticator: boolean;
+    /** The team has to use an authenticator app, and they have none yet. */
+    readonly mustConnect: boolean;
     /** They develop the site on their own computer, where nobody has to prove anything. */
     readonly isDeveloper: boolean;
     /** They see Studio as somebody with `role` does, and can change nothing. */
@@ -45,6 +48,8 @@ export const readMember = Effect.gen(function* () {
   if (!found) return null;
   const { user, session } = found;
   const roles = yield* readRoles;
+  const hasAuthenticator = user.twoFactorEnabled ?? false;
+  const isSafe = hasAuthenticator || session.forDeveloper;
   return Member.of({
     id: user.id,
     session: session.id,
@@ -54,7 +59,8 @@ export const readMember = Effect.gen(function* () {
     permissions: yield* permissionsOfRole(roles, user.role),
     getsEmails: user.getsEmails,
     language: user.language ?? null,
-    hasAuthenticator: user.twoFactorEnabled ?? false,
+    hasAuthenticator,
+    mustConnect: !isSafe && (yield* isAppRequired),
     isDeveloper: session.forDeveloper,
     isLooking: false,
   });
@@ -94,5 +100,5 @@ export const staffOf = (
 export const readStaff = Effect.fnUntraced(function* (request: Request) {
   const browser = (yield* Browsers).open(request);
   const member = yield* readMember.pipe(Effect.provideService(Browser, browser));
-  return member && staffOf(member, browser.language);
+  return member && !member.mustConnect ? staffOf(member, browser.language) : null;
 });

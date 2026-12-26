@@ -47,40 +47,36 @@ export const site = defineSite({
 
 ```ts title="src/loans.ts"
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { refused } from "pakshi";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
-const loan = z.object({ toolId: z.string(), from: z.iso.date(), until: z.iso.date(), email: z.email().toLowerCase() });
+const days = { toolId: field.text(), from: field.date(), until: field.date() };
 
-export const borrow = createServerFn({ method: "POST" })
-  .validator(loan)
-  .handler(async ({ data }) => {
-    if (data.from < site.today() || data.until <= data.from) return "Choose other days.";
-    try {
-      await site.system.data.loans.create(data);
-      return "It is yours. See you then!";
-    } catch (error) {
-      if (refused(error, "full")) return "Somebody has it on those days.";
-      throw error;
-    }
-  });
+export const borrow = action({
+  input: { ...days, email: field.text({ format: "email" }) },
+  refusals: { other_days: "Choose other days.", full: "Somebody has it on those days." },
+  run: async ({ input, refuse }) => {
+    if (input.from < site.today() || input.until <= input.from) return refuse("other_days");
+    await site.system.data.loans.create(input);
+  },
+});
 
 /** The visitor has no account. Whoever has the link may open the loan. */
-export const openLoan = createServerFn()
-  .validator(z.object({ token: z.string() }))
-  .handler(async ({ data }) => {
-    const found = await site.data.loans.get({ link: data.token }, { include: { tool: true } });
-    if (!found) throw notFound();
+export const openLoan = query({
+  input: { token: field.text() },
+  run: async ({ input }) => {
+    const found = await site.data.loans.get({ link: input.token }, { include: { tool: true } });
+    if (!found) return notFound();
     return { id: found.id, tool: found.tool?.name, from: found.from, until: found.until };
-  });
+  },
+});
 
 /** How many are free, for the page. Only `create` decides. */
-export const countFree = createServerFn()
-  .validator(loan.pick({ toolId: true, from: true, until: true }))
-  .handler(({ data }) => site.data.loans.left(data));
+export const countFree = query({
+  input: days,
+  run: ({ input }) => site.data.loans.left(input),
+});
 ```
 
 A record is saved when `create` returns. If something stops it, `create` throws, so "It is yours" can't be shown for a loan that doesn't exist.
@@ -426,7 +422,7 @@ const lessons = records({
 - **A calendar** shows a `field.datetime()` in weeks and months, and a `field.date()` in months. With two fields, something lasts from one to the other. In a week, staff carry it to another time, and `capacity` still holds there. A day or more, such as a camp, stands above the hours.
 - Search and filters are the same in all of them. To choose many at once, staff use the table.
 
-A [form](./forms.mdx) has no `todo` and no `views`. If staff have to decide something about what visitors send, write records from a server function, and give them a field for the state.
+A [form](./forms.mdx) has no `todo` and no `views`. If staff have to decide something about what visitors send, write records from an [action](./actions.mdx), and give them a field for the state.
 
 ## Keep what another service answered
 
@@ -476,9 +472,9 @@ await site.system.data.reports.create({
 await site.system.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Calm sea.</p>") });
 ```
 
-- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, bold, italic, links and rules. Each row of a table becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
+- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, tables, bold, italic, links and rules. If a cell holds a picture, a heading or another table, each row becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
 - **It is safe with a text that a visitor wrote.** Scripts disappear, and a link can only lead to a website, a page of yours, an email address or a phone number.
-- **You can show it without saving it:** `<RichText value={text} />`. Call `markdown()` in the server function that reads the text, and not in the component. A component takes the whole parser to the browser.
+- **You can show it without saving it:** `<RichText value={text} />`. Call `markdown()` in the query that reads the text, and not in the component. A component takes the whole parser to the browser.
 - **It can't make the field's own `blocks`.** Staff add those.
 
 ## Rules that cost people time

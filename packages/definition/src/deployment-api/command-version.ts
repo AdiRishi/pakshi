@@ -5,7 +5,9 @@ export const releasedCommandVersion = 0;
  * Why each version is another one than that before it. As long as the last one isn't released, a
  * change adds a sentence to its reason, as for the format of a site.
  */
-export const commandReasons = ["The first one."];
+export const commandReasons = [
+  "The first one. A rewind gives the Runtime the state of today, so that the site can close itself, and `secret renew` says whether it is part of a rewind.",
+];
 
 /**
  * What the command has in common with a Runtime and with Pakshi Cloud. Each request says it. It is

@@ -1,52 +1,51 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { ActionForm } from "pakshi/react";
 import { useState } from "react";
 
 import { askForVisit } from "../school";
 
 export const Route = createFileRoute("/visit")({ component: Visit });
 
-function textIn(form: FormData, name: string) {
-  const value = form.get(name);
-  return value instanceof File || value === null ? "" : value;
-}
-
 function Visit() {
-  const ask = useServerFn(askForVisit);
-  const [isSent, setIsSent] = useState(false);
-  async function send(form: FormData) {
-    await ask({
-      data: {
-        family: textIn(form, "family"),
-        email: textIn(form, "email"),
-        children: Number(form.get("children")),
-        days: form.getAll("day").map(String).filter(Boolean),
-      },
-    });
-    setIsSent(true);
-  }
-  if (isSent) return <main>We'll write to you soon.</main>;
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const days = [first, second].filter(Boolean).map((day) => ({ day }));
   return (
     <main>
       <h1>Visit our school</h1>
-      <form action={send}>
-        <label>
-          Family <input name="family" required />
-        </label>
-        <label>
-          Email <input name="email" type="email" required />
-        </label>
-        <label>
-          Children <input name="children" type="number" defaultValue={1} />
-        </label>
-        <label>
-          A day <input name="day" type="date" required />
-        </label>
-        <label>
-          Another day <input name="day" type="date" />
-        </label>
-        <button>Ask for a visit</button>
-      </form>
+      <ActionForm action={askForVisit} values={{ days }} thanks="We'll write to you soon.">
+        {(form) => (
+          <>
+            <label>
+              Family <input {...form.field("family")} />
+            </label>
+            <label>
+              Email <input {...form.field("email")} />
+            </label>
+            <label>
+              Children <input {...form.field("children")} />
+            </label>
+            <label>
+              A day{" "}
+              <input
+                type="date"
+                required
+                value={first}
+                onChange={({ target }) => setFirst(target.value)}
+              />
+            </label>
+            <label>
+              Another day{" "}
+              <input
+                type="date"
+                value={second}
+                onChange={({ target }) => setSecond(target.value)}
+              />
+            </label>
+            <button disabled={form.pending}>Ask for a visit</button>
+          </>
+        )}
+      </ActionForm>
     </main>
   );
 }

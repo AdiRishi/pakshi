@@ -130,7 +130,7 @@ const forgetCards = Effect.gen(function* () {
     }
   }
 }).pipe(
-  // It tries again in an hour.
+  // It tries again in the next night.
   Effect.catchTag("ProviderUnclear", (error) =>
     log.warning("A provider still keeps a card that nothing needs", error),
   ),

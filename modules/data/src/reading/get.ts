@@ -10,7 +10,7 @@ import { isContent, type Collection } from "../schema/layout.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
-import { columnsOf, parseMore, type SavedRow, visible } from "./rows.ts";
+import { columnsOf, parseMore, readSaved, type SavedRow, visible } from "./rows.ts";
 import {
   asksForThemselves,
   chooseLanguage,
@@ -39,10 +39,12 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
       : undefined;
   const rows = single
     ? [single.row]
-    : yield* sql.unsafe<SavedRow>(
-        `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+    : yield* readSaved(
+        sql.unsafe(
+          `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
             WHERE ${scope.text} AND ${by.text} LIMIT 1`,
-        [...scope.values, ...by.values],
+          [...scope.values, ...by.values],
+        ),
       );
   const { withPrivate, language, currency } = input;
   const found = yield* present(collection, rows, {
@@ -159,10 +161,12 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
   const { sql } = yield* Database;
   const { name } = collection;
   const language = yield* chooseLanguage(asked);
-  const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+  const [row] = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
       WHERE e.id = ? ORDER BY e.language = ? DESC LIMIT 1`,
-    [name, language],
+      [name, language],
+    ),
   );
   if (row?.language === language) return { row, gaps: [] };
 

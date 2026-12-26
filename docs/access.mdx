@@ -34,40 +34,32 @@ export const site = defineSite({
 
 ```ts title="src/articles.ts"
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { refused } from "pakshi";
-import { z } from "zod";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
-export const openArticle = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => {
-    const article = await site.data.articles.get({ slug: data.slug }, { withPrivate: true });
-    if (!article) throw notFound();
-    return article;
-  });
+export const openArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) =>
+    (await site.data.articles.get(input, { withPrivate: true })) ?? notFound(),
+});
 
 /** A member who has a voucher reads everything for a year. */
-export const redeemVoucher = createServerFn({ method: "POST" })
-  .validator(z.object({ code: z.string().trim() }))
-  .handler(async ({ data }) => {
-    const { id: accountId } = await site.accounts.require();
-    const voucher = await site.system.data.vouchers.get({ code: data.code });
-    if (!voucher) return "We don't know this code.";
-    try {
-      await site.system.data.vouchers.update(voucher.id, { used: true }, { if: { used: false } });
-    } catch (error) {
-      if (refused(error, "condition")) return "Somebody has used this code.";
-      throw error;
-    }
+export const redeemVoucher = action({
+  signedIn: true,
+  input: { code: field.text() },
+  refusals: { unknown: "We don't know this code.", condition: "Somebody has used this code." },
+  run: async ({ input, account, refuse }) => {
+    const voucher = await site.system.data.vouchers.get({ code: input.code });
+    if (!voucher) return refuse("unknown");
+    await site.system.data.vouchers.update(voucher.id, { used: true }, { if: { used: false } });
     await site.system.access.give({
-      accountId,
+      accountId: account.id,
       opens: { articles: "all" },
       until: site.at(site.today({ days: 365 }), "23:59"),
     });
-    return "Welcome! Every article is open to you.";
-  });
+  },
+});
 ```
 
 ```tsx title="src/routes/articles.$slug.tsx"
@@ -77,7 +69,7 @@ import { RichText, seoHead } from "pakshi/react";
 import { openArticle } from "../articles";
 
 export const Route = createFileRoute("/articles/$slug")({
-  loader: ({ params }) => openArticle({ data: params }),
+  loader: ({ params }) => openArticle(params),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ArticlePage,
 });
@@ -162,10 +154,13 @@ For a page where everything is for members, check first and send others away:
 ```ts
 import { redirect } from "@tanstack/react-router";
 
-async function onlyMembers() {
-  await site.accounts.require();
-  if (!(await site.access.has("articles", "all"))) throw redirect({ href: "/join" });
-}
+export const openMembers = query({
+  signedIn: true,
+  run: async () => {
+    if (!(await site.access.has("articles", "all"))) throw redirect({ href: "/join" });
+    return site.data.articles.all({ orderBy: { title: "asc" } });
+  },
+});
 ```
 
 ## Ask and give

@@ -73,6 +73,21 @@ it("tells the site once when time runs out", async () => {
   expect(await site.settle()).toEqual([]);
 });
 
+it("has a moment for each account, so that nobody else's puts it off", async () => {
+  const site = await openSite();
+  const [first, second] = [await site.addAccount(asha), await site.addAccount("bela@home.example")];
+  const give = (accountId: string, days: number) => {
+    const until = { $date: inDays(days).toISOString() };
+    return site.ask("access.give", { accountId, opens: { courses: "yoga" }, until });
+  };
+  await give(first, 1);
+  await site.settle();
+  await give(second, 9);
+  await site.settle();
+  const planned = await site.rows("SELECT due_at FROM pakshi_jobs ORDER BY due_at");
+  expect(planned).toEqual([inDays(1), inDays(9)].map((day) => ({ due_at: day.getTime() })));
+});
+
 it("ends what was given, and leaves what was paid for", async () => {
   const site = await openSite();
   const accountId = await site.addAccount(asha);

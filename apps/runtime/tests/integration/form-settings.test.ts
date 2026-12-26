@@ -160,5 +160,12 @@ it("stops writing to somebody who has left the team", async () => {
   await olga.call("staff.remove", { id: members.find(({ name }) => name === "Hal")?.id ?? "" });
   await send({ name: "Asha", email: "asha@home.example" });
   expect(await emailsTo("Hal@site.example")).toEqual([]);
-  expect(await olga.call("forms.settings", { collection })).toMatchObject({ notify: [] });
+  const { revision, notify } = await olga.call("forms.settings", { collection });
+  expect(notify).toEqual([]);
+  // Nobody hears about the answers now, and that isn't what Olga has decided.
+  const opens = { place: "form_settings", collection };
+  const notice = expect.objectContaining({ opens });
+  expect(await olga.call("attention.list", {})).toContainEqual(notice);
+  await olga.call("forms.save_settings", { ...settings, revision, notify: [], reply: {} });
+  expect(await olga.call("attention.list", {})).not.toContainEqual(notice);
 });

@@ -1,7 +1,7 @@
 import { field, money } from "pakshi";
 
+import { priceOf } from "../prices";
 import { site } from "../site";
-import { priceOf } from "../stays";
 
 site.on("payment.paid", async ({ payment, created }) => {
   for (const { name, email, link, owed } of created.stays)

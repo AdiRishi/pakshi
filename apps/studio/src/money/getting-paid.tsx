@@ -21,8 +21,8 @@ export function CannotPay() {
     <Notice
       tone="waiting"
       actions={
-        mayOpen("/settings/payments")
-          ? [{ label: text.seeWhat, link: <Link to="/settings/payments" /> }]
+        mayOpen("/settings/connections")
+          ? [{ label: text.seeWhat, link: <Link to="/settings/connections" /> }]
           : []
       }
     >

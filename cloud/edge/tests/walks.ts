@@ -3,6 +3,7 @@ import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, money, records } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
+import { expect, vi } from "vitest";
 
 import { visit } from "../src/visitors.ts";
 import { fakeNamespace } from "./namespace.ts";
@@ -91,6 +92,7 @@ async function openDeployer() {
       body,
     });
     if (!answer.ok) throw new Error(await answer.text());
+    if (answer.status === 204) return null;
     return answer.json<Answer>();
   };
 }
@@ -106,7 +108,7 @@ type Order = Awaited<ReturnType<typeof openDeployer>>;
 /** Every row of every table of the project. */
 async function readAll(order: Order) {
   const ask = (batch: readonly { readonly sql: string }[]) =>
-    order<Json[][][]>("database", JSON.stringify({ batch }));
+    order<Json[][][]>("database", JSON.stringify({ batch })).then((rows) => rows ?? []);
   // Without the tables in which SQLite keeps the words of the search itself, which are bytes.
   const [names = []] = await ask([
     {
@@ -126,6 +128,18 @@ async function readAll(order: Order) {
       ),
     ]),
   );
+}
+
+/** Lets the project do what a new release brings, and then nothing more by itself. */
+async function letItRest(order: Order) {
+  await vi.waitFor(
+    async () => {
+      const due = "SELECT id FROM pakshi_jobs WHERE is_running = 1 OR attempts = 0";
+      expect(await order("database", JSON.stringify({ batch: [{ sql: due }] }))).toEqual([[]]);
+    },
+    { timeout: 10_000 },
+  );
+  await order("rest", "");
 }
 
 const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "", country: "GB" };
@@ -231,6 +245,7 @@ export async function openWalks() {
   await order("prepare", definition);
   await order("activate", JSON.stringify({ release: 1 }));
   await order("prepare", definition);
+  await letItRest(order);
   const PAKSHI = {
     live: exports.ToRuntime({ props: { project: "walks", release: 1 } }),
     preview: exports.PreviewToRuntime({ props: { project: "walks", release: 2 } }),
@@ -275,7 +290,7 @@ export async function openWalks() {
     open: ask,
     /** The cookies of somebody who has signed in on the live site. */
     async signIn(email: string) {
-      const { url = "" } = await order("sign-in", JSON.stringify({ email }));
+      const { url = "" } = (await order("sign-in", JSON.stringify({ email }))) ?? {};
       const { searchParams } = new URL(url);
       const { headers } = await ask(live, "/pakshi/sign-in/code", {
         method: "POST",

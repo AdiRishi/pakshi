@@ -60,14 +60,12 @@ export const site = defineSite({
 ```
 
 ```ts title="src/booking.ts"
-import { notFound, redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { money, refused } from "pakshi";
-import { z } from "zod";
+import { notFound } from "@tanstack/react-router";
+import { action, field, money, query } from "pakshi";
 
 import { site } from "./site";
 
-export const listClasses = createServerFn().handler(async () => {
+export const listClasses = query(async () => {
   const classes = await site.data.classes.all({
     where: { starts: { gt: site.now() } },
     orderBy: { starts: "asc" },
@@ -82,29 +80,28 @@ export const listClasses = createServerFn().handler(async () => {
   );
 });
 
-const booking = z.object({ classId: z.string(), email: z.email().toLowerCase(), people: z.number().int().min(1).max(4) });
-
-export const bookClass = createServerFn({ method: "POST" })
-  .validator(booking)
-  .handler(async ({ data }) => {
-    const cookery = await site.data.classes.get({ id: data.classId });
-    if (!cookery || cookery.starts <= site.now()) throw notFound();
-    let url;
-    try {
-      ({ url } = await site.payments.start({
-        title: cookery.title,
-        amount: money.times(cookery.price, data.people),
-        creates: { bookings: data },
-        buyer: { email: data.email },
-        returnTo: "/booked",
-      }));
-    } catch (error) {
-      if (refused(error, "full")) return "There aren't enough places left.";
-      if (refused(error, "cannot_pay")) return "You can't pay on this website yet. Please write to us.";
-      throw error;
-    }
-    throw redirect({ href: url });
-  });
+export const bookClass = action({
+  input: {
+    classId: field.text(),
+    email: field.text({ format: "email" }),
+    people: field.number({ min: 1, max: 4 }),
+  },
+  refusals: {
+    full: "There aren't enough places left.",
+    cannot_pay: "You can't pay on this website yet. Please write to us.",
+  },
+  run: async ({ input }) => {
+    const cookery = await site.data.classes.get({ id: input.classId });
+    if (!cookery || cookery.starts <= site.now()) return notFound();
+    return site.payments.start({
+      title: cookery.title,
+      amount: money.times(cookery.price, input.people),
+      creates: { bookings: input },
+      buyer: { email: input.email },
+      returnTo: "/booked",
+    });
+  },
+});
 ```
 
 ```ts title="src/handlers/bookings.ts"
@@ -124,7 +121,7 @@ site.on("payment.paid", async ({ created }) => {
 
 `creates` checks the [limit](./records.mdx#limits) and holds the places while the visitor pays, for about half an hour. The booking exists when the money is there. If they don't pay, the places are free again. No read shows a booking that isn't paid, and `left` counts the held places.
 
-On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cost-people-time). Give the payment page [your colours and fonts](./pages.mdx#the-look-of-the-pages-that-pakshi-serves), so that people know that they are still with you.
+What `payments.start` gives leads the visitor to the payment, so return it. On the page, give `bookClass` to an [`<ActionForm>`](./actions.mdx). Give the payment page [your colours and fonts](./pages.mdx#the-look-of-the-pages-that-pakshi-serves), so that people know that they are still with you.
 
 ## What you can sell
 
@@ -140,17 +137,20 @@ On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cos
 `creates` and `opens` can be in one sale. With `opens`, the buyer needs an account:
 
 ```ts
-async function buyCourse(slug: string) {
-  await site.accounts.require();
-  const course = await site.data.courses.get({ slug });
-  if (!course) return null;
-  return site.payments.start({
-    title: course.title,
-    amount: course.price,
-    opens: { courses: course.id },
-    returnTo: `/courses/${slug}`,
-  });
-}
+export const buyCourse = action({
+  signedIn: true,
+  input: { slug: field.text() },
+  run: async ({ input, refuse }) => {
+    const course = await site.data.courses.get(input);
+    if (!course) return refuse("not_found");
+    return site.payments.start({
+      title: course.title,
+      amount: course.price,
+      opens: { courses: course.id },
+      returnTo: `/courses/${course.slug}`,
+    });
+  },
+});
 ```
 
 If they own the course already, `url` is `returnTo`, and nothing is charged. To show a private field after the sale, see [Access](./access.mdx).
@@ -158,20 +158,17 @@ If they own the course already, `url` is `returnTo`, and nothing is charged. To 
 The visitor chooses the amount of a donation, so check it yourself:
 
 ```ts
-import { z } from "zod";
-
-const donation = z.object({ pounds: z.number().min(1).max(10_000).multipleOf(0.01), monthly: z.boolean() });
-
-async function donate(input: z.infer<typeof donation>) {
-  const { pounds, monthly } = donation.parse(input);
-  return site.payments.start({
-    title: monthly ? "Monthly donation" : "Donation",
-    amount: money(pounds, "GBP"),
-    ...(monthly && { every: "month" }),
-    returnTo: "/thank-you",
-    metadata: { kind: "donation" },
-  });
-}
+export const donate = action({
+  input: { gift: field.money({ currency: "GBP" }), monthly: field.boolean() },
+  run: ({ input: { gift, monthly } }) =>
+    site.payments.start({
+      title: monthly ? "Monthly donation" : "Donation",
+      amount: gift,
+      ...(monthly && { every: "month" }),
+      returnTo: "/thank-you",
+      metadata: { kind: "donation" },
+    }),
+});
 ```
 
 Pakshi's page asks for the email address. `metadata` comes back in every event about the payment, and staff see it on the payment in Studio.
@@ -294,7 +291,7 @@ Money can also go back without your code: a buyer asks their bank for it, or som
 With `tax` in `payments`, every payment gets an invoice, and money that goes back gets a credit note. The buyer finds a link to it in the receipt, with the PDF attached. You write no code for that.
 
 - **`amount` includes the tax.** A class for £45 with 20% VAT is £37.50 and £7.50.
-- **Staff write down who issues the invoices** in Studio, under Settings, Invoices: the legal name, the address, the tax number and how the numbers begin. Until somebody has, payments work as usual and their invoices wait. Studio tells staff so. Each buyer who paid meanwhile gets an email with the invoice once it is issued.
+- **Staff write down who issues the invoices** in Studio, under Settings, Business and invoices: the legal name, the address, the tax number and how the numbers begin. Until somebody has, payments work as usual and their invoices wait. Studio tells staff so. Each buyer who paid meanwhile gets an email with the invoice once it is issued.
 - **All of them are in Studio** under Payments, Invoices. Staff download those of a month or a tax year as one ZIP file, with a table for the accountant in it.
 - **The numbers have no gaps,** and an invoice never changes. If something was wrong, give the money back, which makes a credit note, and sell it again.
 - **A credit note says what its invoice said,** also when the business has moved or `tax` has changed since. A payment that never had an invoice gets no credit note.
@@ -428,7 +425,7 @@ Cloudflare tells the site from which country a visitor comes:
 ```ts
 import { getRequestHeader } from "@tanstack/react-start/server";
 
-/** Rupees for India and pounds for everybody else. Call it in a server function. */
+/** Rupees for India and pounds for everybody else. Call it in a query or an action. */
 const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "INR" : "GBP");
 ```
 

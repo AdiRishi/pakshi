@@ -3,6 +3,7 @@ import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { staysOnline } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findContent, type EntryName } from "./draft.ts";
 import { ownerOf } from "./files.ts";
@@ -13,8 +14,8 @@ export const bringBackEntry = Effect.fn("data.bringBackEntry")(function* (entry:
   const { name } = yield* findContent(entry.collection);
   const now = yield* Clock.currentTimeMillis;
   const [found] = yield* batch([
-    sql<{ id: string }>`UPDATE pakshi_entries SET deleted_at = NULL, live = '{}',
-      changed = '[]', rewritten = '[]', lacking = '[]', revision = ${crypto.randomUUID()},
+    sql`UPDATE pakshi_entries SET deleted_at = NULL, live = '{}',
+      ${sql.literal(staysOnline)}, changed = '[]', rewritten = '[]', lacking = '[]', revision = ${crypto.randomUUID()},
       updated_at = ${now}
     WHERE collection = ${name} AND id = ${entry.id} AND deleted_at IS NOT NULL RETURNING id`,
     ...(yield* Files).use(ownerOf.online(entry), []),

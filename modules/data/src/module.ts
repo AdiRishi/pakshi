@@ -5,6 +5,7 @@ import type { Files } from "@repo/files";
 import { files } from "@repo/files/contract";
 import { call, calls } from "@repo/module/contract";
 import {
+  nightly,
   answerTo,
   choosing,
   inModule,
@@ -43,6 +44,7 @@ import { menuThing } from "./menus/staff.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
+import { unpublishDue, unpublishJob } from "./publishing/take-offline-at.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
 import { findMoved } from "./reading/moved.ts";
@@ -70,7 +72,7 @@ import { recordsModule } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
 const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
-const DataJobs = calls(publishJob, notifyJob, replyJob, tidyJob, forgetJob);
+const DataJobs = calls(publishJob, unpublishJob, notifyJob, replyJob, tidyJob, forgetJob);
 
 type Services =
   | Database
@@ -128,9 +130,7 @@ export const dataModule: Module<Services> = {
     menu: menuThing,
     old_address: oldAddressThing,
   },
-  schedules: ({ timeZone }) => [
-    { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
-  ],
+  schedules: (site) => [nightly(tidyJob, site)],
 };
 
 /** Only what the site reads shows a preview. Whatever it writes is about what is published. */
@@ -160,6 +160,7 @@ const CallsLayer = DataCalls.toLayer(
 const JobsLayer = DataJobs.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
     "data.publish": handle(publishDue),
+    "data.unpublish": handle(unpublishDue),
     "data.notify": handle(notify),
     "data.reply": handle(reply),
     "data.tidy": handle(tidy),

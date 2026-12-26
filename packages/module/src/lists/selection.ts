@@ -11,6 +11,11 @@ export interface Many {
    * what a colleague has changed since.
    */
   readonly version?: "version" | "revision";
+  /**
+   * The operation says itself why it can't be done to one that has left the list, such as a bill that
+   * is paid by now. Without it, staff read that it isn't in the list any more.
+   */
+  readonly saysWhy?: boolean;
 }
 
 /** The rule that undoes what another request has done already with one of many. */

@@ -34,6 +34,11 @@ export const own = contract("staff", {
          * `Pakshi-Role`. Everything that would change something is refused.
          */
         isLooking: Schema.Boolean,
+        /**
+         * The team has to use such an app, and they haven't connected one. Until then, everything but
+         * their own account is refused with `second_step` and "app" in `fields`.
+         */
+        mustConnect: Schema.Boolean,
         /** Some of what they may do asks for a code from such an app. */
         needsAuthenticator: Schema.Boolean,
       }),

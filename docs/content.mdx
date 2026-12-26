@@ -60,12 +60,11 @@ export const site = defineSite({
 
 ```ts title="src/news.ts"
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { field, query } from "pakshi";
 
 import { site } from "./site";
 
-export const openFront = createServerFn().handler(async () => {
+export const openFront = query(async () => {
   const front = await site.data.front.get({ include: { lead: true } });
   const { items } = await site.data.articles.list({
     where: { kind: "News" },
@@ -75,13 +74,11 @@ export const openFront = createServerFn().handler(async () => {
   return { front, articles: items };
 });
 
-export const openArticle = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => {
-    const article = await site.data.articles.get({ slug: data.slug }, { include: { authors: true } });
-    if (!article) throw notFound();
-    return article;
-  });
+export const openArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) =>
+    (await site.data.articles.get(input, { include: { authors: true } })) ?? notFound(),
+});
 ```
 
 ```tsx title="src/routes/news.$slug.tsx"
@@ -91,7 +88,7 @@ import { Image, RichText, seoHead } from "pakshi/react";
 import { openArticle } from "../news";
 
 export const Route = createFileRoute("/news/$slug")({
-  loader: ({ params }) => openArticle({ data: params }),
+  loader: ({ params }) => openArticle(params),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ArticlePage,
 });
@@ -134,7 +131,7 @@ When staff change the address of a published entry, the old address leads to the
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
 - **Say how many fit.** `field.reference({ to: "articles", many: true, max: 4 })` lets staff choose four, for a page with four places. `max` also works for `field.select` with `many: true`, and for `field.list`.
 - **A filter can follow a reference,** as in `where: { authors: { name: "Maria" } }`. It finds what is published in the language of the read.
-- **Formatted text isn't a string.** Show it with `<RichText>`, or use `body.plain` for an email or a feed.
+- **Formatted text isn't a string.** Show it with `<RichText>`, or use `body.plain` for an email or a feed. Staff can write tables in it, so give `table`, `th` and `td` a style. A wide table moves to the side by itself on a phone.
 - **Something that code changes isn't content,** such as a counter of views or the stock. Keep it in [records](./records.mdx) that point at the entry.
 
 ## Pages that staff build out of sections
@@ -320,7 +317,7 @@ async function listForEveryone(language: Language) {
 }
 ```
 
-A route is then called `src/routes/$language.news.$slug.tsx`. Check `params.language` with `z.enum(languages)` in the server function. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
+A route is then called `src/routes/$language.news.$slug.tsx`. Take the language in the query with `field.select({ options: languages })`. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
 
 A `single()` that is published in one language has its untranslated fields in every language. Its translated fields have their defaults in a language that isn't published yet. The `default` of a translated text can be one text, or one for each language. A `single()` in which nothing is translated is published in all languages at once. If it has a `path`, staff can still write a title and a description for search engines in each language.
 

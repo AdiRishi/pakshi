@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import { listClockProjects, listDomains } from "./account/directory.ts";
+import { listOnline, listDomains } from "./account/directory.ts";
 import { listHostnames } from "./account/hostnames.ts";
 import { listScripts } from "./account/scripts.ts";
 import { listFolderOwners } from "./builds/store.ts";
@@ -55,7 +55,7 @@ type Kind =
   | "builds"
   /** Its repository in Cloudflare Artifacts. */
   | "source"
-  | "clock"
+  | "online mark"
   /** Leads visitors to a project. */
   | "domain"
   /** Cloudflare for SaaS has it in the zone, and it can cost money. */
@@ -70,7 +70,7 @@ const named: ReadonlySet<Kind> = new Set([
   "placeholder",
   "runtime",
   "site candidate",
-  "clock",
+  "online mark",
 ]);
 
 /** Something in Cloudflare. `owner` is a project's ID, as far as Cloudflare knows it. */
@@ -81,7 +81,7 @@ export interface Thing {
 }
 
 /** What each project that is online has. Only its build says whether it needs a search. */
-const needed = ["site", "runtime", "bucket", "clock"] as const;
+const needed = ["site", "runtime", "bucket", "online mark"] as const;
 
 function isAsWanted(wanted: Wanted, { live, known, goesAt }: Seen) {
   if (known > wanted.known) return false;
@@ -156,8 +156,12 @@ export const reconcile = Effect.fn("reconcile")(function* (
           owner: ownerOf(nameInMark(description) ?? ""),
         })),
       ),
-      Effect.map(listClockProjects, (names) =>
-        names.map((name): Thing => ({ kind: "clock", name, owner: byName.get(name)?.id ?? null })),
+      Effect.map(listOnline, (names) =>
+        names.map((name): Thing => ({
+          kind: "online mark",
+          name,
+          owner: byName.get(name)?.id ?? null,
+        })),
       ),
       Effect.map(listFolderOwners, (ids) =>
         ids.map((id): Thing => ({ kind: "builds", name: id, owner: id })),

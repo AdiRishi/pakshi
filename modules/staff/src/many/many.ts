@@ -137,7 +137,7 @@ const doItem = Effect.fnUntraced(function* <R>(
     const name = yield* nameOf(one);
     if (name !== null) yield* nameRefused(item, name);
   });
-  if (!item.is_listed) return yield* refuse(forStaff.in(reader)("many.notThere"));
+  if (!item.is_listed && !many.saysWhy) return yield* refuse(forStaff.in(reader)("many.notThere"));
   const answer = yield* doOne(one, yield* markDone(item, by));
   if ("ok" in answer) return undefined;
   if ("refused" in answer && stopsAll(answer.refused, many)) return answer;

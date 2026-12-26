@@ -156,7 +156,10 @@ it("lists every mistake of every file, and imports nothing", async () => {
     oldAddresses: ["/one.html"],
   });
   await writeEntry("news/two", {
-    fields: { body: '<table></table><img src="https://old.example/a.png">', authorId: "nobody" },
+    fields: {
+      body: '<table><tr><td><h2>Old</h2></td></tr></table><img src="https://old.example/a.png">',
+      authorId: "nobody",
+    },
     publishedAt: "yesterday",
     oldAddresses: ["/one.html"],
   });
@@ -165,7 +168,7 @@ it("lists every mistake of every file, and imports nothing", async () => {
     "one.json: titel isn't a field",
     "one.json: photo names ../secret.png, which isn't in the folder",
     'one.json: authorId names "nobody", which isn\'t in authors',
-    "two.json: body has a <table>",
+    "two.json: body has a <table> with a picture",
     "two.json: body names https://old.example/a.png",
     "two.json: photo is required",
     "two.json: In en: title is required",

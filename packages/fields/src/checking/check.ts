@@ -109,7 +109,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         checkCount(field, items, report);
         for (const [index, item] of items.entries()) {
           const itemFields = field.kind === "list" ? field.fields : field.types[textOf(item.type)];
-          visit(itemFields ?? {}, item, itemOf(place, index));
+          visit(itemFields ?? {}, item, itemOf(place, field, index, textOf(item.type)));
         }
         return;
       }

@@ -28,8 +28,8 @@ export const findMoment = Effect.fn("findMoment")(function* (project: Project, a
  */
 const Written = Schema.fromJsonString(
   Schema.Struct({
-    /** What the site's object calls the state from before. */
-    wayBack: Schema.String,
+    /** What the site's object calls the state from before, and when that was. */
+    wayBack: Schema.Struct({ bookmark: Schema.String, at: Schema.Int }),
     /** Why it failed. Today's records have to come back then. */
     problem: Schema.NullOr(Schema.String),
     isOver: Schema.Boolean,
@@ -78,21 +78,22 @@ export const rewind = Effect.fn("rewind")(function* (
   const work = Effect.gen(function* () {
     const before = yield* progress.read;
     if (before?.isOver) {
-      yield* note(before.wayBack);
+      yield* note(before.wayBack.bookmark);
       return { problem: before.problem };
     }
     const { runtime, open } = yield* openLive(project);
-    const wayBack = before?.wayBack ?? (yield* runtime.momentNow).bookmark;
+    const { bookmark: today, at: now } = yield* runtime.momentNow;
+    const wayBack = before?.wayBack ?? { bookmark: today, at: now };
     if (!before) yield* progress.write({ wayBack, problem: null, isOver: false });
-    yield* note(wayBack);
-    if (before) yield* runtime.goTo(wayBack);
+    yield* note(wayBack.bookmark);
+    if (before) yield* runtime.goTo(wayBack.bookmark, null);
 
     const end = Effect.fnUntraced(function* (problem: string | null) {
       yield* progress.write({ wayBack, problem, isOver: true });
       return { problem };
     });
     if (before && before.problem !== null) return yield* end(before.problem);
-    const problem = yield* rewindDatabase(open, { id, at, bookmark, wayBack }).pipe(
+    const problem = yield* rewindDatabase(open, { at, bookmark, wayBack }).pipe(
       Effect.as(null),
       Effect.catch(
         Effect.fnUntraced(function* (error) {

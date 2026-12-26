@@ -7,6 +7,7 @@ export default defineMeta({
     "start",
     "what-to-use",
     "pages",
+    "actions",
     "blocks",
     "content",
     "import",

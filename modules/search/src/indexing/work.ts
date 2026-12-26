@@ -42,7 +42,7 @@ const madeForThis = Effect.fnUntraced(function* ({
   return yield* hash(JSON.stringify([index?.id, howItIsMade, languages, searched]));
 });
 
-/** A value of a statement can have 2 MB. */
+/** A value of a statement can have a few MB at most. */
 const listedAtOnce = 10_000;
 
 /**

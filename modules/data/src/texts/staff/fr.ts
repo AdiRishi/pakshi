@@ -30,6 +30,8 @@ export const fr = translation<typeof en>()({
   "did.content.send_back": "A renvoyé {thing} après relecture",
   "did.content.unpublish": "A retiré {thing} du site",
   "did.content.unschedule": "A annulé la mise en ligne prévue de {thing}",
+  "did.content.take_offline_at": "A modifié la date de fin de {thing}",
+  "did.content.set_published_at": "A modifié la date de {thing}",
   "did.content.withdraw_review": "A retiré la demande de relecture de {thing}",
   "did.old_addresses.delete": "A supprimé l'ancienne adresse {thing}",
   "did.old_addresses.save": "A redirigé l'ancienne adresse {thing}",
@@ -53,6 +55,10 @@ export const fr = translation<typeof en>()({
   "did.forms.save_settings": "A modifié les réglages de {thing}",
   "did.reports.export": "A téléchargé le rapport {thing}",
   "draft.changed": "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
+  "neededBy.one":
+    "« {name} » dans {collection} en a encore besoin. Choisissez-y d'abord autre chose, ou supprimez-le.",
+  "neededBy.more":
+    "« {name} » et {more} de plus dans {collection} en ont encore besoin. Choisissez-y d'abord autre chose, ou supprimez-les.",
   "full.taken": "{name} a déjà quelque chose à ce moment-là.",
   "full.then": "{name} n'a plus de place à ce moment-là.",
   "full.now": "{name} n'a plus de place.",
@@ -63,6 +69,8 @@ export const fr = translation<typeof en>()({
     "Écrivez aussi la réponse en {language}. Tous les autres reçoivent celle-là.",
   "form.half": "Une réponse a besoin d'un objet et d'un texte.",
   "form.long": "{most} caractères au plus.",
+  "form.lostReader":
+    "Personne ne reçoit d'e-mail pour les nouvelles réponses, car la dernière personne a quitté l'équipe.",
   "form.outdated": "La réponse automatique demande quelque chose que ce formulaire n'a plus.",
   "form.stray":
     "« {sign} » n'est pas une réponse de ce formulaire. Choisissez parmi celles ci-dessous.",
@@ -137,6 +145,12 @@ export const fr = translation<typeof en>()({
   "publish.onlyPublishers":
     "Le site montre ceci, et seul quelqu'un qui peut publier peut l'enlever.",
   "publish.tooMany": "C'est trop à la fois. Choisissez-en moins.",
+  "publish.offlinePassed": "Ce moment est passé. Choisissez-en un autre, ou retirez-le maintenant.",
+  "publish.goesOffline": "Sera retiré du site",
+  "publish.dateTooOld": "Cette date est trop ancienne. Vérifiez l'année.",
+  "publish.dateToCome":
+    "Cette date est à venir. Pour publier ce jour-là, choisissez « Publier plus tard ».",
+  "publish.notOnline": "Ceci n'est pas en ligne, donc il n'a pas encore de date.",
   "publish.timePassed": "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
   "questions.changed":
     "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",
