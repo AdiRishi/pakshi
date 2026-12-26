@@ -113,8 +113,10 @@ it("lets an owner compose a role, which counts at once for everybody who has it"
   await owner.get("staff.change_role", { id, role: "packer" }, await ownersCode());
   await owner.get("staff.delete_role", { id: role.id }, await ownersCode());
 
-  const all = { staff: null, kinds: [], thing: null, search: "", from: null, until: null };
-  const { items } = await owner.get<{ items: object[] }>("activity.list", { ...all, cursor: null });
+  const { items } = await owner.get<{ items: object[] }>("activity.list", {
+    search: null,
+    cursor: null,
+  });
   expect(items).toMatchObject([
     { operation: "staff.delete_role", thing: { kind: "role", name: "Weekend help" } },
     {

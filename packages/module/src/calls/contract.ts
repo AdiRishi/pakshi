@@ -9,6 +9,7 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import * as Schema from "effect/Schema";
 
 import type { Logging } from "../activity/thing.ts";
+import type { Many } from "../lists/selection.ts";
 import { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
 
@@ -57,6 +58,12 @@ const Logs = Context.Service<Logging>("@repo/module/Logs");
 export const loggingOf = ({ annotations }: Pick<Rpc.Any, "annotations">): Logging =>
   Option.getOrElse(Context.getOption(annotations, Logs), () => ({ log: "change" }));
 
+const Manys = Context.Service<Many>("@repo/module/Many");
+
+/** How staff do a call to many at once. `undefined` if they can't. */
+export const manyOf = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
+  Option.getOrUndefined(Context.getOption(annotations, Manys));
+
 /**
  * One thing that the site, a member of staff or the queue can ask a module for. A call for staff
  * says in `staff` what it needs. One of the site says it too if a button in Studio may only do it for
@@ -75,6 +82,7 @@ export const call = <
     reads = false,
     log = reads ? "never" : "change",
     thing,
+    many,
   }: {
     readonly input: Input;
     readonly output: Output;
@@ -83,11 +91,13 @@ export const call = <
     /** As in `operation`. */
     readonly log?: Logging["log"];
     readonly thing?: string;
+    readonly many?: Many;
   },
 ) => {
-  const made = Rpc.make(tag, { payload: input, success: output, error: Refusal })
+  const described = Rpc.make(tag, { payload: input, success: output, error: Refusal })
     .annotate(Reads, reads)
     .annotate(Logs, { log, ...(thing !== undefined && { thing }) });
+  const made = many ? described.annotate(Manys, many) : described;
   return staff ? made.annotate(Needs, staff) : made;
 };
 

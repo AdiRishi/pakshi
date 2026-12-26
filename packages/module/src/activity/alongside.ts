@@ -1,7 +1,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
+
+import { Database } from "../database/database.ts";
 
 type Statements = readonly Statement<object>[];
 type Save<Saved, E> = (statements: Statements) => Effect.Effect<Saved, E>;
@@ -16,7 +17,7 @@ const changesSomething = (statements: Statements) =>
 export const alongside = (own: Statements) => {
   let isTaken = false;
   let isSaved = false;
-  const saveOwn = <Saved, E>(work: Effect.Effect<Saved, E>) =>
+  const saveOwn = <Saved, E, R>(work: Effect.Effect<Saved, E, R>) =>
     Effect.suspend(() => {
       isTaken = true;
       return work;
@@ -41,8 +42,9 @@ export const alongside = (own: Statements) => {
           ? save(statements)
           : saveOwn(save([...statements, ...own])),
       ),
-    saveNow: Effect.suspend((): Effect.Effect<unknown, SqlError> =>
-      isTaken ? Effect.void : saveOwn(Effect.forEach(own, (statement) => statement)),
+    /** In one batch too, so that a rule among them undoes the others. */
+    saveNow: Effect.suspend(() =>
+      isTaken ? Effect.void : saveOwn(Effect.flatMap(Database, ({ batch }) => batch(own))),
     ),
   };
 };

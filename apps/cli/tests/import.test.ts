@@ -39,8 +39,10 @@ const definition: SiteDefinition = {
         price: { kind: "money", currency: "EUR", optional: true },
         fresh: { kind: "boolean" },
         writerId: { kind: "reference", to: "authors", optional: true },
+        shelfId: { kind: "reference", to: "shelves", optional: true },
       },
     },
+    shelves: { made: "records", staff: "hidden", fields: { name: { kind: "text" } } },
     visits: { made: "records", fields: { day: { kind: "date" } } },
   },
   pages: {},
@@ -254,8 +256,11 @@ it("gives each entry its own address, and the one that a file names to that entr
   await folder.write("gales/harbour.png", pixel);
   expect(await run("news", "gales", "--publish")).toMatchObject({ published: { length: 60 } });
   const ofNews = { kind: "collection", collection: "news", id: "news" };
-  const wanted = { staff: null, kinds: [], search: "", from: null, until: null, cursor: null };
-  const { items } = await staff.call("activity.list", { ...wanted, thing: ofNews });
+  const { items } = await staff.call("activity.list", {
+    thing: ofNews,
+    search: null,
+    cursor: null,
+  });
   expect(items[0]).toMatchObject({
     says: "Imported into News",
     by: { name: "Import" },
@@ -378,6 +383,13 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   expect(await run("supplies", "sheets")).toMatchObject({ changed: ["Milk"], left: ["Rice"] });
   const after = (await listStock()).map(({ title, values }) => [title, values["left"]]);
   expect(Object.fromEntries(after)).toEqual({ 'Beans; "red"': 12, Rice: 1, Milk: 8 });
+});
+
+it("finds what a row points at, also where staff don't see it", async () => {
+  await folder.write("shelves/shelves.csv", "id,name\ntop,Top\n");
+  await folder.write("stored/supplies.csv", "name,left,fresh,shelfId\nTea,4,yes,top\n");
+  expect(await run("shelves", "shelves")).toMatchObject({ new: ["top"] });
+  expect(await run("supplies", "stored")).toMatchObject({ new: ["Tea"] });
 });
 
 it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {

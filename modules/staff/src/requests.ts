@@ -1,10 +1,14 @@
 import { type Needs, permissionsIn } from "@repo/definition";
+import { write } from "@repo/definition/texts";
 import { type Json, withoutAmounts } from "@repo/definition/wire";
 import { neededFor, permissionsOf } from "@repo/module/contract";
 import {
   activityAt,
   answering,
+  type Besides,
   dispatcherOf,
+  ManyAsked,
+  manyOf,
   messageReader,
   type RunnableOperation,
   staffNeedsOf,
@@ -20,27 +24,36 @@ import {
   readerFor,
   Refusal,
   seesAmounts,
+  staffReader,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { Browser, Browsers } from "./browser/browser.ts";
-import { ownOperations, signInOperations } from "./calls.ts";
+import { ownOperations, signInOperations, viewOperations } from "./calls.ts";
+import { doMany } from "./many/many.ts";
+import { hadCode, rememberCode } from "./many/work.ts";
 import { checkCode } from "./sign-in/codes.ts";
 import { Member, readMember, staffOf } from "./team/member.ts";
 import { forStaff } from "./texts/staff/index.ts";
+import { Doors } from "./views/doors.ts";
+import { viewThing } from "./views/thing.ts";
 
 const Message = Schema.Struct({
   call: Schema.String,
   input: Schema.Json,
   /** From their authenticator app, for something that asks for one each time. */
   code: Schema.optionalKey(Schema.String),
+  /** Does it to many, a few with each request. The answer is then a `ManyDone`. */
+  many: Schema.optionalKey(ManyAsked),
 });
 const readMessage = messageReader(Message);
+const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /**
  * Only a page on the Runtime's own address may ask. A browser adds `Origin` to every POST, and no
@@ -113,8 +126,9 @@ export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) 
     }),
   );
 
+const atTheDoor = [...ownOperations, ...viewOperations];
 type OwnServices =
-  (typeof ownOperations)[number] extends RunnableOperation<infer Services> ? Services : never;
+  (typeof atTheDoor)[number] extends RunnableOperation<infer Services> ? Services : never;
 
 /** A collection that the site doesn't have any more is no question of roles. */
 const checkCollection = Effect.fnUntraced(function* (needs: Needs) {
@@ -129,7 +143,7 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   const groups = modules.flatMap(({ staff }) => staff ?? []);
   const openToStaff = [
     ...modules.flatMap(({ operations }) => operations ?? []),
-    ...ownOperations,
+    ...atTheDoor,
   ].flatMap((one) => (one.about.who.staff ? [{ ...one, needed: one.about.who.staff }] : []));
   const { answer } = dispatcherOf<Services | OwnServices>(groups, openToStaff);
   const needs = new Map([
@@ -147,25 +161,112 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   const own: Module<Services | OwnServices> = {
     id: "staff",
     migrations: [],
-    operations: ownOperations,
+    operations: atTheDoor,
+    things: { view: viewThing },
   };
-  const logging = activityAt<Services | OwnServices>("staff", [...modules, own]);
+  const { around, nameOf } = activityAt<Services | OwnServices>("staff", [...modules, own]);
+  const manys = new Map([
+    ...openToStaff.map(({ name, about }) => [name, about.many] as const),
+    ...groups.flatMap(({ requests }) =>
+      [...requests].map(([tag, call]) => [tag, manyOf(call)] as const),
+    ),
+  ]);
+
+  const lists = new Map(modules.flatMap(({ chooses = {} }) => Object.entries(chooses)));
+  // It stops the Runtime from starting, so nobody finds out in Studio.
+  for (const [name, many] of manys)
+    if (many && !(needs.has(many.list) && lists.has(many.list)))
+      throw new Error(`${name} is for what ${many.list} finds, and nobody can choose in that.`);
+
+  const check = Effect.fnUntraced(function* (operation: string, input: Json) {
+    const { staff } = yield* Call;
+    const needed = needs.get(operation);
+    if (!needed)
+      return yield* new Refusal({ code: "invalid", message: `Staff can't ask ${operation}.` });
+    if (Predicate.isObject(needed.can)) yield* checkCollection(neededFor(needed, input));
+    if (staff) yield* checkNeeds(staff, { operation, needs: needed, input });
+  });
+
+  /** What a list finds for a question, if they may ask it. */
+  const choose = Effect.fnUntraced(function* (list: string, asked: Json) {
+    const find = lists.get(list);
+    if (!find)
+      return yield* new Refusal({ code: "invalid", message: `Nobody can choose in ${list}.` });
+    yield* check(list, asked);
+    return yield* find(asked);
+  });
+
+  /** Does one thing, if they may. */
+  const doOne = Effect.fnUntraced(function* (operation: string, input: Json, besides?: Besides) {
+    const call = yield* Call;
+    yield* check(operation, input);
+    const answered = yield* around(operation, input, answer(operation, input), besides);
+    return "ok" in answered && !seesAmounts(call) ? { ok: withoutAmounts(answered.ok) } : answered;
+  });
+
+  const doToMany = Effect.fnUntraced(function* (operation: string, sent: Json, asked: ManyAsked) {
+    const reader = yield* staffReader;
+    const { id: staffId } = yield* Member;
+    const many = manys.get(operation);
+    const input = readObject(sent);
+    if (!many || Option.isNone(input))
+      return yield* new Refusal({
+        code: "invalid",
+        message: `${operation} is only for one at a time.`,
+      });
+    return yield* doMany({
+      ...asked,
+      check: (known) => check(operation, known),
+      operation,
+      many,
+      staffId,
+      reader,
+      input: input.value,
+      choose: (list) => choose(many.list, list),
+      doOne: (one, marks) => doOne(operation, one, { together: asked.id, marks }),
+      nameOf: Effect.fnUntraced(function* (one) {
+        const name = yield* onlyRefusals(nameOf(operation, one));
+        return name === null ? null : write(name, reader);
+      }),
+    });
+  });
+
+  /** What the operations of the door itself ask about the others. */
+  const doors = Effect.map(Effect.context<Services>(), (services) =>
+    Doors.of({
+      open: Effect.fnUntraced(function* ({ operation, collection }) {
+        const needed = needs.get(operation);
+        if (!needed || !lists.has(operation))
+          return yield* new Refusal({ code: "invalid", message: `${operation} has no views.` });
+        const input = collection === null ? {} : { collection };
+        yield* check(operation, input);
+        return permissionsOf(neededFor(needed, input))[0] ?? null;
+      }),
+      choose: (list, asked) => Effect.provideContext(choose(list, asked), services),
+    }),
+  );
 
   const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
-    const { call, input, code } = message;
+    const { call, input, code, many } = message;
     const member = yield* Member;
     // Without an app there is no code that could be right.
     const sent = member.hasAuthenticator ? code : undefined;
-    if (sent !== undefined) yield* onlyRefusals(checkCode(sent));
-    const staff = staffOf(member, (yield* Browser).language, sent !== undefined);
-    const needed = needs.get(call);
-    if (needed && Predicate.isObject(needed.can)) yield* checkCollection(neededFor(needed, input));
-    if (needed) yield* checkNeeds(staff, { operation: call, needs: needed, input });
-    const given = { ...(yield* Call), ...asStaff(staff), files };
-    const answered = yield* logging(call, input, answer(call, input)).pipe(
-      Effect.provideService(Call, given),
+    // The next code comes only after half a minute, so one is enough for all of a piece of work.
+    const wasProven = many !== undefined && (yield* onlyRefusals(hadCode(many.id, member)));
+    const proves = sent !== undefined && !wasProven;
+    if (proves) yield* onlyRefusals(checkCode(sent));
+    const isProven = proves || wasProven;
+    const staff = staffOf(member, (yield* Browser).language, isProven);
+    const remember = many && proves ? rememberCode(many.id, member) : Effect.void;
+    // Another window may wait for it, and the work itself may only begin now.
+    yield* remember;
+    const work = many
+      ? Effect.tap(doToMany(call, input, many), () => remember)
+      : doOne(call, input);
+    return yield* work.pipe(
+      Effect.provideServiceEffect(Doors, doors),
+      Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),
     );
-    return "ok" in answered && !seesAmounts(given) ? { ok: withoutAmounts(answered.ok) } : answered;
   });
 
   return forBrowser(

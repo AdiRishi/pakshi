@@ -104,8 +104,14 @@ export const ImportCalls = calls(
     /** One for each entry, in the same order. */
     output: Schema.Array(
       Schema.Struct({
-        /** Such as "news.title is required." */
-        problems: Schema.Array(Schema.String),
+        problems: Schema.Array(
+          Schema.Struct({
+            /** `null` if no field is to blame. */
+            field: Schema.NullOr(Schema.String),
+            /** Such as "news.title is required." */
+            text: Schema.String,
+          }),
+        ),
         /** What it points at and isn't there. It can still come with the same import. */
         missing: Schema.Array(Schema.Struct({ to: Schema.String, id: Schema.String })),
       }),
@@ -153,5 +159,9 @@ export const ImportCalls = calls(
 export type ImportCall = RpcGroup.Rpcs<typeof ImportCalls>;
 /** What one of these calls brings, as in `ImportInput<"import.save">`. */
 export type ImportInput<Name extends ImportCall["_tag"]> = Rpc.Payload<
+  Rpc.ExtractTag<ImportCall, Name>
+>;
+/** What it answers. */
+export type ImportOutput<Name extends ImportCall["_tag"]> = Rpc.Success<
   Rpc.ExtractTag<ImportCall, Name>
 >;

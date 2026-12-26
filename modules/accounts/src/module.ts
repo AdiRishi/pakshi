@@ -1,6 +1,8 @@
-import type { Database, Module, Site } from "@repo/module/runtime";
+import { listing } from "@repo/module/contract";
+import { choosing, type Database, type Module, type Site } from "@repo/module/runtime";
 import { pageRoutes } from "@repo/pages";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import {
   AccountsJobs,
@@ -23,6 +25,8 @@ import { linkRoutes } from "./pages/link.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
+import { findPeople } from "./people/finds.ts";
+import { chooseAccounts } from "./people/list.ts";
 import { accountThing } from "./people/thing.ts";
 import { rateLimitLayer } from "./rate-limit.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
@@ -31,6 +35,10 @@ import { migrations } from "./tables.ts";
 export const accountsModule: Module<Database | Site> = {
   id: "accounts",
   migrations,
+  finds: findPeople,
+  chooses: {
+    "accounts.list": choosing(Schema.Struct(listing), chooseAccounts),
+  },
   backup: { without: ["accounts_sessions", "accounts_sign_ins"] },
   calls: AccountsCalls.merge(LimitCalls),
   staff: AccountsStaffCalls,

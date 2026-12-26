@@ -1,8 +1,4 @@
-import type { LinkProps } from "@tanstack/react-router";
-
 import { ask, type Answer } from "../api.ts";
-import { linkToRecord } from "../records/link.ts";
-import type { Site } from "../shell/site.ts";
 
 /** An email that failed is here some seconds after somebody pressed a button that sends it. */
 export const attentionQuery = {
@@ -14,32 +10,3 @@ export type Item = Answer<"attention.list">[number];
 
 export const keyOf = ({ section, title, opens, at, failedJobs }: Item) =>
   failedJobs?.ids[0] ?? [section, title, JSON.stringify(opens), at].join(" ");
-
-/** Where an item leads, or nothing if this person doesn't see that part. */
-export function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
-  if (!opens) return undefined;
-  if (opens.place === "orders") return { to: "/shop/orders" };
-  if (opens.place === "stock") return { to: "/shop/stock" };
-  if (opens.place === "deliveries") return { to: "/settings/delivery" };
-  if (opens.place === "payments") return { to: "/payments" };
-  if (opens.place === "payment") return { to: "/payments/$id", params: { id: opens.id } };
-  if (opens.place === "subscription")
-    return { to: "/payments/memberships/$id", params: { id: opens.id } };
-  const collection = collections.find(({ name }) => name === opens.collection);
-  if (!collection) return undefined;
-  const { name, made } = collection;
-  const isContent = made === "content" || made === "single";
-  if (opens.place === "entry") return linkToRecord(collection, opens.id);
-  if (!isContent) {
-    return {
-      to: "/records/$collection",
-      params: { collection: name },
-      search: opens.where ? { list: "waiting" } : {},
-    };
-  }
-  return {
-    to: "/content/$collection",
-    params: { collection: name },
-    search: { list: opens.show },
-  };
-}

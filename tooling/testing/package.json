@@ -4,6 +4,7 @@
   "description": "What the tests of several workspaces share: a Runtime with chosen modules, a clock and a pretend Cloudflare.",
   "type": "module",
   "exports": {
+    "./authenticator": "./src/authenticator.ts",
     "./clock": "./src/clock.ts",
     "./cloudflare": "./src/cloudflare/account.ts",
     "./cloudflare/shop-data": "./src/cloudflare/shop-data.ts",

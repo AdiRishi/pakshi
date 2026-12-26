@@ -9,8 +9,9 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { linkTo, useMayOpen, useMenuItems } from "../shell/menu.tsx";
 import { loadPart } from "../shell/part.ts";
+import { linkToPlace } from "../shell/places.ts";
 import { useCollection, useSite } from "../shell/site.ts";
-import { attentionQuery, keyOf, linkOf, type Item } from "./attention.ts";
+import { attentionQuery, keyOf, type Item } from "./attention.ts";
 import { Problems } from "./problems.tsx";
 import { words } from "./words.ts";
 
@@ -95,7 +96,7 @@ function useRows() {
     line: (item: Item) => { readonly lead?: string; readonly detail?: string | undefined },
   ) =>
     items.flatMap((item) => {
-      const link = linkOf(item, site);
+      const link = item.opens && linkToPlace(item.opens, site);
       return link
         ? [{ id: keyOf(item), label: item.title, link: <Link {...link} />, ...line(item) }]
         : [];

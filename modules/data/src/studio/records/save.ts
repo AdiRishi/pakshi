@@ -1,5 +1,5 @@
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { Database, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -7,8 +7,8 @@ import type { Row } from "../../contract/index.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
+import { identifier } from "../../schema/text.ts";
 import { forStaff } from "../../texts/staff/index.ts";
-import type { RecordName } from "../../writing/looking.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo, type Found } from "../find.ts";
@@ -42,6 +42,16 @@ export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"reco
   return yield* recordAfter(input);
 });
 
+const changedSince = (collection: string) =>
+  staffRefusal("condition", forStaff.said("record.changed"), { collection });
+/** The only condition that these writes have is the version that somebody saw. */
+const orChangedSince =
+  (collection: string) =>
+  <A, E, R>(work: Effect.Effect<A, E | Refusal, R>) =>
+    Effect.mapError(work, (error) =>
+      error instanceof Refusal && error.code === "condition" ? changedSince(collection) : error,
+    );
+
 export const changeRecord = Effect.fnUntraced(function* ({
   version,
   ...input
@@ -50,36 +60,36 @@ export const changeRecord = Effect.fnUntraced(function* ({
   const collection = found.whole;
   yield* mayDo(collection, "change");
   yield* refuseTheSites(found, input.values);
-  yield* write({ changes: [{ change: "update", mine: false, ...input, if: { version } }] }).pipe(
-    Effect.catchTag("Refusal", (refusal) =>
-      Effect.fail(
-        refusal.code === "condition"
-          ? staffRefusal("condition", forStaff.said("record.changed"), {
-              collection: collection.name,
-            })
-          : refusal,
-      ),
-    ),
-  );
+  yield* write({
+    changes: [{ change: "update", mine: false, ...input, if: { version } }],
+  }).pipe(orChangedSince(collection.name));
   return yield* recordAfter(input);
 });
 
 export const deleteRecord = Effect.fnUntraced(function* ({
   collection: name,
   id,
+  version,
   forever,
 }: StaffInput<"records.delete">) {
   const { whole: collection } = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
+  const seen = version === undefined ? null : { version };
   yield* write({
-    changes: [{ change: "delete", collection: name, mine: false, id, if: null, forever }],
-  });
+    changes: [{ change: "delete", collection: name, mine: false, id, if: seen, forever }],
+  }).pipe(orChangedSince(name));
   return null;
 });
 
+const changedRule = "records.changed_since";
+
 /** Its place, and what no two records share, may belong to somebody else by now. */
-export const bringBackRecord = Effect.fnUntraced(function* ({ collection: name, id }: RecordName) {
-  const { batch } = yield* Database;
+export const bringBackRecord = Effect.fnUntraced(function* ({
+  collection: name,
+  id,
+  version,
+}: StaffInput<"records.bring_back">) {
+  const { batch, guard, sql } = yield* Database;
   const { whole: collection } = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
   const target = { where: { text: "e.id = ?", values: [id] }, account: null };
@@ -88,6 +98,22 @@ export const bringBackRecord = Effect.fnUntraced(function* ({ collection: name, 
     [{ change: "bringBack", collection, target, version: crypto.randomUUID() }],
     yield* Clock.currentTimeMillis,
   );
-  yield* batch(statements).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  const isOther =
+    version === undefined
+      ? []
+      : [
+          guard(
+            changedRule,
+            sql.unsafe(
+              `SELECT 1 FROM ${identifier(collection.table)} WHERE id = ? AND version <> ?`,
+              [id, version],
+            ),
+          ),
+        ];
+  yield* batch([...isOther, ...statements]).pipe(
+    Effect.catchTag("RuleBroken", (broken) =>
+      broken.rule === changedRule ? Effect.fail(changedSince(name)) : orRefuse(broken),
+    ),
+  );
   return yield* recordAfter({ collection: name, id });
 });

@@ -44,8 +44,11 @@ export interface Thing {
   readonly name: Said;
   /** By a name that stays the same, so that before and after can be compared. */
   readonly fields: { readonly [name: string]: LoggedField };
-  /** What somebody needs to read the name and the values. Without it, everybody who reads the log. */
-  readonly needs?: Permission;
+  /**
+   * What somebody needs to read the name and the values, and all of it if there are several. Without
+   * it, everybody who reads the log.
+   */
+  readonly needs?: Permission | readonly Permission[];
   /** The account that it is about. The log forgets the name and the values together with it. */
   readonly accountId?: string | null;
   /** It is about a person, so the log forgets the name once the thing is gone for good. */

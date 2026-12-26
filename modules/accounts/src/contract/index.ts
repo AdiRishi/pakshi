@@ -1,4 +1,4 @@
-import { call, calls } from "@repo/module/contract";
+import { call, calls, listing, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -101,14 +101,11 @@ const changing = { can: "people.edit" } as const;
 
 /** What staff ask for in Studio. */
 export const AccountsStaffCalls = calls(
-  /** The people with an account, whoever came last first, 50 at a time. */
+  /** The people with an account, whoever came last first. */
   call("accounts.list", {
-    /** `search` finds words in names and email addresses. */
-    input: { search: Schema.NullOr(Schema.String), cursor: Schema.NullOr(Schema.String) },
-    output: Schema.Struct({
-      items: Schema.Array(Person),
-      nextCursor: Schema.NullOr(Schema.String),
-    }),
+    /** `search` finds words in names and email addresses, and three digits or more of a phone number. */
+    input: listing,
+    output: Schema.Struct(pageOf(Person)),
     staff: reading,
     reads: true,
   }),
