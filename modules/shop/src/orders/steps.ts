@@ -97,7 +97,7 @@ export const payOrder = Effect.fnUntraced(function* (
   const paid = { ...order, paid_at: paidAt };
   yield* carryOut([
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, pay_until = NULL WHERE id = ${order.id}`,
-    ...(yield* save("order.paid", { order: presentOrder(paid, lines, parcels) })),
+    ...(yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
   ]);
 });
 
@@ -134,7 +134,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
       updated_at = ${now} WHERE id = ${id}`,
     ...countParcels(sql, id),
     ...(wasPaid
-      ? yield* save("order.cancelled", { order: presentOrder(cancelled, ended, parcels) })
+      ? yield* save("order.cancelled", { order: yield* presentOrder(cancelled, ended, parcels) })
       : []),
   ]);
 });

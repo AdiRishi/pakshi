@@ -166,4 +166,10 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_waiting ON shop_orders (coalesce(placed_at, updated_at), id)
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
   ],
+  [
+    /* Opens the page of the order, for whoever has it. The secret of the checkout opens nothing else. */
+    `ALTER TABLE shop_orders ADD COLUMN link TEXT`,
+    `UPDATE shop_orders SET link = lower(hex(randomblob(20)))`,
+    `CREATE UNIQUE INDEX shop_orders_link ON shop_orders (link)`,
+  ],
 ];

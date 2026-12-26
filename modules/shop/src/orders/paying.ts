@@ -5,6 +5,7 @@ import { type OrderPayment, orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { orderUrl } from "../order-page/url.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { carryOut } from "./carry-out.ts";
@@ -121,5 +122,8 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
   const where = order.collects
     ? whereToCollect(yield* placeOf(order, delivery.title), reader)
     : whereItGoes(order.address, order.name ?? "", reader);
-  return [table, ...where];
+  const page: EmailPart = {
+    link: { label: say("page.see"), url: (yield* orderUrl(order)).href },
+  };
+  return [table, page, ...where];
 });
