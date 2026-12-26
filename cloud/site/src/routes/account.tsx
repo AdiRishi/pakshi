@@ -1,8 +1,7 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { Account } from "pakshi/react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Account, useAction } from "pakshi/react";
 
-import { Problem, Quiet, useTask } from "../components";
+import { Problem, Quiet, whyNot } from "../components";
 import { disconnectComputer, openAccount } from "../pages";
 
 export const Route = createFileRoute("/account")({
@@ -20,9 +19,7 @@ const steps = {
 
 function AccountPage() {
   const { computers, loginDays, kept } = Route.useLoaderData();
-  const router = useRouter();
-  const disconnect = useServerFn(disconnectComputer);
-  const { run, isBusy, problem } = useTask();
+  const { run: disconnect, pending, refused } = useAction(disconnectComputer);
   return (
     <main className="page py-8 sm:py-12">
       <h1>Account</h1>
@@ -36,16 +33,7 @@ function AccountPage() {
                   <span className="block truncate font-semibold">{computer}</span>
                   <span className="text-muted block">Last used {used}</span>
                 </span>
-                <Quiet
-                  isDanger
-                  disabled={isBusy}
-                  onClick={() =>
-                    run(async () => {
-                      await disconnect({ data: { id } });
-                      await router.invalidate({ sync: true });
-                    })
-                  }
-                >
+                <Quiet isDanger disabled={pending} onClick={() => disconnect({ id })}>
                   Disconnect
                 </Quiet>
               </li>
@@ -57,7 +45,7 @@ function AccountPage() {
             computer that you run it on.
           </p>
         )}
-        <Problem>{problem}</Problem>
+        <Problem>{whyNot(refused)}</Problem>
         <p className="text-muted mt-3">
           A computer that nobody has used for {loginDays} days is disconnected by itself.
         </p>

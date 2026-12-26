@@ -1,9 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useAction } from "pakshi/react";
 
 import { connection } from "../command/connection";
-import { Action, useTask } from "../components";
+import { Action, Problem, whyNot } from "../components";
 import { connect, openConnection } from "../pages";
 
 export const Route = createFileRoute("/connect")({
@@ -22,9 +21,7 @@ const abilities = [
 function Connect() {
   const search = Route.useSearch();
   const { email } = Route.useLoaderData();
-  const allow = useServerFn(connect);
-  const [code, setCode] = useState<string>();
-  const { run, isBusy, problem } = useTask();
+  const { run: allow, pending, refused, value: code } = useAction(connect);
 
   if (!search.request)
     return (
@@ -69,22 +66,9 @@ function Connect() {
         Go on only if you ran <code className="font-mono text-[0.95em]">npx pakshi login</code>{" "}
         yourself, a moment ago.
       </p>
-      {problem && (
-        <p role="alert" className="text-danger mt-5">
-          {problem}
-        </p>
-      )}
+      <Problem>{whyNot(refused)}</Problem>
       <div className="mt-7 flex flex-wrap items-center gap-6">
-        <Action
-          isBusy={isBusy}
-          onClick={() =>
-            run(async () => {
-              const answer = await allow({ data: search });
-              if ("problem" in answer) return answer.problem;
-              setCode(answer.code);
-            })
-          }
-        >
+        <Action isBusy={pending} onClick={() => allow(search)}>
           Let it in and show the code
         </Action>
         <Link to="/projects" className="link">

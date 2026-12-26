@@ -1,8 +1,8 @@
 import { type Place, placeNames, places } from "@repo/definition/hosting";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { ActionForm } from "pakshi/react";
 
-import { Action, Problem, State, useTask } from "../components";
+import { Action, Problem, State } from "../components";
 import { createProject, openProjects } from "../pages";
 
 export const Route = createFileRoute("/projects/")({
@@ -107,84 +107,77 @@ function NewProject({
   /** Those in which this person can make one. */
   readonly organizations: readonly { readonly id: string; readonly name: string }[];
 }) {
-  const create = useServerFn(createProject);
-  const { run, isBusy, problem } = useTask();
+  const [first] = organizations;
+  const isChoice = organizations.length > 1;
   return (
-    <form
-      className="mt-12 max-w-md"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        run(() => create({ data }));
-      }}
-    >
-      <h2>New project</h2>
-      <p className="text-muted mt-1" id="about-name">
-        One project is one website. Its name is in its address and can’t change later.
-      </p>
-      <label htmlFor="name" className="mt-5 block font-semibold">
-        Name
-      </label>
-      <div className="input has-focus-visible:outline-beak mt-1.5 flex items-center has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
-        <input
-          id="name"
-          name="name"
-          required
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          aria-describedby={problem ? "ending problem" : "ending about-name"}
-          aria-invalid={problem !== undefined}
-          className="min-w-0 flex-1 self-stretch outline-none"
-        />
-        <span id="ending" className="text-muted">
-          .{sitesDomain}
-        </span>
-      </div>
-      <Problem id="problem">{problem}</Problem>
-      <label htmlFor="visitors" className="mt-5 block font-semibold">
-        Where are most of its visitors?
-      </label>
-      <select
-        id="visitors"
-        name="visitors"
-        required
-        defaultValue={place ?? ""}
-        aria-describedby="about-visitors"
-        className="input mt-1.5"
-      >
-        <option value="" disabled>
-          Choose a place
-        </option>
-        {placeNames.map((name) => (
-          <option key={name} value={name}>
-            {places[name].title}
-          </option>
-        ))}
-      </select>
-      <p className="text-muted mt-1.5" id="about-visitors">
-        The website keeps its data near them, so that its pages open quickly. This can’t change
-        later.
-      </p>
-      {organizations.length > 1 ? (
+    <ActionForm action={createProject} className="mt-12 max-w-md">
+      {(form) => (
         <>
-          <label htmlFor="organization" className="mt-5 block font-semibold">
-            Organization
+          <h2>New project</h2>
+          <p className="text-muted mt-1" id="about-name">
+            One project is one website. Its name is in its address and can’t change later.
+          </p>
+          <label htmlFor={form.field("name").id} className="mt-5 block font-semibold">
+            Name
           </label>
-          <select id="organization" name="organization" className="input mt-1.5">
-            {organizations.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
+          <div className="input has-focus-visible:outline-beak mt-1.5 flex items-center has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
+            <input
+              {...form.field("name")}
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={form.refused ? "ending problem" : "ending about-name"}
+              className="min-w-0 flex-1 self-stretch outline-none"
+            />
+            <span id="ending" className="text-muted">
+              .{sitesDomain}
+            </span>
+          </div>
+          <Problem id="problem">{form.refused?.message ?? form.errors.name}</Problem>
+          <label htmlFor={form.field("visitors").id} className="mt-5 block font-semibold">
+            Where are most of its visitors?
+          </label>
+          <select
+            defaultValue={place ?? ""}
+            {...form.field("visitors")}
+            aria-describedby="about-visitors"
+            className="input mt-1.5"
+          >
+            <option value="" disabled>
+              Choose a place
+            </option>
+            {placeNames.map((name) => (
+              <option key={name} value={name}>
+                {places[name].title}
               </option>
             ))}
           </select>
+          <Problem>{form.errors.visitors}</Problem>
+          <p className="text-muted mt-1.5" id="about-visitors">
+            The website keeps its data near them, so that its pages open quickly. This can’t change
+            later.
+          </p>
+          {isChoice ? (
+            <>
+              <label htmlFor={form.field("organization").id} className="mt-5 block font-semibold">
+                Organization
+              </label>
+              <select {...form.field("organization")} className="input mt-1.5">
+                {organizations.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <input {...form.field("organization")} type="hidden" defaultValue={first?.id} />
+          )}
+          <div className="mt-5">
+            <Action isBusy={form.pending}>Make the project</Action>
+          </div>
         </>
-      ) : (
-        <input type="hidden" name="organization" value={organizations[0]?.id} />
       )}
-      <div className="mt-5">
-        <Action isBusy={isBusy}>Make the project</Action>
-      </div>
-    </form>
+    </ActionForm>
   );
 }
