@@ -1,8 +1,8 @@
 import type { AnyRouter } from "@tanstack/react-router";
 
 import { currentContext, currentWork } from "../calling/context.ts";
-import type { HandedOver } from "../page/heads-in-browser.ts";
 import { type Compare, fillHeads, pathOf, pathOfPage } from "../page/heads.ts";
+import type { HandedOver } from "../page/router-in-browser.ts";
 import { seoHead } from "../react/seo-head.ts";
 import { isRefusal } from "../refusal.ts";
 import { leadsOn } from "./leads-on.ts";
@@ -63,8 +63,11 @@ const sayUnused: Compare = (path, own, entry) => {
 const find = (path: string | undefined) =>
   currentContext().heads.findLast(({ url }) => pathOf(url) === path);
 
-/** Puts what staff wrote about an entry into the head of its page. */
-export const withHeads =
+/**
+ * Puts what staff wrote about an entry into the head of its page, and tells the browser what its router
+ * needs. The other half is in `page/router-in-browser.ts`.
+ */
+export const prepareRouter =
   <One extends AnyRouter>(getRouter: () => One | Promise<One>) =>
   async () => {
     const router = await getRouter();
@@ -75,8 +78,12 @@ export const withHeads =
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
     const { dehydrate } = router.options;
     router.options.dehydrate = async () => {
+      const { languages } = currentContext().site.definition;
       const seo = find(pathOfPage(router.state.matches));
-      return { ...(await dehydrate?.call(router.options)), pakshi: { seo } } satisfies HandedOver;
+      return {
+        ...(await dehydrate?.call(router.options)),
+        pakshi: { languages, seo },
+      } satisfies HandedOver;
     };
     return router;
   };

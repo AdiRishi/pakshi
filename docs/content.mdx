@@ -276,7 +276,7 @@ A header with two levels, in two languages:
 ```tsx title="src/header.tsx"
 import type { MenuItem } from "pakshi";
 
-/** `items` comes from the loader of the root route, from `site.menus.get("main", { language })`. */
+/** Both come from the loader of the root route, from `site.menus.get("main")` and `site.language`. */
 export const Header = ({ items, language }: { items: readonly MenuItem[]; language: string }) => (
   <nav aria-label={language === "fr" ? "Menu principal" : "Main menu"}>
     <ul>
@@ -303,21 +303,27 @@ Each item has a `label`, a `url` and the `items` below it. There are two levels.
 
 - **A page that isn't online is left out,** together with what is below it. This also holds for a `single()` that staff haven't published yet. If your page works without them, write its `path` in place of `page`.
 - **The label is the title of the page,** in each language. For a `single()`, that is a field called `title`, or else its `label`. Staff can write another one.
-- With several languages, say which one, as in `get("main", { language: "fr" })`. Write `$language` in a `path`, and give each label a text for every language. A menu that staff have changed keeps `$language` too, so a language that you add later works at once. If you change the first language, `pakshi deploy` says how many entries lack a text in it.
+- With several languages, a menu is in the language of the page. Write `$language` in a `path`, and give each label a text for every language. A menu that staff have changed keeps `$language` too, so a language that you add later works at once. If you change the first language, `pakshi deploy` says how many entries lack a text in it.
 
 ## Several languages
 
-List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`. Every read of `content()` then needs a `language`, and brings what is published in it.
+List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`.
+
+**A page has one language. It is the one in its address, or else the one of the visitor's browser, or else the first in `languages`.** Everything on the page follows it by itself: reads, menus, products, the cart and the checkout. So a read needs no `language`, and brings what is published in the language of the page.
+
+- **In the address** means the first part, as in `/fr/news/storm`, or `?language=fr`. Name the routes `src/routes/$language.news.$slug.tsx`. Another first part, such as `/about`, is no language.
+- **`site.language` says which one it is,** in a query or an action. Use it for words of your own, as in `words[site.language]`, and for dates, as in `new Intl.DateTimeFormat(site.language, { timeZone: site.timeZone })`.
+- **Pass `language` only to read another one** than that of the page, as in `get({ slug }, { language: "en" })`.
+- **A handler has no page,** so it reads in the first of `languages`. In an email to somebody, name theirs: `{ language: account.language ?? "en" }`. If you forget it, they get the first language, and nothing says so.
+- **An address like `/xx/news` has no language of yours.** Its page is in the language of the browser. Return `notFound()` for it in the route of `$language`.
 
 A field without `translated` has one value for all languages. When staff change it in one language, it changes in all of them.
 
 ```ts
-const languages = ["en", "fr"] as const;
-
 const bilingual = defineSite({
   name: "Le Phare",
   timeZone: "Indian/Mauritius",
-  languages,
+  languages: ["en", "fr"],
   data: {
     home: single({
       fields: {
@@ -325,7 +331,6 @@ const bilingual = defineSite({
         photo: field.image({ optional: true }),
       },
     }),
-    hours: single({ fields: { opens: field.time({ default: "09:00" }) } }),
     articles: content({
       path: "/$language/news/$slug",
       fields: {
@@ -354,26 +359,21 @@ const bilingual = defineSite({
   },
 });
 
-type Language = (typeof languages)[number];
+const readArticle = (slug: string) => bilingual.data.articles.get({ slug });
+const readHome = () => bilingual.data.home.get();
 
-const readArticle = (language: Language, slug: string) =>
-  bilingual.data.articles.get({ slug }, { language });
-const readHome = (language: Language) => bilingual.data.home.get({ language });
-// Nothing in it is translated, so it needs no language.
-const readHours = () => bilingual.data.hours.get();
-
-/** The French articles, in this language where they are translated. */
-async function listForEveryone(language: Language) {
+/** The French articles, in the language of the page where they are translated. */
+async function listForEveryone() {
   const { items: originals } = await bilingual.data.articles.list({ language: "fr", limit: 20 });
   const ids = originals.map(({ id }) => id);
-  const translations = await bilingual.data.articles.all({ language, where: { id: { in: ids } } });
+  const translations = await bilingual.data.articles.all({ where: { id: { in: ids } } });
   return originals.map(
     (original) => translations.find(({ id }) => id === original.id) ?? original,
   );
 }
 ```
 
-A route is then called `src/routes/$language.news.$slug.tsx`. Take the language in the query with `field.select({ options: languages })`. `article.languages` says in which languages an entry is published, and the page tells search engines by itself.
+`article.languages` says in which languages an entry is published, and the page tells search engines by itself.
 
 A `single()` that is published in one language has its untranslated fields in every language. Its translated fields have their defaults in a language that isn't published yet. The `default` of a translated text can be one text, or one for each language. A `single()` in which nothing is translated is published in all languages at once. If it has a `path`, staff can still write a title and a description for search engines in each language.
 
@@ -421,7 +421,6 @@ If your code or a visitor writes it, use [`records()`](./records.mdx) or [`form(
 | Message | What to do |
 | --- | --- |
 | `'photo' is possibly 'null'` | A field of a `single()` without a default is `null` until staff have published it. Show nothing for it then, or give it a `default`. |
-| `Property 'language' is missing` | Pass `{ language }` to the read. |
 | `Call this field authorId` | Rename the field, because a reference holds an ID. |
 | `opinionBy reads as null while it's hidden, so it must be optional` | Give the field in `showIf` `optional: true`. |
 | `Property 'notes' does not exist` | The field is `private`. [Ask for it with `withPrivate`](./access.mdx#show-private-fields). |

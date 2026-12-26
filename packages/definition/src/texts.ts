@@ -1,3 +1,4 @@
+export { languageInAddress } from "./texts/address.ts";
 export { type Say, type Texts, staffTexts, visitorTexts } from "./texts/catalogue.ts";
 export { checkTexts, untranslatedTexts } from "./texts/check.ts";
 export {

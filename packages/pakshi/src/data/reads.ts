@@ -211,33 +211,11 @@ type OwnersLink<One, A, C> = A extends "visitor"
   : One;
 type Added<One, All, I extends keyof All> = Simplify<One & Pick<All, I>>;
 
-/** Whether something in these fields is another in each language, also inside a list or a group. */
-type InEach<F> = {
-  [K in keyof F]: F[K] extends { translated: true }
-    ? true
-    : F[K] extends { readonly fields: infer Inside }
-      ? InEach<Inside>
-      : F[K] extends { readonly types: infer Types }
-        ? { [T in keyof Types]: InEach<Types[T]> }[keyof Types]
-        : false;
-}[keyof F];
-/** Whether the languages of a collection differ. A single in which nothing is translated is the same in all of them. */
-export type Differs<C> = C extends { readonly made: "single"; readonly fields: infer F }
-  ? true extends InEach<F>
-    ? true
-    : false
-  : true;
-
-/** A site with several languages must say which one. */
-type InLanguage<L> = { language: L };
-type MayChoose<L> = {
-  /** For the content that `include` brings, and for `url`. The default is the site's first language. */
+/** For whatever is different in each language. */
+export interface InLanguage<L> {
+  /** Another language than the one of the page. In a handler, the default is the site's first. */
   language?: L;
-};
-export type Args<Needs, L, O> = Needs extends true
-  ? [options: O & InLanguage<L>]
-  : [options?: O & MayChoose<L>];
-type Chosen<Needs, L> = Needs extends true ? InLanguage<L> : MayChoose<L>;
+}
 
 /** Also for something that is a text or a key, whichever a function got. */
 type KeyProblem<K, Key> = [Extract<K, string>] extends [never]
@@ -255,7 +233,6 @@ export interface Reads<
   A,
   All,
   L,
-  Needs,
   Cur,
   Key = KeyOf<D[N], A>,
   Allowed = Filters<D, D[N], A>,
@@ -270,7 +247,7 @@ export interface Reads<
     S extends keyof ReadOne<D[N], true, L> = never,
   >(
     key: K & KeyProblem<K, Key>,
-    ...options: Args<Needs, L, One<I, P, Cur, S, HiddenIn<D[N], P>>>
+    options?: InLanguage<L> & One<I, P, Cur, S, HiddenIn<D[N], P>>,
   ): Promise<With<D[N], A, All, I, P, L, true, S> | null>;
   /** One page of them, at most `limit`. */
   list<
@@ -281,7 +258,7 @@ export interface Reads<
     Many extends number = never,
     S extends keyof ReadOne<D[N], true, L, false> = never,
   >(
-    options: Chosen<Needs, L> &
+    options: InLanguage<L> &
       Filtered<Allowed, W> &
       Sorted<D[N]> &
       Paged<T, Many> &
@@ -296,11 +273,10 @@ export interface Reads<
     P extends boolean = false,
     S extends keyof ReadOne<D[N], true, L, false> = never,
   >(
-    ...options: Args<
-      Needs,
-      L,
-      Filtered<Allowed, W> & Sorted<D[N]> & One<I, P, Cur, S, HiddenIn<D[N], P>>
-    >
+    options?: InLanguage<L> &
+      Filtered<Allowed, W> &
+      Sorted<D[N]> &
+      One<I, P, Cur, S, HiddenIn<D[N], P>>,
   ): Everything<With<D[N], A, All, I, P, L, false, S>>;
   /**
    * How many match. With `by` it is a row for each group, as in `count({ by: ["status"] })`, which gives
@@ -311,7 +287,7 @@ export interface Reads<
     P extends boolean = false,
     const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
   >(
-    ...options: Args<Needs, L, Tallied<Allowed, W, B, P>>
+    options?: InLanguage<L> & Tallied<Allowed, W, B, P>,
   ): Promise<
     [B] extends [never]
       ? number
@@ -329,7 +305,7 @@ export interface Reads<
     const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
   >(
     field: X & SumProblem<D[N], X, HiddenIn<D[N], P>>,
-    ...options: Args<Needs, L, Tallied<Allowed, W, B, P>>
+    options?: InLanguage<L> & Tallied<Allowed, W, B, P>,
   ): Promise<
     [B] extends [never]
       ? Summed<FieldsOf<D[N]>[X]>

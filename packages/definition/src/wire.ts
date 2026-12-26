@@ -4,6 +4,7 @@ export {
   visitorCookieName,
   type VisitorCookie,
   cameFromHeader,
+  pageHeader,
   rememberGuestHeader,
 } from "./wire/cookies.ts";
 export type {
