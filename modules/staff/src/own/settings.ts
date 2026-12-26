@@ -1,13 +1,12 @@
 import type { InputOf } from "@repo/module/contract";
 import { Database, needsAuthenticator, staffRefusal, transaction } from "@repo/module/runtime";
-import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { countAttempt } from "../browser/attempts.ts";
 import { Browser } from "../browser/browser.ts";
 import type { own } from "../contract/index.ts";
-import { checkNewPassword, replacePassword } from "../sign-in/password.ts";
+import { checkNewPassword, newHash, replacePassword } from "../sign-in/password.ts";
 import { Member } from "../team/member.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { cleanName } from "./name.ts";
@@ -70,8 +69,7 @@ export const changePassword = Effect.fnUntraced(function* (
   const { ask } = yield* Browser;
   yield* checkNewPassword(input.next, "next");
   yield* checkOwnPassword(input.current, "current");
-  const hash = yield* Effect.promise(() => hashPassword(input.next));
-  yield* transaction(replacePassword(id, hash));
+  yield* transaction(replacePassword(id, yield* newHash));
   // Also this browser gets a new session, because a stranger may have a copy of the old one.
   yield* ask((api, headers) =>
     api.openSession({ body: { userId: id }, headers, returnHeaders: true }),

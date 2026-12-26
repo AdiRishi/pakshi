@@ -20,7 +20,8 @@ npx pakshi rewind 2027-03-04T09:00
 This takes all records of the site back to that time, in a few seconds. Cloudflare notes the time of a state only every few minutes, so the records can be from up to a few minutes before the time that you give. The time is in your computer's time zone, unless you add one, as in `2027-03-04T09:00Z`. The command says what it will do and asks for the site's name first. An agent gives the name with `--confirm`.
 
 - **Everything saved after that moment disappears**, also bookings, payments and messages. If only a few records are wrong, correct those in Studio instead.
-- The site keeps its newest version. Visitors can see errors while the command runs.
+- The site keeps its newest version. While the command runs, visitors and staff see that the records are being restored.
+- If the command is stopped in the middle, the site stays closed. Run the same command again. It begins with the records from before the first one, so nothing gets lost.
 - Visitors and staff have to sign in again.
 - Files that were deleted since then don't come back.
 - Something that was planned for a time in between, such as publishing a page, happens again.

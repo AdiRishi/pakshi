@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { openSite } from "../site.ts";
 
@@ -186,6 +186,25 @@ it("removes the place from a phone's photo and sends it upright in a smaller wid
     height: 400,
   });
   expect((await visitor.open(`${file.url}?width=321`)).status).toBe(400);
+});
+
+it("sends a smaller photo that can't be kept", async () => {
+  const visitor = site.browser({});
+  const file = await visitor.describe(
+    await visitor.save(await phonePhoto("nest"), image),
+    "public",
+  );
+  assert(file);
+  const { FILES } = env;
+  Object.assign(env, {
+    FILES: {
+      get: (key: string) => FILES.get(key),
+      put: () => Promise.reject(new Error("Too many writes to one name.")),
+    },
+  });
+  onTestFinished(() => void Object.assign(env, { FILES }));
+  const small = await visitor.open(`${file.url}?width=320`);
+  expect([small.status, small.headers.get("Content-Type")]).toEqual([200, "image/webp"]);
 });
 
 it("lets go of everything that a record used in any of its fields, and of nothing else", async () => {

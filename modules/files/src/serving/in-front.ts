@@ -1,0 +1,63 @@
+import { imageWidths } from "@repo/definition/wire";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { readCopy } from "../storing/copies.ts";
+
+/*
+ * The site's object decides who gets a file, and the Worker in front of it sends the bytes. So a
+ * film doesn't pass through the object, which then has nothing to do while somebody watches it, and
+ * a photo is made smaller without the object's memory.
+ */
+
+/** Only an answer of the object has it. The Worker takes it away before anybody else sees it. */
+const header = "Pakshi-Stored-Body";
+
+const StoredBody = Schema.fromJsonString(
+  Schema.Struct({
+    key: Schema.String,
+    /** A part of the file, in bytes. */
+    range: Schema.optionalKey(Schema.Struct({ offset: Schema.Int, length: Schema.Int })),
+    /** For an image that is sent in this width, as a copy that the Worker makes if there is none. */
+    width: Schema.optionalKey(Schema.Literals(imageWidths)),
+  }),
+);
+type StoredBody = typeof StoredBody.Type;
+
+/** Only the files that people uploaded. Nothing else in the bucket is ever sent this way. */
+const servedFolder = "files/";
+
+/** The header with which an answer says that its body is a file of the bucket. */
+export const storedBody = (body: StoredBody) => ({
+  [header]: Schema.encodeSync(StoredBody)(body),
+});
+
+/** Gives an answer of the object the body that it names. Any other answer stays as it is. */
+export async function withStoredBody(
+  { bucket, images }: { readonly bucket: R2Bucket; readonly images: ImagesBinding },
+  answer: Response,
+) {
+  const named = answer.headers.get(header);
+  if (named === null) return answer;
+  const headers = new Headers(answer.headers);
+  headers.delete(header);
+  const { status } = answer;
+  const { key, range, width } = Option.getOrThrow(Schema.decodeOption(StoredBody)(named));
+  const isServed = key.startsWith(servedFolder);
+  if (isServed && width !== undefined) {
+    const copy = await Effect.runPromise(readCopy({ bucket, images }, key, width));
+    if (copy) {
+      headers.set("Content-Type", "image/webp");
+      headers.set("Content-Length", String(copy.size));
+      return new Response(copy.body, { status, headers });
+    }
+    // The next visitor may get a copy, so nobody may keep this answer.
+    headers.set("Cache-Control", "no-store");
+    headers.delete("ETag");
+  }
+  const found = isServed ? await bucket.get(key, range && { range }) : null;
+  if (found) return new Response(found.body, { status, headers });
+  Effect.runSync(Effect.logError(`The bucket doesn't have the file ${key}.`));
+  return new Response("This file is missing.", { status: 500 });
+}

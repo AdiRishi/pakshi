@@ -5,7 +5,9 @@ import {
   type DeployerPurpose,
   deployerFileOf,
   isSignedKeyFor,
+  restoredTable,
   restoringTable,
+  rewindingTable,
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
@@ -88,6 +90,13 @@ const alsoFor = (method: string, pathname: string): readonly DeployerPurpose[] =
 const hasTable = ({ sql }: FakeDatabase, name: string) =>
   sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(name) !== undefined;
 
+/** What the Runtime says to a backup about records that aren't whole. */
+function unfinishedIn(database: FakeDatabase) {
+  if (hasTable(database, restoringTable)) return "restore";
+  if (!hasTable(database, rewindingTable)) return null;
+  return database.sql.prepare(`SELECT 1 FROM ${rewindingTable}`).get() ? "rewind" : null;
+}
+
 async function isAllowed(version: FakeVersion, request: Request, files: Map<string, Uint8Array>) {
   const key = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
   // Only Pakshi Cloud binds a candidate.
@@ -150,6 +159,8 @@ export async function fakeRuntime(
   if (!(await isAllowed(version, request, files)))
     return new Response("Not found", { status: 404 });
   const refuse = (refused: string) => Response.json({ refused }, { status: 422 });
+  if (request.headers.get("authorization")?.startsWith("Bearer restore.") && database.live !== null)
+    return refuse("No restore into this site is under way.");
   const { pathname, searchParams } = new URL(request.url);
   const bucket = bindingOf(version, "FILES")?.bucket_name ?? "";
   const file = `${bucket}/${searchParams.get("key")}`;
@@ -189,16 +200,15 @@ export async function fakeRuntime(
       return Response.json({ live: to });
     }
     case "/deploy/database":
-      if (
-        request.headers.get("authorization")?.startsWith("Bearer restore.") &&
-        database.live !== null
-      )
-        return refuse("No restore into this site is under way.");
       return runBatch(database, await Schema.decodeUnknownPromise(Batch)(await request.json()));
     case "/deploy/database/now": {
       const index = noteState(database);
       database.notExportedYet = index;
-      return Response.json({ bookmark: bookmarkOf(index), at: Date.now() });
+      return Response.json({
+        bookmark: bookmarkOf(index),
+        at: Date.now(),
+        unfinished: unfinishedIn(database),
+      });
     }
     case "/deploy/database/moment": {
       const found = database.past.findLastIndex(({ at }) => at <= Number(searchParams.get("at")));
@@ -243,7 +253,12 @@ export async function fakeRuntime(
       const { release } = await Schema.decodeUnknownPromise(Schema.Struct({ release: Schema.Int }))(
         await request.json(),
       );
+      if (hasTable(database, rewindingTable))
+        return refuse(
+          "The records of this site are from an earlier time, and the rewind hasn't finished. Run the same `npx pakshi rewind` again, and it goes on.",
+        );
       if (release > database.releases.length) return refuse(`There is no release ${release}.`);
+      database.sql.exec(`DROP TABLE IF EXISTS ${restoredTable}`);
       database.live = release;
       database.activatedBy = version.id;
       return Response.json({ live: release });

@@ -54,6 +54,16 @@ it("sends a visitor who isn't signed in to the sign-in page, and back to where t
   );
 });
 
+it("sends a visitor to the page that says why while the site's records are being restored", async () => {
+  const site = makeSite();
+  const refused = { _tag: "Refusal", code: "closed", message: "The site is closed." } as const;
+  const { visit } = openSite(site, { answer: () => ({ refused }) });
+  const redirect = await visit(() => site.data.notes.count()).catch((thrown: Response) => thrown);
+  expect(redirect instanceof Response && redirect.headers.get("Location")).toBe(
+    "https://saanjh.example/pakshi/closed",
+  );
+});
+
 it("leads the browser out of the site's own pages, to one of Pakshi's", async () => {
   const answers = new Map([
     ["/pay", { href: "/pakshi/pay/1", statusCode: 307, isSerializedRedirect: true }],

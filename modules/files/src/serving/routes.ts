@@ -70,7 +70,7 @@ export const fileRoutes = HttpRouter.use(
       const asked = yield* Effect.option(HttpServerRequest.schemaSearchParams(Width));
       if (Option.isNone(asked))
         return say(400, `Use one of these widths: ${imageWidths.join(", ")}.`);
-      return yield* sendFile(storage, file, { width: asked.value.width, isPublic, headers });
+      return sendFile(storage, file, { width: asked.value.width, isPublic, headers });
     });
 
     yield* router.add("GET", "/pakshi/files/:id/:name", Effect.orDie(serve));

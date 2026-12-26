@@ -105,7 +105,8 @@ it("has the tables that this version of Better Auth expects", async () => {
   await openStudio();
   const plan = await inObject((storage) =>
     getMigrations(
-      openAuth({ storage, secret: "x".repeat(32), origin: "https://a.example" }).options,
+      openAuth({ storage, secret: "x".repeat(32), origin: "https://a.example", madeKeys: [] })
+        .options,
     ),
   );
   expect(plan.toBeCreated).toEqual([]);

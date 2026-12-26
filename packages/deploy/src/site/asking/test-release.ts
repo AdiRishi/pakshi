@@ -1,6 +1,7 @@
 import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import { SiteCrashed } from "../errors.ts";
@@ -101,7 +102,7 @@ export const testRelease = Effect.fn("testRelease")(function* <E, R>({
 
 /**
  * For 10 to 15 seconds after a switch, and sometimes for a minute, a few of a hundred requests still
- * reach the version before. So it counts as gone only after 12 rounds without it, in six seconds.
+ * reach the version before. So it counts as gone only after 12 rounds without it, in five seconds.
  */
 const asksAtOnce = 8;
 const quietRounds = 12;
@@ -118,8 +119,7 @@ export const waitEverywhere = Effect.fn("waitEverywhere")(function* (url: string
       );
       if (answers.some((answered) => answered !== release))
         return yield* new NotYet({ last: "another release" });
-      yield* Effect.sleep("400 millis");
-    }).pipe(Effect.repeat({ times: quietRounds - 1 })),
+    }).pipe(Effect.repeat({ times: quietRounds - 1, schedule: Schedule.spaced("400 millis") })),
   ).pipe(
     Effect.as(true),
     Effect.orElseSucceed(() => false),
