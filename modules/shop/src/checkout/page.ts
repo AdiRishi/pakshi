@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 
 import { explainCode } from "../cart/explain-code.ts";
 import { isTheirs } from "../cart/owner.ts";
-import { findOrders, type OrderRow } from "../orders/rows.ts";
+import { findOrders, orderById, type OrderRow } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forVisitors } from "../texts/index.ts";
 import { check, fieldsOf, readTyped, type Mistakes, type Typed, typedFor } from "./answers.ts";
@@ -154,9 +154,10 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
     return yield* showForm(visit, order, seen, { trouble: say("changed") });
 
   const url = yield* goToPay(order, seen.quote, checked.answers).pipe(
-    Effect.map((address) => new URL(address)),
+    Effect.map((address) => (address === null ? null : new URL(address))),
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
   );
+  if (url === null) return yield* instead(visit, yield* orderById(order.id));
   if (!(url instanceof URL)) {
     // Somebody else was faster, or a provider doesn't take so little.
     const trouble = url.code === "invalid" ? say("tooLittle") : say("changed");

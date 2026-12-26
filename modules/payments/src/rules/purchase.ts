@@ -10,8 +10,6 @@ export interface Sale {
   /** What the tax office calls it, for the invoice. */
   readonly taxCode: string | null;
   readonly amount: { readonly minorUnits: number; readonly currency: string };
-  /** What it is made of, which adds up to the amount. Empty if the title says everything. */
-  readonly lines: readonly { readonly title: string; readonly minorUnits: number }[];
   /** The ID of an order of the shop. */
   readonly goods: string | null;
   /** The name of a bill that staff wrote. */

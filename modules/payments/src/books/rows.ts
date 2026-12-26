@@ -17,8 +17,6 @@ const Every = Schema.Literals(periods);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
 /** One thing of a sale, with what it costs in the currency of the payment. */
-const Line = Schema.Struct({ title: Schema.String, minorUnits: Schema.Int });
-export type Line = typeof Line.Type;
 const Calendar = Schema.Struct({ from: Time, periods: Schema.Int });
 
 /** What a payment for a plan pays for, as the buyer saw it. */
@@ -126,8 +124,6 @@ export const Payment = Schema.Struct({
   /** Goes up when the site starts it again with another price or something else. */
   terms: Schema.Int,
   refunded: Schema.Int,
-  /** What it is made of, which adds up to `price`. Empty if the title says everything. */
-  lines: json(Schema.Array(Line)),
   /** The ID of the order of the shop that it pays for. */
   goods: Text,
   /** The name of a bill that staff wrote. It stays open until somebody pays it or takes it back. */
