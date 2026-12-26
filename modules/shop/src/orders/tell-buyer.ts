@@ -10,9 +10,11 @@ import {
   orderExpected,
   expectedNews,
   orderNews,
+  orderPlaced,
   orderReady,
   orderSent,
   orderUnpaid,
+  placedNews,
   readyNews,
   sentNews,
 } from "./emails.ts";
@@ -23,13 +25,13 @@ import { orderById } from "./rows.ts";
 const About = Schema.Union([
   Schema.Struct({ about: Schema.Literal("expected"), parcel: Schema.Null, variant: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
-  Schema.Struct({ about: Schema.Literals(["unpaid", "link"]), parcel: Schema.Null }),
+  Schema.Struct({ about: Schema.Literals(["placed", "unpaid", "link"]), parcel: Schema.Null }),
 ]);
 type About = typeof About.Type;
 
 /**
- * Tells the buyer that a parcel was sent, that they can come for their order, that it ended unpaid, or that
- * it has a new link.
+ * Tells the buyer that their order is there, that a parcel was sent, that they can come for their order,
+ * that it ended unpaid, or that it has a new link.
  * `mail` names one email, which goes out once.
  */
 export const tellBuyerJob = call("shop.tell_buyer", {
@@ -78,6 +80,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     secret: false,
   } as const;
   const send = Effect.gen(function* () {
+    if (what.about === "placed") return yield* tell(orderPlaced, yield* placedNews(order), sending);
     if (what.about === "expected") {
       const news = yield* expectedNews(order, what.variant);
       if (news) yield* tell(orderExpected, news, sending);

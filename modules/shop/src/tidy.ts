@@ -45,7 +45,8 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
   // Its parcel still accounts for stock that was sent or came back damaged.
   for (;;) {
     const old = yield* readBegun(sql`SELECT id, payment_id FROM shop_orders
-      WHERE paid_at IS NULL AND status <> 'placed' AND updated_at < ${before}
+      WHERE paid_at IS NULL AND released_at IS NULL AND status <> 'placed'
+        AND updated_at < ${before}
         AND NOT EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = shop_orders.id AND state <> 'packed')
       ORDER BY updated_at LIMIT ${atOnce}`);
     yield* forgetBegun(old);

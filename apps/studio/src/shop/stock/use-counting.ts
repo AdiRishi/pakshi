@@ -20,7 +20,7 @@ import {
 } from "./counting.ts";
 
 /** Numbers that somebody types one after the other and then saves together. */
-export function useCounting() {
+export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [counts, setCounts] = useState<Counts>(new Map());
@@ -40,10 +40,11 @@ export function useCounting() {
 
   const save = useMutation({
     mutationFn: async () => {
-      for (const batch of batchesOf(counts, inDoubt.current)) {
+      for (const batch of batchesOf(counts, inDoubt.current, withPrices ? 1000 : undefined)) {
         inDoubt.current = batch;
         try {
-          await api.call("stock.count", batch);
+          if (withPrices) await withPrices(batch);
+          else await api.call("stock.count", batch);
         } catch (error) {
           if (error instanceof StaffRefusal) {
             inDoubt.current = undefined;

@@ -8,10 +8,10 @@ import type { CloudflareStep, RunEvent } from "./calling/cloudflare-workflows.ts
 import { type Context, runIn } from "./calling/context.ts";
 import { leaveCookies } from "./calling/cookies.ts";
 import { endHandlers, startHandlers } from "./handlers/loading.ts";
+import { withoutScripts } from "./worker/html.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
-import { withoutScripts } from "./worker/no-scripts.ts";
-import { keepPrivate } from "./worker/page.ts";
+import { protectPage } from "./worker/page.ts";
 import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
 import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
@@ -115,7 +115,11 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     app: (request: Request) => Promise<Response> | Response,
   ) {
     const context = joined.contextFor(request, env, work);
-    const { visit: opened, draft } = await orElse(
+    const {
+      visit: opened,
+      draft,
+      studio,
+    } = await orElse(
       work,
       () => joined.open(request, context),
       joined.openWithoutAsking(request, context),
@@ -154,7 +158,8 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = visit.onlyLooks && isPlainPage(finished) ? asPreview(finished, draft) : finished;
     const answer = leaveCookies(visit, shown);
-    return visit.hasPrivateLink ? keepPrivate(answer) : answer;
+    visit.countPage?.(request, answer);
+    return protectPage(answer, studio, visit.hasPrivateLink);
   }
 
   async function findMoved({ method, url }: Request, visit: Context) {
@@ -176,7 +181,7 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     const fetch = (request: Request, env: SiteBindings, context: HandlerContext) => {
       const work = beginWork(requestIdOf(request), isOnline);
       if (new URL(request.url).pathname.startsWith("/pakshi/"))
-        return tellRequest(request, work, () =>
+        return tellRequest(request, joined.definition, work, () =>
           joined.answerPakshi(request, env, work, context.props ?? {}),
         );
       return answerApp(request, env, work, (one) =>

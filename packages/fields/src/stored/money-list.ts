@@ -61,6 +61,7 @@ export const chooseIn = Effect.fnUntraced(function* (
   const currencies = sees ? Object.keys(payments?.currencies ?? {}) : [];
   const filters = new Map([...Object.entries(own), ...amounts(currencies, amount)]);
   const filtered = {
+    language: call.release.definition.languages[0],
     name,
     names: [...filters.keys()],
     fieldOf: (one: string) => filters.get(one)?.field,

@@ -7,7 +7,7 @@ export const allot = Effect.fnUntraced(function* (
   lines: readonly { readonly variant: string; readonly quantity: number }[],
   order: string | null,
 ) {
-  const { free, comesOn } = yield* freeStock(
+  const { free, expected } = yield* freeStock(
     lines.map(({ variant }) => variant),
     order,
   );
@@ -16,6 +16,6 @@ export const allot = Effect.fnUntraced(function* (
     const before = used.get(variant) ?? 0;
     const given = Math.min(quantity, (free(variant) ?? Infinity) - before);
     used.set(variant, before + given);
-    return { given, comesOn: given ? comesOn(variant, before + given) : null };
+    return { given, ...expected(variant, given, before) };
   });
 });

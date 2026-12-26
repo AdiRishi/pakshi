@@ -11,6 +11,14 @@
     "says": "What visitors change about themselves: their details, and signing out. It links to their payments.",
     "files": ["account.tsx", "account-actions.ts", "parts.ts"]
   },
+  "consent": {
+    "says": "Ask before loading outside statistics in the footer or a video or map on the page.",
+    "files": ["consent.tsx", "parts.ts"]
+  },
+  "checkout": {
+    "says": "One page for the address, the delivery and the total, with one button that leads to pay. Give its path in `pages: { checkout: \"/checkout\" }`.",
+    "files": ["checkout.tsx", "checkout-actions.ts", "parts.ts"]
+  },
   "order": {
     "says": "The page of an order: the thanks, where it is, what was paid and what came back. Give its path in `pages: { order: \"/order\" }`.",
     "files": ["order.tsx", "order-queries.ts", "parts.ts"]

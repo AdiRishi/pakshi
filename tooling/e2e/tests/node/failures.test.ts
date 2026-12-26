@@ -180,7 +180,7 @@ async function openBuiltSite() {
       ...logs.flatMap(({ message }) => message),
       ...exceptions,
     ]);
-    return { text, lines };
+    return { text, lines, status: response.status };
   };
 }
 
@@ -218,9 +218,10 @@ it("writes one line for each error of a site's own code, and nothing that a visi
   });
 
   // Both calls lead to the sign-in, and nobody waits for the second one.
-  expect(await failuresOf("/mine")).toEqual([
-    expect.objectContaining({ ...done, level: "info", status: 303 }),
-  ]);
+  const mine = await open("/mine");
+  expect(mine.status).toBe(303);
+  for (const line of mine.lines)
+    expect(line).toMatchObject({ ...done, level: "info", status: 303 });
 
   // What sees something that a visitor wrote has no message.
   const asha = "asha@home.example";

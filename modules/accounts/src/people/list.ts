@@ -1,6 +1,14 @@
-import { type Permission, permissionOn, type Where } from "@repo/definition";
+import { foldText, type Permission, permissionOn, type Where } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { decode, filesIn, findFiles, holdsMoney } from "@repo/fields";
+import {
+  foldedIn,
+  searchPhrase,
+  decode,
+  filesIn,
+  findFiles,
+  holdsMoney,
+  phoneNumber,
+} from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
@@ -120,29 +128,33 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
  */
 const matching = Effect.fnUntraced(function* (search: string | null) {
   const { sql } = yield* Database;
-  const fields = accountFields((yield* Call).release.definition);
+  const { definition } = (yield* Call).release;
+  const fields = accountFields(definition);
   const phones = phoneKeys(fields);
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
   const digits = (search ?? "").replaceAll(/[\s().+-]/gu, "");
-  const hasPhone = /^\d{3,}$/u.test(digits)
-    ? sql`(instr(${digitsOf(sql, "phone")}, ${digits}) > 0 OR EXISTS (
-        SELECT 1 FROM json_each(fields) f
-        WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
-          AND instr(${digitsOf(sql, "f.value")}, ${digits}) > 0))`
-    : sql`0`;
+  const full = phoneNumber(search ?? "", definition.languages[0]);
+  const inNumber = (column: string) => {
+    const value = digitsOf(sql, column);
+    return full.startsWith("+") && full.slice(1) !== digits
+      ? sql`(instr(${value}, ${digits}) > 0 OR ${value} = ${full.slice(1)})`
+      : sql`instr(${value}, ${digits}) > 0`;
+  };
   const hasWords = sql.and([
     sql`1`,
-    ...words.map((word) => {
-      const small = word.toLocaleLowerCase();
-      // SQLite only knows the small letters from a to z, so an "É" stays as it is.
-      const written = [small, small.charAt(0).toLocaleUpperCase() + small.slice(1)];
-      return sql.or(
-        written.map(
-          (one) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${one})) > 0`,
-        ),
-      );
+    ...words.map(foldText).map((word) => {
+      const phrase = searchPhrase(word);
+      const matches = sql`instr(concat_ws(char(10), folded ->> 'name', folded ->> 'email'), ${word}) > 0`;
+      return phrase
+        ? sql`rowid IN (SELECT rowid FROM ${sql(foldedIn("accounts"))} WHERE folded MATCH ${phrase}) AND ${matches}`
+        : matches;
     }),
   ]);
+  if (!/^\d{3,}$/u.test(digits)) return sql`unfinished_since IS NULL AND ${hasWords}`;
+  const hasPhone = sql`(${inNumber("phone")} OR EXISTS (
+        SELECT 1 FROM json_each(fields) f
+        WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
+          AND ${inNumber("f.value")}))`;
   return sql`unfinished_since IS NULL AND (${hasWords} OR ${hasPhone})`;
 });
 

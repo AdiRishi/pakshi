@@ -1,20 +1,19 @@
-import type { Reader } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { readerFor } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Cart } from "../contract/index.ts";
 import { totalsOf } from "../rules/totals.ts";
-import { forVisitors } from "../texts/index.ts";
+import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { explainCode } from "./explain-code.ts";
 import { buyable, codeOf, type CartLine, type CartNow } from "./read.ts";
 
-/** What to tell the buyer about a line that they can't have as it is, or `null`. */
-function lineProblem({ offered, quantity, given }: CartLine, reader: Reader) {
-  const say = forVisitors.in(reader);
-  if (!offered) return say("cart.gone");
-  if (given === quantity) return null;
-  return given === 0 ? say("cart.soldOut") : say("cart.only", { count: given });
+function lineProblems({ offered, quantity, given, title, options }: CartLine, say: SayToBuyers) {
+  if (given === quantity) return [];
+  const detail = Object.values(options).join(", ");
+  const thing = detail ? `${title} (${detail})` : title;
+  if (!offered) return [say("cart.gone", { thing })];
+  return [given === 0 ? say("cart.soldOut", { thing }) : say("cart.only", { thing, count: given })];
 }
 
 /**
@@ -27,7 +26,11 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
   const things = buyable(cart);
   const { name, takes, problem } = yield* codeOf(cart, things);
   const { subtotal, discount } = totalsOf(things, takes);
+  const say = forVisitors.in(reader);
+  const problems = lines.flatMap((line) => lineProblems(line, say));
+  if (problem && lines.length) problems.push(yield* explainCode(problem, currency, reader));
   return {
+    problems,
     lines: lines.map((line) => ({
       id: line.id,
       variantId: line.variant,
@@ -37,12 +40,10 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
       image: line.offered?.image ?? null,
       quantity: line.quantity,
       total: wireMoney((line.offered?.price ?? 0) * line.quantity, currency),
-      problem: lineProblem(line, reader),
       note: line.note || null,
     })),
     count: lines.reduce((sum, { quantity }) => sum + quantity, 0),
     discount: takes && { code: name, amount: wireMoney(discount, currency) },
-    codeProblem: problem && lines.length ? yield* explainCode(problem, currency, reader) : null,
     total: wireMoney(subtotal - discount, currency),
   } satisfies Cart;
 });

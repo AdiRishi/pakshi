@@ -47,6 +47,7 @@ export async function startDev(cwd: string, ...options: readonly string[]) {
   const addressOf = (name: string) =>
     new RegExp(String.raw`${name}:\s+(http:\S+?)/?\n`, "u").exec(terminal)?.[1] ?? "";
   return {
+    pid: vite.pid,
     address: addressOf("Local"),
     studio: addressOf("Studio"),
     see,

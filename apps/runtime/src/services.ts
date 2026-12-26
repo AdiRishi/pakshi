@@ -35,6 +35,7 @@ import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
+import { simulation } from "./simulation/module.ts";
 import { online, wholeErrors } from "./watching.ts";
 
 interface Options {
@@ -50,7 +51,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
   Layer.mergeAll(
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
-    Modules.layer(modules, { areAll: true }),
+    Modules.layer(bound.SIMULATED ? [...modules, simulation] : modules, { areAll: true }),
     AddedModules.layer(added, { storage, address: bound.SITE_ADDRESS }),
     Limits.layer(key),
     Settings.layer(settingValues(bound)),

@@ -10,6 +10,7 @@ import { missingOf } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { carryOut } from "./carry-out.ts";
+import { dueAtDoor } from "./cash.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
 import { endHolds, holdLonger } from "./holds.ts";
 import { parcelsOf } from "./parcels.ts";
@@ -20,7 +21,8 @@ import { stockNotices } from "./stock-notice.ts";
 type Hooks = NonNullable<(typeof orderMoney)["hooks"]>;
 type Told<Name extends keyof Hooks> = Hooks[Name]["input"]["Type"];
 
-const describe = Effect.fnUntraced(function* (id: string) {
+/** An order with everything that a step needs. */
+export const describe = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderById(id);
   // Nobody paid it for a month, so it was deleted.
   if (!order) return null;
@@ -32,7 +34,7 @@ const describe = Effect.fnUntraced(function* (id: string) {
 });
 
 /** Money of the buyer that is still there. An order for nothing has a payment of nothing. */
-const isThere = ({ state, amount, refunded, isCancelled, isMistaken }: OrderPayment) =>
+export const isThere = ({ state, amount, refunded, isCancelled, isMistaken }: OrderPayment) =>
   state === "paid" && !isCancelled && !isMistaken && (amount === 0 || refunded < amount);
 
 const cancelledAlready = new Refusal({
@@ -50,6 +52,8 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
   const found = yield* describe(id);
   if (!found) return;
   const payments = yield* ask(orderMoney, "of", { order: id });
+  if (found.order.pay_by === "cash" && found.order.status !== "draft")
+    return yield* followCash(found, payments);
   const there = payments.filter(isThere);
   const onItsWay = payments.find(({ state }) => state === "processing");
   const open = payments.find(({ state }) => state === "open");
@@ -95,6 +99,43 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
     yield* cancelOrder(now, wasPaid);
 });
 
+const saidAtParcel = new Refusal({
+  code: "condition",
+  message: "The courier brought this money for a parcel. Report what really became of the parcel.",
+  says: forStaff.said("cash.atParcel"),
+});
+
+/**
+ * An order that is paid at the door is there before its money, so it doesn't end without it. It counts as
+ * paid once the couriers have brought what everything in it costs now.
+ */
+const followCash = Effect.fnUntraced(function* (
+  found: Described,
+  payments: readonly OrderPayment[],
+) {
+  const { sql } = yield* Database;
+  const { order, lines } = found;
+  const wrong = payments.filter(({ isMistaken }) => isMistaken).map(({ id }) => id);
+  if (found.parcels.some(({ cash_payment: id }) => id !== null && wrong.includes(id)))
+    return yield* saidAtParcel;
+  const there = payments.filter(isThere);
+  const last = there.at(-1);
+  yield* sql`UPDATE shop_orders SET payment_id = ${last?.id ?? null} WHERE id = ${order.id}`;
+  // A courier can still bring money after staff cancelled the order.
+  if (order.status !== "placed") return;
+  if (payments.some(({ isCancelled }) => isCancelled)) {
+    yield* cancelOrder(found, true);
+    return;
+  }
+  const arrived = there.reduce((sum, { amount, refunded }) => sum + amount - refunded, 0);
+  const costs = lines.reduce((sum, line) => sum + line.unbilled_value + line.sent_value, 0);
+  // What isn't a whole unit of cash is left when a part of the order was cancelled.
+  const isPaid = last !== undefined && arrived + order.cash_unit > costs;
+  if (isPaid === (order.paid_at !== null)) return;
+  if (isPaid) yield* payOrder(found, last.paidAt ?? (yield* Clock.currentTimeMillis));
+  else yield* sql`UPDATE shop_orders SET paid_at = NULL WHERE id = ${order.id}`;
+});
+
 /** Whether the clock ends an order after the last day to pay it. */
 export const endsUnpaid = Effect.fnUntraced(function* ({ order: id }: Told<"ends">) {
   const order = yield* orderById(id);
@@ -108,12 +149,13 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
 }: Told<"receipt">) {
   const found = yield* describe(id);
   if (!found || found.order.status === "cancelled") return [];
-  const { order, lines } = found;
+  const { order, lines, parcels } = found;
   const reader = yield* readerFor(language);
   const say = forVisitors.in(reader);
   const money = (minorUnits: number) => moneyText(minorUnits, order.currency, reader.locale);
   const { code } = order;
-  const { delivery, taxes } = costOf(lines);
+  const { delivery, fee, total, taxes } = costOf(lines);
+  const due = dueAtDoor(order, lines, parcels);
   const percent = new Intl.NumberFormat(reader.locale, {
     style: "percent",
     maximumFractionDigits: 4,
@@ -136,7 +178,14 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
     return [code === null ? thing : say("withCode", { thing, code }), money(line.value)] as const;
   });
   const table: EmailPart = {
-    table: [...things, [delivery.title, money(delivery.price)] as const],
+    table: [
+      ...things,
+      [delivery.title, money(delivery.price)] as const,
+      ...(fee ? [[fee.title, money(fee.price)] as const] : []),
+      // A receipt can be for the cash of one parcel, so the amount above isn't what all of this costs.
+      ...(due === null ? [] : [[say("total"), money(total)] as const]),
+      ...(due ? [[say("mail.toPay"), money(due)] as const] : []),
+    ],
   };
   const where = order.collects
     ? whereToCollect(yield* placeOf(order, delivery.title), reader)

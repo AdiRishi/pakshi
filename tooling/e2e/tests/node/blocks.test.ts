@@ -12,10 +12,13 @@ const shipped = join(dirname(fileURLToPath(import.meta.resolve("pakshi"))), "blo
 const blocks = await Promise.all(
   [
     "parts.ts",
+    "consent.tsx",
     "sign-in.tsx",
     "sign-in-actions.ts",
     "account.tsx",
     "account-actions.ts",
+    "checkout.tsx",
+    "checkout-actions.ts",
     "order.tsx",
     "order-queries.ts",
   ].map(
@@ -36,7 +39,7 @@ export const site = defineSite({
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
   shop: { deliverTo: ["GB"] },
-  pages: { signIn: "/welcome", account: "/you", order: "/order" },
+  pages: { signIn: "/welcome", account: "/you", checkout: "/checkout", order: "/order" },
   data: {
     home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     pots: records({ owned: true, whenAccountDeleted: "delete", fields: { glaze: field.text() } }),
@@ -60,8 +63,27 @@ export const buy = action({
   input: { variant: field.text() },
   run: async ({ input }) => {
     await site.shop.cart.add(input.variant, 2);
-    return site.shop.checkout();
+    return site.shop.checkout.start();
   },
+});
+`,
+  "src/routes/visit.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { Consent } from "../blocks/consent";
+
+export const Route = createFileRoute("/visit")({
+  component: () => (
+    <>
+      <Consent for="media" name="Our studio tour on Film">
+        <iframe title="Our studio" src="https://film.example/tour" />
+      </Consent>
+      <footer>
+        <Consent for="statistics">
+          <script async src="https://counts.example/script.js" />
+        </Consent>
+      </footer>
+    </>
+  ),
 });
 `,
   "src/routes/pots.tsx": `
@@ -98,6 +120,16 @@ export const Route = createFileRoute("/buy/$variant")({
       {() => <button>Buy it</button>}
     </ActionForm>
   ),
+});
+`,
+  "src/routes/checkout.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { Checkout } from "../blocks/checkout";
+import { openCheckout } from "../blocks/checkout-actions";
+
+export const Route = createFileRoute("/checkout")({
+  loader: () => openCheckout(),
+  component: () => <Checkout checkout={Route.useLoaderData()} />,
 });
 `,
   "src/routes/order.tsx": `
@@ -156,6 +188,37 @@ async function openPottery(options: BrowserContextOptions = {}) {
   };
   return { address, runtime, browser, page, askForCode, type };
 }
+
+it("loads a film on its own and stops outside statistics when the visitor changes their mind", async () => {
+  const { address, page } = await openPottery();
+  const outside: string[] = [];
+  await page.route("https://*.example/**", async (route) => {
+    outside.push(route.request().url());
+    await route.fulfill({ body: "", contentType: "text/javascript" });
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const response = await page.goto(address + "/visit", { waitUntil: "networkidle" });
+  expect(await response?.text()).not.toMatch(/(?:film|counts)\.example/u);
+  await button("No").click();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(button("Yes")).toBeHidden();
+  expect(outside).toEqual([]);
+
+  await button("Load Our studio tour on Film").click();
+  await expect.poll(() => outside).toEqual(["https://film.example/tour"]);
+  await button("Cookie settings").click();
+  await button("Yes").click();
+  await expect.poll(() => outside).toContain("https://counts.example/script.js");
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByTitle("Our studio")).toBeHidden();
+  await expect(page.locator('script[src="https://counts.example/script.js"]')).toBeAttached();
+  await button("Cookie settings").click();
+  outside.length = 0;
+  await Promise.all([page.waitForEvent("load"), button("No").click()]);
+  await page.waitForLoadState("networkidle");
+  await expect(button("Yes")).toBeHidden();
+  expect(outside).toEqual([]);
+}, 60_000);
 
 it("signs somebody in on the site's own page, and does what they had begun", async () => {
   const { address, page, askForCode, type } = await openPottery();
@@ -292,8 +355,7 @@ it("leads whoever has paid to the page of their order, which opens on another de
   const staff = createStaffClient({ send: runtime.askAsStaff });
   const variant = crypto.randomUUID();
   const [language, collection] = ["en-GB", "shop/products"];
-  const price = { $money: [1800, "GBP"] };
-  const values = { title: "Celadon bowl", variants: [{ id: variant, options: [], price }] };
+  const values = { title: "Celadon bowl", variants: [{ id: variant, options: [] }] };
   const entry = { collection, id: crypto.randomUUID() };
   const { revision } = await staff.call("content.save_draft", {
     ...entry,
@@ -301,6 +363,9 @@ it("leads whoever has paid to the page of their order, which opens on another de
     values,
     seo: null,
     revision: null,
+  });
+  await staff.call("shop.set_prices", {
+    changes: [{ product: entry.id, variant, price: { from: null, to: { $money: [1800, "GBP"] } } }],
   });
   await staff.call("content.publish", { ...entry, languages: [language], revision });
   await staff.call("stock.count", {
@@ -315,17 +380,19 @@ it("leads whoever has paid to the page of their order, which opens on another de
     sells: true,
     day: `${year}-03-01`,
   });
-  await staff.call("shop.save_delivery", {
-    id: "post",
-    name: { [language]: "Royal Mail" },
-    help: {},
-    goesTo: ["GB"],
-    notTo: [],
-    collects: false,
-    price: { by: "order", price: { $money: [395, "GBP"] } },
-    freeFrom: null,
-    notFor: [],
-  });
+  const postFor = (pence: number) =>
+    staff.call("shop.save_delivery", {
+      id: "post",
+      name: { [language]: "Royal Mail" },
+      help: {},
+      goesTo: ["GB"],
+      notTo: [],
+      collects: false,
+      price: { by: "order", price: { $money: [pence, "GBP"] } },
+      freeFrom: null,
+      notFor: [],
+    });
+  await postFor(395);
 
   await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Buy it" }).click();
@@ -338,9 +405,31 @@ it("leads whoever has paid to the page of their order, which opens on another de
   }))
     await page.getByLabel(label, { exact: true }).fill(text);
   await expect(
-    page.getByText(`We expect this in stock on 1 March ${year}.`, { exact: true }),
+    page.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
+      exact: true,
+    }),
   ).toBeVisible();
+  await postFor(495);
   await page.getByRole("button", { name: "Pay £39.95" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Something in your order has changed since you opened this page. Please look at it again.",
+  );
+
+  const withoutScripts = await browser.newContext({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  const plain = await withoutScripts.newPage();
+  await plain.goto(page.url());
+  await plain.getByRole("link", { name: "Check out on a page without it" }).click();
+  await expect(
+    plain.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(plain.getByRole("button", { name: "Pay £40.95" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Pay £40.95" }).click();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
 
@@ -355,4 +444,4 @@ it("leads whoever has paid to the page of their order, which opens on another de
   ).toBeVisible();
   // The data of the page is in its HTML too.
   expect(await elsewhere.content()).not.toContain("emily@home.example");
-});
+}, 60_000);

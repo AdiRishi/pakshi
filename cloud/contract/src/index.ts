@@ -25,4 +25,4 @@ export {
 export { connectAddress, hashOf } from "./login.ts";
 export { isAllowed, NeedsRole, type Role, type TeamRole } from "./roles.ts";
 export type { ProjectDomain } from "./settings.ts";
-export { type GitUse, sourceAddress, commitMessageOf, textOfCommit } from "./source.ts";
+export { Commit, type GitUse, sourceAddress, commitMessageOf, textOfCommit } from "./source.ts";

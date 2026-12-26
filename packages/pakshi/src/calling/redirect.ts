@@ -25,8 +25,8 @@ export function signInRedirect(context: Context, signInPath: string) {
 export const rememberInAddress = (signInPath: string, returnTo: string) =>
   redirect({ href: `${signInPath}?${new URLSearchParams({ returnTo })}`, replace: true });
 
-/** Goes on from the sign-in page, for somebody who is signed in already. */
-export const signedInRedirect = (context: Context, returnTo: string) =>
+/** Goes on from a page that has nothing left to do, such as the sign-in page for whoever is signed in. */
+export const leadOn = (context: Context, returnTo: string) =>
   lead(new URL(returnTo, originOf(context)).href);
 
 /** Goes to the page that says why nothing happened, whatever the site's code would make of an error. */

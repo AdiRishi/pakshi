@@ -4,14 +4,16 @@ import { textIn } from "@repo/pages";
 
 import type { SayToBuyers } from "../texts/index.ts";
 import type { Answers } from "./pay.ts";
-import { deliveryOf, type Quote } from "./quote.ts";
+import { deliveryOf, payByOf, type Quote } from "./quote.ts";
 
-const fields = [
+/** Everything that a buyer types or chooses, in the order of the page. */
+export const fields = [
   "email",
   "name",
   "phone",
   "country",
   "delivery",
+  "payBy",
   "line1",
   "line2",
   "city",
@@ -24,16 +26,22 @@ export type Mistakes = { readonly [Name in Field]?: string };
 
 const longest = 200;
 
+/** What a form has of these fields. */
+export const typedIn = (form: FormData): Partial<Typed> =>
+  Object.fromEntries(
+    fields.filter((name) => form.has(name)).map((name) => [name, textIn(form, name)]),
+  );
+
 /** What somebody typed, or what is known about them for what they didn't. */
-export const readTyped = (form: FormData, known: Partial<Typed> = {}): Typed => {
-  const read = (name: Field) =>
-    form.has(name) ? textIn(form, name).trim().slice(0, longest) : (known[name] ?? "");
+export const completed = (typed: Partial<Typed>, known: Partial<Typed>): Typed => {
+  const read = (name: Field) => (typed[name] ?? known[name] ?? "").trim().slice(0, longest);
   return {
     email: read("email"),
     name: read("name"),
     phone: read("phone"),
     country: read("country"),
     delivery: read("delivery"),
+    payBy: read("payBy"),
     line1: read("line1"),
     line2: read("line2"),
     city: read("city"),
@@ -49,7 +57,7 @@ export const fieldsOf = "fieldsOf";
  * What somebody typed, for the country that they chose. A state and a postcode count only where they
  * were asked for: "GA" is Georgia in the US and Goa in India.
  */
-export const typedFor = (country: string, from: string | File, typed: Typed): Typed => ({
+export const typedFor = (country: string, from: string, typed: Typed): Typed => ({
   ...typed,
   country,
   ...(from !== country && { region: "", postcode: "" }),
@@ -74,6 +82,13 @@ export function check(
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
   const { email, name, phone } = typed;
   return {
-    answers: { email, name, phone: phone || null, address: isDelivered ? place : null, delivery },
+    answers: {
+      email,
+      name,
+      phone: phone || null,
+      address: isDelivered ? place : null,
+      delivery,
+      payBy: payByOf(quote, delivery, typed.payBy),
+    },
   };
 }

@@ -1,5 +1,5 @@
-import { differsByLanguage, isTranslated } from "@repo/definition";
-import type { Stored } from "@repo/fields";
+import { differsByLanguage, isOfShop, isTranslated } from "@repo/definition";
+import { foldedValues, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, type Events, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -12,6 +12,7 @@ import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
+import { queriesAtOnce } from "../queries.ts";
 import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
@@ -19,7 +20,7 @@ import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { type Part, saveAll, toPart } from "../writing/parts.ts";
+import { type Part, toPart } from "../writing/parts.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
 import {
@@ -48,6 +49,7 @@ import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { onlyIn, readOnline } from "./online.ts";
+import { savePublication } from "./products.ts";
 import { stepOf } from "./step.ts";
 import { tellSite } from "./tell-site.ts";
 import { withoutGone } from "./values-in.ts";
@@ -83,7 +85,6 @@ export interface Ready extends ToPublish {
 /** Without a revision, it is the draft that is there when this starts. */
 type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision">>;
 
-const queriesAtOnce = 6;
 /** Nobody else gets an answer from the site's object while a batch runs. */
 const mostStatements = 800;
 
@@ -273,7 +274,11 @@ const publishValues = Effect.fnUntraced(function* (
       says: forStaff.said("publish.tooMany"),
       collection: name,
     });
-  yield* saveAll(parts).pipe(
+  yield* savePublication(
+    name,
+    ready.flatMap(({ id, imported }) => (imported ? [] : [id])),
+    parts,
+  ).pipe(
     Effect.catchTag("Refusal", (refusal): Effect.Effect<never, Refusal | SlugTaken> =>
       refusal.code === "duplicate"
         ? new SlugTaken({
@@ -342,16 +347,16 @@ const showEntry = Effect.fnUntraced(function* (
   ]);
 
   const rows = [...values].map(([language, stored]) => {
-    const { columns, more } = divide(collection.fields.values(), stored);
+    const { columns, more, folded } = divide(collection.fields.values(), stored);
     const seo = writeSeo(out.seo[language] ?? {});
-    return { language, columns, more: more ?? "{}", seo };
+    return { language, columns, folded, more: more ?? "{}", seo };
   });
-  const shown = rows.map(({ language, columns, more, seo }) => {
-    const all = [["seo", seo], ["more", more], ...columns] as const;
+  const shown = rows.map(({ language, columns, more, folded, seo }) => {
+    const all = [["seo", seo], ["more", more], ["folded", folded], ...columns] as const;
     const names = all.map(([column]) => identifier(column));
     const replace = names.map((column) =>
-      column === '"more"'
-        ? "more = json_patch(more, excluded.more)"
+      column === '"more"' || column === '"folded"'
+        ? `${column} = json_patch(${column}, excluded.${column})`
         : `${column} = excluded.${column}`,
     );
     const publishedAt = imported?.publishedAt ?? entry.dated_at ?? null;
@@ -370,11 +375,15 @@ const showEntry = Effect.fnUntraced(function* (
       run(text, [...bound, id, JSON.stringify(languages)]),
     ),
     ...inOthers.map((one) =>
-      run(`UPDATE ${table} SET more = json_patch(more, ?) WHERE id = ? AND language = ?`, [
-        JSON.stringify(one.values),
-        id,
-        one.language,
-      ]),
+      run(
+        `UPDATE ${table} SET more = json_patch(more, ?), folded = json_patch(folded, ?) WHERE id = ? AND language = ?`,
+        [
+          JSON.stringify(one.values),
+          JSON.stringify(foldedValues(one.values, collection.fields.values())),
+          id,
+          one.language,
+        ],
+      ),
     ),
     ...(yield* keepPublished(collection, id, out, {
       at: now,
@@ -394,7 +403,7 @@ const showEntry = Effect.fnUntraced(function* (
       [shownNow, elsewhere].flatMap(addressesOfDraft),
     ),
     ...(yield* keepInLibrary(collection, shownNow, first)),
-    ...(imported ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
+    ...(imported || isOfShop(name) ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
   ];
 });
 
@@ -402,17 +411,22 @@ const showEntry = Effect.fnUntraced(function* (
 function shareValues(collection: Collection, values: ReadonlyMap<string, Stored>) {
   const [stored] = values.values();
   const shared = [...collection.fields.values()].filter(({ field }) => !differsByLanguage(field));
-  const { columns, more } = divide(shared, stored ?? {});
+  const { columns, more, folded } = divide(shared, stored ?? {});
   const set = [
     ...columns.map(([key]) => `${identifier(key)} = ?`),
     ...(more === null ? [] : ["more = json_patch(more, ?)"]),
+    ...(folded === "{}" ? [] : ["folded = json_patch(folded, ?)"]),
   ];
   if (!set.length) return [];
   return [
     {
       text: `UPDATE ${identifier(collection.table)} SET ${set.join(", ")}
         WHERE id = ? AND language NOT IN (SELECT value FROM json_each(?))`,
-      bound: [...columns.map(([, value]) => value), ...(more === null ? [] : [more])],
+      bound: [
+        ...columns.map(([, value]) => value),
+        ...(more === null ? [] : [more]),
+        ...(folded === "{}" ? [] : [folded]),
+      ],
     },
   ];
 }

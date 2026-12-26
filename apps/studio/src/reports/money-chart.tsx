@@ -19,18 +19,10 @@ interface MoneyChartProps {
 export function MoneyChart({ title, currency, time, now, before }: MoneyChartProps) {
   const text = useWords(words);
   const { language } = useUi();
-  const { day, money } = useFormat();
+  const { money } = useFormat();
+  const nameOf = usePointName(time.unit);
   // One point is no line, and its number stands above.
   if (now.length < 2) return null;
-  const nameOf = (first: string) => {
-    if (time.unit === "day") return day(first);
-    if (time.unit === "week") return text.weekFrom(day(first));
-    return new Date(first).toLocaleDateString(language, {
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-  };
   const points = now.map(({ $money: [value] }, at) => {
     const [earlier] = before[at]?.$money ?? [];
     return {
@@ -62,4 +54,19 @@ export function useChange() {
   const { than } = useWords(words);
   return (now: number, before: number | undefined, isLessBetter = false) =>
     before ? { by: (now - before) / before, than, isLessBetter } : undefined;
+}
+
+export function usePointName(unit: ReportTime["unit"]) {
+  const text = useWords(words);
+  const { language } = useUi();
+  const { day } = useFormat();
+  return (first: string) => {
+    if (unit === "day") return day(first);
+    if (unit === "week") return text.weekFrom(day(first));
+    return new Date(first).toLocaleDateString(language, {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  };
 }

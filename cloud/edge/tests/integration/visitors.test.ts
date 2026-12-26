@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { visit } from "../../src/visitors.ts";
 import { fakeNamespace } from "../namespace.ts";
@@ -24,6 +24,28 @@ it("finds the Worker for an address", async () => {
   expect(await open("https://www.walks.example/")).toBe("site");
   expect(await open("https://walks.studio.example/")).toBe("Studio");
   expect(edge.RUNTIMES.asked.at(-1)?.door).toBe("none");
+});
+
+it("uses the last domain lookup for half a minute, then sees a move or removal", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const key = "domain:park.example";
+  const sites = {
+    ...edge,
+    SITES: fakeNamespace({ ...says("site"), birds: () => new Response("birds") }),
+  };
+  const park = async () =>
+    (await visit(new Request<unknown, {}>("https://park.example"), sites)).text();
+  await env.DIRECTORY.put(key, "walks");
+  expect(await park()).toBe("site");
+  await env.DIRECTORY.put(key, "birds");
+  vi.advanceTimersByTime(29_999);
+  expect(await park()).toBe("site");
+  vi.advanceTimersByTime(1);
+  expect(await park()).toBe("birds");
+  await env.DIRECTORY.delete(key);
+  vi.advanceTimersByTime(30_000);
+  expect(await park()).toBe(nothing);
 });
 
 it("answers for a site that stops, without a failure of its own", async () => {

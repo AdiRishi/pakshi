@@ -53,6 +53,7 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
       /** How many of these the buyer can have. */
       given: stock?.given ?? 0,
       comesOn: stock?.comesOn ?? null,
+      waiting: stock?.waiting ?? 0,
     };
   });
   return { order, code, currency, lines };
@@ -62,8 +63,8 @@ export type CartLine = CartNow["lines"][number];
 
 /** What can be bought of a cart now: as many of each thing as there are. */
 export const buyable = ({ lines }: Pick<CartNow, "lines">) =>
-  lines.flatMap(({ offered, given, note, comesOn }) =>
-    offered && given > 0 ? [{ ...offered, quantity: given, note, comesOn }] : [],
+  lines.flatMap(({ offered, given, note, comesOn, waiting }) =>
+    offered && given > 0 ? [{ ...offered, quantity: given, note, comesOn, waiting }] : [],
   );
 
 /** The code of a cart, with what is wrong with it for things of this price. */

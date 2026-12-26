@@ -1,4 +1,5 @@
-import type { Values } from "@repo/fields";
+import { foldText } from "@repo/definition";
+import { foldedValues, type Values } from "@repo/fields";
 import { Call, Database, isOneOf, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -38,6 +39,17 @@ export const PersonRow = Schema.Struct({
   unfinished_since: Schema.NullOr(Schema.Int),
 });
 export type PersonRow = typeof PersonRow.Type;
+export function foldedPerson({ id, name, email, phone, language, fields }: PersonRow) {
+  return JSON.stringify({
+    ...foldedValues(fields),
+    id: foldText(id),
+    name: name && foldText(name),
+    email: email && foldText(email),
+    language: language && foldText(language),
+    phone,
+  });
+}
+
 /** The columns of `PersonRow`. */
 export const personColumns =
   "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, is_exception, blocked_at, unfinished_since";

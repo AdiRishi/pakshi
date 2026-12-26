@@ -1,6 +1,7 @@
 import type { Where } from "../site/site.ts";
 import type { Json } from "../wire/wire.ts";
 import type { FieldDefinition, Fields } from "./fields.ts";
+import { foldText } from "./fold-text.ts";
 
 type Scalar = string | number;
 
@@ -20,9 +21,6 @@ function scalarOf(value: Json | undefined): Scalar | null {
   return Number.isNaN(time) ? null : time;
 }
 
-/** SQLite only knows the capitals from A to Z, and a page must show what a filter finds. */
-const lower = (text: string) => text.replaceAll(/[A-Z]+/gu, (letters) => letters.toLowerCase());
-
 function passes(operator: string, value: Json | undefined, bound: Json) {
   if (operator === "has") return isList(value) && value.includes(bound);
   const [own, other] = [scalarOf(value), scalarOf(bound)];
@@ -32,7 +30,7 @@ function passes(operator: string, value: Json | undefined, bound: Json) {
   if (other === null) return false;
   switch (operator) {
     case "contains":
-      return lower(String(own)).includes(lower(String(other)));
+      return foldText(String(own)).includes(foldText(String(other)));
     case "lt":
       return own < other;
     case "lte":

@@ -5,7 +5,8 @@ import { accountId, noteState } from "@repo/testing/cloudflare";
 import { doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Schema from "effect/Schema";
 
-import { openCloud } from "../src/index.ts";
+import { openEngine } from "../src/index.ts";
+import { bindingsDomain, bindingsOver, bringAlong } from "./bindings.ts";
 import { fakeCloud, scriptOf } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 import { answerPassedOn, listen } from "./listen.ts";
@@ -13,8 +14,8 @@ import { buildOf, runtimeOf } from "./project.ts";
 
 /** What `passOn` has to pass on, so that nothing reaches the internet. */
 const outside = [
+  bindingsDomain,
   "cloudflare.com",
-  "r2.cloudflarestorage.com",
   "artifacts.cloudflare.net",
   "cloudflare-dns.com",
   installation.sitesDomain,
@@ -51,12 +52,14 @@ const Outside = Schema.fromJsonString(
  */
 export async function serveFakeCloud() {
   const account = fakeCloud();
-  const keys = { account: accountId, token: account.token };
-  const bucketKeys = { id: "key", secret: "secret" };
   const runtime = runtimeOf("first");
-  await openCloud({ installation, ...keys, bucketKeys, fetch: account.fetch }).publishRuntime(
-    runtime,
-  );
+  const settings = { installation, account: accountId, token: account.token };
+  await openEngine({
+    ...settings,
+    ...bindingsOver(account.fetch),
+    runtime: bringAlong(runtime),
+    fetch: account.fetch,
+  }).listRuntimes();
 
   /** What happens outside of Pakshi Cloud: at a DNS provider, and at a payment company. */
   const happen = async (request: IncomingMessage) => {
@@ -84,23 +87,22 @@ export async function serveFakeCloud() {
       }
     return new Response(null, { status: 204 });
   };
-  const server = await listen((request) =>
-    request.url === outsidePath ? happen(request) : answerPassedOn(request, account.fetch),
-  );
+  const server = await listen(async (request) => {
+    if (request.url === outsidePath) return happen(request);
+    if (request.url === "/limits") return new Response(account.directory.get("limits"));
+    return answerPassedOn(request, account.fetch);
+  });
   return {
     account,
     address: server.address,
     domains: outside,
-    /** The version of the Runtime that is there from the start. */
-    runtime: runtime.version,
+    /** For `standIn` of `cloud/engine`. The version of the Runtime is there from the start. */
+    engine: { ...settings, version: runtime.version },
     /** The secrets of the Cloud site. */
     secrets: {
       ADMINISTRATOR: "ada@acme.example",
-      INSTALLATION: JSON.stringify(installation),
-      CLOUDFLARE_ACCOUNT: keys.account,
-      CLOUDFLARE_TOKEN: keys.token,
-      BUILDS_KEY_ID: bucketKeys.id,
-      BUILDS_KEY_SECRET: bucketKeys.secret,
+      SITES_DOMAIN: installation.sitesDomain,
+      STUDIO_DOMAIN: installation.studioDomain,
     },
     stop: () => {
       server.stop();

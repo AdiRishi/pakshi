@@ -1,10 +1,12 @@
 import { dayOf } from "@repo/definition/values";
 import { StaffRefusal } from "@repo/staff-client";
 import { Button, NextStep, Notice, StepForm, toast, useForm, useFormat, useUi } from "@repo/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, HandHelping, PackageCheck } from "lucide-react";
 import { useState } from "react";
 
+import { ask } from "../../api.ts";
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { wayOf } from "../../lists/way.ts";
@@ -163,11 +165,26 @@ function Send(props: StepProps) {
               </div>
             )
           )}
+          {order.payBy === "cash" && order.due && (
+            <AtDoor order={order} items={chosenOf(lines, counts)} />
+          )}
           {items < all && items > 0 && <p>{text.restWaits(all - items)}</p>}
         </StepForm>
       </div>
     </NextStep>
   );
+}
+
+/** What this parcel has to bring, as its slip says it, so that nobody sends one with an old slip. */
+function AtDoor({ order: { id }, items }: { order: Order; items: Items }) {
+  const text = useWords(words);
+  const { data } = useQuery({
+    ...ask("orders.slips", { orders: [id], only: { items } }),
+    enabled: items.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  const collect = data?.[0]?.collect;
+  return collect && <p>{text.toCollect(collect)}</p>;
 }
 
 function useCollected(order: Order) {

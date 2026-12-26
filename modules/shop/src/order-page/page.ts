@@ -30,6 +30,8 @@ function newsIn(
         say("page.thanks", { name: buyerName ?? "" }),
         say(collect ? "page.thanksCollect" : "page.thanksWhy", { number }),
       ];
+    case "placed":
+      return [say("page.thanks", { name: buyerName ?? "" }), say("page.placedWhy", { number })];
     case "ready":
       return [say("mail.readyHeading")];
     case "part_sent":
@@ -57,7 +59,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   const say = forVisitors.in(language);
   const money = ({ $money: [amount, currency] }: WireMoney) =>
     moneyText(amount, currency, language.locale);
-  const { number, status, lines, discount, delivery, total, refunded, goingBack } = order;
+  const { number, status, lines, discount, delivery, fee, total, refunded, goingBack, due } = order;
   const { toPay, toCome, collect, address, parcels, leftOut } = order;
   const isInParts = status === "part_sent" || parcels.length > 1;
   const listed = (things: readonly Parameters<typeof describeThing>[0][]) =>
@@ -100,6 +102,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     body: html`${why !== undefined && html`<p class="lead">${why}</p>`}
       ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
       ${toPay && html`<p><a class="button" href="${toPay.url}">${say("pay", { amount: money(toPay.amount) })}</a></p>`}
+      ${due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
       ${parcels.map(aboutParcel)}
       ${
         status === "part_sent" &&
@@ -129,6 +132,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
             </div>`,
         )}
         ${row(say("forDelivery"), delivery.$money[0] === 0 ? say("free") : money(delivery))}
+        ${fee && row(say("cash"), money(fee))}
         <div class="total">
           <dt>${say("total")}</dt>
           <dd>${money(total)}</dd>

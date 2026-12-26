@@ -1,4 +1,5 @@
-import { languageInAddress } from "@repo/definition/texts";
+import type { SiteDefinition } from "@repo/definition";
+import { chooseLanguage, languageInAddress, offline } from "@repo/definition/texts";
 import { pageHeader } from "@repo/definition/wire";
 
 /**
@@ -31,11 +32,28 @@ export const languagesReadBy = (
   headers.get("Accept-Language") ??
   "";
 
-/** Neither search engines nor other sites get to know an address that opens something private. */
-export function keepPrivate(response: Response) {
+/** What a visitor can still read when the Runtime cannot answer. */
+export const offlineFor = (request: Request, site: Pick<SiteDefinition, "languages" | "texts">) =>
+  offline.in(chooseLanguage(languagesReadBy(request, pageOf(request), site), site));
+
+/** A site can allow other origins to frame its pages with its own frame-ancestors directive. */
+export function protectPage(response: Response, studio: string | null, hasPrivateLink = false) {
+  if (response.status === 101) return response;
   const answer = new Response(response.body, response);
-  answer.headers.set("Cache-Control", "no-store");
-  answer.headers.set("Referrer-Policy", "same-origin");
-  answer.headers.set("X-Robots-Tag", "noindex");
+  const { headers } = answer;
+  headers.set("X-Content-Type-Options", "nosniff");
+  const policy = headers.get("Content-Security-Policy") ?? "";
+  if (!/(?:^|[;,])\s*frame-ancestors(?:\s|[;,]|$)/iu.test(policy)) {
+    headers.append("Vary", "Sec-Fetch-Dest");
+    headers.append(
+      "Content-Security-Policy",
+      `frame-ancestors 'self'${studio ? ` ${studio}` : ""}`,
+    );
+  }
+  if (hasPrivateLink) {
+    headers.set("Cache-Control", "no-store");
+    headers.set("Referrer-Policy", "same-origin");
+    headers.set("X-Robots-Tag", "noindex");
+  }
   return answer;
 }

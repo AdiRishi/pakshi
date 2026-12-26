@@ -12,10 +12,12 @@ import type { search } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
 import type { orders } from "@repo/shop/contract/orders";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
+import type { waysToPay } from "@repo/shop/contract/staff/ways";
 import type { stock } from "@repo/shop/contract/stock";
 import type { taxes } from "@repo/shop/contract/taxes";
 import type { own, team, views } from "@repo/staff/contract";
 import type { transcripts } from "@repo/transcripts/contract";
+import type { visits } from "@repo/visits/contract";
 
 /** What the package `pakshi` asks for, on behalf of a visitor or of the business. */
 export type SiteCall =
@@ -32,6 +34,8 @@ export type SiteCall =
       | typeof orders
       | typeof payments
       | typeof search
+      | typeof visits
+      | typeof stock
     >
   | CallsOf<typeof ShopCalls>;
 
@@ -47,11 +51,13 @@ export type StaffCall =
       | typeof money
       | typeof orders
       | typeof own
+      | typeof waysToPay
       | typeof taxes
       | typeof stock
       | typeof team
       | typeof transcripts
       | typeof views
+      | typeof visits
     >
   | DataStaffCall
   | CallsOf<typeof ShopStaffCalls>;

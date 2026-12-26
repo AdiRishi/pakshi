@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
 import { day, openShop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -91,7 +91,7 @@ it("packs a short delivery once, oldest first, and reports only the uncovered pi
 it("reserves only deliveries open for sale and gives the last unit to one checkout", async () => {
   const { shop, asha, ben, delivery, variant } = await waitingForStock();
   await shop.staff("stock.expect", { ...delivery, sells: false });
-  expect(await asha.add(variant)).toMatchObject({ lines: [{ problem: "This is sold out." }] });
+  expect(await asha.add(variant)).toMatchObject({ problems: ["Moor jumper (S) is sold out."] });
   const last = { ...delivery, id: "last", units: 1 };
   await shop.staff("stock.expect", last);
   await shop.staff("stock.expect", last);
@@ -118,11 +118,10 @@ it("quotes the last delivery needed across separate cart lines, without selling 
     { comesOn: second },
   ]);
   await shop.advance(2 * day);
-  expect((await asha.cart()).lines).toMatchObject([
-    { comesOn: null },
-    { problem: "This is sold out." },
-    { problem: "This is sold out." },
-  ]);
+  expect(await asha.cart()).toMatchObject({
+    lines: [{ comesOn: null }, { comesOn: null }, { comesOn: null }],
+    problems: ["Moor jumper (S) is sold out.", "Moor jumper (S) is sold out."],
+  });
 });
 
 it("requires a fresh slip before a bulk send if another piece can now leave", async () => {
@@ -176,7 +175,7 @@ it("releases a cancelled preorder even when staff say they put nothing back", as
     from: "shelf",
     things: [{ line, quantity: 1, restock: false }],
   });
-  expect(await ben.add(variant)).toMatchObject({ lines: [{ problem: null, comesOn: first }] });
+  expect(await ben.add(variant)).toMatchObject({ problems: [], lines: [{ comesOn: first }] });
   await shop.staff("stock.arrive", { id: delivery.id, units: 2 });
   expect(await shop.staff("stock.of", { products: [jumper.id] })).toMatchObject([
     { onShelf: 2, free: 1, promised: 1 },
@@ -219,4 +218,20 @@ it("keeps the product name and size on a delivery after unpublishing", async () 
     cursor: null,
   });
   expect(items).toMatchObject([{ title: "Moor jumper", options: { Size: "S" }, isOnSale: false }]);
+});
+
+it("collects cash only for the pieces ready to leave while the rest wait for stock", async () => {
+  const { shop, asha, delivery, variant, order } = await waitingForStock();
+  await allowCash(shop, { fee: 200 });
+  await shop.staff("stock.expect", delivery);
+  await shop.staff("stock.receive", { once: "first", things: [{ variant, units: 1 }] });
+  await asha.add(variant, 2);
+  const id = await asha.orderWithCash();
+  expect(await order(id)).toMatchObject({ waiting: 1, comesOn: first });
+  const slips = await shop.staff("orders.slips", { orders: [id] });
+  expect(slips).toMatchObject([
+    { things: [{ quantity: 1 }], later: [{ quantity: 1 }], collect: "£23.00" },
+  ]);
+  await shop.staff("orders.send", { id, tracking: null });
+  expect((await order(id)).parcels).toMatchObject([{ collect: { $money: [2300, "GBP"] } }]);
 });

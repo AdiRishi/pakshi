@@ -1,5 +1,4 @@
 import type { StoredImage } from "@repo/definition/wire";
-import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Image as Picture, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +18,6 @@ interface ChoiceValueProps {
   value: string;
   isFirst: boolean;
   isLast: boolean;
-  canRemove: boolean;
   onRemove: () => void;
 }
 
@@ -31,7 +29,6 @@ export function ChoiceValue({
   pictures,
   isFirst,
   isLast,
-  canRemove,
   onChange,
   onRemove,
 }: ChoiceValueProps) {
@@ -45,10 +42,7 @@ export function ChoiceValue({
         trigger={
           <button
             type="button"
-            className={clsx(
-              "flex min-h-11 items-center gap-2 rounded-lg py-1 pl-3 lg:min-h-9",
-              !canRemove && "pr-3",
-            )}
+            className="flex min-h-11 items-center gap-2 rounded-lg py-1 pl-3 lg:min-h-9"
           >
             {image && <img src={image.url} alt="" className="size-7 rounded object-cover" />}
             {value}
@@ -75,26 +69,20 @@ export function ChoiceValue({
             {t("product.moveAfter")}
           </MenuItem>
         )}
-        {canRemove && (
-          <>
-            <MenuSeparator />
-            <MenuItem onClick={onRemove}>
-              <Trash2 aria-hidden />
-              {t("fields.remove")}
-            </MenuItem>
-          </>
-        )}
+        <MenuSeparator />
+        <MenuItem onClick={onRemove}>
+          <Trash2 aria-hidden />
+          {t("fields.remove")}
+        </MenuItem>
       </Menu>
-      {canRemove && (
-        <button
-          type="button"
-          aria-label={t("fields.takeOut", { item: value })}
-          onClick={onRemove}
-          className="grid size-11 place-items-center rounded-lg lg:size-9"
-        >
-          <X aria-hidden className="size-4" />
-        </button>
-      )}
+      <button
+        type="button"
+        aria-label={t("fields.takeOut", { item: value })}
+        onClick={onRemove}
+        className="grid size-11 place-items-center rounded-lg lg:size-9"
+      >
+        <X aria-hidden className="size-4" />
+      </button>
       {open === "rename" && (
         <Rename
           value={value}

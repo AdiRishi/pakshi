@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition/wire";
 
-import { readImage, readItems, readMoney, readText, type Item } from "../../fields/values.ts";
+import { readImage, readItems, readText, type Item } from "../../fields/values.ts";
 
 /** What a product comes in, such as Size with S and M, in the order that buyers see. */
 export interface Choice {
@@ -177,42 +177,6 @@ export const restore = (now: readonly Item[], before: readonly Item[]): readonly
   ...now.filter(({ id }) => before.every((old) => old.id !== id)),
 ];
 
-/** Whether prices of this kind are others now, or gone. */
-export const hasLost = (
-  before: readonly Item[],
-  now: readonly Item[],
-  kind: "price" | "was",
-): boolean =>
-  before.some((old) => {
-    const price = readMoney(old[kind]);
-    const latest = readMoney(now.find(({ id }) => id === old.id)?.[kind]);
-    return price !== undefined && price[0] !== latest?.[0];
-  });
-
-/** Brings back the prices of one kind that somebody wrote over, for what is still there. */
-export const restorePrices = (
-  now: readonly Item[],
-  before: readonly Item[],
-  kind: "price" | "was",
-): readonly Item[] =>
-  now.map((variant) => {
-    const old = before.find(({ id }) => id === variant.id);
-    return old ? { ...variant, [kind]: old[kind] ?? null } : variant;
-  });
-
-/** Whether a variant that has a price is gone. */
-export const losesPrice = (before: readonly Item[], now: readonly Item[]) =>
-  before.some(
-    ({ id, price, was }) =>
-      ((price ?? null) !== null || (was ?? null) !== null) && now.every((one) => one.id !== id),
-  );
-
-/** What somebody made of the variants who may not write what a new one costs. */
-export const withoutNewPrices = (before: readonly Item[], now: readonly Item[]): readonly Item[] =>
-  now.map((variant) =>
-    before.some(({ id }) => id === variant.id) ? variant : { ...variant, price: null, was: null },
-  );
-
 export const setPicture = (
   variants: readonly Item[],
   name: string,
@@ -242,11 +206,16 @@ export function missingIn(variants: readonly Item[]): readonly (readonly Option[
   return all.filter((options) => !known.has(options.map(({ value }) => value).join(", ")));
 }
 
-/** Offers one of those again, at the price of whatever is most like it. */
-export function addMissing(variants: readonly Item[], options: readonly Option[]): readonly Item[] {
+/** The one of these that has the most in common with something. */
+function mostLike(variants: readonly Item[], options: readonly Option[]) {
   const alike = (variant: Item) =>
     options.filter(({ name, value }) => valueOf(variant, name) === value).length;
-  const [like] = variants.toSorted((one, other) => alike(other) - alike(one));
+  return variants.toSorted((one, other) => alike(other) - alike(one))[0];
+}
+
+/** Offers one of those again. */
+export function addMissing(variants: readonly Item[], options: readonly Option[]): readonly Item[] {
+  const like = mostLike(variants, options);
   if (!like) return variants;
   const added = withOptions(
     { ...like, id: crypto.randomUUID(), sku: null, barcode: null, image: null },
@@ -254,3 +223,14 @@ export function addMissing(variants: readonly Item[], options: readonly Option[]
   );
   return arrange([...variants, added], choicesOf(variants));
 }
+
+/** The variants that weren't there before, each with the one that it is most like. */
+export const addedTo = (
+  before: readonly Item[],
+  now: readonly Item[],
+): readonly (readonly [added: string, like: string])[] =>
+  now.flatMap((variant) => {
+    if (before.some(({ id }) => id === variant.id)) return [];
+    const like = mostLike(before, optionsOf(variant));
+    return like ? [[variant.id, like.id] as const] : [];
+  });

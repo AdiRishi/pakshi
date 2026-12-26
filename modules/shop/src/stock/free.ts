@@ -40,15 +40,17 @@ export const freeStock = Effect.fnUntraced(function* (
     const row = known.get(variant)?.[0];
     return row?.free === null ? null : Math.max(0, row?.free ?? 0);
   };
-  const comesOn = (variant: string, quantity: number) => {
+  const expected = (variant: string, quantity: number, before = 0) => {
     let left = free(variant);
-    if (left === null || quantity > left) return null;
+    const end = before + quantity;
+    if (left === null || !quantity || end > left) return { comesOn: null, waiting: 0 };
+    let comesOn: string | null = null;
     for (const row of known.get(variant) ?? []) {
       if (row.day === null) break;
       left -= row.units;
-      if (left < quantity) return row.day;
+      if (left < end) comesOn ??= row.day;
     }
-    return null;
+    return { comesOn, waiting: Math.min(quantity, Math.max(0, end - left)) };
   };
-  return { free, comesOn };
+  return { free, expected };
 });

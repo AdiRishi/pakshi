@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 
 import type { Outcomes } from "@repo/data/contract/importing";
+import { priceFields, productsCollection } from "@repo/definition";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { checkAll, refuseMistakes, slugsOf } from "./check.ts";
 import { convertEntry, type Converted, type Target } from "./convert.ts";
 import { type ImportFile, lookAtFile, openFile } from "./files.ts";
 import { inGroups } from "./groups.ts";
+import { importProducts, readProducts } from "./import-products.ts";
 import { withoutTwins } from "./old-addresses.ts";
 import { type NamedEntry, readFolder } from "./read-folder.ts";
 import { readTable } from "./read-table.ts";
@@ -162,6 +164,56 @@ function depthsIn({ fields }: Target, all: readonly ToImport[]) {
   return ({ converted: { entry } }: ToImport) => depthOf(entry.id, [entry.id]);
 }
 
+const openTarget = Effect.fnUntraced(function* (staff: StaffClient, collection: string) {
+  const opened = yield* ask(() => staff.call("import.open", { collection }));
+  const { currency, fields } = opened;
+  const { variants } = fields;
+  return {
+    ...opened,
+    collection,
+    now: yield* Clock.currentTimeMillis,
+    fields:
+      currency && variants?.kind === "list"
+        ? {
+            ...fields,
+            variants: { ...variants, fields: { ...variants.fields, ...priceFields(currency) } },
+          }
+        : fields,
+  } satisfies Target;
+});
+
+/** Does it for all of them, a group at a time. Any group can be done again. */
+const inGroupsOfEntries = (left: Set<string>, report: (step: string) => Effect.Effect<void>) =>
+  Effect.fnUntraced(function* <R>(
+    doing: string,
+    some: readonly ToImport[],
+    work: (group: readonly ToImport[]) => Effect.Effect<Outcomes, ImportStopped | ImportRefused, R>,
+  ) {
+    const groups = inGroups(some, ({ converted }) => converted.entry);
+    let done = 0;
+    let reported = 0;
+    yield* Effect.forEach(
+      groups,
+      Effect.fnUntraced(function* (group) {
+        const outcomes = yield* work(group);
+        for (const [index, { converted }] of group.entries()) {
+          const { message, isStaffs = false } = outcomes[index] ?? {};
+          // Somebody can open Studio while this runs, and what they save there stays.
+          if (isStaffs) left.add(converted.name);
+          else if (message !== undefined)
+            return yield* new ImportStopped({
+              reason: `${converted.file} can't be imported. ${message}`,
+            });
+        }
+        done += group.length;
+        if (done < some.length && done < reported + 500) return;
+        reported = done;
+        yield* report(`${doing} ${done} of ${some.length}`);
+      }),
+      { concurrency: 4 },
+    );
+  });
+
 /** Imports a folder into a collection. Nothing changes before all of it is right. */
 export const importFolder = Effect.fn("importFolder")(function* (
   { collection, folder, publish, dryRun }: ImportOptions,
@@ -169,8 +221,19 @@ export const importFolder = Effect.fn("importFolder")(function* (
   report: (step: string) => Effect.Effect<void>,
 ) {
   const staff = createStaffClient({ send });
-  const opened = yield* ask(() => staff.call("import.open", { collection }));
-  const target: Target = { ...opened, collection, now: yield* Clock.currentTimeMillis };
+  const target = yield* openTarget(staff, collection);
+  const { currency } = target;
+  const spreadsheet = collection === productsCollection && (yield* readProducts(folder));
+  if (spreadsheet && currency)
+    return yield* importProducts(spreadsheet, {
+      staff,
+      target,
+      currency,
+      folder,
+      publish,
+      dryRun,
+      report,
+    });
   const { entries: written, mistakes } = yield* readEntries(folder, target);
   const { entries, leftOut } = withoutTwins(written);
   yield* report(`Checking ${count(entries.length)}`);
@@ -205,39 +268,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
     const oneAtATime = yield* Semaphore.make(1);
     const write = (call: () => Promise<Outcomes>) => oneAtATime.withPermits(1)(ask(call));
 
-    /** Does it for all of them, a group at a time. Any group can be done again. */
-    const inTurn = Effect.fnUntraced(function* <R>(
-      doing: string,
-      some: readonly ToImport[],
-      work: (
-        group: readonly ToImport[],
-      ) => Effect.Effect<Outcomes, ImportStopped | ImportRefused, R>,
-    ) {
-      const groups = inGroups(some, ({ converted }) => converted.entry);
-      let done = 0;
-      let reported = 0;
-      yield* Effect.forEach(
-        groups,
-        Effect.fnUntraced(function* (group) {
-          const outcomes = yield* work(group);
-          for (const [index, { converted }] of group.entries()) {
-            const { message, isStaffs = false } = outcomes[index] ?? {};
-            // Somebody can open Studio while this runs, and what they save there stays.
-            if (isStaffs) left.add(converted.name);
-            else if (message !== undefined)
-              return yield* new ImportStopped({
-                reason: `${converted.file} can't be imported. ${message}`,
-              });
-          }
-          done += group.length;
-          if (done < some.length && done < reported + 500) return;
-          reported = done;
-          yield* report(`${doing} ${done} of ${some.length}`);
-        }),
-        { concurrency: 4 },
-      );
-    });
-
+    const inTurn = inGroupsOfEntries(left, report);
     yield* inTurn(
       "Imported",
       toSave,
