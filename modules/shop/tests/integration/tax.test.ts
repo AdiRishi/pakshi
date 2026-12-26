@@ -1,0 +1,395 @@
+import { expect, it } from "vitest";
+
+import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
+import { openShop, pounds, type Shop } from "../site.ts";
+
+const post = { delivery: "post" };
+const vat = (percent: number) => [{ name: "VAT", percent }];
+const britain = { country: "GB", region: "", kind: null, cheaper: null };
+
+/** The lines of all orders, each with its taxes such as "VAT 20% 1400". */
+const linesOf = (shop: Shop) =>
+  shop.rows(`SELECT l.title, l.no_tax, l.hs_code, l.value,
+      (SELECT group_concat(printf('%s %g%% %d', t.value ->> 'name', (t.value ->> 'ppm') / 10000.0, t.value ->> 'amount'), ', ')
+        FROM json_each(l.taxes) t) AS taxes
+    FROM shop_order_lines l JOIN shop_orders o ON o.id = l.order_id
+    ORDER BY o.number, l.position`);
+
+it("taxes each thing by its kind, and says so on the receipt and to staff", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [8400, 5] } });
+  const { id } = await shop.publishProduct(
+    {},
+    {
+      title: "Moor tales",
+      variants: [{ id: "paper", price: pounds(3600), taxClass: "books", hsCode: "4901.99" }],
+    },
+  );
+  await shop.staff("shop.change_stock", {
+    once: "count",
+    changes: [{ product: id, variant: "paper", from: 0, to: 3 }],
+  });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  await asha.add("paper");
+  const order = await asha.buy({ delivery: "collect" });
+  expect(await linesOf(shop)).toMatchObject([
+    { title: "Moor jumper", taxes: "VAT 20% 1400", hs_code: null },
+    { title: "Moor tales", taxes: "VAT 0% 0", hs_code: "4901.99" },
+    { title: "Collect it in Hebden", value: 0 },
+  ]);
+  expect((await shop.staff("orders.get", { order })).tax).toEqual(pounds(1400));
+  expect(shop.emails[0]?.text).toContain("The total includes £14.00 VAT (20%).");
+  const [{ issuer_id: issuer } = {}] = await shop.rows("SELECT issuer_id FROM shop_orders");
+  expect(await shop.staff("taxes.places", {})).toMatchObject({ issuer });
+});
+
+const row = (country: string) => ({
+  place: country,
+  ratesOf: { country, region: "" },
+  goodsUpTo: null,
+  taxNumber: null,
+});
+
+type Address = { readonly [part: string]: string };
+
+/** Asha buys one of each thing, by its price and its kind, and they go to an address. */
+async function sendTo(
+  shop: Shop,
+  things: readonly (readonly [price: number, taxClass?: string])[],
+  address: Address,
+) {
+  await shop.staff("shop.save_delivery", {
+    id: "abroad",
+    name: { "en-GB": "Post" },
+    help: {},
+    goesTo: [address["country"] ?? ""],
+    notTo: [],
+    notFor: [],
+    collects: false,
+    price: { by: "order", price: pounds(0) },
+    freeFrom: null,
+  });
+  const asha = browserOf(shop, "asha");
+  for (const [price, taxClass = null] of things) {
+    const id = crypto.randomUUID();
+    const variants = [{ id, price: pounds(price), taxClass }];
+    const product = await shop.publishProduct({}, { title: "Thing", variants });
+    const changes = [{ product: product.id, variant: id, from: 0, to: 5 }];
+    await shop.staff("shop.change_stock", { once: id, changes });
+    await asha.add(id);
+  }
+  const url = await asha.checkout();
+  const typed = { ...address, delivery: "abroad" };
+  const page = await asha.fill(url, await asha.get(url), { ...typed, looks: "yes" });
+  const { bank, url: payment } = await asha.pressPay(url, page, typed);
+  await shop.pay(bank ?? "");
+  await asha.comeBack(payment);
+}
+
+it("charges the tax of Germany on a parcel from Berlin to Vienna, until staff use the one-stop shop", async () => {
+  const shop = await openShop({ deliverTo: ["AT"], seller: false });
+  const berlin = {
+    keepsFor: 10,
+    place: {
+      line1: "Torstraße 1",
+      line2: "",
+      city: "Berlin",
+      region: "",
+      postcode: "10119",
+      country: "DE",
+    },
+  };
+  const { id } = await shop.saveSeller({ ...berlin, collects: [row("DE")] });
+  const vienna = {
+    country: "AT",
+    region: "",
+    line1: "Mariahilfer Straße 1",
+    city: "Wien",
+    postcode: "1060",
+  };
+  await sendTo(shop, [[11_900]], vienna);
+  await shop.saveSeller({ ...berlin, collects: [row("DE"), row("AT")] }, id);
+  await sendTo(shop, [[12_000]], vienna);
+  expect(await linesOf(shop)).toMatchObject([
+    { taxes: "MwSt. 19% 1900", no_tax: null },
+    {},
+    { taxes: "USt 20% 2000", no_tax: null },
+    {},
+  ]);
+  expect(shop.emails[0]?.text).toContain("The total includes £19.00 MwSt. (19%).");
+});
+
+const leeds = { country: "GB", line1: "1 Mill Street", city: "Leeds", postcode: "LS1 1AA" };
+
+it("charges the whole rate for food until staff write a lower one", async () => {
+  const shop = await openShop();
+  // Chocolates for £12.00 have £2.00 of VAT in them, and bread has none.
+  await expect(sendTo(shop, [[1200, "food"]], leeds)).rejects.toThrow("no kind of goods “food”");
+  await sendTo(shop, [[1200]], leeds);
+  await shop.staff("taxes.save_rate", {
+    ...britain,
+    kind: "Bread",
+    from: "2027-01-01",
+    parts: vat(0),
+  });
+  await sendTo(shop, [[1200], [300, "Bread"]], leeds);
+  expect(await linesOf(shop)).toMatchObject([
+    { taxes: "VAT 20% 200" },
+    {},
+    { taxes: "VAT 20% 200" },
+    { taxes: "VAT 0% 0" },
+    {},
+  ]);
+});
+
+it("goes by a kind that staff wrote for a whole country, also in a province with its own rate", async () => {
+  const shop = await openShop({ deliverTo: ["CA"], seller: false });
+  const toronto = {
+    line1: "1 King Street",
+    line2: "",
+    city: "Toronto",
+    region: "ON",
+    postcode: "M5H 1A1",
+    country: "CA",
+  };
+  await shop.saveSeller({ place: toronto, collects: [row("CA")] });
+  await shop.staff("taxes.save_rate", {
+    country: "CA",
+    region: "",
+    kind: "Groceries",
+    from: "2027-01-01",
+    parts: [],
+    cheaper: null,
+  });
+  // C$113.00 are C$100.00 and 13% of HST.
+  await sendTo(shop, [[11_300, "Groceries"], [11_300]], toronto);
+  expect(await linesOf(shop)).toMatchObject([
+    { taxes: null, no_tax: "exempt" },
+    { taxes: "HST 13% 1300" },
+    {},
+  ]);
+  // Alberta has a kind of its own now, and the usual rate of Canada for everything else.
+  await shop.staff("taxes.save_rate", {
+    country: "CA",
+    region: "AB",
+    kind: "Maple syrup",
+    from: "2027-01-01",
+    parts: [],
+    cheaper: null,
+  });
+  expect(await shop.attention()).toEqual([]);
+});
+
+it("sells in a country that Pakshi knows nothing of, first without a tax and then with the rate of staff", async () => {
+  const shop = await openShop({ deliverTo: ["SG"], seller: false });
+  const singapore = {
+    line1: "1 Raffles Place",
+    line2: "",
+    city: "Singapore",
+    region: "",
+    postcode: "048616",
+    country: "SG",
+  };
+  expect(await shop.staff("taxes.country", { country: "SG" })).toEqual({ isKnown: false });
+  // So Studio's form names no place by itself, and the shop goes on selling.
+  const { id } = await shop.saveSeller({ place: singapore, collects: [] });
+  await sendTo(shop, [[10_900]], singapore);
+
+  await shop.saveSeller({ place: singapore, collects: [row("SG")] }, id);
+  await expect(sendTo(shop, [[10_900]], singapore)).rejects.toThrow(
+    "We don't deliver to this address",
+  );
+  expect(await shop.attention()).toMatchObject([
+    { title: "The shop has no tax rate for Singapore" },
+  ]);
+  await shop.staff("taxes.save_rate", {
+    country: "SG",
+    region: "",
+    kind: null,
+    from: "2027-01-01",
+    parts: [{ name: "GST", percent: 9 }],
+    cheaper: null,
+  });
+  expect(await shop.attention()).toEqual([]);
+  await sendTo(shop, [[10_900]], singapore);
+  expect(await linesOf(shop)).toMatchObject([
+    { no_tax: "not_registered" },
+    {},
+    { taxes: "GST 9% 900" },
+    { taxes: "GST 9% 900" },
+    {},
+  ]);
+});
+
+it("sells without a tax where the business isn't registered", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const url = await asha.checkout();
+  const dublin = { country: "IE", region: "", postcode: "", city: "Dublin", delivery: "ireland" };
+  const page = await asha.fill(url, await asha.get(url), { ...dublin, looks: "yes" });
+  const { bank, url: payment } = await asha.pressPay(url, page, dublin);
+  await shop.pay(bank ?? "");
+  await asha.comeBack(payment);
+  expect(await linesOf(shop)).toMatchObject([
+    { no_tax: "export", taxes: null, value: 1800 },
+    { no_tax: "export", taxes: null, value: 900 },
+  ]);
+  expect(shop.emails[0]?.text).not.toContain("includes");
+});
+
+it("sells at once before anybody has written down a business", async () => {
+  const shop = await openShop({ seller: false });
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.buy(post);
+  expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(2195) });
+  expect(await linesOf(shop)).toMatchObject([
+    { no_tax: "not_registered" },
+    { no_tax: "not_registered" },
+  ]);
+});
+
+it("goes by a rate of staff from its day on, and orders keep theirs", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1200, 9] } });
+  const asha = browserOf(shop, "asha");
+  const buy = async () => {
+    await asha.add(jumper.ids["S"] ?? "");
+    return asha.buy({ delivery: "collect" });
+  };
+  const { id } = await shop.staff("taxes.save_rate", {
+    ...britain,
+    from: "2027-03-11",
+    parts: vat(5),
+  });
+  const first = await buy();
+  await shop.advance(24 * 60 * 60_000);
+  const second = await buy();
+  await shop.staff("taxes.delete_rate", { id });
+  const third = await buy();
+  const taxOf = async (order: string) => (await shop.staff("orders.get", { order })).tax;
+  expect(await taxOf(first)).toEqual(pounds(200));
+  expect(await taxOf(second)).toEqual(pounds(57));
+  expect(await taxOf(third)).toEqual(pounds(200));
+});
+
+it("lets nobody buy where the tax is due and nobody has said how much", async () => {
+  const shop = await openShop({ deliverTo: ["US"], seller: false });
+  await shop.saveSeller({
+    keepsFor: 7,
+    place: {
+      line1: "1 Pine Street",
+      line2: "",
+      city: "Portland",
+      region: "OR",
+      postcode: "97204",
+      country: "US",
+    },
+    collects: [
+      {
+        place: "US-WA",
+        ratesOf: { country: "US", region: "WA" },
+        goodsUpTo: null,
+        taxNumber: null,
+      },
+    ],
+  });
+  await shop.staff("shop.save_delivery", {
+    id: "post",
+    name: { "en-GB": "Post" },
+    help: {},
+    goesTo: ["US"],
+    notTo: [],
+    notFor: [],
+    collects: false,
+    price: { by: "order", price: pounds(0) },
+    freeFrom: null,
+  });
+  const jumper = await addProduct(shop, { sizes: { S: [1060, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const url = await asha.checkout();
+  const seattle = { ...post, country: "US", region: "WA", city: "Seattle", postcode: "98101" };
+  const refused = await asha.fill(url, await asha.get(url), seattle);
+  expect(refused.text).toContain("We don't deliver to this address at the moment.");
+  expect(await shop.attention()).toMatchObject([
+    { title: "The shop has no tax rate for Washington, United States" },
+  ]);
+  await shop.staff("taxes.save_rate", {
+    country: "US",
+    region: "WA",
+    kind: null,
+    from: "2027-01-01",
+    parts: [{ name: "Sales tax", percent: 6 }],
+    cheaper: null,
+  });
+  const { bank } = await asha.pressPay(
+    url,
+    await asha.fill(url, await asha.get(url), { ...seattle, looks: "yes" }),
+    seattle,
+  );
+  expect(bank).not.toBeNull();
+  expect(await shop.attention()).toEqual([]);
+  expect(await linesOf(shop)).toMatchObject([{ taxes: "Sales tax 6% 60" }, {}]);
+});
+
+it("knows a kind of goods once it has a rate, and refuses a product with any other word", async () => {
+  const shop = await openShop();
+  const kinds = async () => (await shop.staff("taxes.kinds", {})).map(({ kind }) => kind);
+  const stove = (taxClass: string) =>
+    shop.publishProduct({}, { title: "Stove", variants: [{ price: pounds(900), taxClass }] });
+  expect(await kinds()).toEqual(["books", "childrens_clothes"]);
+  await expect(stove("Heating")).rejects.toThrow("books, childrens_clothes, clothes, or shoes");
+
+  const { id } = await shop.staff("taxes.save_rate", {
+    ...britain,
+    kind: "Heating",
+    from: "2027-01-01",
+    parts: vat(5),
+  });
+  // However somebody writes it, it is the same kind.
+  await shop.staff("taxes.save_rate", {
+    ...britain,
+    kind: "heating",
+    from: "2027-01-01",
+    parts: vat(6),
+  });
+  await shop.staff("taxes.save_rate", {
+    ...britain,
+    kind: "Books",
+    from: "2027-01-01",
+    parts: vat(1),
+  });
+  expect(await kinds()).toEqual(["books", "childrens_clothes", "Heating"]);
+  await stove("Heating");
+  await expect(shop.staff("taxes.delete_rate", { id })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("shows staff a kind that Pakshi has no rate for, and what comes later", async () => {
+  const shop = await openShop();
+  const ofBritain = async () => (await shop.staff("taxes.places", {})).places[0]?.kinds ?? [];
+  await shop.staff("taxes.save_rate", {
+    ...britain,
+    from: "2027-04-01",
+    parts: vat(17.5),
+  });
+  const [usual, books] = await ofBritain();
+  expect(usual).toMatchObject({
+    title: "Most goods",
+    now: { id: null, parts: vat(20) },
+    later: [{ from: "2027-04-01", parts: vat(17.5) }],
+  });
+  expect(books).toMatchObject({ kind: "books", title: "Printed books", now: { parts: vat(0) } });
+  expect(await shop.staff("taxes.country", { country: "SG" })).toEqual({ isKnown: false });
+  expect(await shop.staff("taxes.country", { country: "IN" })).toEqual({ isKnown: true });
+});

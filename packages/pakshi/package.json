@@ -14,6 +14,7 @@
   },
   "exports": {
     ".": "./dist/index.js",
+    "./app": "./dist/app.js",
     "./browser": "./dist/browser.js",
     "./couriers": "./dist/couriers.js",
     "./extension": "./dist/extension.js",

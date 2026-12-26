@@ -30,6 +30,7 @@ import { Paper } from "../../invoices/paper.tsx";
 import { atFields } from "../../saving/refused.ts";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
+import { taxCountryQuery } from "../tax/data.ts";
 import { CollectsField } from "./collects-field.tsx";
 import { countryQuery, issuersQuery, type Collects, type Issuer, type Law } from "./data.ts";
 import { words } from "./words.ts";
@@ -85,6 +86,10 @@ const inputOf = ({
   next: { invoice: nextInvoice, credit_note: nextCredit },
 });
 
+/** A business that isn't registered for the tax collects it nowhere, and has no number. */
+const needsNumber = ({ taxNumber }: Law, collects: readonly Collects[]) =>
+  taxNumber.isNeeded && collects.length > 0;
+
 const everywhereIn = (country: string): Collects => ({
   place: country,
   ratesOf: { country, region: "" },
@@ -124,7 +129,8 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
       const asks = client.getQueryData(countryQuery(place.country).queryKey);
       const places = collects.map((one) => one.place);
       return {
-        taxNumber: asks?.taxNumber.isNeeded && !taxNumber ? texts.form.missing : undefined,
+        taxNumber:
+          asks && needsNumber(asks, collects) && !taxNumber ? texts.form.missing : undefined,
         otherNumbers: asks?.otherNumbers.some((one) => one.isNeeded && !otherNumbers[one.name])
           ? texts.form.missing
           : undefined,
@@ -140,16 +146,23 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   const { values } = form;
   const { country } = values.place;
   const { data: law } = useQuery({ ...countryQuery(country), enabled: country !== "" });
+  const { shop } = useSite();
+  // A shop sells nothing where it collects a tax that nobody knows the rate of.
+  const { data: tax } = useQuery({
+    ...taxCountryQuery(country),
+    enabled: country !== "" && shop !== null,
+  });
+  const isUnknown = shop !== null && tax?.isKnown === false;
 
   // What the law of the chosen country asks for stands there at once, and can be changed.
   const [filledFor, setFilledFor] = useState(issuer?.place.country ?? "");
-  if (law && filledFor !== country) {
+  if (law && (tax || !shop) && filledFor !== country) {
     setFilledFor(country);
     form.change("taxNumberName", law.taxNumber.name);
     form.change("otherNumbers", Object.fromEntries(law.otherNumbers.map(({ name }) => [name, ""])));
     form.change("yearStarts", law.yearStarts);
     form.change("keepsFor", law.keepsFor);
-    form.change("collects", [everywhereIn(country)]);
+    form.change("collects", isUnknown ? [] : [everywhereIn(country)]);
     if (!values.invoiceFormat) form.change("invoiceFormat", law.invoiceFormat);
     if (!values.creditFormat) form.change("creditFormat", law.creditFormat);
   }
@@ -200,7 +213,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
                   asks: {
                     kind: "delete",
                     question: text.removeTitle(issuer.legalName),
-                    consequence: others > 0 ? text.removeWhy : text.removeLast,
+                    consequence: others > 0 ? text.removeWhy : text.removeLast(shop !== null),
                     confirm: text.removeConfirm,
                   },
                 },
@@ -257,7 +270,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
           <>
             <Numbers form={form} law={law} issuer={issuer} example={example} />
             <Keeping form={form} law={law} hasOthers={others > 0} />
-            <Collecting form={form} home={country} />
+            <Collecting form={form} home={country} isUnknown={isUnknown} />
           </>
         )}
       </Form>
@@ -291,7 +304,8 @@ interface PartProps {
 function Names({ form, law }: PartProps) {
   const text = useWords(words);
   const { values } = form;
-  const { example, isNeeded } = law.taxNumber;
+  const { example } = law.taxNumber;
+  const isNeeded = needsNumber(law, values.collects);
   const others = form.field("otherNumbers");
   const asked = new Map(law.otherNumbers.map((one) => [one.name, one]));
   return (
@@ -416,8 +430,21 @@ function Keeping({ form, law, hasOthers }: PartProps & { hasOthers: boolean }) {
 }
 
 /** Only a shop sends something to another place. A payment counts where the business is. */
-function Collecting({ form, home }: { form: IssuerFormOf; home: string }) {
+interface CollectingProps {
+  form: IssuerFormOf;
+  home: string;
+  isUnknown: boolean;
+}
+
+function Collecting({ form, home, isUnknown }: CollectingProps) {
   const { shop } = useSite();
   if (!shop) return null;
-  return <CollectsField field={form.field("collects")} home={home} currency={shop.currency} />;
+  return (
+    <CollectsField
+      field={form.field("collects")}
+      currency={shop.currency}
+      home={home}
+      isUnknown={isUnknown}
+    />
+  );
 }

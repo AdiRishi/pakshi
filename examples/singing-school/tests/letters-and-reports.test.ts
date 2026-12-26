@@ -41,10 +41,14 @@ it("tells Asha on the first who came and went, what came in, and who has gone qu
   await local.refund(month?.id ?? "");
 
   await local.advance(inChennai("2027-01-01", "11:00"));
-  const report = (await local.emails()).findLast(({ subject }) => subject.endsWith("2026-12"));
+  const emails = await local.emails();
+  const report = emails.find(({ subject }) => subject === "Membership and payments in 2026-12");
   expect(report?.text).toContain("Members: 2 came, 1 went.");
   expect(report?.text).toContain("In rupees: ₹19,999 came in, ₹0 went back.");
   expect(report?.text).toContain("In pounds: £24.00 came in, £24.00 went back.");
-  expect(report?.text).toContain("chitra@example.com, never so far");
-  expect(report?.text).not.toContain("dev@example.com");
+  expect(report?.text).not.toContain("chitra@example.com");
+  const practice = emails.find(({ subject }) => subject === "Practice in 2026-12");
+  expect(practice?.text).toContain("chitra@example.com, never so far");
+  expect(practice?.text).not.toContain("dev@example.com");
+  expect(practice?.text).not.toContain("₹19,999");
 }, 60_000);

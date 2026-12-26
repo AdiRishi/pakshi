@@ -1,3 +1,4 @@
+import { EmailRecipientSchema, SiteEmailPartSchema } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -48,10 +49,10 @@ export const email = contract("email", {
     send: operation({
       says: "Sends an email in the site's own words, to an address or to the staff.",
       input: {
-        /** An address, or "staff". */
-        to: Schema.String,
+        /** An address, or staff who have a permission and chose to receive emails. */
+        to: EmailRecipientSchema,
         subject: Schema.String,
-        text: Schema.String,
+        parts: Schema.Array(SiteEmailPartSchema),
         replyTo: Schema.NullOr(Schema.String),
         unsubscribe: Schema.NullOr(Schema.String),
         once: Schema.NullOr(Schema.NonEmptyString),

@@ -446,7 +446,8 @@ it("refuses a form that another website sends", async () => {
   expect(await sent(address)).toBe(422);
   expect(await sent("https://evil.example")).toBe(403);
   const elsewhere = `/pots?pakshi-action=${encodeURIComponent("https://evil.example/_serverFn/1")}`;
-  expect(await sent("https://evil.example", elsewhere)).toBe(404);
+  // No action runs then, and the browser gets the page.
+  expect(await sent("https://evil.example", elsewhere)).toBe(200);
 }, 60_000);
 
 it("goes to the next page while a form that is new there still asks for its rules", async () => {

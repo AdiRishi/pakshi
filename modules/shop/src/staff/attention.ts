@@ -5,6 +5,7 @@ import {
   type FindAttention,
   type FindWaiting,
   mayDo,
+  type Modules,
   mostCounted,
   type Waiting,
 } from "@repo/module/runtime";
@@ -17,6 +18,7 @@ import { parcelsThatWait } from "../orders/parcels.ts";
 import { findOrders } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { countUndecided, findQueues } from "./list.ts";
+import { untaxedPlaces } from "./taxes.ts";
 
 /** Orders to send and to collect, and what nobody can buy yet because staff haven't counted it. */
 export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
@@ -118,7 +120,7 @@ const findParcels = Effect.gen(function* () {
  * Why nobody can buy, what buyers have paid for and isn't there, parcels that didn't arrive, orders that
  * nobody paid in time, and couriers that don't answer.
  */
-export const findAttention: FindAttention<Database> = Effect.gen(function* () {
+export const findAttention: FindAttention<Database | Modules> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
@@ -129,6 +131,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
   const silent = yield* findSilent(now - hour);
+  const untaxed = yield* untaxedPlaces.pipe(Effect.catchTag("Refusal", Effect.die));
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
     ...(found?.noDelivery
@@ -142,6 +145,16 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
           } as const,
         ]
       : []),
+    ...untaxed.map(
+      (place) =>
+        ({
+          ...problem,
+          needs: "settings.edit",
+          title: forStaff.said("home.noRate", { place }),
+          detail: forStaff.said("home.noRateWhy"),
+          opens: { place: "taxes" },
+        }) as const,
+    ),
     ...(found?.short
       ? [
           {

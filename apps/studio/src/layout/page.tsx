@@ -45,27 +45,3 @@ const BackLink = ({ to, label }: { to: LinkProps; label: string }) => (
     {label}
   </Link>
 );
-
-/** One subject on a page with several. */
-export const Section = ({
-  title,
-  help,
-  actions,
-  children,
-}: {
-  title: string;
-  help?: ReactNode;
-  actions?: ReactNode;
-  children: ReactNode;
-}) => (
-  <section className="border-line border-t py-8 first-of-type:border-t-0 first-of-type:pt-0">
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 className="text-lg">{title}</h2>
-        {help && <p className="text-muted-foreground mt-1 max-w-[60ch] text-pretty">{help}</p>}
-      </div>
-      {actions}
-    </div>
-    {children}
-  </section>
-);

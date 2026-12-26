@@ -1,7 +1,7 @@
 import type { ValueObject } from "@repo/module/site";
 import { redirect } from "@tanstack/react-router";
 
-import { currentContext } from "../calling/context.ts";
+import { currentContext, originOf } from "../calling/context.ts";
 import { collectionOf, languageHere, type Scope } from "../scope.ts";
 import type { ReadOptions } from "./client.ts";
 
@@ -48,7 +48,7 @@ export function addressAsked(
     /\$(\w+)/gu,
     (_, word: string) => (word === "language" ? language : words[word]) as string,
   );
-  const { origin, pathname } = new URL(asked, currentContext().origin);
+  const { origin, pathname } = new URL(asked, originOf(currentContext()));
   return { language, href: origin + pathname };
 }
 
@@ -57,10 +57,11 @@ export function addressAsked(
  * the page itself, because the site also finds an entry by an old address in a link.
  */
 export function leaveOldAddress(entry: ValueObject, asked: string) {
-  const { origin, page, visitor } = currentContext();
+  const context = currentContext();
+  const { page, visitor } = context;
   // Staff who look at a draft stay at the address that they opened.
   if (!visitor || visitor.preview !== null) return;
-  const here = new URL(page, origin);
+  const here = new URL(page, originOf(context));
   // SAFETY: Every entry of a collection with a path has its address.
   const now = new URL(entry.url as string);
   if (asked !== here.origin + here.pathname || now.pathname === here.pathname) return;

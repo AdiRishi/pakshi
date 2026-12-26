@@ -1,14 +1,15 @@
 import { PageTabs } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 
+import { useWords } from "../../i18n/words.ts";
 import { useMayOpen, usePageNames } from "../../shell/menu.tsx";
+import { words as ofSales } from "../sales/words.ts";
 
 const onlyHere = { exact: true, includeSearch: false };
 
 /** The orders and what was sold, for whoever may see both. */
 export function OrderTabs() {
-  const { t } = useTranslation();
+  const { title } = useWords(ofSales);
   const names = usePageNames();
   const mayOpen = useMayOpen();
   if (!mayOpen("/shop/sales")) return null;
@@ -17,7 +18,7 @@ export function OrderTabs() {
       label={names.orders}
       links={[
         { label: names.orders, link: <Link to="/orders" activeOptions={onlyHere} /> },
-        { label: t("sales.title"), link: <Link to="/shop/sales" activeOptions={onlyHere} /> },
+        { label: title, link: <Link to="/shop/sales" activeOptions={onlyHere} /> },
       ]}
     />
   );

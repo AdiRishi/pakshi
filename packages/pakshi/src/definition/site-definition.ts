@@ -125,7 +125,7 @@ export interface SiteDefinition {
      * price of a page in it, whatever `currency` the read asks for.
      */
     currencyFrom?: string;
-    /** Prices include it, and every payment gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. */
+    /** Every amount of `site.payments` includes it, and each of these payments gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. The shop doesn't use it: staff say in Studio where it collects tax. */
     tax?: { name: string; percent: number };
   };
   /** A catalogue with stock, a cart, discounts, delivery and orders. Adds `site.shop`. Needs `payments`. */
