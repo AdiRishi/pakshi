@@ -66,6 +66,17 @@ it("has one minute of the night for everything that only has to happen some day"
   expect(await alarm()).toBe(planned[0]?.["next_at"]);
 });
 
+it("does at once what a rewind or a restore has left as due since ever", async () => {
+  await goLive(often);
+  await settled();
+  const before = (await seen()).length;
+  const { post } = await openDeployer();
+  const job = `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+    VALUES ('ever', 'site.run', '{"handler":"job:often","input":{}}', 0, 'r')`;
+  await post("/deploy/database", JSON.stringify({ batch: [{ sql: job }] }));
+  await vi.waitFor(async () => expect((await seen()).length).toBeGreaterThan(before));
+});
+
 it("comes back for a job whose object ended during it, whoever visits first", async () => {
   await goLive(often);
   await settled();

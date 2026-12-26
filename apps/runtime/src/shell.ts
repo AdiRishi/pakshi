@@ -347,7 +347,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       }
       storage.kv.put(sessionKey, session);
       // The alarm of the other moment came back with the database, and Cloudflare never rings it.
-      if (alarm !== null) await storage.setAlarm(Math.max(alarm, Date.now()));
+      if (alarm !== null) await this.#setAlarm(alarm);
     }
 
     /**
@@ -358,7 +358,12 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const isComing = this.#wakesAt > Date.now() - aMinute;
       if (time === Infinity || (isComing && this.#wakesAt <= time)) return;
       this.#wakesAt = time;
-      this.ctx.waitUntil(this.ctx.storage.setAlarm(time));
+      this.ctx.waitUntil(this.#setAlarm(time));
+    }
+
+    /** Cloudflare refuses the time 0, and a row can say that it is due since ever. */
+    async #setAlarm(time: number) {
+      await this.ctx.storage.setAlarm(Math.max(time, Date.now()));
     }
 
     async #goTo({ bookmark, wayBack }: { bookmark: string; wayBack: Note["wayBack"] }) {
@@ -387,7 +392,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         // Somebody can have asked for an earlier time meanwhile.
         this.#wakesAt = Math.min(this.#wakesAt, next);
         if (this.#wakesAt === Infinity) await storage.deleteAlarm();
-        else await storage.setAlarm(this.#wakesAt);
+        else await this.#setAlarm(this.#wakesAt);
       } catch (error) {
         const problem = error instanceof Error ? problemOf(error) : {};
         writeLine("error", {
@@ -402,7 +407,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     async #comeAgain() {
       for (let tries = 0; ; tries += 1)
         try {
-          return await this.ctx.storage.setAlarm(Date.now() + aMinute);
+          return await this.#setAlarm(Date.now() + aMinute);
         } catch (error) {
           if (tries === mostTries) throw error;
           await scheduler.wait(pauseBetweenTries);
