@@ -2,11 +2,11 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type BrowserContextOptions, chromium, expect } from "@playwright/test";
+import { type BrowserContextOptions, expect } from "@playwright/test";
 import { createStaffClient } from "@repo/staff-client";
-import { it, onTestFinished } from "vitest";
+import { it, type TestContext } from "vitest";
 
-import { buildSite, openBuiltSite } from "./built-site";
+import { browserSite } from "./browser-site";
 
 const shipped = join(dirname(fileURLToPath(import.meta.resolve("pakshi"))), "blocks");
 const blocks = await Promise.all(
@@ -166,11 +166,10 @@ export const Route = createFileRoute("/you")({
 `,
 };
 
-async function openPottery(options: BrowserContextOptions = {}) {
-  const { address, runtime } = await openBuiltSite(await buildSite(files));
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
-  const page = await (await browser.newContext(options)).newPage();
+const openSite = browserSite(files);
+
+async function openPottery(context: TestContext, options: BrowserContextOptions = {}) {
+  const { address, runtime, page, newPage } = await openSite(context, options);
   // Without JavaScript nothing waits for somebody who is quicker than any person.
   const readPage = () => page.waitForTimeout(options.javaScriptEnabled === false ? 2000 : 0);
   const askForCode = async (email: string) => {
@@ -186,11 +185,11 @@ async function openPottery(options: BrowserContextOptions = {}) {
     await page.getByLabel("Code", { exact: true }).fill(code);
     await page.getByRole("button", { name: "Sign in" }).click();
   };
-  return { address, runtime, browser, page, askForCode, type };
+  return { address, runtime, newPage, page, askForCode, type };
 }
 
-it("loads a film on its own and stops outside statistics when the visitor changes their mind", async () => {
-  const { address, page } = await openPottery();
+it("loads a film on its own and stops outside statistics when the visitor changes their mind", async (context) => {
+  const { address, page } = await openPottery(context);
   const outside: string[] = [];
   await page.route("https://*.example/**", async (route) => {
     outside.push(route.request().url());
@@ -220,8 +219,8 @@ it("loads a film on its own and stops outside statistics when the visitor change
   expect(outside).toEqual([]);
 }, 60_000);
 
-it("signs somebody in on the site's own page, and does what they had begun", async () => {
-  const { address, page, askForCode, type } = await openPottery();
+it("signs somebody in on the site's own page, and does what they had begun", async (context) => {
+  const { address, page, askForCode, type } = await openPottery(context);
   await page.goto(`${address}/pots`, { waitUntil: "networkidle" });
   await page.getByLabel("Glaze").fill("Celadon");
   await page.getByRole("button", { name: "Fire it" }).click();
@@ -259,8 +258,10 @@ it("signs somebody in on the site's own page, and does what they had begun", asy
   await page.waitForURL(`${address}/pots`);
 }, 60_000);
 
-it("signs in, keeps details and signs out without JavaScript", async () => {
-  const { address, page, askForCode, type } = await openPottery({ javaScriptEnabled: false });
+it("signs in, keeps details and signs out without JavaScript", async (context) => {
+  const { address, page, askForCode, type } = await openPottery(context, {
+    javaScriptEnabled: false,
+  });
   await page.goto(`${address}/pots`);
   await page.getByRole("link", { name: "Come in" }).click();
   await askForCode("bo@home.example");
@@ -282,13 +283,13 @@ it("signs in, keeps details and signs out without JavaScript", async () => {
   expect(page.url()).toBe(`${address}/welcome?returnTo=%2Fyou`);
 }, 60_000);
 
-it("signs in with a passkey, from the field for the address and with the button", async () => {
+it("signs in with a passkey, from the field for the address and with the button", async (context) => {
   const {
     address: number,
     page,
     askForCode,
     type,
-  } = await openPottery({
+  } = await openPottery(context, {
     userAgent:
       "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36",
   });
@@ -350,8 +351,8 @@ it("signs in with a passkey, from the field for the address and with the button"
   );
 }, 60_000);
 
-it("leads whoever has paid to the page of their order, which opens on another device too", async () => {
-  const { address, runtime, browser, page } = await openPottery();
+it("leads whoever has paid to the page of their order, which opens on another device too", async (context) => {
+  const { address, runtime, newPage, page } = await openPottery(context);
   const staff = createStaffClient({ send: runtime.askAsStaff });
   const variant = crypto.randomUUID();
   const [language, collection] = ["en-GB", "shop/products"];
@@ -415,11 +416,10 @@ it("leads whoever has paid to the page of their order, which opens on another de
     "Something in your order has changed since you opened this page. Please look at it again.",
   );
 
-  const withoutScripts = await browser.newContext({
+  const plain = await newPage({
     javaScriptEnabled: false,
     storageState: await page.context().storageState(),
   });
-  const plain = await withoutScripts.newPage();
   await plain.goto(page.url());
   await plain.getByRole("link", { name: "Check out on a page without it" }).click();
   await expect(
@@ -433,7 +433,7 @@ it("leads whoever has paid to the page of their order, which opens on another de
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
 
-  const elsewhere = await browser.newPage();
+  const elsewhere = await newPage();
   const answer = await elsewhere.goto(page.url());
   expect(answer?.headers()["referrer-policy"]).toBe("same-origin");
   await expect(elsewhere.getByRole("term").filter({ hasText: "Celadon bowl" })).toBeVisible();

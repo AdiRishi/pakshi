@@ -1,7 +1,7 @@
-import { chromium, expect, type Page } from "@playwright/test";
-import { aroundAll, it, type TestContext } from "vitest";
+import { expect, type Page } from "@playwright/test";
+import { it, type TestContext } from "vitest";
 
-import { buildSite, openBuiltSite } from "./built-site";
+import { browserSite } from "./browser-site";
 
 const files = {
   "src/texts/en.json": JSON.stringify({ "browser.formMissing": "Reload to see the pottery form." }),
@@ -205,22 +205,10 @@ const photo = {
   ),
 };
 
-let site: Awaited<ReturnType<typeof buildSite>>;
+const openSite = browserSite(files);
 
-aroundAll(async (runSuite) => {
-  await using cleanup = new AsyncDisposableStack();
-  site = await buildSite(files, "starter", (release) => cleanup.defer(release));
-  await runSuite();
-}, 60_000);
-
-async function openPots(
-  { onTestFinished }: TestContext,
-  options: { readonly javaScriptEnabled?: boolean } = {},
-) {
-  const { address, runtime } = await openBuiltSite({ ...site, onCleanup: onTestFinished });
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
-  const page = await (await browser.newContext(options)).newPage();
+async function openPots(context: TestContext, options?: { readonly javaScriptEnabled?: boolean }) {
+  const { address, runtime, page } = await openSite(context, options);
   const signIn = async (email: string) => {
     await page.getByLabel(/email/iu).fill(email);
     await page.keyboard.press("Enter");
