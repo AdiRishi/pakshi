@@ -334,7 +334,9 @@ To watch them as they come, for yourself or for a coding agent, run:
 npx wrangler tail <name>-runtime --format json
 ```
 
-**The lines leave out the messages of errors.** A message can have a value in it, and everybody who may open your Cloudflare account can read the logs. So a line only has names from the code, and no value of a field, no address, no words that somebody searched for and no link. On your own computer, `npm run dev` shows the whole error. What your own code writes with `console.log` is in the logs as you write it.
+**An error that your own code throws has its `message` in the line,** in a page, a server function, a handler or a workflow. So don't put what a visitor wrote into the message of an error: everybody who may open your Cloudflare account can read the logs. What your code writes with `console.log` is there as you write it.
+
+Any other error only has its kind and its place, because its message can have a value in it: those of Pakshi, of a database, of `JSON.parse` and of a schema such as Zod. No line has the value of a field, an address, words that somebody searched for or a link. On your own computer, `npm run dev` shows the whole error.
 
 ## Take a new version of Pakshi
 

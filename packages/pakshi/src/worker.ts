@@ -16,7 +16,7 @@ import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { wayBack } from "./react/way-back.ts";
-import { requestIdOf, tellFailure, tellRequest } from "./worker/log.ts";
+import { catchPageErrors, requestIdOf, tellFailure, tellRequest } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
@@ -72,6 +72,7 @@ const contextOf = (env: SiteBindings, origin: string, request: string): Context 
 
 /** Joins a site with its pages and with the Runtime. */
 export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
+  catchPageErrors();
   const { definition, registry } = partsOfSite(site, texts, look);
   const ask = callerOf({
     extension: null,
