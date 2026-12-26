@@ -1,3 +1,4 @@
+import { isAllowed } from "@repo/cloud-contract";
 import { action, field, query } from "pakshi";
 
 import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
@@ -17,7 +18,9 @@ export const openSettings = query({
     const [domains, keys, teams] = await Promise.all([
       answerOf(() => listDomains(project)),
       listKeys(project.id),
-      site.system.data.teams.all({ orderBy: { name: "asc" } }),
+      isAllowed(project.role, "lead")
+        ? site.system.data.teams.all({ orderBy: { name: "asc" } })
+        : [],
     ]);
     return {
       domains,

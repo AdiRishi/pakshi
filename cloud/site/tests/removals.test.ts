@@ -48,7 +48,7 @@ it("finishes a removal whose process ended after its first write", async () => {
     openProjectFor({ id: max.id }, lead.params.project, "developer"),
   );
   const { address } = await max.visitor.run(async () =>
-    putPreview(asked, await lead.upload("shop")),
+    putPreview(asked, { build: await lead.upload("shop") }),
   );
   expect((await fetch(address)).status).toBe(200);
   const build = await lead.upload("two");
@@ -179,7 +179,7 @@ it("ends the previews of every team when an administrator is removed, and of non
   const show = async () => {
     const project = await lead.opened();
     const build = await lead.upload("two");
-    return (await lead.visitor.run(() => putPreview(project, build))).address;
+    return (await lead.visitor.run(() => putPreview(project, { build }))).address;
   };
   const kim = await local.visitor({ email: "kim@acme.example" });
   const by = await asAdministrator();

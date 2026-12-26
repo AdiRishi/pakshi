@@ -37,7 +37,7 @@ export function NewSite() {
     <Page
       title={text.new}
       back={{ label: text.title, link: <Link to="/sites" /> }}
-      saving={{ isNew: true, submit: text.make, done: text.make }}
+      saving={{ isNew: true, submit: text.make, done: text.made }}
     >
       <div className="grid max-w-md gap-5">
         <p className="text-muted-foreground">{text.newWhy}</p>

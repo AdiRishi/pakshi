@@ -142,7 +142,7 @@ export const site = defineSite({
         offeredBy: field.text({ optional: true }),
         /** Nobody who was removed before that is in its Studio. */
         staffCheckedAt: field.datetime(),
-        /** Its Studio has no owner any more. */
+        /** Nobody is an owner in its Studio. */
         needsOwner: field.boolean(),
         /** Who is on its staff, and may be somebody who was removed. */
         staying: field.list({
@@ -159,6 +159,8 @@ export const site = defineSite({
           whenDeleted: "clear",
         }),
         mainSeenAt: field.datetime({ optional: true }),
+        /** What was the main domain until it stopped working. */
+        stoppedDomain: field.text({ optional: true }),
         // What visitors should get, unless it was taken offline: a build, and Pakshi's Runtime for it.
         wantedBuildId: field.reference({ to: "builds", optional: true }),
         wantedRuntime: field.text({ optional: true }),
@@ -209,6 +211,8 @@ export const site = defineSite({
           optional: true,
           fields: { company: field.text(), name: field.text() },
         }),
+        /** Whether there are some, for the list of all. */
+        cantPay: field.boolean(),
       },
       unique: ["name"],
       indexes: [
@@ -260,8 +264,10 @@ export const site = defineSite({
         deployKey: field.text({ optional: true }),
         /** The release that had this build before, if somebody went back to it. */
         backTo: field.number({ optional: true }),
-        /** How many files are different from the release before. Nothing if nobody can say. */
+        /** How many files are different from the release before. */
         changed: field.number({ optional: true }),
+        /** Why nobody can say that. */
+        noStory: field.select({ options: ["no_source", "too_many"], optional: true }),
         files: field.list({
           optional: true,
           fields: {

@@ -8,10 +8,10 @@ import {
   useForm,
   useFormat,
 } from "@repo/ui";
-import { getRouteApi, Link, Outlet, useRouter } from "@tanstack/react-router";
+import { getRouteApi, Link, Outlet } from "@tanstack/react-router";
 import { ExternalLink, KeyRound } from "lucide-react";
-import { useAction } from "pakshi/react";
-import { useEffect, useState } from "react";
+import { useAction, useFreshPage } from "pakshi/react";
+import { useState } from "react";
 
 import { openOwnerLink } from "../../pages/site";
 import { useWords } from "../../words";
@@ -26,25 +26,6 @@ import { words } from "./words";
 const route = getRouteApi("/_app/sites/$name");
 export const useSite = () => route.useLoaderData();
 
-/** Somebody may deploy from a terminal while this page is open. */
-function useFreshSite(isWorking: boolean) {
-  const router = useRouter();
-  useEffect(() => {
-    const look = () => {
-      if (document.visibilityState === "visible") router.invalidate().catch(() => {});
-    };
-    const timer = setInterval(look, isWorking ? 1500 : 30_000);
-    // A terminal beside the browser doesn't hide the page, so coming back is only a focus.
-    window.addEventListener("focus", look);
-    document.addEventListener("visibilitychange", look);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", look);
-      document.removeEventListener("visibilitychange", look);
-    };
-  }, [router, isWorking]);
-}
-
 /** What stands above every part of a site. */
 export function SiteFrame() {
   const site = useSite();
@@ -53,7 +34,8 @@ export function SiteFrame() {
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
   const { momentInside } = useFormat();
-  useFreshSite(working !== null);
+  // Somebody may deploy from a terminal while this page is open.
+  const { isOld } = useFreshPage({ seconds: working === null ? 30 : 1.5 });
   const [link, setLink] = useState<string>();
   const [isAsking, setIsAsking] = useState(false);
   const { run } = useAction(openOwnerLink);
@@ -107,6 +89,7 @@ export function SiteFrame() {
           )}
           {isOpen && isSpreading && <span>{text.spreading}</span>}
           {hasTeams && <span>{team.name}</span>}
+          {isOld && <output>{text.isOld}</output>}
         </span>
       }
       actions={actions}

@@ -103,11 +103,20 @@ export function Releases() {
 }
 
 /** What is different from the release before, as far as somebody can say. */
-function Story({ release: { number, backTo, changed, files } }: { readonly release: Release }) {
+function Story({
+  release: { number, backTo, changed, files, noStory },
+}: {
+  readonly release: Release;
+}) {
   const text = useWords(words);
   if (backTo !== null) return text.wentBack(backTo);
   if (number === 1) return text.first;
-  if (changed === null) return <span className="text-muted-foreground">{text.noStory}</span>;
+  if (changed === null)
+    return (
+      <span className="text-muted-foreground">
+        {noStory === null ? text.noStoryYet : text.noStory[noStory]}
+      </span>
+    );
   if (!changed) return text.nothing;
   const shown = files.slice(0, shownFiles).map(({ path, change }) => {
     const how = text.changes[change];
@@ -116,7 +125,7 @@ function Story({ release: { number, backTo, changed, files } }: { readonly relea
   const rest = changed - shown.length;
   return (
     <span className="wrap-anywhere">
-      {text.files(changed)}: {shown.join(", ")}
+      {text.files(changed, shown.join(", "))}
       {rest > 0 && ` ${text.more(rest)}`}
     </span>
   );

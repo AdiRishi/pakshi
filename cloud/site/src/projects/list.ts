@@ -27,15 +27,35 @@ export function stateOf({
   return liveBuildId === null ? "new" : "online";
 }
 
-/** What waits for somebody: a refused deployment, trouble with the platform, a Studio without an owner. */
+/**
+ * What waits for somebody, which is all that `remarksOn` and the state can say. A site that is offline on
+ * purpose waits for nobody, unless the platform failed at it.
+ */
 const needsSomebody = {
   dataGoesAt: null,
   or: [
-    { refusedBuildId: { not: null }, takenOffline: false },
     { trouble: { not: null } },
-    { needsOwner: true },
+    { refusedBuildId: { not: null }, takenOffline: false },
+    { needsOwner: true, takenOffline: false },
+    { cantPay: true, takenOffline: false },
+    { stoppedDomain: { not: null }, takenOffline: false },
+    { restoring: { not: null }, takenOffline: false },
   ],
 } as const;
+
+/** What a site needs besides its state. The page of the site says more about each. */
+const remarksOn = ({
+  takenOffline,
+  needsOwner,
+  cantPay,
+  stoppedDomain,
+  restoring,
+}: Pick<Project, "takenOffline" | "needsOwner" | "cantPay" | "stoppedDomain" | "restoring">) => ({
+  needsOwner: needsOwner && !takenOffline,
+  cantPay: cantPay && !takenOffline,
+  stoppedDomain: takenOffline ? null : stoppedDomain,
+  isRestoring: restoring !== null && !takenOffline,
+});
 
 /** The same as `stateOf`, as far as somebody can ask for it. */
 const inState = {
@@ -70,6 +90,7 @@ export async function listSites(
   },
 ) {
   const names = new Map(teams.map(({ id, name }) => [id, name]));
+  const looksAfterAll = teams.some(({ role }) => role === "administrator");
   const { items, nextCursor, total } = await site.system.data.projects.list({
     where: {
       teamId: { in: team === null ? idsOf(teams) : idsOf(teams).filter((id) => id === team) },
@@ -93,8 +114,9 @@ export async function listSites(
       id: project.id,
       name: project.name,
       state: stateOf(project),
-      needsOwner: project.needsOwner,
-      why: project.refusedBuild?.problem ?? null,
+      ...remarksOn(project),
+      /** Why it is refused or in trouble. Only an administrator can do something about the second. */
+      why: project.refusedBuild?.problem ?? (looksAfterAll ? project.trouble : null),
       team: names.get(project.teamId) ?? "",
       host: new URL(mainAddressOf(project.name, project.mainDomain)).host,
       studio: addressesOf(project.name).studio,

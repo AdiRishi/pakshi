@@ -6,7 +6,7 @@ import { refuseVersion } from "../installation/runtimes";
 import { onlyWith, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
-import { findBuild, openToChange, type Project } from "./projects";
+import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 
 /** So long a preview stays, and the data of a deleted project. */
 export const week = 7 * 24 * 60 * 60 * 1000;
@@ -53,13 +53,16 @@ const isEnded = () =>
   new Refused({ reason: "While this preview was made, somebody ended it. Try again." });
 
 /** Shows a build that `offerBuild` has taken, in place of the preview that the project has. */
-export const putPreview = async (project: Asked, hash: string) =>
-  noted(project, { what: "preview.made" }, () => makePreview(project, hash));
+export const putPreview = async (project: Asked, taken: BuildTaken) =>
+  noted(project, { what: "preview.made" }, () => makePreview(project, taken));
 
-async function makePreview(project: Asked, hash: string) {
+async function makePreview(project: Asked, { build: hash, commit }: BuildTaken) {
   await openToChange(project);
   await limitTo(6, "preview", project.id);
-  const { id: previewBuildId } = await findBuild(project, hash);
+  const { id: previewBuildId, commit: known } = await findBuild(project, hash);
+  // It keeps its first one, as for a deployment.
+  if (commit !== undefined && known === null)
+    await site.system.data.builds.update(previewBuildId, { commit });
   const until = new Date(site.now().getTime() + week);
   const { address, problem } = foundIn(
     await openPlatform().putPreview(project, hash, {

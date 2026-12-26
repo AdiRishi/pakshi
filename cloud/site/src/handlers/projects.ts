@@ -1,4 +1,5 @@
 import { begin } from "../people/beginning";
+import { lookForOwners } from "../people/owners";
 import { lookAtMainDomains } from "../projects/domains";
 import { endOldPreviews } from "../projects/previews";
 import { deleteForGood, start } from "../projects/wanted";
@@ -21,6 +22,8 @@ site.job("start-dead-runs-again", {
 site.job("begin", { cron: "* * * * *", run: begin });
 
 site.job("delete-projects-for-good", { cron: "13 * * * *", run: deleteForGood });
+
+site.job("look-for-owners", { cron: "*/2 * * * *", run: lookForOwners });
 
 site.job("end-old-previews", { cron: "*/5 * * * *", run: endOldPreviews });
 

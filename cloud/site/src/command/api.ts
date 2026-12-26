@@ -172,7 +172,7 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("rollBack", ({ payload }) =>
       forProject((project) => rollBack(project, payload.release), Refused),
     )
-    .handle("preview", ({ payload }) => onPlatform((project) => putPreview(project, payload.build)))
+    .handle("preview", ({ payload }) => onPlatform((project) => putPreview(project, payload)))
     .handle("endPreview", () => onPlatform(endPreview))
     .handle("ownerLink", ({ payload }) =>
       onPlatform((project) => linkForOwner(project, payload.email)),

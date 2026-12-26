@@ -80,13 +80,14 @@ export async function addFromCloudflare(
   const seen = foundIn(await openPlatform().findLive({ id, name }));
   if (!seen.known) throw new Refused({ reason: `Cloudflare has no site ${name} with this ID.` });
   try {
-    await site.system.data.projects.create({ teamId, name, staffCheckedAt: neverChecked }, { id });
+    await site.system.batch((data) => {
+      data.projects.create({ teamId, name, staffCheckedAt: neverChecked }, { id });
+      noteIn(data, actor, { what: "records.repaired", project: { id, name, teamId } });
+    });
   } catch (error) {
     if (refused(error, "duplicate"))
       throw new Refused({ reason: "There is a record with this name or this ID already." });
     throw error;
   }
   await writeDown({ id, name }, seen);
-  const project = { id, name, teamId };
-  await site.system.batch((data) => noteIn(data, actor, { what: "records.repaired", project }));
 }

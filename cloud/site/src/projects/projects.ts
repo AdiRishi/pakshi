@@ -13,7 +13,7 @@ import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { isOffline } from "./record";
-import { listReleases } from "./releases";
+import { findKept, listNeededBuilds, listReleases } from "./releases";
 
 export type Project = Pick<RecordOf<typeof site.system.data.projects>, "id" | "name" | "teamId">;
 
@@ -59,10 +59,30 @@ export async function listProjects(accountId: string) {
 /** So many earlier ones does the command show. */
 const shownReleases = 10;
 
-export async function readStatus({
+/** What `pakshi status` says. The page of a site has its releases elsewhere. */
+export async function readStatus(project: Project): Promise<ProjectStatus> {
+  const [status, { items }, isKept] = await Promise.all([
+    readState(project),
+    listReleases(project.id),
+    findKept(project),
+  ]);
+  return {
+    ...status,
+    earlier: items
+      .filter(({ isLive, build }) => !isLive && isKept(build))
+      .slice(0, shownReleases)
+      .map(({ number, at, by, deployKey }) => ({
+        release: number,
+        since: at,
+        by: deployKey === null ? by : `deploy key ${deployKey}`,
+      })),
+  };
+}
+
+export async function readState({
   id,
   name,
-}: Pick<Project, "id" | "name">): Promise<ProjectStatus> {
+}: Pick<Project, "id" | "name">): Promise<Omit<ProjectStatus, "earlier">> {
   const [project, rewind, { items: releases }] = await Promise.all([
     site.system.data.projects.get(
       { id },
@@ -101,14 +121,6 @@ export async function readStatus({
         ? { address: previewAddress, build: previewBuild.hash, until: previewUntil }
         : null,
     missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
-    earlier: releases
-      .filter(({ canComeBack }) => canComeBack)
-      .slice(0, shownReleases)
-      .map(({ number, at, by, deployKey }) => ({
-        release: number,
-        since: at,
-        by: deployKey === null ? by : `deploy key ${deployKey}`,
-      })),
   };
 }
 
@@ -132,6 +144,12 @@ export async function openToChange({ id, name }: Project) {
   return project;
 }
 
+export interface BuildTaken {
+  readonly build: string;
+  /** What it was built from, if that was saved. */
+  readonly commit?: string | undefined;
+}
+
 /** A build of which `offerBuild` missed nothing. */
 export async function findBuild({ id: projectId, name }: Project, hash: string) {
   const build = await site.system.data.builds.get({ projectId, hash });
@@ -147,10 +165,12 @@ export async function findBuild({ id: projectId, name }: Project, hash: string) 
  * nothing is missing, the project has the build, and `deploy` takes it.
  */
 export async function offerBuild(project: Project, manifest: BuildManifest) {
-  // The platform makes room for new builds, and can't tell that one of an offline site has to stay.
+  // The platform makes room for new builds, and it can't tell which one an offline site has to keep.
   await openToChange(project);
   await limitTo(120, "offer", project.id);
-  const { build, missing } = foundIn(await openPlatform().offerBuild(project, manifest));
+  const { build, missing } = foundIn(
+    await openPlatform().offerBuild(project, manifest, await listNeededBuilds(project.id)),
+  );
   if (!missing.length)
     await site.system.data.builds.upsert(
       { projectId: project.id, hash: build },
@@ -191,7 +211,6 @@ export async function linkForOwner(project: Asked, email: string) {
       foundIn(await openPlatform().linkForOwner(project, { email, askedBy: actor.email })),
     ),
   );
-  await site.system.data.projects.update(project.id, { needsOwner: false });
   return { url, expiresAt: new Date(expiresAt) };
 }
 

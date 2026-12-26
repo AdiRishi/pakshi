@@ -46,7 +46,7 @@ export function Sites() {
       name: text.waiting,
       view: {},
       count: waiting,
-      empty: { title: text.waitingEmpty },
+      empty: { title: text.waitingEmpty, text: text.waitingEmptyWhy },
     },
     { id: "all", name: text.all, view: {} },
   ];
@@ -69,9 +69,24 @@ export function Sites() {
       label: text.state,
       onPhone: "beside",
       cell: (row) => (
-        <span className="grid gap-0.5">
+        <span className="grid gap-0.5 whitespace-normal md:w-48">
           <State state={row.state} />
-          {row.needsOwner && <span className="text-destructive">{text.noOwner}</span>}
+          {row.why !== null && (
+            <span className="text-muted-foreground line-clamp-2 wrap-anywhere">{row.why}</span>
+          )}
+          {[
+            row.isRestoring && text.restoring,
+            row.stoppedDomain !== null && text.stopped(row.stoppedDomain),
+            row.cantPay && text.cantPay,
+            row.needsOwner && text.noOwner,
+          ].map(
+            (remark) =>
+              remark !== false && (
+                <span key={remark} className="text-destructive wrap-anywhere">
+                  {remark}
+                </span>
+              ),
+          )}
         </span>
       ),
     },

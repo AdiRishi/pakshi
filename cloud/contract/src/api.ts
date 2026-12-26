@@ -188,7 +188,11 @@ const project = HttpApiGroup.make("project")
      */
     HttpApiEndpoint.put("preview", "/preview", {
       params,
-      payload: Schema.Struct({ build: BuildId }),
+      payload: Schema.Struct({
+        build: BuildId,
+        /** What it was built from, unless that couldn't be saved. */
+        commit: Schema.optionalKey(Commit),
+      }),
       success: Schema.Struct({
         address: Schema.String,
         until: Schema.Date,

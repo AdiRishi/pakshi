@@ -54,9 +54,9 @@ export const words = inLanguages({
     triedAgain: "Everything was looked at once more",
     noneRemoved: "Nobody was removed",
     noneRemovedWhy: "Whoever you remove stands here, with what is still open.",
-    ownerless: "These sites have no owner in Studio any more",
+    ownerless: "These sites have no owner in Studio",
     ownerlessWhy:
-      "The one who was removed was the last. A lead can make another one on the page of the site.",
+      "Nobody can change their content. A lead can make somebody an owner on the page of the site.",
 
     remove: (organization: string) => `Remove from ${organization}`,
     removeAsk: (who: string, organization: string) => `Remove ${who} from ${organization}?`,
@@ -176,9 +176,9 @@ export const words = inLanguages({
     triedAgain: "Tout a été vérifié encore une fois",
     noneRemoved: "Personne n'a été retiré",
     noneRemovedWhy: "Les personnes que vous retirez sont ici, avec ce qui n'est pas encore fait.",
-    ownerless: "Ces sites n'ont plus de propriétaire dans Studio",
+    ownerless: "Ces sites n'ont pas de propriétaire dans Studio",
     ownerlessWhy:
-      "La personne retirée était la dernière. Un responsable peut en nommer une autre sur la page du site.",
+      "Personne ne peut changer leur contenu. Un responsable peut nommer un propriétaire sur la page du site.",
 
     remove: (organization) => `Retirer ${de(organization)}`,
     removeAsk: (who, organization) => `Retirer ${who} ${de(organization)} ?`,

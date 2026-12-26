@@ -5,6 +5,8 @@ export const words = inLanguages({
     title: "Sites",
     waiting: "Needs somebody",
     waitingEmpty: "Every site is fine",
+    waitingEmptyWhy:
+      "None was refused, is in trouble, waits for a backup, or lacks an owner, a payment key or its domain.",
     all: "All",
     search: "Search by name",
     name: "Name",
@@ -22,6 +24,9 @@ export const words = inLanguages({
       deleted: "Deleted",
     },
     noOwner: "No owner in Studio",
+    cantPay: "Nobody can pay",
+    stopped: (domain: string) => `${domain} has stopped`,
+    restoring: "Waits for a backup",
     none: "No site here yet",
     noneLead: "A site is one website, with its own data and its own Studio.",
     noneDeveloper: "A lead of your team can make one.",
@@ -33,6 +38,7 @@ export const words = inLanguages({
     new: "New site",
     newWhy: "Its name is in its address. Neither the name nor the place can change later.",
     make: "Make the site",
+    made: "The site is made",
     nameHint: (domain: string) =>
       `Visitors find it at <name>.${domain}, until it has a domain of its own.`,
     place: "Where are most of its visitors?",
@@ -42,6 +48,8 @@ export const words = inLanguages({
     title: "Sites",
     waiting: "À voir",
     waitingEmpty: "Tous les sites vont bien",
+    waitingEmptyWhy:
+      "Aucun n'a été refusé, n'est en difficulté ou n'attend une sauvegarde, et il ne manque ni propriétaire, ni clé de paiement, ni domaine.",
     all: "Tous",
     search: "Chercher par nom",
     name: "Nom",
@@ -59,6 +67,9 @@ export const words = inLanguages({
       deleted: "Supprimé",
     },
     noOwner: "Aucun propriétaire dans Studio",
+    cantPay: "Personne ne peut payer",
+    stopped: (domain) => `${domain} ne répond plus`,
+    restoring: "Attend une sauvegarde",
     none: "Aucun site ici pour l'instant",
     noneLead: "Un site est un site web, avec ses propres données et son propre Studio.",
     noneDeveloper: "Un responsable de votre équipe peut en créer un.",
@@ -70,6 +81,7 @@ export const words = inLanguages({
     new: "Nouveau site",
     newWhy: "Son nom est dans son adresse. Ni le nom ni le lieu ne peuvent changer ensuite.",
     make: "Créer le site",
+    made: "Le site est créé",
     nameHint: (domain) =>
       `Les visiteurs le trouvent à <nom>.${domain}, tant qu'il n'a pas son propre domaine.`,
     place: "Où sont la plupart de ses visiteurs ?",

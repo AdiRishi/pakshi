@@ -44,13 +44,13 @@ import { words as siteWords } from "./words";
 const route = getRouteApi("/_app/sites/$name/settings");
 
 export function Settings() {
-  const { name, isLead, state, live } = useSite();
+  const { name, isLead, state, live, deletedBy } = useSite();
   const { otherTeams } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
   const canChange = state !== "offline" && state !== "deleted";
   if (state === "deleted")
-    return <Notice title={site.deletedNow(null)}>{site.bringBackWhy}</Notice>;
+    return <Notice title={site.deletedNow(deletedBy)}>{text.afterItIsBack}</Notice>;
   return (
     <div className="grid max-w-3xl gap-10">
       <Domains canChange={isLead && canChange} />
@@ -63,7 +63,9 @@ export function Settings() {
             <SignOutAll />
           </div>
         ) : (
-          <p className="text-muted-foreground">{text.onlyLeads}</p>
+          <p className="text-muted-foreground">
+            {!isLead ? text.onlyLeads : canChange ? text.noRecordsYet : text.afterItIsOnline}
+          </p>
         )}
         {isLead && live && (
           <div className="grid max-w-xl gap-1.5">
@@ -134,98 +136,108 @@ function Domains({ canChange }: { readonly canChange: boolean }) {
       orRefuseForm(connecting.run)({ name, hostname: hostname.trim(), main: false }),
   });
   return (
-    <Section
-      title={text.domains}
-      description={text.domainsWhy(new URL(ownAddress).host)}
-      action={canChange ? { label: text.addDomain, onAction: () => setIsAdding(true) } : undefined}
-    >
-      {"problem" in found ? (
-        <Notice tone="bad">{found.problem}</Notice>
-      ) : (
-        found.domains.length > 0 && (
-          <Lines>
-            {found.domains.map(({ hostname, main, state, problem, records }) => (
-              <Line
-                key={hostname}
-                title={hostname}
-                detail={
-                  <>
-                    <Mark tone={state === "ready" ? "good" : "waiting"}>{text.states[state]}</Mark>
-                    {main && `, ${text.main.toLowerCase()}`}
-                    {problem !== null && <p className="wrap-anywhere">{problem}</p>}
-                  </>
-                }
-                actions={
-                  canChange
-                    ? [
-                        {
-                          label: state === "ready" && !main ? text.makeMain : text.lookAgain,
-                          about: hostname,
-                          onAction: async () => {
-                            const isMain = state === "ready" && !main;
-                            await orSay(connecting.run)({ name, hostname, main: isMain });
-                            toast.success(text.lookedAgain);
-                          },
-                        },
-                        {
-                          label: text.removeDomain,
-                          about: hostname,
-                          onAction: async () => {
-                            await orSay(removing.run)({ name, hostname });
-                          },
-                          asks: {
-                            kind: "delete",
-                            question: text.removeDomainAsk(hostname),
-                            consequence: text.removeDomainWhy,
-                            confirm: text.removeDomain,
-                          },
-                        },
-                      ]
-                    : []
-                }
-              >
-                {state !== "ready" && (
-                  <div className="grid gap-3">
-                    <p>{text.records}</p>
-                    {records.map(({ type, name: recordName, value }) => (
-                      <Facts
-                        key={type}
-                        items={[
-                          [text.recordType, type],
-                          [
-                            text.recordName,
-                            <CopyText key="name" text={recordName} label={text.copy(recordName)} />,
-                          ],
-                          [
-                            text.recordValue,
-                            <CopyText key="value" text={value} label={text.copy(value)} />,
-                          ],
-                        ]}
-                      />
-                    ))}
-                  </div>
-                )}
-              </Line>
-            ))}
-          </Lines>
-        )
-      )}
-      <FormDialog
-        form={form}
-        title={text.addDomain}
-        submit={text.addDomain}
-        done={text.domainAdded}
-        isOpen={isAdding}
-        onOpenChange={setIsAdding}
+    <div id="domains" className="scroll-mt-(--frame-top)">
+      <Section
+        title={text.domains}
+        description={text.domainsWhy(new URL(ownAddress).host)}
+        action={
+          canChange ? { label: text.addDomain, onAction: () => setIsAdding(true) } : undefined
+        }
       >
-        <TextField
-          label={text.domain}
-          hint={text.domainHint}
-          autoComplete="off"
-          {...form.field("hostname")}
-        />
-      </FormDialog>
-    </Section>
+        {"problem" in found ? (
+          <Notice tone="bad">{found.problem}</Notice>
+        ) : (
+          found.domains.length > 0 && (
+            <Lines>
+              {found.domains.map(({ hostname, main, state, problem, records }) => (
+                <Line
+                  key={hostname}
+                  title={hostname}
+                  detail={
+                    <>
+                      <Mark tone={state === "ready" ? "good" : "waiting"}>
+                        {text.states[state]}
+                      </Mark>
+                      {main && `, ${text.main.toLowerCase()}`}
+                      {problem !== null && <p className="wrap-anywhere">{problem}</p>}
+                    </>
+                  }
+                  actions={
+                    canChange
+                      ? [
+                          {
+                            label: state === "ready" && !main ? text.makeMain : text.lookAgain,
+                            about: hostname,
+                            onAction: async () => {
+                              const isMain = state === "ready" && !main;
+                              await orSay(connecting.run)({ name, hostname, main: isMain });
+                              toast.success(text.lookedAgain);
+                            },
+                          },
+                          {
+                            label: text.removeDomain,
+                            about: hostname,
+                            onAction: async () => {
+                              await orSay(removing.run)({ name, hostname });
+                            },
+                            asks: {
+                              kind: "delete",
+                              question: text.removeDomainAsk(hostname),
+                              consequence: text.removeDomainWhy,
+                              confirm: text.removeDomain,
+                            },
+                          },
+                        ]
+                      : []
+                  }
+                >
+                  {state !== "ready" && (
+                    <div className="grid gap-3">
+                      <p>{text.records}</p>
+                      {records.map(({ type, name: recordName, value }) => (
+                        <Facts
+                          key={type}
+                          items={[
+                            [text.recordType, type],
+                            [
+                              text.recordName,
+                              <CopyText
+                                key="name"
+                                text={recordName}
+                                label={text.copy(recordName)}
+                              />,
+                            ],
+                            [
+                              text.recordValue,
+                              <CopyText key="value" text={value} label={text.copy(value)} />,
+                            ],
+                          ]}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </Line>
+              ))}
+            </Lines>
+          )
+        )}
+        <FormDialog
+          form={form}
+          title={text.addDomain}
+          submit={text.addDomain}
+          done={text.domainAdded}
+          isOpen={isAdding}
+          onOpenChange={setIsAdding}
+        >
+          <TextField
+            label={text.domain}
+            hint={text.domainHint}
+            autoComplete="off"
+            {...form.field("hostname")}
+          />
+        </FormDialog>
+      </Section>
+    </div>
   );
 }
 

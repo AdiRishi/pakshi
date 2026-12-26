@@ -6,9 +6,9 @@ import { listDeeds } from "../deeds/list";
 import { openProjectFor } from "../people/people";
 import { addressesOf } from "../platform";
 import { stateOf } from "../projects/list";
-import { endPreview, leftBehindByPreview } from "../projects/previews";
-import { linkForOwner, readStatus } from "../projects/projects";
-import { listReleases } from "../projects/releases";
+import { endPreview, leftBehindByPreview, week } from "../projects/previews";
+import { linkForOwner, readState } from "../projects/projects";
+import { compareLeft, findKept, listReleases } from "../projects/releases";
 import {
   cancelOffer,
   findOffer,
@@ -35,15 +35,26 @@ export const openSite = query({
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
     const isLead = isAllowed(project.role, "lead");
-    const [{ notices: _, earlier: __, ...status }, offer, team] = await Promise.all([
-      readStatus(project),
+    const [{ notices: _, ...status }, offer, team] = await Promise.all([
+      readState(project),
       findOffer(project),
       site.system.data.teams.get({ id: project.teamId }),
     ]);
     const deleter =
       project.deletedBy === null ? null : await site.system.accounts.get({ id: project.deletedBy });
+    // A preview stays for a week, so its end says when somebody made it.
+    const newer =
+      status.live && status.preview && status.live.since.getTime() > +status.preview.until - week
+        ? await site.system.data.releases.get({
+            projectId: project.id,
+            number: status.live.release,
+          })
+        : null;
     return {
       ...status,
+      /** What visitors have got since the preview was made. */
+      newerThanPreview: newer && { release: newer.number, by: newer.by },
+      stoppedDomain: project.stoppedDomain,
       /** Cloudflare gives some visitors the release before for a while. */
       isSpreading:
         status.live !== null &&
@@ -69,7 +80,13 @@ export const readReleases = query({
   input: { ...one, cursor: field.text({ optional: true }) },
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    const { items, nextCursor } = await listReleases(project.id, input.cursor);
+    const [found, isKept] = await Promise.all([
+      listReleases(project.id, input.cursor),
+      findKept(project),
+    ]);
+    const { items, nextCursor } = (await compareLeft(project, found.items))
+      ? await listReleases(project.id, input.cursor)
+      : found;
     return {
       items: items.map(({ id, number, at, by, deployKey, backTo, changed, files, ...release }) => ({
         id,
@@ -80,7 +97,8 @@ export const readReleases = query({
         backTo,
         changed,
         files: (files ?? []).map(({ path, change }) => ({ path, change })),
-        canComeBack: release.canComeBack,
+        noStory: release.noStory,
+        canComeBack: !release.isLive && isKept(release.build),
       })),
       nextCursor,
     };
@@ -176,7 +194,7 @@ export const openOffer = query({
     const found = await findOfferFor(account.id, name);
     if (!found) return null;
     const { offer, project } = found;
-    const { live, address } = await readStatus(project);
+    const { live, address } = await readState(project);
     return {
       by: offer.by.actor.email,
       team: { id: offer.to.id, name: offer.to.name },

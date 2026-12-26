@@ -1,6 +1,7 @@
 import { takeBack } from "../data/rewinds";
 import { endDeed } from "../deeds/note";
 import { olderThanCloudflare } from "../installation/write-down";
+import { lookForOwner } from "../people/owners";
 import { isRemoved } from "../people/removal";
 import { neverChecked } from "../people/studios";
 import { openPlatform } from "../platform";
@@ -130,9 +131,11 @@ async function finish(run: Run, project: RunningProject, outcome: Done) {
     ...(await noteLive(project.id, { ...wanted, release })),
     ...noRun,
     missingKeys,
+    cantPay: missingKeys.length > 0,
     ...(isTheirs && { wantedDeed: null }),
   });
   if (isTheirs) await endDeed(project.wantedDeed, "done");
+  if (project.liveBuildId === null) await lookForOwner(project);
 }
 
 interface Refusal {

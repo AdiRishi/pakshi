@@ -196,6 +196,20 @@ function Now() {
           {text.needsOwnerWhy}
         </Notice>
       )}
+      {site.stoppedDomain !== null && !site.takenOffline && !site.dataGoesAt && (
+        <Notice
+          tone="bad"
+          title={text.stopped(site.stoppedDomain)}
+          actions={[
+            {
+              label: text.toDomains,
+              link: <Link to="/sites/$name/settings" params={{ name }} hash="domains" />,
+            },
+          ]}
+        >
+          {text.stoppedWhy(new URL(site.address).host)}
+        </Notice>
+      )}
       {site.offeredTo !== null && (
         <Notice
           title={text.offered(site.offeredTo)}
@@ -278,7 +292,7 @@ function Now() {
 const isRecent = (done: Date) => done.getTime() > Date.now() - 24 * 60 * 60 * 1000;
 
 function Preview() {
-  const { name, preview, live, working } = useSite();
+  const { name, preview, live, working, newerThanPreview } = useSite();
   const text = useWords(words);
   const { momentInside, day } = useFormat();
   const publishing = useAction(publishPreview);
@@ -312,7 +326,13 @@ function Preview() {
       {
         kind: "publish",
         question: text.previewPutAsk(name),
-        consequence: `${text.previewPutWhy} ${left}`,
+        consequence: [
+          text.previewPutWhy,
+          ...(newerThanPreview
+            ? [text.previewIsOlder(newerThanPreview.release, newerThanPreview.by ?? text.nobody)]
+            : []),
+          left,
+        ].join(" "),
         confirm: text.previewPut,
       },
       async () => {

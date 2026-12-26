@@ -21,6 +21,16 @@ export const Route = createRootRoute({
   }),
   shellComponent: Document,
   component: Outlet,
+  // It has no frame and no words of the reader, because what brings them is what failed.
+  errorComponent: () => (
+    <main className="mx-auto max-w-prose p-6">
+      <h1 className="text-xl">This page can't open now</h1>
+      <p className="mt-2">Your websites go on as before.</p>
+      <button type="button" className="mt-2 underline" onClick={() => location.reload()}>
+        Load it again
+      </button>
+    </main>
+  ),
   notFoundComponent: () => (
     <main className="mx-auto max-w-prose p-6">
       <h1 className="text-xl">There is nothing at this address</h1>

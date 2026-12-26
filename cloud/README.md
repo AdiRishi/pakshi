@@ -58,7 +58,7 @@ A change is saved in one batch with `onlyWith`, which holds only while whoever a
 
 Somebody can erase a blocked account in the website's own Studio. If the person then comes back, `arrive` finds the mailbox in `removals` and removes them again. An invitation goes to the address that the administrator typed. It ends the removal if that is the present address of whoever was removed. Otherwise somebody else has the address now, `giveAway` takes it off the removal, and the removed person stays out.
 
-If somebody was the only owner of a Studio, `needsOwner` says so, and a lead makes a link for a new one.
+`needsOwner` says that nobody is an owner of a Studio: after the first deployment, or if somebody was the only one. A lead makes a link, and `src/people/owners.ts` asks the Studio every two minutes whether somebody has opened it.
 
 **Who did what.** `src/deeds` writes a line for each change that matters. For a change of our records, `noteIn` puts the line into the same batch. For something outside, `noted` writes the line first and says "Began to". Once it is done, the line says so, and it goes if nothing happened. After a crash it keeps saying "Began to", because nobody knows more. For a deployment, a rollback, a restore and a rewind, the run says in the same line how it ended, and one that takes its place ends the line before. So a line is never false, and there is no change without one.
 
@@ -148,7 +148,7 @@ Any run can stop anywhere and start again, so one step of a `site.workflow` can 
 ### Uploads
 
 ```ts
-const offer = await cloud.offerBuild(project, manifest);
+const offer = await cloud.offerBuild(project, manifest, needed);
 ```
 
 1. The CLI makes the manifest and the files with `packBuild(await readBuild(folder))` from `@repo/deploy`.
@@ -156,7 +156,7 @@ const offer = await cloud.offerBuild(project, manifest);
 3. The CLI sends each missing file with `PUT`. The hash and the size are signed into the address. `converge` also checks the hash of each file that it reads, and refuses the build if one is wrong.
 4. The CLI offers the build again. When nothing is missing, `build` can be wanted. The Cloud site then writes the build into its records, and `deploy` takes only what it finds there.
 
-A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build, that of its preview and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
+A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build, that of its preview and those in `needed`, which are the last ten releases and what waits to go online. Of all others, such as earlier previews, the last nine stay. Together they have less than 2 GB, and what is first in `needed` stays first. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
 
 ### Previews
 

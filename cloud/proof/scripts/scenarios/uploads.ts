@@ -48,7 +48,7 @@ export async function useTheBucket(tools: Tools) {
   const project = open("site");
   const { manifest, files } = editions.one;
   const offer = foundBy(
-    await project.cloud.offerBuild(project.project, JSON.parse(JSON.stringify(manifest))),
+    await project.cloud.offerBuild(project.project, JSON.parse(JSON.stringify(manifest)), []),
   );
   const [missing] = offer.missing;
   if (!missing) throw new Error("Nothing is missing.");

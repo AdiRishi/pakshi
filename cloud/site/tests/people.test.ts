@@ -98,7 +98,7 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   expect(await readBackup()).toBe(404);
   const { people, ownerless } = await visitor.run(listRemoved);
   expect(people).toMatchObject([{ email: "eve@example.com", by: named, open: null }]);
-  expect(ownerless).toEqual([]);
+  expect(ownerless).not.toContain("other-site");
   expect(await dora.status()).toMatchObject({ live: { release: 1 } });
 
   // A lead can't bring back whom an administrator removed.
@@ -124,7 +124,7 @@ it("takes no deployment from somebody who is removed while their command sends i
   await visitor.run(() => removePerson(actor, gwen.id));
   await expect(gwen.visitor.run(() => deploy(asked, { build }))).rejects.toThrow(NoProject);
   await expect(gwen.visitor.run(() => deleteProject(asked))).rejects.toThrow(NoProject);
-  await expect(gwen.visitor.run(() => putPreview(asked, build))).rejects.toThrow(NoProject);
+  await expect(gwen.visitor.run(() => putPreview(asked, { build }))).rejects.toThrow(NoProject);
   await expect(gwen.visitor.run(() => openDoor(asked, "import"))).rejects.toThrow(NoProject);
   await local.advance("0 minutes");
   expect(await finn.page()).toBe("one");

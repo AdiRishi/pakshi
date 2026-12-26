@@ -21,6 +21,7 @@ import { BucketKeys } from "./account/bucket.ts";
 import { exportDatabase, planBackup } from "./backup.ts";
 import { offerBuild } from "./builds/offer.ts";
 import { findFormats, listRuntimes, publishRuntime } from "./builds/runtimes.ts";
+import { listBuilds } from "./builds/store.ts";
 import { refuseUpgrade } from "./deploy/check-build.ts";
 import { converge } from "./deploy/converge.ts";
 import { isNameTaken, type Seen } from "./deploy/look.ts";
@@ -141,8 +142,10 @@ export function openCloud(settings: CloudSettings) {
       answer(planDeployment(project, manifest, runtime)),
     findLeftBehind: (project: Project, build: string) => answer(findLeftBehind(project, build)),
     /** See `offer.ts`. */
-    offerBuild: (project: Project, manifest: BuildManifest) =>
-      answer(offerBuild(project, manifest)),
+    offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
+      answer(offerBuild(project, manifest, needed)),
+    /** See `builds/store.ts`. */
+    listBuilds: (project: Project) => answer(listBuilds(project)),
     /** See `preview.ts`. Taking the project offline ends its preview too. */
     putPreview: (project: Project, build: string, record: PreviewRecord) =>
       answer(putPreview(project, build, record)),

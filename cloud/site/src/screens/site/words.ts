@@ -26,6 +26,7 @@ export const words = inLanguages({
 
     onlineSince: (release: number, moment: string) =>
       `Release ${release} has been online since ${moment}`,
+    isOld: "This page couldn't be refreshed. We try again by ourselves",
     spreading: "For up to a minute, some visitors still get what was there before",
     offlineNow: (by: string | null) =>
       by ? `${by} has taken this site offline` : "This site was taken offline",
@@ -53,7 +54,12 @@ export const words = inLanguages({
     makeAgainWhy:
       "This makes again what is missing. If visitors have a newer release than the record knows, they get the earlier one.",
     needsOwner: "Nobody is an owner in its Studio",
-    needsOwnerWhy: "The last one was removed. The site goes on, and nobody can change its content.",
+    needsOwnerWhy:
+      "The site goes on, and nobody can change its content. This stays here until somebody has opened the link.",
+    stopped: (domain: string) => `${domain} doesn't show this site any more`,
+    stoppedWhy: (host: string) =>
+      `Its emails and payments now lead to ${host}, where the site works. The settings say what the domain needs.`,
+    toDomains: "Look at the domain",
     offered: (team: string) => `${team} can take this site over`,
     offeredWhy: "Nothing changes until one of its leads takes it.",
     keepIt: "Keep it",
@@ -82,6 +88,8 @@ export const words = inLanguages({
     previewPut: "Put it online",
     previewPutAsk: (site: string) => `Put the preview of ${site} online?`,
     previewPutWhy: "Visitors get this version instead of the one that is live.",
+    previewIsOlder: (release: number, by: string) =>
+      `Release ${release}, by ${by}, is newer than this preview. What it changed goes away, unless the preview has it too.`,
     leavesBehind: (values: string, day: string) =>
       `It doesn't use some saved values any more: ${values}. They are kept until ${day}, for a release that uses them again.`,
     leavesNothing: "It uses all saved values that the site has.",
@@ -99,7 +107,7 @@ export const words = inLanguages({
       `Deploy. When it asks where the site should run, choose Pakshi Cloud and ${site}.`,
     startOwner: "The last command ends with a link with which you become the owner of Studio.",
     elsewhere: "Go on with it on another computer",
-    elsewhereWhy: "The source of each release is saved, without secrets.",
+    elsewhereWhy: "This gets the source of the live release, without secrets.",
 
     happened: "What happened",
     earlier: "Earlier",
@@ -117,9 +125,14 @@ export const words = inLanguages({
     backDone: (number: number) => `Release ${number} is on its way`,
     wentBack: (number: number) => `The same as release ${number}`,
     first: "The first one",
-    noStory: "The source of one of them wasn't saved, so nobody can say.",
+    noStory: {
+      no_source: "The source of this one or of the one before wasn't saved, so nobody can say.",
+      too_many: "The site has more than 1,000 files, so nobody has compared them.",
+    },
+    noStoryYet: "Nobody has compared them yet. Look again in a minute.",
     nothing: "The same source, built again",
-    files: (count: number) => (count === 1 ? "1 file" : `${count} files`),
+    files: (count: number, names: string) =>
+      `${count === 1 ? "1 file" : `${count} files`}: ${names}`,
     more: (count: number) => `and ${count} more`,
     changes: { added: "new", changed: "", deleted: "deleted" },
     noReleases: "No release yet",
@@ -161,6 +174,7 @@ export const words = inLanguages({
     nobody: "Quelqu'un qui n'est plus ici",
 
     onlineSince: (release, moment) => `La version ${release} est en ligne depuis ${moment}`,
+    isOld: "Cette page n'a pas pu être actualisée. Un nouvel essai a lieu tout seul",
     spreading: "Pendant une minute au plus, certains visiteurs ont encore ce qui était là avant",
     offlineNow: (by) => (by ? `${by} a mis ce site hors ligne` : "Ce site a été mis hors ligne"),
     offlineWhy: "Les visiteurs ne trouvent aucun site. Ses données et son Studio n'ont pas changé.",
@@ -188,7 +202,11 @@ export const words = inLanguages({
       "Ceci refait ce qui manque. Si les visiteurs ont une version plus récente que celle de la fiche, ils reçoivent l'ancienne.",
     needsOwner: "Personne n'est propriétaire dans son Studio",
     needsOwnerWhy:
-      "La dernière personne a été retirée. Le site continue, et personne ne peut changer son contenu.",
+      "Le site continue, et personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
+    stopped: (domain) => `${domain} ne montre plus ce site`,
+    stoppedWhy: (host) =>
+      `Ses e-mails et ses paiements mènent maintenant à ${host}, où le site fonctionne. Les réglages disent ce qu'il faut au domaine.`,
+    toDomains: "Voir le domaine",
     offered: (team) => `${team} peut reprendre ce site`,
     offeredWhy: "Rien ne change tant qu'un de ses responsables ne l'a pas repris.",
     keepIt: "Le garder",
@@ -218,6 +236,8 @@ export const words = inLanguages({
     previewPut: "Mettre en ligne",
     previewPutAsk: (site) => `Mettre l'aperçu ${de(site)} en ligne ?`,
     previewPutWhy: "Les visiteurs reçoivent cette version à la place de celle qui est en ligne.",
+    previewIsOlder: (release, by) =>
+      `La version ${release}, de ${by}, est plus récente que cet aperçu. Ce qu'elle a changé disparaît, sauf si l'aperçu l'a aussi.`,
     leavesBehind: (values, day) =>
       `Elle n'utilise plus certaines valeurs enregistrées : ${values}. Elles sont gardées jusqu'au ${day}, pour une version qui les utilise à nouveau.`,
     leavesNothing: "Elle utilise toutes les valeurs enregistrées du site.",
@@ -235,7 +255,7 @@ export const words = inLanguages({
     startOwner:
       "La dernière commande se termine par un lien avec lequel vous devenez propriétaire de Studio.",
     elsewhere: "Continuer sur un autre ordinateur",
-    elsewhereWhy: "Le code source de chaque version est enregistré, sans les secrets.",
+    elsewhereWhy: "Ceci donne le code source de la version en ligne, sans les secrets.",
 
     happened: "Ce qui s'est passé",
     earlier: "Plus tôt",
@@ -254,10 +274,14 @@ export const words = inLanguages({
     backDone: (number) => `La version ${number} est en route`,
     wentBack: (number) => `La même que la version ${number}`,
     first: "La première",
-    noStory:
-      "Le code source de l'une d'elles n'a pas été enregistré, donc personne ne peut le dire.",
+    noStory: {
+      no_source:
+        "Le code source de celle-ci ou de la précédente n'a pas été enregistré, donc personne ne peut le dire.",
+      too_many: "Le site a plus de 1 000 fichiers, donc personne ne les a comparés.",
+    },
+    noStoryYet: "Personne ne les a encore comparées. Regardez de nouveau dans une minute.",
     nothing: "Le même code source, construit à nouveau",
-    files: (count) => (count === 1 ? "1 fichier" : `${count} fichiers`),
+    files: (count, names) => `${count === 1 ? "1 fichier" : `${count} fichiers`} : ${names}`,
     more: (count) => `et ${count} de plus`,
     changes: { added: "nouveau", changed: "", deleted: "supprimé" },
     noReleases: "Aucune version pour l'instant",

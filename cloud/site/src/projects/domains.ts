@@ -1,6 +1,7 @@
 import { NotNow, type ProjectDomain, Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
+import { refusedOnPage } from "../command/on-page";
 import { asLongAsAllowed, noted } from "../deeds/note";
 import { listLeads } from "../people/members";
 import type { Asked } from "../people/people";
@@ -64,8 +65,26 @@ async function findNextMain(projectId: string, without: string) {
 const useAsMain = (
   projectId: string,
   main: Pick<Domain, "id"> | null,
-  options?: Parameters<typeof start>[2],
-) => start(projectId, { mainDomainId: main?.id ?? null, mainSeenAt: site.now() }, options);
+  {
+    stopped = null,
+    ...options
+  }: Parameters<typeof start>[2] & {
+    /** The main domain until now, if it doesn't work any more. */
+    readonly stopped?: string | null;
+  } = {},
+) =>
+  start(
+    projectId,
+    { mainDomainId: main?.id ?? null, mainSeenAt: site.now(), stoppedDomain: stopped },
+    options,
+  );
+
+/** It works again, or somebody has removed it. */
+async function forgetStopped({ id }: Project, hostname: string) {
+  const found = await site.system.data.projects.get({ id });
+  if (found?.stoppedDomain === hostname)
+    await site.system.data.projects.update(id, { stoppedDomain: null });
+}
 
 /** Asks Cloudflare how far a domain is, brings it one step further, and writes that down. */
 async function look(project: Project, { id, hostname, proof, state: before }: Domain) {
@@ -122,11 +141,13 @@ export async function connectDomain(project: Asked, typed: string, asMain: boole
     : await noted(project, { what: "domain.connected", about: hostname }, connect);
   const isMain = domain.id === mainDomainId;
   const isReady = domain.state === "ready";
+  if (isReady) await forgetStopped(project, hostname);
   if (isMain === isReady || (isReady && !asMain && mainDomainId !== null))
     return describe(project, domain, mainDomainId);
   const main = isReady ? domain : await findNextMain(project.id, domain.hostname);
   await asLongAsAllowed(project, () =>
     useAsMain(project.id, main, {
+      stopped: isReady ? null : hostname,
       alsoSave: by(project, "domain.main", {
         about: main?.hostname ?? new URL(addressesOf(project.name).address).hostname,
       }),
@@ -140,15 +161,16 @@ export async function removeDomain(project: Asked, typed: string) {
   const { mainDomainId } = await openToChange(project);
   const hostname = typed.trim().toLowerCase();
   const domain = await site.system.data.domains.get({ projectId: project.id, hostname });
-  if (!domain)
-    throw new Refused({
-      reason: `${hostname} isn't connected to ${project.name}. \`npx pakshi domain list\` shows what is.`,
-    });
+  if (!domain) {
+    const onPage = `${hostname} isn't connected to ${project.name}.`;
+    throw refusedOnPage({ reason: `${onPage} \`npx pakshi domain list\` shows what is.`, onPage });
+  }
   await limitLooks(project);
   await noted(project, { what: "domain.removed", about: hostname }, async () => {
     foundIn(await openPlatform().removeDomain(project, hostname));
     await site.system.data.domains.delete(domain.id, { forever: true });
   });
+  await forgetStopped(project, hostname);
   if (domain.id === mainDomainId) {
     const next = await findNextMain(project.id, hostname);
     await useAsMain(project.id, next);
@@ -180,7 +202,7 @@ async function lookAtMain(project: Project, main: Domain) {
   }
   if (domain.state === "ready") return;
   const next = await findNextMain(project.id, main.hostname);
-  await useAsMain(project.id, next);
+  await useAsMain(project.id, next, { stopped: main.hostname });
   const address = mainAddressOf(project.name, next);
   for (const to of await listLeads(project.teamId))
     await site.system.email.send({

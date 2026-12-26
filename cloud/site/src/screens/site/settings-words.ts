@@ -110,6 +110,9 @@ export const words = inLanguages({
     deleteAsk: (name: string) => `Delete ${name}?`,
 
     onlyLeads: "A lead of the team can change this.",
+    noRecordsYet: "It has records once it is online.",
+    afterItIsOnline: "This works again once the site is online.",
+    afterItIsBack: "Its settings are here again once a lead has brought it back.",
   },
   fr: {
     domains: "Domaines",
@@ -222,5 +225,8 @@ export const words = inLanguages({
     deleteAsk: (name) => `Supprimer ${name} ?`,
 
     onlyLeads: "Un responsable de l'équipe peut changer ceci.",
+    noRecordsYet: "Il a des données une fois qu'il est en ligne.",
+    afterItIsOnline: "Ceci fonctionne de nouveau une fois que le site est en ligne.",
+    afterItIsBack: "Ses réglages reviennent quand un responsable l'a fait revenir.",
   },
 });

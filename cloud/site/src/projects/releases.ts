@@ -1,8 +1,8 @@
-import type { ChangedFile } from "@repo/cloud-projects";
-import { refused } from "pakshi";
+import { type ChangesOf, refused } from "pakshi";
 
 import { openPlatform } from "../platform";
 import { site } from "../site";
+import type { Project } from "./projects";
 
 // What visitors have got, one after the other. People count these, and the platform has numbers of its
 // own, which previews and new secrets use up too.
@@ -22,17 +22,24 @@ async function findNewest(projectId: string) {
 /** So many stand in a line. The page says how many there are. */
 const mostFiles = 20;
 
-/** Which files are different, as far as the sources of both were saved. */
-async function findFiles(
-  projectId: string,
-  before: string | null | undefined,
-  after: string | null,
-): Promise<readonly ChangedFile[] | null> {
-  if (!before || after === null) return null;
-  const project = await site.system.data.projects.get({ id: projectId });
-  if (!project) return null;
+/** Compares a release with the one before it, and writes down what is different, or why nobody can say. */
+async function compare(
+  project: Pick<Project, "id" | "name">,
+  releaseId: string,
+  { before, after }: { readonly before: string | null; readonly after: string | null },
+) {
+  const note = (story: ChangesOf<typeof site.system.data.releases>) =>
+    site.system.data.releases.update(releaseId, story);
+  if (before === null || after === null) return note({ noStory: "no_source" });
   const outcome = await openPlatform().findChanges(project, { before, after });
-  return outcome.status === "done" ? outcome.files : null;
+  // Cloudflare didn't answer, so somebody who opens the page asks once more.
+  if (outcome.status !== "done") return;
+  const { files, why } = outcome;
+  if (!files) return note({ noStory: why });
+  return note({
+    changed: files.length,
+    files: files.slice(0, mostFiles).map(({ path, change }) => ({ path, change })),
+  });
 }
 
 /**
@@ -83,31 +90,80 @@ export async function noteRelease(
     if (refused(error, "duplicate")) return;
     throw error;
   }
+  if (!before || same[0]) return;
   try {
-    const files = await findFiles(projectId, before?.build?.commit, build.commit);
-    if (files)
-      await site.system.data.releases.update(id, {
-        changed: files.length,
-        files: files.slice(0, mostFiles).map(({ path, change }) => ({ path, change })),
-      });
+    await compare(project, id, { before: before.build?.commit ?? null, after: build.commit });
   } catch (error) {
     // The release is online, and its line is there without them.
     console.error("The files of a release couldn't be compared.", error);
   }
 }
 
-/** As many builds as the platform keeps, besides the live one. */
-const keptBuilds = 10;
+/** So many comparisons that didn't come about are asked for at once. */
+const comparedAtOnce = 3;
 
-/** The releases that visitors got, the newest first, and which of them somebody can go back to. */
-export async function listReleases(projectId: string, cursor: string | null = null, limit = 50) {
-  const [project, { items: kept }, { items, nextCursor }] = await Promise.all([
-    site.system.data.projects.get({ id: projectId }),
-    site.system.data.builds.list({
-      where: { projectId, release: { not: null } },
-      orderBy: { deployedAt: "desc" },
-      limit: keptBuilds + 1,
+/**
+ * Compares those of these releases that nobody has compared yet, because Cloudflare didn't answer or the
+ * process ended. `true` if there is something new.
+ */
+export async function compareLeft(
+  project: Pick<Project, "id" | "name">,
+  releases: readonly Shown[],
+) {
+  const left = releases.filter(
+    ({ number, backTo, changed, noStory }) =>
+      number > 1 && backTo === null && changed === null && noStory === null,
+  );
+  await Promise.all(
+    left.slice(0, comparedAtOnce).map(async ({ id, number, commit }) => {
+      const before = await site.system.data.releases.get(
+        { projectId: project.id, number: number - 1 },
+        { include: { build: true } },
+      );
+      await compare(project, id, { before: before?.build?.commit ?? null, after: commit });
     }),
+  );
+  return left.length > 0;
+}
+
+/** Beside the live one, of which somebody can put each online again. */
+const keptReleases = 10;
+
+/** The builds that a project has to keep: what it is about to get, and its last releases. */
+export async function listNeededBuilds(projectId: string) {
+  const [project, { items }] = await Promise.all([
+    site.system.data.projects.get(
+      { id: projectId },
+      { include: { liveBuild: true, wantedBuild: true, refusedBuild: true, previewBuild: true } },
+    ),
+    site.system.data.releases.list({
+      where: { projectId },
+      include: { build: true },
+      ...newestFirst,
+      limit: 100,
+    }),
+  ]);
+  const now = [project?.wantedBuild, project?.refusedBuild, project?.previewBuild];
+  const released = [project?.liveBuild, ...items.map(({ build }) => build)];
+  const hashesOf = (builds: typeof released) => [
+    ...new Set(builds.flatMap((build) => (build ? [build.hash] : []))),
+  ];
+  return [...hashesOf(now), ...hashesOf(released).slice(0, keptReleases + 1)];
+}
+
+/** Says of a build whether the platform still has it. If the platform can't say, it has none. */
+export async function findKept(project: Pick<Project, "id" | "name">) {
+  const outcome = await openPlatform().listBuilds(project);
+  const kept = new Set(outcome.status === "done" ? outcome.builds : []);
+  return (build: string) => kept.has(build);
+}
+
+type Shown = Awaited<ReturnType<typeof listReleases>>["items"][number];
+
+/** The releases that visitors got, the newest first. */
+export async function listReleases(projectId: string, cursor: string | null = null, limit = 50) {
+  const [project, { items, nextCursor }] = await Promise.all([
+    site.system.data.projects.get({ id: projectId }),
     site.system.data.releases.list({
       where: { projectId },
       include: { build: true },
@@ -116,14 +172,13 @@ export async function listReleases(projectId: string, cursor: string | null = nu
       ...(cursor !== null && { cursor }),
     }),
   ]);
-  const isKept = new Set(kept.map(({ id }) => id));
   return {
     items: items.map(({ build, buildId, ...release }) => ({
       ...release,
       buildId,
       build: build?.hash ?? "",
+      commit: build?.commit ?? null,
       isLive: buildId === project?.liveBuildId,
-      canComeBack: buildId !== project?.liveBuildId && isKept.has(buildId),
       hasSource: build?.commit != null,
     })),
     nextCursor,

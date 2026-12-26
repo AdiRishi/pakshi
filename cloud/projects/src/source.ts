@@ -114,7 +114,7 @@ export interface ChangedFile {
   readonly change: "added" | "changed" | "deleted";
 }
 
-/** Which files are different in the later of two commits, or `null` if nobody can say. */
+/** Which files are different in the later of two commits, or why nobody can say. */
 export const findChanges = Effect.fn("findChanges")(function* (
   project: Project,
   { before, after }: { readonly before: string; readonly after: string },
@@ -122,8 +122,9 @@ export const findChanges = Effect.fn("findChanges")(function* (
   const found = yield* orNull(
     Effect.all([readFiles(project, before), readFiles(project, after)], { concurrency: 2 }),
   );
-  const [earlier, later] = found ?? [null, null];
-  if (!earlier || !later) return { files: null };
+  if (!found) return { files: null, why: "no_source" } as const;
+  const [earlier, later] = found;
+  if (!earlier || !later) return { files: null, why: "too_many" } as const;
   const files = [...new Set([...earlier.keys(), ...later.keys()])]
     .toSorted()
     .flatMap((path): readonly ChangedFile[] => {
@@ -131,7 +132,7 @@ export const findChanges = Effect.fn("findChanges")(function* (
       if (!later.has(path)) return [{ path, change: "deleted" }];
       return earlier.get(path) === later.get(path) ? [] : [{ path, change: "changed" }];
     });
-  return { files };
+  return { files, why: null };
 });
 
 /** The IDs of all projects whose source is there. */

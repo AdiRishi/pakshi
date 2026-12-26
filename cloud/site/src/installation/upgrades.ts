@@ -1,5 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
-import { type RecordOf, refused } from "pakshi";
+import { type BatchOf, type RecordOf, refused } from "pakshi";
 
 import { noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
@@ -18,11 +18,13 @@ const lookAt = 50;
 
 type Runtime = RecordOf<typeof site.system.data.runtimes>;
 
+type Starting = NonNullable<Parameters<typeof start>[2]>;
+
 /** Gives a version to one project. `false` if something else happens to the project now. */
 async function upgrade(
   project: RecordOf<typeof site.system.data.projects>,
   version: string,
-  { isTrial }: { readonly isTrial: boolean },
+  { isTrial, alsoSave }: { readonly isTrial: boolean } & Pick<Starting, "alsoSave">,
 ) {
   try {
     await start(
@@ -37,7 +39,7 @@ async function upgrade(
         trouble: null,
         ...(await previewWith(project, version)),
       },
-      { if: atRest },
+      { if: atRest, ...(alsoSave && { alsoSave }) },
     );
     return true;
   } catch (error) {
@@ -61,27 +63,28 @@ export async function tryRuntime({ actor }: By, id: string, name: string) {
     throw new Refused({ reason: `${name} has this version already.` });
   const reason = refuseVersion(project.liveBuild?.format, runtime);
   if (reason !== null) throw new Refused({ reason: `${name} can't get it. ${reason}` });
-  if (!(await upgrade(project, runtime.name, { isTrial: true })))
+  const alsoSave = (data: BatchOf<typeof site.system>) =>
+    noteIn(data, actor, { what: "pakshi.tried", project, about: runtime.name });
+  if (!(await upgrade(project, runtime.name, { isTrial: true, alsoSave })))
     throw new Refused({
       reason: `${name} isn't online, or something else happens to it now. Choose another one, or try again in a minute.`,
     });
-  await site.system.batch((data) =>
-    noteIn(data, actor, { what: "pakshi.tried", project, about: runtime.name }),
-  );
 }
 
 /** The same for all projects, also with an earlier version, to go back to it. */
 export async function giveRuntime({ actor }: By, id: string) {
   const runtime = await findRuntime(id);
-  await releaseRuntime(runtime);
-  await site.system.batch((data) =>
+  await releaseRuntime(runtime, (data) =>
     noteIn(data, actor, { what: "pakshi.given", about: runtime.name }),
   );
 }
 
 /** Gives a version to all projects from now on, some of them each minute. */
-async function releaseRuntime({ id, name, storedAt }: Runtime) {
-  await site.system.data.runtimes.update(id, { releasedAt: site.now(), stopped: false });
+async function releaseRuntime({ id, name, storedAt }: Runtime, alsoSave?: Starting["alsoSave"]) {
+  await site.system.batch((data) => {
+    alsoSave?.(data);
+    data.runtimes.update(id, { releasedAt: site.now(), stopped: false });
+  });
   // What went wrong before is over. A project that failed with this version keeps what it has, until
   // somebody deploys it again.
   for await (const project of site.system.data.projects.all({
