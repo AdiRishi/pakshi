@@ -1,8 +1,8 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Database, RuleBroken } from "@repo/module/runtime";
+import { Database, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
+import * as Schema from "effect/Schema";
 
 import { readWhere } from "../conditions/tests.ts";
 import { openCollections, readPlaces, type SiteCollections } from "./collections.ts";
@@ -21,26 +21,23 @@ import {
 import { refuseBrokenPromises } from "./saved-entries.ts";
 import { identifier } from "./text.ts";
 
+const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
+
 /**
  * Makes the database fit a new release, while the live one goes on. It only adds. What can't work
  * is refused before anything changes.
  */
 export const prepare = Effect.fn("data.prepare")(
-  function* (next: SiteDefinition) {
-    yield* fit(next).pipe(
-      // Another one ran at the same time, and its columns are there now.
-      Effect.retry({ times: 5, while: (error) => error instanceof RuleBroken }),
-    );
-  },
-  Effect.catchTags({ RuleBroken: Effect.die, SqlError: Effect.die }),
+  (next: SiteDefinition) => transaction(fit(next)),
+  Effect.catchTag("SqlError", Effect.die),
 );
 
 const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
-  const { sql, batch, guard } = yield* Database;
+  const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const known = yield* readPlaces;
   const tables = new Set(
-    (yield* sql<{ name: string }>`SELECT name FROM sqlite_schema WHERE type = 'table'`).map(
+    (yield* readNames(sql`SELECT name FROM sqlite_schema WHERE type = 'table'`)).map(
       ({ name }) => name,
     ),
   );
@@ -59,40 +56,31 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
   const keys = [...wanted.values()].flatMap(({ table, fields }) =>
     [...fields.values()].map(({ key, place }) => [table, key, place]),
   );
-  const list = JSON.stringify(keys);
   const isKnown = ({ table }: Collection, { key }: StoredField) => known.has(`${table} ${key}`);
 
-  yield* batch([
-    // First, so that a second one stops at the primary key before it adds the same columns.
-    sql`INSERT INTO pakshi_columns (table_name, key, place, wanted_at)
-      SELECT value ->> 0, value ->> 1, value ->> 2, ${now} FROM json_each(${JSON.stringify(
-        keys.filter(([table, key]) => !known.has(`${table} ${key}`)),
-      )})`,
-    sql`UPDATE pakshi_columns SET wanted_at = ${now} WHERE (table_name, key) IN
-      (SELECT value ->> 0, value ->> 1 FROM json_each(${list}))`,
-    guard(
-      "a column was removed",
-      sql`SELECT 1 FROM json_each(${list}) WHERE NOT EXISTS (SELECT 1 FROM pakshi_columns
-        WHERE table_name = value ->> 0 AND key = value ->> 1 AND place = value ->> 2)`,
-    ),
-    ...[...wanted.values()].flatMap((collection): readonly Statement<object>[] => {
-      const { table, fields } = collection;
-      const fresh = [...fields.values()].filter((field) => !isKnown(collection, field));
-      const columns = fresh.flatMap(({ key, field, place }) =>
-        place === "column" ? [`${identifier(key)} ${columnTypeOf(field)}`] : [],
-      );
-      const make = tables.has(table)
-        ? columns.map((column) => `ALTER TABLE ${identifier(table)} ADD COLUMN ${column}`)
-        : [createTable(collection, columns)];
-      return [
-        ...make,
-        ...fresh
-          .filter(({ field }) => field.kind === "privateLink")
-          .flatMap((field) => fillLinks(collection, field)),
-        ...indexesOf(collection).map((index) => index.sql),
-      ].map((text) => sql.unsafe<object>(text));
-    }),
-  ]);
+  yield* sql`INSERT INTO pakshi_columns (table_name, key, place, wanted_at)
+    SELECT value ->> 0, value ->> 1, value ->> 2, ${now} FROM json_each(${JSON.stringify(
+      keys.filter(([table, key]) => !known.has(`${table} ${key}`)),
+    )})`;
+  yield* sql`UPDATE pakshi_columns SET wanted_at = ${now} WHERE (table_name, key) IN
+    (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(keys)}))`;
+  for (const collection of wanted.values()) {
+    const { table, fields } = collection;
+    const fresh = [...fields.values()].filter((field) => !isKnown(collection, field));
+    const columns = fresh.flatMap(({ key, field, place }) =>
+      place === "column" ? [`${identifier(key)} ${columnTypeOf(field)}`] : [],
+    );
+    const make = tables.has(table)
+      ? columns.map((column) => `ALTER TABLE ${identifier(table)} ADD COLUMN ${column}`)
+      : [createTable(collection, columns)];
+    const links = fresh.filter(({ field }) => field.kind === "privateLink");
+    for (const text of [
+      ...make,
+      ...links.flatMap((field) => fillLinks(collection, field)),
+      ...indexesOf(collection).map((index) => index.sql),
+    ])
+      yield* sql.unsafe(text);
+  }
 });
 
 /** The types can't see everything that a filter in the definition may get wrong. */

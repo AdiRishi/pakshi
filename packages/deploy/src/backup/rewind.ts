@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
-
 import type { SiteDefinition } from "@repo/definition";
 import type { AboutRuntime } from "@repo/definition/deployment-api";
+import { restoredTable, rewindingTable } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -17,6 +16,9 @@ const readReleases = readAs(
 );
 const readNumbers = readAs(Schema.Tuple([Schema.Int]));
 const decodeDefinition = Schema.decodeEffect(Schema.fromJsonString(SiteDefinitionSchema));
+
+/** Closes the site. An empty table says that the records are still those of today. */
+export const createRewinding = `CREATE TABLE IF NOT EXISTS ${rewindingTable} (way_back TEXT NOT NULL)`;
 
 /** What a rewind asks a version of the Runtime, which alone can open the site's database. */
 interface RuntimeToRewind<E, R> {
@@ -35,16 +37,20 @@ interface RuntimeToRewind<E, R> {
  *
  * The row that names the live version of the Runtime goes back with the database. Before an
  * upgrade of Pakshi it named another version, which the script may still have, and the site was
- * built for today's. So after the step back, every request names today's version, and the first one
- * makes it the live one again. `open` gives the Runtime, or one version of it by name.
+ * built for today's. So after the step back, every request names today's version. The first one
+ * closes the site to everybody else, and the second one makes that version the live one again.
+ * `open` gives the Runtime, or one version of it by name.
  */
 export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends KnownError, R>(
   open: (version?: string) => RuntimeToRewind<E, R>,
   {
+    id,
     at,
     bookmark,
     wayBack,
   }: {
+    /** `pakshi_restores` has it once the rewind is over. */
+    readonly id: string;
     readonly at: Date;
     /** The moment of that time. */
     readonly bookmark: string;
@@ -63,9 +69,14 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
   const work = Effect.gen(function* () {
     yield* report("Taking the records back to the earlier time");
     yield* goTo(bookmark);
+    const [, , , rows] = yield* askDatabase([
+      { sql: createRewinding },
+      { sql: `DELETE FROM ${rewindingTable}` },
+      { sql: `INSERT INTO ${rewindingTable} VALUES (?)`, params: [wayBack] },
+      { sql: `SELECT number FROM pakshi_releases` },
+    ]);
     yield* switchRuntime(today);
     yield* report("Bringing them up to date with the site");
-    const [rows] = yield* askDatabase([{ sql: `SELECT number FROM pakshi_releases` }]);
     const known = (yield* readNumbers(rows)).flat();
     const later = releases.filter(([number]) => !known.includes(number));
     const live = releases.filter(([, , , liveAt]) => liveAt !== null).slice(-1);
@@ -91,8 +102,9 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
       ...rules.afterwards.map((sql) => ({ sql: sql.replaceAll("$moment", String(at.getTime())) })),
       {
         sql: `INSERT INTO pakshi_restores VALUES (?, ?, ?)`,
-        params: [randomUUID(), at.getTime(), yield* Clock.currentTimeMillis],
+        params: [id, at.getTime(), yield* Clock.currentTimeMillis],
       },
+      ...[restoredTable, rewindingTable].map((table) => ({ sql: `DROP TABLE IF EXISTS ${table}` })),
     ]);
   });
   const goBack = goTo(wayBack);

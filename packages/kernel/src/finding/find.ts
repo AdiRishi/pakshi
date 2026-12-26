@@ -1,6 +1,13 @@
 import { write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
-import { Call, defineModule, mayDo, type Module, staffReader } from "@repo/module/runtime";
+import {
+  Call,
+  defineModule,
+  letOthersIn,
+  mayDo,
+  type Module,
+  staffReader,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { find } from "./contract.ts";
@@ -17,7 +24,8 @@ const findIn = <Services>(modules: readonly Module<Services>[]) =>
     return yield* Effect.forEach(
       finders.flat().filter(({ needs }) => mayDo(staff, needs)),
       ({ label, find: ask }) =>
-        ask(words, mostOfEach).pipe(
+        // Each part can look at everything that it has.
+        Effect.andThen(letOthersIn, ask(words, mostOfEach)).pipe(
           Effect.map((found) => ({
             hasFailed: false,
             items: found.map(({ title, hint = null, at = null, opens }) => ({

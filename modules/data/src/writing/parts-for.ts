@@ -22,33 +22,34 @@ import {
   expireHolds,
   releaseHold,
 } from "./deleting.ts";
+import { type Part, toPart } from "./parts.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
-import { held, targeted, toStatement, type Step } from "./steps.ts";
+import { held, targeted, type Step } from "./steps.ts";
 
 /**
- * Turns changes into the statements of one batch. In this order: holds that ran out go, the places
+ * Turns changes into what a transaction does for them. In this order: holds that ran out go, the places
  * that the records had are noted, the changes are made, and then everything is checked as it is at
  * the end. So two people can exchange their places, and the last guard sees what others saved.
  */
-export const statementsFor = Effect.fnUntraced(function* (
+export const partsFor = Effect.fnUntraced(function* (
   collections: SiteCollections,
   changes: readonly Change[],
   now: number,
   /** What somebody asked to delete, for the words of a refusal. */
   goes: "record" | "account" = "record",
 ) {
-  const run = yield* toStatement;
+  const run = yield* toPart;
   const { sql } = yield* Database;
   const withoutAccount = yield* refuseWithoutAccount;
 
-  const deletions = changes.filter(({ change }) => change === "delete");
+  const deletions = changes.filter((change) => change.change === "delete");
   const followed = cascade(
     collections,
     deletions.map(({ collection }) => collection.name),
     now,
   );
-  const stoppable = deletions.filter((change) => "evenIfUsed" in change && !change.evenIfUsed);
+  const stoppable = deletions.filter(({ evenIfUsed }) => !evenIfUsed);
   const before: readonly Step[] = [
     ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
     ...changes.flatMap((change) => rememberPlaces(collections, change)),
@@ -72,11 +73,11 @@ export const statementsFor = Effect.fnUntraced(function* (
     ),
   ];
   const erase = Effect.gen(function* () {
-    if (!deletions.some((change) => "forever" in change && change.forever)) return [];
+    if (!deletions.some(({ forever }) => forever)) return [];
     const { sql } = yield* Database;
     const files = yield* Files;
     const erased = eraseRecords(collections, followed.names);
-    const idsOf = (name: string) => sql.unsafe<{ id: string }>(`SELECT id FROM ${erasedOf(name)}`);
+    const idsOf = (name: string) => sql.unsafe<object>(`SELECT id FROM ${erasedOf(name)}`);
     const uses = yield* Effect.forEach(erased, ({ name }) => files.erase(name, idsOf(name)));
     const lines = yield* Effect.forEach(erased, ({ name }) =>
       forgetInActivity({ collection: name, ids: idsOf(name) }),
@@ -89,7 +90,7 @@ export const statementsFor = Effect.fnUntraced(function* (
       run({ text: "DELETE FROM pakshi_erased" }),
     ];
   });
-  return [
+  const parts: readonly Part[] = [
     ...accountsIn(changes).map(({ id, kept }) =>
       withoutAccount(id, kept && sql.unsafe<object>(kept.text, [...kept.values])),
     ),
@@ -102,6 +103,7 @@ export const statementsFor = Effect.fnUntraced(function* (
     run({ text: "DELETE FROM pakshi_touched" }),
     run({ text: "DELETE FROM pakshi_places_before" }),
   ];
+  return parts;
 });
 
 /**

@@ -279,7 +279,7 @@ const tellPages = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const pages = JSON.stringify(entries.map((use) => [use.collection, use.id]));
-  const names = sql<{ collection: string; id: string }>`
+  const names = sql<object>`
     SELECT value ->> 0 AS collection, value ->> 1 AS id FROM json_each(${pages})`;
   const step = yield* stepOf(`${did}_${width > 0 ? "picture" : "file"}`);
   yield* sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, last_step = ${step}

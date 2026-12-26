@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition/wire";
 import { textOf } from "@repo/fields";
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,6 +24,8 @@ export const PreviewRows = Schema.fromJsonString(Schema.Array(Row));
 export const writeRows = Schema.encodeSync(PreviewRows);
 export type PreviewRow = typeof Row.Type;
 
+const readLive = rowsOf(Schema.Struct({ language: Schema.String, published_at: Schema.Int }));
+
 /** Every language in which a page can show the draft. */
 export const rowsOfDraft = Effect.fnUntraced(function* (
   collection: Collection,
@@ -33,10 +35,8 @@ export const rowsOfDraft = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const values = yield* showable(collection, draft);
   const addresses = yield* chooseAddresses(collection, [{ id, values }]);
-  const live = yield* sql.unsafe<{ language: string; published_at: number }>(
-    `SELECT language, published_at FROM ${identifier(collection.table)} WHERE id = ?`,
-    [id],
-  );
+  const live = yield* readLive(sql`SELECT language, published_at FROM ${sql(collection.table)}
+    WHERE id = ${id}`);
   const now = yield* Clock.currentTimeMillis;
   return [...values].map(([language, stored]): PreviewRow => {
     const shown = withSlugs(id, stored, language, addresses);

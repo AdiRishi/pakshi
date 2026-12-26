@@ -1,11 +1,11 @@
-import { Database } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { present } from "../reading/present.ts";
-import { columnsOf, type SavedRow } from "../reading/rows.ts";
+import { columnsOf, readSaved } from "../reading/rows.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import { identifier } from "../schema/text.ts";
 import { goesWith, pointersOf } from "./deleting.ts";
 
 export interface RecordName {
@@ -20,13 +20,19 @@ export interface FoundRecord {
   readonly accountId: string | null;
 }
 
+const readFound = rowsOf(
+  Schema.Struct({
+    account_id: Schema.NullOr(Schema.String),
+    deleted_at: Schema.NullOr(Schema.Int),
+  }),
+);
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+
 export const find = Effect.fnUntraced(function* ({ collection: name, id }: RecordName) {
   const { sql } = yield* Database;
   const { table, definition } = yield* findCollection(name);
-  const [row] = yield* sql.unsafe<{ account_id: string | null; deleted_at: number | null }>(
-    `SELECT account_id, deleted_at FROM ${identifier(table)} WHERE id = ? AND held_until IS NULL`,
-    [id],
-  );
+  const [row] = yield* readFound(sql`SELECT account_id, deleted_at FROM ${sql(table)}
+    WHERE id = ${id} AND held_until IS NULL`);
   if (!row) return null;
   return {
     isDeleted: row.deleted_at !== null,
@@ -35,7 +41,7 @@ export const find = Effect.fnUntraced(function* ({ collection: name, id }: Recor
   } satisfies FoundRecord;
 });
 
-/** Follows `whenDeleted: "delete"` as the batch that deletes them will. */
+/** Follows `whenDeleted: "delete"` as whatever deletes them will. */
 export const goingWith = Effect.fnUntraced(function* (records: readonly RecordName[]) {
   const { sql } = yield* Database;
   const pointers = pointersOf(yield* (yield* Collections).all).filter(
@@ -49,7 +55,7 @@ export const goingWith = Effect.fnUntraced(function* (records: readonly RecordNa
       const ids = latest.flatMap(({ collection, id }) => (collection === pointer.to ? [id] : []));
       if (!ids.length) continue;
       const collection = pointer.from.name;
-      const rows = yield* sql.unsafe<{ id: string }>(goesWith(pointer), [JSON.stringify(ids)]);
+      const rows = yield* readIds(sql.unsafe(goesWith(pointer), [JSON.stringify(ids)]));
       for (const { id } of rows) {
         if (known.has(`${collection} ${id}`)) continue;
         known.set(`${collection} ${id}`, { collection, id });
@@ -70,16 +76,13 @@ export const describe = Effect.fnUntraced(function* (records: readonly RecordNam
     const collection = collections.get(name);
     if (!collection) return Effect.succeed([]);
     const ids = records.flatMap((record) => (record.collection === name ? [record.id] : []));
-    return sql
-      .unsafe<SavedRow>(
-        `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
-          WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY e.created_at, e.rowid`,
-        [JSON.stringify(ids)],
-      )
-      .pipe(
-        Effect.flatMap((rows) => present(collection, rows, { withPrivate: true, whole: true })),
-        Effect.map((rows) => [[name, rows] as const]),
-      );
+    return readSaved(
+      sql`SELECT ${sql.literal(columnsOf(collection, "e", true))} FROM ${sql(collection.table)} e
+        WHERE ${isOneOf(sql, "e.id", ids)} ORDER BY e.created_at, e.rowid`,
+    ).pipe(
+      Effect.flatMap((rows) => present(collection, rows, { withPrivate: true, whole: true })),
+      Effect.map((rows) => [[name, rows] as const]),
+    );
   });
   return Object.fromEntries(all.flat()) satisfies Readonly<Record<string, readonly Row[]>>;
 });

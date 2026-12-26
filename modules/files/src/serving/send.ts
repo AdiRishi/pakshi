@@ -1,10 +1,9 @@
 import type { ImageWidth } from "@repo/definition/wire";
-import { storedBody } from "@repo/module/runtime";
-import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import type { Storage } from "../storing/storage.ts";
 import type { Stored } from "../storing/stored.ts";
+import { storedBody } from "./in-front.ts";
 import { readRange } from "./range.ts";
 
 type File = typeof Stored.Type;
@@ -32,7 +31,7 @@ function presentation({ name, type, width }: File) {
   };
 }
 
-interface Kept extends Pick<Storage["Service"], "keyOf" | "findCopy"> {}
+interface Kept extends Pick<Storage["Service"], "keyOf"> {}
 interface Asked {
   readonly width: ImageWidth | undefined;
   readonly isPublic: boolean;
@@ -40,11 +39,7 @@ interface Asked {
 }
 
 /** Answers with a file, or with the part or the smaller copy of it that a browser asks for. */
-export const sendFile = Effect.fnUntraced(function* (
-  storage: Kept,
-  file: File,
-  { width, isPublic, headers }: Asked,
-) {
+export function sendFile(storage: Kept, file: File, { width, isPublic, headers }: Asked) {
   const lasting = isPublic ? "public, max-age=31536000, immutable" : "private, no-cache";
   /** The Worker in front of the site's object sends the bytes that `more` names. */
   const respond = (status: number, more: Record<string, string>) =>
@@ -62,22 +57,7 @@ export const sendFile = Effect.fnUntraced(function* (
   if (headers["if-none-match"]?.includes(tag)) return respond(304, { ETag: tag });
 
   const original = storage.keyOf(file.object);
-  if (smaller) {
-    const copy = yield* storage.findCopy(file.object, width);
-    if (copy)
-      return respond(200, {
-        ...storedBody({ key: copy.key }),
-        "Content-Type": "image/webp",
-        "Content-Length": String(copy.size),
-        ETag: tag,
-      });
-    // The copy failed. The next visitor may get one, so nobody may keep this answer.
-    return respond(200, {
-      ...storedBody({ key: original }),
-      "Cache-Control": "no-store",
-      "Content-Length": String(file.bytes),
-    });
-  }
+  if (smaller) return respond(200, { ...storedBody({ key: original, width }), ETag: tag });
 
   const fresh = headers["if-range"] === undefined || headers["if-range"] === tag;
   const part = fresh ? readRange(headers["range"], file.bytes) : null;
@@ -95,4 +75,4 @@ export const sendFile = Effect.fnUntraced(function* (
       "Content-Range": `bytes ${part.offset}-${part.offset + part.length - 1}/${file.bytes}`,
     }),
   });
-});
+}

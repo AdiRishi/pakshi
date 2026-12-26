@@ -41,6 +41,15 @@ export class NotTakenBack extends Schema.TaggedError<
   }
 }
 
+/** A copy of these records would be no backup. */
+export class NotWhole extends Schema.TaggedError<NotWhole, { readonly brand: unique symbol }>(
+  "@repo/deploy/NotWhole",
+)("NotWhole", { unfinished: Schema.Literals(["restore", "rewind"]) }) {
+  override get message() {
+    return `A ${this.unfinished} of this site hasn't finished, so its records aren't whole, and nothing was copied. Run the same \`npx pakshi ${this.unfinished}\` again, and it goes on. Then make the backup.`;
+  }
+}
+
 export class RestoreRefused extends Schema.TaggedError<
   RestoreRefused,
   { readonly brand: unique symbol }

@@ -1,36 +1,34 @@
 import { ownerOf } from "@repo/definition/wire";
 import { Files } from "@repo/files";
-import { Database, Events, Refusal, type RuleBroken } from "@repo/module/runtime";
+import { Database, Events, Refusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import type { Statement } from "effect/sql/Statement";
+import type { SqlError } from "effect/sql/SqlError";
 
 import type { DataInput, Row } from "../contract/index.ts";
 import { notifyAbout } from "../forms/notify.ts";
 import { present } from "../reading/present.ts";
-import { columnsOf, type SavedRow } from "../reading/rows.ts";
-import { orRefuse } from "../refusals.ts";
+import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
-import { forStaff } from "../texts/staff/index.ts";
-import type { NewRecord } from "./changes.ts";
+import type { NewRecord, Target } from "./changes.ts";
+import { partsFor } from "./parts-for.ts";
+import { carryOut } from "./parts.ts";
 import { readChange } from "./read-change.ts";
 import { divide } from "./saving.ts";
-import { statementsFor } from "./statements.ts";
 import { targeted } from "./steps.ts";
 
-/** A change needs up to nine statements, and nobody else gets an answer while a batch runs. */
+/** A change needs up to nine statements, and nobody else gets an answer meanwhile. */
 const mostAtOnce = 100;
 
 /**
- * Saves all changes or none. What it returns was read in the same batch, so nothing can fail
+ * Saves all changes or none. What it returns was read in the same transaction, so nothing can fail
  * between saving a record and telling the site about it. `also` has to happen with it.
  */
 export const write = Effect.fnUntraced(function* (
   { changes }: DataInput<"data.write">,
-  also: readonly Statement<object>[] = [],
+  also: Effect.Effect<unknown, Refusal | SqlError> = Effect.void,
 ) {
   if (changes.length > mostAtOnce)
     return yield* new Refusal({
@@ -38,7 +36,6 @@ export const write = Effect.fnUntraced(function* (
       message: `A batch can have ${mostAtOnce} changes, and this one has ${changes.length}.`,
       fix: "Split it into several batches.",
     });
-  const { sql, batch } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const ready = yield* Effect.forEach(changes, (change) =>
     Effect.flatMap(findCollection(change.collection), (collection) =>
@@ -47,7 +44,7 @@ export const write = Effect.fnUntraced(function* (
   );
 
   const now = yield* Clock.currentTimeMillis;
-  const statements = yield* statementsFor(
+  const parts = yield* partsFor(
     collections,
     ready.map(({ change }) => change),
     now,
@@ -57,37 +54,37 @@ export const write = Effect.fnUntraced(function* (
       ? submitted(collection, change.record, now)
       : Effect.succeed([]),
   );
-  const results = ready.map(({ collection, saved }) => {
-    if (!saved) return sql.unsafe<SavedRow>("SELECT 1 WHERE 0");
-    const { text, values } = targeted(saved);
-    return sql.unsafe<SavedRow>(
+  const rows = yield* transaction(
+    Effect.gen(function* () {
+      yield* carryOut([...parts, ...ready.flatMap(({ files }) => files), ...events.flat()]);
+      yield* also;
+      return yield* Effect.forEach(ready, (one) =>
+        Effect.map(
+          one.saved ? readBack(one.collection, one.saved) : Effect.succeed([]),
+          (found) => [one, found] as const,
+        ),
+      );
+    }),
+  );
+  const shown = new Map<SavedRow, Row>();
+  for (const [collection, all] of Map.groupBy(rows, ([{ collection }]) => collection)) {
+    const own = all.flatMap(([, found]) => found);
+    (yield* presentSaved(collection, own)).forEach((row, at) => own[at] && shown.set(own[at], row));
+  }
+  return rows.map(([, [row]]) => (row && shown.get(row)) ?? null);
+});
+
+const readBack = Effect.fnUntraced(function* (collection: Collection, saved: Target) {
+  const { sql } = yield* Database;
+  const { text, values } = targeted(saved);
+  return yield* readSaved(
+    sql.unsafe(
       `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
         WHERE ${text}`,
       values,
-    );
-  });
-
-  const rows = yield* batch([
-    ...statements,
-    ...ready.flatMap(({ files }) => files),
-    ...events.flat(),
-    ...also,
-    ...results,
-  ]).pipe(Effect.catchTag("RuleBroken", explain));
-  const found = rows.slice(rows.length - results.length);
-  return yield* Effect.forEach(ready, ({ collection }, index) =>
-    Effect.map(
-      presentSaved(collection, readRows(found[index])),
-      (all): Row | null => all[0] ?? null,
     ),
   );
 });
-
-const readRows = Schema.decodeUnknownSync(
-  Schema.Array(
-    Schema.Record(Schema.String, Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
-  ),
-);
 
 /** The records are saved, so a picture that can't be looked up now is no reason to fail. */
 const presentSaved = Effect.fnUntraced(function* (
@@ -107,19 +104,6 @@ const presentSaved = Effect.fnUntraced(function* (
     ),
   );
 });
-
-/** Another record can only have the same ID if somebody sent the same batch twice. */
-const explain = (broken: RuleBroken) =>
-  broken.kind === "unique" && broken.rule.endsWith(".id")
-    ? Effect.fail(
-        new Refusal({
-          code: "duplicate",
-          message: "There is a record with this ID already, so this was saved before.",
-          says: forStaff.said("savedBefore"),
-          fields: ["id"],
-        }),
-      )
-    : orRefuse(broken);
 
 const submitted = Effect.fnUntraced(function* (
   collection: Collection,

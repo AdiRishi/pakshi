@@ -1,11 +1,11 @@
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { pathOf, type PublishedIn } from "../reading/pages.ts";
 import { addressesOf, parseAddresses } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 
 /** Search engines take 50,000 in a file, and the site's object answers this many quickly. */
 const mostInFile = 5000;
@@ -18,27 +18,29 @@ export interface SitePage {
   readonly languages: readonly { readonly language: string; readonly path: string }[];
 }
 
-/** Rows of a language that the site doesn't have any more stay in the table. */
-const inLanguages = "language IN (SELECT value FROM json_each(?))";
+const readCount = rowsOf(Schema.Struct({ rows: Schema.Int }));
+const readRows = rowsOf(
+  Schema.Struct({
+    language: Schema.String,
+    changed_at: Schema.NullOr(Schema.Int),
+    addresses: Schema.String,
+  }),
+);
 
 /** How many published pages each collection with a `path` has. */
 const countPages = Effect.gen(function* () {
-  const { sql, batch } = yield* Database;
-  const languages = JSON.stringify((yield* Call).release.definition.languages);
+  const { sql } = yield* Database;
+  const { languages } = (yield* Call).release.definition;
   const all = yield* (yield* Collections).all;
   const collections = [...all.values()].filter(({ definition }) => definition.path !== undefined);
-  const counts = yield* batch(
-    collections.map(({ table }) =>
-      sql.unsafe<{ rows: number }>(
-        `SELECT count(*) AS rows FROM ${identifier(table)} WHERE ${inLanguages}`,
-        [languages],
-      ),
+  return yield* Effect.forEach(collections, (collection) =>
+    Effect.map(
+      // Rows of a language that the site doesn't have any more stay in the table.
+      readCount(sql`SELECT count(*) AS rows FROM ${sql(collection.table)}
+        WHERE ${isOneOf(sql, "language", languages)}`),
+      ([counted]) => ({ collection, rows: counted?.rows ?? 0 }),
     ),
   );
-  return collections.map((collection, index) => ({
-    collection,
-    rows: counts[index]?.[0]?.rows ?? 0,
-  }));
 });
 
 export const countFiles = Effect.map(countPages, (counted) =>
@@ -51,18 +53,12 @@ const readPages = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const rows = yield* sql.unsafe<{
-    language: string;
-    changed_at: number | null;
-    addresses: string;
-  }>(
-    `SELECT e.language, ${addressesOf(collection, "e")} AS addresses,
-        (SELECT max(published_at) FROM pakshi_versions v
-          WHERE v.collection = ? AND v.entry = e.id) AS changed_at
-      FROM ${identifier(collection.table)} e WHERE e.${inLanguages}
-      ORDER BY e.id, e.language LIMIT ? OFFSET ?`,
-    [collection.name, JSON.stringify(languages), limit, offset],
-  );
+  const rows = yield* readRows(sql`SELECT e.language,
+      ${sql.literal(addressesOf(collection, "e"))} AS addresses,
+      (SELECT max(published_at) FROM pakshi_versions v
+        WHERE v.collection = ${collection.name} AND v.entry = e.id) AS changed_at
+    FROM ${sql(collection.table)} e WHERE ${isOneOf(sql, "e.language", languages)}
+    ORDER BY e.id, e.language LIMIT ${limit} OFFSET ${offset}`);
   return rows.map(({ language, changed_at, addresses }): SitePage => {
     const all = parseAddresses(addresses).filter(([one]) => languages.includes(one));
     const address: PublishedIn = all.find(([one]) => one === language) ?? [language];

@@ -1,6 +1,6 @@
 import { accountPages } from "@repo/accounts/runtime";
-import { deployPath, restoringTable } from "@repo/definition/hosting";
-import { onlyPreviewPath } from "@repo/definition/wire";
+import { deployPath, restoringTable, rewindingTable } from "@repo/definition/hosting";
+import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { asStaff, Call } from "@repo/module/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
@@ -54,6 +54,17 @@ const readDoor = Schema.decodeUnknownSync(
   ),
 );
 
+const whileClosed = "The records of this site are being restored. Try again in a few minutes.";
+
+/** Says it in the form that whoever asks can read: the site's code, Studio, or a person. */
+function answerWhileClosed({ door }: Door, pathname: string) {
+  if (door === undefined && pathname.startsWith("/staff/"))
+    return Response.json({ failed: whileClosed }, { status: 503 });
+  if ((door === "site" || door === "preview") && pathname === "/call")
+    return Response.json({ refused: { code: "closed", message: whileClosed } });
+  return new Response(whileClosed, { status: 503, headers: { "Retry-After": "60" } });
+}
+
 /**
  * Starts the Runtime inside the site's object: all of Pakshi's logic, beside the database that the
  * object has. It builds everything once, and the object asks it with each request.
@@ -73,7 +84,19 @@ export function open(host: ObjectHost<Bound>) {
   const base = Layer.mergeAll(Layer.succeedContext(context), logFailures);
   // One router for each door, so that nobody reaches through one what belongs to another.
   const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
-  const visitorRoutes = Layer.mergeAll(modulePages, accountPages, releaseRoute, addressRoute);
+  /** For whoever loads the page again after the records are back. */
+  const openAgain = HttpRouter.add(
+    "GET",
+    closedPath,
+    HttpServerResponse.redirect("/", { status: 303 }),
+  );
+  const visitorRoutes = Layer.mergeAll(
+    modulePages,
+    accountPages,
+    releaseRoute,
+    addressRoute,
+    openAgain,
+  );
   const pages = HttpRouter.toWebHandler(
     (bound.SIMULATED
       ? Layer.mergeAll(visitorRoutes, pretendRoutes, emailRoutes)
@@ -87,6 +110,7 @@ export function open(host: ObjectHost<Bound>) {
       pagesInPreview,
       addressRoute,
       releaseRoute,
+      openAgain,
       HttpRouter.add("*", "/*", HttpServerResponse.redirect(onlyPreviewPath, { status: 303 })),
     ).pipe(Layer.provideMerge(base)),
     options,
@@ -132,11 +156,12 @@ export function open(host: ObjectHost<Bound>) {
     );
   });
 
-  const findRestore = () =>
-    storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ?", restoringTable).toArray()
-      .length > 0;
-  // Half of a site's data looks like all of it. Only a restore starts and ends one, as a deployer.
-  let isRestoring = findRestore();
+  const isBeingFilled = () =>
+    storage.sql
+      .exec("SELECT 1 FROM sqlite_schema WHERE name IN (?, ?)", restoringTable, rewindingTable)
+      .toArray().length > 0;
+  // Half of a site's data looks like all of it. Only a deployer begins and ends this.
+  let isClosed = isBeingFilled();
 
   return {
     async fetch(request: Request): Promise<Response> {
@@ -146,12 +171,9 @@ export function open(host: ObjectHost<Bound>) {
         try {
           return await own.handler(request, hostFor());
         } finally {
-          isRestoring = findRestore();
+          isClosed = isBeingFilled();
         }
-      if (isRestoring)
-        return new Response("A backup is being restored into this site. Try again later.", {
-          status: 503,
-        });
+      if (isClosed) return answerWhileClosed(door, pathname);
       if (door.door === "site" || door.door === "preview") {
         const onlyReads = door.door === "preview";
         const host = hostFor(door.release, onlyReads);
