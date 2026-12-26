@@ -1,0 +1,28 @@
+{
+  "name": "@repo/cloud-engine",
+  "private": true,
+  "description": "The Worker that has the Cloudflare token and does what the Cloud site asks for a project.",
+  "type": "module",
+  "scripts": {
+    "compile": "rm -rf dist && node scripts/write-runtime.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/cloud-projects": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@pakshi/cli": "workspace:*",
+    "@repo/definition": "workspace:*",
+    "@repo/deploy": "workspace:*",
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

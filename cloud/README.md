@@ -7,8 +7,9 @@ Pakshi Cloud hosts the sites of one organization, for its own teams. People use 
 | `cloud/site`     | Where people sign in, make projects and see them. It deploys them. A Pakshi site.   |
 | `cloud/edge`     | The Worker between visitors and projects, and between the two Workers of a project. |
 | `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds and source. |
+| `cloud/engine`   | The Worker that has the Cloudflare token and runs `cloud/projects`.                 |
 | `cloud/contract` | What the `pakshi` command asks the Cloud site, and the rule for project names.      |
-| `cloud/infra`    | The Alchemy stack: namespaces, edge, KV, bucket and routes.                         |
+| `cloud/infra`    | The Alchemy stack: namespaces, edge, engine, KV, bucket and routes.                 |
 | `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
 
 A project has the same two Workers as a site in its owner's account, with its own bucket, and with an index once its site has a search. Its database is in the object of its Runtime's script, as [for every site](../README.md#how-a-site-runs). What the Workers are bound to comes from `packages/deploy/src/site/versions/bindings.ts` for both kinds of hosting. A binding that the two make in different ways has to be given for both, or neither compiles. Its three scripts have the project's name, each in a dispatch namespace of its own: the live site, a candidate of the site that nobody visits, and the Runtime. A new version of the Runtime is tested inside the Runtime's own script, because no other script can open the database. The bucket and the stored builds have the project's ID. An ID is random, so nobody gets it twice. A deleted project leaves its name behind as used, because jobs and runs of workflows that carry it can arrive for months.
@@ -90,6 +91,19 @@ A project that is deleted or suspended takes no import, backup, restore or rewin
 A repository can have 1 GB. Whoever can save can fill it, with 300 requests of `git` an hour. Nothing is saved for that project then, and its site goes on. Only the operator can help: delete the repository, and the next deployment makes a new one without the earlier sources. What never leaves a computer is in `apps/cli/src/cloud/source/stays-here.ts`.
 
 **What the operator does in Studio.** Buttons on a project suspend it and end that. A project that the platform itself failed at is on Studio's first page, with the reason. So is one whose record and Cloudflare say different things, which a job looks for each night. Only such a project has the buttons that mend it. Nobody can edit records there. How much each project is used isn't there: on 25 December 2026, Cloudflare's GraphQL counts (`workersInvocationsAdaptive`) still had every Worker of a dispatch namespace as `__unknown__`, 95 minutes after it was made.
+
+## The engine
+
+The Cloud site still runs `cloud/projects` in its own Worker, with the token in its secrets. The engine runs the same library beside it, and the Cloud site is going to ask that through a binding. Both can work at the same time, because both hold a project with the same lease in the same bucket.
+
+The engine has no address. It reaches the bucket and the directory of the edge through bindings, and Cloudflare's API with the token `ENGINE_TOKEN`. It brings Pakshi's Runtime along as its own files, and stores it for the projects once somebody asks which versions there are. So an update of the installation is one deployment of the engine.
+
+It knows no people, and believes the Cloud site about who may do what. If somebody takes the Cloud site over:
+
+- **They could** do to every project what a lead can: deploy, delete, change secrets and domains, and get a way into its data and its Studio.
+- **They couldn't** read the token, so they couldn't go on without the engine once it is cut off.
+- **They couldn't** reach anything else in the account. The engine takes a project, a build or a domain, and never a script, a path or a query for Cloudflare.
+- **They couldn't** give a site a binding of their choice. The engine makes those from its own list and refuses a build that names one.
 
 ## What the Cloud site calls
 
@@ -305,7 +319,7 @@ A project that nobody visits costs little beside its storage. Its object sleeps 
 
 ## Run an installation
 
-`pnpm --filter @repo/cloud-infra run deploy --stage production` needs these variables: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUD_NAME`, `SITES_DOMAIN`, `STUDIO_DOMAIN` and `EMAIL_ADDRESS`. `CLOUD_NAME` has at most 17 characters. If a domain is a subdomain, also `SITES_ZONE` or `STUDIO_ZONE`. The two domains must be different registrable domains, and each needs a certificate for `*.<domain>`. In production they also need two zones. Alchemy refuses to delete the namespaces, the bucket and the KV namespace of the stage `production`.
+`pnpm --filter @repo/cloud-infra run deploy --stage production` needs these variables: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUD_NAME`, `SITES_DOMAIN`, `STUDIO_DOMAIN`, `EMAIL_ADDRESS` and `ENGINE_TOKEN`. `CLOUD_NAME` has at most 17 characters. `ENGINE_TOKEN` is the token for the engine, with the permissions that [the Cloud site's token](#put-the-cloud-site-online) has. If a domain is a subdomain, also `SITES_ZONE` or `STUDIO_ZONE`. The two domains must be different registrable domains, and each needs a certificate for `*.<domain>`. In production they also need two zones. Alchemy refuses to delete the namespaces, the bucket and the KV namespace of the stage `production`.
 
 Then make the keys for R2's S3 API in Cloudflare's dashboard, under R2 and "Manage API tokens". Create an account API token with the permission "Object Read & Write", and only for the bucket `<CLOUD_NAME>-builds`. Its access key ID and its secret access key are `bucketKeys`. Cloudflare shows the secret once.
 

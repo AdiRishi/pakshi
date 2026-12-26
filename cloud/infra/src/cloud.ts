@@ -22,6 +22,8 @@ const settings = Config.all({
   sitesDomain: Config.String("SITES_DOMAIN"),
   /** Another registrable domain. A site must never be "the same site" as Studio for a browser. */
   studioDomain: Config.String("STUDIO_DOMAIN"),
+  /** Lets the engine change what the projects have. The README says which permissions it needs. */
+  token: Config.Redacted("ENGINE_TOKEN"),
   /** The address that all projects send from. Cloudflare Email Service has to know its domain. */
   emailAddress: Config.String("EMAIL_ADDRESS"),
   /** The zones of the two domains, if these are subdomains of a zone. */
@@ -100,9 +102,14 @@ const takeDomains = Effect.fnUntraced(function* (zoneName: string) {
   return { zoneId, routes: [{ pattern: "*/*", zoneName }] };
 });
 
+const compatibility = {
+  date: workerCompatibility.compatibilityDate,
+  flags: workerCompatibility.compatibilityFlags,
+};
+
 /** What all projects of one Pakshi Cloud share. The projects themselves come from `converge`. */
 export const cloud = Effect.gen(function* () {
-  const { account, prefix, emailAddress, emailsADay, ...domains } = yield* settings;
+  const { account, prefix, token, emailAddress, emailsADay, ...domains } = yield* settings;
   const { sitesDomain, studioDomain } = domains;
   const sitesZone = Option.getOrElse(domains.sitesZone, () => sitesDomain);
   const studioZone = Option.getOrElse(domains.studioZone, () => studioDomain);
@@ -120,10 +127,7 @@ export const cloud = Effect.gen(function* () {
   const edge = yield* Cloudflare.Worker("Edge", {
     name: `${prefix}-edge`,
     main: fileURLToPath(new URL("../../edge/src/worker.ts", import.meta.url)),
-    compatibility: {
-      date: workerCompatibility.compatibilityDate,
-      flags: workerCompatibility.compatibilityFlags,
-    },
+    compatibility,
     observability: { enabled: true },
     workersDev: false,
     routes: [
@@ -148,7 +152,7 @@ export const cloud = Effect.gen(function* () {
     },
   });
   /** `Installation` in `cloud/projects`. */
-  return {
+  const installation = {
     prefix,
     edge: edge.workerName,
     sites: sites.name,
@@ -161,4 +165,22 @@ export const cloud = Effect.gen(function* () {
     studioDomain,
     domainsZone: ofCustomers?.zoneId ?? null,
   };
+  yield* Cloudflare.Worker("Engine", {
+    name: `${prefix}-engine`,
+    main: fileURLToPath(new URL("../../engine/src/worker.ts", import.meta.url)),
+    compatibility,
+    observability: { enabled: true },
+    // Only a Worker of this account that is bound to it can reach it.
+    workersDev: false,
+    /** The Runtime for the projects. The engine stores it once somebody asks which there are. */
+    assets: fileURLToPath(new URL("../../engine/dist/runtime", import.meta.url)),
+    env: {
+      INSTALLATION: installation,
+      ACCOUNT: account,
+      TOKEN: token,
+      BUILDS: builds,
+      DIRECTORY: directory,
+    },
+  });
+  return installation;
 });
