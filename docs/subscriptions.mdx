@@ -1,0 +1,49 @@
+---
+title: "Collect recurring payments"
+description: "Keep the club papers open while a member pays and let them cancel future payments."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@club.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    papers: content({
+      fields: { title: field.text(), copy: field.file({ private: true }) },
+    }),
+  },
+});
+```
+
+```ts title="src/membership.ts"
+import { action, money, query } from "pakshi";
+import { site } from "./site";
+
+export const join = action({
+  signedIn: true,
+  run: () =>
+    site.payments.start({
+      title: "Monthly membership",
+      amount: money(12, "GBP"),
+      every: "month",
+      opens: { papers: "all" },
+      returnTo: "/",
+    }),
+});
+
+export const member = query(() => site.access.has("papers", "all"));
+```
+
+Use [the payment form](./payments.mdx) for the first payment. A member can manage renewal from the receipt. A subscription's `manageUrl` works without sign-in. Give it only to the buyer.
+
+`every` accepts `"week"`, `"month"`, `"quarter"` or `"year"`. Set `first` to a different first amount for an introductory period. To sell access permanently in three monthly payments, add `times: 3`. The amount is one instalment. After the last payment the access stays.
+
+Use [access](./access.mdx) to decide what someone can open. A cancelled plan lasts until `paidUntil`. A failed renewal gives seven days to pay. A paused subscription opens nothing while paused. A subscription can create a record that expires with it. A record that already existed and was named in `for` stays.
+
+`subscription.renewed` and `payment.paid` describe the same successful renewal. Send one confirmation. Use `subscription.payment_failed`, `subscription.cancelled` and `subscription.ended` for distinct changes. For a test, pay once, call `local.declineRenewals()` and [advance the clock](./testing.mdx) past the renewal and grace period.

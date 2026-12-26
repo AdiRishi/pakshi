@@ -1,0 +1,72 @@
+---
+title: "Arrange Studio for staff"
+description: "Give the office a menu, an unanswered count, a report and a button to close an enquiry."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, form } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@harbour.example" },
+  accounts: { join: "invited" },
+  data: {
+    enquiries: form({
+      fields: {
+        name: field.text(),
+        message: field.text(),
+        answered: field.boolean({ visitor: "hidden", default: false }),
+      },
+    }),
+  },
+  studio: {
+    names: { people: "Patients" },
+    menu: [
+      { collection: "enquiries" },
+      { group: "Office", items: ["people", { report: "waiting" }] },
+    ],
+  },
+});
+```
+
+```ts title="src/handlers/office.ts"
+import { field } from "pakshi";
+import { site } from "../site";
+
+site.action("enquiries", "close", {
+  label: "Mark answered",
+  needs: "enquiries.edit",
+  when: { answered: false },
+  async run({ record }) {
+    await site.system.data.enquiries.update(record.id, { answered: true });
+    return "Marked answered.";
+  },
+});
+
+site.report("waiting", {
+  label: "Waiting for an answer",
+  needs: "enquiries.read",
+  columns: { name: field.text() },
+  rows: async () => {
+    const page = await site.system.data.enquiries.list({ where: { answered: false }, limit: 100 });
+    return page.items.map(({ name }) => ({ name }));
+  },
+});
+
+site.tile("open", {
+  label: "Unanswered",
+  needs: "enquiries.read",
+  run: async () => ({
+    value: await site.system.data.enquiries.count({ where: { answered: false } }),
+    to: { collection: "enquiries", where: { answered: false } },
+  }),
+});
+```
+
+Home comes first and Settings last. **Find** can still reach pages you leave out. Use [permissions](./roles.mdx) to restrict access. For the public site's menu use [menus](./singles.mdx).
+
+Pakshi checks `when` again when staff press the button. Add `confirm` for a consequential change or `input` for details staff must supply. A button acts as the business. Check `needs` before exposing the result.
+
+Reports calculate up to 1,000 rows when opened. This one shows the first 100. The tile counts every unanswered enquiry. For a count in the menu itself set `todo: { answered: false }` on the collection. Test with `local.press`, `local.report` and `local.tile`.
