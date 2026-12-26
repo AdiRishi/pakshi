@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
 import { writeAddress } from "../orders/rows.ts";
+import { personOf } from "../orders/steps.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
@@ -49,6 +50,10 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   if (!name)
     return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
   const place = order.collects ? null : yield* placeOf(address, phone);
+  const isSomebodyElse = email.toLowerCase() !== order.email?.toLowerCase();
+  const person = isSomebodyElse
+    ? yield* personOf({ ...order, email, name, phone: phone?.trim() || null })
+    : order.person_id;
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_send", "part_sent", "to_collect", "ready")),
     sql`UPDATE shop_orders SET ${sql.update({
@@ -56,6 +61,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
       email,
       phone: phone?.trim() || null,
       address: place && writeAddress(place),
+      person_id: person,
     })} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { ...order, name, email, phone }),
     // Emails about the money go there too.

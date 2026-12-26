@@ -137,6 +137,12 @@ it("keeps no note about what is deleted for good, in whichever way that happens"
     seo: { title: null, description: null, image: null },
   });
   const unpaid = await order("left", "draft", "nobody@home.example");
+  const asGuest = await order("as-guest", "placed", "ines@home.example");
+  await rows(
+    "UPDATE shop_orders SET person_id = ?, number = 1, paid_at = 1, fulfilment_state = 'sent' WHERE id = ?",
+    ines,
+    asGuest,
+  );
   const forgotten = await ask("Nobody");
   await rows(
     "UPDATE payments SET goods = ?, state = 'closed', closed_because = 'other_buyer' WHERE id = ?",
@@ -153,7 +159,7 @@ it("keeps no note about what is deleted for good, in whichever way that happens"
     { kind: "order", collection: null, id: unpaid },
     { kind: "payment", collection: null, id: forgotten },
     // What somebody bought before they had an account, with the address that it has now.
-    { kind: "order", collection: null, id: await order("as-guest", "placed", "ines@home.example") },
+    { kind: "order", collection: null, id: asGuest },
     { kind: "payment", collection: null, id: await ask("Ines") },
   ] as const;
   for (const about of things) await olga.call("notes.write", { about, text: "Pays in cash." });

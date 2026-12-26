@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  "account.order":
+    "Ena enn komann ki pankor peye oubien ki ankor lor sime. Kan li finn arive oubien finn anile, kapav efase.",
   notEnough: "Pena ase stok ankor pou enn zafer dan komann-la.",
   title: "Fini ou komann",
   lead: "Kot bizin avoy ou komann?",

@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
+  "account.order":
+    "एक ऑर्डर का भुगतान अभी नहीं हुआ है या वह अभी रास्ते में है। उसके पहुँचने या रद्द होने के बाद इसे हटाया जा सकता है।",
   notEnough: "ऑर्डर की किसी चीज़ का स्टॉक अब काफ़ी नहीं है।",
   title: "चेकआउट",
   lead: "आपका ऑर्डर कहाँ भेजना है?",

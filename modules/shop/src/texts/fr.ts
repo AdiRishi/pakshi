@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "account.order":
+    "Une commande n'est pas encore payée ou est encore en route. Une fois qu'elle est arrivée ou annulée, la suppression sera possible.",
   notEnough: "Il n'y a plus assez d'un article de la commande.",
   title: "Finaliser la commande",
   lead: "Où faut-il envoyer votre commande ?",

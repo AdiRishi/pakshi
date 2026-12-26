@@ -171,4 +171,11 @@ export const migrations: Migrations = [
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
     `DROP INDEX shop_orders_here`,
   ],
+  [
+    /* Whose order it is for staff, once it is placed. A guest is a person too. Only "account_id" says who
+       sees it on the website, because anybody can type the address of somebody else. */
+    `ALTER TABLE shop_orders ADD COLUMN person_id TEXT`,
+    `CREATE INDEX shop_orders_person ON shop_orders (person_id, placed_at)
+      WHERE person_id IS NOT NULL`,
+  ],
 ];

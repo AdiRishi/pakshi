@@ -24,6 +24,7 @@ import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
+import { buyers, eraseOrders } from "./customers/orders-of.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
 import { orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
 import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
@@ -62,7 +63,8 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
   answers: [
     answerTo(accounts, "moved", moveCart),
     answerTo(accounts, "readdressed", readdressOrders),
-    answerTo(accounts, "erased", forgetCart),
+    answerTo(accounts, "erased", (who) => Effect.andThen(eraseOrders(who), forgetCart(who))),
+    answerTo(accounts, "sets", () => buyers),
     answerTo(accounts, "opens", whatTheyOrdered),
     answerTo(published, "changed", followCatalogue),
     answerTo(published, "fitting", fittingProducts),

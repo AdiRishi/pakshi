@@ -72,6 +72,7 @@ const ordersTable: MoneyTable = {
       value: `CASE ${orderStatuses.map((one) => `WHEN ${conditions[one]} THEN '${one}'`).join(" ")} END`,
     },
     country: { field: { kind: "text" }, value: "country" },
+    person: { field: { kind: "text" }, value: "person_id" },
   },
 };
 

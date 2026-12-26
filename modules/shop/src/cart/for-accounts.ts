@@ -86,17 +86,10 @@ export const readdressOrders = Effect.fnUntraced(function* ({
   ]);
 });
 
-interface Erased {
-  readonly account: string;
-  readonly addresses: readonly string[];
-}
-/** The cart goes. Orders stay, as payments do, and what staff wrote about them goes with the person. */
-export const forgetCart = Effect.fnUntraced(function* ({ account, addresses }: Erased) {
+/** The cart goes with its owner. */
+export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
   const { sql, batch } = yield* Database;
-  const ids = sql<object>`SELECT id FROM shop_orders WHERE account_id = ${account}
-    OR (account_id IS NULL AND lower(email) IN (SELECT value FROM json_each(${JSON.stringify(addresses)})))`;
   yield* batch([
-    ...(yield* keepThingsOf(account, { kind: "order", ids })),
     sql`DELETE FROM shop_holds WHERE order_id IN
         (SELECT order_id FROM shop_carts WHERE owner = ${account})`,
     sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,

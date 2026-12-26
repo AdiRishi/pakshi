@@ -1,4 +1,6 @@
 export const en = {
+  "account.order":
+    "An order isn't paid yet, or is still on its way. Once it has arrived or is cancelled, this can be deleted.",
   notEnough: "There isn't enough of something in the order any more.",
   title: "Checkout",
   lead: "Where should your order go?",
