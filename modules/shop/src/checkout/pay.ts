@@ -33,6 +33,7 @@ const linesFor = Effect.fnUntraced(function* (
   delivery: Answers["delivery"],
 ) {
   const rate = yield* currentRate;
+  const nothing = writeTaxes(taxIn(0, rate));
   const line = (position: number, value: number) => {
     const taxes = writeTaxes(taxIn(value, rate));
     return {
@@ -43,6 +44,8 @@ const linesFor = Effect.fnUntraced(function* (
       taxes,
       unbilled_value: value,
       unbilled_taxes: taxes,
+      sent_value: 0,
+      sent_taxes: nothing,
     };
   };
   const { name: title, price } = delivery;

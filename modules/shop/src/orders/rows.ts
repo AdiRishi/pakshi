@@ -23,7 +23,7 @@ export const writeAddress = Schema.encodeSync(AddressText);
 export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
   place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
-const Taxes = Schema.fromJsonString(
+export const Taxes = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
       name: Schema.String,
@@ -92,6 +92,8 @@ export const LineRow = Schema.Struct({
   taxes: Taxes,
   unbilled_value: Schema.Int,
   unbilled_taxes: Taxes,
+  sent_value: Schema.Int,
+  sent_taxes: Taxes,
   cancelled: Schema.Int,
   returned: Schema.Int,
   /** How many have left in parcels, also if the buyer gave them back since. */
@@ -101,11 +103,26 @@ export const LineRow = Schema.Struct({
 });
 export type LineRow = typeof LineRow.Type;
 
-/** What is left of a line. */
-export const poolOf = (line: LineRow): Pool => ({
-  units: line.quantity - line.cancelled - line.returned,
+/** What of a line hasn't left the shop, or came back with its parcel. */
+export const poolHere = (line: LineRow): Pool => ({
+  units: line.quantity - line.cancelled - line.sent,
   value: line.unbilled_value,
   taxes: line.unbilled_taxes,
+});
+/** What of a line has left with parcels, and nobody gave it back. */
+export const poolOut = (line: LineRow): Pool => ({
+  units: line.sent - line.returned,
+  value: line.sent_value,
+  taxes: line.sent_taxes,
+});
+/** Columns for what one of the pools has now. */
+export const writeHere = ({ value, taxes }: Pool) => ({
+  unbilled_value: value,
+  unbilled_taxes: writeTaxes(taxes),
+});
+export const writeOut = ({ value, taxes }: Pool) => ({
+  sent_value: value,
+  sent_taxes: writeTaxes(taxes),
 });
 
 export const itemsIn = (lines: readonly LineRow[]) => lines.filter(({ kind }) => kind === "item");

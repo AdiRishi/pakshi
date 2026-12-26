@@ -415,8 +415,8 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     price_of: operation({
-      says: "What the buyer paid for some things of an order, to suggest it before a refund.",
-      input: { id: Schema.String, things: Things },
+      says: "What the buyer paid for some things of an order, to suggest it before a refund. Ask with `shelf` for things of a parcel that is back or lost.",
+      input: { id: Schema.String, from, things: Things },
       output: WireMoney,
       who: editing,
       reads: true,

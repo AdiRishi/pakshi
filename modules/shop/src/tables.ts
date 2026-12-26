@@ -205,4 +205,28 @@ export const migrations: Migrations = [
       WHERE arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
         OR (state = 'back' AND looked_at IS NULL)`,
   ],
+  [
+    /* A line has two pools, as "rules/books.ts" says. "unbilled" is what of its value hasn't left the shop,
+       and "sent" what has left and didn't come back. A parcel has the value of its pieces as they left,
+       and the first one carries the delivery too. */
+    `ALTER TABLE shop_order_lines ADD COLUMN sent_value INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE shop_order_lines ADD COLUMN sent_taxes TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE shop_parcel_lines ADD COLUMN value INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE shop_parcel_lines ADD COLUMN taxes TEXT NOT NULL DEFAULT '[]'`,
+    `INSERT INTO shop_parcel_lines (parcel_id, line_id, units) SELECT p.id, l.id, 1
+      FROM shop_parcels p JOIN shop_order_lines l ON l.order_id = p.order_id
+      WHERE p.state <> 'packed' AND p.number = 1 AND l.kind = 'delivery'`,
+    `UPDATE shop_order_lines SET sent = 1 WHERE kind = 'delivery'
+      AND EXISTS (SELECT 1 FROM shop_parcel_lines WHERE line_id = shop_order_lines.id)`,
+    `UPDATE shop_order_lines SET sent_value = unbilled_value, sent_taxes = unbilled_taxes
+      WHERE sent > 0 AND cancelled + sent = quantity`,
+    /* A tax of nothing still has its name and its rate. */
+    `UPDATE shop_order_lines SET (unbilled_value, unbilled_taxes) = (SELECT iif(sent_value > 0, 0,
+        unbilled_value), iif(sent_value > 0, (SELECT json_group_array(json_set(value, '$.base', 0,
+        '$.amount', 0)) FROM json_each(taxes)), unbilled_taxes))`,
+    `UPDATE shop_order_lines SET sent_taxes = (SELECT json_group_array(json_set(value, '$.base', 0,
+        '$.amount', 0)) FROM json_each(taxes)) WHERE sent_value = 0`,
+    `UPDATE shop_parcel_lines SET (value, taxes) = (SELECT sent_value, sent_taxes
+      FROM shop_order_lines WHERE id = line_id)`,
+  ],
 ];

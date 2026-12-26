@@ -28,7 +28,7 @@ it("takes a part of an order back, with the money or without", async () => {
   expect(await order()).toMatchObject({ canLeaveOut: "some" });
   await shop.staff("orders.send", { id, tracking: null });
   const things = [{ line: small, quantity: 2, restock: true }];
-  const amount = await shop.staff("orders.price_of", { id, things });
+  const amount = await shop.staff("orders.price_of", { id, from: "buyer", things });
   expect(amount).toEqual(pounds(2000));
   const wanted = { id, once: "a-parcel", from: "buyer", things, amount } as const;
   await Promise.all([

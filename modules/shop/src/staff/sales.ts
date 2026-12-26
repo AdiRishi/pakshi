@@ -91,7 +91,7 @@ export const showSales = Effect.fn("shop.sales")(function* ({
     quantity: number;
     total: number;
   }>`SELECT l.variant, l.title, l.options, max(o.paid_at),
-      sum(l.quantity - l.cancelled - l.returned) AS quantity, sum(l.unbilled_value) AS total
+      sum(l.quantity - l.cancelled - l.returned) AS quantity, sum(l.unbilled_value + l.sent_value) AS total
     FROM (SELECT id, paid_at FROM shop_orders WHERE ${sold}) o
       JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
     GROUP BY l.variant HAVING sum(l.quantity - l.cancelled - l.returned) > 0
