@@ -1,3 +1,4 @@
+import { permissionsIn } from "@repo/definition";
 import type { Files } from "@repo/files";
 import type { InputOf } from "@repo/module/contract";
 import {
@@ -9,6 +10,7 @@ import {
   type ExplainJob,
   type Limits,
   type Module,
+  Refusal,
   type ShownEmail as ShownKind,
   type Site,
 } from "@repo/module/runtime";
@@ -24,20 +26,23 @@ import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
 import { standing } from "./delivery/standing.ts";
 import { Email } from "./email.ts";
 import { countVisitorEmail } from "./sending/limits.ts";
+import { siteParts } from "./sending/parts.ts";
+import type { StaffAddresses } from "./staff-addresses.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
-import { withAddresses } from "./writing/addresses.ts";
 
 const readEmail = Schema.decodeUnknownSync(ShownEmail);
 
 /** An email about an email could fail for the same reason, and most of these are a wrong address. */
 const explainJob: ExplainJob = (_, payload) => {
-  const { to, subject } = readEmail(payload);
+  const { to, subject, staffPermission } = readEmail(payload);
   if (subject !== undefined)
     return {
       isQuiet: true,
       needs: "people.edit",
-      title: forStaff.said("job.one", { to, subject }),
+      title: staffPermission
+        ? forStaff.said("job.staff", { to })
+        : forStaff.said("job.one", { to, subject }),
     };
   return {
     isQuiet: true,
@@ -47,20 +52,31 @@ const explainJob: ExplainJob = (_, payload) => {
   };
 };
 
-/** `site.system.email.send`. The site writes paragraphs, and Pakshi doesn't know in which language. */
+/** `site.system.email.send`. The site writes in a language of its own. */
 const send = Effect.fnUntraced(function* ({
-  text,
+  parts,
   replyTo,
   unsubscribe,
   once,
   secret,
   ...asked
 }: InputOf<typeof email, "send">) {
-  const { extension } = yield* Call;
+  const { extension, release } = yield* Call;
   yield* countVisitorEmail;
+  const { to } = asked;
+  if (
+    typeof to !== "string" &&
+    to.staff !== "staff.edit" &&
+    !permissionsIn(release.definition).has(to.staff)
+  )
+    return yield* new Refusal({
+      code: "invalid",
+      fields: ["to"],
+      message: `"${to.staff}" isn't a permission of this site.`,
+    });
   yield* (yield* Email).send({
     ...asked,
-    parts: [{ text: withAddresses(text.replaceAll("\r\n", "\n").trim()) }],
+    parts: yield* siteParts(parts),
     language: null,
     replyTo: replyTo ?? undefined,
     unsubscribe: unsubscribe ?? undefined,
@@ -70,7 +86,7 @@ const send = Effect.fnUntraced(function* ({
   });
 });
 
-type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site;
+type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site | StaffAddresses;
 
 /** `emails` are those of all modules, for the page on which staff change their words. */
 export const emailModule = <Services>(

@@ -57,7 +57,7 @@ defineExtension({
   data: {},
   setup: (own, _options: {}) => ({
     // @ts-expect-error
-    hello: () => own.system.email.send({ to: "staff", subject: "x", text: "x" }),
+    hello: () => own.system.email.send({ to: { staff: "people.read" }, subject: "x", text: "x" }),
   }),
 });
 const kitepay = definePaymentProvider({

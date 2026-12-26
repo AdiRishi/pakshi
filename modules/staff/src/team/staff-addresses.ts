@@ -18,11 +18,12 @@ export const staffAddressesServiceLayer = Layer.effect(
   Effect.gen(function* () {
     const database = yield* Database;
     const { sql } = database;
-    const readAll = SqlSchema.findAll({
-      Request: Schema.Void,
+    const subscribers = SqlSchema.findAll({
+      Request: Schema.NullOr(Schema.String),
       Result: Row,
-      execute: () =>
-        sql`SELECT email, language, role FROM staff_users WHERE getsEmails = 1 ORDER BY email`,
+      execute: (email) =>
+        sql`SELECT email, language, role FROM staff_users WHERE getsEmails = 1
+          ${email === null ? sql`` : sql`AND email = ${email}`} ORDER BY email`,
     });
     const readOne = SqlSchema.findAll({
       Request: Schema.String,
@@ -39,8 +40,8 @@ export const staffAddressesServiceLayer = Layer.effect(
       Effect.provideService(Database, database),
     );
     return StaffAddresses.of({
-      list: Effect.fnUntraced(function* (permission) {
-        const all = yield* withPermissions(yield* readAll());
+      list: Effect.fnUntraced(function* (permission, email) {
+        const all = yield* withPermissions(yield* subscribers(email ?? null));
         return permission === undefined
           ? all
           : all.filter(({ permissions }) => permissions.includes(permission));

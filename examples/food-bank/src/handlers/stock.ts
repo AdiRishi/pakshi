@@ -65,7 +65,7 @@ site.job("monday-email", {
       `${showUseBy(useBy)}: ${left} x ${food}, shelf ${shelf}`;
 
     await site.system.email.send({
-      to: "staff",
+      to: { staff: "lots.read" },
       subject: `This week: ${short.length} short, ${soon.length - late.length} to use soon`,
       text: [
         lines(

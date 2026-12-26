@@ -14,13 +14,18 @@ export interface StaffReader {
   readonly permissions: readonly Permission[] | null;
 }
 
-/** Who reads the emails to staff. The staff module knows, because each person chooses in Studio. */
+/**
+ * Staff choose in Studio whether to receive emails. Their permissions depend on the current release.
+ *
+ * @effect-expect-leaking Call
+ */
 export class StaffAddresses extends Context.Service<
   StaffAddresses,
   {
-    /** Everybody who gets what is sent to "staff", or those of them who have a permission. */
+    /** Subscribers who have the permission, optionally limited to one address for delivery. */
     readonly list: (
       permission?: Permission,
+      email?: string,
     ) => Effect.Effect<readonly StaffReader[], SqlError | Schema.SchemaError, Call>;
     /** Whoever has this address. Somebody who isn't on the staff has no language either. */
     readonly find: (

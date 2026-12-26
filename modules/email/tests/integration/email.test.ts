@@ -37,6 +37,30 @@ it("limits a visitor across addresses without blocking a neighbour or a job", as
   expect(await send("mira", "sixth@home.example")).toEqual({ ok: null });
 });
 
+it("keeps a session's daily limit across changes of guest cookie", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T09:00:00Z") });
+  const site = await openSite();
+  const send = () =>
+    site.send(
+      { to: "asha@home.example" },
+      {
+        browser: {
+          session: "asha",
+          guest: crypto.randomUUID(),
+          preview: null,
+          address: "192.0.2.1",
+        },
+      },
+    );
+  for (let hour = 0; hour < 20; hour++) {
+    expect(await send()).toEqual({ ok: null });
+    vi.advanceTimersByTime(3_600_000);
+  }
+  expect(await send()).toMatchObject({ refused: { code: "too_many" } });
+  vi.advanceTimersByTime(4 * 3_600_000);
+  expect(await send()).toEqual({ ok: null });
+});
+
 it("doesn't repeat the emails of a job that runs again", async () => {
   const site = await openSite();
   const job = async (run: string) => {
@@ -234,19 +258,52 @@ it("tells staff once why many emails failed, and sends all of them again togethe
   expect(await site.problems()).toHaveLength(1);
 });
 
-it("sends each member of staff an email of their own", async () => {
-  const site = await openSite({
-    staff: [
-      { email: "mira@school.example", language: null, permissions: [] },
-      { email: "jon@school.example", language: "fr", permissions: [] },
-    ],
+it("withholds a queued email when a colleague loses permission", async () => {
+  const staff = [
+    { email: "mira@school.example", language: null, permissions: ["settings.edit"] as const },
+  ];
+  const site = await openSite({ staff });
+  expect(await site.send({ to: { staff: "settings.edit" } })).toEqual({ ok: null });
+  expect(site.queue).toHaveLength(1);
+  staff.pop();
+  expect(await site.emails()).toEqual([]);
+});
+
+it("writes both versions from the same parts and escapes the reader's words", async () => {
+  const site = await openSite();
+  const picture = { alt: 'A "blue" <door>', url: "https://site.example/door.jpg?a=1&b=2" };
+  const button = { label: "Go <inside>", url: "https://site.example/room?a=1&b=2" };
+  await site.send({
+    to: "asha@home.example",
+    parts: [{ heading: "Tom & Asha" }, { text: "<b>Hello</b>" }, { picture }, { button }],
   });
-  await site.send({ to: "staff", once: "locker:4" });
-  await site.send({ to: "staff", once: "locker:4" });
-  expect((await site.emails()).map(({ to }) => to).toSorted()).toEqual([
-    "jon@school.example",
-    "mira@school.example",
-  ]);
+  const [email] = await site.emails();
+  expect(email?.text).toBe(
+    'Tom & Asha\n\n<b>Hello</b>\n\nA "blue" <door>\nhttps://site.example/door.jpg?a=1&b=2\n\nGo <inside>\nhttps://site.example/room?a=1&b=2\n\n-- \nTom & Asha\'s school\nhttps://site.example',
+  );
+  expect(email?.html).toContain("Tom &amp; Asha");
+  expect(email?.html).toContain("&lt;b&gt;Hello&lt;/b&gt;");
+  expect(email?.html).toContain('alt="A &quot;blue&quot; &lt;door&gt;"');
+  expect(email?.html).toContain('src="https://site.example/door.jpg?a=1&amp;b=2"');
+  expect(email?.html).toContain('href="https://site.example/room?a=1&amp;b=2"');
+  expect(email?.html).toContain("Go &lt;inside&gt;");
+});
+
+it("refuses unsafe addresses before queuing an email", async () => {
+  const site = await openSite();
+  const to = "asha@home.example";
+  for (const url of [
+    "javascript:alert(1)",
+    "/room",
+    "https://site.example@elsewhere.example/",
+    "data:text/html,hello",
+  ]) {
+    for (const part of [{ button: { label: "Open", url } }, { picture: { alt: "Door", url } }])
+      expect(await site.send({ to, parts: [part] })).toMatchObject({
+        refused: { code: "invalid", fields: ["parts.0"] },
+      });
+  }
+  expect(await site.emails()).toEqual([]);
 });
 
 it("writes a page with links from plain paragraphs, and trusts no text", async () => {
@@ -269,6 +326,12 @@ it("writes a page with links from plain paragraphs, and trusts no text", async (
 
 it("tells the caller that an address can't be right", async () => {
   const site = await openSite();
+  expect(await site.send({ to: "staff" })).toMatchObject({
+    refused: { code: "invalid", fields: ["to"] },
+  });
+  expect(await site.send({ to: { staff: "payments.read" } })).toMatchObject({
+    refused: { code: "invalid", fields: ["to"] },
+  });
   expect(await site.send({ to: "asha@home" })).toMatchObject({
     refused: { code: "invalid", fields: ["to"] },
   });

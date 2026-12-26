@@ -10,12 +10,19 @@ site.job("first-of-the-month", {
     const [readMonth, quiet] = await Promise.all([openBooks(), listQuietStudents()]);
     const month = readMonth(monthOf(hoursAfter(now, -24)));
     await site.system.email.send({
-      to: "staff",
-      subject: `Your music room in ${month.month}`,
+      to: { staff: "payments.read" },
+      subject: `Membership and payments in ${month.month}`,
       text: [
         `Members: ${month.came} came, ${month.went} went.`,
         `In rupees: ${month.rupeesIn.text} came in, ${month.rupeesBack.text} went back.`,
         `In pounds: ${month.poundsIn.text} came in, ${month.poundsBack.text} went back.`,
+      ].join("\n\n"),
+      once: `month:${month.month}`,
+    });
+    await site.system.email.send({
+      to: { staff: "progress.read" },
+      subject: `Practice in ${month.month}`,
+      text: [
         quiet.length
           ? `They haven’t practised for three weeks:`
           : "Everybody has practised in the last three weeks.",
@@ -24,7 +31,7 @@ site.job("first-of-the-month", {
             `${name}, ${email ?? "no email"}, ${lastPractice ? `last on ${dateInChennai(lastPractice)}` : "never so far"}`,
         ),
       ].join("\n\n"),
-      once: `month:${month.month}`,
+      once: `practice:${month.month}`,
     });
   },
 });
