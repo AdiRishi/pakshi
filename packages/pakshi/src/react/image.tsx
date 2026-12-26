@@ -1,15 +1,18 @@
 import { imageWidths } from "@repo/definition/wire";
 import type { ImageValue } from "@repo/module/site";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 /** Shows a picture from Pakshi in the size that the screen needs. */
 export function Image({
-  image: { url, alt, width, height },
+  image: { url, alt, width, height, focus },
+  style,
   sizes = "100vw",
   priority = false,
   className,
 }: {
-  image: ImageValue;
+  /** `focus` can be left out for a picture that doesn't come from Pakshi. */
+  image: Omit<ImageValue, "focus"> & Partial<Pick<ImageValue, "focus">>;
+  style?: CSSProperties;
   sizes?: string;
   priority?: boolean;
   className?: string;
@@ -29,6 +32,11 @@ export function Image({
       fetchPriority={priority ? "high" : undefined}
       decoding="async"
       className={className}
+      // Where `object-fit: cover` cuts the picture, the point that staff chose stays in view.
+      style={{
+        ...(focus && { objectPosition: `${focus.x * 100}% ${focus.y * 100}%` }),
+        ...style,
+      }}
     />
   );
 }
