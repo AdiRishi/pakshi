@@ -186,6 +186,20 @@ it("stops the subscriptions of an account that is deleted, and keeps the books",
   expect((await asha.get(open.url)).text).toContain("This payment was cancelled");
 });
 
+it("gives nobody new what a deleted guest paid with the same address", async () => {
+  const site = await openSite();
+  const email = "bea@home.example";
+  await browserOf(site, null, "the-library").buy({ title: "Choir", email });
+  const about = { accountId: "bea" };
+  expect(await site.staff("money.about", { about })).toHaveProperty("payments.length", 1);
+
+  await site.during(tell(accounts, "erased", { account: "bea-before", addresses: [email] }));
+  expect(await site.staff("money.about", { about })).toMatchObject({ paid: [], payments: [] });
+  expect(
+    await site.staff("money.payments", { search: email, show: "all", cursor: null }),
+  ).toHaveProperty("items.length", 1);
+});
+
 it("writes to a new address, and closes the links that the old mailbox has", async () => {
   const site = await openSite();
   const [before, now] = ["asha@home.example", "asha@work.example"];

@@ -85,4 +85,13 @@ export const migrations: Migrations = [
     `CREATE INDEX accounts_open_codes_asked_at ON accounts_open_codes (asked_at)`,
     `CREATE INDEX accounts_open_codes_mark ON accounts_open_codes (mark)`,
   ],
+  [
+    /* Staff make them, such as "Wholesale". */
+    `CREATE TABLE accounts_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE accounts_in_groups (
+      group_id TEXT NOT NULL REFERENCES accounts_groups (id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      PRIMARY KEY (group_id, account_id)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX accounts_in_groups_of ON accounts_in_groups (account_id)`,
+  ],
 ];

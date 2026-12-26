@@ -150,7 +150,7 @@ const labels = {
 const asha: OrderNews = {
   number: "1282",
   name: "Asha Rao",
-  url: "https://shop.example/pakshi/order/8f2c1d",
+  url: "https://site.example/pakshi/order/8f2c1d",
   things: [
     { title: "Moor jumper", options: { Size: "S", Colour: "Moss" }, quantity: 1 },
     { title: "Wool socks", options: { Size: "38 to 40" }, quantity: 2 },
@@ -251,4 +251,26 @@ export const orderUnpaid = defineEmail({
   }),
   example: Effect.succeed(asha),
   real: lastOrder((sql) => sql`paid_at IS NULL`, orderNews),
+});
+
+/** Somebody else can have the link in the emails so far. */
+export const orderLink = defineEmail({
+  id: "shop.link",
+  title: forStaff.said("email.link"),
+  when: forStaff.said("email.linkWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.link",
+    heading: "mail.linkHeading",
+    opening: "mail.linkText",
+    button: "page.see",
+  },
+  labels,
+  write: (order: OrderNews) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: [thingsOf(order)],
+  }),
+  example: Effect.succeed(asha),
+  real: lastOrder((sql) => sql`paid_at IS NOT NULL`, orderNews),
 });

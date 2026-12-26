@@ -314,8 +314,9 @@ it("leads whoever has paid to the page of their order, which opens on another de
     goesTo: ["GB"],
     notTo: [],
     collects: false,
-    price: { $money: [395, "GBP"] },
+    price: { by: "order", price: { $money: [395, "GBP"] } },
     freeFrom: null,
+    notFor: [],
   });
 
   await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });

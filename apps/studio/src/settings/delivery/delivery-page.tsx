@@ -4,6 +4,7 @@ import {
   Form,
   Loaded,
   MoneyField,
+  NumberField,
   RadioField,
   TextField,
   toast,
@@ -25,6 +26,8 @@ import { useSite, useSiteLanguageName, type Site } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { deliveriesQuery, type Delivery, type Zone, zonesQuery } from "./data.ts";
 import { PlacesField } from "./places-field.tsx";
+import { StepsField } from "./steps-field.tsx";
+import { firstStep, type PricedBy, priceOf, type Step, stepsOf } from "./steps.ts";
 import { words } from "./words.ts";
 
 type Shop = NonNullable<Site["shop"]>;
@@ -67,9 +70,17 @@ interface Values {
   help: Translated;
   goesTo: readonly string[];
   notTo: readonly string[];
-  price: number | null;
+  by: PricedBy;
+  steps: readonly Step[];
+  gramsWithout: number | null;
+  /** As somebody types them, with commas between them. */
+  notFor: string;
   freeFrom: number | null;
 }
+
+/** What costs nothing can't become free. */
+const isAlwaysFree = ({ by, steps }: Pick<Values, "by" | "steps">) =>
+  by === "order" && steps[0]?.price === 0;
 
 interface DeliveryFormProps {
   shop: Shop;
@@ -110,15 +121,29 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
       help: delivery?.help ?? {},
       goesTo: delivery && !delivery.collects ? delivery.goesTo.filter(isThere) : deliverTo,
       notTo: delivery?.notTo.filter(isThere) ?? [],
-      price: delivery?.price.$money[0] ?? null,
+      by: delivery?.price.by ?? "order",
+      steps: delivery ? stepsOf(delivery.price) : [firstStep()],
+      gramsWithout: delivery?.price.by === "weight" ? delivery.price.gramsWithout : null,
       freeFrom: delivery?.freeFrom?.$money[0] ?? null,
+      notFor: delivery?.notFor.join(", ") ?? "",
     },
-    required: ["price"],
-    check: ({ how, name, goesTo }) => ({
+    required: ({ by }) => (by === "weight" ? ["gramsWithout"] : []),
+    check: ({ how, name, goesTo, by, steps }) => ({
       name: name[language]?.trim() ? undefined : texts.form.missing,
       goesTo: how === "send" && !goesTo.length ? text.nowhere : undefined,
+      ...Object.fromEntries(
+        steps.flatMap(({ upTo, price }, index) => {
+          const before = steps[index - 1]?.upTo ?? 0;
+          const isLast = index === steps.length - 1;
+          const limit = upTo === null ? !isLast && text.onlyLast : upTo <= before && text.goUp;
+          return [
+            ...(price === null ? [[`steps.${index}.price`, texts.form.missing]] : []),
+            ...(by !== "order" && limit ? [[`steps.${index}.upTo`, limit]] : []),
+          ];
+        }),
+      ),
     }),
-    save: async ({ how, name, help, goesTo, notTo, price, freeFrom }) => {
+    save: async ({ how, name, help, goesTo, notTo, by, steps, gramsWithout, freeFrom, notFor }) => {
       await api.call("shop.save_delivery", {
         id,
         name: withoutEmpty(name),
@@ -126,14 +151,16 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
         goesTo: how === "collect" ? [] : goesTo,
         notTo: how === "collect" ? [] : notTo.filter(isWithin(goesTo)),
         collects: how === "collect",
-        price: wireMoney(price ?? 0, currency),
-        // What costs nothing can't become free.
-        freeFrom: !price || freeFrom === null ? null : wireMoney(freeFrom, currency),
+        price: priceOf(by, steps, gramsWithout ?? 0, currency),
+        freeFrom:
+          isAlwaysFree({ by, steps }) || freeFrom === null ? null : wireMoney(freeFrom, currency),
+        notFor: how === "collect" ? [] : notFor.split(","),
       });
       await refreshShopAndMoney(client);
     },
   });
   const goBack = () => navigate({ to: "/settings/delivery", ignoreBlocker: true });
+  const { by, steps } = form.values;
   const collects = form.values.how === "collect";
   const exceptions = places.filter(({ value }) => isWithin(form.values.goesTo)(value));
 
@@ -210,14 +237,53 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
               {...form.field("notTo")}
             />
           )}
-          <FieldRow>
-            <MoneyField
-              label={text.price}
-              hint={text.priceHint}
+          {!collects && (
+            <TextField label={text.notFor} hint={text.notForHint} {...form.field("notFor")} />
+          )}
+          <RadioField
+            label={text.pricedBy}
+            choices={(["order", "weight", "value"] as const).map((value) => ({
+              value,
+              label: text.byKind[value],
+            }))}
+            value={by}
+            onChange={(next) => {
+              if (!next) return;
+              form.change("by", next);
+              // A limit in grams is no amount.
+              form.change("steps", [firstStep(steps[0]?.price)]);
+            }}
+          />
+          {by !== "order" && (
+            <StepsField
+              by={by}
               currency={currency}
-              {...form.field("price")}
+              field={form.field("steps")}
+              mistakeAt={(path) => form.mistakeAt(`steps.${path}`)}
             />
-            {form.values.price !== 0 && (
+          )}
+          {by === "weight" && (
+            <NumberField
+              label={text.gramsWithout}
+              hint={text.gramsWithoutHint}
+              min={1}
+              unit="g"
+              {...form.field("gramsWithout")}
+            />
+          )}
+          <FieldRow>
+            {by === "order" && (
+              <MoneyField
+                label={text.price}
+                hint={text.priceHint}
+                currency={currency}
+                value={steps[0]?.price ?? null}
+                onChange={(price) => form.change("steps", [firstStep(price)])}
+                error={form.mistakeAt("steps.0.price")}
+                isRequired
+              />
+            )}
+            {!isAlwaysFree(form.values) && (
               <MoneyField
                 label={text.freeFromLabel}
                 hint={text.freeFromHint}

@@ -47,6 +47,31 @@ export const words = inLanguages({
     zoneNote: "It counts for every delivery that names this zone.",
     deleteZoneWhy: "A zone that a delivery still names can't be deleted.",
     postcodeCount: (count: string) => `Postcodes: ${count}`,
+    pricedBy: "What the price depends on",
+    byKind: {
+      order: "One price for every order",
+      weight: "The weight of the order",
+      value: "What the things cost",
+    },
+    steps: "Prices",
+    stepsHint: {
+      weight:
+        "Leave the last weight empty if its price is for everything heavier. If it has a limit, no heavier order can have this delivery.",
+      value:
+        "Leave the last amount empty if its price is for everything above. If it has a limit, no order above it can have this delivery.",
+    },
+    upTo: "Up to",
+    addStep: "Add a price",
+    removeStep: "Remove this price",
+    goUp: "Each limit has to be higher than the one before it.",
+    onlyLast: "Only the last one can stay empty.",
+    gramsWithout: "A thing without a weight counts as",
+    gramsWithoutHint:
+      "Write the weight of a product on its page, so that nobody pays too much or too little.",
+    from: (amount: string) => `from ${amount}`,
+    notFor: "Not for products with these tags",
+    notForHint:
+      "With commas between them, such as: fuel, glass. An order with one of them can't have this delivery.",
     price: "Price",
     priceHint: "0 if it's free.",
     freeFromLabel: "Free from",
@@ -103,6 +128,31 @@ export const words = inLanguages({
     zoneNote: "Cela compte pour chaque livraison qui nomme cette zone.",
     deleteZoneWhy: "Une zone qu'une livraison nomme encore ne peut pas être supprimée.",
     postcodeCount: (count) => `Codes postaux : ${count}`,
+    pricedBy: "De quoi dépend le prix",
+    byKind: {
+      order: "Un seul prix pour toutes les commandes",
+      weight: "Le poids de la commande",
+      value: "Le prix des articles",
+    },
+    steps: "Prix",
+    stepsHint: {
+      weight:
+        "Laissez le dernier poids vide si son prix vaut pour tout ce qui est plus lourd. S'il y a une limite, aucune commande plus lourde ne peut avoir cette livraison.",
+      value:
+        "Laissez le dernier montant vide si son prix vaut pour tout ce qui est au-dessus. S'il y a une limite, aucune commande plus chère ne peut avoir cette livraison.",
+    },
+    upTo: "Jusqu'à",
+    addStep: "Ajouter un prix",
+    removeStep: "Retirer ce prix",
+    goUp: "Chaque limite doit être plus haute que la précédente.",
+    onlyLast: "Seule la dernière peut rester vide.",
+    gramsWithout: "Un article sans poids compte pour",
+    gramsWithoutHint:
+      "Indiquez le poids d'un article sur sa page, pour que personne ne paie trop ou trop peu.",
+    from: (amount) => `dès ${amount}`,
+    notFor: "Pas pour les articles avec ces étiquettes",
+    notForHint:
+      "Séparées par des virgules, par exemple : essence, verre. Une commande qui en contient un ne peut pas avoir cette livraison.",
     price: "Prix",
     priceHint: "0 si c'est gratuit.",
     freeFromLabel: "Gratuite dès",

@@ -563,12 +563,25 @@ it("ends the links in old emails once an order has another email address or no b
   expect(await read(first)).toContain(notThere);
   const second = await link();
   expect(await read(second)).toContain("99 Secret Lane");
+  await shop.settle();
+  expect(shop.emails.at(-1)).toMatchObject({
+    to: "asha@new.example",
+    subject: "The new link to your order 1001",
+    text: expect.stringContaining(second),
+  });
+  // She has sent that one to a group of friends.
+  await shop.staff("orders.new_link", { id });
+  await shop.settle();
+  expect(await read(second)).toContain(notThere);
+  expect(shop.emails.at(-1)?.text).toContain(await link());
   await shop.staff("orders.change_buyer", { ...buyer, email: "asha@home.example" });
 
   const third = await link();
   await shop.changeAddress("asha", "asha@home.example", "asha@work.example");
   expect(await read(third)).toContain(notThere);
   const last = await link();
+  // Nobody can be deleted before their order has left.
+  await shop.staff("orders.send", { id, tracking: null });
   await shop.erase("asha");
   expect(await read(last)).toContain(notThere);
 });

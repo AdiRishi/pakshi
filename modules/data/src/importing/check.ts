@@ -1,8 +1,7 @@
 import { readGiven, type Stored } from "@repo/fields";
 import { type DescribedFile, Files } from "@repo/files";
-import { Call, Database, isOneOf, type Refusal, rowsOf } from "@repo/module/runtime";
+import { Call, type Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
 import { hadNoAnswer, refusalOf } from "../checks/ask-site.ts";
 import { findRefused } from "../checks/content.ts";
@@ -12,7 +11,8 @@ import { type Draft, emptyDraft } from "../publishing/draft.ts";
 import { finished } from "../publishing/finished.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
-import { Collections, findCollection } from "../schema/collections.ts";
+import { findMissing } from "../reading/missing.ts";
+import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { people, referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
@@ -147,32 +147,6 @@ const checkPerson = Effect.fnUntraced(
     Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
   ),
 );
-
-const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
-
-/** Says which of these point at nothing, also in a collection that staff don't see. */
-const findMissing = Effect.fnUntraced(function* (references: readonly Reference[]) {
-  const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
-  const there = new Set<string>();
-  for (const [to, some] of Map.groupBy(references, (one) => one.to)) {
-    const collection = collections.get(to);
-    if (!collection) continue;
-    const isAsked = isOneOf(
-      sql,
-      "id",
-      some.map(({ id }) => id),
-    );
-    const found = yield* readIds(
-      isContent(collection.definition)
-        ? sql`SELECT id FROM pakshi_entries
-            WHERE collection = ${to} AND deleted_at IS NULL AND ${isAsked}`
-        : sql`SELECT id FROM ${sql(collection.table)} WHERE deleted_at IS NULL AND ${isAsked}`,
-    );
-    for (const { id } of found) there.add(`${to}/${id}`);
-  }
-  return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
-});
 
 /** What the rule of the site says about a row. If it doesn't answer, nobody can say that all is right. */
 const askAbout = Effect.fnUntraced(

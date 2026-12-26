@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  "account.order":
+    "Ena enn komann ki pankor peye oubien ki ankor lor sime. Kan li finn arive oubien finn anile, kapav efase.",
   notEnough: "Pena ase stok ankor pou enn zafer dan komann-la.",
   title: "Fini ou komann",
   lead: "Kot bizin avoy ou komann?",
@@ -26,6 +28,8 @@ export const mfe = translation<typeof en>()({
   addressOnly: "Zis si nou livre li.",
   none: "Pou lemoman nou pa livre dan sa pei-la: {country}. Swazir enn lot pei, ouswa ekrir nou.",
   noneHere: "Pou lemoman nou pa livre dan sa ladres-la. Esey enn lot ladres, ouswa ekrir nou.",
+  tooMuch: "Nou pa kapav livre enn komann sa gro-la. Tir kiksoz dan ou panie, ouswa ekrir nou.",
+  notTaken: "Nou pa kapav livre ou sa: {things}. Tir li dan ou panie, ouswa ekrir nou.",
   placeFirst: "Ekrir ou ladres pou trouve kouma ou komann kapav ariv kot ou.",
   showDeliveries: "Montre bann livrezon",
   pay: "Pey {amount}",
@@ -59,6 +63,10 @@ export const mfe = translation<typeof en>()({
   "mail.sentText": "Bonzour {name}, nou finn avoy ou komann {number}.",
   "mail.ready": "Ou komann {number} finn pare",
   "mail.readyText": "Bonzour {name}, ou komann {number} finn pare. Ou kapav vinn pran li.",
+  "mail.link": "Nouvo lien pou ou komann {number}",
+  "mail.linkHeading": "Nouvo lien pou ou komann",
+  "mail.linkText":
+    "Bonzour {name}, ala nouvo lien pou ou komann {number}. Lien dan nou bann imel avan nepli marse.",
   "mail.unpaid": "Ou komann {number} finn anile",
   "mail.unpaidHeading": "Ou komann finn anile",
   "mail.unpaidText":

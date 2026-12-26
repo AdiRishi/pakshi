@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
+  "account.order": "هناك طلب لم يُدفع بعد أو ما زال في الطريق. يمكن الحذف بعد وصوله أو إلغائه.",
   notEnough: "لم تعد الكمية المتوفرة من أحد أصناف الطلب كافية.",
   title: "إتمام الطلب",
   lead: "إلى أين نرسل طلبك؟",
@@ -26,6 +27,8 @@ export const ar = translation<typeof en>()({
   addressOnly: "فقط إذا كنا سنوصله إليك.",
   none: "لا نوصل حاليًا إلى هذا البلد: {country}. اختر بلدًا آخر، أو راسلنا.",
   noneHere: "لا نوصل حاليًا إلى هذا العنوان. جرّب عنوانًا آخر، أو راسلنا.",
+  tooMuch: "لا يمكننا توصيل طلب بهذا الحجم إليك. أزل شيئًا من سلتك، أو راسلنا.",
+  notTaken: "لا يمكننا توصيل هذا إليك: {things}. أزله من سلتك، أو راسلنا.",
   placeFirst: "اكتب عنوانك لترى كيف يمكن أن يصلك طلبك.",
   showDeliveries: "اعرض طرق التوصيل",
   pay: "ادفع {amount}",
@@ -68,6 +71,10 @@ export const ar = translation<typeof en>()({
   "mail.sentText": "مرحبًا {name}، لقد أرسلنا طلبك {number}.",
   "mail.ready": "طلبك {number} جاهز",
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
+  "mail.link": "الرابط الجديد لطلبك {number}",
+  "mail.linkHeading": "الرابط الجديد لطلبك",
+  "mail.linkText":
+    "مرحبًا {name}، هذا هو الرابط الجديد لطلبك {number}. لم يعد الرابط في رسائلنا السابقة يعمل.",
   "mail.unpaid": "أُلغي طلبك {number}",
   "mail.unpaidHeading": "أُلغي طلبك",
   "mail.unpaidText":

@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
+  "account.order":
+    "एक ऑर्डर का भुगतान अभी नहीं हुआ है या वह अभी रास्ते में है। उसके पहुँचने या रद्द होने के बाद इसे हटाया जा सकता है।",
   notEnough: "ऑर्डर की किसी चीज़ का स्टॉक अब काफ़ी नहीं है।",
   title: "चेकआउट",
   lead: "आपका ऑर्डर कहाँ भेजना है?",
@@ -26,6 +28,8 @@ export const hi = translation<typeof en>()({
   addressOnly: "सिर्फ़ डिलीवरी चुनने पर।",
   none: "हम फ़िलहाल इस देश में डिलीवरी नहीं करते: {country}। कोई दूसरा देश चुनें, या हमें लिखें।",
   noneHere: "हम फ़िलहाल इस पते पर डिलीवरी नहीं करते। कोई दूसरा पता लिखें, या हमें लिखें।",
+  tooMuch: "इतना बड़ा ऑर्डर हम आप तक नहीं पहुँचा सकते। अपने कार्ट से कुछ हटाएँ, या हमें लिखें।",
+  notTaken: "हम आप तक यह नहीं पहुँचा सकते: {things}। इसे अपने कार्ट से हटाएँ, या हमें लिखें।",
   placeFirst: "अपना पता लिखें, फिर आप देखेंगे कि आपका ऑर्डर कैसे पहुँच सकता है।",
   showDeliveries: "डिलीवरी के तरीके दिखाएँ",
   pay: "{amount} पे करें",
@@ -59,6 +63,10 @@ export const hi = translation<typeof en>()({
   "mail.sentText": "नमस्ते {name}, हमने आपका ऑर्डर {number} भेज दिया है।",
   "mail.ready": "आपका ऑर्डर {number} तैयार है",
   "mail.readyText": "नमस्ते {name}, आपका ऑर्डर {number} तैयार है। आप इसे लेने आ सकते हैं।",
+  "mail.link": "आपके ऑर्डर {number} का नया लिंक",
+  "mail.linkHeading": "आपके ऑर्डर का नया लिंक",
+  "mail.linkText":
+    "नमस्ते {name}, यह आपके ऑर्डर {number} का नया लिंक है। हमारे पिछले ईमेल का लिंक अब काम नहीं करता।",
   "mail.unpaid": "आपका ऑर्डर {number} रद्द हो गया है",
   "mail.unpaidHeading": "आपका ऑर्डर रद्द हो गया है",
   "mail.unpaidText":

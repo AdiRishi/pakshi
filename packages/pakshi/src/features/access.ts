@@ -1,5 +1,5 @@
 import { wireDate } from "@repo/definition/wire";
-import type { Collection } from "@repo/module/site";
+import type { Collection, ReferenceField } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
@@ -16,19 +16,38 @@ export interface Access<S extends SiteDefinition> {
   /** Whether the visitor may open this. `false` if they aren't signed in. `has("recipes", "all")` asks whether they may open everything in it. */
   has(collection: keyof Opens<S> & string, id: string): Promise<boolean>;
 }
+/** Where a field of accounts points, such as `families` with `familyId: field.reference({ to: "families" })`. */
+type Shared<S extends SiteDefinition> = S["accounts"] extends { readonly fields: infer F }
+  ? {
+      [K in keyof F]: F[K] extends ReferenceField<infer To, any, any, any, any> ? To : never;
+    }[keyof F]
+  : never;
+/**
+ * Who gets it: a person, or everybody whose account points at a record, as in `{ to: { families: id } }`.
+ * They have it for as long as they belong there.
+ */
+export type Whose<S extends SiteDefinition> =
+  | { readonly accountId: string; readonly to?: never }
+  | {
+      readonly to: { readonly [N in Shared<S>]: { readonly [K in N]: string } }[Shared<S>];
+      readonly accountId?: never;
+    };
 export interface AccessSystem<S extends SiteDefinition> {
   /** Whether this account may open an entry, or everything with "all". */
-  has(
-    collection: keyof Opens<S> & string,
-    id: string,
-    whose: { accountId: string },
-  ): Promise<boolean>;
+  has(collection: keyof Opens<S> & string, id: string, whose: Whose<S>): Promise<boolean>;
   /** Everyone who may open something in this collection now, one row for each person. */
   holders(collection: keyof Opens<S> & string): AsyncIterable<Holder<PersonOf<S>>>;
-  /** Gives access without a payment. An empty list is refused as "invalid". */
-  give(access: { accountId: string; opens: NonEmpty<Opens<S>>; until?: Date }): Promise<void>;
-  /** Ends what `give` or staff gave. It leaves paid access alone: refund the payment for that. */
-  end(access: { accountId: string; opens: NonEmpty<Opens<S>> }): Promise<void>;
+  /**
+   * Gives access without a payment, to a person or with `to` to a record that accounts point at. An
+   * empty list is refused as "invalid".
+   */
+  give(access: Whose<S> & { opens: NonEmpty<Opens<S>>; until?: Date }): Promise<void>;
+  /**
+   * Ends what `give` or staff gave. It leaves paid access alone: refund the payment for that. What a
+   * record has ends only here. No refund ends it by itself, neither all of a payment nor a part, so do
+   * it in your handler of `payment.refunded`, once `payment.status` is "refunded".
+   */
+  end(access: Whose<S> & { opens: NonEmpty<Opens<S>> }): Promise<void>;
 }
 export interface Holder<A> {
   readonly account: A;
@@ -59,14 +78,25 @@ export const accessClient = (scope: Scope) => ({
   },
 });
 
+/** The record that `to` names. */
+function holderOf(scope: Scope, to: { readonly [collection: string]: string }) {
+  const [[name, id] = [], ...others] = Object.entries(to);
+  if (name === undefined || id === undefined || others.length)
+    throw new Error("Name one record in to, as in { to: { families: family.id } }.");
+  return { collection: collectionOf(scope, name).fullName, id };
+}
+type WrittenWhose =
+  | { readonly accountId: string; readonly to?: undefined }
+  | { readonly to: { readonly [collection: string]: string } };
+
 export function accessSystem(scope: Scope) {
   const { ask } = scope;
   return {
-    has: async (collection: string, id: string, { accountId }: { readonly accountId: string }) =>
+    has: async (collection: string, id: string, whose: WrittenWhose) =>
       ask("access.has", {
         collection: collectionOf(scope, collection).fullName,
         id,
-        accountId,
+        ...(whose.to ? { to: holderOf(scope, whose.to) } : { accountId: whose.accountId }),
       }),
     async *holders(collection: string): AsyncGenerator<Holder<Person>, void> {
       let cursor: string | null = null;
@@ -80,21 +110,20 @@ export function accessSystem(scope: Scope) {
         cursor = page.nextCursor;
       } while (cursor !== null);
     },
-    give: async ({
-      accountId,
-      opens,
-      until,
-    }: {
-      accountId: string;
-      opens: WrittenOpens;
-      until?: Date;
-    }) =>
-      ask("access.give", {
-        accountId,
+    async give({ opens, until, ...whose }: WrittenWhose & { opens: WrittenOpens; until?: Date }) {
+      const given = {
         opens: withFullNames(scope, opens),
         until: until ? wireDate(until) : null,
-      }),
-    end: async ({ accountId, opens }: { accountId: string; opens: WrittenOpens }) =>
-      ask("access.end", { accountId, opens: withFullNames(scope, opens) }),
+      };
+      return whose.to
+        ? ask("access.share", { ...holderOf(scope, whose.to), ...given })
+        : ask("access.give", { accountId: whose.accountId, ...given });
+    },
+    async end({ opens, ...whose }: WrittenWhose & { opens: WrittenOpens }) {
+      const named = { opens: withFullNames(scope, opens) };
+      return whose.to
+        ? ask("access.unshare", { ...holderOf(scope, whose.to), ...named })
+        : ask("access.end", { accountId: whose.accountId, ...named });
+    },
   };
 }

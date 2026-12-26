@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "account.order":
+    "Une commande n'est pas encore payée ou est encore en route. Une fois qu'elle est arrivée ou annulée, la suppression sera possible.",
   notEnough: "Il n'y a plus assez d'un article de la commande.",
   title: "Finaliser la commande",
   lead: "Où faut-il envoyer votre commande ?",
@@ -27,6 +29,10 @@ export const fr = translation<typeof en>()({
   none: "Nous ne livrons pas pour le moment dans ce pays : {country}. Choisissez un autre pays, ou écrivez-nous.",
   noneHere:
     "Nous ne livrons pas pour le moment à cette adresse. Essayez une autre adresse, ou écrivez-nous.",
+  tooMuch:
+    "Nous ne pouvons pas vous livrer une commande de cette taille. Retirez quelque chose de votre panier, ou écrivez-nous.",
+  notTaken:
+    "Nous ne pouvons pas vous livrer ceci : {things}. Retirez-le de votre panier, ou écrivez-nous.",
   placeFirst: "Indiquez votre adresse pour voir comment votre commande peut vous parvenir.",
   showDeliveries: "Afficher les livraisons",
   pay: "Payer {amount}",
@@ -63,6 +69,10 @@ export const fr = translation<typeof en>()({
   "mail.ready": "Votre commande {number} est prête",
   "mail.readyText":
     "Bonjour {name}, votre commande {number} est prête. Vous pouvez venir la chercher.",
+  "mail.link": "Le nouveau lien vers votre commande {number}",
+  "mail.linkHeading": "Le nouveau lien vers votre commande",
+  "mail.linkText":
+    "Bonjour {name}, voici le nouveau lien vers votre commande {number}. Le lien de nos e-mails précédents ne fonctionne plus.",
   "mail.unpaid": "Votre commande {number} est annulée",
   "mail.unpaidHeading": "Votre commande est annulée",
   "mail.unpaidText":
