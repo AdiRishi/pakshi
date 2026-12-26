@@ -10,6 +10,7 @@ import { searchModule } from "@repo/search/runtime";
 import { shopModule } from "@repo/shop/runtime";
 import { staffModule } from "@repo/staff/runtime";
 import { transcriptsModule } from "@repo/transcripts/runtime";
+import { visitsModule } from "@repo/visits/runtime";
 
 const withEmails = (findProvider: FindProvider) => [
   dataModule,
@@ -22,6 +23,7 @@ const withEmails = (findProvider: FindProvider) => [
   shopModule,
   searchModule,
   transcriptsModule,
+  visitsModule,
   staffModule,
 ];
 

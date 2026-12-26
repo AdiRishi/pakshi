@@ -135,13 +135,16 @@ interface Project {
 
 /** What Pakshi adds to the router is the same in development, and the browser has its own half. */
 const routerCode = (isBrowser: boolean, { isBuild, isApp }: Project) => {
-  const watches = isBuild && !isBrowser && !isApp;
+  const server = isBuild && !isBrowser;
+  const watches = server && !isApp;
   const prepare = isApp && !isBrowser ? "prepareRouterOfApp" : "prepareRouter";
+  const prepared = `${prepare}(own${server ? ", waitUntil" : ""})`;
   return `
+${server ? 'import { waitUntil } from "cloudflare:workers";' : ""}
 import { getRouter as own } from "${routerEntry}";
 import { ${prepare}${watches ? ", watchRouter" : ""} } from "pakshi/${isBrowser ? "browser" : "worker"}";
 
-export const getRouter = ${watches ? `watchRouter(${prepare}(own))` : `${prepare}(own)`};
+export const getRouter = ${watches ? `watchRouter(${prepared})` : prepared};
 `;
 };
 
