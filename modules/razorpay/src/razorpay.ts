@@ -11,6 +11,7 @@ import { mandates } from "./mandates.ts";
 import { readNotice } from "./notices.ts";
 import { Orders } from "./objects.ts";
 import { orders } from "./orders.ts";
+import { payouts } from "./payouts.ts";
 import { refunds } from "./refund.ts";
 import { type RazorpaySettings, settings } from "./settings.ts";
 
@@ -49,6 +50,7 @@ export function make(keys: RazorpaySettings): PaymentProvider {
     ...charges(api, order, mandate),
     ...refunds(api),
     history: history(api),
+    payouts: payouts(api),
     readNotice: (request) => readNotice(keys.RAZORPAY_WEBHOOK_SECRET, request),
     asksToReadNotices: false,
     thanks: "",
