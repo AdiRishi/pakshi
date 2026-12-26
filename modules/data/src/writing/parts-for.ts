@@ -1,6 +1,6 @@
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, forgetNames } from "@repo/module/runtime";
+import { Database, forgetThings } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -90,7 +90,7 @@ export const partsFor = Effect.fnUntraced(function* (
     const lines = yield* Effect.forEach(erased, ({ collection }) => {
       const { name } = collection;
       const addresses = sql.unsafe<object>(selectEmails(collection, erasedOf(name)));
-      return forgetNames({ collection: name, ids: idsOf(name), addresses });
+      return forgetThings({ kind: "entry", collection: name, ids: idsOf(name), addresses });
     });
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),

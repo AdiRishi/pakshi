@@ -368,8 +368,12 @@ export const accounts = contract("accounts", {
       output: Schema.Void,
     }),
     erased: hook({
-      says: "A person goes, and their row is still there. Delete what is theirs, or refuse with a sentence for them and for staff.",
-      input: { account: Schema.String },
+      says: "A person goes, and their row is still there. Delete what is theirs, or refuse with a sentence for them and for staff. What a guest did with one of their addresses is theirs too.",
+      input: {
+        account: Schema.String,
+        /** Theirs, and those that they had before. */
+        addresses: Schema.Array(Schema.String),
+      },
       output: Schema.Void,
     }),
     readdressed: hook({

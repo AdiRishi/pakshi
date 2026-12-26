@@ -14,9 +14,10 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
 
 import { forStaff } from "../texts/staff/index.ts";
-import { type About, Kind, notes } from "./contract.ts";
+import { About, notes } from "./contract.ts";
 
 const mostLetters = 5000;
 /** More than anybody writes about one thing by hand. */
@@ -40,26 +41,12 @@ const Row = Schema.Struct({
 });
 const readRows = rowsOf(Row);
 
-const Noted = Schema.Struct({
-  kind: Kind,
-  collection: Schema.NullOr(Schema.String),
-  thing_id: Schema.String,
-  staff_id: Schema.String,
-});
-const readNoted = rowsOf(Noted);
+const readAuthors = rowsOf(Schema.Struct({ staff_id: Schema.String }));
 
-const findNote = Effect.fnUntraced(function* (id: string) {
-  const { sql } = yield* Database;
-  const [note] = yield* readNoted(sql`SELECT kind, collection, thing_id, staff_id
-    FROM pakshi_notes WHERE id = ${id}`);
-  if (!note) return undefined;
-  const { kind, collection, thing_id, staff_id } = note;
-  return { writtenBy: staff_id, about: { kind, collection, id: thing_id } satisfies About };
-});
+const readInput = Schema.decodeUnknownOption(Schema.Struct({ about: About }));
 
-const readInput = Schema.decodeUnknownOption(
-  Schema.Union([notes.operations.write.input, notes.operations.delete.input]),
-);
+const isAbout = (sql: SqlClient, { kind, collection, id }: About) =>
+  sql`kind = ${kind} AND collection IS ${collection} AND thing_id = ${id}`;
 
 /** What staff write down about the things of `modules`. */
 export const notesModule = <Services>(
@@ -91,7 +78,7 @@ export const notesModule = <Services>(
     const { staff } = yield* find(about);
     const { sql } = yield* Database;
     const rows = yield* readRows(sql`SELECT id, at, staff_id, staff_name, text FROM pakshi_notes
-      WHERE kind = ${about.kind} AND collection IS ${about.collection} AND thing_id = ${about.id}
+      WHERE ${isAbout(sql, about)}
       ORDER BY number DESC LIMIT ${mostShown}`);
     const isOwner = mayDo(staff, "staff.edit");
     return rows.map(({ id, at, staff_id, staff_name, text }) => ({
@@ -126,22 +113,21 @@ export const notesModule = <Services>(
     })}`;
   });
 
-  const remove = Effect.fnUntraced(function* ({ id }: InputOf<typeof notes, "delete">) {
-    const note = yield* findNote(id);
-    if (!note) return yield* staffRefusal("not_found", forStaff.said("note.gone"));
-    const { staff } = yield* find(note.about);
-    if (note.writtenBy !== staff.id && !mayDo(staff, "staff.edit"))
-      return yield* staffRefusal("not_allowed", forStaff.said("note.notTheirs"));
+  const remove = Effect.fnUntraced(function* ({ about, id }: InputOf<typeof notes, "delete">) {
+    const { staff } = yield* find(about);
     const { sql } = yield* Database;
+    const [note] = yield* readAuthors(sql`SELECT staff_id FROM pakshi_notes
+      WHERE id = ${id} AND ${isAbout(sql, about)}`);
+    if (!note) return yield* staffRefusal("not_found", forStaff.said("note.gone"));
+    if (note.staff_id !== staff.id && !mayDo(staff, "staff.edit"))
+      return yield* staffRefusal("not_allowed", forStaff.said("note.notTheirs"));
     yield* sql`DELETE FROM pakshi_notes WHERE id = ${id}`;
   });
 
   /** For the activity log, which says about what somebody wrote and never what. */
   const noted: ReadThing<Services | Database> = Effect.fnUntraced(function* (input) {
     const asked = Option.getOrUndefined(readInput(input));
-    if (!asked) return null;
-    const about = "about" in asked ? asked.about : (yield* findNote(asked.id))?.about;
-    const thing = about && (yield* read(about));
+    const thing = asked && (yield* read(asked.about));
     return thing ? { ...thing, fields: {} } : null;
   });
 

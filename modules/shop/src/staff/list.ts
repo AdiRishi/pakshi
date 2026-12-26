@@ -23,7 +23,7 @@ import { havingAll } from "../finding/terms.ts";
 import { presentOrder } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
-import { orderLine, refundedOf } from "./lines.ts";
+import { notedAmong, orderLine, refundedOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 
 const isPaid = "status = 'placed' AND paid_at IS NOT NULL AND fulfilment_state";
@@ -107,8 +107,11 @@ export const listOrders = Effect.fn("orders.list")(function* (
   const lines = yield* linesOf(ids);
   const refunded = yield* refundedOf(orders);
   const missing = yield* missingOf(ids);
+  const isNoted = yield* notedAmong(ids);
   return {
-    items: orders.map((one) => orderLine(one, lines.get(one.id) ?? [], refunded(one), missing)),
+    items: orders.map((one) =>
+      orderLine(one, lines.get(one.id) ?? [], refunded(one), missing, isNoted(one.id)),
+    ),
     nextCursor,
     total,
     seen,

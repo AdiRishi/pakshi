@@ -1,5 +1,5 @@
 import { call } from "@repo/module/contract";
-import { Database, letOthersIn } from "@repo/module/runtime";
+import { Database, forgetThings, letOthersIn } from "@repo/module/runtime";
 import { closeUnpaid, forgetUnpaid } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -46,6 +46,10 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
     yield* forgetUnpaid(ids);
     const theirs = sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`;
     yield* batch([
+      ...(yield* forgetThings({
+        kind: "order",
+        ids: sql`SELECT id FROM shop_orders WHERE id IN ${theirs} AND status <> 'placed'`,
+      })),
       // One that was paid at this moment stays, with everything that belongs to it.
       sql`DELETE FROM shop_orders WHERE id IN ${theirs} AND status <> 'placed'`,
       ...["shop_order_lines", "shop_order_terms", "shop_holds", "shop_parcels", "shop_returns"].map(

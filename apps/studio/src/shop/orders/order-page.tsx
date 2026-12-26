@@ -10,6 +10,7 @@ import { Loading, LoadFailed, Notice } from "../../components/states.tsx";
 import { formatMoment } from "../../format/dates.ts";
 import { Page } from "../../layout/page.tsx";
 import { useMoney } from "../../money/names.ts";
+import { NewestNote } from "../../notes/notes.tsx";
 import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
@@ -70,6 +71,11 @@ function OneOrder({ order }: { order: Order }) {
           <Notice tone="attention">{words}</Notice>
         </div>
       ))}
+      {isHere && (
+        <div className="mb-6 empty:hidden">
+          <NewestNote about={{ kind: "order", collection: null, id: order.id }} />
+        </div>
+      )}
       <div className="grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start">
         {isHere && <Parcel order={order} />}
         <aside
