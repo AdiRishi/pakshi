@@ -17,5 +17,5 @@
     "packages/*": { "entry": ["tests/types/**/*.{ts,tsx}"] }
   },
   "ignoreExportsUsedInFile": { "class": true, "interface": true, "type": true },
-  "ignore": [".repos/**", "tooling/oxlint/anti-slop/**"]
+  "ignore": [".repos/**", "**/src/pakshi.gen.ts", "tooling/oxlint/anti-slop/**"]
 }
