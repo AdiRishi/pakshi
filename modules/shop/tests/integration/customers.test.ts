@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 
+import { tidy } from "../../src/tidy.ts";
 import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
-import { openShop } from "../site.ts";
+import { day, openShop } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -41,6 +42,11 @@ it("keeps an order without its buyer once they are erased, and not while it is o
   await asha.add(ids["S"] ?? "", 1, "For Asha's daughter");
   const id = await asha.buy(post);
   const before = await shop.staff("orders.get", { order: id });
+  // They begin another one on their phone, without signing in, and their card is declined.
+  const phone = browserOf(shop, "phone");
+  await phone.add(ids["S"] ?? "");
+  await phone.goToPay(post);
+  expect(await shop.rows("SELECT id FROM shop_orders")).toHaveLength(2);
   await expect(shop.erase("asha")).rejects.toMatchObject({ code: "in_use" });
 
   await shop.staff("orders.send", { id, tracking: null });
@@ -53,4 +59,9 @@ it("keeps an order without its buyer once they are erased, and not while it is o
   const terms = await shop.rows("SELECT term FROM shop_order_terms");
   expect(JSON.stringify([after, left, lines, terms])).not.toMatch(/asha|verma|leeds|mill/iu);
   expect(terms).toEqual([{ term: before.number }]);
+
+  // The bank could still take money for the one that they didn't pay.
+  await shop.advance(2 * day);
+  await shop.during(tidy());
+  expect(await shop.rows("SELECT state FROM payments")).toEqual([{ state: "paid" }]);
 });

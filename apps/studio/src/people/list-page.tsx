@@ -256,7 +256,7 @@ function People({ accounts }: { accounts: Accounts }) {
           {
             name: "lastOrder",
             label: text.lastOrder,
-            onPhone: "hidden",
+            onPhone: "beside",
             cell: ({ id }: Row) => {
               const last = ordersOf.get(id)?.last;
               return last !== undefined && moment(last);
@@ -304,7 +304,7 @@ function People({ accounts }: { accounts: Accounts }) {
       name: "createdAt",
       label: text.added,
       isSortable: true,
-      onPhone: "beside",
+      onPhone: seesOrders ? "hidden" : "beside",
       cell: ({ createdAt }) => moment(createdAt),
     },
   ];

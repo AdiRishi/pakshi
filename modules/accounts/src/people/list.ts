@@ -22,7 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import type { Fragment, Statement } from "effect/sql/Statement";
+import type { Statement } from "effect/sql/Statement";
 
 import { accounts } from "../contract/index.ts";
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
@@ -159,15 +159,23 @@ const checkAmounts = Effect.fnUntraced(function* (where: Where) {
     });
 });
 
-const readOneOf = Schema.decodeUnknownOption(
+const readGroups = Schema.decodeUnknownOption(
   Schema.Union([Schema.String, Schema.Struct({ in: Schema.Array(Schema.String) })]),
 );
 /** One group, or any of several. */
-const groupsIn = (asked: Where[string] | undefined): readonly string[] =>
-  Option.match(readOneOf(asked), {
-    onNone: () => [],
-    onSome: (one) => (Predicate.isString(one) ? [one] : one.in),
-  });
+const inGroups = Effect.fnUntraced(function* (asked: Where[string]) {
+  const { sql } = yield* Database;
+  const groups = Option.getOrUndefined(readGroups(asked));
+  if (groups === undefined)
+    return yield* new Refusal({
+      code: "invalid",
+      message:
+        'Filter people by "in.group" with the ID of a group, or with { in: [...] } for several.',
+    });
+  const ids = JSON.stringify(Predicate.isString(groups) ? [groups] : groups.in);
+  return sql`accounts.id IN (SELECT account_id FROM accounts_in_groups
+    WHERE group_id IN (SELECT value FROM json_each(${ids})))`;
+});
 
 /** Takes out of `where` what no field of a person says: a group, and what another module knows. */
 const splitSets = Effect.fnUntraced(function* (where: Where) {
@@ -175,7 +183,6 @@ const splitSets = Effect.fnUntraced(function* (where: Where) {
   const { "in.group": group, ...others } = where;
   const known = (yield* tell(accounts, "sets", {})).flat();
   const sets = known.filter(({ name }) => others[`in.${name}`] === true);
-  const inSet = (ids: Fragment) => sql`accounts.id IN (${ids})`;
   return {
     sets,
     fields: Object.fromEntries(
@@ -183,13 +190,8 @@ const splitSets = Effect.fnUntraced(function* (where: Where) {
     ),
     isInAll: sql.and([
       sql`1`,
-      ...(group === undefined
-        ? []
-        : [
-            inSet(sql`SELECT account_id FROM accounts_in_groups
-              WHERE group_id IN (SELECT value FROM json_each(${JSON.stringify(groupsIn(group))}))`),
-          ]),
-      ...sets.map(({ ids }) => inSet(sql.literal(ids))),
+      ...(group === undefined ? [] : [yield* inGroups(group)]),
+      ...sets.map(({ isIn }) => sql.literal(isIn)),
     ]),
   };
 });

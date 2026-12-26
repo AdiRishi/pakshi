@@ -305,7 +305,8 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     changeAddress: (account: string, before: string, now: string) =>
       during(tell(accounts, "readdressed", { account, before, now, proven: before })),
     /** Somebody deletes their account. */
-    erase: (account: string) => during(tell(accounts, "erased", { account, addresses: [] })),
+    erase: (account: string) =>
+      during(tell(accounts, "erased", { account, addresses: [`${account}@home.example`] })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(

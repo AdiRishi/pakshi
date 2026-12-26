@@ -11,6 +11,7 @@ import { AccessDialog, useParts } from "./access-dialog.tsx";
 import { nameOfPerson, peopleQuery } from "./data.ts";
 import { words as ofGroups } from "./group-words.ts";
 import { ChooseGroup, useGroups } from "./groups.tsx";
+import { useWhatStays } from "./what-stays.ts";
 import { words } from "./words.ts";
 
 interface ManyPeople {
@@ -53,7 +54,8 @@ export function useManyPeople(options: ListNow): ManyPeople {
   const { number } = useFormat();
   const send = useSend(options);
   const parts = useParts();
-  const { accounts, shop } = useSite();
+  const { accounts } = useSite();
+  const whatStays = useWhatStays();
   const canSignIn = accounts !== null && accounts.join !== null;
   const textOfGroups = useWords(ofGroups);
   const hasGroups = useGroups().length > 0;
@@ -118,7 +120,7 @@ export function useManyPeople(options: ListNow): ManyPeople {
             consequence: [
               canSignIn ? text.deleteManyWhy : text.deleteWhyNoAccount,
               ...(accounts?.hasMemberships ? [text.membershipsEnd] : []),
-              ...(shop ? [text.ordersStay] : []),
+              ...whatStays,
             ].join(" "),
             confirm: text.deleteConfirm(count),
           },

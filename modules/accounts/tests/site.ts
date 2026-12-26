@@ -118,7 +118,11 @@ const cartsModule: Module<Database> = {
     ),
     answerTo(accounts, "sets", () =>
       Effect.succeed([
-        { name: "buyers", needs: "orders.read" as const, ids: "SELECT owner FROM carts" },
+        {
+          name: "buyers",
+          needs: "orders.read" as const,
+          isIn: "accounts.id IN (SELECT owner FROM carts)",
+        },
       ]),
     ),
     answerTo(accounts, "section", () => Effect.succeed([html`<section>Payments</section>`])),

@@ -409,8 +409,8 @@ export const accounts = contract("accounts", {
           /** What `where` calls it after `in.`, such as `buyers`. */
           name: Schema.String,
           needs: PermissionSchema,
-          /** SQL that selects the IDs of the people. */
-          ids: Schema.String,
+          /** SQL that is true for whoever is in it, and calls the person `accounts.id`. */
+          isIn: Schema.String,
         }),
       ),
       reads: true,
@@ -472,7 +472,7 @@ export const groups = contract("groups", {
       output: Schema.Void,
       who: changing,
       many: { list: "accounts.list" },
-      thing: "member",
+      thing: "group_member",
     }),
     leave: operation({
       says: "Takes a person out of a group.",
@@ -480,7 +480,7 @@ export const groups = contract("groups", {
       output: Schema.Void,
       who: changing,
       many: { list: "accounts.list" },
-      thing: "member",
+      thing: "group_member",
     }),
   },
 });

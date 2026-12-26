@@ -94,6 +94,8 @@ export const words = inLanguages({
     membershipsEnd: "Their memberships end at once, and no money goes back.",
     ordersStay:
       "Orders stay for your books, without the name, the address, the email and the phone.",
+    paymentsStay: "Payments and invoices keep the name and the email, also for your books.",
+    messagesStay: "What was sent with a form stays there, until you delete it.",
     deleteConfirm: (count: string) => `Delete ${count}`,
     deleted: (name: string) => `${name} is deleted`,
 
@@ -239,6 +241,10 @@ export const words = inLanguages({
     membershipsEnd: "Leurs abonnements s'arrêtent aussitôt, sans remboursement.",
     ordersStay:
       "Les commandes restent pour votre comptabilité, sans le nom, l'adresse, l'e-mail ni le téléphone.",
+    paymentsStay:
+      "Les paiements et les factures gardent le nom et l'e-mail, aussi pour votre comptabilité.",
+    messagesStay:
+      "Ce qui a été envoyé par un formulaire y reste, tant que vous ne le supprimez pas.",
     deleteConfirm: (count) => `En supprimer ${count}`,
     deleted: (name) => `La fiche ${de(name)} est supprimée`,
 

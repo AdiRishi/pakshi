@@ -172,7 +172,7 @@ export const groupsModule = defineModule(groups, {
     join: joinGroup,
     leave: leaveGroup,
   },
-  things: { group: groupThing, member: memberThing },
+  things: { group: groupThing, group_member: memberThing },
 });
 
 /** `CurrentAccount` and `Accounts`, for the modules that this one needs something from as well. */

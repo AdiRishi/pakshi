@@ -1,3 +1,4 @@
+import { shopCollections } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
@@ -11,15 +12,17 @@ import {
   type Studio,
 } from "../support/studio.ts";
 
+const shop = { deliverTo: ["GB"], fields: {} };
 const site = siteOf({
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   payments: { currencies: { GBP: "stripe" } },
-  shop: { deliverTo: ["GB"], fields: {} },
+  shop,
   roles: {
     desk: { label: "Desk", can: ["bookings.edit", "activity.read"] },
     watcher: { label: "Watcher", can: ["activity.read"] },
   },
   collections: {
+    ...shopCollections(shop, "GBP"),
     bookings: { made: "records", owned: true, fields: { name: { kind: "text" } } },
     visits: { made: "records", fields: { name: { kind: "text" } } },
     calls: { made: "records", retain: "10 days", fields: { name: { kind: "text" } } },

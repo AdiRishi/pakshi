@@ -47,6 +47,7 @@ import {
 } from "./fields.ts";
 import { GroupsOf } from "./groups.tsx";
 import { PersonFields } from "./person-fields.tsx";
+import { useFormsByEmail, useWhatStays } from "./what-stays.ts";
 import { words } from "./words.ts";
 
 /** Leads back to the list as somebody left it. */
@@ -223,7 +224,6 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
         <GroupsOf person={person} />
         {canEdit && (
           <Section title={text.details}>
-            {" "}
             <Form form={form}>
               <PersonFields about={about} own={own} form={form} titles={titles} />
               {hasSignedIn && <p className="text-muted-foreground">{text.emailFixed}</p>}
@@ -266,15 +266,13 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
 
 /** What somebody has sent with the forms of the website, by the address that they typed there. */
 function MessagesFrom({ email }: { email: string }) {
-  const { collections } = useSite();
-  return collections.flatMap((form) => {
-    const field = Object.entries(form.fields).find(
-      ([name, one]) => one.kind === "text" && one.format === "email" && form.filters.includes(name),
-    )?.[0];
-    if (form.made !== "form" || form.owned || field === undefined) return [];
-    const by = { field, isTyped: true, id: email, title: email };
-    return [<RecordsOf key={form.name} collection={form} by={by} />];
-  });
+  return useFormsByEmail().map(({ form, field }) => (
+    <RecordsOf
+      key={form.name}
+      collection={form}
+      by={{ field, isTyped: true, id: email, title: email }}
+    />
+  ));
 }
 
 const languageOnly = (label: string) => ({ kind: "text", label }) as const;
@@ -295,7 +293,8 @@ function useActions(person: Person): PersonActions {
   const client = useQueryClient();
   const navigate = useNavigate();
   const canEdit = useCan()("people.edit");
-  const { accounts, collections, shop } = useSite();
+  const { accounts, collections } = useSite();
+  const whatStays = useWhatStays();
   const canSignIn = accounts !== null && accounts.join !== null;
   const [held, setHeld] = useState<PersonActions["held"]>();
   const name = nameOfPerson(person);
@@ -391,7 +390,7 @@ function useActions(person: Person): PersonActions {
         consequence: [
           hasAccount ? text.deleteWhy : text.deleteWhyNoAccount,
           ...(accounts?.hasMemberships ? [text.membershipEnds] : []),
-          ...(shop ? [text.ordersStay] : []),
+          ...whatStays,
         ].join(" "),
         confirm: text.delete,
       },
