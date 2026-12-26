@@ -1,4 +1,4 @@
-import { labelOf, permissionOn } from "@repo/definition";
+import { foldText, labelOf, permissionOn } from "@repo/definition";
 import { Call, Database, mayDo, Refusal, rowsOf, staffRefusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,7 +7,7 @@ import { published } from "../contract/published.ts";
 import { findMeeting } from "../reading/page-at.ts";
 import { Collections } from "../schema/collections.ts";
 import { assignment, storedValue, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
+import { identifier, literal } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { titlesOf } from "../titles/title.ts";
 import type { Address, ChosenAddress } from "./addresses.ts";
@@ -90,10 +90,13 @@ const moveBelow = Effect.fnUntraced(function* (
     // The page itself is among them in a language that isn't published now.
     const table = identifier(collection.table);
     const old = storedValue(stored, table);
+    const path = literal(`$."${key}"`);
+    // The folded prefix can have a different length, as in "straße" and "strasse".
     yield* sql.unsafe(
-      `UPDATE ${table} SET ${assignment(stored, `? || substr(${old}, ?)`)}
+      `UPDATE ${table} SET ${assignment(stored, `? || substr(${old}, length(?) + 1)`)},
+        folded = json_set(folded, ${path}, ? || substr(folded ->> ${path}, length(?) + 1))
         WHERE ? IN ('', language) AND (${old} = ? AND id = ? OR ${old} >= ? AND ${old} < ?)`,
-      [slug, was.length + 1, language, was, entry, `${was}/`, `${was}0`],
+      [slug, was, foldText(slug), foldText(was), language, was, entry, `${was}/`, `${was}0`],
     );
     for (const one of below) all.add(one.entry);
   }

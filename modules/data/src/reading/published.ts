@@ -1,6 +1,6 @@
 import { filesIn, findFiles, isOutdated, keyOf, textOf } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
-import { Database, defineModule, isOneOf, rowsOf } from "@repo/module/runtime";
+import { Call, Database, defineModule, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -12,7 +12,7 @@ import { literal } from "../schema/text.ts";
 import { currenciesFor } from "./currencies.ts";
 import { get } from "./get.ts";
 import { list } from "./list.ts";
-import { rightsTo } from "./opened.ts";
+import { rightsTo, visitorRights } from "./opened.ts";
 import { present } from "./present.ts";
 import { columnsOf, readSaved, storedIn } from "./rows.ts";
 import { chooseLanguage } from "./scope.ts";
@@ -60,6 +60,14 @@ const texts = Effect.fnUntraced(function* (asked: Input<"texts">) {
     WHERE ${isOneOf(sql, "e.id", asked.ids)} AND ${isOneOf(sql, "e.language", asked.languages)}`);
   const all = fieldsOf(collection.definition);
   const entries = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
+  const isPrivate = (name: string) => {
+    const field = all[name];
+    return field && "private" in field && field.private;
+  };
+  const visitor =
+    (yield* Call).visitor && asked.fields.some(isPrivate)
+      ? yield* visitorRights(collection, rows)
+      : null;
   const hasSubtitles = asked.fields.some((one) => all[one]?.kind === "transcript");
   const fileOf = yield* findFiles(
     hasSubtitles ? entries.flatMap(({ stored }) => filesIn(all, stored)) : [],
@@ -67,6 +75,7 @@ const texts = Effect.fnUntraced(function* (asked: Input<"texts">) {
   return entries.map(({ row, stored }) => {
     // Nobody finds a film by the subtitles of the one that was there before.
     const isHeard = (name: string) => {
+      if (visitor && isPrivate(name) && !visitor.opens(textOf(row.id))) return false;
       const known = collection.fields.get(name);
       const value = known && stored[known.key];
       return !known || !isOutdated(all, known.field, stored, value ?? null, fileOf);

@@ -124,7 +124,7 @@ export interface SiteDefinition {
   /**
    * Visitors can search by meaning, in their own words. Name the collections and the fields to look in,
    * as in `{ talks: ["title", "transcript"], essays: ["title", "body"] }`. Adds `site.search`. A private
-   * field can be in it: the entry is then found, and its words stay hidden.
+   * field can match only for visitors who may open the entry. Its words stay hidden.
    */
   search?: { readonly [collection: string]: readonly string[] };
   /**

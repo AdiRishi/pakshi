@@ -11,7 +11,7 @@ import { addPassages, type NewPassage, removePassages } from "./passages.ts";
  * Part of every passage's ID, so that a change makes the whole index again. Raise the number when
  * passages are cut, or their words are read, in another way.
  */
-export const howItIsMade = `2 ${embedding.index}`;
+export const howItIsMade = `3 ${embedding.index}`;
 
 const longestTitle = 200;
 
