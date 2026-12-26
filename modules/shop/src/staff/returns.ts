@@ -1,9 +1,11 @@
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, Database, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
 import { startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import type { orders, OrderShown } from "../contract/orders.ts";
@@ -29,6 +31,23 @@ import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
 import { checkUndecided, ifStill, parcelToReport } from "./report.ts";
+
+const Things = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({ line: Schema.String, quantity: Schema.Int, restock: Schema.Boolean }),
+  ),
+);
+export const readReturns = rowsOf(
+  Schema.Struct({
+    order_id: Schema.String,
+    things: Things,
+    amount: Schema.NullOr(Schema.Int),
+    at: Schema.Int,
+    by: Schema.NullOr(Schema.String),
+    never_left: Schema.BooleanFromBit,
+    parcel: Schema.NullOr(Schema.Int),
+  }),
+);
 
 type Things = InputOf<typeof orders, "take_back">["things"];
 /** What comes back or is left out, and where it was. */
@@ -73,13 +92,23 @@ export const canLeaveOut = (
  * Whether these things came back already, because the answer to the same click got lost. Whoever
  * chose something else since then hears that the first try worked.
  */
-const isTakenIn = Effect.fnUntraced(function* (once: string, taken: Taken, amount: number | null) {
+const isTakenIn = Effect.fnUntraced(function* (
+  id: string,
+  once: string,
+  taken: Taken,
+  amount: number | null,
+) {
   const { sql } = yield* Database;
-  const [same] = yield* sql<{ same: number }>`SELECT (things = ${JSON.stringify(taken.things)}
-      AND amount IS ${amount} AND never_left = ${taken.from === "shelf" ? 1 : 0}) AS same
-    FROM shop_returns WHERE id = ${once}`;
-  if (!same) return false;
-  if (same.same) return true;
+  const [saved] = yield* readReturns(sql`SELECT * FROM shop_returns WHERE id = ${once}`);
+  if (!saved) return false;
+  if (
+    saved.order_id === id &&
+    saved.amount === amount &&
+    saved.never_left === (taken.from === "shelf") &&
+    saved.parcel === (typeof taken.from === "string" ? null : taken.from.number) &&
+    Equal.equals(saved.things, taken.things)
+  )
+    return true;
   return yield* staffRefusal("condition", forStaff.said("return.doneBefore"));
 });
 
@@ -169,7 +198,7 @@ const takeIn = Effect.fnUntraced(function* (
 });
 
 const takeBackOnly = Effect.fnUntraced(function* (id: string, once: string, taken: Taken) {
-  if (yield* isTakenIn(once, taken, null)) return;
+  if (yield* isTakenIn(id, once, taken, null)) return;
   yield* saveOnce(yield* takeIn(yield* releasedOrder(id), once, taken, null), "shop_returns.");
   // It costs less now, so what has come at the door can be all of it.
   yield* followMoney({ order: id });
@@ -187,7 +216,7 @@ const refundToo = Effect.fnUntraced(function* (
       "invalid",
       forStaff.said("return.amount", { currency: order.currency }),
     );
-  if (yield* isTakenIn(once, taken, minorUnits)) return;
+  if (yield* isTakenIn(id, once, taken, minorUnits)) return;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },

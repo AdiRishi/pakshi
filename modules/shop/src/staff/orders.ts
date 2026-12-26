@@ -2,10 +2,9 @@ import { readerOf } from "@repo/definition/texts";
 import { moneyText } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { checkRows, Database, staffReader } from "@repo/module/runtime";
+import { Database, staffReader } from "@repo/module/runtime";
 import { refundsOf } from "@repo/payments";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
@@ -28,23 +27,7 @@ import {
 import { notedAmong, orderLine, refundedOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 import { orderNamed } from "./refuse.ts";
-import { canLeaveOut } from "./returns.ts";
-
-const Things = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({ line: Schema.String, quantity: Schema.Int, restock: Schema.Boolean }),
-  ),
-);
-const checkReturns = checkRows(
-  Schema.Struct({
-    things: Things,
-    amount: Schema.NullOr(Schema.Int),
-    at: Schema.Int,
-    by: Schema.NullOr(Schema.String),
-    never_left: Schema.BooleanFromBit,
-    parcel: Schema.NullOr(Schema.Int),
-  }),
-);
+import { canLeaveOut, readReturns } from "./returns.ts";
 
 /** The pictures of some things as they are online now, by the ID of the variant. */
 const picturesOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
@@ -66,8 +49,8 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const pictureOf = yield* picturesOf(order, itemsIn(lines));
   const { isBack, problems } = yield* refundsOf(order.payment_id ?? "");
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
-  const returns = yield* checkReturns(
-    yield* sql<object>`SELECT things, amount, at, by, never_left, parcel FROM shop_returns
+  const returns = yield* readReturns(
+    sql`SELECT * FROM shop_returns
       WHERE order_id = ${id} ORDER BY at`,
   );
   const money = (minorUnits: number) => wireMoney(minorUnits, order.currency);
