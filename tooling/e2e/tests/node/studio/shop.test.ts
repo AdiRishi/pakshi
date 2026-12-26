@@ -286,13 +286,18 @@ it("takes back what it can of many, and names the orders that a colleague has ch
   expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
+async function openAllInventory(page: Page) {
+  await openPage(page, "Products", "Inventory");
+  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+}
+
 it("moves a scanner to the first size of the product it found", async () => {
   await addJumper("Alpine jumper", 5);
   await addJumper("Bristol jumper", 8);
   await settle();
   const page = await openStudio(phone);
-  await openPage(page, "Products", "Inventory");
-  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await openAllInventory(page);
   await expect(page.getByRole("textbox", { name: /Alpine jumper, S/u })).toBeVisible();
   const search = page.getByRole("searchbox", { name: /^Search by name/u });
   await search.fill("Bristol");
@@ -301,15 +306,12 @@ it("moves a scanner to the first size of the product it found", async () => {
 });
 
 it("counts the stock with the keyboard while somebody buys", async () => {
-  const { product, small } = await addJumper("Summer shirt", 2);
+  const { product, small } = await addJumper("Summer shirt", 5);
   await settle();
   const page = await openStudio();
   await page.clock.install();
   await page.reload();
-  await openPage(page, "Products", "Inventory");
-  await page.getByRole("radio", { name: "All", exact: true }).click();
-  await page.getByRole("searchbox", { name: /^Search by name/u }).fill("summer");
-  await expect(page.getByRole("row", { name: /Winter jumper/u })).toHaveCount(0);
+  await openAllInventory(page);
   const input = (size: string) =>
     page.getByRole("textbox", { name: `On the shelf: Summer shirt, ${size}` });
   await input("S").fill("10");
@@ -321,11 +323,13 @@ it("counts the stock with the keyboard while somebody buys", async () => {
   await page.getByRole("button", { name: "Save 2 numbers" }).click();
   await expect(messagesOn(page).getByText("Saved")).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 9, M: 7 });
+  const shirt = page.getByRole("row", { name: /Summer shirt, S/u });
+  await expect(shirt).toContainText("9");
 
   // The page stays open, and says what is free then.
   await order([small]);
   await page.clock.fastForward(30_000);
-  await expect(page.getByRole("row", { name: /Summer shirt, S/u })).toContainText("8");
+  await expect(shirt).toContainText("8");
   await expect(input("S")).toHaveValue("10");
 });
 

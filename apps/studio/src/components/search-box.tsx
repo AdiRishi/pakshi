@@ -1,9 +1,9 @@
 import { useSettledChange } from "@repo/ui";
-import { useRouter } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import { useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
+import { useWhileHere } from "../lists/use-while-here.ts";
 import { words } from "./words.ts";
 interface SearchBoxProps {
   label: string;
@@ -13,7 +13,7 @@ interface SearchBoxProps {
 
 export function SearchBox({ label, value, onChange }: SearchBoxProps) {
   const labels = useWords(words);
-  const router = useRouter();
+  const whileHere = useWhileHere();
   const [text, setText] = useState(value);
   const [sent, setSent] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -30,10 +30,10 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
   useSettledChange(text, value, (typed) => {
     const next = typed.trim();
     if (next === value) return;
-    // Somebody opened something meanwhile. Searching now would bring them back to the list.
-    if (router.latestLocation.pathname !== router.state.resolvedLocation?.pathname) return;
-    setSent(next);
-    onChange(next);
+    whileHere(() => {
+      setSent(next);
+      onChange(next);
+    });
   });
 
   return (
