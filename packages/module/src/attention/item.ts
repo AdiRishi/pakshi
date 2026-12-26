@@ -5,10 +5,10 @@ import { Place } from "./place.ts";
 /** Something that a member of staff should know about when they open Studio. */
 export const AttentionItem = Schema.Struct({
   /**
-   * `waiting` for somebody to do it, a `problem` that something went wrong with, what comes `next`,
-   * or what was changed `lately`.
+   * `waiting` for this person to do it, a `problem` that something went wrong with, what this person
+   * `asked` a colleague for, what comes `next`, or what was changed `lately`.
    */
-  section: Schema.Literals(["waiting", "problem", "next", "lately"]),
+  section: Schema.Literals(["waiting", "problem", "asked", "next", "lately"]),
   /** Such as "Enquiries" or the title of an entry. */
   title: Schema.String,
   /** A sentence, such as "Goes live in en and fr." It is empty if the title says everything. */

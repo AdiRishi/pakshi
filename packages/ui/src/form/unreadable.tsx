@@ -1,5 +1,5 @@
-import clsx from "clsx";
-import { useEffect, useState, type ReactNode } from "react";
+import { FieldError } from "@ui-sdk/react/field";
+import { createContext, use, useEffect, useState, type ReactNode } from "react";
 
 /** Longer than somebody holds a button down. */
 const pressTime = 200;
@@ -9,6 +9,11 @@ interface UnreadableProps {
   isShown?: boolean;
   children: ReactNode;
 }
+
+/** Whether somebody has tried to send the form around it. */
+export const TriedContext = createContext(false);
+/** Tells the field around it that it has a mistake, until the function that this returns runs. */
+export const MistakeContext = createContext<(() => () => void) | null>(null);
 
 /**
  * What a control says when it holds something that it can't give to the form, such as "31/02". A form
@@ -23,17 +28,16 @@ export function Unreadable({ isShown = true, children }: UnreadableProps) {
     const timer = setTimeout(() => setHasWaited(true), pressTime);
     return () => clearTimeout(timer);
   }, [isShown]);
-  return (
-    <p
-      role="alert"
-      data-unreadable
-      className={clsx(
-        "text-destructive text-xs",
-        !(isShown && hasWaited) && "hidden in-data-tried:block",
-      )}
-    >
+  const hasTried = use(TriedContext);
+  const isVisible = hasTried || (isShown && hasWaited);
+  const mark = use(MistakeContext);
+  useEffect(() => (isVisible ? mark?.() : undefined), [isVisible, mark]);
+  return isVisible ? (
+    <FieldError match data-unreadable>
       {children}
-    </p>
+    </FieldError>
+  ) : (
+    <span data-unreadable hidden />
   );
 }
 

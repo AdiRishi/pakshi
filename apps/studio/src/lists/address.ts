@@ -9,7 +9,7 @@ import type { Collection } from "../shell/site.ts";
 
 const Choices = z.object({ choices: z.array(z.string()) });
 const Picked = z.object({ picked: z.array(z.object({ value: z.string(), label: z.string() })) });
-const Range = z.object({ days: z.tuple([z.string(), z.string()]) });
+const Range = z.object({ days: z.tuple([z.nullable(z.string()), z.nullable(z.string())]) });
 const Numbers = z.object({ from: z.nullable(z.number()), to: z.nullable(z.number()) });
 const Filters = z.record(z.string(), z.union([Choices, Picked, Range, Numbers]));
 
@@ -115,10 +115,14 @@ function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json
   }
   if ("days" in value) {
     const [from, until] = value.days;
-    if (field.kind === "date") return { gte: from, lte: until };
+    if (field.kind === "date")
+      return { ...(from !== null && { gte: from }), ...(until !== null && { lte: until }) };
     const midnight = (day: string) =>
       wireDate(new Date(fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day)));
-    return { gte: midnight(from), lt: midnight(addDays(until, 1)) };
+    return {
+      ...(from !== null && { gte: midnight(from) }),
+      ...(until !== null && { lt: midnight(addDays(until, 1)) }),
+    };
   }
   const bound = (one: number) => (field.kind === "money" ? wireMoney(one, field.currency) : one);
   return {

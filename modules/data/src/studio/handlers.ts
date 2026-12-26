@@ -14,8 +14,9 @@ import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
-import { openEntry } from "./entries/open.ts";
+import { openEntry, openVersion } from "./entries/open.ts";
 import {
+  askForReviewOfEntry,
   beforeRepeat,
   freeAddressOfEntry,
   publishEntry,
@@ -24,10 +25,12 @@ import {
   restoreEntry,
   saveEntry,
   scheduleEntry,
+  sendEntryBack,
   undeleteEntry,
   unpublishEntry,
   unscheduleEntry,
   versionsOfEntry,
+  withdrawReviewOfEntry,
 } from "./entries/save.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
@@ -57,9 +60,13 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.unpublish": handle(unpublishEntry),
       "content.schedule": handle(scheduleEntry),
       "content.unschedule": handle(unscheduleEntry),
+      "content.ask_review": handle(askForReviewOfEntry),
+      "content.withdraw_review": handle(withdrawReviewOfEntry),
+      "content.send_back": handle(sendEntryBack),
       "content.preview": handle(startPreview),
       "content.unfinished": handle(findUnfinished),
       "content.versions": handle(versionsOfEntry),
+      "content.open_version": handle(openVersion),
       "content.restore_version": handle(restoreEntry),
       "content.free_address": handle(freeAddressOfEntry),
       "content.before_repeat": handle(beforeRepeat),

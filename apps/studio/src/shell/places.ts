@@ -27,11 +27,7 @@ export function linkToPlace(place: Place, { collections }: Site): LinkProps | un
   if (!collection) return undefined;
   const { name, made } = collection;
   const isContent = made === "content" || made === "single";
-  if (place.place === "entry") {
-    return isContent
-      ? { to: "/content/$collection/$id", params: { collection: name, id } }
-      : linkToRecord(collection, id);
-  }
+  if (place.place === "entry") return linkToRecord(collection, id);
   if (!isContent) {
     return {
       to: "/records/$collection",

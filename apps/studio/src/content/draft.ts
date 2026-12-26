@@ -26,7 +26,7 @@ export const partsOf = (key: string) => {
   return { language: key.slice(0, at), name: key.slice(at + 1) };
 };
 
-function flatten(fields: Fields, { languages }: Pick<Opened, "languages">): Values {
+export function flatten(fields: Fields, { languages }: Pick<Opened, "languages">): Values {
   return Object.fromEntries(
     languages.flatMap(({ language, values, seo }): [string, Json][] => [
       ...Object.keys(fields).map((name): [string, Json] => [
@@ -64,7 +64,13 @@ export interface Snapshot {
   readonly error: Error | null;
   /** What a colleague and this person both changed. Nothing is saved until this person has chosen. */
   readonly clash: { readonly by: string | null; readonly keys: readonly string[] } | null;
+  /** What a colleague changed since this person last looked, as it was before. */
+  readonly news: { readonly by: string | null; readonly before: Values } | null;
 }
+
+/** Whether a colleague has deleted it. */
+export const isGone = (error: Error | null) =>
+  error instanceof StaffRefusal && error.code === "not_found";
 
 /** Waits this long after the last key, so that a sentence isn't saved letter by letter. */
 const pause = 1_000;
@@ -91,6 +97,7 @@ export class Draft {
       isSaving: false,
       error: null,
       clash: null,
+      news: null,
     };
   }
 
@@ -226,18 +233,18 @@ export class Draft {
   }
 
   /** Takes in a newer version, and leaves what somebody is writing. */
-  readonly receive = (opened: Opened) => {
+  readonly receive = (opened: Opened, { isMine = false } = {}) => {
     // A save finds out by itself, and what it sends would look like somebody else's.
     if (this.#saving) return;
-    this.#take(opened);
+    this.#take(opened, isMine);
   };
 
-  #take(opened: Opened) {
-    const { state, saved, edits, clash } = this.#now;
+  #take(opened: Opened, isMine = false) {
+    const { state, saved, edits, clash, news, error } = this.#now;
     const theirs = flatten(this.#options.fields, opened);
-    // The same version, perhaps with new addresses for its files.
+    // The same text, perhaps with new addresses for its files, or planned or sent back by a colleague.
     if (opened.state && opened.state.revision === state?.revision) {
-      this.#set({ saved: theirs });
+      this.#set({ saved: theirs, state: opened.state });
       return;
     }
     // It was read before the last save, so it isn't newer.
@@ -246,14 +253,23 @@ export class Draft {
     const open = (clash?.keys ?? []).filter((key) => !isSame(theirs[key], edits[key]));
     const found = clashesOf(saved, unsaved(edits, saved), theirs).filter((key) => !isOwn(key));
     const keys = [...new Set([...open, ...found])];
+    const before = Object.entries({ ...saved, ...news?.before }).filter(
+      ([key, value]) => !isOwn(key) && !keys.includes(key) && !isSame(value, theirs[key]),
+    );
+    const by = opened.state?.updatedBy ?? null;
     this.#inDoubt = [];
     this.#set({
       saved: theirs,
       edits: unsaved(edits, theirs),
       state: opened.state,
-      clash: keys.length ? { by: opened.state?.updatedBy ?? null, keys } : null,
+      clash: keys.length ? { by, keys } : null,
+      news: before.length && !isMine ? { by, before: Object.fromEntries(before) } : null,
+      error: isGone(error) ? null : error,
     });
   }
+
+  /** This person has looked at what their colleague changed. */
+  readonly look = () => this.#set({ news: null });
 
   /** After a publication or another step that answers with where the entry stands now. */
   readonly moveOn = (state: EntryState) => {

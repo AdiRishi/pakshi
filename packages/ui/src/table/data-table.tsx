@@ -21,7 +21,7 @@ import {
   type Filter,
   type Selection,
 } from "./view.ts";
-import { Views, type ViewsProps } from "./views.tsx";
+import { GroupChoice, Views, type ViewsProps } from "./views.tsx";
 
 export interface Selected {
   readonly selection: Selection;
@@ -85,6 +85,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
     <div id={id} className="@container">
       {(props.views.length > 1 || props.onSaveView) && <Views {...props} />}
       <div className="flex flex-wrap items-center gap-2 py-3 print:hidden">
+        <GroupChoice {...props} />
         {props.search !== undefined && (
           <Search
             hint={props.search}

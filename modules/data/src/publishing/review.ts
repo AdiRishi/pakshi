@@ -1,0 +1,104 @@
+import { permissionOn } from "@repo/definition";
+import { Call, Database, mayDo, staffRefusal } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { orRefuse } from "../refusals.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import { finished } from "./finished.ts";
+import type { ToPublish } from "./publish.ts";
+
+const Colleague = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+/** Somebody who may not publish asks for it, or got an answer. It ends once the entry goes online. */
+export const Review = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("asked"),
+    by: Colleague,
+    at: Schema.Int,
+    languages: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("sent_back"),
+    by: Colleague,
+    at: Schema.Int,
+    note: Schema.String,
+    /** The ID of whoever asked. */
+    to: Schema.String,
+  }),
+]);
+const writeReview = Schema.encodeSync(Schema.fromJsonString(Review));
+
+/** For a condition on a row of `pakshi_entries`. */
+export const isAsked = "review ->> 'kind' = 'asked'";
+
+const whoAsks = Effect.flatMap(Call, ({ staff }) =>
+  staff
+    ? Effect.succeed({ id: staff.id, name: staff.name })
+    : Effect.die(new Error("Only staff can ask for a review.")),
+);
+
+/**
+ * Asks somebody who may publish to do it. The draft has to be finished, so that nobody reviews
+ * something that couldn't go online. It stays open for changes.
+ */
+export const askForReview = Effect.fn("data.askForReview")(function* (input: ToPublish) {
+  const { sql, batch } = yield* Database;
+  const isUnchanged = yield* unchanged;
+  const collection = yield* findContent(input.collection);
+  const { draft } = yield* findEntry(input);
+  yield* finished(collection, draft, input.languages);
+  const { collection: name, id, revision, languages } = input;
+  const at = yield* Clock.currentTimeMillis;
+  const review = writeReview({ kind: "asked", by: yield* whoAsks, at, languages });
+  yield* batch([
+    isUnchanged({ collection: name, id }, revision),
+    sql`UPDATE pakshi_entries SET review = ${review} WHERE collection = ${name} AND id = ${id}`,
+  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+});
+
+const nobodyAsks = ({ collection }: EntryName) =>
+  staffRefusal("condition", forStaff.said("review.over"), { collection });
+
+/** For whoever asked, and for those who could answer. */
+export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry: EntryName) {
+  const { sql } = yield* Database;
+  const { staff } = yield* Call;
+  const isOpen = sql`collection = ${entry.collection} AND id = ${entry.id}
+    AND ${sql.literal(isAsked)}`;
+  const mayAnswer = Number(mayDo(staff, permissionOn(entry.collection, "publish")));
+  const [found] = yield* sql`UPDATE pakshi_entries SET review = NULL
+    WHERE ${isOpen} AND (${mayAnswer} OR review ->> '$.by.id' = ${staff?.id ?? null})
+    RETURNING id`;
+  if (found) return;
+  const [others] = yield* sql`SELECT id FROM pakshi_entries WHERE ${isOpen}`;
+  return yield* others
+    ? staffRefusal("not_allowed", forStaff.said("review.others"), { collection: entry.collection })
+    : nobodyAsks(entry);
+});
+
+const longest = 1000;
+
+/** Leaves it a draft, and says why to whoever asked. */
+export const sendBack = Effect.fn("data.sendBack")(function* ({
+  note: written,
+  ...entry
+}: EntryName & { readonly note: string }) {
+  const { sql } = yield* Database;
+  const note = written.trim();
+  if (!note || note.length > longest)
+    return yield* staffRefusal("invalid", forStaff.said("review.note", { most: longest }), {
+      collection: entry.collection,
+      fields: ["note"],
+    });
+  const by = yield* whoAsks;
+  const at = yield* Clock.currentTimeMillis;
+  const answer = writeReview({ kind: "sent_back", by, at, note, to: "" });
+  const [found] = yield* sql`UPDATE pakshi_entries
+    SET review = json_set(${answer}, '$.to', review ->> '$.by.id')
+    WHERE collection = ${entry.collection} AND id = ${entry.id} AND ${sql.literal(isAsked)}
+    RETURNING id`;
+  if (!found) return yield* nobodyAsks(entry);
+});

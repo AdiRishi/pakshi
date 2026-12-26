@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import type { StaffInput } from "../../contract/staff.ts";
+import { isAsked } from "../../publishing/review.ts";
 import { stateColumns, stateIn } from "../../publishing/state.ts";
 import { draftsOf, isOffline, isOnline } from "../../publishing/summary.ts";
 import { readPageOf, rowsOf } from "../../reading/page.ts";
@@ -27,6 +28,7 @@ const scopes = {
   published: isOnline,
   changed: "e.changed <> '[]'",
   scheduled: "e.publish_at IS NOT NULL",
+  review: `e.${isAsked}`,
 };
 
 const scopeOf = Effect.fnUntraced(function* (show: StaffInput<"content.list">["show"]) {

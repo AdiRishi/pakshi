@@ -1,43 +1,69 @@
 import { isSameEverywhere } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import {
+  Button,
+  Failed,
+  Form,
+  Loading,
+  Notice,
+  Page,
+  SidePanel,
+  toast,
+  useFormat,
+  type SavingOptions,
+} from "@repo/ui";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ExternalLink, Eye } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 
 import { Actions } from "../actions/panel.tsx";
-import { Button } from "../components/button.tsx";
+import { api } from "../api.ts";
+import { Anchor } from "../components/anchor.tsx";
 import { LeaveGuard } from "../components/leave-guard.tsx";
-import { Alert, Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
-import { nameOf, useDescribe } from "../fields/describe.ts";
+import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import type { Values } from "../fields/values.ts";
-import { formatMoment } from "../format/dates.ts";
-import { Page } from "../layout/page.tsx";
+import { useWords } from "../i18n/words.ts";
+import { wayOf } from "../lists/way.ts";
+import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
 import { Clashes } from "../saving/clashes.tsx";
 import { isSame } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
-import {
-  useSiteLanguageName,
-  useClock,
-  useCollection,
-  useSite,
-  type Collection,
-} from "../shell/site.ts";
+import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { Addresses } from "./addresses.tsx";
 import { entryQuery } from "./data.ts";
-import { keyFor, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
+import { changedKeys, Differences, useKeyName, useSharingFields } from "./differences.tsx";
+import {
+  isGone,
+  keyFor,
+  partsOf,
+  seoKey,
+  shared,
+  type EntryState,
+  type Opened,
+  type Seo,
+} from "./draft.ts";
+import { words } from "./editor-words.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
-import { EntryHeader } from "./entry-header.tsx";
 import { Languages } from "./languages.tsx";
-import { standingOf } from "./online.ts";
-import { PageBeside } from "./page-beside.tsx";
+import { languagesToOffer, standingOf } from "./online.ts";
+import { OtherLanguage } from "./other-language.tsx";
+import { PagePreview } from "./page-preview.tsx";
+import { placeOf } from "./pressed.ts";
+import { PublishDialog } from "./publish-dialog.tsx";
+import { RepeatEntry } from "./repeat-entry.tsx";
+import { SendBackDialog } from "./send-back.tsx";
 import { Sharing } from "./sharing.tsx";
+import { EntryMark } from "./state.tsx";
 import { useDraft } from "./use-draft.ts";
-import { stepError, useSteps, type Step } from "./use-publish.ts";
+import { useEntryMenu } from "./use-entry-menu.tsx";
+import { useOnline, versionsQuery } from "./use-online.ts";
+import { NotSaved, useSteps, type Step } from "./use-publish.ts";
+import { Versions } from "./versions.tsx";
 
 interface EntryPageProps {
   collection: string;
@@ -53,7 +79,15 @@ export const EntryPage = (props: EntryPageProps) => (
 
 function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
   const collection = useCollection(name);
-  const query = useQuery({ ...entryQuery(name, id), enabled: collection !== undefined });
+  // A colleague can change it, plan it, send it back or delete it while it is open.
+  const query = useQuery({
+    ...entryQuery(name, id),
+    staleTime: 0,
+    // It opens as it is now, and not as this person saw it an hour ago.
+    gcTime: 0,
+    refetchInterval: 20_000,
+    enabled: collection !== undefined,
+  });
   const isMissing = query.error instanceof StaffRefusal && query.error.code === "not_found";
   // The page stays the same when a new entry is saved for the first time.
   const [isEmpty, setIsEmpty] = useState(false);
@@ -61,14 +95,27 @@ function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
   if (!collection || (collection.made !== "content" && collection.made !== "single"))
     return <NotFound />;
   if (query.data || isEmpty)
-    return <Entry collection={collection} id={id} opened={query.data} isNew={isNew} />;
+    return (
+      <Entry
+        collection={collection}
+        id={id}
+        opened={query.data}
+        isNew={isNew}
+        isDeleted={isMissing}
+      />
+    );
   if (isMissing && !isNew) return <NotFound />;
   return (
-    <Page title={collection.label} width="text">
+    <Page title={collection.label}>
       {query.error && !isMissing ? (
-        <LoadFailed error={query.error} retry={() => query.refetch()} />
+        <Failed
+          error={query.error}
+          onRetry={async () => {
+            await query.refetch();
+          }}
+        />
       ) : (
-        <Loading rows={6} />
+        <Loading />
       )}
     </Page>
   );
@@ -79,44 +126,51 @@ interface EntryProps {
   id: string;
   opened: Opened | undefined;
   isNew: boolean;
+  /** The server doesn't have it any more. */
+  isDeleted: boolean;
 }
 
-const noSeo: Seo = { title: null, description: null, image: null };
-const besideKey = "pakshi.studio.page-beside";
+type Asked =
+  | "publish"
+  | "schedule"
+  | "ask_review"
+  | "send_back"
+  | "versions"
+  | "repeat"
+  | "news"
+  | "changes";
 
-function Entry({ collection, id, opened, isNew }: EntryProps) {
-  const { t } = useTranslation();
+const noSeo: Seo = { title: null, description: null, image: null };
+
+function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
   const { languages } = useSite();
-  const clock = useClock();
   const client = useQueryClient();
-  const explain = useExplain();
   const describe = useDescribe();
+  const explain = useExplain();
   const languageName = useSiteLanguageName();
-  const { name, fields, path, label, made } = collection;
+  const hasPreviewRoom = usePreviewRoom();
+  const formId = useId();
+  const { name, fields, path, label, made, can } = collection;
   const entry = { collection: name, id };
-  const form = useRef<HTMLDivElement>(null);
   const [language, setLanguage] = useState<string>(languages[0]);
-  const [compared, setCompared] = useState<string>();
+  const [otherLanguage, setOtherLanguage] = useState<string>();
+  const [asked, setAsked] = useState<Asked>();
+  const [reached, setReached] = useState<Editing["reached"]>();
   const [tries, setTries] = useState(0);
-  /** What it said when somebody last tried to publish it. */
-  const [tried, setTried] = useState<Values>({});
-  const [prefersBeside, setPrefersBeside] = useState(
-    () => localStorage.getItem(besideKey) !== "no",
-  );
-  const isBeside = usePreviewRoom() && prefersBeside && path !== null;
-  const setBeside = (next: boolean) => {
-    localStorage.setItem(besideKey, next ? "yes" : "no");
-    setPrefersBeside(next);
-  };
+  /** Why it couldn't go online, and what it said then. */
+  const [refused, setRefused] = useState<{ readonly why: StaffRefusal; readonly values: Values }>();
+  const [isSending, setIsSending] = useState(false);
 
   const editing = useDraft({ collection, id, opened, isNew });
-  const { draft, saved, edits, state, error, clash } = editing;
-  const steps = useSteps(draft, entry);
-  const refused = stepError(steps.error);
+  const { draft, saved, edits, state, error, clash, news, isSaving } = editing;
+  const isLost = state !== null && (isDeleted || isGone(error));
+  const runStep = useSteps(draft, entry);
   const now = { ...saved, ...edits };
-  const problems = problemsOf(refused, ({ field, language: where }) => {
+  const problems = problemsOf(refused?.why, ({ field, language: where }) => {
     const key = keyFor(fields, field, where ?? languages[0]);
-    return isSame(now[key], tried[key]);
+    return isSame(now[key], refused?.values[key]);
   });
   const standing = (one: string) =>
     standingOf(one, state, (language) =>
@@ -124,20 +178,139 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
         ([key, value]) => partsOf(key).language === language && !isSame(value, saved[key]),
       ),
     );
-
-  /** Otherwise only the texts for search engines differ, and they have the question beside them. */
+  /** Otherwise only the texts for search engines differ. */
   const asksLanguage = languages.length > 1 && !isSameEverywhere(collection);
-  const choice = { value: language, standingOf: standing, problems, onChange: setLanguage };
 
   const values = valuesIn(fields, now, language);
   const titles = opened?.titles ?? [];
   const { title: named } = collection;
   const ownTitle =
     named !== null && fields[named] && describe(fields[named], values[named], titles);
-  const title =
-    made === "single"
-      ? label
-      : ownTitle || (state ? t("common.untitled") : t("content.newIn", { label }));
+  const title = made === "single" ? label : ownTitle || (state ? text.untitled : text.newIn(label));
+
+  const online = useOnline(entry, fields, state);
+  const changed = online ? changedKeys(online.values, now) : [];
+  const nameOfKey = useKeyName(fields);
+  const sharing = useSharingFields();
+  const isOnline = Boolean(state?.published.length);
+  const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
+
+  const { data: unfinished } = useQuery({
+    queryFn: () => api.call("content.unfinished", { ...entry, language }),
+    queryKey: ["content.unfinished", entry, language, state?.revision],
+    enabled: state !== null,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+
+  function reach(place: string | undefined) {
+    if (place !== undefined) setReached({ path: place });
+  }
+  useEffect(() => {
+    if (!reached) return;
+    const field = document.querySelector(`[data-field="${CSS.escape(reached.path)}"]`);
+    field?.scrollIntoView({ block: "center" });
+    // The tools above a text come before it, and are only the second choice.
+    const written = field?.querySelector<HTMLElement>("input, textarea, [contenteditable=true]");
+    (written ?? field?.querySelector("button"))?.focus({ preventScroll: true });
+  }, [reached]);
+
+  /** What a colleague changed is looked at first, before it goes online. */
+  const askTo = (next: Asked) =>
+    setAsked(news && (next === "publish" || next === "schedule") ? "news" : next);
+
+  /** Runs a step, and shows on the page what is in its way. Anything else is for whoever asked. */
+  async function run(step: Step) {
+    setIsSending(true);
+    try {
+      await runStep(step);
+      setRefused(undefined);
+      return true;
+    } catch (problem) {
+      if (problem instanceof NotSaved) return false;
+      if (problem instanceof StaffRefusal && problem.code === "condition") {
+        // The page has what a colleague did now, and says what to look at.
+        if (!draft.read().news) toast.error(explain(problem));
+        return false;
+      }
+      if (!(problem instanceof StaffRefusal) || !problem.problems.length) throw problem;
+      setRefused({ why: problem, values: now });
+      setTries((count) => count + 1);
+      // Show the language that isn't finished, if it is another one.
+      const missing = problem.problems.flatMap((one) => one.language ?? []);
+      if (missing[0] && !missing.includes(language)) setLanguage(missing[0]);
+      return false;
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  function putBack(old: Values) {
+    for (const [key, value] of Object.entries(old)) draft.change(key, value);
+  }
+  async function restore(number: number) {
+    await runStep({ kind: "restore", number });
+    toast.success(text.isBack);
+    setAsked(undefined);
+  }
+  async function bringBack() {
+    await api.call("content.bring_back", entry);
+    draft.receive(await api.call("content.open", entry), { isMine: true });
+    await draft.save();
+    await client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey });
+    toast.success(text.isBack);
+  }
+  async function discard() {
+    if (!online) return;
+    await runStep({ kind: "restore", number: online.number });
+    const [kept] = await client.query({ ...versionsQuery(entry), staleTime: 0 });
+    toast.success(text.isDiscarded, {
+      ...(kept &&
+        !kept.isPublished && {
+          action: { label: text.undo, onAction: () => restore(kept.number) },
+        }),
+    });
+  }
+
+  const saving: SavingOptions = {
+    ...(can.publish
+      ? {
+          submit: text.publish,
+          needsPerson: { kind: "publish", consequence: text.keptWhy },
+        }
+      : { submit: text.askReview, note: text.askReviewWhy }),
+    kept: {
+      discard:
+        online && changed.length
+          ? {
+              label: text.discard,
+              onAction: discard,
+              asks: {
+                kind: "delete",
+                question: text.discardTitle,
+                consequence: text.discardWhy,
+                confirm: text.discardConfirm,
+              },
+            }
+          : undefined,
+    },
+  };
+  const more = useEntryMenu({
+    collection,
+    id,
+    title,
+    draft,
+    state,
+    canRepeat: made === "content" && can.create && datesIn(fields, values).length > 0,
+    runStep,
+    onOpen: askTo,
+  });
+  const review = state?.review;
+  const usual = asksLanguage ? languagesToOffer(collection, languages, language) : languages;
+  const offered = review?.kind === "asked" ? review.languages : usual;
+  const pageOnline = state?.published.find((one) => one.language === language)?.page;
+  const isWritten = made === "single" || state !== null || draft.isUnsaved;
+
   const place: Editing = {
     collection: name,
     area: "content",
@@ -146,134 +319,249 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
     problems: byPath(problems.filter((one) => (one.language ?? language) === language)),
     tries,
     readOnly: false,
+    reached,
+    below: ({ field, path: at, onChange }) => {
+      const isShared = keyFor(fields, at, language).startsWith(`${shared}/`);
+      if (otherLanguage === undefined || otherLanguage === language || isShared) return null;
+      return (
+        <OtherLanguage
+          language={otherLanguage}
+          name={at}
+          field={field}
+          value={valuesIn(fields, now, otherLanguage)[at]}
+          titles={titles}
+          onCopy={onChange}
+        />
+      );
+    },
   };
 
-  function start(step: Step, onDone?: () => void) {
-    setTried(now);
-    steps.mutate(step, {
-      onSuccess: () => onDone?.(),
-      onError: (problem) => {
-        onDone?.();
-        if (problem instanceof StaffRefusal) {
-          // Show the language that isn't finished, if it is another one.
-          const missing = problem.problems.flatMap((one) => one.language ?? []);
-          if (missing[0] && !missing.includes(language)) setLanguage(missing[0]);
-        }
-        setTries((count) => count + 1);
-      },
-    });
-  }
-  useEffect(() => {
-    if (tries) focusFirst(form.current);
-  }, [tries]);
-
   return (
-    <div className={clsx(isBeside && "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
-      <title>{title}</title>
-      <div className="@container min-w-0 [--bar-height:calc(var(--frame-top)+4rem)] lg:[--bar-height:4.25rem]">
-        <EntryHeader
-          collection={collection}
-          entry={entry}
-          title={title}
-          language={language}
-          standingOf={standing}
-          editing={editing}
-          steps={steps}
-          onStep={start}
-          canRepeat={
-            made === "content" && collection.can.create && datesIn(fields, values).length > 0
-          }
-          isBeside={isBeside}
-          onBeside={() => setBeside(true)}
-        />
-        <div ref={form} className="max-w-[52rem] px-5 pt-6 pb-20 sm:px-8 lg:px-12 lg:pt-8">
-          <h1 className="mb-6 text-2xl wrap-anywhere lg:text-3xl">{title}</h1>
-          <div className="mb-6 grid gap-3 empty:hidden">
-            {state?.problem && (
-              <Notice tone="attention">
-                {t("content.wasStopped")} {state.problem}
-              </Notice>
-            )}
-            {state?.scheduled && (
-              <Notice
-                action={
-                  collection.can.publish && (
-                    <Button
-                      pending={steps.isPending && steps.variables.kind === "unschedule"}
-                      onClick={() => start({ kind: "unschedule" })}
-                    >
-                      {t("content.dontPublish")}
-                    </Button>
-                  )
-                }
-              >
-                {t("content.goesOnline", {
-                  when: formatMoment(state.scheduled.at, clock),
-                  count: asksLanguage ? languages.length : 1,
-                  languages: state.scheduled.languages.map(languageName).join(", "),
-                })}
-              </Notice>
-            )}
-            {error && (
-              <Alert>
-                <p>{t("saving.failed")}</p>
-                <p>{explain(error)}</p>
-                <button
-                  type="button"
-                  className="mt-1 font-medium underline underline-offset-4"
-                  onClick={() => {
-                    draft.save().catch(reportError);
-                  }}
-                >
-                  {t("common.retry")}
-                </button>
-              </Alert>
-            )}
-            {refused &&
-              (problemsOf(refused).length > 0 ? (
-                problems.length > 0 && (
-                  <Alert>{t("content.unfinished", { count: problems.length })}</Alert>
-                )
-              ) : (
-                <Alert>{explain(refused)}</Alert>
-              ))}
-          </div>
-          {clash && (
-            <Clashes
-              by={clash.by}
-              clashes={clash.keys.flatMap((key) => {
-                const one = partsOf(key);
-                const field = one.name ? fields[one.name] : ({ kind: "text" } as const);
-                if (!field) return [];
-                const what = one.name ? nameOf(one.name, field) : t("sharing.title");
-                const inLanguage =
-                  one.language === shared || languages.length === 1
-                    ? ""
-                    : ` (${languageName(one.language)})`;
-                return [{ key, field, label: what + inLanguage }];
-              })}
-              mine={edits}
-              theirs={saved}
-              titles={titles}
-              onChoose={draft.choose}
+    <Page
+      title={title}
+      {...(made === "content" && {
+        back: {
+          label,
+          link: (
+            <Link
+              to="/content/$collection"
+              params={{ collection: name }}
+              search={wayOf(name)?.address ?? {}}
+            />
+          ),
+        },
+      })}
+      state={<EntryMark state={state} />}
+      facts={
+        <output>
+          {isSaving
+            ? text.saving
+            : error || !isWritten
+              ? null
+              : draft.isUnsaved
+                ? text.notSaved
+                : state && text.saved}
+        </output>
+      }
+      actions={[
+        ...(path !== null && !hasPreviewRoom && state
+          ? [
+              {
+                label: text.seeDraft,
+                icon: <Eye aria-hidden />,
+                onAction: () => openDraft(draft, { ...entry, language }),
+              },
+            ]
+          : []),
+        ...(pageOnline
+          ? [
+              {
+                label: text.openPage,
+                icon: <ExternalLink aria-hidden />,
+                link: <Anchor href={pageOnline} target="_blank" />,
+              },
+            ]
+          : []),
+      ]}
+      more={isLost ? [] : more}
+      saving={saving}
+      {...(path !== null && {
+        preview: hasPreviewRoom ? (
+          <PagePreview
+            entry={entry}
+            language={language}
+            state={state}
+            path={path}
+            isShown={unfinished?.isShown ?? true}
+            isUnfinished={Boolean(unfinished?.missing.length)}
+            onPress={(pressed) => reach(placeOf(pressed, fields, values))}
+          />
+        ) : null,
+      })}
+    >
+      <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
+        <div className="grid gap-3 empty:hidden">
+          {state?.problem && (
+            <Notice tone="bad" title={text.wasStopped}>
+              {state.problem}
+            </Notice>
+          )}
+          {state?.scheduled && (
+            <Plan
+              plan={state.scheduled}
+              asksLanguages={asksLanguage}
+              canPublish={can.publish}
+              onTakeAlong={async ({ at, languages: chosen }) => {
+                if (news) setAsked("news");
+                else if (await run({ kind: "schedule", languages: chosen, at }))
+                  toast.success(text.isTakenAlong);
+              }}
+              onDrop={async () => {
+                await runStep({ kind: "unschedule" });
+                toast.success(text.staysDraft);
+              }}
             />
           )}
-          {opened && opened.actions.length > 0 && (
-            <div className="mb-8">
-              <Actions
-                collection={collection}
-                area="content"
-                id={id}
-                language={language}
-                values={values}
-                available={opened.actions}
-                titles={titles}
-                onDone={() => client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey })}
-              />
+          {review?.kind === "asked" && can.publish && (
+            <Notice
+              tone="waiting"
+              title={text.asks(review.by)}
+              actions={[{ label: text.sendBack, onAction: () => setAsked("send_back") }]}
+            >
+              {asksLanguage ? text.asksIn(review.languages.map(languageName)) : text.asksToPublish}
+            </Notice>
+          )}
+          {review?.kind === "asked" && !can.publish && (
+            <Notice
+              title={text.waits}
+              actions={
+                review.isYours
+                  ? [
+                      {
+                        label: text.withdraw,
+                        onAction: async () => {
+                          await runStep({ kind: "withdraw_review" });
+                          toast.success(text.isWithdrawn);
+                        },
+                      },
+                    ]
+                  : []
+              }
+            >
+              {text.waitsWhy}
+            </Notice>
+          )}
+          {review?.kind === "sent_back" && (
+            <Notice tone="waiting" title={text.cameBack(review.by)}>
+              <span className="whitespace-pre-line">{review.note}</span>
+            </Notice>
+          )}
+          {isLost && (
+            <Notice
+              tone="bad"
+              title={text.isDeleted}
+              actions={can.delete ? [{ label: text.bringItBack, onAction: bringBack }] : []}
+            >
+              {can.delete ? text.isDeletedWhy : text.isDeletedCopy}
+            </Notice>
+          )}
+          {news && !isLost && (
+            <Notice
+              tone="waiting"
+              title={text.news(news.by ?? text.colleague)}
+              actions={[{ label: text.seeNews, onAction: () => setAsked("news") }]}
+            >
+              {can.publish ? text.newsWhy : null}
+            </Notice>
+          )}
+          {error && !isLost && (
+            <Notice
+              tone="bad"
+              title={text.failed}
+              actions={[
+                {
+                  label: text.retry,
+                  onAction: async () => {
+                    await draft.save();
+                  },
+                },
+              ]}
+            >
+              {text.failedWhy}
+            </Notice>
+          )}
+          {problems.length > 0 && <Notice tone="bad">{text.unfinished(problems.length)}</Notice>}
+          {changed.length > 0 && (
+            <div>
+              <Button label={text.changed(changed.length)} onAction={() => setAsked("changes")} />
             </div>
           )}
-          {asksLanguage && (
-            <Languages {...choice} compare={{ language: compared, onChange: setCompared }} />
+        </div>
+        {clash && (
+          <Clashes
+            by={clash.by}
+            clashes={clash.keys.map((key) => ({
+              key,
+              label: nameOfKey(key),
+              field: fields[partsOf(key).name] ?? sharing,
+            }))}
+            mine={edits}
+            theirs={saved}
+            titles={titles}
+            onChoose={draft.choose}
+          />
+        )}
+        {opened && opened.actions.length > 0 && (
+          <Actions
+            collection={collection}
+            area="content"
+            id={id}
+            language={language}
+            values={values}
+            available={opened.actions}
+            titles={titles}
+            onDone={() => client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey })}
+          />
+        )}
+        <Form
+          form={{
+            id: formId,
+            hasChanges:
+              !isLost &&
+              isEdited &&
+              isWritten &&
+              (can.publish || (can.change && review?.kind !== "asked")),
+            isSaving: isSending,
+            problem: undefined,
+            refusals: tries,
+            check: () => true,
+            send: async () => {
+              askTo(can.publish ? "publish" : "ask_review");
+              // The question says how it went.
+              return false;
+            },
+            discard: () => {},
+            reset: () => {},
+          }}
+        >
+          {languages.length > 1 && (
+            <Languages
+              value={language}
+              standingOf={standing}
+              problems={problems}
+              onChange={setLanguage}
+              other={{ language: otherLanguage, onChange: setOtherLanguage }}
+            />
+          )}
+          {unfinished && unfinished.missing.length > 0 && problems.length === 0 && (
+            <div className="text-muted-foreground">
+              <p>{asksLanguage ? text.missingIn(languageName(language)) : text.missing}</p>
+              <ul className="list-disc ps-5">
+                {unfinished.missing.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
           )}
           <EditingProvider value={place}>
             <EntryFields
@@ -282,47 +570,181 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
               draft={draft}
               all={now}
               language={language}
-              compared={compared}
               addresses={opened?.addresses ?? []}
-              titles={titles}
             />
           </EditingProvider>
           {path !== null && (
-            <>
-              <Sharing
-                language={language}
-                languages={!asksLanguage && languages.length > 1 && <Languages {...choice} />}
-                seo={seoOf(now[seoKey(language)])}
-                fallback={
-                  opened?.languages.find((one) => one.language === language)?.seoFromEntry ?? noSeo
-                }
-                readOnly={!collection.can.change}
-                onChange={(change) => draft.change(seoKey(language), (one) => change(seoOf(one)))}
+            <div className="border-border grid gap-1 border-t pt-3">
+              {can.change && (
+                <Sharing
+                  key={language}
+                  language={language}
+                  seo={seoOf(now[seoKey(language)])}
+                  fallback={
+                    opened?.languages.find((one) => one.language === language)?.seoFromEntry ??
+                    noSeo
+                  }
+                  onChange={(change) => draft.change(seoKey(language), (one) => change(seoOf(one)))}
+                />
+              )}
+              <Addresses
+                entry={entry}
+                addresses={opened?.addresses ?? []}
+                canFree={can.change && (can.publish || !isOnline)}
               />
-              <Addresses entry={entry} addresses={opened?.addresses ?? []} />
-            </>
+            </div>
           )}
-        </div>
+        </Form>
+        {state && <Related collection={name} id={id} title={title} />}
       </div>
-      {isBeside && (
-        <PageBeside
-          entry={entry}
-          language={language}
-          state={state}
-          path={path}
-          onClose={() => setBeside(false)}
+
+      {asked === "send_back" && review?.kind === "asked" && (
+        <SendBackDialog
+          name={review.by}
+          onSend={async (note) => {
+            await runStep({ kind: "send_back", note });
+            toast.success(text.isSentBack(review.by));
+          }}
+          onClose={() => setAsked(undefined)}
         />
       )}
+      {(asked === "publish" || asked === "schedule" || asked === "ask_review") && (
+        <PublishDialog
+          kind={asked}
+          title={title}
+          state={state}
+          languages={offered}
+          asksLanguages={asksLanguage}
+          standingOf={standing}
+          changed={changed.map(nameOfKey)}
+          onStep={async (step) => {
+            if (!(await run(step))) return;
+            if (step.kind === "schedule") toast.success(text.isPlanned(momentInside(step.at)));
+            else toast.success(step.kind === "publish" ? text.isOnline : text.isAsked);
+          }}
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+      {asked === "repeat" && (
+        <RepeatEntry
+          entry={entry}
+          collection={collection}
+          title={title}
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+      {asked === "versions" && (
+        <Versions
+          entry={entry}
+          fields={fields}
+          now={now}
+          canChange={can.change}
+          onPutBack={putBack}
+          onRestore={restore}
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+      {asked === "news" && news && (
+        <SidePanel
+          isOpen
+          isWide
+          onOpenChange={() => {
+            draft.look();
+            setAsked(undefined);
+          }}
+          title={text.newsTitle(news.by ?? text.colleague)}
+          description={text.newsLook}
+        >
+          <Differences
+            fields={fields}
+            before={news.before}
+            now={now}
+            titles={titles}
+            beforeName={text.before}
+            canPutBack={can.change}
+            onPutBack={(key) => putBack({ [key]: news.before[key] ?? null })}
+          />
+        </SidePanel>
+      )}
+      {asked === "changes" && online && (
+        <SidePanel
+          isOpen
+          isWide
+          onOpenChange={() => setAsked(undefined)}
+          title={text.changedTitle}
+          description={text.changedWhy}
+        >
+          <Differences
+            fields={fields}
+            before={online.values}
+            now={now}
+            titles={[...online.titles, ...titles]}
+            beforeName={text.online}
+            canPutBack={can.change}
+            onPutBack={(key) => putBack({ [key]: online.values[key] ?? null })}
+          />
+        </SidePanel>
+      )}
       <LeaveGuard isUnsaved={async () => !(await draft.save())} warns={draft.isUnsaved} />
-    </div>
+    </Page>
   );
+}
+
+type Planned = NonNullable<EntryState["scheduled"]>;
+
+interface PlanProps {
+  plan: Planned;
+  asksLanguages: boolean;
+  canPublish: boolean;
+  /** Plans the draft of now for the same time. */
+  onTakeAlong: (plan: Planned) => Promise<void>;
+  onDrop: () => Promise<void>;
+}
+
+/** What goes online by itself, and whether the latest changes are in it. */
+function Plan({ plan, asksLanguages, canPublish, onTakeAlong, onDrop }: PlanProps) {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const languageName = useSiteLanguageName();
+  const languages = asksLanguages ? plan.languages.map(languageName) : [];
+  const moment = momentInside(plan.at);
+  return (
+    <Notice
+      {...(plan.isOld && { tone: "waiting" })}
+      title={(plan.isOld ? text.goesOnlineOld : text.goesOnline)(moment, languages)}
+      actions={
+        canPublish
+          ? [
+              ...(plan.isOld ? [{ label: text.takeAlong, onAction: () => onTakeAlong(plan) }] : []),
+              { label: text.dontPublish, onAction: onDrop },
+            ]
+          : []
+      }
+    >
+      {plan.isOld && text.oldPlanWhy}
+    </Notice>
+  );
+}
+
+/** Shows the draft in a tab of its own, for a window without room beside the fields. */
+async function openDraft(
+  draft: ReturnType<typeof useDraft>["draft"],
+  entry: { collection: string; id: string; language: string },
+) {
+  // It has to open while the person's press still counts, and gets its address later.
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;
+  try {
+    // The page itself says why it couldn't be saved.
+    if (await draft.save({ isForced: true })) {
+      const { url } = await api.call("content.preview", entry);
+      if (tab) tab.location.href = url;
+    } else tab?.close();
+  } catch (problem) {
+    tab?.close();
+    throw problem;
+  }
 }
 
 // SAFETY: `flatten` and `Sharing` are the only ones to write this key.
 const seoOf = (value: Values[string] | undefined) => (value as Seo | undefined) ?? noSeo;
-
-const focusFirst = (within: HTMLElement | null) => {
-  const first = within?.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid]");
-  first?.focus({ preventScroll: true });
-  first?.scrollIntoView({ block: "center" });
-};

@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { useId, type ReactElement, type ReactNode } from "react";
 
@@ -32,6 +33,11 @@ interface PageProps {
   tabs?: ReactNode;
   /** A narrow column for what somebody looks up while they work in the other one. */
   aside?: ReactNode;
+  /**
+   * The page of the website, beside what somebody writes. It needs a wide screen. `null` while there
+   * is no room for it, so that the fields stay where they are when there is.
+   */
+  preview?: ReactNode;
   /** How its forms are saved, if there is more to say than that they are. */
   saving?: SavingOptions;
   children: ReactNode;
@@ -52,6 +58,7 @@ export function Page({
   beside,
   tabs,
   aside,
+  preview,
   saving,
   children,
 }: PageProps) {
@@ -60,7 +67,10 @@ export function Page({
   return (
     <Readable
       labelledBy={id}
-      className="mx-auto w-full max-w-7xl px-4 pt-5 pb-16 has-data-save-bar:pb-0 md:px-8 md:pt-7"
+      className={clsx(
+        "mx-auto w-full px-4 pt-5 pb-16 has-data-save-bar:pb-0 md:px-8 md:pt-7",
+        preview === undefined && "max-w-7xl",
+      )}
     >
       <Saving {...saving}>
         <title>{title}</title>
@@ -108,7 +118,12 @@ export function Page({
           </div>
         </header>
         {tabs}
-        {aside === undefined ? (
+        {preview !== undefined ? (
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">{children}</div>
+            <div className="sticky top-4 hidden xl:block">{preview}</div>
+          </div>
+        ) : aside === undefined ? (
           children
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">

@@ -165,7 +165,13 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
   overflow-x: auto;
   scrollbar-width: none;
   border: 0;
-  background: none;
+  /* A shadow at an end where the row goes on. At its real end, a cover moves over that. */
+  background:
+    linear-gradient(to right, var(--ui-background) 40%, transparent) left / 3rem 100% local,
+    linear-gradient(to left, var(--ui-background) 40%, transparent) right / 3rem 100% local,
+    linear-gradient(to right, var(--ui-border), transparent) left / 1.25rem 100% scroll,
+    linear-gradient(to left, var(--ui-border), transparent) right / 1.25rem 100% scroll;
+  background-repeat: no-repeat;
 
   [data-slot="segmented-control-item"] {
     flex: none;

@@ -30,6 +30,7 @@ const Version = Schema.Struct({
   made_at: Schema.Int,
   made_by: Schema.NullOr(Schema.String),
   published_at: Schema.NullOr(Schema.Int),
+  was_planned: Schema.BooleanFromBit,
 });
 
 const most = 50;
@@ -42,7 +43,16 @@ export const keepVersion = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
   draft: Draft,
-  { at, publishedIn }: { readonly at: number; readonly publishedIn: readonly string[] | null },
+  {
+    at,
+    publishedIn,
+    plannedBy,
+  }: {
+    readonly at: number;
+    readonly publishedIn: readonly string[] | null;
+    /** For one that goes online by itself now. */
+    readonly plannedBy?: string | null | undefined;
+  },
 ): Effect.fn.Return<readonly Statement<object>[], never, Database | Files | Call | Collections> {
   const { sql } = yield* Database;
   const files = yield* Files;
@@ -57,10 +67,12 @@ export const keepVersion = Effect.fnUntraced(function* (
   const version = crypto.randomUUID();
   return [
     sql`INSERT INTO pakshi_versions
-      (id, collection, entry, number, title, draft, languages, made_at, made_by, published_at)
+      (id, collection, entry, number, title, draft, languages, made_at, made_by, published_at,
+        was_planned)
       SELECT ${version}, ${name}, ${id}, coalesce(max(number), 0) + 1, ${title}, ${writeDraft(draft)},
-        ${JSON.stringify(publishedIn ?? [])}, ${at}, ${staff?.name ?? null},
-        ${publishedIn === null ? null : at}
+        ${JSON.stringify(publishedIn ?? [])}, ${at},
+        ${plannedBy ?? staff?.name ?? null}, ${publishedIn === null ? null : at},
+        ${Number(plannedBy !== undefined)}
       FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
     ...files.use({ collection: name, id: `${id}/version/${version}` }, filesOfDraft(draft)),
   ];
@@ -73,10 +85,29 @@ export const listVersions = Effect.fn("data.listVersions")(function* (name: Entr
   return yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Version,
-    execute: () => sql`SELECT number, title, languages, made_at, made_by, published_at
+    execute: () => sql`SELECT number, title, languages, made_at, made_by, published_at, was_planned
       FROM pakshi_versions WHERE collection = ${name.collection} AND entry = ${name.id}
       ORDER BY number DESC LIMIT ${most}`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
+});
+
+/** The whole draft as it was in a version. */
+export const findVersion = Effect.fnUntraced(function* ({
+  collection,
+  id,
+  number,
+}: EntryName & { readonly number: number }) {
+  const { sql } = yield* Database;
+  const [version] = yield* SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({ draft: DraftText }),
+    execute: () => sql`SELECT draft FROM pakshi_versions
+      WHERE collection = ${collection} AND entry = ${id} AND number = ${number}`,
+  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  return (
+    version?.draft ??
+    (yield* staffRefusal("not_found", forStaff.said("version.gone"), { collection }))
+  );
 });
 
 /**
@@ -88,30 +119,20 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
 ) {
   const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
-  const { live, draft } = yield* findEntry(input);
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Schema.Struct({ draft: DraftText, isKept: Schema.BooleanFromBit }),
-    execute: () => sql`SELECT draft, EXISTS (SELECT 1 FROM pakshi_versions
-        WHERE collection = ${input.collection} AND entry = ${input.id}
-          AND draft = ${writeDraft(draft)}) AS isKept
-      FROM pakshi_versions
-      WHERE collection = ${input.collection} AND entry = ${input.id} AND number = ${input.number}`,
-  });
-  const [version] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-  if (!version)
-    return yield* staffRefusal("not_found", forStaff.said("version.gone"), {
-      collection: input.collection,
-    });
+  const entry = yield* findEntry(input);
+  const { draft } = entry;
+  const version = yield* findVersion(input);
   // It has every price as it was then.
   const { languages } = (yield* Call).release.definition;
   for (const language of languages)
     yield* checkLocked(
       fieldsOf(collection.definition),
       valuesIn(collection, draft, language, languages[0]),
-      valuesIn(collection, version.draft, language, languages[0]),
+      valuesIn(collection, version, language, languages[0]),
     );
-  const keep = version.isKept
+  const same = yield* sql`SELECT 1 FROM pakshi_versions
+    WHERE collection = ${input.collection} AND entry = ${input.id} AND draft = ${writeDraft(draft)}`;
+  const keep = same.length
     ? []
     : yield* keepVersion(collection, input.id, draft, {
         at: yield* Clock.currentTimeMillis,
@@ -120,7 +141,7 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   const { id, revision } = input;
   return yield* storeDrafts(
     collection,
-    [{ id, draft: version.draft, before: { revision, draft, live } }],
+    [{ id, draft: version, before: { ...entry, revision } }],
     keep,
   );
 });
