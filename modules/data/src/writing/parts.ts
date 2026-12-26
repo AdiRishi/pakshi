@@ -1,4 +1,11 @@
-import { type Call, Database, type Modules, Refusal, type RuleBroken } from "@repo/module/runtime";
+import {
+  type Call,
+  Database,
+  type Modules,
+  Refusal,
+  type RuleBroken,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
@@ -57,3 +64,6 @@ export const carryOut = Effect.fnUntraced(
   },
   Effect.catchTag("RuleBroken", explain),
 );
+
+/** The same in a transaction of its own. */
+export const saveAll = (parts: readonly Part[]) => transaction(carryOut(parts));

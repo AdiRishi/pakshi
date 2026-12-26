@@ -1,4 +1,4 @@
-import { Database, Refusal, transaction } from "@repo/module/runtime";
+import { Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -6,7 +6,7 @@ import { deletedEntries } from "../published-changes.ts";
 import { Collections } from "../schema/collections.ts";
 import { cascade } from "../writing/deleting.ts";
 import { finish } from "../writing/needed.ts";
-import { carryOut, toPart } from "../writing/parts.ts";
+import { saveAll, toPart } from "../writing/parts.ts";
 import { deletingRules } from "../writing/rules.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 
@@ -27,13 +27,11 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
     });
   yield* findEntry(input);
   const followed = cascade(collections, [name], yield* Clock.currentTimeMillis);
-  yield* transaction(
-    carryOut([
-      isUnchanged(input, input.revision),
-      sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
-      ...[...followed.steps, ...deletingRules(collections, followed, "record")].map(run),
-      ...(yield* deletedEntries(collections, followed.names)),
-      { look: finish(collections) },
-    ]),
-  );
+  yield* saveAll([
+    isUnchanged(input, input.revision),
+    sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
+    ...[...followed.steps, ...deletingRules(collections, followed, "record")].map(run),
+    ...(yield* deletedEntries(collections, followed.names)),
+    { look: finish(collections) },
+  ]);
 });

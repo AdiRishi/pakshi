@@ -2,11 +2,10 @@ import { isTranslated, type Fields } from "@repo/definition";
 import { keyOf, type Stored, textOf, toSlug } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
-import { refuseIf } from "../refusals.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import type { Part } from "../writing/parts.ts";
 
 /**
  * An address that an entry gets when it is published. One for all languages takes the slug in each
@@ -130,27 +129,23 @@ export const takeAddresses = Effect.fnUntraced(function* (
   now: number,
 ) {
   const { sql } = yield* Database;
-  const refuse = yield* refuseIf;
-  return addresses.flatMap(
-    ({ entry, field, key, language, slug }): readonly Statement<object>[] => [
-      sql`INSERT INTO pakshi_addresses (collection, key, language, slug, entry, since)
+  return addresses.flatMap(({ entry, field, key, language, slug }): readonly Part[] => [
+    sql`INSERT INTO pakshi_addresses (collection, key, language, slug, entry, since)
       SELECT ${name}, ${key}, ${language}, ${slug}, ${entry}, max(${now}, coalesce(max(since) + 1, 0))
       FROM pakshi_addresses WHERE collection = ${name} AND entry = ${entry}
       ON CONFLICT DO UPDATE SET since = excluded.since WHERE entry = excluded.entry`,
-      refuse(
-        new Refusal({
-          code: "duplicate",
-          message: `Another entry of ${name} has the address "${slug}", or had it before.`,
-          fix: `Choose another ${field}.`,
-          says: forStaff.said("address.taken", { slug }),
-          collection: name,
-          fields: [field],
-        }),
-        `SELECT 1 FROM pakshi_addresses
-        WHERE collection = ? AND key = ? AND (language IN ('', ?) OR ? = '') AND slug = ?
-          AND entry <> ?`,
-        [name, key, language, language, slug, entry],
-      ),
-    ],
-  );
+    {
+      refusal: new Refusal({
+        code: "duplicate",
+        message: `Another entry of ${name} has the address "${slug}", or had it before.`,
+        fix: `Choose another ${field}.`,
+        says: forStaff.said("address.taken", { slug }),
+        collection: name,
+        fields: [field],
+      }),
+      broken: sql`SELECT 1 FROM pakshi_addresses WHERE collection = ${name} AND key = ${key}
+          AND (language IN ('', ${language}) OR ${language} = '') AND slug = ${slug}
+          AND entry <> ${entry}`,
+    },
+  ]);
 });

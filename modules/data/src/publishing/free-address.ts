@@ -1,9 +1,9 @@
 import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { orRefuse, refuseIf } from "../refusals.ts";
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { saveAll } from "../writing/parts.ts";
 import { findContent, findEntry, type EntryName } from "./draft.ts";
 
 export interface AddressName extends EntryName {
@@ -40,23 +40,24 @@ export const listAddresses = Effect.fnUntraced(function* (
 
 /** Gives an old address away, so that another entry can have it. */
 export const freeAddress = Effect.fn("data.freeAddress")(function* (address: AddressName) {
-  const { batch, sql } = yield* Database;
-  const refuse = yield* refuseIf;
+  const { sql } = yield* Database;
   const { name, fields } = yield* findContent(address.collection);
   yield* findEntry(address);
   const { id, field, slug } = address;
   const key = fields.get(field)?.key ?? "";
   const language = address.language ?? "";
-  yield* batch([
-    refuse(
-      staffRefusal("in_use", forStaff.said("address.inUse"), { collection: name, fields: [field] }),
-      `SELECT 1 WHERE ? = (SELECT slug FROM pakshi_addresses
-        WHERE collection = ? AND entry = ? AND key = ? AND language = ?
+  yield* saveAll([
+    {
+      refusal: staffRefusal("in_use", forStaff.said("address.inUse"), {
+        collection: name,
+        fields: [field],
+      }),
+      broken: sql`SELECT 1 WHERE ${slug} = (SELECT slug FROM pakshi_addresses
+        WHERE collection = ${name} AND entry = ${id} AND key = ${key} AND language = ${language}
         ORDER BY since DESC LIMIT 1)`,
-      [slug, name, id, key, language],
-    ),
+    },
     sql`DELETE FROM pakshi_addresses WHERE collection = ${name} AND entry = ${id}
       AND key = ${key} AND language = ${language} AND slug = ${slug}`,
-  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  ]);
   return null;
 });
