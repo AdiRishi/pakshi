@@ -53,6 +53,17 @@ it("takes the files of a build that was offered, and nothing else", async () => 
   expect(await engine.offerBuild(walks, build)).toEqual({ ...offer, missing: [] });
 });
 
+it("asks whoever wants a deployment what is wanted, although that is another Worker", async () => {
+  let asked = 0;
+  const wanted = async () => {
+    asked += 1;
+    return null;
+  };
+  // There is no record of the project any more, or not yet.
+  expect(await engine.converge(walks, { wanted })).toMatchObject({ status: "later" });
+  expect(asked).toBeGreaterThan(0);
+});
+
 it("refuses a build that names a Worker to be bound to", async () => {
   const bound = { ...build, services: { OTHER: "somebody-elses-shop" } };
   expect(await engine.offerBuild(walks, bound)).toMatchObject({ status: "refused" });

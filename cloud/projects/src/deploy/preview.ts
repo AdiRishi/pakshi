@@ -105,7 +105,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
     settings: settings.settings,
   };
 
-  yield* Effect.promise(record.claim);
+  yield* Effect.promise(() => record.claim());
   const before = yield* findPreview(project);
   const name = before?.name ?? newPreviewName(project.name);
   // Before the script, because nobody would find one that isn't written down.
@@ -186,7 +186,7 @@ export const endPreview = Effect.fn("endPreview")(
     holding(
       project,
       Effect.gen(function* () {
-        const found = (yield* Effect.promise(isOver)) ? yield* findPreview(project) : null;
+        const found = (yield* Effect.promise(() => isOver())) ? yield* findPreview(project) : null;
         if (found) yield* removePreview(project, found);
         return {};
       }),

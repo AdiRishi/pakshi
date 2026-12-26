@@ -17,6 +17,8 @@ const runtime = new Map([
 export default workerTests({
   main: "./src/worker.ts",
   miniflare: {
+    // Cloudflare's API, for an account that has nothing.
+    outboundService: () => Response.json({ success: true, errors: [], result: { script: null } }),
     r2Buckets: ["BUILDS"],
     kvNamespaces: ["DIRECTORY"],
     bindings: {

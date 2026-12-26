@@ -136,7 +136,8 @@ const calls = {
     },
   ) =>
     outcomeOf(
-      converge(project, Effect.promise(wanted)).pipe(
+      // Without the signal that Effect would pass, which can't go to another Worker.
+      converge(project, Effect.promise(() => wanted())).pipe(
         Effect.provideService(NoteRelease, (release) => Effect.promise(() => noteRelease(release))),
         Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
       ),
