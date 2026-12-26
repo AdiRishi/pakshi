@@ -4,11 +4,12 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
+import { By, Row } from "./row.ts";
 import { Question } from "./staff/records.ts";
 
-/** An entry or a record with its values in wire form, and what `include` added. */
-const Row = Schema.Record(Schema.String, Schema.Json);
-export type Row = typeof Row.Type;
+export type { Row } from "./row.ts";
+export { type EntryName, published } from "./published.ts";
+export { type ReadyRecord, type RecordName, records } from "./records.ts";
 
 const Filter = Schema.Record(Schema.String, Schema.Json);
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -69,8 +70,7 @@ export const DataCalls = calls(
     input: {
       ...reading,
       ...shaping,
-      /** Its ID, a slug, a private link's token, or the fields of a `unique` rule. */
-      by: Schema.Union([Schema.Struct({ id: Schema.String }), Schema.Struct({ key: Values })]),
+      by: By,
     },
     output: Schema.NullOr(Row),
     reads: true,

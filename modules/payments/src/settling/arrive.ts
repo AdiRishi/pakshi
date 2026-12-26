@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
-import { Records } from "@repo/data";
-import { tell, transaction } from "@repo/module/runtime";
+import { records } from "@repo/data/contract";
+import { ask, tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -28,6 +28,7 @@ import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { freePlaces } from "./places.ts";
+import { asPaidBy, buyerIn } from "./whose.ts";
 
 /** Money that a provider has for us. */
 export interface Arrived {
@@ -47,15 +48,16 @@ const attemptIsPaid = Effect.fnUntraced(function* ({ attempt, at, reference }: A
 
 /**
  * Everything that happens when a payment is paid, all of it or nothing: the money is written down,
- * records are saved, access opens and plans change. `arrived` is `null` if there was nothing to
- * charge.
+ * records are saved, access opens and plans change. The payment gets its buyer from whoever paid.
+ * `arrived` is `null` if there was nothing to charge, and then `found` has its buyer already.
  */
 export const deliver = Effect.fnUntraced(function* (
-  payment: Payment,
+  found: Payment,
   arrived: Arrived | null,
   deal: Deal | null,
 ) {
   const { sql, payments, holdings, note } = yield* Books;
+  const payment = yield* asPaidBy(found, arrived?.attempt.payer ?? null);
   if (payment.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
   if (payment.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
   if (arrived && arrived.attempt.terms !== payment.terms)
@@ -68,7 +70,7 @@ export const deliver = Effect.fnUntraced(function* (
   const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal);
   if (payment.goods !== null)
     yield* tell(contract, "paid", { order: payment.goods, payment: payment.id, paidAt });
-  if (payment.creates.length) yield* runTheirs((yield* Records).keep(payment.creates, null));
+  if (payment.creates.length) yield* ask(records, "keep", { records: payment.creates, hold: null });
   for (const { collection, id } of payment.creates)
     yield* sql`INSERT INTO payments_created (payment_id, collection, record_id)
       VALUES (${payment.id}, ${collection}, ${id})`;
@@ -76,6 +78,7 @@ export const deliver = Effect.fnUntraced(function* (
   const about = { payment: payment.id, subscription: subscriptionId };
   if (payment.every !== null && payment.subscriptionId === null && deal?.waits) {
     yield* payments.update(payment.id, {
+      ...buyerIn(payment),
       state: "waiting",
       amount: deal.due,
       deal,
@@ -85,6 +88,7 @@ export const deliver = Effect.fnUntraced(function* (
     return yield* announce("starts_later", [payment.id], about);
   }
   yield* payments.update(payment.id, {
+    ...buyerIn(payment),
     state: "paid",
     amount,
     credit: deal?.stops.reduce((sum, stop) => sum + stop.credit, 0) ?? 0,
@@ -195,6 +199,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
   yield* attemptIsPaid(arrived);
   if (isExpected(payment, attempt)) {
     yield* payments.update(payment.id, {
+      ...buyerIn(yield* asPaidBy(payment, attempt.payer)),
       state: "paid",
       amount,
       refunded: amount,
@@ -222,7 +227,10 @@ export const refundAtOnce = Effect.fnUntraced(function* (
       }),
     );
     yield* doAt(sendRefundJob, id);
-    yield* announce("came_too_late", [attempt.id], about, { amount });
+    yield* announce("came_too_late", [attempt.id], about, {
+      amount,
+      to: attempt.payer?.email ?? null,
+    });
   }
   yield* note(about, { _tag: "unusable", because });
 });

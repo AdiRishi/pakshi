@@ -1,6 +1,7 @@
-import { chooseLanguage, Published } from "@repo/data";
+import { chooseLanguage } from "@repo/data";
+import { published } from "@repo/data/contract";
 import { productsCollection } from "@repo/definition";
-import { checkPage, Database, type HowMuch } from "@repo/module/runtime";
+import { ask, checkPage, Database, type HowMuch } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 
@@ -17,11 +18,11 @@ export const getProduct = Effect.fn("shop.products.get")(function* ({
   language,
 }: ShopInput<"shop.products.get">) {
   yield* shopOfSite;
-  const row = yield* (yield* Published).find(
-    productsCollection,
-    "id" in by ? by : { key: { slug: by.slug } },
+  const row = yield* ask(published, "find", {
+    collection: productsCollection,
+    by: "id" in by ? by : { key: { slug: by.slug } },
     language,
-  );
+  });
   if (!row) return null;
   const [product] = yield* presentProducts([row], language);
   return product ?? null;
@@ -34,11 +35,14 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
   ...listing
 }: ShopInput<"shop.products.list">) {
   yield* shopOfSite;
-  const published = yield* Published;
   const inLanguage = yield* chooseLanguage(language);
   const words = wordsOf(search ?? "", inLanguage);
   if (category === null && !words.length) {
-    const page = yield* published.list(productsCollection, { ...listing, language });
+    const page = yield* ask(published, "list", {
+      collection: productsCollection,
+      language,
+      ...listing,
+    });
     return { ...page, items: yield* presentProducts(page.items, language) };
   }
 
@@ -51,9 +55,9 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
     words,
     { ...asked, language: inLanguage },
   );
-  const rows = yield* published.read(productsCollection, ids, language);
+  const rows = yield* ask(published, "read", { collection: productsCollection, ids, language });
   const items = yield* presentProducts(
-    ids.map((id) => rows.get(id)).filter((row) => row !== undefined),
+    ids.map((id) => rows[id]).filter((row) => row !== undefined),
     language,
   );
   return { items, nextCursor, total };

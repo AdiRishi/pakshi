@@ -1,7 +1,7 @@
-import { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import type { WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
+import { ask, Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -10,6 +10,7 @@ import type { Cause, Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import type { payments } from "../contract/index.ts";
 import { doAt, settleJob } from "../jobs.ts";
+import { mayCancel, mayGiveBack } from "../reading/theirs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
 import { totalOf } from "../rules/money.ts";
@@ -77,6 +78,11 @@ export const refund = Effect.fn("payments.refund")(function* (
   if (record && keep && !amount)
     return yield* invalid("Pass the amount that goes back.", "Use { amount, keep: true, once }.");
   const { actor, staff } = yield* Call;
+  if (record && !(yield* mayCancel(nameOf(record)))) return yield* noRecord(nameOf(record));
+  if (payment !== null) {
+    const found = yield* (yield* Books).payments.one(payment);
+    if (!found || !(yield* mayGiveBack(found))) return yield* noPayment;
+  }
   yield* startRefund({
     target: record ? { record: nameOf(record) } : { payment: payment ?? "" },
     amount: amount && { minorUnits: amount.$money[0], currency: amount.$money[1] },
@@ -103,6 +109,18 @@ export const closeUnpaid = Effect.fnUntraced(function* (id: string) {
   if (payment?.state === "open") yield* stopPayment(payment);
 }, transaction);
 
+const noPayment = new Refusal({
+  code: "not_found",
+  message: "There is no payment with this ID.",
+});
+/** A visitor reads the same about the record of somebody else. */
+const noRecord = ({ collection }: RecordName) =>
+  new Refusal({
+    code: "not_found",
+    message: `${collection} has no record with this ID.`,
+    collection,
+  });
+
 const nameOfTarget = ({ target }: RefundRequest) =>
   "record" in target ? `${target.record.collection} ${target.record.id}` : target.payment;
 
@@ -126,23 +144,14 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   }
 
   if ("record" in target) {
-    const found = yield* (yield* Records).find(target.record);
-    if (!found)
-      return yield* new Refusal({
-        code: "not_found",
-        message: `${target.record.collection} has no record with this ID.`,
-        collection: target.record.collection,
-      });
+    const found = yield* ask(records, "find", target.record);
+    if (!found) return yield* noRecord(target.record);
     // It was cancelled before, and money that went back once doesn't go back again.
     return found.isDeleted ? null : (target satisfies Subject);
   }
   const payment = yield* payments.one(target.payment);
   const { extension } = yield* Call;
-  if (!payment || payment.extension !== extension)
-    return yield* new Refusal({
-      code: "not_found",
-      message: "There is no payment with this ID.",
-    });
+  if (!payment || payment.extension !== extension) return yield* noPayment;
   const wantsNothing =
     amount === null ? payment.refunded === payment.amount : amount.minorUnits === 0;
   // What was bought can still be the buyer's after all of the money went back.

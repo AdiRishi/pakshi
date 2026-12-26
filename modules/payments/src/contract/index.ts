@@ -93,7 +93,7 @@ export const payments = contract("payments", {
       thing: "payment",
     }),
     get: operation({
-      says: "One payment. A visitor finds only what they paid themselves.",
+      says: "One payment. A visitor finds only what is theirs or what they paid for somebody else.",
       input: { id: Schema.String },
       output: Schema.NullOr(Payment),
       who: byVisitor,

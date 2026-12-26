@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
-import { Records } from "@repo/data";
-import { isOneOf, Refusal, tell } from "@repo/module/runtime";
+import { records } from "@repo/data/contract";
+import { ask, isOneOf, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -90,7 +90,7 @@ export const carryOut = Effect.fnUntraced(function* (
     if (one) yield* endWithOlder(one, plan);
   }
   for (const id of plan.closes) yield* cancelSale(rows.payments.get(id));
-  if (plan.removes.length) yield* runTheirs((yield* Records).delete(plan.removes));
+  if (plan.removes.length) yield* ask(records, "remove", { records: plan.removes });
   // Those whose sale is over now, and wasn't before.
   const cancelled = plan.cancels
     .flatMap((id) => rows.payments.get(id) ?? [])

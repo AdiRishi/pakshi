@@ -1,16 +1,15 @@
 import { placeForm } from "@repo/addresses/world";
-import { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import type { Said } from "@repo/definition/texts";
 import { dayOf, isDay, isEmailAddress } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
-import { runTheirs } from "../books/theirs.ts";
 import type { money } from "../contract/staff.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
@@ -22,6 +21,7 @@ import { checkLeft, closeUnpaid, leftOf } from "../refunding/refund.ts";
 import { takenByHand, wayOf } from "../rules/by-hand.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
+import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
 import { closePages } from "../starting/hold.ts";
 import { startBill } from "../starting/start.ts";
@@ -37,6 +37,19 @@ const refuse = (says: Said) => staffRefusal("condition", says);
 
 const paymentOf = Effect.fnUntraced(function* (id: string) {
   return (yield* (yield* Books).payments.one(id)) ?? (yield* missing());
+});
+
+/**
+ * A payment with whoever brought staff the money. If one person has agreed on the page and nobody else,
+ * it is them. With two, nobody can know.
+ */
+const broughtFor = Effect.fnUntraced(function* (id: string) {
+  const payment = yield* paymentOf(id);
+  const { sql, attempts } = yield* Books;
+  const agreed = yield* attempts.find(sql`payment_id = ${id} AND payer IS NOT NULL`);
+  const payer = agreed.at(-1)?.payer;
+  const isAlone = payer && agreed.every((one) => isSamePerson(one.payer, payer));
+  return isAlone && payment.state === "open" ? yield* asPaidBy(payment, payer) : payment;
 });
 
 /** The attempt with which staff wrote this payment down, if they did. */
@@ -69,7 +82,7 @@ const dealFor = Effect.fnUntraced(function* (payment: Payment, now: number) {
 export const prepareRecord = Effect.fnUntraced(function* ({
   payment: id,
 }: InputOf<typeof money, "prepare_record">) {
-  const payment = yield* paymentOf(id);
+  const payment = yield* broughtFor(id);
   const missing = yield* missingOf(payment);
   const form = missing && placeForm(missing.country, yield* staffReader);
   return {
@@ -129,7 +142,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
     yield* checkOpen(payment);
     return false;
   });
-  const payment = yield* paymentOf(id);
+  const payment = yield* broughtFor(id);
   if (yield* isWritten(payment)) return;
   // Before the page of the bank closes, because the buyer may be about to pay there.
   yield* whoPaid(payment, buyer);
@@ -139,7 +152,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
     Effect.gen(function* () {
       const { sql, attempts, payments, note } = yield* Books;
       const now = yield* Clock.currentTimeMillis;
-      const found = yield* paymentOf(id);
+      const found = yield* broughtFor(id);
       if (yield* isWritten(found)) return;
       const who = yield* whoPaid(found, buyer);
       const latest = { ...found, ...who };
@@ -249,7 +262,7 @@ export const takeBillBack = Effect.fnUntraced(function* ({
   yield* transaction(
     Effect.gen(function* () {
       yield* closeUnpaid(id);
-      if (cancels && record) yield* runTheirs((yield* Records).delete([record]));
+      if (cancels && record) yield* ask(records, "remove", { records: [record] });
     }),
   );
 });

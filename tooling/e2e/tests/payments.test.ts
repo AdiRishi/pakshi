@@ -48,9 +48,12 @@ it("sells the last place once, and frees it again with a refund", async () => {
   await guest.run(async () => {
     const [booking] = (await site.system.data.bookings.list({ limit: 10 })).items;
     expect(booking).toMatchObject({ name: "asha", paymentId: asha.id });
-    expect(await site.payments.list({ bookings: booking?.id ?? "" })).toMatchObject([
-      { status: "paid", buyer: null, amount: { minorUnits: 1250 } },
+    const paidFor = { bookings: booking?.id ?? "" };
+    expect(await site.payments.list(paidFor)).toEqual([]);
+    expect(await site.system.payments.list(paidFor)).toMatchObject([
+      { status: "paid", buyer: { name: null }, amount: { minorUnits: 1250 } },
     ]);
+    await expect(site.payments.refund(paidFor)).rejects.toMatchObject({ code: "not_found" });
     expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(0);
     expect(await site.payments.get(asha.id)).toBeNull();
     expect(await site.system.payments.get(asha.id)).toMatchObject({

@@ -18,8 +18,10 @@ Each module describes its calls in `src/contract`, and `Ask` in `src/calling/cal
 - `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
 - For the actor "visitor", `data` has published content and the visitor's own records. `include` and a filter through a reference stop there too. Any other records are refused, except for `data.get` by a private link, and `data.left`. For the actor "business", `data` has everything.
+- For the actor "visitor", `payments` and `shop` have what the visitor paid or ordered. About a record of their own, `payments.list` also says that somebody else paid, with `buyer: null`. `payments.refund` answers `not_found` for anything that isn't theirs.
 - `include: ["account"]` names the owner of a record: with the ID and the name for a visitor, and whole for the business.
 - `actor` says for whom the site asks: the visitor with `site`, the business with `site.system`. An operation that isn't for visitors is then refused. `data`, whose calls have no `contract()` yet, looks at it for each collection.
+- With `withPrivate`, each entry of `data.get` and `data.list` says in `opened` whether its private fields are there. A visitor opens their own records, and content that they have access to.
 - `access.has` answers `false` for a visitor who isn't signed in.
 - `events.emit` starts the handler `event:<event>`. The first part of the event's name is the extension's key in `defineSite`, not its `id`.
 - In a handler, `run` in the message says which emails are repeats.

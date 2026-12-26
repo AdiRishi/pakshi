@@ -9,6 +9,7 @@ import type {
   RichTextValue,
   Say,
   Unavailable,
+  Wrong,
 } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
@@ -112,7 +113,8 @@ interface Among {
   category?: string;
   search?: string;
 }
-export interface Shop<S extends SiteDefinition> {
+/** What `site.shop` and `site.system.shop` both have. */
+interface Goods<S extends SiteDefinition> {
   readonly products: {
     get(
       which: { readonly slug: string } | { readonly id: string },
@@ -129,6 +131,18 @@ export interface Shop<S extends SiteDefinition> {
   };
   /** All of them, in the order of their titles, for a menu. */
   categories(...options: LanguageArgs<S>): Promise<readonly Category[]>;
+}
+/** For the business. */
+export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
+  readonly orders: {
+    /** Any order. */
+    get(which: { readonly id: string }): Promise<Order | null>;
+    readonly mine: Wrong<Say<"noCart">>;
+  };
+  readonly cart: Unavailable<Say<"noCart">>;
+  readonly checkout: Wrong<Say<"noCart">>;
+}
+export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
   readonly cart: {
     get(...options: LanguageArgs<S>): Promise<Cart>;
@@ -156,7 +170,7 @@ export interface Shop<S extends SiteDefinition> {
     >,
   ): Promise<{ readonly url: string } & Go>;
   readonly orders: {
-    /** `site` finds only the visitor's own, and `site.system` any. */
+    /** An order of the visitor's own. Anybody else's is `null`. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;

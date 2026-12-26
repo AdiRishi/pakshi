@@ -1,11 +1,9 @@
 import type { Fields } from "@repo/definition";
-import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { Change, Row } from "../../src/contract/index.ts";
 import { submit } from "../../src/forms/submit.ts";
-import { Records } from "../../src/index.ts";
 import { findCollection } from "../../src/schema/collections.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -395,14 +393,9 @@ it("keeps what was deleted for 30 days, and then nothing of it", async () => {
     );
   }
   // Nobody finishes this payment, and nobody ever writes to the collection again.
-  await site.during(
-    Effect.gen(function* () {
-      const held = { collection: "notes", id: "held", accountId: null, paymentId: "p" };
-      const until = { until: new Date("2027-01-01T01:00:00Z"), by: "a", areTheirs: true };
-      const { hold } = yield* Records;
-      yield* (yield* Database).batch(yield* hold([{ ...held, values: { name: "Asha" } }], until));
-    }),
-  );
+  const held = { collection: "notes", id: "held", accountId: null, paymentId: "p" };
+  const until = Date.parse("2027-01-01T01:00:00Z");
+  await site.hold([{ ...held, values: { name: "Asha" } }], until, "a");
   await site.update("photos", id, { name: "Lagoon" });
   await site.delete("photos", id);
   expect(await site.get("photos", id)).toBeNull();

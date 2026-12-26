@@ -6,6 +6,7 @@ import {
   type Database,
   type Events,
   type Jobs,
+  type Modules,
   Refusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -38,7 +39,15 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
   };
 });
 
-type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs;
+type Services =
+  | Database
+  | Files
+  | Accounts
+  | CurrentAccount
+  | Collections
+  | Events
+  | Jobs
+  | Modules;
 
 export const importHandlers = ImportCalls.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({

@@ -40,12 +40,15 @@ export type Purchaser =
 
 /**
  * Whether something belongs to whoever asks. The cookie of a browser can be from somebody who used it
- * before, so it says nothing about a person who is signed in.
+ * before, so it says nothing about a person who is signed in, and nothing about what an account has.
  */
 export const isTheirs = (
   row: { readonly accountId: string | null; readonly guest: string | null },
   { accountId, guest }: { readonly accountId: string | null; readonly guest: string | null },
-) => (accountId === null ? guest !== null && row.guest === guest : row.accountId === accountId);
+) =>
+  accountId === null
+    ? guest !== null && row.accountId === null && row.guest === guest
+    : row.accountId === accountId;
 
 /**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody

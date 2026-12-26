@@ -1,16 +1,17 @@
 import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
-import { goOn, html, leave, show, type Visit, textIn } from "@repo/pages";
+import { goOn, html, leave, type NewCookie, show, type Visit, textIn } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Predicate from "effect/Predicate";
 
 import { Books } from "../books/books.ts";
-import type { Payment } from "../books/rows.ts";
+import type { Payer, Payment } from "../books/rows.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
+import { asPaidBy } from "../settling/whose.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { currentPerson } from "../starting/people.ts";
@@ -23,6 +24,7 @@ import { offerFor } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
 
 const minute = 60_000;
+const oneYear = 365 * 24 * 60 * 60;
 /** After this long, the waiting page says that it can take a while. */
 const patience = minute;
 
@@ -81,21 +83,27 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     const more = html`<p><a class="button" href="${signIn.href}">${say("signIn")}</a></p>`;
     return { page: yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 }) };
   }
-  const isTheirs =
-    mustSignIn ||
-    payment.buyerEmail === null ||
-    payment.buyerEmail.toLowerCase() === person?.email?.toLowerCase();
-  // The site can send a bill to one person, and another one with an account pays it.
-  if (!person || payment.accountId !== null || !isTheirs) return { payment };
-  return {
-    payment: {
-      ...payment,
-      accountId: person.id,
-      buyerEmail: payment.buyerEmail ?? person.email,
-      buyerName: payment.buyerName ?? person.name,
-    },
+  const payer: Payer = {
+    accountId: person?.id ?? null,
+    guest: person ? null : ((yield* Call).visitor?.guest ?? null),
+    email: person?.email ?? null,
+    name: null,
+    place: null,
+    language: visit.language.tag,
   };
+  const theirs = yield* asPaidBy(payment, payer);
+  // Somebody who pays for another person doesn't put their own name on the invoice.
+  const name = person && theirs.accountId === person.id ? person.name : null;
+  return { payer, payment: { ...theirs, buyerName: theirs.buyerName ?? name } };
 });
+
+/** What the page after the payment finds it by, if this browser has nothing yet. */
+const rememberBrowser = (payer: Payer) => {
+  if (payer.accountId !== null || payer.guest !== null) return { payer, cookies: [] };
+  const guest = crypto.randomUUID();
+  const cookie: NewCookie = { kept: "guest", value: guest, seconds: oneYear };
+  return { payer: { ...payer, guest }, cookies: [cookie] };
+};
 
 export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
   const { payment, visit } = yield* openPage(asked);
@@ -157,21 +165,28 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     });
 
   const beside = textIn(answers, "beside");
+  const { payer, cookies } = rememberBrowser(buyer.payer);
   const confirmed = yield* confirm(buyer.payment, {
     at: Number.isSafeInteger(at) ? at : 0,
     seen: textIn(answers, "seen"),
-    accountId: buyer.payment.accountId,
-    email: buyer.payment.buyerEmail ?? typed,
-    name: said.name,
-    place: said.place,
+    payer: {
+      ...payer,
+      email: buyer.payment.buyerEmail === null ? typed : payer.email,
+      name: said.name,
+      place: said.place,
+    },
     beside: beside === "stop" || beside === "keep" ? beside : null,
-    language: visit.language,
   });
   switch (confirmed.next) {
     case "provider":
-      return yield* showEntrance(visit, `/pakshi/pay/${payment.secret}`, confirmed.entrance);
+      return yield* showEntrance(
+        visit,
+        `/pakshi/pay/${payment.secret}`,
+        confirmed.entrance,
+        cookies,
+      );
     case "wait":
-      return yield* goOn(visit, `/pakshi/pay/${payment.secret}/back`);
+      return yield* goOn(visit, `/pakshi/pay/${payment.secret}/back`, cookies);
     case "look_again":
       return yield* lookAgain({ trouble: say("changed"), ...again });
     case "missing":
