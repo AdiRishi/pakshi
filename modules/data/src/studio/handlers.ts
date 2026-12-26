@@ -59,7 +59,7 @@ import { listRecords } from "./records/list.ts";
 import { approveRecord, sendRecordBack } from "./records/moderate.ts";
 import { openRecord } from "./records/open.ts";
 import { bringBackRecord, changeRecord, createRecord, deleteRecord } from "./records/save.ts";
-import { openStudio } from "./site.ts";
+import { openStudio, openStudioPage } from "./site.ts";
 
 /** Staff read of the page that they look at, and not of code. */
 const said =
@@ -73,6 +73,7 @@ export const staffModules = [
     migrations: [],
     handlers: {
       open: said(openStudio),
+      page: said(openStudioPage),
     },
   }),
   defineModule(oldAddresses, {

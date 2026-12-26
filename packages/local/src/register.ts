@@ -6,6 +6,7 @@ import type { SiteLook } from "@repo/definition";
 
 import { handlersOfApp, textsOfApp } from "./existing-app/find-files.ts";
 import { readOwnSite } from "./own-site.ts";
+import { pagesOfApp } from "./studio-menu.ts";
 
 export const generatedFile = "src/pakshi.gen.ts";
 
@@ -34,10 +35,11 @@ const part = (name: string, values: readonly (readonly [string, string])[]) =>
 
 /** Names everything of the site in plain imports, because an app can be bundled by something else than Vite. */
 async function forApp(root: string, { look, hasServerFunctions }: App) {
-  const [{ handlers }, texts, { address }] = await Promise.all([
+  const [{ handlers }, texts, { address }, studio] = await Promise.all([
     handlersOfApp(root),
     textsOfApp(root),
     readOwnSite(root),
+    pagesOfApp(root),
   ]);
   const imports = [
     ...handlers.map((file) => `import "./${importable(file)}";`),
@@ -46,6 +48,10 @@ async function forApp(root: string, { look, hasServerFunctions }: App) {
   ];
   const parts = [
     "site",
+    ...part(
+      "studio",
+      studio.map(([file, entry]) => [file, JSON.stringify(entry)]),
+    ),
     ...part(
       "texts",
       texts.map((file, at) => [basename(file, ".json"), `text${at}`]),

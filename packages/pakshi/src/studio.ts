@@ -1,0 +1,112 @@
+import type { Json, WireDate, WireMoney } from "@repo/definition/wire";
+import type { Fields, Read } from "@repo/module/site";
+import type * as ui from "@repo/ui/studio";
+import type { ComponentType } from "react";
+
+import type { StudioFiles } from "./define-site.ts";
+import type { AnyContract } from "./definition/added-module.ts";
+import type { PermissionOf } from "./definition/permissions.ts";
+import type { RegisteredDefinition } from "./register.ts";
+
+type Data = RegisteredDefinition["data"];
+type Collection = {
+  [K in keyof Data]: Data[K] extends { staff: "hidden" } ? never : K;
+}[keyof Data];
+type Permission = PermissionOf<RegisteredDefinition>;
+
+type Query<T> = {
+  readonly data: T | undefined;
+  readonly error: Error | null;
+  readonly refetch: () => Promise<{ error: Error | null }>;
+};
+
+/** Studio sends dates as milliseconds and hides amounts from people without payments.read. */
+type Value<T> = T extends Date
+  ? WireDate
+  : T extends { minorUnits: number }
+    ? WireMoney | { readonly $money: null }
+    : T extends string | number | boolean | null | readonly string[]
+      ? T
+      : Json;
+
+type Values<F extends Fields> = {
+  readonly [
+    K in keyof Read<F, true, false> as F[K] extends { staff: "hidden" } ? never : K
+  ]?: Value<Read<F, true, false>[K]>;
+};
+
+interface List<N extends Collection> {
+  readonly items: readonly {
+    readonly id: string;
+    readonly title: string;
+    /** The fields in Studio's list. Content can have an unfinished draft. */
+    readonly values: Values<Data[N]["fields"]>;
+  }[];
+  readonly titles: readonly { collection: string; id: string; title: string }[];
+  readonly nextCursor: string | null;
+  readonly total: number | null;
+}
+
+type StaffReads<C extends AnyContract> = {
+  [K in keyof C["operations"]]: C["operations"][K] extends { who: { staff: object } } ? K : never;
+}[keyof C["operations"]] &
+  string;
+
+/** The same components, clock and language as in Studio. Only the frame sees this code. */
+export interface StudioProps {
+  readonly ui: typeof ui;
+  readonly language: "en" | "fr";
+  readonly timeZone: string;
+  readonly staff: { readonly name: string; can(permission: Permission): boolean };
+  /** The same list as in Studio. Pass nextCursor as cursor for the next page. */
+  useList<N extends Collection>(
+    this: void,
+    collection: N,
+    options?: {
+      readonly enabled?: boolean;
+      readonly search?: string;
+      readonly cursor?: string | null;
+      readonly limit?: number;
+      readonly total?: boolean;
+      readonly language?: RegisteredDefinition["languages"][number];
+      readonly where?: Partial<Record<keyof Data[N]["fields"], Json | undefined>>;
+      readonly orderBy?: readonly (readonly [keyof Data[N]["fields"], "asc" | "desc"])[];
+    },
+  ): Query<List<N>>;
+  /** Opens the record in Studio, with its usual buttons, confirmations and forms. */
+  openRecord(
+    this: void,
+    collection: {
+      [K in Collection]: Data[K]["made"] extends "records" | "form" ? K : never;
+    }[Collection],
+    id: string,
+  ): void;
+}
+
+/**
+ * In src/studio/<name>.tsx write `export default { label, needs, component } satisfies StudioPage`.
+ * Write the label and permissions as literals so that the build can read them without running the page.
+ * In studio.menu or a tile use `{ page: "<name>" }`. Studio shows the title and supplies its components.
+ */
+export interface StudioPage {
+  readonly label: StudioFiles[string]["label"];
+  readonly needs: "any staff" | Permission | readonly [Permission, ...Permission[]];
+  readonly component: ComponentType<StudioProps>;
+}
+
+/** Default export of a module's "./studio/<name>". A query needs reads: true and who.staff in the contract. */
+export interface ModulePage<C extends AnyContract> {
+  readonly component: ComponentType<
+    StudioProps & {
+      useQuery<K extends StaffReads<C>>(
+        this: void,
+        operation: K,
+        input: C["operations"][K] extends {
+          input: { Encoded: infer I };
+        }
+          ? I
+          : never,
+      ): Query<C["operations"][K] extends { output: { Encoded: infer O } } ? O : never>;
+    }
+  >;
+}

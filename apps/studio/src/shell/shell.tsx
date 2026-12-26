@@ -1,5 +1,5 @@
 import { Shell as Frame, TextLink } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { inStaffWords } from "../shop/labels.ts";
 import { words as shopWords } from "../shop/words.ts";
 import { Account } from "./account.tsx";
 import { Looking } from "./looking.tsx";
-import { MeProvider } from "./me.ts";
+import { MeProvider, useMe } from "./me.ts";
 import { useIsHere, useMenu } from "./menu.tsx";
 import { NotFound } from "./not-found.tsx";
 import { loadPart } from "./part.ts";
@@ -59,6 +59,21 @@ export function Shell() {
 function Studio() {
   const text = useWords(shopWords);
   const site = useQuery(siteQuery);
+  const client = useQueryClient();
+  const { isDeveloper } = useMe();
+  useEffect(() => {
+    if (!isDeveloper) return undefined;
+    const changes = new EventSource("/simulation/changes");
+    let build: string | undefined;
+    changes.onmessage = ({ data }: MessageEvent<string>) => {
+      if (build !== undefined && build !== data) {
+        for (const queryKey of [siteQuery.queryKey, ["studio.page"]])
+          client.invalidateQueries({ queryKey }).catch(reportError);
+      }
+      build = data;
+    };
+    return () => changes.close();
+  }, [client, isDeveloper]);
   const named = useMemo(() => site.data && inStaffWords(site.data, text), [site.data, text]);
   if (site.isLoadingError) {
     return <Unreachable error={site.error} onRetry={() => site.refetch()} />;

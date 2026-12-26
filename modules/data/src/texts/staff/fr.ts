@@ -183,6 +183,10 @@ export const fr = translation<typeof en>()({
   "review.toApprove": "En attente d'approbation",
   "record.changed": "Quelqu'un d'autre l'a modifié entre-temps. Ouvrez-le à nouveau pour voir.",
   "record.chooseOwner": "Choisissez à qui cela appartient.",
+  "page.missing":
+    "Pour inclure le code manquant de cette page, demandez à votre développeur d’exécuter `npx pakshi runtime` et de déployer le nouveau Runtime.",
+  "page.gone":
+    "Cette page n’est pas disponible. Elle a été supprimée ou votre rôle ne vous y donne pas accès.",
   "tile.gone": "Le site n'a plus ce chiffre.",
   "tile.slow": "Le site a mis trop de temps à calculer ce chiffre.",
   "report.gone": "Ce rapport n'existe plus.",

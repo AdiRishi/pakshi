@@ -1,3 +1,5 @@
+import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
+
 import {
   addedModulesFile,
   fromPakshi,
@@ -100,6 +102,38 @@ export const simulatedTexts = {
 export const nothingLeaves = () =>
   new WorkerResponse("Nothing leaves this computer.", { status: 403 });
 
+/** EventSource reconnects to the same address when a new bundle replaces the local Runtime. */
+function buildChanges() {
+  let current: Uint8Array | undefined;
+  const streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  return {
+    listen(this: void) {
+      let stream: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          stream = controller;
+          streams.add(controller);
+          if (current) controller.enqueue(current);
+        },
+        cancel() {
+          streams.delete(stream);
+        },
+      });
+      return new WorkerResponse(body, {
+        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store" },
+      });
+    },
+    changed() {
+      current = new TextEncoder().encode(`data: ${crypto.randomUUID()}\n\n`);
+      for (const stream of streams) stream.enqueue(current);
+    },
+    close() {
+      for (const stream of streams) stream.close();
+      streams.clear();
+    },
+  };
+}
+
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
   const { worker, added = noAddedModules, studioFiles, storage, address, sharedAs } = options;
@@ -121,6 +155,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         }
       : { type: "worker" as const, worker: site.worker, props: fromPakshi };
   const asker = `${door}-asker`;
+  const changes = buildChanges();
   const runtime: MiniflareWorkerConfig = {
     name,
     ...workerCompatibility,
@@ -136,6 +171,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       SITE: siteBinding,
       SITE_ADDRESS: text(address),
       STUDIO_ADDRESS: text(url),
+      STUDIO_CHANGES: { type: "fetcher", handler: changes.listen },
       ...Object.fromEntries(
         Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
       ),
@@ -206,6 +242,10 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
 
   return {
     ...client,
+    async use(definition, options) {
+      await client.use(definition, options);
+      changes.changed();
+    },
     url,
     studio: studioOf(url),
     proof,
@@ -229,6 +269,9 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         answer.status === 204 || answer.status === 304 ? null : await answer.arrayBuffer();
       return new Response(body, { status: answer.status, headers: [...answer.headers] });
     },
-    stop: () => miniflare.dispose(),
+    stop() {
+      changes.close();
+      return miniflare.dispose();
+    },
   };
 }

@@ -32,6 +32,7 @@ const Answer = Schema.Union([
 const mostAsked = 50;
 
 interface SiteOptions {
+  readonly studioPages?: Readonly<Record<string, string>>;
   /** Through a binding that says who asks, because anybody can reach the site. */
   readonly send: (request: Request) => Promise<Response>;
   /** Where visitors open the site. Its code makes links from it. */
@@ -42,6 +43,7 @@ interface SiteOptions {
 export class Site extends Context.Service<
   Site,
   {
+    readonly studioPages?: Readonly<Record<string, string>>;
     /** Where visitors open it, such as "https://millstreet.example". */
     readonly address: string;
     readonly run: (
@@ -56,9 +58,10 @@ export class Site extends Context.Service<
     ) => Effect.Effect<Json, SiteFailed, Call>;
   }
 >()("@repo/module/Site") {
-  static readonly layer = ({ send, address }: SiteOptions) =>
+  static readonly layer = ({ send, address, studioPages }: SiteOptions) =>
     Layer.succeed(Site, {
       address,
+      ...(studioPages && { studioPages }),
       run: Effect.fnUntraced(
         function* (handler, input, button) {
           yield* note({ handler });

@@ -35,6 +35,7 @@ export class HandlerRegistry {
     checks: [],
     reports: [],
     tiles: [],
+    pages: [],
     workflows: [],
   };
   /** What Cloudflare Workflows runs, by the names in `listed`. */

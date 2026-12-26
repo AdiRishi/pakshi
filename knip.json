@@ -10,7 +10,7 @@
     "cloud/infra": { "entry": ["alchemy.run.ts"] },
     "cloud/site": { "entry": ["src/handlers/*.ts"] },
     "cloud/proof": { "entry": ["driver/*.ts", "scripts/*.ts"] },
-    "examples/*": { "entry": ["src/handlers/*.ts", "tools/*.ts"] },
+    "examples/*": { "entry": ["src/handlers/*.ts", "src/studio/*.tsx", "tools/*.ts"] },
     "tooling/e2e": {
       "entry": [
         "scripts/*.ts",

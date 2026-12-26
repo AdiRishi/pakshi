@@ -7,7 +7,7 @@ const studio = {
   names: { media: "Photos", people: "Debtors", payments: "Owed" },
   menu: [
     { collection: "lessons" },
-    { group: "Desk", items: [{ collection: "visits" }, { report: "months" }] },
+    { group: "Desk", items: [{ collection: "visits" }, { report: "months" }, { page: "class" }] },
     { group: "Website", items: [{ collection: "news" }, "media"] },
     { group: "Bad debts", items: ["people", "payments"] },
   ],
@@ -31,6 +31,10 @@ const school = siteOf({
     jobs: [],
     actions: [],
     workflows: [],
+    pages: [
+      { name: "class", label: "Class roll", needs: ["visits.read", "lessons.read"] },
+      { name: "plan", label: "Lesson plan", needs: "lessons.read" },
+    ],
     reports: [{ name: "months", label: "Months", needs: "visits.read", columns: {} }],
   },
 });
@@ -46,9 +50,47 @@ it("gives everybody the menu of the site, without the names of what they may not
   const hana = await openAsColleague(olga, "Hana", "helper");
   const forHana = await hana.call("studio.open", {});
   expect(forHana.names).toEqual({});
+  expect(forHana.pages).toEqual([]);
+  await expect(hana.call("studio.page", { name: "class" })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
   expect(forHana.menu).toEqual([
     { group: "Desk", items: [{ collection: "visits" }, { report: "months" }] },
   ]);
+});
+
+it("limits page queries to the reader's lists even when the reader could change them", async () => {
+  await openSite(school);
+  const owner = await openAsOwner("Olga");
+  const visits = {
+    collection: "visits",
+    show: "all",
+    search: null,
+    cursor: null,
+    where: {},
+    orderBy: [],
+  };
+  await expect(owner.pageQuery("class", "records.list", visits)).resolves.toMatchObject({
+    items: [],
+  });
+  await expect(
+    owner.pageQuery("class", "records.create", {
+      collection: "visits",
+      id: crypto.randomUUID(),
+      values: { family: "Ng" },
+    }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  const teacher = await openAsColleague(owner, "Tom", "teacher");
+  await expect(teacher.pageQuery("plan", "records.list", visits)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(
+    teacher.pageQuery("class", "content.list", {
+      ...visits,
+      collection: "lessons",
+      language: "en",
+    }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
 });
 
 it("refuses a release whose menu names something that the release no longer has", async () => {

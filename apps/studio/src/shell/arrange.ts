@@ -9,6 +9,7 @@ interface Named {
 
 function isIt({ page, link: { params = {} } }: Named, wanted: StudioMenuItem) {
   if (typeof wanted === "string") return page === wanted;
+  if ("page" in wanted) return params["page"] === wanted.page;
   return "report" in wanted
     ? params["report"] === wanted.report
     : page === undefined && params["collection"] === wanted.collection;

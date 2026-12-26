@@ -6,7 +6,7 @@ import { parseSync } from "vite";
 
 import { textsOfRuntime } from "../bundled-runtime.ts";
 
-const findFiles = async (root: string, pattern: string) =>
+export const findFiles = async (root: string, pattern: string) =>
   (await Array.fromAsync(glob(pattern, { cwd: join(root, "src") })))
     .map((file) => file.replaceAll("\\", "/"))
     .toSorted();

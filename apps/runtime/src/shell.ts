@@ -132,6 +132,8 @@ interface ShellBound {
   readonly IMAGES: ImagesBinding;
   /** Studio's files. */
   readonly ASSETS?: Fetcher;
+  /** Only the local development server supplies a stream of build changes. */
+  readonly STUDIO_CHANGES?: Fetcher;
   readonly SITE_ADDRESS: string;
   readonly STUDIO_ADDRESS: string;
 }
@@ -311,6 +313,13 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const { props } = this.ctx;
       const { pathname } = new URL(request.url);
       const { FILES: bucket, IMAGES: images, ASSETS, SITE_ADDRESS: siteAddress } = this.env;
+      if (
+        props.door === undefined &&
+        request.method === "GET" &&
+        pathname === "/simulation/changes" &&
+        this.env.STUDIO_CHANGES
+      )
+        return this.env.STUDIO_CHANGES.fetch(request);
       if (props.door !== undefined && pathname === studioOriginPath)
         return new Response(new URL(this.env.STUDIO_ADDRESS).origin);
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))

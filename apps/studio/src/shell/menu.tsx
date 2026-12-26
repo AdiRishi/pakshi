@@ -33,6 +33,7 @@ import { words } from "./words.ts";
 /** What the menu consists of, in its order. */
 const parts = [
   "home",
+  "own",
   "orders",
   "products",
   "people",
@@ -67,6 +68,7 @@ export interface PageContext {
 }
 
 export interface MenuContext extends PageContext {
+  readonly language: "en" | "fr";
   /** What the pages are called. */
   readonly names: (typeof words)["en"]["menu"];
 }
@@ -139,15 +141,16 @@ export function useNewOne() {
 
 function useItemsFor(context: PageContext): readonly MenuItem[] {
   const names = usePageNames();
+  const language = useWords({ en: "en", fr: "fr" } as const);
   const { routesById } = useRouter();
   return useMemo(() => {
     const items = Object.values(routesById).flatMap(({ options: { staticData } }) =>
       staticData?.isHere?.(context) === false
         ? []
-        : (staticData?.menu?.({ ...context, names }) ?? []),
+        : (staticData?.menu?.({ ...context, names, language }) ?? []),
     );
     return parts.flatMap((part) => items.filter((item) => item.part === part));
-  }, [routesById, context, names]);
+  }, [routesById, context, names, language]);
 }
 
 /** Everything that this person can begin. */

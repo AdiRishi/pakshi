@@ -1,5 +1,9 @@
-import { operation as anyOperation, type OnlyModules, type Operation } from "@repo/module/contract";
-import type { Problem } from "@repo/module/site";
+import {
+  operation as anyOperation,
+  type StaffNeeds,
+  type OnlyModules,
+  type Operation,
+} from "@repo/module/contract";
 import type * as Schema from "effect/Schema";
 
 /** What a module says about itself, for the site and for other modules. */
@@ -23,14 +27,13 @@ interface WhoMayAsk {
   readonly visitor?: true;
   readonly business?: true;
   readonly modules?: true;
-  /** @deprecated */
-  readonly staff?: Problem<"Studio has no pages of a module yet, so staff can't ask. Leave `who` out, and let the site ask in a button of its own with site.action.">;
+  /** A Studio page of this module can ask for a read with this permission. */
+  readonly staff?: StaffNeeds;
 }
 
-/** The same without `staff`, which nobody can write anyway. */
 type Asked<Allowed> = Allowed extends { readonly modules: true }
   ? OnlyModules
-  : { readonly [Who in "visitor" | "business" as Who extends keyof Allowed ? Who : never]: true };
+  : Pick<Allowed, keyof Allowed & ("visitor" | "business" | "staff")>;
 
 interface Parts<Input extends Schema.Struct.Fields, Output extends Schema.Top> {
   /** A sentence for whoever looks for it. */
@@ -52,7 +55,11 @@ export function operation<
   Output extends Schema.Top,
   const Allowed extends WhoMayAsk,
 >(
-  parts: Parts<Input, Output> & { readonly who: Allowed },
+  parts: Parts<Input, Output> & { readonly who: Allowed } & (Allowed extends {
+      readonly staff: StaffNeeds;
+    }
+      ? { readonly reads: true }
+      : {}),
 ): Operation<Input, Output, Asked<Allowed>>;
 export function operation(parts: Parts<Schema.Struct.Fields, Schema.Top>) {
   return anyOperation(parts);

@@ -12,6 +12,7 @@ type Checked = Pick<
 /** What an entry of the menu is, as whoever wrote it finds it there. */
 function said(item: StudioMenuItem) {
   if (typeof item === "string") return `"${item}"`;
+  if ("page" in item) return `the page "${item.page}"`;
   return "report" in item ? `the report "${item.report}"` : `the collection "${item.collection}"`;
 }
 
@@ -32,6 +33,12 @@ export function checkStudio(site: Checked) {
   const checkItem = (item: StudioMenuItem) => {
     const place = "studio.menu";
     if (typeof item === "string") return missing(place, item);
+    if ("page" in item)
+      return handlers && !handlers.pages?.some(({ name }) => name === item.page)
+        ? [
+            `${place} has ${said(item)}, but neither src/studio nor an installed module provides it.`,
+          ]
+        : [];
     if ("report" in item)
       return handlers && !handlers.reports.some(({ name }) => name === item.report)
         ? [`${place} has ${said(item)}, and the files in src/handlers make no such report.`]

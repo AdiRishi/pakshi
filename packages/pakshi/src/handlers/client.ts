@@ -59,7 +59,8 @@ export interface WrittenTile {
     readonly value: number | Money;
     readonly to?:
       | { readonly collection: string; readonly where?: ValueObject }
-      | { report: string };
+      | { report: string }
+      | { page: string };
   }>;
 }
 export interface WrittenWorkflow {
@@ -200,12 +201,14 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
           to:
             to === undefined
               ? null
-              : "report" in to
-                ? { report: nameWithOwner(to.report, extension) }
-                : {
-                    collection: collectionOf(scope, to.collection).fullName,
-                    where: encodeFilter(to.collection, to.where ?? {}),
-                  },
+              : "page" in to
+                ? { page: to.page }
+                : "report" in to
+                  ? { report: nameWithOwner(to.report, extension) }
+                  : {
+                      collection: collectionOf(scope, to.collection).fullName,
+                      where: encodeFilter(to.collection, to.where ?? {}),
+                    },
         };
       });
       listed.tiles.push({

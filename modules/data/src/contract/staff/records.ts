@@ -291,10 +291,11 @@ export const reports = contract("reports", {
   },
 });
 
-/** What a number of the site leads to: a report, or a collection with some of its choices. */
+/** What a number of the site leads to: a page, a report or a filtered collection. */
 export const TileTarget = Schema.NullOr(
   Schema.Union([
     Schema.Struct({ report: Schema.String }),
+    Schema.Struct({ page: Schema.String }),
     Schema.Struct({
       collection: Schema.String,
       where: Schema.Record(

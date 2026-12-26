@@ -20,6 +20,7 @@ import {
   asStaff,
   Call,
   checkNeeds,
+  mayDo,
   type Module,
   forReader,
   onlyRefusals,
@@ -53,6 +54,7 @@ import { viewThing } from "./views/thing.ts";
 const Message = Schema.Struct({
   call: Schema.String,
   input: Schema.Json,
+  page: Schema.optionalKey(Schema.String),
   /** From their authenticator app, for something that asks for one each time. */
   code: Schema.optionalKey(Schema.String),
   /** Does it to many, a few with each request. The answer is then a `ManyDone`. */
@@ -300,6 +302,16 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
     const { call, input, code, many } = message;
     const member = yield* Member;
+    if (message.page !== undefined) {
+      const { handlers, modules: added } = (yield* Call).release.definition;
+      const page = handlers.pages?.find(({ name }) => name === message.page);
+      const own = Object.values(added ?? {}).some(
+        ({ id }) => message.page?.startsWith(`${id}/`) && call.startsWith(`${id}.`),
+      );
+      const list = call === "records.list" || call === "content.list";
+      if (!page || !mayDo(member, page.needs) || !reading.has(call) || many || (!list && !own))
+        return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
+    }
     if (!ofOwnAccount.has(call)) yield* checkConnected(member);
     if (member.isLooking && !reading.has(call)) return yield* onlyLooks(member);
     // Without an app there is no code that could be right.

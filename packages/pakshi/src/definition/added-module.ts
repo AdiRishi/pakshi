@@ -2,6 +2,7 @@ import type { Json } from "@repo/definition/wire";
 import type { Actor } from "@repo/module/site";
 
 import type { Decoded } from "../data/decode.ts";
+import type { StudioFiles } from "../define-site.ts";
 import type { Scope } from "../scope.ts";
 
 /**
@@ -31,6 +32,7 @@ export interface AddedModuleParts {
   readonly package: string;
   /** What the site chose. The module finds it with `optionsOf`. */
   readonly options: Json;
+  readonly studio?: StudioFiles;
 }
 
 export const addedModuleFrom = <One extends AnyContract>(
@@ -79,6 +81,19 @@ export interface AddedModules {
 
 /** With a hyphen, nobody takes it for one of Pakshi's own. */
 const isItsOwn = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u;
+
+export function modulePages(modules: AddedModules) {
+  return Object.values(modules).flatMap((module) => {
+    const { id, studio = {} } = partsOf(module);
+    return Object.entries(studio).map(([name, { label, needs }]) => {
+      if (!name || name.includes("/"))
+        throw new Error(
+          `Give each Studio page of ${id} a name without a slash, such as "calendar".`,
+        );
+      return { name: `${id}/${name}`, label, needs };
+    });
+  });
+}
 
 export function modulesDefinition(modules: AddedModules) {
   const all = Object.entries(modules).map(([name, module]) => {
