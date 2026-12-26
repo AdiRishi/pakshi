@@ -55,7 +55,10 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
 });
 
 /** Says what somebody did too often, and when they can go on. */
-export const tooOften = (what: "tooMany" | "tooManyWrong", minutes: number): Said => [
+export const tooOften = (
+  what: "tooMany" | "tooManyWrong" | "passkeyTooOften",
+  minutes: number,
+): Said => [
   forVisitors.said(what),
   minutes > 60
     ? forVisitors.said("waitHours", { count: Math.ceil(minutes / 60) })

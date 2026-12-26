@@ -2,6 +2,9 @@ import { signInPage } from "@repo/definition/wire";
 
 export const accountPath = "/pakshi/account";
 export const newAddressPath = `${accountPath}/email` as const;
+/** For the hooks of `pakshi/react`. */
+export const passkeyPath = `${signInPage}/passkey` as const;
+export const newPasskeyPath = `${accountPath}/passkey` as const;
 export const signOutPath = "/pakshi/sign-out";
 export const codePath = `${signInPage}/code` as const;
 export const detailsPath = `${signInPage}/details` as const;

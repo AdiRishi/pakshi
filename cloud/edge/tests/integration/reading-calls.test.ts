@@ -40,6 +40,7 @@ const inputs = (booking: string, account: string) => ({
   "access.holders": { collection: "routes", cursor: null },
   "accounts.current": {},
   "accounts.get": { by: { id: account } },
+  "accounts.list_passkeys": {},
   "accounts.open_sign_in": {
     browser: { origin: "https://walks.example", reads: "en" },
     signingIn: null,

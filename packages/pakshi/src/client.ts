@@ -47,6 +47,7 @@ export function clientOf(
         return definition.email ? email : refuseToRun("email");
       },
     }),
+    timeZone,
     now,
     today: (shift?: { readonly days: number }) => today(timeZone, shift),
     at: (day: string, time: string) => at(timeZone, day, time),

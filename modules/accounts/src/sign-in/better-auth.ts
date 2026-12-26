@@ -1,3 +1,4 @@
+import { passkey } from "@better-auth/passkey";
 import { forBetterAuth, openSession } from "@repo/better-auth";
 import type { SiteDefinition } from "@repo/definition";
 import { isPlainLocalhost, visitorCookieName } from "@repo/definition/wire";
@@ -27,6 +28,8 @@ export interface FromGoogle {
 export interface AuthOptions {
   readonly storage: SiteStorage;
   readonly secret: string;
+  /** Its name, which a phone shows with the passkey. */
+  readonly site: string;
   /** A page of the site. */
   readonly page: URL;
   /**
@@ -39,6 +42,19 @@ export interface AuthOptions {
   readonly onGoogle: (person: FromGoogle) => void;
   /** The account that a new session is for. */
   readonly onSession: (accountId: string) => void;
+}
+
+/** What a browser gives back once its owner has used a passkey, as `toJSON` writes it. */
+export interface UsedPasskey {
+  id: string;
+  rawId: string;
+  type: "public-key";
+  response: { clientDataJSON: string; authenticatorData: string; signature: string };
+  clientExtensionResults: {};
+}
+/** The same for a new one, for the library. `forLibrary` makes it. */
+export interface MadePasskey extends Omit<UsedPasskey, "response"> {
+  response: { clientDataJSON: string; attestationObject: string; transports: string[] };
 }
 
 type WithCookies<Response> = Promise<{ readonly headers: Headers; readonly response: Response }>;
@@ -72,6 +88,24 @@ export interface AuthApi {
     readonly headers: Headers;
     readonly asResponse: true;
   }) => Promise<Response>;
+  readonly generatePasskeyAuthenticationOptions: (asked: {
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<object>;
+  readonly verifyPasskeyAuthentication: (asked: {
+    readonly body: { response: UsedPasskey };
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<object>;
+  readonly generatePasskeyRegistrationOptions: (asked: {
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<object>;
+  readonly verifyPasskeyRegistration: (asked: {
+    readonly body: { response: MadePasskey; readonly name: string };
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<{ readonly id: string }>;
   readonly openSession: (asked: {
     readonly body: { readonly userId: string };
     readonly returnHeaders: true;
@@ -87,7 +121,7 @@ const cookieSeconds = 400 * 86_400;
  * Google comes back. So an update of the library can't open a new way in.
  */
 export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
-  const { storage, secret, page, join, google, now } = options;
+  const { storage, secret, site, page, join, google, now } = options;
   const isPlain = isPlainLocalhost(page);
   const since = { createdAt: new Date(now), updatedAt: new Date(now) };
   const refuseUninvited = async (userId: string, ctx: GenericEndpointContext | null) => {
@@ -201,6 +235,27 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
         storeOTP: "encrypted",
         // Nothing asks for it. Our operation sends the code, because it hears if that fails.
         sendVerificationOTP: async () => {},
+      }),
+      passkey({
+        rpID: page.hostname,
+        rpName: site,
+        origin: page.origin,
+        // A phone that somebody has left unlocked isn't enough, and a page needn't ask who it is.
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+        schema: {
+          passkey: {
+            modelName: "accounts_passkeys",
+            fields: {
+              name: "made",
+              publicKey: "public_key",
+              userId: "account_id",
+              credentialID: "credential_id",
+              deviceType: "device_type",
+              backedUp: "backed_up",
+              createdAt: "created_at",
+            },
+          },
+        },
       }),
       { id: "pakshi-accounts", endpoints: { openSession } },
     ],
