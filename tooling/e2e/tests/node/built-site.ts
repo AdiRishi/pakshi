@@ -53,7 +53,7 @@ export async function openBuiltSite(
     readonly onCleanup?: OnCleanup;
   },
   /** Each question of the site's code to the Runtime waits for this. */
-  letThrough = () => Promise.resolve(),
+  letThrough?: (body: ArrayBuffer) => Promise<void>,
 ) {
   const next = (worker: string, props = {}) => ({
     env: { NEXT: { type: "worker" as const, worker, props } },
@@ -99,7 +99,7 @@ export async function openBuiltSite(
               handler: async (request) => {
                 const { method, url, headers } = request;
                 const body = await request.arrayBuffer();
-                if (new URL(url).pathname === "/call") await letThrough();
+                if (new URL(url).pathname === "/call") await letThrough?.(body);
                 const answer = await runtime.ask(
                   new Request(url, {
                     method,
