@@ -23,6 +23,8 @@ const reading = {
   collection: Schema.String,
   /** `null` on a site with one language. */
   language: Schema.NullOr(Schema.String),
+  /** Whether an entry that isn't published in this language may come in another one. */
+  fallback: Schema.optionalKey(Schema.Boolean),
 };
 const shaping = {
   /** Names of references without their `Id`, such as "course". */

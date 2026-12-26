@@ -18,10 +18,10 @@ export function newsArticle(story: OpenStory) {
     inLanguage: story.language,
     articleSection: story.section,
     isAccessibleForFree: true,
-    author: story.authors.map(({ name, slug }) => ({
+    author: story.authors.map(({ name, url }) => ({
       "@type": "Person",
       name,
-      url: `${origin}/fr/auteurs/${slug}`,
+      url,
     })),
     publisher: {
       "@type": "NewsMediaOrganization",

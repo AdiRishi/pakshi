@@ -14,7 +14,7 @@ import { isContent, type Collection } from "../schema/layout.ts";
 import { conditionsOf } from "./list.ts";
 import { offsetIn } from "./local-time.ts";
 import type { Condition } from "./scope.ts";
-import { asksForThemselves } from "./scope.ts";
+import { asksForThemselves, seenIn } from "./scope.ts";
 
 type By = DataInput<"data.tally">["by"][number];
 type Part = Exclude<By, string>["part"];
@@ -61,7 +61,7 @@ const partOf = (part: Part, day: string) =>
 export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">) {
   const { sql } = yield* Database;
   const { timeZone } = (yield* Call).release.definition;
-  const collection = yield* findCollection(input.collection);
+  const collection = yield* seenIn(yield* findCollection(input.collection), input);
   const wanted = yield* conditionsOf(collection, input);
   // A visitor may open some entries of a collection and not others, and a sum has all of them in it.
   const seesPrivate =
