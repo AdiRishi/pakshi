@@ -8,8 +8,8 @@ export type Place = Answer<"attention.waiting">[number]["opens"];
 
 /** The pages that a module can name, beside the collections of the site. */
 const pages = new Map<string, (id: string) => LinkProps>([
-  ["orders", () => ({ to: "/shop/orders" })],
-  ["order", (id) => ({ to: "/shop/orders/$id", params: { id } })],
+  ["orders", () => ({ to: "/orders" })],
+  ["order", (id) => ({ to: "/orders/$order", params: { order: id } })],
   ["stock", () => ({ to: "/shop/stock" })],
   ["deliveries", () => ({ to: "/settings/delivery" })],
   ["invoice", (id) => ({ to: "/payments/invoices/$id", params: { id } })],
@@ -41,7 +41,10 @@ export function linkToThing({ kind, collection: name, id }: Thing, site: Site) {
 /** Where a place is in Studio, or nothing if this person doesn't see that part. */
 export function linkToPlace(place: Place, { collections }: Site): LinkProps | undefined {
   const { id = "", show, isWaiting = false } = place;
-  if (place.collection === undefined) return pages.get(place.place)?.(id);
+  if (place.collection === undefined) {
+    const link = pages.get(place.place)?.(id);
+    return link && show !== undefined ? { ...link, search: { list: show } } : link;
+  }
   const collection = collections.find(({ name }) => name === place.collection);
   if (!collection) return undefined;
   const { name, made } = collection;
@@ -53,7 +56,7 @@ export function linkToPlace(place: Place, { collections }: Site): LinkProps | un
     return {
       to: "/records/$collection",
       params: { collection: name },
-      search: isWaiting ? { list: "waiting" } : {},
+      search: isWaiting ? { list: "waiting" } : show === undefined ? {} : { list: show },
     };
   }
   return {

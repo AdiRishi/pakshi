@@ -15,10 +15,10 @@ import * as Effect from "effect/Effect";
 
 import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { findOrders, isPlaced, linesOf } from "../orders/rows.ts";
+import { costOf, findOrders, isPaid, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { refundedOf, statusOf } from "./orders.ts";
+import { refundedOf } from "./lines.ts";
 
 /** They are all in memory at once. */
 const mostRows = 10_000;
@@ -53,7 +53,7 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
   const lines = yield* linesOf(orders.map(({ id }) => id));
   const refunded = yield* refundedOf(orders);
   return orders
-    .filter(isPlaced)
+    .filter(isPaid)
     .map((order) => ({ order, lines: lines.get(order.id) ?? [], refunded: refunded(order) }));
 });
 
@@ -66,13 +66,15 @@ export const showSales = Effect.fn("shop.sales")(function* ({
 }: StaffInput<"shop.sales">) {
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
-  const sold = sql`paid_at >= ${from} AND paid_at < ${until} AND state <> 'cancelled'`;
+  const sold = sql`paid_at >= ${from} AND paid_at < ${until} AND status <> 'cancelled'`;
   const [sums] = yield* sql<{ orders: number; total: number; delivery: number }>`
-    SELECT count(*) AS orders, coalesce(sum(total), 0) AS total,
-      coalesce(sum(delivery), 0) AS delivery FROM shop_orders WHERE ${sold}`;
+    SELECT count(DISTINCT l.order_id) AS orders, coalesce(sum(l.value), 0) AS total,
+      coalesce(sum(iif(l.kind = 'delivery', l.value, 0)), 0) AS delivery
+    FROM (SELECT id FROM shop_orders WHERE ${sold}) o
+      JOIN shop_order_lines l ON l.order_id = o.id`;
   const refunded = yield* sumLost(sql`SELECT payment_id FROM shop_orders WHERE ${sold}`);
   // SQLite takes the title and the options from the row with the latest time, because a thing may
-  // have had another name before. What is left is worth what `paidFor` says, in whole numbers.
+  // have had another name before.
   const things = yield* sql<{
     variant: string;
     title: string;
@@ -80,10 +82,9 @@ export const showSales = Effect.fn("shop.sales")(function* ({
     quantity: number;
     total: number;
   }>`SELECT l.variant, l.title, l.options, max(o.paid_at),
-      sum(l.quantity - l.returned) AS quantity,
-      sum(l.total - (2 * l.total * l.returned + l.quantity) / (2 * l.quantity)) AS total
+      sum(l.quantity - l.returned) AS quantity, sum(l.unbilled_value) AS total
     FROM (SELECT id, paid_at FROM shop_orders WHERE ${sold}) o
-      JOIN shop_order_lines l ON l.order_id = o.id
+      JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
     GROUP BY l.variant HAVING sum(l.quantity - l.returned) > 0
     ORDER BY 5 DESC, 6 DESC LIMIT ${mostThings}`;
   return {
@@ -114,22 +115,23 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
   const rows = (yield* paidIn(time)).map(({ order, lines, refunded }): readonly Cell[] => {
     const amount = (minorUnits: number) => wireMoney(minorUnits, order.currency);
     const { name, address } = order;
+    const { subtotal, discount, delivery, total, tax } = costOf(lines);
     return [
       order.number ?? "",
-      day.format(order.paid_at ?? 0),
+      day.format(order.paid_at),
       say(`state.${statusOf(order)}`),
       name ?? "",
       order.email ?? "",
       order.phone ?? "",
       address ? addressLines(address, language).join(", ") : "",
-      order.delivery_name ?? "",
-      lines.map(describeThing).join("; "),
+      delivery.title,
+      itemsIn(lines).map(describeThing).join("; "),
       order.code ?? "",
-      amount(order.subtotal),
-      amount(order.discount),
-      amount(order.delivery),
-      amount(order.total),
-      amount(order.tax ?? 0),
+      amount(subtotal),
+      amount(discount),
+      amount(delivery.price),
+      amount(total),
+      amount(tax ?? 0),
       amount(refunded),
       order.currency,
     ];

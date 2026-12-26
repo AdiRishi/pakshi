@@ -8,19 +8,21 @@ import * as Predicate from "effect/Predicate";
 
 import type { Row } from "../contract/index.ts";
 import type { SiteCollections } from "../schema/collections.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
+import type { Collection } from "../schema/layout.ts";
+import { withoutOwners } from "./approved.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
 import { columnsOf, readSaved, visible, type SavedRow } from "./rows.ts";
-import { asksForThemselves, chooseLanguage, readableTo } from "./scope.ts";
+import { asksForThemselves, type InLanguage, readableTo, seenIn } from "./scope.ts";
 
 const showAll = Effect.fnUntraced(function* (
   target: Collection,
   rows: readonly SavedRow[],
-  currency: string | undefined,
+  currencies: readonly string[],
 ) {
-  const shown = { withPrivate: false, whole: false, currency };
-  return yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
+  const shown = { withPrivate: false, whole: false, currencies };
+  const all = yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
+  return yield* withoutOwners(target, all);
 });
 
 const listOf = (value: Json | undefined): readonly string[] =>
@@ -34,12 +36,11 @@ export const include = Effect.fnUntraced(function* (
   collection: Collection,
   rows: readonly Row[],
   names: readonly string[],
-  asked: { readonly language: string | null; readonly currency: string | undefined },
+  asked: InLanguage & { readonly currencies: readonly string[] },
 ) {
   if (!names.length || !rows.length) return rows;
   const { sql } = yield* Database;
-  const language = yield* chooseLanguage(asked.language);
-  const { currency } = asked;
+  const { currencies } = asked;
   const known = [...collection.fields.values()].flatMap(({ name, field }) => {
     const included = includedName(name, field);
     const target = field.kind === "reference" ? collections.get(field.to) : undefined;
@@ -50,7 +51,10 @@ export const include = Effect.fnUntraced(function* (
     return included && field.kind === "account" ? [{ name, included }] : [];
   });
   const withAccount = collection.definition.owned === true && names.includes("account");
-  const wanted = known.filter(({ included }) => names.includes(included));
+  const wanted = yield* Effect.forEach(
+    known.filter(({ included }) => names.includes(included)),
+    (one) => Effect.map(seenIn(one.target, asked), (target) => ({ ...one, target })),
+  );
   const named = people.filter(({ included }) => names.includes(included));
   const unknown = names.find(
     (name) =>
@@ -72,13 +76,11 @@ export const include = Effect.fnUntraced(function* (
     const ids = JSON.stringify([...new Set(rows.flatMap((row) => listOf(row[name])))]);
     const text = `SELECT ${columnsOf(target, "e", false)} FROM ${target.source} e
         WHERE e.id IN (SELECT value FROM json_each(?)) AND ${visible(target, "e")}
-        AND ${theirs} ${isContent(target.definition) ? "AND e.language = ?" : ""}`;
-    return readSaved(
-      sql.unsafe(text, [ids, ...values, ...(isContent(target.definition) ? [language] : [])]),
-    );
+        AND ${theirs}`;
+    return readSaved(sql.unsafe(text, [ids, ...values]));
   });
   const added = yield* Effect.forEach(wanted, ({ name, included, target, many }, index) =>
-    Effect.map(showAll(target, found[index] ?? [], currency), (all) => {
+    Effect.map(showAll(target, found[index] ?? [], currencies), (all) => {
       const byId = new Map(all.map((row) => [row.id, row]));
       return (row: Row): readonly [string, Json] => {
         const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);

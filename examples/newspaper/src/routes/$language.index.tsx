@@ -5,7 +5,7 @@ import { words } from "../languages";
 import { openFront } from "../pages";
 
 export const Route = createFileRoute("/$language/")({
-  loader: ({ params }) => openFront(params),
+  loader: () => openFront(),
   head: ({ params: { language } }) => ({
     links: [{ rel: "alternate", type: "application/rss+xml", href: `/${language}/rss.xml` }],
   }),

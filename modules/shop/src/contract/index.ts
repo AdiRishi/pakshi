@@ -42,7 +42,8 @@ const Address = Schema.Struct({
 export const Order = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
-  status: Schema.Literals(["paid", "sent", "collected", "cancelled"]),
+  /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
+  status: Schema.Literals(["unpaid", "paid", "sent", "collected", "cancelled"]),
   lines: Schema.Array(
     Schema.Struct({
       title: Schema.String,
@@ -61,7 +62,10 @@ export const Order = Schema.Struct({
   address: Schema.NullOr(Address),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   accountId: Text,
+  /** The number of the parcel at the courier, or `null`. */
+  tracking: Text,
   trackingUrl: Text,
+  /** When the buyer placed it, also if the money came later. */
   createdAt: WireDate,
 });
 export type Order = typeof Order.Type;

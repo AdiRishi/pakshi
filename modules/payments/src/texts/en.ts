@@ -34,6 +34,9 @@ export const en = {
   stopsOn: 'This takes the place of "{plan}", which stops on {day}.',
   stopsOthers:
     "You already pay for everything in this, with {plans}. If you go on, they stop at the end of what you've paid for.",
+  goesOn:
+    'You go on paying for "{plan}": {amount} {every} until all parts are paid. This opens all of it as well.',
+  goesOnSee: "Look at it, or stop it",
   besideAsk: "You also pay for {plans}. What should happen to it?",
   besideStop: "Stop it on {day}",
   besideKeep: "Keep both",
@@ -87,6 +90,9 @@ export const en = {
   waitingWhy: "We're waiting for an answer from your bank. You can leave this page open.",
   waitingLong:
     "This takes longer than usual. We'll email you as soon as we know, so you can close this page.",
+  arrived: "We have your payment",
+  arrivedWhy:
+    "Your money has arrived, and we are still writing it down. You don't have to do anything, so please don't pay again.",
   onItsWay: "Your payment is on its way",
   onItsWayWhy: "Your bank needs some time for it. We'll email you when it has arrived.",
   plan: "Your subscription",
@@ -191,7 +197,8 @@ export const en = {
   nameMissing: "Write your name.",
   withhold: "I'd rather not say my address",
   withholdWhy: "Then your invoice has only your name and your country.",
-  "mail.billBy": "Please pay it by {day}.",
+  payBy: "Please pay it by {day}.",
+  orderEnds: "After that day we cancel the order.",
   "mail.billDue": "Still to pay: {title}",
   "mail.billDueHeading": "It isn't paid yet",
   "mail.billDueWhy":

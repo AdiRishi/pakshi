@@ -12,6 +12,7 @@ import { paymentsClient } from "./features/payments.ts";
 import { searchClient } from "./features/search.ts";
 import { shopClient } from "./features/shop.ts";
 import { handlersClient } from "./handlers/client.ts";
+import type { DescribeEvent } from "./handlers/emit.ts";
 import type { HandlerRegistry } from "./handlers/registry.ts";
 import { languageHere, type Scope } from "./scope.ts";
 import { at, now, today } from "./time.ts";
@@ -27,15 +28,16 @@ export function clientOf(
   { visitor, business }: Scopes,
   collections: readonly string[],
   registry: HandlerRegistry,
+  describeEvent: DescribeEvent,
 ) {
   const { definition } = visitor;
   const { timeZone } = definition;
   const email = emailClient(business);
-  const system = partsOf(business, collections, {
+  const system = partsOf(business, collections, describeEvent, {
     accounts: accountsSystem(business),
     access: accessSystem(business),
   });
-  const page = partsOf(visitor, collections, {
+  const page = partsOf(visitor, collections, describeEvent, {
     accounts: accountsClient(visitor),
     access: accessClient(visitor),
   });
@@ -67,6 +69,9 @@ export function clientOf(
       const { ask } = other === undefined ? visitor : business;
       await ask("limits.take", { name, times, per, for: other ?? null });
     },
+    async emit(...event: Parameters<DescribeEvent>) {
+      await business.ask("events.emit", describeEvent(...event));
+    },
     ...handlersClient(business, registry),
   });
 }
@@ -75,6 +80,7 @@ export function clientOf(
 function partsOf<Accounts, Access>(
   scope: Scope,
   collections: readonly string[],
+  describeEvent: DescribeEvent,
   { accounts, access }: { readonly accounts: Accounts; readonly access: Access },
 ) {
   const { definition } = scope;
@@ -84,7 +90,8 @@ function partsOf<Accounts, Access>(
   const menus = menusClient(scope);
   return {
     data: Object.fromEntries(collections.map((name) => [name, collectionClient(scope, name)])),
-    batch: (write: Parameters<typeof runBatch>[2]) => runBatch(scope, collections, write),
+    batch: (write: Parameters<typeof runBatch>[3]) =>
+      runBatch(scope, collections, describeEvent, write),
     modules: modulesClient(scope),
     get accounts() {
       return definition.accounts ? accounts : refuseToRun("accounts");

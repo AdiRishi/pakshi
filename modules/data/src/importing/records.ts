@@ -1,9 +1,11 @@
-import { Refusal } from "@repo/module/runtime";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { findRefusedRecord } from "../checks/records.ts";
 import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
 import type { Change } from "../contract/index.ts";
 import type { Collection } from "../schema/layout.ts";
+import { readChange } from "../writing/read-change.ts";
 import { write } from "../writing/write.ts";
 import { findImported, rememberImported } from "./standing.ts";
 
@@ -27,7 +29,19 @@ export const saveRecords = Effect.fnUntraced(function* (
     saved.map(({ id }) => id),
   );
   const changes = toSave.map(({ entry }) => changeFor(collection, entry, known.has(entry.id)));
-  yield* write({ changes }, yield* rememberImported(collection, saved));
+  const [checkIn] = (yield* Call).release.definition.languages;
+  yield* write({ changes }, yield* rememberImported(collection, saved), { checkIn });
+});
+
+/** What the rule of the site says about a row. */
+export const findRefusedRow = Effect.fnUntraced(function* (
+  collection: Collection,
+  entry: ImportedEntry,
+  isThere: boolean,
+) {
+  const [language] = (yield* Call).release.definition.languages;
+  const { change } = yield* readChange(collection, changeFor(collection, entry, isThere));
+  return yield* findRefusedRecord(collection, change, language);
 });
 
 const isRight = new Refusal({ code: "condition", message: "This was only a check." });

@@ -32,14 +32,56 @@ const OrderPayment = Schema.Struct({
 });
 export type OrderPayment = typeof OrderPayment.Type;
 
+/** What the buyer is asked to pay for an order. */
+const payment = {
+  ...order,
+  /** Names it among the payments of the order, such as "deposit". `null` if one pays for all of it. */
+  once: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  amount: Schema.Int,
+  currency: Schema.String,
+  buyer: Schema.Struct({
+    accountId: Schema.NullOr(Schema.String),
+    guest: Schema.NullOr(Schema.String),
+    name: Schema.NullOr(Schema.String),
+    email: Schema.NullOr(Schema.String),
+  }),
+  /** Of the order. The page for paying it and its emails have the same. */
+  language: Schema.String,
+  /** Where they go when they have paid, as a path. */
+  returnTo: Schema.String,
+  /** Where they go if nobody keeps the things for them any more. */
+  cameFrom: Schema.String,
+};
+const byModules = { modules: true } as const;
+
 /** The money of the orders of a shop. An order can have several payments. */
 export const orderMoney = contract("order_money", {
   operations: {
+    prepare: operation({
+      says: "Closes the page of a provider that is open for other terms, before `start`. The buyer can be faster and pay it, so read the order again after this.",
+      input: payment,
+      output: Schema.Void,
+      who: byModules,
+      waits: true,
+    }),
+    start: operation({
+      says: "Opens a payment for an order, or changes the one of this name that is open, and says where the buyer goes. `changed` is called before it ends.",
+      input: payment,
+      output: Schema.Struct({ id: Schema.String, url: Schema.String }),
+      who: byModules,
+    }),
+    name: operation({
+      says: "Gives the payments of an order another title, such as one with its number. It changes nothing that the buyer agreed to.",
+      input: { ...order, title: Schema.String },
+      output: Schema.Void,
+      who: byModules,
+    }),
     of: operation({
       says: "The payments of one order, the oldest first.",
       input: order,
       output: Schema.Array(OrderPayment),
-      who: { modules: true },
+      who: byModules,
       reads: true,
     }),
   },
@@ -50,8 +92,14 @@ export const orderMoney = contract("order_money", {
       /** Whether you tell the site of the money yourself. Otherwise it hears `payment.paid`. */
       output: Schema.Boolean,
     }),
+    ends: hook({
+      says: "The buyer of an order reads by when to pay. Say whether you cancel the order if nobody has paid by then.",
+      input: order,
+      output: Schema.Boolean,
+      reads: true,
+    }),
     receipt: hook({
-      says: "The buyer of an order gets their receipt. Say what stands below its amounts, such as where the things go.",
+      says: "The buyer of an order gets their receipt. Say what stands below the amount: the things of the order, and where they go.",
       input: { ...order, language: Schema.String },
       output: Schema.Array(EmailPartSchema),
       reads: true,

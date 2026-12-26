@@ -262,4 +262,12 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_settled_at ON payments_settled (paid_out_at)`,
     `ALTER TABLE payments_compared ADD COLUMN payouts_until INTEGER`,
   ],
+  [
+    /* The name of what is paid in parts for a record. A membership has none. */
+    `ALTER TABLE payments_subscriptions ADD COLUMN once TEXT`,
+  ],
+  [
+    /* Nobody knows yet what the buyer reads, so the page for paying takes the language of the browser. */
+    `ALTER TABLE payments ADD COLUMN follows_browser INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];

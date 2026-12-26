@@ -82,6 +82,8 @@ export const tellSite = Effect.fnUntraced(function* (
         id,
         language,
         published_at: there.find((one) => one.language === language)?.published_at ?? now,
+        // The version of now is saved together with this.
+        changed_at: before.length ? now : null,
         more,
         seo,
         languages: JSON.stringify([...own, ...others]),

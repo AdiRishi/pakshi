@@ -14,7 +14,7 @@ import {
 import * as Effect from "effect/Effect";
 
 import { askFor, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
-import { accountFields } from "../fields/kinds.ts";
+import { type AccountFields, allOf, personFields, splitAbout } from "../fields/kinds.ts";
 import { readAnswered, type Faults } from "../fields/values.ts";
 import { savePerson } from "../people/change.ts";
 import { findPerson } from "../people/rows.ts";
@@ -33,7 +33,7 @@ const findUnfinished = Effect.gen(function* () {
   const person = accountId === null ? null : yield* findPerson(accountId);
   if (!person) return null;
   const { definition } = (yield* Call).release;
-  const fields = withLimits(missingFields(accountFields(definition), person.fields));
+  const fields = withLimits(missingFields(personFields(definition), allOf(person)));
   return { person, fields, timeZone: definition.timeZone };
 }).pipe(Effect.orDie);
 
@@ -53,13 +53,23 @@ const showDetails = (
   const { language } = visit;
   const say = forVisitors.in(language);
   const stored: Stored = {};
+  const labels = new Map([
+    ["name", say("name")],
+    ["phone", say("phone")],
+  ]);
+  const labelled: AccountFields = Object.fromEntries(
+    Object.entries(fields).map(([name, field]) => {
+      const label = labels.get(name);
+      return [name, label === undefined ? field : { ...field, label }];
+    }),
+  );
   const asking = { parts: formParts(language), language, timeZone, stored, form, faults };
   const email = person.email ?? "";
   const body = html`<p class="lead">${inBold(say("detailsLead", { email }), email)}</p>
     ${formTo(
       { to: detailsPath, hasFiles: hasFiles(fields) },
       hidden("returnTo", returnTo),
-      askFor(fields, asking),
+      askFor(labelled, asking),
       button(say("finish")),
     )}
     <div class="others"><a href="${signOutPath}">${say("signOut")}</a></div>`;
@@ -100,8 +110,9 @@ export const detailsRoutes = [
       const wrong = new Map([...left, ...faults]);
       if (wrong.size) return yield* showDetails(visit, unfinished, href, { form, faults: wrong });
 
+      const next = splitAbout(stored);
       yield* savePerson(person.id, ({ fields: before }) =>
-        Effect.succeed({ fields: { ...before, ...stored } }),
+        Effect.succeed({ ...next.about, fields: { ...before, ...next.fields } }),
       ).pipe(Effect.orDie);
       return yield* goOnWith(visit, person.id, href);
     }),

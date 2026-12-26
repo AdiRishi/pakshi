@@ -1,6 +1,6 @@
 import type { access } from "@repo/access/contract";
 import type { accounts, limits } from "@repo/accounts/contract";
-import type { data, events, forms, menus } from "@repo/data/contract";
+import type { data, drafts, events, forms, menus } from "@repo/data/contract";
 import type { DataStaffCall } from "@repo/data/contract/staff";
 import type { email } from "@repo/email/contract";
 import type { files } from "@repo/files/contract";
@@ -10,6 +10,7 @@ import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import type { search } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
+import type { orders } from "@repo/shop/contract/orders";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
 import type { own, team, views } from "@repo/staff/contract";
 import type { transcripts } from "@repo/transcripts/contract";
@@ -20,11 +21,13 @@ export type SiteCall =
       | typeof access
       | typeof accounts
       | typeof data
+      | typeof drafts
       | typeof email
       | typeof events
       | typeof forms
       | typeof limits
       | typeof menus
+      | typeof orders
       | typeof payments
       | typeof search
     >
@@ -39,6 +42,7 @@ export type StaffCall =
       | typeof files
       | typeof invoices
       | typeof money
+      | typeof orders
       | typeof own
       | typeof team
       | typeof transcripts

@@ -1,5 +1,6 @@
 import { type FieldDefinition, type Fields } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
+import { Section } from "@repo/ui";
 import clsx from "clsx";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -15,7 +16,9 @@ import { FieldList, useFrame, type EditProps } from "../../fields/edit.tsx";
 import { useEditing } from "../../fields/editing.ts";
 import { Group } from "../../fields/group.tsx";
 import { readAmount, readImage, readItems, readText, type Item } from "../../fields/values.ts";
+import { useWords } from "../../i18n/words.ts";
 import { AmountInput } from "../../money/amount-input.tsx";
+import { words } from "../words.ts";
 import { ChoicesEditor } from "./choices-editor.tsx";
 import {
   addMissing,
@@ -72,8 +75,7 @@ export function VariantsField({
 
   const table = { ...props, variants, change, changeWithUndo, offerUndo, canPrice, canTakeOut };
   const [only, ...others] = variants;
-  const { price, was, sku } = field.fields;
-  const inOneKind: Fields | undefined = price && was && sku && { price, was, sku };
+  const { options: _, image: __, ...inOneKind } = field.fields;
   return (
     <Group {...frame} help={undefined}>
       <div className="grid gap-5">
@@ -85,7 +87,7 @@ export function VariantsField({
           onChangeWithUndo={changeWithUndo}
           canTakeOut={canTakeOut}
         />
-        {only && others.length === 0 && inOneKind ? (
+        {only && others.length === 0 ? (
           <FieldList
             fields={inOneKind}
             values={only}
@@ -95,10 +97,54 @@ export function VariantsField({
             }
           />
         ) : (
-          <VariantTable {...table} />
+          <>
+            <VariantTable {...table} />
+            <ForAll
+              fields={field.fields}
+              variants={variants}
+              onChange={(name, next) =>
+                change((now) => now.map((one) => ({ ...one, [name]: applyChange(next, null) })))
+              }
+            />
+          </>
         )}
       </div>
     </Group>
+  );
+}
+
+const sharedByMost = ["grams", "hsCode", "taxClass"] as const;
+
+/** What the sizes and colours of a product nearly always have in common. */
+function ForAll({
+  fields,
+  variants,
+  onChange,
+}: {
+  fields: Fields;
+  variants: readonly Item[];
+  onChange: (name: string, next: Change) => void;
+}) {
+  const text = useWords(words);
+  const [first] = variants;
+  const isSame = (name: string) =>
+    variants.every((one) => (one[name] ?? null) === (first?.[name] ?? null));
+  const shown = sharedByMost.flatMap((name) => {
+    const field = fields[name];
+    if (!field) return [];
+    return [[name, isSame(name) ? field : { ...field, help: text.differs }] as const];
+  });
+  if (!shown.length) return null;
+  return (
+    <Section title={text.taxAndDelivery} description={text.sameForAll}>
+      <FieldList
+        fields={Object.fromEntries(shown)}
+        values={Object.fromEntries(
+          shown.map(([name]) => [name, isSame(name) ? (first?.[name] ?? null) : null]),
+        )}
+        onChange={onChange}
+      />
+    </Section>
   );
 }
 

@@ -62,6 +62,11 @@ export const Collection = Schema.Struct({
   whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
   /** Fields that name an account. That person reads the record too, and doesn't write it. */
   readers: optional(Names),
+  /**
+   * Everybody reads a record once staff have approved it, and a later change waits too. The fields in
+   * `except` change at once.
+   */
+  moderated: optional(Schema.Union([Schema.Boolean, Schema.Struct({ except: Names })])),
   staff: optional(May),
   /** Which records staff still have to do something with. */
   todo: optional(Where),
@@ -170,6 +175,8 @@ export const Handlers = Schema.Struct({
       columns: FieldsSchema,
     }),
   ),
+  /** The collections for which the site has a rule that can refuse what somebody saves. */
+  checks: optional(Names),
   /** Numbers on the first page of Studio. */
   tiles: optional(Schema.Array(Schema.Struct({ name: Name, label: Schema.String, needs: Needs }))),
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
@@ -241,6 +248,8 @@ export const SiteDefinitionSchema = Schema.Struct({
     Schema.Struct({
       join: JoinSchema,
       signInWith: Schema.Array(Schema.Literals(["email", "google"])),
+      /** What everybody has to give of the details that Pakshi keeps for each person. */
+      required: optional(Schema.Array(Schema.Literals(["name", "phone"]))),
       fields: FieldsSchema,
     }),
   ),
@@ -248,6 +257,8 @@ export const SiteDefinitionSchema = Schema.Struct({
     Schema.Struct({
       /** Who collects each currency, by a name in `paymentCompanies` or in `providers`. */
       currencies: Schema.Record(Name, Name),
+      /** The field of `accounts` that says in which of them somebody gets prices. */
+      currencyFrom: optional(Name),
       /** Those by other authors. Each runs in the site, as `provider:payments.<name>`. */
       providers: optional(Schema.Record(Name, PaymentProvider)),
       tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite })),
@@ -299,9 +310,12 @@ export const SiteDefinitionSchema = Schema.Struct({
   roles: optional(
     Schema.Record(Name, Schema.Struct({ label: Name, can: Schema.Array(PermissionSchema) })),
   ),
-  /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */
-  extensionEvents: optional(
-    Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
+  /**
+   * The events that the site's own code and its extensions send, with what each carries. Those of an
+   * extension have the name that the site gave it in front, such as "seats.sold".
+   */
+  events: optional(
+    Schema.Record(Name, Schema.Struct({ extension: optional(Name), fields: FieldsSchema })),
   ),
   /** The modules by other authors, under the names that the site gave them. */
   modules: optional(

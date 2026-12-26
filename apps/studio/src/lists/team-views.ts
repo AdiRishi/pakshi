@@ -13,7 +13,8 @@ interface Options<List extends SavedView, Asked extends Readonly<Record<string, 
     | "content.list"
     | "accounts.list"
     | "money.payments"
-    | "money.memberships";
+    | "money.memberships"
+    | "orders.list";
   /** `null` for a list that isn't of one. */
   readonly collection: string | null;
   /** Those that the page has by itself. */

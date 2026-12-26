@@ -19,6 +19,8 @@ export interface Plan {
   readonly opens: Opens | null;
   /** The record that it pays for. */
   readonly record: RecordName | null;
+  /** The name of what is paid in parts for that record. A membership has none. */
+  readonly once: string | null;
   readonly amount: number;
   readonly currency: string;
   readonly every: Every;
@@ -115,7 +117,7 @@ const isSameEmail = (one: string, other: string | null) =>
 /** One plan at a time for the same thing. */
 function takesOver(plan: NewPlan, old: RunningPlan) {
   if (isGift(old) || isGift(plan, plan.creates)) return false;
-  if (old.record) return isSameRecord(plan.record, old.record);
+  if (old.record) return isSameRecord(plan.record, old.record) && plan.once === old.once;
   // A price in parts buys something for good, so it goes on beside whatever they subscribe to.
   if (plan.times !== null || old.times !== null) return false;
   if (!isSameBuyer(plan.buyer, old.buyer)) return false;
@@ -130,6 +132,7 @@ const isSamePlan = (plan: NewPlan, old: RunningPlan) =>
   !isGift(plan) &&
   isSameBuyer(plan.buyer, old.buyer) &&
   isSameRecord(plan.record, old.record) &&
+  plan.once === old.once &&
   covers(plan.opens, old.opens) &&
   covers(old.opens, plan.opens) &&
   plan.amount === old.amount &&

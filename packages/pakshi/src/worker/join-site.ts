@@ -15,7 +15,7 @@ import type {
   WorkflowsBinding,
 } from "../calling/cloudflare-workflows.ts";
 import { type Context, contextOf, runIn } from "../calling/context.ts";
-import { readCookie, visitorOf } from "../calling/cookies.ts";
+import { readCookie, signInOf, visitorOf } from "../calling/cookies.ts";
 import { decode } from "../data/decode.ts";
 import { type AnySite, type FilesOfTexts, partsOfSite } from "../define-site.ts";
 import { signInPath } from "../features/accounts.ts";
@@ -26,7 +26,7 @@ import { beginWork, tellFailure, type Work } from "./log.ts";
 import { isPage, languagesReadBy, pageOf } from "./page.ts";
 import { pageOfForm, postedAction } from "./posted-form.ts";
 import type { Draft } from "./preview.ts";
-import { questionsFor, thanksOn } from "./questions.ts";
+import { askForWords } from "./questions.ts";
 import { runWorkflow } from "./run-workflow.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
@@ -111,7 +111,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     }
   }
 
-  /** The page before anybody was asked: no draft, and no questions of staff in its forms. */
+  /** The page before anybody was asked, so without a draft. */
   function openWithoutAsking(request: Request, context: Context): Opened {
     const done = isPage(request) ? readCookie(request, "done") : null;
     const visit: Context = {
@@ -119,9 +119,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       isOpened: request.method === "GET" || request.method === "HEAD",
       visitor: { ...visitorOf(request), preview: null },
       done,
-      lastAccount: readCookie(request, "last"),
-      signingIn: readCookie(request, "signing-in"),
-      waiting: readCookie(request, "waiting"),
+      ...signInOf(request),
       heads: [],
       // The page says it once.
       newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
@@ -167,14 +165,16 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
           ? null
           : await runIn({ ...context, visitor: visiting }, () => ask("data.preview", {}));
       const visitor = { ...visiting, preview: draft && visiting.preview };
-      const isForm = postedAction(request, serverFunctions) !== null;
-      const asked = isForm ? pageOfForm(request) : request;
-      const [questions, thanks] = await runIn({ ...context, visitor }, () =>
-        Promise.all([questionsFor(asked, definition, ask), thanksOn(asked, definition, ask)]),
-      );
       const { visit } = openWithoutAsking(request, context);
       const onlyLooks = context.onlyLooks || draft !== null;
-      return { draft, visit: { ...visit, visitor, questions, thanks, onlyLooks } };
+      return { draft, visit: { ...visit, visitor, onlyLooks } };
+    },
+
+    /** What staff wrote for the forms of the page, which it only needs when it renders. */
+    askForWords(request: Request, visit: Context) {
+      const isForm = postedAction(request, serverFunctions) !== null;
+      const asked = isForm ? pageOfForm(request) : request;
+      return runIn(visit, () => askForWords(asked, definition, ask));
     },
 
     /** Cloudflare Workflows calls it, through a class that the site's Worker exports. */

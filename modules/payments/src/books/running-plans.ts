@@ -24,6 +24,7 @@ export const buyerOf = ({
 export const newPlanOf = (payment: Payment, every: NewPlan["every"]): NewPlan => ({
   opens: payment.opens,
   record: recordFor(payment),
+  once: payment.once,
   amount: payment.price,
   first: payment.firstPrice,
   currency: payment.currency,
@@ -123,6 +124,7 @@ export const runningPlansOf = Effect.fnUntraced(function* (
 const termsOf = (one: Subscription) => ({
   opens: one.opens,
   record: recordOf(one),
+  once: one.once,
   amount: one.price,
   currency: one.currency,
   every: one.every,

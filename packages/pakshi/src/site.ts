@@ -35,6 +35,15 @@ type NotAsync<R> = R extends PromiseLike<unknown> ? Problem<Say<"asyncBatch">> :
 
 declare const definition: unique symbol;
 
+/** Sends one of the events in `events` of the definition. */
+type Emit<Events, Sent> = <const E extends keyof Events & string>(
+  event: Events extends object
+    ? E
+    : Problem<'Add your events to defineSite, as in events: { "workshop.confirmed": { requestId: field.text() } }.'>,
+  values: Events extends { readonly [K in E]: infer F extends Fields } ? New<F> : never,
+  options?: { readonly once?: string },
+) => Sent;
+
 /** What `site` and `site.system` both have, with the same names. */
 interface Parts<S extends SiteDefinition, A extends Actor> {
   /** Each collection from `data`. In a page, what staff published and the visitor's own records. */
@@ -43,7 +52,13 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
    * Saves several changes together, or none of them. Read what you need before it, and use `if` to
    * stop when something changed since. Refusals: those of the writes in it.
    */
-  batch<R>(changes: (data: BatchClient<S["data"], A>) => NotAsync<R>): Promise<R>;
+  batch<R>(
+    changes: (
+      data: BatchClient<S["data"], A>,
+      /** Sends an event of your own together with these changes, or not at all. */
+      more: { readonly emit: Emit<S["events"], void> },
+    ) => NotAsync<R>,
+  ): Promise<R>;
   readonly payments: S["payments"] extends object ? Payments<S, A> : TurnedOff<Say<"payments">>;
   readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
   readonly menus: S["menus"] extends object ? Menus<S> : TurnedOff<Say<"menus">>;
@@ -76,6 +91,13 @@ type TargetIn<D> = {
     readonly where?: D[N] extends { fields: infer F extends Fields } ? ChoicesOf<F> : never;
   };
 }[keyof D];
+
+/** The fields of a collection, and what is inside those that have more in them. */
+type PathsIn<F> = {
+  [K in keyof F & string]:
+    | K
+    | (F[K] extends { readonly kind: "list" | "blocks" | "group" } ? `${K}.${string}` : never);
+}[keyof F & string];
 
 export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
@@ -146,6 +168,13 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
         }
       | ((event: never) => HandlerWithoutName),
   ): void;
+  /**
+   * Sends an event of your own, from `events` in the definition. It is saved before this returns, and
+   * its handlers run after the answer. So a page gives work to the background with it. Of all with the
+   * same `once`, only the first is sent. To send it with what you write, or not at all, use the `emit`
+   * that `batch` gives you.
+   */
+  readonly emit: Emit<S["events"], Promise<void>>;
   /** Runs on a schedule. `cron` follows the site's time zone: "0 6 * * *" is six in the morning. */
   job(
     name: string,
@@ -184,6 +213,38 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
         readonly language: Language<S>;
       }) => Awaitable<string | void>;
     },
+  ): void;
+  /**
+   * A rule of your own for what people save in a collection. It runs before something changes for
+   * visitors, once for each language that changes, before staff save a record, and before the answer
+   * of a form is kept.
+   *
+   * `refuse("This day is a holiday.")` stops it with that sentence, and
+   * `refuse({ photoCredit: "Who took the photo?" })` puts one beside a field. Inside a list it is
+   * `{ "days.2.time": "..." }`. It ends your function. `before` is what is there now, or `null` for
+   * something new. It only looks: a write in it is refused. It has two seconds for each entry. What
+   * your own code writes isn't checked.
+   *
+   * Two people who save at the same moment can both pass a rule about other entries. For a number of
+   * places use `capacity`, and `unique` for what only one may have.
+   */
+  check<const N extends keyof S["data"] & string>(
+    collection: N,
+    run: (call: {
+      readonly entry: ReadOne<S["data"][N], true, Language<S>>;
+      readonly before: ReadOne<S["data"][N], true, Language<S>> | null;
+      /** The language that changes for visitors, the one of the visitor, or the first one for a record. */
+      readonly language: Language<S>;
+      readonly refuse: (
+        why:
+          | string
+          | {
+              readonly [K in PathsIn<S["data"][N] extends { fields: infer F } ? F : {}>]?:
+                | string
+                | undefined;
+            },
+      ) => never;
+    }) => Awaitable<void>,
   ): void;
   /**
    * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.

@@ -1,17 +1,20 @@
-import type { Seo } from "@repo/module/site";
 import type { AnyRouter } from "@tanstack/react-router";
 
+import type { HeadAt } from "../calling/context.ts";
 import { followLanguage } from "./follow-language.ts";
 import { headOf, keepHeads } from "./heads-in-browser.ts";
 import { fillHeads } from "./heads.ts";
 import { onlyLanguages } from "./only-languages.ts";
+import { keepSite, type SiteInPage } from "./site-in-browser.ts";
 
 /** What the router of the server hands over to the one of the browser. */
 export interface HandedOver {
   readonly pakshi?: {
-    readonly languages: readonly string[];
+    /** The app was there before Pakshi, and its routes for languages are its own. */
+    readonly isApp: boolean;
+    readonly site: SiteInPage;
     /** About the page that the server made, if it is the one of an entry. */
-    readonly seo: Seo | undefined;
+    readonly head: HeadAt | undefined;
   };
 }
 
@@ -23,9 +26,11 @@ export const prepareRouter =
     const { hydrate } = router.options;
     router.options.hydrate = async (data: HandedOver | undefined) => {
       if (data?.pakshi) {
-        const { languages, seo } = data.pakshi;
-        if (seo) keepHeads([seo]);
-        if (languages.length > 1) {
+        const { isApp, site, head } = data.pakshi;
+        const { languages } = site;
+        keepSite(site);
+        if (head) keepHeads([head]);
+        if (!isApp && languages.length > 1) {
           onlyLanguages(router, languages);
           followLanguage(router, languages);
         }

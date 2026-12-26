@@ -1,4 +1,5 @@
 import type { OwnName } from "@repo/definition";
+import type { FirstWordOfPakshi } from "@repo/definition/check";
 import type {
   Collection,
   Collections,
@@ -199,16 +200,23 @@ type Extensions<S, X> = {
 /** The options of one part, each as it was written or with what is wrong with it. */
 type Options<S, K extends keyof S & keyof SiteDefinition> = {
   readonly [O in keyof S[K]]: O extends keyof NonNullable<SiteDefinition[K]>
-    ? Option<K, O, S[K][O]>
+    ? Option<S, K, O, S[K][O]>
     : Problem<`${K} has no option "${O & string}".`>;
 };
-type Option<K, O, Written> = [K, O] extends ["accounts", "fields"]
+type Option<S, K, O, Written> = [K, O] extends ["accounts", "fields"]
   ? AccountFields<Written>
   : [K, O] extends ["shop", "fields"]
-    ? TakenFields<Written, keyof ProductBase | OwnName<"content", true>>
+    ? TakenFields<Written, keyof ProductBase | Exclude<OwnName<"content", true>, "language">>
     : [K, O] extends ["payments", "currencies"]
       ? Currencies<Written>
-      : Written;
+      : [K, O] extends ["payments", "currencyFrom"]
+        ? CurrencyField<S extends { accounts: { fields: infer F } } ? F : {}, Written>
+        : Written;
+type CurrencyField<F, Name> = Name extends keyof F
+  ? F[Name] extends { kind: "select" }
+    ? Name
+    : Problem<`${Name & string} has to be a field.select, whose options are currencies of the site.`>
+  : Problem<`accounts has no field "${Name & string}". Add it to fields, as in field.select({ options: ["GBP", "EUR"], optional: true }).`>;
 type LanguagesOf<S> = S extends { languages: readonly (infer L extends string)[] } ? L : never;
 /** Why a part can't work without another one. `never` if it can. */
 type Needing<S, K> = K extends "accounts"
@@ -243,7 +251,24 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
             ? Extensions<S, S[K]>
             : K extends "roles"
               ? RoleCheck<Whole<S>, S[K]>
-              : S[K];
+              : K extends "events"
+                ? OwnEvents<S[K]>
+                : S[K];
+type OwnEvents<E> = {
+  readonly [K in keyof E]: K extends `${FirstWordOfPakshi}.${string}`
+    ? Problem<`Pakshi sends events that start like "${K}" itself. Choose another first word.`>
+    : K extends `${string}.${string}`
+      ? K extends Uncapitalize<K>
+        ? EventFields<K, E[K]>
+        : Problem<`Start "${K}" with a small letter.`>
+      : Problem<`Write what "${K & string}" is about, a dot and what happened, as in "workshop.confirmed".`>;
+};
+/** The fields of one event, or what is wrong with them. */
+type EventFields<K, F> = F extends { readonly eventId: unknown }
+  ? Problem<`Pakshi gives each event an eventId. Choose another name for that field of "${K & string}".`>
+  : F;
+/** The events of an extension, which have no dot. */
+export type EventCheck<E> = { readonly [K in keyof E]: EventFields<K, E[K]> };
 /** A definition while it is written: any of its keys may still be missing. */
 export type Written = { readonly [K in keyof SiteDefinition]?: SiteDefinition[K] };
 /**

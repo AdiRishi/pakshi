@@ -74,7 +74,10 @@ interface AppWorker {
   ) => { run(event: RunEvent, step: CloudflareStep): Promise<void> };
 }
 
-/** Makes what `src/pakshi.gen.ts` exports. */
+/**
+ * Makes what `src/pakshi.gen.ts` exports. An app doesn't depend on Pakshi, so if the Runtime is down, only
+ * what uses `site` may fail.
+ */
 export function joinApp({ address, ...parts }: AppParts): AppWorker {
   const joined = joinSite(parts);
   const { ask } = joined;
@@ -105,11 +108,22 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     app: (request: Request) => Promise<Response> | Response,
   ) {
     const context = joined.contextFor(request, env, work);
-    const { visit, draft } = await orElse(
+    const { visit: opened, draft } = await orElse(
       work,
       () => joined.open(request, context),
       joined.openWithoutAsking(request, context),
     );
+    // Only a page of TanStack Start waits for them, and no other framework has such forms.
+    const wordsAsked =
+      serverFunctions === undefined
+        ? {}
+        : {
+            wordsAsked: orElse(work, () => joined.askForWords(request, opened), {
+              questions: {},
+              thanks: null,
+            }),
+          };
+    const visit: Context = { ...opened, ...wordsAsked };
     const toApp = async (one: Request) => {
       try {
         return await runIn(visit, () => app(one));

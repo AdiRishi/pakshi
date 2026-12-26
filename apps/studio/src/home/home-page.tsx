@@ -41,15 +41,15 @@ function Overview({ items }: { items: readonly Item[] }) {
   const { shop, tiles } = useSite();
   const mayOpen = useMayOpen();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
-  const hasOrders = mayOpen("/shop/orders");
+  const hasOrders = mayOpen("/orders");
   const orders = useQuery({
-    ...ask("shop.count_orders", {}),
+    ...ask("orders.list", { show: "all", search: null, cursor: null, limit: 1 }),
     enabled: hasOrders,
     refetchInterval: 60_000,
   });
   // Until it is known, the page doesn't show what it may have to take away again.
   if (hasOrders && orders.isPending) return null;
-  const isNew = orders.data && Object.values(orders.data).every((count) => count === 0);
+  const isNew = orders.data?.items.length === 0;
   /** Whether there is a step for this person before the shop can sell. */
   const canPrepare =
     hasProducts || mayOpen("/settings/delivery") || mayOpen("/settings/connections");

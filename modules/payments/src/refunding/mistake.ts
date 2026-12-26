@@ -9,6 +9,7 @@ import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { type Attempt, type Deal, type Payment, recordFor } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
+import { doAt, remindJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { cancelWithPart, owePart } from "../renewing/parts.ts";
@@ -133,7 +134,9 @@ const oweAgain = Effect.fnUntraced(function* (
     paidAt: null,
     version: 0,
   };
-  yield* payments.insert({ ...bill, ...(yield* sameThing({ payment, attempt, due }, id, now)) });
+  const again: Payment = { ...bill, ...(yield* sameThing({ payment, attempt, due }, id, now)) };
+  yield* payments.insert(again);
+  if (again.remindAt !== null) yield* doAt(remindJob, id, again.remindAt);
   yield* sql`UPDATE payments_created SET payment_id = ${id} WHERE payment_id = ${payment.id}`;
   yield* payments.update(payment.id, { instead: id, cancelledAt: now });
   yield* note({ payment: id }, { _tag: "asked_again", staff });

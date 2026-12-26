@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { actionsOn } from "../actions/actions.ts";
 import { Draft, type EntryName } from "../publishing/draft.ts";
+import { idOf } from "../publishing/from-code.ts";
 import { readState } from "../publishing/state.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { readSaved, storedIn } from "../reading/rows.ts";
@@ -222,6 +223,25 @@ const readChanges = Schema.decodeUnknownOption(
 const readDone = Schema.decodeUnknownOption(
   Schema.Array(Schema.NullOr(Schema.Struct({ id: Schema.String }))),
 );
+const readDraft = Schema.decodeUnknownOption(
+  Schema.Struct({
+    collection: Schema.String,
+    by: Schema.NullOr(
+      Schema.Union([Schema.Struct({ id: Schema.String }), Schema.Struct({ key: Schema.String })]),
+    ),
+  }),
+);
+/** A draft that the code of a button writes. A new one has its ID only in the answer. */
+export const draftThing: ReadThing<ThingServices> = Effect.fnUntraced(function* (input, done) {
+  const asked = Option.getOrUndefined(readDraft(input));
+  if (!asked) return null;
+  const { collection, by } = asked;
+  const made = Option.getOrUndefined(readMade(done))?.id;
+  const id = made ?? (by ? yield* idOf({ name: collection }, by) : undefined);
+  return id === undefined ? null : yield* entryThing({ collection, id });
+});
+const readMade = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
+
 const sentences = {
   create: "data.staff.did.records.create",
   update: "data.staff.did.records.change",

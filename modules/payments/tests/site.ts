@@ -21,8 +21,8 @@ import {
   Refusal,
   type Staff,
 } from "@repo/module/runtime";
+import { backUpSite } from "@repo/testing/back-up";
 import { openModules } from "@repo/testing/modules";
-import { inObject } from "@repo/testing/site-object";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -184,7 +184,14 @@ export async function openSite({ definition: site = definition, bankIs, seller }
           new Map(
             ids.map((name) => [
               name,
-              { id: name, email: emailOf(name), name: null, phone: null, language: null },
+              {
+                id: name,
+                email: emailOf(name),
+                name: null,
+                phone: null,
+                // Only Chloé has chosen one.
+                language: name === "chloe" ? "fr" : null,
+              },
             ]),
           ),
         );
@@ -197,6 +204,7 @@ export async function openSite({ definition: site = definition, bankIs, seller }
           () => signedOut,
         ),
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
+        chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
           describe,
@@ -366,41 +374,10 @@ export async function openSite({ definition: site = definition, bankIs, seller }
     fetchPage,
     /** Copies the site's database, and gives back what puts the copy in its place. */
     backUp: async () => {
-      const takenAt = clock.now;
-      const saved = await inObject(({ sql }) =>
-        sql
-          .exec<{ name: string }>(
-            `SELECT name FROM sqlite_master WHERE type = 'table'
-              AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'
-              AND name <> 'pretend_bank'`,
-          )
-          .toArray()
-          .map(({ name }) => ({ name, rows: sql.exec(`SELECT * FROM "${name}"`).toArray() })),
-      );
+      const restore = await backUpSite(clock, ["pretend_bank"]);
       return async () => {
         queue.length = 0;
-        await inObject((storage) =>
-          storage.transactionSync(() => {
-            const { sql } = storage;
-            for (const { name, rows } of saved) {
-              sql.exec(`DELETE FROM "${name}"`);
-              for (const row of rows) {
-                const columns = Object.keys(row).map((column) => `"${column}"`);
-                sql.exec(
-                  `INSERT INTO "${name}" (${columns.join(", ")})
-                    VALUES (${columns.map(() => "?").join(", ")})`,
-                  ...Object.values(row),
-                );
-              }
-            }
-            sql.exec(
-              "INSERT INTO pakshi_restores VALUES (?, ?, ?)",
-              crypto.randomUUID(),
-              takenAt,
-              clock.now,
-            );
-          }),
-        );
+        await restore();
       };
     },
     rows,

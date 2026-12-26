@@ -13,7 +13,7 @@ import type { Answer } from "../calling/calls.ts";
 import { currentContext } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
 import { encodeRecord } from "../data/encode.ts";
-import type { SiteDefinition } from "../definition/site-definition.ts";
+import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { collectionOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
@@ -179,6 +179,11 @@ interface Sale<S extends SiteDefinition> {
   };
   /** Your own notes, which every event about this payment brings back. */
   metadata?: { readonly [key: string]: string };
+  /**
+   * For the payment page, the receipt and the emails. Pakshi finds it by itself: that of the page
+   * that the buyer pays from, or else of their account, or else of the browser that opens the `url`.
+   */
+  language?: Language<S>;
 }
 /** A payment that happens once. */
 type SellsNew<S extends SiteDefinition> = {
@@ -272,7 +277,19 @@ type ForRecord<S extends SiteDefinition, A extends Actor> = {
       every: Every;
       /** What the buyer may open while they pay. They must be signed in. */
       opens?: OpensFor<S>;
-      once?: Problem<"A subscription has no name: a new one for the same record takes over from the old one.">;
+      times?: undefined;
+      once?: Problem<"A subscription has no name: a new one for the same record takes over from the old one. Pass times as well for a price in parts.">;
+    })
+  | (FirstPrice<S> & {
+      /** A price for it in parts, such as a year in a stable. The record stays also if the buyer stops. */
+      every: Every;
+      times: number;
+      opens?: OpensFor<S>;
+      /**
+       * Its name within the record, as in "stable:2027". Under one name it is sold a single time, whole
+       * or in parts. Starting it again leads to the plan while it runs, and to `returnTo` once it is paid.
+       */
+      once: string;
     })
   | {
       /**
@@ -389,6 +406,7 @@ export interface WrittenSale {
   readonly first?: Money;
   readonly for?: WrittenRecord;
   readonly once?: string;
+  readonly language?: string;
 }
 interface WrittenAddress {
   readonly country: string;
@@ -462,6 +480,7 @@ export function paymentsClient(scope: Scope) {
         first: sale.first ? wireMoney(sale.first.minorUnits, sale.first.currency) : null,
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
+        language: sale.language ?? null,
       };
       return leadTo(await ask("payments.start", input, files));
     },

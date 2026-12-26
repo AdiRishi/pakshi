@@ -1,5 +1,7 @@
 import type {
   Actor,
+  Approved,
+  Latest,
   Problem,
   Unavailable,
   Wrong,
@@ -15,20 +17,110 @@ import type {
   UpsertKey,
   WhereOf,
   Changes,
+  DraftValues,
   New,
+  Read,
   Simplify,
   Fields,
   OtherNames,
 } from "@repo/module/site";
 
-import type { otherWrites } from "./client.ts";
-import type { HiddenIn, InLanguage, One, PricedIn, Reads, reads, With } from "./reads.ts";
+import type { otherReads, otherWrites } from "./client.ts";
+import type { otherDraftWrites, publishing } from "./drafts.ts";
+import type {
+  Everything,
+  Find,
+  HiddenIn,
+  InLanguage,
+  One,
+  Page,
+  Paged,
+  PricedIn,
+  ReadIn,
+  Reads,
+  reads,
+  With,
+} from "./reads.ts";
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
+/** What somebody has written so far. A field that nobody has filled in is `null`. */
+type Draft<F extends Fields, P extends boolean> = Simplify<
+  { readonly id: string } & { readonly [K in keyof Read<F, P>]: Read<F, P>[K] | null }
+>;
+type FieldsIn<C> = C extends Collection<any, infer F, any, any> ? F : never;
+
+/**
+ * Every entry as staff see it in Studio, whether it is online or not. Your code writes drafts here,
+ * and only staff publish them.
+ */
+interface DraftsClient<D extends Collections, N extends keyof D, F extends Fields, L>
+  extends
+    OtherNames<typeof otherReads>,
+    OtherNames<typeof otherWrites>,
+    OtherNames<typeof otherDraftWrites>,
+    OtherNames<typeof publishing> {
+  /**
+   * Writes a draft in one language. It may be unfinished. With a `key`, the same call again changes
+   * the same draft, as in `{ key: `press:${id}` }`, also in another language. Refusals: "invalid",
+   * and "condition" once staff have written in the draft of that key, or deleted it.
+   */
+  create<P extends boolean = false>(
+    values: DraftValues<F>,
+    options?: InLanguage<L> & { key?: string } & AlsoPrivate<P>,
+  ): Promise<Draft<F, P>>;
+  /**
+   * Changes a draft in one language, also one that staff wrote. Studio keeps theirs as an earlier
+   * version. What is online stays as it is. Refusals: "invalid" and "not_found".
+   */
+  update<P extends boolean = false>(
+    id: string,
+    changes: DraftValues<F>,
+    options?: InLanguage<L> & AlsoPrivate<P>,
+  ): Promise<Draft<F, P>>;
+  /** One draft, by its ID or by the `key` that your code gave it. */
+  get<P extends boolean = false>(
+    by: { readonly id: string } | { readonly key: string },
+    options?: InLanguage<L> & AlsoPrivate<P>,
+  ): Promise<Draft<F, P> | null>;
+  /** The ones that staff or your code changed last come first. A long text comes without its end. */
+  list<
+    const W extends Filters<D, D[N], "business">,
+    Many extends number = never,
+    P extends boolean = false,
+    T extends boolean = false,
+  >(
+    options: InLanguage<L> &
+      Find<D[N], Filters<D, D[N], "business">, W> &
+      Paged<T, Many> &
+      AlsoPrivate<P>,
+  ): Promise<Page<Draft<F, P>, T>>;
+  /** All of them: `await` it for a list, or loop over it with `for await`. */
+  all<const W extends Filters<D, D[N], "business">, P extends boolean = false>(
+    options?: InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W> & AlsoPrivate<P>,
+  ): Everything<Draft<F, P>>;
+  /**
+   * Deletes a draft that isn't online or planned. Staff can bring it back for 30 days. Refusals:
+   * "not_found", and "condition" if visitors see it.
+   */
+  delete(id: string): Promise<void>;
+}
+/** The same for a single, which always exists. */
+interface DraftClient<F extends Fields, L> extends OtherNames<typeof publishing> {
+  /** Changes the draft in one language. Studio keeps the one of somebody else as an earlier version. */
+  update<P extends boolean = false>(
+    changes: DraftValues<F>,
+    options?: InLanguage<L> & AlsoPrivate<P>,
+  ): Promise<Draft<F, P>>;
+  /** `null` until somebody writes the first word. */
+  get<P extends boolean = false>(
+    options?: InLanguage<L> & AlsoPrivate<P>,
+  ): Promise<Draft<F, P> | null>;
+}
+
 interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur> extends Reads<
   D,
-  N,
+  D[N],
   A,
   All,
   L,
@@ -36,6 +128,9 @@ interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur
 > {
   /** How much more staff can plan, by the collection's `capacity`. */
   readonly left: LeftOf<D[N]>;
+  readonly drafts: A extends "business"
+    ? DraftsClient<D, N, FieldsIn<D[N]>, L>
+    : Unavailable<Say<"draftsOfVisitor">>;
   readonly create: Wrong<Say<"createContent">>;
   readonly update: Wrong<Say<"changeContent">>;
   readonly upsert: Wrong<Say<"changeContent">>;
@@ -44,6 +139,9 @@ interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur
 
 interface SingleClient<C, A, All, L, Cur> {
   readonly [reads]?: { readonly of: C; readonly language: L };
+  readonly drafts: A extends "business"
+    ? DraftClient<FieldsIn<C>, L>
+    : Unavailable<Say<"draftsOfVisitor">>;
   /**
    * Before staff first publish it, a field has its default, and `null` if it has none. So a page
    * shows nothing for what is `null`, or says that it comes soon. Published in one language, it has
@@ -54,7 +152,7 @@ interface SingleClient<C, A, All, L, Cur> {
     P extends boolean = false,
     S extends keyof ReadOne<C, true, L> = never,
   >(
-    options?: InLanguage<L> &
+    options?: ReadIn<L> &
       One<I, P, Cur, S, HiddenIn<C, P>> &
       (A extends "visitor"
         ? {
@@ -144,7 +242,7 @@ interface RecordsClient<
   L,
   Cur,
 >
-  extends Reads<D, N, A, All, L, Cur>, Writes<D[N], F, O, A, L> {
+  extends Reads<D, D[N], A, All, L, Cur>, Writes<D[N], F, O, A, L> {
   /**
    * How many places are left, by the collection's `capacity`. With several rules it is what one
    * more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves,
@@ -174,7 +272,7 @@ type LinkKey<F extends Fields> = {
 /** Records without an owner that name their readers. */
 interface SharedRecords<D extends Collections, N extends keyof D, All, L, Cur> extends Reads<
   D,
-  N,
+  D[N],
   "visitor",
   All,
   L,
@@ -206,7 +304,7 @@ interface OthersRecords<C, N> {
 }
 /** Whoever holds the private link also reads the record. */
 type LinkClient<D extends Collections, N extends keyof D, F extends Fields, All, L, Cur> = Pick<
-  Reads<D, N, "visitor", All, L, Cur, LinkKey<F>, Filters<D, D[N], "visitor">>,
+  Reads<D, D[N], "visitor", All, L, Cur, LinkKey<F>, Filters<D, D[N], "visitor">>,
   "get"
 > &
   Omit<OthersRecords<D[N], N>, "get">;
@@ -228,9 +326,75 @@ type VisitorsClient<
         ? OthersRecords<D[N], N>
         : LinkClient<D, N, F, All, L, PricedIn<D>>;
 
+/**
+ * Records that staff approve. Everybody reads the approved versions, and `latest` has what the owner
+ * wrote last.
+ */
+interface ModeratedReads<D extends Collections, C, Account, A extends Actor, L, Cur> extends Reads<
+  D,
+  Approved<C, A>,
+  A,
+  Included<D, Approved<C, A>, Account, L, A>,
+  L,
+  Cur
+> {
+  readonly left: LeftOf<C>;
+}
+interface ModeratedRecords<
+  D extends Collections,
+  C,
+  F extends Fields,
+  O,
+  Account,
+  A extends Actor,
+  L,
+  Cur,
+>
+  extends ModeratedReads<D, C, Account, A, L, Cur>, Writes<Latest<C>, F, O, A, L> {
+  readonly latest: LatestReads<D, C, Account, A, L, Cur>;
+}
+/** The visitor's own, or everybody's with `site.system`, whether they wait or not. Each says so in `moderation`. */
+type LatestReads<D extends Collections, C, Account, A extends Actor, L, Cur> = Reads<
+  D,
+  Latest<C>,
+  A,
+  Included<D, Latest<C>, Account, L, A>,
+  L,
+  Cur
+>;
+/** Approved records without an owner, which only the business writes. */
+interface OthersApproved<
+  D extends Collections,
+  N extends keyof D,
+  Account,
+  L,
+  Cur,
+> extends ModeratedReads<D, D[N], Account, "visitor", L, Cur> {
+  readonly create: Wrong<OnlyBusinessWrites<N>>;
+  readonly update: Wrong<OnlyBusinessWrites<N>>;
+  readonly upsert: Wrong<OnlyBusinessWrites<N>>;
+  readonly delete: Wrong<OnlyBusinessWrites<N>>;
+  readonly latest: D[N] extends { readonly shared: true }
+    ? LatestReads<D, D[N], Account, "visitor", L, Cur>
+    : Unavailable<OnlyBusiness<N>>;
+}
+type ModeratedClient<
+  D extends Collections,
+  N extends keyof D,
+  F extends Fields,
+  O,
+  A extends Actor,
+  Account,
+  L,
+> = true extends O | (A extends "business" ? true : false)
+  ? ModeratedRecords<D, D[N], F, O, Account, A, L, PricedIn<D>>
+  : OthersApproved<D, N, Account, L, PricedIn<D>>;
+
 export type DataClient<D extends Collections, A extends Actor, Account, L> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
-    ? ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L>
+    ? D[N] extends { readonly moderated: true }
+      ? ModeratedClient<D, N, F, O, A, Account, L>
+      : ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L>
     : never;
 };
 type ClientOf<

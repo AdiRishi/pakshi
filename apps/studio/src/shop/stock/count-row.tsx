@@ -31,7 +31,10 @@ export function CountRow({ name, stock, counting }: CountRowProps) {
   const { variant, toSend, held, isCounted } = stock;
   const typed = counting.counts.get(variant);
   const from = typed ? typed.from : stock.stock;
-  const text = typed ? typed.text : stock.stock === null ? null : isCounted ? String(from) : "";
+  /** Buyers have paid for so many more than there are. */
+  const missing = Math.max(0, -(stock.stock ?? 0));
+  const isKnown = isCounted && missing === 0;
+  const text = typed ? typed.text : stock.stock === null ? null : isKnown ? String(from) : "";
   const isEndless = text === null;
   const read = isEndless ? undefined : readCount(text);
   const isWrong = !isEndless && text.trim() !== "" && read === undefined;
@@ -40,7 +43,8 @@ export function CountRow({ name, stock, counting }: CountRowProps) {
   const problem = isWrong ? t("fields.notWhole") : isAgain ? t("stock.again") : undefined;
   const notes = [
     !isCounted && !typed && t("stock.uncounted"),
-    toSend > 0 && t("stock.toSend", { count: toSend }),
+    missing > 0 && t("stock.missing", { count: missing }),
+    toSend > 0 && missing === 0 && t("stock.toSend", { count: toSend }),
     held > 0 && t("stock.held", { count: held }),
   ].filter((note) => note !== false);
   const hasNote = problem !== undefined || notes.length > 0;

@@ -7,8 +7,8 @@ import * as Effect from "effect/Effect";
 
 import { cartOwner, currentBuyer } from "../cart/owner.ts";
 import { readCart } from "../cart/read.ts";
-import { keepStock, listed } from "../catalogue/stock.ts";
 import type { ShopInput } from "../contract/index.ts";
+import { holdThings } from "../orders/holds.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
 import { shopOfSite } from "../site.ts";
@@ -50,7 +50,9 @@ const open = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis;
   const known = cart.order === null ? null : yield* orderById(cart.order);
   const order =
-    known?.state === "open" ? known : { id: crypto.randomUUID(), secret: newSecret(20) };
+    known?.status === "draft"
+      ? known
+      : { id: crypto.randomUUID(), secret: newSecret(20), held_until: null };
   const items = cart.lines.flatMap(({ variant, given }) =>
     given > 0 ? [{ variant, quantity: given }] : [],
   );
@@ -67,20 +69,17 @@ const open = Effect.fnUntraced(function* (
       sql`SELECT 1 FROM shop_carts WHERE owner = ${owner} AND order_id IS NOT ${cart.order}`,
     ),
     order === known
-      ? sql`UPDATE shop_orders SET ${sql.update(visit)} WHERE id = ${order.id} AND state = 'open'`
+      ? sql`UPDATE shop_orders SET ${sql.update(visit)} WHERE id = ${order.id} AND status = 'draft'`
       : sql`INSERT INTO shop_orders ${sql.insert({
           ...order,
           ...visit,
-          state: "open",
+          status: "draft",
           account_id: accountId,
           guest,
           currency,
         })}`,
     sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,
-    // Staff can have counted less since this order kept its things.
-    sql`DELETE FROM shop_held WHERE order_id = ${order.id}
-      AND quantity > (SELECT stock FROM shop_variants v WHERE v.id = variant)`,
-    ...(yield* keepStock(order.id, yield* listed(items), now + holdFor, "more")),
+    ...(yield* holdThings(order, items, now + holdFor)),
   ]);
   return order;
 });

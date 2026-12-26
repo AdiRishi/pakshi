@@ -48,7 +48,11 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const { pathname, origin } = new URL(request.url);
     if (pathname.startsWith("/pakshi/")) return joined.answerPakshi(request, env, work, caller);
 
-    const { visit, draft } = await joined.open(request, joined.contextFor(request, env, work));
+    const { visit: opened, draft } = await joined.open(
+      request,
+      joined.contextFor(request, env, work),
+    );
+    const visit = { ...opened, wordsAsked: joined.askForWords(request, opened) };
     const toSite = (one: Request) => runIn(visit, () => handler.fetch(one));
     const action = postedAction(request, parts.serverFunctions);
     const answered = await (action === null

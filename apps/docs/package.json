@@ -1,36 +1,16 @@
 {
   "name": "@repo/docs",
   "private": true,
-  "description": "The website with the guides from `docs`.",
+  "description": "The website for whoever builds a site, from `docs`.",
   "type": "module",
   "scripts": {
-    "audit": "blume audit",
-    "build": "node scripts/write-reference.ts && blume build",
-    "dev": "node scripts/write-reference.ts && blume dev",
-    "samples": "node scripts/check-samples.ts",
-    "test": "node scripts/write-reference.ts && blume doctor && blume validate --strict && node scripts/readme-links.ts && node scripts/check-samples.ts",
+    "build": "blume build",
+    "dev": "blume dev",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@example/starter": "workspace:*",
-    "@pakshi/cli": "workspace:*",
-    "@pakshi/module": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@tanstack/react-router": "catalog:",
-    "@tanstack/react-start": "catalog:",
-    "@tanstack/router-generator": "catalog:",
-    "@types/node": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "@vitejs/plugin-react": "catalog:",
     "blume": "catalog:",
-    "effect": "catalog:",
-    "pakshi": "workspace:*",
-    "react": "catalog:",
-    "react-dom": "catalog:",
-    "typescript": "catalog:",
-    "vite": "catalog:",
-    "vitest": "catalog:",
-    "zod": "catalog:"
+    "typescript": "catalog:"
   }
 }

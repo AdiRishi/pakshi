@@ -6,7 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { boughtInParts } from "../books/in-parts.ts";
+import { boughtInParts, paidByName } from "../books/in-parts.ts";
 import { nameFor } from "../books/names.ts";
 import {
   newRefund,
@@ -157,8 +157,10 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
 /** They can have bought the same thing in another way while the page of the bank was open. */
 const checkNotTheirs = Effect.fnUntraced(function* (payment: Payment) {
   const { accountId, opens, creates, price } = payment;
-  if (yield* boughtInParts(payment, saleOf(payment)))
+  const sale = saleOf(payment);
+  if (yield* boughtInParts(accountId, sale))
     return yield* new NotAsAgreed({ because: "same_plan" });
+  if ((yield* paidByName(sale)) !== null) return yield* new NotAsAgreed({ because: "owned" });
   if (accountId === null || !opens || creates.length || recordFor(payment) || price === 0) return;
   const owns = opensOf(yield* (yield* Access).forGood(accountId));
   if (covers(owns, opens)) return yield* new NotAsAgreed({ because: "owned" });
@@ -166,8 +168,8 @@ const checkNotTheirs = Effect.fnUntraced(function* (payment: Payment) {
 
 const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const { id, accountId, opens, opensUntil } = payment;
-  if (!opens || accountId === null) return;
   yield* checkNotTheirs(payment);
+  if (!opens || accountId === null) return;
   const access = yield* Access;
   const until = opensUntil === null ? null : new Date(opensUntil);
   yield* runTheirs(access.give({ accountId, kind: "payment", id }, opens, { until }));

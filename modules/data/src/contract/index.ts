@@ -1,6 +1,7 @@
 import { FieldsSchema, SaidSchema } from "@repo/definition/schema";
 import {
   contract,
+  type InputOf,
   operation,
   type OperationsOf,
   siteListing,
@@ -18,11 +19,18 @@ export { type ReadyRecord, type RecordName, records } from "./records.ts";
 const Filter = Schema.Record(Schema.String, Schema.Json);
 const Values = Schema.Record(Schema.String, Schema.Json);
 
-const reading = {
+const inLanguage = {
   /** Its name in the definition. */
   collection: Schema.String,
   /** `null` on a site with one language. */
   language: Schema.NullOr(Schema.String),
+};
+const reading = {
+  ...inLanguage,
+  /** Whether an entry that isn't published in this language may come in another one. */
+  fallback: Schema.optionalKey(Schema.Boolean),
+  /** Of records that staff approve, the latest versions, also those that wait. */
+  latest: Schema.optionalKey(Schema.Boolean),
 };
 const shaping = {
   /** Names of references without their `Id`, such as "course". */
@@ -69,6 +77,70 @@ const Change = Schema.Union([
   }),
 ]);
 export type Change = typeof Change.Type;
+
+const OwnEvent = {
+  /** What the site listens to, such as "seats.sold". */
+  event: Schema.String,
+  values: Values,
+  /** Of all events of this kind with the same `once`, only the first is sent, ever. */
+  once: Schema.NullOr(Schema.NonEmptyString),
+};
+export type OwnEvent = Schema.Struct<typeof OwnEvent>["Type"];
+/** What `site.system.data.<content>.drafts` asks for. Only the business reaches what isn't online. */
+const draft = {
+  /** The one with this ID, or that some code made with this key. */
+  by: Schema.Union([
+    Schema.Struct({ id: Schema.String }),
+    Schema.Struct({ key: Schema.NonEmptyString }),
+  ]),
+  withPrivate: Schema.Boolean,
+};
+export const drafts = contract("drafts", {
+  operations: {
+    save: operation({
+      says: "Writes a draft of content in one language, for staff to publish. It says nothing about what isn't in `values`.",
+      input: {
+        ...inLanguage,
+        ...draft,
+        /** `null` for a new one. With a key, it is new or the one that the key made before. */
+        by: Schema.NullOr(draft.by),
+        values: Values,
+      },
+      output: Row,
+      thing: "draft",
+      waits: true,
+    }),
+    get: operation({
+      says: "A draft as staff see it, whether it is online or not.",
+      input: { ...inLanguage, ...draft },
+      output: Schema.NullOr(Row),
+      reads: true,
+    }),
+    list: operation({
+      says: "A page of the drafts that fit.",
+      input: {
+        ...inLanguage,
+        where: Filter,
+        orderBy: order,
+        withPrivate: Schema.Boolean,
+        ...siteListing,
+      },
+      output: Schema.Struct(sitePageOf(Row)),
+      reads: true,
+    }),
+    delete: operation({
+      says: "Deletes a draft that isn't online. Staff can bring it back for 30 days.",
+      input: { collection: Schema.String, id: Schema.String },
+      output: Schema.Void,
+      thing: "entry",
+    }),
+  },
+});
+/** What one of them brings, as in `DraftsInput<"save">`. */
+export type DraftsInput<Name extends keyof (typeof drafts)["operations"]> = InputOf<
+  typeof drafts,
+  Name
+>;
 
 /** What `site.data` asks the Runtime for. */
 /**
@@ -151,6 +223,8 @@ export const data = contract("data", {
       says: "Saves all of these changes or none, and gives the saved records, with `null` for a deleted one.",
       input: {
         changes: Schema.Array(Change),
+        /** Events that the site sends together with these changes, or not at all. */
+        events: Schema.optionalKey(Schema.Array(Schema.Struct(OwnEvent))),
         /** The answer has the private fields too, such as the private link of a new record. */
         withPrivate: Schema.optionalKey(Schema.Boolean),
       },
@@ -251,16 +325,12 @@ export const menus = contract("menus", {
   },
 });
 
-/** What an extension tells the site. */
+/** What the site's own code tells itself, and an extension the site. */
 export const events = contract("events", {
   operations: {
     emit: operation({
-      says: "Tells the site about something that one of its extensions did.",
-      input: {
-        /** What the site listens to, such as "seats.sold". */
-        event: Schema.String,
-        values: Values,
-      },
+      says: "Tells the handlers of the site about something that its own code or an extension did.",
+      input: OwnEvent,
       output: Schema.Void,
       log: "never",
     }),
@@ -270,6 +340,21 @@ export const events = contract("events", {
 /** What staff changed in a form, for its page. */
 export const forms = contract("forms", {
   operations: {
+    check_sender: operation({
+      says: "Refuses a form of the site that a program has filled in, by what the page added to it.",
+      input: {
+        /** Each one is counted by itself. */
+        action: Schema.String,
+        isTrapped: Schema.Boolean,
+        waited: Schema.NullOr(Schema.Finite),
+        opened: Schema.NullOr(Schema.Finite),
+      },
+      output: Schema.Null,
+      who: { visitor: true },
+      // It keeps its count when it refuses, so nothing around it may take that back.
+      waits: true,
+      log: "never",
+    }),
     questions: operation({
       says: "What staff ask in these forms, for `<Form>`.",
       input: { forms: Schema.Array(Schema.String) },
@@ -287,7 +372,9 @@ export const forms = contract("forms", {
   },
 });
 
-export type DataCall = OperationsOf<typeof data | typeof menus | typeof events | typeof forms>;
+export type DataCall = OperationsOf<
+  typeof data | typeof drafts | typeof menus | typeof events | typeof forms
+>;
 /** What one of them brings, as in `DataInput<"data.list">`. */
 export type DataInput<Name extends DataCall["_tag"]> = Extract<
   DataCall,

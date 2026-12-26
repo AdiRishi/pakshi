@@ -21,7 +21,14 @@ export const needsAddresses = (needs: Selected["needs"]) => ["url", "seo", "lang
 /** What an entry has beside its fields. */
 const systemNames = (definition: CollectionDefinition) =>
   isContent(definition)
-    ? ["id", "publishedAt", "languages", ...(definition.path === undefined ? [] : ["url", "seo"])]
+    ? [
+        "id",
+        "publishedAt",
+        "updatedAt",
+        "language",
+        "languages",
+        ...(definition.path === undefined ? [] : ["url", "seo"]),
+      ]
     : [
         "id",
         "version",
@@ -29,6 +36,7 @@ const systemNames = (definition: CollectionDefinition) =>
         "updatedAt",
         ...(definition.owned ? ["accountId"] : []),
         ...(definition.made === "records" ? ["paymentId"] : []),
+        ...(definition.moderated ? ["moderation"] : []),
       ];
 
 /** Reads `select`. Without it, an entry comes with everything. */

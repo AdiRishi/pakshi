@@ -22,7 +22,8 @@ export const dataMigrations: Migrations = [
        the words of an item are missing there. "planned" is the draft as it was when somebody planned to
        publish it, and "plan_is_old" says that the draft has changed since. "last_step" is
        who last published it, planned that or took it offline. At "offline_at" it goes offline by
-       itself. At "stopped_at" it should have been published, and "publish_problem" stopped that. */
+       itself. "is_staffs" says that somebody of the staff has written in the draft at any time, so the
+       site's code doesn't begin with it again. At "stopped_at" it should have been published, and "publish_problem" stopped that. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
@@ -30,7 +31,7 @@ export const dataMigrations: Migrations = [
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       lacking TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
-      updated_by_id TEXT, dated_at INTEGER,
+      updated_by_id TEXT, is_staffs INTEGER NOT NULL DEFAULT 0, dated_at INTEGER,
       publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, stopped_at INTEGER,
       review TEXT,
       planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0, last_step TEXT,
@@ -133,5 +134,21 @@ export const dataMigrations: Migrations = [
     /* How many records a collection still has beyond its `retain`, and why the first one stayed. */
     `CREATE TABLE pakshi_kept_longer (
       collection TEXT PRIMARY KEY, count INTEGER NOT NULL, why TEXT NOT NULL) STRICT`,
+    /* The events that the site's code sends a single time. "key" is a hash, because the site can name
+       an event after a person. */
+    `CREATE TABLE pakshi_events_once (key TEXT PRIMARY KEY) STRICT, WITHOUT ROWID`,
+  ],
+  [
+    /* The records that wait until staff approve them, or that staff sent back with a note. Everybody
+       reads what is approved in a table "approved_<name>" that a release makes. "words" is what waits,
+       and "version" and "changed_at" are of those words, so that a counter in the record changes
+       nothing here. */
+    `CREATE TABLE pakshi_moderated (
+      collection TEXT NOT NULL, id TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('waiting', 'sent_back')),
+      since INTEGER NOT NULL, changed_at INTEGER NOT NULL,
+      version TEXT NOT NULL, words TEXT NOT NULL, note TEXT,
+      PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX pakshi_moderated_waiting ON pakshi_moderated (collection, state, since)`,
   ],
 ];

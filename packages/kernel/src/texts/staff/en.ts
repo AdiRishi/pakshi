@@ -14,6 +14,8 @@ export const en = {
   "job.handler": '"{name}" failed',
   "job.goneHandler":
     "The site has no handler with this name any more, so nothing did this for {event}.",
+  "job.loop":
+    "It set itself off again and again, so Pakshi stopped it. Whoever built the site can repair it.",
   "job.siteAdvice": "If it stays here, tell whoever built the site.",
   "job.unknown": "Something that Pakshi does by itself failed",
   "job.unknownAdvice": "If it stays here, tell whoever looks after the site.",

@@ -45,7 +45,8 @@ const bookings: CollectionDefinition = {
 
 it("finds nothing wrong with a site that works", () => {
   const suppliers: CollectionDefinition = { made: "records", fields: { url: text } };
-  const collections = { classes, bookings, suppliers, "seats/bookings": bookings };
+  const seats = { ...bookings, label: "Bookings (Seats)" };
+  const collections = { classes, bookings, suppliers, "seats/bookings": seats };
   const menu = [{ collection: "bookings" }, { collection: "seats/bookings" }, "media"] as const;
   expect(checkDefinition(siteOf(collections, { studio: { menu } }))).toEqual([]);
 });
@@ -276,6 +277,21 @@ it.each<[string, SiteDefinition, string]>([
     `"London" isn't a time zone. Use a name such as "Asia/Kolkata".`,
   ],
   [
+    "a currency for a person that the site doesn't collect",
+    siteOf(
+      { classes },
+      {
+        accounts: {
+          join: "anyone",
+          signInWith: ["email"],
+          fields: { paysIn: { kind: "select", options: ["GBP", "USD"], optional: true } },
+        },
+        payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
+      },
+    ),
+    `accounts.paysIn has the option "USD", and the site doesn't collect it. Each option of payments.currencyFrom has to be in payments.currencies.`,
+  ],
+  [
     "a shop whose products share one page",
     siteOf(
       { classes },
@@ -311,6 +327,14 @@ it.each<[string, SiteDefinition, string]>([
       { studio: { menu: [{ collection: "clubPlaces" }, { collection: "clubPlaces" }] } },
     ),
     'studio.menu has the collection "clubPlaces" twice. Remove one of them.',
+  ],
+  [
+    "two lists that staff couldn't tell apart",
+    siteOf({
+      notes: records({ url: text }),
+      notesB: { ...records({ url: text }), label: "notes" },
+    }),
+    'notesB and notes are both called "notes", so staff can\'t tell them apart in Studio. Give notesB another label.',
   ],
   [
     "a font that isn't a file or a name",

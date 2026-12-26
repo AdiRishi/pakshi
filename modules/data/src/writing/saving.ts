@@ -35,6 +35,12 @@ export function divide(fields: Iterable<StoredField>, values: Stored) {
   return { columns, more: more.length ? JSON.stringify(Object.fromEntries(more)) : null };
 }
 
+/** The same as a row would have them. */
+export function savedAs({ fields }: Collection, values: Stored) {
+  const { columns, more } = divide(fields.values(), values);
+  return { ...Object.fromEntries(columns), more: more ?? "{}" };
+}
+
 /** Lists what was saved, for the rules that look at it when the batch is done. */
 const touch = (
   { name, table }: Collection,

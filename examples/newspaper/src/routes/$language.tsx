@@ -14,7 +14,7 @@ export const Route = createFileRoute("/$language")({
       return { language: edition };
     },
   },
-  loader: ({ params }) => openEdition(params),
+  loader: () => openEdition(),
   component: Edition,
 });
 
@@ -31,11 +31,7 @@ function Edition() {
       {alert && (
         <div className="alert" lang={alert.language}>
           <Flag name="uniform" />
-          {alert.slug ? (
-            <a href={`/${language}/articles/${alert.slug}`}>{alert.text}</a>
-          ) : (
-            alert.text
-          )}
+          {alert.url ? <a href={alert.url}>{alert.text}</a> : alert.text}
         </div>
       )}
       <Masthead language={language} today={today} />
