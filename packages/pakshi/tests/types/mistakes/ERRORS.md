@@ -2,9 +2,9 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 283 mistakes.
+- 284 mistakes.
 - 163 answer with a sentence of Pakshi's in the first line.
-- 9 have the sentence in a later line.
+- 10 have the sentence in a later line.
 - 111 are TypeScript's own message.
 
 ## 1. Code writes content
@@ -80,7 +80,7 @@ Property 'checkout' does not exist on type 'TurnedOff<"Add shop: { deliverTo: [\
 ## 8. An event of a feature that is off
 
 ```ts
-school.on("order.paid", () => {});
+school.on("order.paid", { name: "x", run: () => {} });
 ```
 
 ```text
@@ -321,7 +321,7 @@ Type 'Amount<"GBP">' is not assignable to type 'Amount<"INR">'.
 ## 35. An event that doesn't exist
 
 ```ts
-school.on("payment.payed", () => {});
+school.on("payment.payed", { name: "x", run: () => {} });
 ```
 
 ```text
@@ -441,7 +441,7 @@ Type '{}' is not assignable to type 'Problem<"for is a record that exists. Start
 ## 45. An event for an unpaid payment
 
 ```ts
-cookery.on("payment.failed", () => {});
+cookery.on("payment.failed", { name: "x", run: () => {} });
 ```
 
 ```text
@@ -2828,6 +2828,17 @@ look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
 
 ```text
 Type 'null' is not assignable to type 'string'.
+```
+
+## 342. A handler without a name, as in other tools
+
+```ts
+cookery.on("payment.paid", async ({ payment }) => look(payment));
+```
+
+```text
+Argument of type '({ payment }: never) => Promise<void>' is not assignable to parameter of type '{ readonly name: string; readonly run: (event: { readonly payment: PaymentOf<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonl…'.
+Property '"Give the handler a name, and put the function in run: site.on(\"payment.paid\", { name: \"Send the ticket\", run: async (event) => { ... } })."' is missing in type 'Promise<void>' but required in type 'HandlerWithoutName'.
 ```
 
 ## 264. A reader who isn't an account

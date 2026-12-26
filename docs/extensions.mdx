@@ -34,9 +34,12 @@ export const seats = defineExtension({
   },
   events: { sold: { row: field.number(), place: field.number(), email: field.text() } },
   setup(own, options: { rows: number; perRow: number }) {
-    own.on("payment.paid", async ({ payment, created }) => {
-      for (const { row, place } of created.tickets)
-        await own.emit("sold", { row, place, email: payment.buyer.email });
+    own.on("payment.paid", {
+      name: "Tell the site what was sold",
+      async run({ payment, created }) {
+        for (const { row, place } of created.tickets)
+          await own.emit("sold", { row, place, email: payment.buyer.email });
+      },
     });
     return {
       /** Holds the seat while the visitor pays at `url`. Refusal: "duplicate" if someone has it. */
@@ -77,8 +80,11 @@ export const site = defineSite({
 ```ts title="src/handlers/seats.ts"
 import { site } from "../site";
 
-site.on("seats.sold", async ({ row, place, email }) => {
-  await site.system.email.send({ to: email, subject: "Your ticket", text: `Row ${row}, seat ${place}.` });
+site.on("seats.sold", {
+  name: "Send the ticket",
+  async run({ row, place, email }) {
+    await site.system.email.send({ to: email, subject: "Your ticket", text: `Row ${row}, seat ${place}.` });
+  },
 });
 ```
 

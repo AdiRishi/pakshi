@@ -42,7 +42,7 @@ const ping = defineExtension({
 const pinged = defineSite({ ...basics, data: {}, extensions: { ping: ping({}) } });
 // 84. An event that an extension doesn't have
 // @ts-expect-error
-pinged.on("ping.anything", () => {});
+pinged.on("ping.anything", { name: "x", run: () => {} });
 // 98. An extension that adds accounts
 defineExtension({
   id: "x",

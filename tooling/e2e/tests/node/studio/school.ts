@@ -7,13 +7,16 @@ import { fromPakshi } from "@repo/definition/hosting";
 import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import handler from "@tanstack/react-start/server-entry";
-import { createSiteWorker } from "pakshi/worker";
+import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 import { afterAll } from "vitest";
 import { z } from "zod";
 
 import { site } from "../../../src/site";
 
-import.meta.glob("../../../src/handlers/**/*.ts", { eager: true });
+// These tests run in Node, without Pakshi's Vite plugin, which does this for a site.
+startHandlers("src/handlers");
+for (const load of Object.values(import.meta.glob("../../../src/handlers/**/*.ts"))) await load();
+endHandlers("src/handlers");
 
 type Json = z.core.util.JSONType;
 

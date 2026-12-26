@@ -35,7 +35,7 @@ const definition: SiteDefinition = {
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   secrets: [],
   handlers: {
-    events: ["access.started", "access.ended"],
+    events: ["access.started", "access.ended"].map((event) => ({ event, name: "Hear it" })),
     jobs: [],
     actions: [],
     reports: [],

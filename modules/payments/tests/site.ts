@@ -105,7 +105,7 @@ export const definition: SiteDefinition = {
       "subscription.ended",
       "access.started",
       "access.ended",
-    ],
+    ].map((event) => ({ event, name: "Hear it" })),
     jobs: [],
     actions: [],
     reports: [],

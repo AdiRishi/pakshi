@@ -176,13 +176,16 @@ export const openMembers = query({
 ```ts title="src/handlers/members.ts"
 import { site } from "../site";
 
-site.on("access.started", async ({ account, collection }) => {
-  if (collection !== "articles" || !account.email) return;
-  await site.system.email.send({
-    to: account.email,
-    subject: "Welcome",
-    text: `Everything is open to you now: ${site.url("/")}`,
-  });
+site.on("access.started", {
+  name: "Welcome a member",
+  async run({ account, collection }) {
+    if (collection !== "articles" || !account.email) return;
+    await site.system.email.send({
+      to: account.email,
+      subject: "Welcome",
+      text: `Everything is open to you now: ${site.url("/")}`,
+    });
+  },
 });
 
 site.job("ends-soon", {
