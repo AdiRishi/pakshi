@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium, expect } from "@playwright/test";
+import { type BrowserContextOptions, chromium, expect } from "@playwright/test";
 import { it, onTestFinished } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
@@ -91,7 +91,7 @@ export const Route = createFileRoute("/you")({
 `,
 };
 
-async function openPottery(options: { readonly javaScriptEnabled?: boolean } = {}) {
+async function openPottery(options: BrowserContextOptions = {}) {
   const { address, runtime } = await openBuiltSite(await buildSite(files));
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
@@ -173,7 +173,15 @@ it("signs in, keeps details and signs out without JavaScript", async () => {
 }, 60_000);
 
 it("signs in with a passkey, from the field for the address and with the button", async () => {
-  const { address: number, page, askForCode, type } = await openPottery();
+  const {
+    address: number,
+    page,
+    askForCode,
+    type,
+  } = await openPottery({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36",
+  });
   // A passkey belongs to a name, and a browser makes none for an address of numbers.
   const address = number.replace("127.0.0.1", "localhost");
   const authenticator = await page.context().newCDPSession(page);
@@ -197,7 +205,9 @@ it("signs in with a passkey, from the field for the address and with the button"
   await type(await askForCode("ana@home.example"));
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.getByText("This phone or computer has a passkey now.")).toBeVisible();
-  await expect(page.getByText("A passkey from")).toHaveCount(1);
+  const passkeys = page.getByRole("listitem").filter({ hasText: "Chrome on Android, " });
+  await expect(passkeys).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Add a passkey" })).toBeFocused();
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "This phone or computer has a passkey for your account already.",
@@ -219,7 +229,10 @@ it("signs in with a passkey, from the field for the address and with the button"
   await usePasskey();
   await page.waitForURL(`${address}/you`);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByText("A passkey from")).toHaveCount(0);
+  await expect(passkeys).toHaveCount(0);
+  // The button has gone with its row, and the next one is near.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Add a passkey" })).toBeFocused();
   await signOut();
   await usePasskey();
   await expect(page.getByRole("alert")).toHaveText(

@@ -3,10 +3,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { askWith, Phone } from "../phone.ts";
 import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const asha = "asha@home.example";
-const here = { browser: { origin: "https://school.example", reads: "en" } };
+/** Somebody has made it for an attack. */
+const certificate =
+  "MIIBgjCCASegAwIBAgIUCcaC5zMckCVm9WtI5Q5CRuXIcIcwCgYIKoZIzj0EAwIwFTETMBEGA1UEAwwKRmFrZSBBcHBsZTAeFw0yNjEyMjYxMTMxNTlaFw0zNTAzMTQxMTMxNTlaMBUxEzARBgNVBAMMCkZha2UgQXBwbGUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQM0IzfyASC3vbD/HdM1ESDV51PLRsvYPEjSB2v5OgZArECyE2ZWdOobMcBWy2h2uE7ugp5gF+L2MLifCRpQMTqo1UwUzAyBgNVHR8EKzApMCegJaAjhiFodHRwczovL2F0dGFja2VyLmV4YW1wbGUvaHVnZS5iaW4wHQYDVR0OBBYEFNb0ekYEMi3ayVUxcmllublMM767MAoGCCqGSM49BAMCA0kAMEYCIQCDIHOZte0y7G0MlQjc9rmE1HIv/q3vyiRE40mT0CBhmwIhALapaFqK0Dfdv+Hwd4FAmvP6ePDRYciiTzv7TNm/kFrg";
 
 /** A site where Asha has a passkey on her phone. */
 async function openWithPasskey(options: Parameters<typeof openSite>[0] = {}) {
@@ -85,27 +90,63 @@ it("adds a passkey only for somebody who has just signed in", async () => {
   expect(await new Phone().add(browser)).toMatchObject({ isAdded: true });
 });
 
-it("shows people their own passkeys, and one that they delete opens nothing", async () => {
+it("never loads anything that a certificate of a new passkey names", async () => {
+  const { site } = await openWithPasskey();
+  const asked = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("Nothing may be loaded."));
+  const browser = site.browser();
+  await signIn(site, browser, "eve@home.example");
+  // It names http://attacker.example as the place of the list of revoked certificates.
+  const one = Buffer.from(certificate, "base64");
+  const attStmt = new Map([["x5c", [one, one]]]);
+  for (const fmt of ["apple", "android-key", "packed", "tpm", "fido-u2f"])
+    expect(await new Phone().add(browser, { fmt, attStmt })).toMatchObject({ isAdded: true });
+  expect(asked).not.toHaveBeenCalled();
+});
+
+it("shows people all of their own passkeys and where each was made, and one that they delete opens nothing", async () => {
   const { site, computer, phone } = await openWithPasskey();
   const eve = site.browser();
   await signIn(site, eve, "eve@home.example");
-  const listFor = async (browser: typeof eve, origin = here.browser.origin) => {
-    const asked = { browser: { ...here.browser, origin } };
-    const answer = await site.ask("accounts.list_passkeys", asked, { visitor: visitorOf(browser) });
+  computer.agent =
+    "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+  await new Phone().add(computer);
+  const listFor = async (browser: typeof eve) => {
+    const answer = await site.ask("accounts.list_passkeys", {}, { visitor: visitorOf(browser) });
     return "ok" in answer && Array.isArray(answer.ok) ? answer.ok : [];
   };
-  const [mine] = await site.rows("SELECT id FROM accounts_passkeys");
+  const [mine] = await site.rows("SELECT id FROM accounts_passkeys ORDER BY created_at LIMIT 1");
   const id = String(mine?.id);
-  expect(await listFor(computer)).toMatchObject([{ id }]);
+  const host = "school.example";
+  expect(await listFor(computer)).toMatchObject([
+    { id, host, browser: null, system: null },
+    { host, browser: "Chrome", system: "Android" },
+  ]);
   expect(await listFor(eve)).toEqual([]);
-  // It belongs to the address where it was made.
-  expect(await listFor(computer, "https://school.new.example")).toEqual([]);
+  expect(await site.passkeyOwners()).toBe(1);
 
   await site.ask("accounts.remove_passkey", { id }, { visitor: visitorOf(eve) });
-  expect(await listFor(computer)).toHaveLength(1);
+  expect(await listFor(computer)).toHaveLength(2);
   await site.ask("accounts.remove_passkey", { id }, { visitor: visitorOf(computer) });
-  expect(await listFor(computer)).toEqual([]);
+  expect(await listFor(computer)).toHaveLength(1);
   expect(await phone.signIn(site.browser())).toMatchObject({ status: 422 });
+});
+
+it("adds no more than 20 passkeys to an account, and keeps no question that is over", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
+  const { site, computer } = await openWithPasskey();
+  for (let more = 0; more < 19; more++) await new Phone().add(computer);
+  expect(await new Phone().add(computer)).toMatchObject({
+    status: 422,
+    failed: expect.stringContaining("20 passkeys already"),
+  });
+  const count = () => site.rows("SELECT count(*) AS questions FROM accounts_codes");
+  for (let time = 0; time < 5; time++) await askWith(site.browser(), "/pakshi/sign-in/passkey");
+  expect(await count()).toEqual([{ questions: 5 }]);
+  vi.setSystemTime(new Date("2027-01-01T09:06:00Z"));
+  await askWith(site.browser(), "/pakshi/sign-in/passkey");
+  expect(await count()).toEqual([{ questions: 1 }]);
 });
 
 it("lets nobody in with a passkey who may not sign in any more", async () => {

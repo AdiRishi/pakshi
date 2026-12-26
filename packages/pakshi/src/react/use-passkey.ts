@@ -9,6 +9,7 @@ import {
   type Outcome,
   signInWithPasskey,
 } from "../page/passkey.ts";
+import { rememberPlace } from "./keep-place.ts";
 
 interface Trying {
   /** Whether this browser knows passkeys. False without JavaScript, so show the button only then. */
@@ -19,14 +20,14 @@ interface Trying {
 }
 
 export interface UsedPasskey extends Trying {
-  /** Asks for a passkey, signs the visitor in and goes to `returnTo`. */
+  /** Asks for a passkey, signs the visitor in and goes to `returnTo`. Call it from a button. */
   readonly signIn: () => Promise<void>;
 }
 
 export interface UsedNewPasskey extends Trying {
   /**
-   * Makes a passkey on this phone or computer. Whoever signed in more than ten minutes ago does that
-   * once more first, and comes back to this page.
+   * Makes a passkey on this phone or computer. Call it from a button: whoever signed in more than ten
+   * minutes ago is signed out by it, signs in once more, and comes back to this page.
    */
   readonly add: () => Promise<void>;
   /** They have just added one here. */
@@ -39,6 +40,8 @@ const usePossible = () => useSyncExternalStore(never, hasPasskeys, () => false);
 /**
  * Signs in with a passkey: a fingerprint, a face or the PIN of the phone. While the page is open, the
  * browser also offers one in the field for the address, if that has `webauthn` in its `autoComplete`.
+ * It belongs on the sign-in page and not into a header, because it asks the server on every page that has
+ * it.
  */
 export function usePasskey({ returnTo }: { readonly returnTo: string }): UsedPasskey {
   const router = useRouter();
@@ -70,6 +73,7 @@ export function usePasskey({ returnTo }: { readonly returnTo: string }): UsedPas
   useEffect(() => (isPossible ? offer() : undefined), [isPossible, offer]);
 
   const signIn = useCallback(async () => {
+    const goBack = rememberPlace(document.activeElement);
     setPending(true);
     try {
       offering.current?.stop();
@@ -79,6 +83,7 @@ export function usePasskey({ returnTo }: { readonly returnTo: string }): UsedPas
       if ("problem" in outcome) offer();
     } finally {
       setPending(false);
+      goBack();
     }
   }, [finish, offer, returnTo]);
   return { isPossible, pending, problem, signIn };
@@ -92,6 +97,7 @@ export function useNewPasskey(): UsedNewPasskey {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   const add = useCallback(async () => {
+    const goBack = rememberPlace(document.activeElement);
     setPending(true);
     try {
       const came = await addPasskey(location.pathname + location.search);
@@ -99,6 +105,7 @@ export function useNewPasskey(): UsedNewPasskey {
       setOutcome(came);
     } finally {
       setPending(false);
+      goBack();
     }
   }, [router]);
   return {

@@ -62,6 +62,13 @@ export const mayUsePasskey = Effect.fnUntraced(function* (address: string | null
   ]);
 }, Effect.orDie);
 
+/** Whether somebody may add one more today. Whoever deletes and adds them in turn also sends emails. */
+export const mayAddPasskey = Effect.fnUntraced(function* (accountId: string) {
+  return yield* (yield* Limits).take([
+    { name: ["sign-in", "new passkey", accountId], most: 20, minutes: day },
+  ]);
+}, Effect.orDie);
+
 /** Whether one more sign-in with another service may start. */
 export const mayGoElsewhere = Effect.fnUntraced(function* (address: string | null) {
   return yield* (yield* Limits).take([

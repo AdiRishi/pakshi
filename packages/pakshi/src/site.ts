@@ -75,6 +75,8 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
       : never;
   };
 
+  /** The one of the business, from your definition, for `new Intl.DateTimeFormat("en-GB", { timeZone: site.timeZone })`. */
+  readonly timeZone: string;
   /** The time now. Tests can move it, unlike `new Date()`. */
   now(): Date;
   /** Today's date where the business is, as "2027-02-14". `site.today({ days: 14 })` is two weeks from now. */

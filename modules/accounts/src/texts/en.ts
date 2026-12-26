@@ -21,6 +21,7 @@ export const en = {
   passkeyNotAdded: "The passkey couldn't be added. Try again.",
   passkeyAgainWhy:
     "You signed in a while ago. To be sure that it's you, sign in once more, and then you can add a passkey.",
+  passkeyTooMany: "You have 20 passkeys already. Delete one that you don't need any more.",
   passkeyThere: "This phone or computer has a passkey for your account already.",
   tooMany: "Too many codes were asked for. Look for the last email we sent.",
   over: "That took too long, or the code was used already. Start again.",

@@ -37,6 +37,7 @@ import {
   accountPages,
   accountsModule,
   Auth,
+  countPasskeyOwners,
   linkForAccount,
   tokenIn,
   signedInLayer,
@@ -226,6 +227,8 @@ export async function openSite({
         Effect.flatMap(CurrentAccount, ({ id }) => id),
         { visitor: known(visitor) },
       ),
+    /** What the command says before the site gets another address. */
+    passkeyOwners: () => during(countPasskeyOwners),
     rows: site.rows,
   };
 }

@@ -9,7 +9,13 @@ import { endSession, noSession } from "../sessions/sessions.ts";
 import { arrive } from "../sign-in/arrive.ts";
 import { addressAfter, ownSignInPage, pathOf } from "../sign-in/browser.ts";
 import { mayUsePasskey } from "../sign-in/limits.ts";
-import { addPasskey, askForNewPasskey, askForPasskey, usePasskey } from "../sign-in/passkeys.ts";
+import {
+  addPasskey,
+  askForNewPasskey,
+  askForPasskey,
+  hasTooMany,
+  usePasskey,
+} from "../sign-in/passkeys.ts";
 import { forget, remember } from "../sign-in/progress.ts";
 import { forVisitors } from "../texts/index.ts";
 import { isRecent } from "./owner.ts";
@@ -41,7 +47,7 @@ const Made = Schema.fromJsonString(
     ...credential,
     response: Schema.Struct({
       clientDataJSON: Schema.String,
-      attestationObject: Schema.String,
+      authenticatorData: Schema.String,
       transports: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   }),
@@ -52,10 +58,14 @@ const readMade = Schema.decodeUnknownOption(Made);
 /** With this in it, the browser has asked its owner already. */
 const hasAnswer = (form: FormData) => form.has("answer");
 
-/** Ends the session, because the page for signing in leads on whoever still has one. It says why. */
-const signInFirst = Effect.fnUntraced(function* (visit: Visit, asked: string) {
-  yield* Effect.orDie(endSession);
+/**
+ * Leads to the page for signing in. It ends an old session, because that page leads on whoever still has
+ * one, and says why.
+ */
+const signInFirst = Effect.fnUntraced(function* (visit: Visit, asked: string, isOld: boolean) {
   const page = yield* ownSignInPage(visit, yield* addressAfter(visit, asked));
+  if (!isOld) return yield* answerScript(visit, { to: pathOf(page) });
+  yield* Effect.orDie(endSession);
   const problem = forVisitors.in(visit.language)("passkeyAgainWhy");
   return yield* answerScript(
     visit,
@@ -97,8 +107,11 @@ export const passkeyRoutes = [
       const failed = say("passkeyNotAdded");
       const account = yield* Effect.orDie(findSignedIn);
       // A passkey opens the account for good, so nobody adds one on a phone that lies around.
-      if (!account || !(yield* isRecent(account)))
-        return yield* signInFirst(visit, textIn(form, "returnTo"));
+      const isRecentEnough = account && (yield* isRecent(account, hasAnswer(form) ? 5 : 0));
+      if (!account || !isRecentEnough)
+        return yield* signInFirst(visit, textIn(form, "returnTo"), account !== null);
+      if (yield* Effect.orDie(hasTooMany(account.id)))
+        return yield* answerScript(visit, { failed: say("passkeyTooMany") }, { status: 422 });
       if (!hasAnswer(form)) {
         if (!(yield* mayBegin)) return yield* answerScript(visit, { failed }, { status: 429 });
         const { options, cookies } = yield* Effect.orDie(askForNewPasskey(visit));
@@ -107,13 +120,8 @@ export const passkeyRoutes = [
       }
       const answer = Option.getOrNull(readMade(textIn(form, "answer")));
       if (!answer) return yield* answerScript(visit, { failed }, { status: 422 });
-      const { response, ...rest } = answer;
       const isAdded = yield* Effect.orDie(
-        addPasskey(visit, account, {
-          ...rest,
-          response: { ...response, transports: [...(response.transports ?? [])] },
-          clientExtensionResults: {},
-        }),
+        addPasskey(visit, account, { ...answer, clientExtensionResults: {} }),
       );
       return yield* isAdded
         ? answerScript(visit, { isAdded })

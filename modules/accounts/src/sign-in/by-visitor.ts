@@ -157,7 +157,7 @@ export const goToGoogleFrom = Effect.fnUntraced(function* ({
   };
 });
 
-export const ownPasskeys = Effect.fnUntraced(function* ({ browser }: Input<"list_passkeys">) {
+export const ownPasskeys = Effect.fnUntraced(function* () {
   const account = yield* (yield* CurrentAccount).id;
-  return account === null ? [] : yield* listPasskeys(account, new URL(browser.origin).hostname);
+  return account === null ? [] : yield* listPasskeys(account);
 });

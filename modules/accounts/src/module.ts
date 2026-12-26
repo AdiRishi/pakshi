@@ -121,7 +121,8 @@ export const accountsModule = defineModule(accounts, {
     "accounts.list": choosing(PeopleAsked, chooseAccounts),
   },
   backup: {
-    without: ["accounts_sessions", "accounts_codes"],
+    // Otherwise a restore brings back the passkey of a lost phone that somebody had deleted.
+    without: ["accounts_sessions", "accounts_codes", "accounts_passkeys"],
     withoutKey: ["DELETE FROM accounts_codes"],
   },
   things: { account: accountThing, sent_email: emailThing },

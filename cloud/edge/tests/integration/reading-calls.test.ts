@@ -62,7 +62,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "accounts.current": {},
   "accounts.get": { by: { id: account } },
   "accounts.list": { search: null, limit: 10, cursor: null },
-  "accounts.list_passkeys": { browser: { origin: "https://walks.example", reads: "en" } },
+  "accounts.list_passkeys": {},
   "accounts.open": { id: account },
   "accounts.open_sign_in": {
     browser: { origin: "https://walks.example", reads: "en" },

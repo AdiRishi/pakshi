@@ -8,7 +8,7 @@ const origin = "https://school.example";
 const text = (bytes: Buffer) => bytes.toString("base64url");
 const hash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest();
 
-type Cbor = number | string | Buffer | ReadonlyMap<number | string, Cbor>;
+type Cbor = number | string | Buffer | Cbor[] | ReadonlyMap<number | string, Cbor>;
 const head = (kind: number, size: number) => {
   if (size < 24) return Buffer.from([(kind << 5) | size]);
   return size < 256
@@ -20,6 +20,7 @@ function encode(value: Cbor): Buffer {
   if (typeof value === "number") return value < 0 ? head(1, -1 - value) : head(0, value);
   if (typeof value === "string") return Buffer.concat([head(3, value.length), Buffer.from(value)]);
   if (value instanceof Uint8Array) return Buffer.concat([head(2, value.length), value]);
+  if (Array.isArray(value)) return Buffer.concat([head(4, value.length), ...value.map(encode)]);
   const parts = [...value].flatMap(([key, one]) => [encode(key), encode(one)]);
   return Buffer.concat([head(5, value.size), ...parts]);
 }
@@ -83,7 +84,8 @@ export class Phone {
     return more ? Buffer.concat([start, more]) : start;
   }
 
-  async add(browser: Browser) {
+  /** `statement` is what the browser says about its maker, although nobody asks for that. */
+  async add(browser: Browser, statement?: { readonly fmt: string; readonly attStmt: Cbor }) {
     const { options, ...rest } = await askWith(browser, newPath, { returnTo: "/you" });
     if (!options) return rest;
     const { x = "", y = "" } = this.#keys.publicKey.export({ format: "jwk" });
@@ -97,13 +99,16 @@ export class Phone {
       ]),
     );
     const about = [Buffer.alloc(16), Buffer.from([0, this.#id.length]), this.#id, key];
+    const authData = this.#data({}, Buffer.concat(about));
+    const { fmt = "none", attStmt = new Map() } = statement ?? {};
     const object = new Map<string, Cbor>([
-      ["fmt", "none"],
-      ["attStmt", new Map()],
-      ["authData", this.#data({}, Buffer.concat(about))],
+      ["fmt", fmt],
+      ["attStmt", attStmt],
+      ["authData", authData],
     ]);
     const answer = this.#credential({
       clientDataJSON: text(this.#client("webauthn.create", options.challenge, {})),
+      authenticatorData: text(authData),
       attestationObject: text(encode(object)),
       transports: ["internal"],
     });

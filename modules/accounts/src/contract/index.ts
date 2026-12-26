@@ -183,10 +183,20 @@ export const accounts = contract("accounts", {
       ...byVisitor,
     }),
     list_passkeys: operation({
-      says: "The passkeys of the visitor that work at the address of this browser, the oldest first.",
-      input: { browser: FromBrowser },
+      says: "The passkeys of the visitor, the oldest first.",
+      input: {},
       output: Schema.Array(
-        Schema.Struct({ ...id, /** Milliseconds since 1970. */ createdAt: Schema.Int }),
+        Schema.Struct({
+          ...id,
+          /** The address of the site where it was made, such as "www.saanjh.example". It works only there. */
+          host: Schema.String,
+          /** Such as "Chrome", if the browser said so. */
+          browser: Schema.NullOr(Schema.String),
+          /** Such as "Android". */
+          system: Schema.NullOr(Schema.String),
+          /** Milliseconds since 1970. */
+          createdAt: Schema.Int,
+        }),
       ),
       ...byVisitor,
       reads: true,

@@ -52,7 +52,7 @@ export interface UsedPasskey {
   response: { clientDataJSON: string; authenticatorData: string; signature: string };
   clientExtensionResults: {};
 }
-/** The same for a new one. */
+/** The same for a new one, for the library. `forLibrary` makes it. */
 export interface MadePasskey extends Omit<UsedPasskey, "response"> {
   response: { clientDataJSON: string; attestationObject: string; transports: string[] };
 }
@@ -102,7 +102,7 @@ export interface AuthApi {
     readonly returnHeaders: true;
   }) => WithCookies<object>;
   readonly verifyPasskeyRegistration: (asked: {
-    readonly body: { response: MadePasskey };
+    readonly body: { response: MadePasskey; readonly name: string };
     readonly headers: Headers;
     readonly returnHeaders: true;
   }) => WithCookies<{ readonly id: string }>;
@@ -246,6 +246,7 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
           passkey: {
             modelName: "accounts_passkeys",
             fields: {
+              name: "made",
               publicKey: "public_key",
               userId: "account_id",
               credentialID: "credential_id",

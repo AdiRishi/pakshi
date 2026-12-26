@@ -21,7 +21,11 @@ const words = {
     "With a passkey, you sign in with your fingerprint, your face or the PIN of your phone.",
   passkeyAdd: "Add a passkey",
   passkeyAdded: "This phone or computer has a passkey now.",
-  passkeyFrom: (day: string) => `A passkey from ${day}`,
+  /** Such as "Chrome on Android". A browser can keep quiet about both. */
+  passkeyOn: (browser: string | null, system: string | null) =>
+    [browser ?? "A browser", system].filter(Boolean).join(" on "),
+  passkeyElsewhere: (host: string) => `It works only at ${host}.`,
+  passkeyLost: "Have you lost a phone? Delete its passkey, and sign out everywhere.",
   passkeyRemove: "Delete",
   signingOut: "Signing out",
   signOut: "Sign out",
@@ -30,9 +34,6 @@ const words = {
   everywhere: "Sign out everywhere",
   delete: "Delete your account",
 };
-
-/** The page of the server and that of the browser have to say the same day. */
-const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 
 interface AccountProps {
   /** What `openAccount` gives, from the loader of your page. */
@@ -134,9 +135,12 @@ function Passkeys({ passkeys }: Pick<AccountProps["account"], "passkeys">) {
       <p className="m-0">{words.passkeyWhy}</p>
       {passkeys.length > 0 && (
         <ul className="m-0 grid w-full list-none p-0">
-          {passkeys.map(({ id, createdAt }) => (
+          {passkeys.map(({ id, browser, system, added, elsewhere }) => (
             <li key={id} className="flex flex-wrap items-center justify-between gap-x-6">
-              {words.passkeyFrom(day.format(createdAt))}
+              <span>
+                {words.passkeyOn(browser, system)}, {added}.{" "}
+                {elsewhere !== null && words.passkeyElsewhere(elsewhere)}
+              </span>
               <ActionForm action={removePasskey} values={{ id }}>
                 {(form) => (
                   <button disabled={form.pending} className={plain}>
@@ -148,6 +152,7 @@ function Passkeys({ passkeys }: Pick<AccountProps["account"], "passkeys">) {
           ))}
         </ul>
       )}
+      {passkeys.length > 0 && <p className="m-0">{words.passkeyLost}</p>}
       {isDone && <output className={notice}>{words.passkeyAdded}</output>}
       {problem !== null && (
         <p className={mistake} role="alert">

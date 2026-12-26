@@ -1,4 +1,4 @@
-import { linkForAccount } from "@repo/accounts/runtime";
+import { countPasskeyOwners, linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
@@ -152,6 +152,9 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     )
     .handle("linkForAccount", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForAccount(payload.email))),
+    )
+    .handle("countPasskeys", () =>
+      Effect.map(Effect.orDie(countPasskeyOwners), (people) => ({ people })),
     )
     .handle("openCandidate", ({ query }) =>
       Effect.flatMap(Bindings, (bindings) =>
