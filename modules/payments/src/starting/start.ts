@@ -26,6 +26,7 @@ import { siteTimeZone } from "../site.ts";
 import { manageUrl, payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
 import { closePages, prepareHold, releaseOthers } from "./hold.ts";
+import { languageOfBuyer } from "./language.ts";
 import { checkLeast } from "./least.ts";
 import { deliverForNothing } from "./nothing.ts";
 import { invalid, readSale } from "./sale.ts";
@@ -49,7 +50,8 @@ export interface Bill {
   readonly title: string;
   readonly amount: Sale["amount"];
   readonly buyer: { readonly name: string | null; readonly email: string | null };
-  readonly language: string;
+  /** `null` if staff don't know it. */
+  readonly language: string | null;
 }
 
 export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
@@ -72,7 +74,10 @@ export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
     },
   );
 
-const startSale = Effect.fnUntraced(function* (input: Asked, sale: Sale) {
+/** `language` is what code or staff said. */
+type Started = Asked & Pick<InputOf<typeof payments, "start">, "language">;
+
+const startSale = Effect.fnUntraced(function* (input: Started, sale: Sale) {
   const provider = yield* providerNameFor(sale.amount.currency);
   if (sale.amount.minorUnits > 0) yield* checkKeys(sale.amount.currency);
   yield* checkLeast(provider, sale.amount);
@@ -145,7 +150,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
 const planPayment = ({ lastPayment }: Subscription) => lastPayment ?? crypto.randomUUID();
 
 /** Finds or makes the payment. `null` if something changed it meanwhile, so that it starts again. */
-const open = Effect.fnUntraced(function* (input: Asked, sale: Sale, buyer: KnownBuyer) {
+const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: KnownBuyer) {
   const { payments, note } = yield* Books;
   const { extension, visitor } = yield* Call;
   yield* checkCurrency(sale);
@@ -175,19 +180,27 @@ const open = Effect.fnUntraced(function* (input: Asked, sale: Sale, buyer: Known
   }
 
   const kept = isSameBuyer ? opened : null;
+  const accountId = yield* memberFor(sale, buyer);
+  const spoken = yield* languageOfBuyer({
+    said: input.language,
+    known: kept,
+    buyer,
+    accountId: kept?.accountId ?? accountId,
+    cameFrom: input.cameFrom,
+  });
   const row = kept
     ? isOthers
       ? nextTerms(kept, kept, sale, nobodyNew)
-      : nextTerms(kept, input, sale, buyer)
+      : nextTerms(kept, { ...input, ...spoken }, sale, buyer)
     : newPayment(
         input,
         sale,
-        { ...buyer, accountId: yield* memberFor(sale, buyer) },
+        { ...buyer, accountId },
         {
           purchase: names[0] ?? null,
           extension,
           createdAt: yield* Clock.currentTimeMillis,
-          language: input.language ?? (yield* Call).release.definition.languages[0],
+          ...spoken,
         },
       );
   const hold = yield* prepareHold(row, sale, kept);

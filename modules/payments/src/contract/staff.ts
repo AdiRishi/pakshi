@@ -245,7 +245,7 @@ export const money = contract("money", {
         title: Schema.NonEmptyString,
         amount: WireMoney,
         buyer: Buyer,
-        /** For the page and the emails. `null` for the first language of the site. */
+        /** For the page and the emails. `null` for that of their account, or else the first of the site. */
         language: Text,
         /** The last day to pay it, such as "2027-03-04". `null` for two weeks from now. */
         due: Text,

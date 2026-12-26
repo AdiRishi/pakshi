@@ -13,23 +13,26 @@ import { settle } from "../settling/settle.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { canChangeCard, changeCard } from "./card.ts";
 import { showEntrance } from "./entrance.ts";
-import { message, trouble, writingFor } from "./look.ts";
+import { message, readerIn, trouble, writingFor } from "./look.ts";
 
-const find = Effect.fnUntraced(function* (visit: Visit) {
+/** With the page in the language of the subscription, which its emails have too. */
+const openPage = Effect.fnUntraced(function* (asked: Visit) {
   const { sql, subscriptions } = yield* Books;
-  const [one] = yield* subscriptions.find(sql`secret = ${visit.params["secret"] ?? ""}`);
-  return one ?? null;
+  const [one] = yield* subscriptions.find(sql`secret = ${asked.params["secret"] ?? ""}`);
+  if (!one) return { one: null, visit: asked };
+  const language = yield* readerIn(one.language, asked.language);
+  return { one, visit: { ...asked, language } };
 });
 type Outcome = "stopped" | "kept" | "cardSaved" | "cardOnceWhy" | "tryLater";
 const sayings: readonly Outcome[] = ["stopped", "kept", "cardSaved", "cardOnceWhy", "tryLater"];
 
 /** Where a buyer stops a subscription, changes their mind or the card, without signing in. */
-export const showSubscription = Effect.fnUntraced(function* (visit: Visit) {
-  const one = yield* find(visit);
+export const showSubscription = Effect.fnUntraced(function* (asked: Visit) {
+  const { one, visit } = yield* openPage(asked);
   const { say } = yield* writingFor(visit);
   if (!one) return yield* message(visit, say("missing"), say("missingWhy"), { status: 404 });
-  const asked = visit.url.searchParams.get("done");
-  const said = sayings.find((saying) => saying === asked);
+  const done = visit.url.searchParams.get("done");
+  const said = sayings.find((saying) => saying === done);
   const isOver = one.state === "ended" || one.state === "replaced";
   return yield* show(visit, {
     title: say("plan"),
@@ -140,8 +143,8 @@ const listPayments = Effect.fnUntraced(function* (visit: Visit, one: Subscriptio
   </section>`;
 });
 
-export const answerSubscription = Effect.fnUntraced(function* (visit: Visit, answers: FormData) {
-  const one = yield* find(visit);
+export const answerSubscription = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {
+  const { one, visit } = yield* openPage(asked);
   const { say } = yield* writingFor(visit);
   if (!one) return yield* message(visit, say("missing"), say("missingWhy"), { status: 404 });
   const path = `/pakshi/subscriptions/${one.secret}`;
@@ -166,8 +169,8 @@ export const answerSubscription = Effect.fnUntraced(function* (visit: Visit, ans
 });
 
 /** The buyer comes back from the page for another card. */
-export const cardGiven = Effect.fnUntraced(function* (visit: Visit) {
-  const one = yield* find(visit);
+export const cardGiven = Effect.fnUntraced(function* (asked: Visit) {
+  const { one, visit } = yield* openPage(asked);
   const path = `/pakshi/subscriptions/${visit.params["secret"]}`;
   if (!one) return yield* goOn(visit, path);
   const { sql, attempts: all, watched } = yield* Books;
