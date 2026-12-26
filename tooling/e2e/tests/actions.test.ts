@@ -54,6 +54,9 @@ export const mark = action({
     return `${pot.mark} by ${account.email}`;
   },
 });
+/** Gives back what a test puts here. */
+let found: Parameters<typeof structuredClone>[0];
+export const hand = query(() => found);
 export const seldom = action({ limit: { times: 1, per: "hour" }, run: () => "Once" });
 
 const shop = await startTestSite(site);
@@ -149,6 +152,8 @@ it("says all that is wrong at once, beside each input", async () => {
       fields: { gift: expect.any(String) },
     });
   const right = await gift(500);
+  const nothing = await gift(-0);
+  expect(nothing.ok && nothing.value.gift?.text).toBe("£0.00");
   expect(right.ok && right.value.gift?.text).toBe("£5.00");
   const picture = new File([new Uint8Array(21 * 1024 * 1024)], "a.png", { type: "image/png" });
   expect(await guest.run(() => look({ name: "Ana", picture }))).toMatchObject({
@@ -195,4 +200,41 @@ it("counts how often one visitor does it", async () => {
   expect(await guest.run(() => seldom())).toMatchObject({ value: "Once" });
   expect(await guest.run(() => seldom())).toMatchObject({ code: "too_many" });
   expect(await ana.run(() => seldom())).toMatchObject({ ok: true });
+});
+
+it("only answers with what is there already", async () => {
+  const answerWith = (answer: typeof found) => {
+    found = answer;
+    return guest.run(() => hand());
+  };
+  const bare = Object.assign(Object.create(null), { name: "Vase" });
+  const fits = {
+    on: new Date(0),
+    prices: new Map([["vase", [money(5, "GBP"), null]]]),
+    sizes: new Set(["S"]),
+    // The router's own `params` have no prototype.
+    rows: [bare, 1n, undefined, JSON.parse('{"a":[true]}')],
+  };
+  expect(await answerWith(fits)).toBe(fits);
+
+  // Each could break while it is sent, and then its error would reach the browser.
+  async function* later() {
+    yield 1;
+  }
+  function* oneByOne() {
+    yield Promise.resolve(1);
+  }
+  const wrong: readonly [string, typeof found][] = [
+    ["In the answer, [1].pot is a promise.", [1, { pot: Promise.resolve(1) }]],
+    ["In the answer, pots[0][0] is a promise.", { pots: new Map([[Promise.resolve(1), 1]]) }],
+    ["The answer is a stream or something else", later()],
+    ["In the answer, rows is a stream or something else", { rows: oneByOne() }],
+    ["In the answer, a is a stream", { a: { [Symbol.asyncIterator]: later } }],
+    ["In the answer, on is an object of the class URL.", { on: new URL("https://a.example") }],
+    ["In the answer, why is an object of the class Error.", { why: new Error("The bank said no") }],
+    ["In the answer, files[0] is an object of the class File.", { files: [new File([], "a")] }],
+    ["In the answer, show is a function.", { show: () => 1 }],
+  ];
+  for (const [sentence, answer] of wrong)
+    await expect(answerWith(answer)).rejects.toThrow(sentence);
 });

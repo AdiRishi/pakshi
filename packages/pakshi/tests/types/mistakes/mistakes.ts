@@ -1434,6 +1434,15 @@ await cookery.data.bookings.mine.list({ limit: 5 });
 // 258. The answers of a form, for the visitor
 // @ts-expect-error
 await clinic.data.enquiries.list({ limit: 5 });
+// 320. Something in an answer that comes later
+const slowly = query(() => ({ now: 1, later: Promise.resolve(2) }));
+// @ts-expect-error
+look((await slowly()).now);
+// 321. The same deeper, in an action
+const listed = action({ run: async () => ({ rows: [{ all: school.data.courses.all() }] }) });
+const rows = await listed();
+// @ts-expect-error
+if (rows.ok) look(rows.value.rows);
 // 259. A private field without looking whether the visitor may open it
 const kept = (await school.data.courses.get({ slug: "raga" }, { withPrivate: true }))!;
 // @ts-expect-error

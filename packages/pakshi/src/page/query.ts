@@ -6,11 +6,12 @@ import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
 import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { checkAnswer } from "./check-answer.ts";
 import { hideFailure } from "./hide-failure.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { readInput } from "./read-input.ts";
 import { sendFile } from "./send-file.ts";
-import type { Awaitable, Query, QueryOptions } from "./types.ts";
+import type { Answered, Awaitable, Query, QueryOptions } from "./types.ts";
 import { whoIsHere } from "./who-is-here.ts";
 
 interface Written {
@@ -39,7 +40,7 @@ export function query<
   const G extends boolean = false,
 >(
   options: (() => Awaitable<R | NotFoundError>) | QueryOptions<I, R, G>,
-): Query<Passed<FieldsOf<I>>, Awaited<R>>;
+): Query<Passed<FieldsOf<I>>, Answered<Awaited<R>>>;
 export function query(written: Written | Run) {
   const { input, signedIn = false, run } = written instanceof Function ? { run: written } : written;
   const fields = fieldsOfInput(input);
@@ -57,6 +58,7 @@ export function query(written: Written | Run) {
     // SAFETY: The input was read by the fields that the type of `run` comes from.
     const answer = await run({ input: values, account } as never);
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
+    checkAnswer(answer);
     return answer;
   }
   const read = async (given: ValueObject = {}) => {

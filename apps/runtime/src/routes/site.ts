@@ -28,7 +28,7 @@ import { forStaff } from "../texts/staff/index.ts";
  * One that guards something, as `pressedBy` and `actor` do, is required all the same: a site that doesn't send
  * it is refused, and never taken for one where nobody pressed a button.
  */
-const Message = Schema.Struct({
+export const SiteMessage = Schema.Struct({
   call: Schema.String,
   input: Schema.Json,
   /** Also there when the business asks, because the answer can end up in their browser. */
@@ -45,7 +45,7 @@ const Message = Schema.Struct({
   pressedBy: Schema.NullOr(PressedBySchema),
   actor: Schema.Literals(["visitor", "business"]),
 });
-const readMessage = messageReader(Message);
+const readMessage = messageReader(SiteMessage);
 
 const groups = modules.flatMap(({ calls }) => calls ?? []);
 const operations = modules.flatMap((one) => one.operations ?? []);

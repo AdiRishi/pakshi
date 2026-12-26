@@ -1,141 +1,42 @@
 import { readFile } from "node:fs/promises";
-import { extname, relative } from "node:path";
 
-import { parseSync, Visitor, type ESTree, type Plugin } from "vite";
+import type { Plugin } from "vite";
 
+import {
+  fileFor,
+  isCode,
+  isInstalled,
+  mayHaveSome,
+  type PageFunction,
+  pathOf,
+  readPageFile,
+  shortName,
+} from "./page-files.ts";
 import { registerSite } from "./register.ts";
-import { type Code, importsOf, namesOf, nameOf, valuesOf } from "./statements.ts";
-
-type Kind = "query" | "action";
-interface PageFunction {
-  readonly name: string;
-  readonly kind: Kind;
-}
-/** A file with queries or actions, as far as a page needs to know it. */
-interface PageFile {
-  readonly functions: readonly PageFunction[];
-  /** What else it exports, and no browser gets. */
-  readonly others: readonly string[];
-}
-
-/** Every file of a site can have some, and most have none. */
-const mayHaveSome = /\b(?:query|action)\b[\s\S]*["']pakshi["']/u;
-const isCode = /\.[cm]?[jt]sx?(?:$|\?)/u;
-const isInstalled = /\/node_modules\//u;
-
-/** In a `.ts` file, `<T>(x: T) => x` is a function. In a `.tsx` file it is a mistake. */
-const languageOf = (path: string) => {
-  const extension = extname(path);
-  if (extension === ".tsx") return "tsx";
-  return /^\.[cm]?ts$/u.test(extension) ? "ts" : "jsx";
-};
-function parse(path: string, code: string, file: string) {
-  const { program, errors } = parseSync(path, code, { lang: languageOf(path) });
-  const [error] = errors;
-  if (error) throw new Error(`${file} can't be read. ${error.message}`);
-  return program;
-}
-
-/** What the file calls `query` and `action`, from `import { query as read } from "pakshi"`. */
-function importedAs({ body }: ESTree.Program) {
-  const names = new Map<string, Kind>();
-  for (const statement of body) {
-    if (statement.type !== "ImportDeclaration" || statement.source.value !== "pakshi") continue;
-    for (const one of statement.specifiers) {
-      if (one.type !== "ImportSpecifier") continue;
-      const name = nameOf(one.imported);
-      if (name === "query" || name === "action") names.set(one.local.name, name);
-    }
-  }
-  return names;
-}
-
-/** Functions with something of their own under one of these names, which then isn't Pakshi's. */
-function shadowsOf(program: ESTree.Program, names: ReadonlyMap<string, Kind>) {
-  const functions: Code[] = [];
-  const own: Code[] = [];
-  const add = (pattern: Code) => {
-    for (const { name, start } of namesOf(pattern, program))
-      if (names.has(name)) own.push({ start, end: start });
-  };
-  const enter = (one: Code & { readonly params: readonly Code[] }) => {
-    functions.push(one);
-    for (const parameter of one.params) add(parameter);
-  };
-  new Visitor({
-    ArrowFunctionExpression: enter,
-    FunctionDeclaration: enter,
-    FunctionExpression: enter,
-    VariableDeclarator: ({ id }) => add(id),
-  }).visit(program);
-  const isIn = (inner: Code, outer: Code) => inner.start >= outer.start && inner.end <= outer.end;
-  return functions.filter((one) => own.some((name) => isIn(name, one)));
-}
-
-/** Every place where the file calls `query` or `action` of Pakshi. */
-function callsIn(program: ESTree.Program) {
-  const names = importedAs(program);
-  const calls: { readonly kind: Kind; readonly start: number }[] = [];
-  if (!names.size) return calls;
-  const shadows = shadowsOf(program, names);
-  new Visitor({
-    CallExpression({ callee, start, end }) {
-      const kind = callee.type === "Identifier" ? names.get(callee.name) : undefined;
-      if (kind && !shadows.some((one) => start >= one.start && end <= one.end))
-        calls.push({ kind, start });
-    },
-  }).visit(program);
-  return calls;
-}
-
-const fileFor = (kinds: readonly Kind[]) =>
-  kinds.includes("query") ? "src/queries.ts" : "src/actions.ts";
-const writeIt = (kind: Kind, name = "name") =>
-  `Write: export const ${name} = ${kind}(...), in a file that has only queries and actions, such as ${fileFor([kind])}.`;
-
-/**
- * The queries and actions of a file. Each one has to be there as `export const name = query(...)`,
- * because its name is all that the browser gets of it.
- */
-function functionsIn(program: ESTree.Program, file: string): readonly PageFunction[] {
-  const calls = callsIn(program);
-  if (!calls.length) return [];
-  const exported = new Set(valuesOf(program));
-  const written = program.body.flatMap((statement) => {
-    const declaration =
-      statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
-    if (declaration?.type !== "VariableDeclaration") return [];
-    return declaration.declarations.flatMap(({ id, init }) => {
-      const call = calls.find(({ start }) => start === init?.start);
-      if (!call || id.type !== "Identifier") return [];
-      if (!exported.has(id.name))
-        throw new Error(
-          `"${id.name}" in ${file} is a ${call.kind} that isn't exported, so no page can call it. ${writeIt(call.kind, id.name)}`,
-        );
-      return [{ name: id.name, ...call }];
-    });
-  });
-  const lost = calls.find(({ start }) => !written.some((one) => one.start === start));
-  if (lost)
-    throw new Error(
-      `${file} has ${lost.kind}(...) inside of something else, so it has no name that a page can call. ${writeIt(lost.kind)}`,
-    );
-  return written;
-}
+import { importsOf } from "./statements.ts";
 
 const methods = { query: "GET", action: "POST" } as const;
 /** TanStack Start makes the address of a server function from its file and from this name. */
 const serverName = (name: string) => `${name}__page`;
 
-/** On the server the file stays as it is, and TanStack Start gets a server function for each one. */
-const forServer = (all: readonly PageFunction[], file: string) => `
+/**
+ * On the server the file stays as it is. Every query and action hears its name, and TanStack Start gets a
+ * server function for each one that a page can `reach`.
+ */
+const forServer = (
+  all: readonly PageFunction[],
+  file: string,
+  reach: (name: string) => boolean,
+) => `
 import { createServerFn as pakshiServerFn } from "@tanstack/react-start";
 import { connect as pakshiConnect, serve as pakshiServe } from "pakshi/worker";
 ${all
   .map(({ name, kind }) => {
     const server = serverName(name);
+    const place = JSON.stringify({ file, name });
+    if (!reach(name)) return `pakshiConnect(${name}, ${place});`;
     return `const ${server} = pakshiServerFn({ method: "${methods[kind]}" }).handler(({ data }) => pakshiServe(${name}, data));
-pakshiConnect(${name}, ${server}, ${JSON.stringify({ file, name })});`;
+pakshiConnect(${name}, ${place}, ${server});`;
   })
   .join("\n")}
 `;
@@ -183,17 +84,6 @@ export function pageFunctions(): Plugin[] {
   /** What `vite dev` gave to the browser so far, to notice the first query of a file. */
   const seen = new Map<string, boolean>();
 
-  const pathOf = (id: string) => id.split("?")[0] ?? id;
-  const shortName = (id: string) => relative(root, pathOf(id)).replaceAll("\\", "/");
-  const read = (code: string, id: string): PageFile => {
-    if (!mayHaveSome.test(code)) return { functions: [], others: [] };
-    const file = shortName(id);
-    const program = parse(pathOf(id), code, file);
-    const functions = functionsIn(program, file);
-    const names = new Set(functions.map(({ name }) => name));
-    return { functions, others: valuesOf(program).filter((name) => !names.has(name)) };
-  };
-
   return [
     {
       name: "pakshi:page-functions",
@@ -206,15 +96,14 @@ export function pageFunctions(): Plugin[] {
       transform: {
         filter: { id: { include: isCode, exclude: isInstalled }, code: mayHaveSome },
         handler(code, id) {
-          const { functions } = read(code, id);
+          const { functions } = readPageFile(root, id, code);
           const isBrowser = this.environment.name === "client";
           if (isBrowser) seen.set(pathOf(id), functions.length > 0);
           if (!functions.length) return undefined;
           if (isBrowser) return { code: forBrowser(functions), map: { mappings: "" } };
           // Anybody can call what has an address, so what no page uses gets none.
-          const names = used?.get(pathOf(id));
-          const reached = used ? functions.filter(({ name }) => names?.has(name)) : functions;
-          return { code: code + forServer(reached, shortName(id)), map: null };
+          const reach = (name: string) => !used || used.get(pathOf(id))?.has(name) === true;
+          return { code: code + forServer(functions, shortName(root, id), reach), map: null };
         },
       },
       generateBundle(_, bundle) {
@@ -258,37 +147,14 @@ export function pageFunctions(): Plugin[] {
             const path = (await this.resolve(from, id))?.id.split("?")[0];
             if (!path?.startsWith(`${root}/`) || !isCode.test(path) || isInstalled.test(path))
               continue;
-            const { functions, others } = read(await readFile(path, "utf8"), path);
+            const { functions, others } = readPageFile(root, path, await readFile(path, "utf8"));
             if (!functions.length) continue;
             // Whoever takes all of a file by one name can ask for anything in it later.
             const lost = names === "all" ? others : others.filter((name) => names.includes(name));
-            if (lost.length) this.error(adviceFor(lost, functions, shortName(path)));
+            if (lost.length) this.error(adviceFor(lost, functions, shortName(root, path)));
           }
         },
       },
     },
   ];
-}
-
-/** A web worker has no page around it, so a query there would have nobody to call the server for it. */
-export function noPageFunctionsInWorkers(): Plugin {
-  let root = process.cwd();
-  return {
-    name: "pakshi:page-functions-in-workers",
-    enforce: "pre",
-    configResolved(config) {
-      ({ root } = config);
-    },
-    transform: {
-      filter: { id: { include: isCode, exclude: isInstalled }, code: mayHaveSome },
-      handler(code, id) {
-        const path = id.split("?")[0] ?? id;
-        const file = relative(root, path).replaceAll("\\", "/");
-        if (functionsIn(parse(path, code, file), file).length)
-          this.error(
-            `A web worker takes ${file} to the browser, and that file has queries or actions. Call them in the page, and send the worker what they return. Move what else the worker needs to another file, such as src/shared.ts.`,
-          );
-      },
-    },
-  };
 }

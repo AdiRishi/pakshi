@@ -8,6 +8,7 @@ import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
 import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { checkAnswer } from "./check-answer.ts";
 import { addressIn } from "./go.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { isObject } from "./loosen.ts";
@@ -20,6 +21,7 @@ import type {
   Action,
   ActionOptions,
   Answer,
+  Answered,
   Awaitable,
   Go,
   Refuse,
@@ -103,7 +105,7 @@ export function action<
   options:
     | ((call: { readonly refuse: Refuse<{}> }) => Awaitable<R | NotFoundError>)
     | ActionOptions<I, R, X, G>,
-): Action<Passed<FieldsOf<I>>, Exclude<Awaited<R>, Go>, keyof X & string>;
+): Action<Passed<FieldsOf<I>>, Answered<Exclude<Awaited<R>, Go>>, keyof X & string>;
 export function action(written: Written | Run) {
   const options = written instanceof Function ? { run: written } : written;
   const { input, signedIn = false, refusals = {}, limit, run }: Written = options;
@@ -130,7 +132,9 @@ export function action(written: Written | Run) {
       if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
       const goTo = addressIn(value, context.origin);
-      return { answer: { ok: true, value: goTo === null ? value : undefined, go: goTo } };
+      if (goTo !== null) return { answer: { ok: true, value: undefined, go: goTo } };
+      checkAnswer(value);
+      return { answer: { ok: true, value, go: null } };
     } catch (error) {
       if (isNotFound(error))
         return notDone(refusedBySite(context, new Stopped("not_found"), refusals));

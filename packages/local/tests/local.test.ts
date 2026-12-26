@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { afterAll, expect, it } from "vitest";
 
 import { startLocalRuntime } from "../src/index.ts";
@@ -22,7 +22,7 @@ const runtime = await startLocalRuntime({
 afterAll(() => runtime.stop());
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

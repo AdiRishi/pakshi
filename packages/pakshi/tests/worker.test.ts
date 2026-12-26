@@ -245,7 +245,7 @@ it("asks the Runtime once for a page with one query, and not at all before someb
   const site = makeSite();
   const latest = query({
     input: { text: field.text({ maxLength: 20 }), page: field.number({ default: 1 }) },
-    run: ({ input }) => site.data.notes.count({ where: { text: input.text } }),
+    run: ({ input }) => site.system.data.notes.count({ where: { text: input.text } }),
   });
   const mine = query({ signedIn: true, run: () => site.data.notes.all() });
   const { visit, calls } = openSite(site, { answer: () => 3 });

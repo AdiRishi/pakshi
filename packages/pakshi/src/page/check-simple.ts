@@ -67,7 +67,7 @@ function checkOne(field: FieldDefinition, value: Value): Value {
       // A new amount, so that nothing else of what came is left in it.
       return typeof minorUnits === "number" && isMinorUnits(minorUnits)
         ? // SAFETY: The definition of the site only takes these currencies.
-          fromMinor(minorUnits, field.currency as Currency)
+          fromMinor(minorUnits || 0, field.currency as Currency)
         : undefined;
     }
     case "image":

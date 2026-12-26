@@ -19,11 +19,11 @@ export const siteListing = {
   /** `nextCursor` of the page before. One that nobody knows starts from the top. */
   cursor: Schema.NullOr(Schema.String),
   /** The number of a page, from 1, in place of a cursor. */
-  page: Schema.NullOr(Schema.Int),
+  page: Schema.optionalKey(Schema.Int),
   /** Also counts them all. */
-  total: Schema.Boolean,
+  total: Schema.optionalKey(Schema.Boolean),
   /** Somebody goes through all of them. Then a page can be longer, and its cursor has to fit. */
-  isAll: Schema.Boolean,
+  isAll: Schema.optionalKey(Schema.Boolean),
 };
 /** What every list answers to the site's own code. */
 export const sitePageOf = <Item extends Schema.Top>(item: Item) => ({

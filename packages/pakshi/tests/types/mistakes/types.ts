@@ -759,3 +759,12 @@ const book = action({
 const booked = await book({ home: { line1: "1 High Street", city: "Leeds", country: "GB" } });
 if (booked.ok) is<Same<typeof booked.value, { bytes: number }>>();
 else if (booked.code === "too_late") look(booked.message);
+// What another service sends is `any`, and an answer with it keeps its type.
+const weather = query(async () => {
+  const today: { degrees: number } = await (await fetch("https://weather.example")).json();
+  const all = JSON.parse("{}");
+  return { degrees: today.degrees, all, rows: [Object.fromEntries([["at", all]])] };
+});
+is<Same<Awaited<ReturnType<typeof weather>>["degrees"], number>>();
+const forwarded = query(async () => (await fetch("https://weather.example")).json());
+look<string>((await forwarded()).title);

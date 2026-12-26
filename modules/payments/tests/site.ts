@@ -3,7 +3,7 @@ import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import type { DataCalls } from "@repo/data/contract";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
+import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
@@ -60,7 +60,7 @@ const records = (
 ): CollectionDefinition => ({ made: "records", fields, ...more });
 
 export const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A school",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],

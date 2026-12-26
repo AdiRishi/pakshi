@@ -55,8 +55,13 @@ export const broken = query(() => {
   throw new Error("The bank said " + words);
 });
 export const vote = action({ limit: { times: 2, per: "hour" }, run: () => "Counted" });
+/** What breaks after the rest has been sent could still tell its secret. */
+export const unfinished = query(() => ({
+  now: 1,
+  later: new Promise((_, reject) => { setTimeout(() => reject(new Error("The bank said " + words)), 50); }),
+}));
 /** No page uses this one, only code of the server. */
-export const forNobody = query(() => words);
+export const count = action({ limit: { times: 9, per: "hour" }, run: () => "Counted by the server" });
 export const mine = query({ signedIn: true, run: ({ account }) => account.email });
 export const makeWish = action({
   input: { text: field.text({ maxLength: 20 }), photo: field.file({ optional: true, maxMb: 1 }) },
@@ -117,6 +122,18 @@ import { createFileRoute } from "@tanstack/react-router";
 import { broken } from "../wishes";
 export const Route = createFileRoute("/broken")({ loader: () => broken(), component: () => null });
 `,
+  "src/routes/unfinished.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { unfinished } from "../wishes";
+export const Route = createFileRoute("/unfinished")({ loader: () => unfinished(), component: () => null });
+`,
+  "src/routes/count.ts": `
+import { createFileRoute } from "@tanstack/react-router";
+import { count } from "../wishes";
+export const Route = createFileRoute("/count")({
+  server: { handlers: { GET: async () => Response.json(await count()) } },
+});
+`,
   "src/routes/mine.tsx": route("/mine", "loader: () => mine(), component: () => null"),
 };
 
@@ -139,8 +156,16 @@ it("gives a page its queries and actions, and none of the code beside them", asy
     fetch(`${address}/_serverFn/${idOf(name)}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
   expect((await ask("wishes")).status).toBe(200);
   // No page uses it, so nobody can call it, however they found its address.
-  expect((await ask("forNobody")).status).toBe(404);
-  const failed = [await fetch(`${address}/broken`), await ask("broken")];
+  expect((await ask("count")).status).toBe(404);
+  expect(await (await fetch(`${address}/count`)).json()).toMatchObject({
+    value: "Counted by the server",
+  });
+  const failed = await Promise.all([
+    fetch(`${address}/broken`),
+    ask("broken"),
+    fetch(`${address}/unfinished`),
+    ask("unfinished"),
+  ]);
   for (const answer of failed) {
     const text = await answer.text();
     expect(text).toContain("The number for the log is");
@@ -256,6 +281,29 @@ it.each([
       "src/sums.ts": `import { wishes } from "./wishes";\nonmessage = async () => postMessage(await wishes());`,
     },
     "A web worker takes src/wishes.ts to the browser",
+  ],
+  [
+    "the text of the queries",
+    pageWith(`import text from "../wishes.ts?raw";`, "() => text"),
+    "take the text of src/wishes.ts to the browser",
+  ],
+  [
+    "the text of the site, among others",
+    pageWith(
+      `const texts = import.meta.glob("../*.ts", { query: "?raw", import: "default", eager: true });`,
+      "() => String(Object.values(texts))",
+    ),
+    "take the text of src/",
+  ],
+  [
+    "the address of the site",
+    pageWith("", `() => new URL("../site.ts", import.meta.url).href`),
+    "take the text of src/site.ts to the browser",
+  ],
+  [
+    "the text of the site in a web worker",
+    { ...startsWorker, "src/sums.ts": `import text from "./site.ts?raw";\npostMessage(text);` },
+    "take the text of src/site.ts to the browser",
   ],
   [
     "the site in a web worker",
