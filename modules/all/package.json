@@ -24,7 +24,8 @@
     "@repo/search": "workspace:*",
     "@repo/shop": "workspace:*",
     "@repo/staff": "workspace:*",
-    "@repo/transcripts": "workspace:*"
+    "@repo/transcripts": "workspace:*",
+    "@repo/visits": "workspace:*"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
