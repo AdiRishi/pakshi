@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
-import { activateRelease, addRelease, findRelease } from "@repo/kernel";
+import { activateRelease, addRelease, findRelease, pretendReceivers } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
 import { Database, log, Refusal, transaction, rowsOf } from "@repo/module/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
@@ -63,6 +63,7 @@ const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) 
     yield* Effect.forEach(modules, ({ prepare }) => prepare?.(definition) ?? Effect.void, {
       discard: true,
     });
+  if (definition && (yield* Bindings).SIMULATED) yield* pretendReceivers(definition);
 });
 
 /**

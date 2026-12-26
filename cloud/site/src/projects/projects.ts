@@ -176,7 +176,16 @@ export async function offerBuild(project: Project, manifest: BuildManifest) {
       { projectId: project.id, hash: build },
       { format: manifest.definition.format },
     );
-  return { build, missing };
+  return { build, missing: missing.map(({ hash }) => hash) };
+}
+
+/** Takes one of the files that `offerBuild` missed. */
+export async function uploadFile(
+  { id, name }: Project,
+  build: string,
+  file: { readonly hash: string; readonly body: ReadableStream },
+) {
+  foundIn(await openPlatform().uploadFile({ id, name }, build, file));
 }
 
 /** What a deployment of a build would do. `manifest` is that of `packBuild`. */

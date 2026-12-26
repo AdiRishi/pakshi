@@ -26,10 +26,8 @@ export interface Bindings {
   readonly SITES_DOMAIN: string;
   /** Their staff are at `<name>.<domain>`, on another domain than any site. */
   readonly STUDIO_DOMAIN: string;
-  /** Every project sends from it, under its own name. */
-  readonly EMAIL_ADDRESS: string;
-  /** Receipts and other notices of one project. It may send twice as many letters. */
-  readonly EMAILS_A_DAY: number;
+  /** Every project sends from `<name>@<domain>`. Cloudflare Email Service has to know the domain. */
+  readonly EMAIL_DOMAIN: string;
 }
 
 /**

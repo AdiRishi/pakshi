@@ -4,10 +4,12 @@ import { currentContext, currentWork } from "../calling/context.ts";
 import { type Compare, fillHeads, pathOf, pathOfPage } from "../page/heads.ts";
 import { onlyLanguages } from "../page/only-languages.ts";
 import type { HandedOver } from "../page/router-in-browser.ts";
+import { pageName } from "../page/visit.ts";
 import { seoHead } from "../react/seo-head.ts";
 import { isRefusal } from "../refusal.ts";
 import { leadsOn } from "./leads-on.ts";
 import { tellFailure } from "./log.ts";
+import { countPage } from "./visits.ts";
 
 /*
  * TanStack answers with an error page, or sends the error to the browser, and tells nobody. In a build,
@@ -67,7 +69,10 @@ const find = (path: string | undefined) =>
 /** `isApp` if the router was there before Pakshi. Its routes for languages stay as they are. */
 const prepare =
   (isApp: boolean) =>
-  <One extends AnyRouter>(getRouter: () => One | Promise<One>) =>
+  <One extends AnyRouter>(
+    getRouter: () => One | Promise<One>,
+    waitUntil?: (work: Promise<void>) => void,
+  ) =>
   async () => {
     const router = await getRouter();
     // An app can also ask for its router when nobody opens a page.
@@ -84,10 +89,16 @@ const prepare =
     router.options.dehydrate = async () => {
       const context = currentContext();
       context.words = (await context.wordsAsked) ?? context.words;
-      const head = find(pathOfPage(router.state.matches));
+      const path = pathOfPage(router.state.matches);
+      const head = find(path);
+      const counts = context.work.isOnline && !context.onlyLooks;
+      if (counts) {
+        const page = pageName(router, languages, path, head !== undefined);
+        if (page) context.countPage = countPage(context, page, waitUntil);
+      }
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { isApp, site: { languages, timeZone }, head },
+        pakshi: { isApp, site: { languages, timeZone }, head, counts },
       } satisfies HandedOver;
     };
     return router;

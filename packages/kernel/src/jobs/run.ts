@@ -32,6 +32,8 @@ const mostAttempts = jobRetries + 1;
 
 /** The site's own code, which can wait for anybody. */
 const ofSite = "site.run";
+/** In this form the query can use the index of these jobs. */
+const toService = "name = 'webhooks.send'";
 
 interface Room {
   /** How many may run at once. */
@@ -46,7 +48,11 @@ export interface Rooms {
   readonly pakshi: Room;
   readonly site: Room;
   readonly both: Room;
+  /** `places` for each other service that the site sends messages to, so a slow one only delays its own. */
+  readonly services: Room;
 }
+/** What one take starts of the messages for all other services together. */
+const mostMessages = 100;
 const freeIn = ({ places, left }: Room, running: number) => Math.min(places - running, left);
 
 const readRunning = rowsOf(
@@ -60,6 +66,7 @@ const none = { secret: 0, site: 0, pakshi: 0, cut: 0 };
  * One that was cut off waits like one that failed, because it may be what ended the object. If it is
  * Pakshi's own, it then runs while no other of Pakshi's does. The site's code has a Worker with a
  * memory of its own, so its jobs go on beside that, and one of those that were cut off at a time.
+ * Messages for other services have places of their own.
  */
 export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
   const { sql } = yield* Database;
@@ -69,7 +76,8 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
         ELSE ${now} + ${firstRetry} * (1 << (attempts - 1)) END
     WHERE is_running = 1 AND due_at <= ${now}`;
   const isSite = sql`secret IS NULL AND name = ${ofSite}`;
-  const isPakshi = sql`secret IS NULL AND name <> ${ofSite}`;
+  const isToService = sql.literal(toService);
+  const isPakshi = sql`secret IS NULL AND name <> ${ofSite} AND NOT ${isToService}`;
   const [running = none] = yield* readRunning(sql`SELECT count(secret) AS secret,
         count(*) FILTER (WHERE ${isSite}) AS site, count(*) FILTER (WHERE ${isPakshi}) AS pakshi,
         count(*) FILTER (WHERE ${isPakshi} AND was_cut_off = 1) AS cut
@@ -104,7 +112,15 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
       ORDER BY due_at LIMIT 1))`,
     Math.min(freeIn(rooms.site, running.site), free),
   );
-  return [...secret, ...pakshi, ...site];
+  // Those that run already come first, and take the places of their service.
+  const messages = yield* take(
+    sql`id IN (SELECT id FROM pakshi_receivers r JOIN pakshi_jobs ON id IN (
+      SELECT id FROM pakshi_jobs WHERE ${isToService} AND payload ->> 'webhook' = r.name
+        AND (is_running = 1 OR due_at <= ${now})
+      ORDER BY is_running DESC, due_at LIMIT ${rooms.services.places}))`,
+    Math.min(rooms.services.left, mostMessages),
+  );
+  return [...secret, ...pakshi, ...site, ...messages];
 });
 
 const readFrom = rowsOf(Schema.Struct({ number: Schema.Int, live_at: Schema.Int }));

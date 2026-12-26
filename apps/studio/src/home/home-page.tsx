@@ -1,5 +1,5 @@
 import { productsCollection } from "@repo/definition";
-import { Empty, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
+import { Empty, Figure, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
@@ -57,7 +57,13 @@ function Overview({ items }: { items: readonly Item[] }) {
   const waiting = items
     .filter(({ section }) => section === "waiting")
     .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
-  if (!shop && !items.length && !tiles.length) return <Beginning />;
+  if (!shop && !items.length && !tiles.length)
+    return (
+      <div className="grid gap-9">
+        <Beginning />
+        <Visits />
+      </div>
+    );
   const lately = items
     .filter(({ section }) => section === "lately")
     .toSorted((one, other) => (other.at ?? 0) - (one.at ?? 0))
@@ -78,6 +84,7 @@ function Overview({ items }: { items: readonly Item[] }) {
           <ShopParts isNew={isNew} />
         </Suspense>
       )}
+      <Visits />
       <Tiles />
       <Asked items={items.filter(({ section }) => section === "asked")} />
       <Next items={items.filter(({ section }) => section === "next")} />
@@ -201,5 +208,21 @@ function Beginning() {
         />
       </Section>
     </div>
+  );
+}
+
+function Visits() {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const { data } = useQuery(ask("visits.look", { period: "week" }));
+  if (!data) return null;
+  const before = data.before?.visits;
+  return (
+    <Figure
+      label={text.visits}
+      value={number(data.now.visits)}
+      link={<Link to="/visits" search={{ period: "week" }} />}
+      change={before ? { by: (data.now.visits - before) / before, than: text.thanWeek } : undefined}
+    />
   );
 }

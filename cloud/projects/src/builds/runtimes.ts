@@ -11,7 +11,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { jsonObject, listObjects, writeObject } from "../account/bucket.ts";
+import { jsonObject, listObjects } from "../account/bucket.ts";
 import type { Project } from "../platform.ts";
 import { findFile, readFile } from "./store.ts";
 
@@ -56,16 +56,7 @@ export const packRuntime = Effect.fnUntraced(function* ({ accepts, code, studio 
   );
 });
 
-/** Makes a version of Pakshi's Runtime available to all projects. None gets it by this. */
-export const publishRuntime = Effect.fn("publishRuntime")(function* (build: RuntimeBuild) {
-  const keys = keysOf(build.version);
-  const { about, files } = yield* packRuntime(build);
-  yield* writeObject(keys.files, new TextEncoder().encode(files));
-  // Last, because it says that the version is there.
-  yield* writeObject(keys.about, new TextEncoder().encode(about));
-});
-
-/** All versions that `publishRuntime` has stored, in no order. */
+/** All versions that are stored, in no order. */
 export const listRuntimes = Effect.gen(function* () {
   const stored = yield* listObjects(folder);
   return stored.flatMap(({ key, writtenAt }) =>
@@ -75,7 +66,7 @@ export const listRuntimes = Effect.gen(function* () {
   );
 });
 
-/** A version that `publishRuntime` has stored, or `null`. */
+/** A stored version, or `null`. */
 const findRuntime = Effect.fn("findRuntime")(function* (version: string) {
   const about = yield* aboutOf(version).read;
   if (!about) return null;

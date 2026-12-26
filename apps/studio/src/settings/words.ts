@@ -6,6 +6,7 @@ export const words = inLanguages({
     title: "Settings",
     pages: {
       connections: "Connections",
+      apps: "Other apps",
       languages: "Languages",
       invoices: "Business and invoices",
       delivery: "Delivery",
@@ -138,6 +139,7 @@ export const words = inLanguages({
     title: "Réglages",
     pages: {
       connections: "Connexions",
+      apps: "Autres applications",
       languages: "Langues",
       invoices: "Entreprise et factures",
       delivery: "Livraison",

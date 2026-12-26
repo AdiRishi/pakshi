@@ -17,6 +17,7 @@ import type { stock } from "@repo/shop/contract/stock";
 import type { taxes } from "@repo/shop/contract/taxes";
 import type { own, team, views } from "@repo/staff/contract";
 import type { transcripts } from "@repo/transcripts/contract";
+import type { visits } from "@repo/visits/contract";
 
 /** What the package `pakshi` asks for, on behalf of a visitor or of the business. */
 export type SiteCall =
@@ -33,6 +34,7 @@ export type SiteCall =
       | typeof orders
       | typeof payments
       | typeof search
+      | typeof visits
     >
   | CallsOf<typeof ShopCalls>;
 
@@ -54,6 +56,7 @@ export type StaffCall =
       | typeof team
       | typeof transcripts
       | typeof views
+      | typeof visits
     >
   | DataStaffCall
   | CallsOf<typeof ShopStaffCalls>;

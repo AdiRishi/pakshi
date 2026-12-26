@@ -53,10 +53,12 @@ export const at = (texts: TemplateStringsArray, ...parts: readonly (string | Api
 export type Permission =
   | "Account Settings: Read"
   | "Artifacts: Edit"
+  | "DNS: Edit"
   | "Email Sending: Read"
   | "SSL and Certificates: Edit"
   | "Workers KV Storage: Edit"
   | "Workers Observability: Read"
+  | "Workers Routes: Edit"
   | "Vectorize: Edit"
   | "Workers R2 Storage: Edit"
   | "Workers Scripts: Edit"

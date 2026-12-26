@@ -1,16 +1,14 @@
 // The Worker of `in-a-worker.ts`. It does what the Cloud site will do in a `site.workflow`.
-import { openCloud, type Installation, type Project, type Wish } from "@repo/cloud-projects";
+import { Installation, openEngine, type Project, type Wish } from "@repo/cloud-projects";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
-
-import { askBucket, isBucketAddress } from "./bucket.ts";
+import * as Schema from "effect/Schema";
 
 interface Bindings {
   readonly EDGE: Fetcher;
   readonly BUILDS: R2Bucket;
+  readonly DIRECTORY: KVNamespace;
   readonly TOKEN: string;
   readonly ACCOUNT: string;
-  /** `null` if there are none. */
-  readonly BUCKET_KEYS: string;
   readonly INSTALLATION: string;
 }
 
@@ -22,19 +20,17 @@ export class Run extends WorkflowEntrypoint<
     { payload }: Readonly<WorkflowEvent<{ readonly project: Project; readonly wanted: Wish }>>,
     step: WorkflowStep,
   ) {
-    const { EDGE, BUILDS, TOKEN, ACCOUNT, BUCKET_KEYS, INSTALLATION } = this.env;
-    // SAFETY: The proof wrote it.
-    const installation = JSON.parse(INSTALLATION) as Installation;
-    // SAFETY: The proof wrote it.
-    const keys = JSON.parse(BUCKET_KEYS) as { readonly id: string; readonly secret: string } | null;
-    const cloud = openCloud({
+    const { EDGE, BUILDS, DIRECTORY, TOKEN, ACCOUNT, INSTALLATION } = this.env;
+    const installation = Schema.decodeSync(Schema.fromJsonString(Installation))(INSTALLATION);
+    const cloud = openEngine({
       installation,
       account: ACCOUNT,
       token: TOKEN,
-      bucketKeys: keys ?? { id: "none", secret: "none" },
+      builds: BUILDS,
+      directory: DIRECTORY,
+      runtime: () => Promise.reject(new Error("The proof has stored the versions already.")),
       fetch: (input, init) => {
         const request = new Request(input, init);
-        if (!keys && isBucketAddress(request.url)) return askBucket(request, BUILDS);
         const isProject = new URL(request.url).hostname.endsWith(`.${installation.studioDomain}`);
         return isProject ? EDGE.fetch(request) : fetch(request);
       },

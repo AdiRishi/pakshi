@@ -120,6 +120,8 @@ export const studio = contract("studio", {
         currencies: Schema.Array(Schema.String),
         /** Its payments have a tax, so each gets an invoice. */
         invoices: Schema.Boolean,
+        /** The site tells other services something, and this person can say where they are. */
+        webhooks: Schema.Boolean,
         /** What the site takes on every payment, if this person sees amounts. */
         tax: Schema.NullOr(Schema.Struct({ name: Schema.String, percent: Schema.Finite })),
         /** `null` without a shop. The currency and the countries are the only ones that it has. */

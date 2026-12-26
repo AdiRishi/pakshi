@@ -13,6 +13,7 @@ export async function openFolder() {
   const folder = await mkdtemp(join(tmpdir(), "pakshi-cli-"));
   onTestFinished(() => rm(folder, { recursive: true }));
   return {
+    path: folder,
     write: async (name: string, content: string | Uint8Array) => {
       await mkdir(dirname(join(folder, name)), { recursive: true });
       await writeFile(join(folder, name), content);
