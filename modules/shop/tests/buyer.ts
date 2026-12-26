@@ -75,13 +75,7 @@ export function browserOf(
   const add = (variantId: string, quantity = 1, note: string | null = null) =>
     shop.call("shop.cart.add", { language, variantId, quantity, note }, { visitor });
   const checkout = async () =>
-    (
-      await shop.call(
-        "shop.checkout",
-        { language, returnTo: "/order", cameFrom: "/basket" },
-        { visitor },
-      )
-    ).url;
+    (await shop.call("shop.checkout", { language, cameFrom: "/basket" }, { visitor })).url;
   /** Types an address, and goes on with what the page has seen. */
   const fill = (url: string, seen: SeenPage, form: Form) =>
     send(url, { ...hiddenIn(seen.html), ...home, ...form });
@@ -118,8 +112,16 @@ export function browserOf(
     return back;
   };
 
+  /** The ID of the order whose page a buyer comes to. */
+  const orderAt = async ({ location }: SeenPage) => {
+    const link = location?.split("/pakshi/order/")[1] ?? "";
+    const [row] = await shop.rows("SELECT id FROM shop_orders WHERE link = ?", link);
+    return String(row?.["id"]);
+  };
+
   return {
     visitor,
+    orderAt,
     get,
     send,
     add,
@@ -132,7 +134,11 @@ export function browserOf(
     set: (lineId: string, quantity: number) =>
       shop.call("shop.cart.set", { language, lineId, quantity }, { visitor }),
     useCode: (code: string) => shop.call("shop.cart.applyCode", { language, code }, { visitor }),
-    order: (id: string) => shop.call("shop.orders.get", { id }, { visitor }),
+    /** Opens the link that the emails have. */
+    order: async (id: string) => {
+      const [row] = await shop.rows("SELECT link FROM shop_orders WHERE id = ?", id);
+      return shop.call("shop.orders.get", { link: String(row?.["link"]) }, { visitor });
+    },
     orders: () => shop.call("shop.orders.mine", {}, { visitor }),
     /** From the cart to the page of the bank. `url` is where they come back from it. */
     goToPay: async (form: Form) => {
@@ -147,7 +153,7 @@ export function browserOf(
       const paying = await pressPay(url, page, choose(page, form));
       if (paying.bank !== null) await shop.pay(paying.bank);
       const back = await comeBack(paying.url);
-      return new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
+      return orderAt(back);
     },
   };
 }

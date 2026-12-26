@@ -67,4 +67,26 @@ export const en = {
   "mail.tracking": "Tracking number",
   "mail.later": "This comes in another parcel:",
   "mail.track": "See where it is",
+  "page.thanks": "Thank you, {name}",
+  "page.thanksWhy":
+    "We have your order {number} and your payment. We'll write to you when it is on its way.",
+  "page.thanksCollect":
+    "We have your order {number} and your payment. We'll write to you when you can come for it.",
+  "page.toPay": "Your order {number} waits for your payment",
+  "page.paying": "Your payment is on its way",
+  "page.payingWhy": "You don't have to pay again. We'll email you when the money is here.",
+  "page.collected": "You have collected your order",
+  "page.returned": { one: "One of them came back.", other: "{count} of them came back." },
+  "page.sent": "We sent your order on {day}",
+  "page.partSent": "A part of your order is on its way",
+  "page.parcel": "Parcel {number}",
+  "page.cancelled": { one: "One of them was left out.", other: "{count} of them were left out." },
+  "page.goingBack": "On its way back to you",
+  "page.leftOut": "The name, the address and the tracking are only here for 30 days.",
+  "page.signIn": "Sign in to see everything",
+  "page.refunded": "Gone back to you",
+  "page.gone":
+    "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
+  "page.shop": "Go to the shop",
+  "page.see": "See your order",
 } as const;

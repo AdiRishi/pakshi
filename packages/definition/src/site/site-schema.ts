@@ -275,6 +275,8 @@ export const SiteDefinitionSchema = Schema.Struct({
     account: optional(Path),
     payment: optional(Path),
     checkout: optional(Path),
+    /** Where buyers see their order, and where every email about it leads. */
+    order: optional(Path),
     /** Of these pages, so that they look like the rest of the site. */
     look: optional(
       Schema.Struct({
