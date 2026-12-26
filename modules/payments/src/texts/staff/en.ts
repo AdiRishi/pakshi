@@ -95,6 +95,8 @@ export const en = {
   "alert.triesAgain": "Pakshi tries again.",
   "alert.anotherWay":
     "Give it back another way, for example by bank transfer, and then say at the payment that it's done.",
+  "alert.refund_unseen":
+    "Money has to go back to the buyer, and that needs somebody. Whoever sees money finds it under Payments.",
   "alert.refund_unclear":
     "{amount} should go back, and Pakshi can't tell whether it did. It keeps looking.",
   "alert.refund_short":

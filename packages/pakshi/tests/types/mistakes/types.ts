@@ -1,5 +1,5 @@
 // What the inferred types must be, exactly.
-import type { ChangesOf, RecordOf } from "pakshi";
+import type { ChangesOf, Money, RecordOf } from "pakshi";
 
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
@@ -534,3 +534,64 @@ await boutique.checkout({ returnTo: "/order", language: "fr" });
 await koz.shop.cart.add("id", 1, { note: "Happy birthday" });
 for (const { slug } of await koz.shop.categories())
   await koz.shop.products.list({ category: slug });
+
+// A price is written with an amount for each currency, read as one amount, and sorts by it.
+const priced = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  payments: { currencies: { INR: "razorpay", GBP: "stripe" } },
+  data: {
+    courses: records({
+      fields: {
+        name: field.text(),
+        price: field.price({ currencies: ["INR", "GBP"] }),
+        paid: field.money({ currency: ["INR", "GBP"], optional: true }),
+      },
+    }),
+  },
+});
+const classes = priced.data.courses;
+const course = await classes.create({
+  name: "Raga",
+  price: { INR: money(4999, "INR"), GBP: money(49, "GBP") },
+  paid: money(49, "GBP"),
+});
+is<Same<(typeof course)["price"]["currency"], "INR" | "GBP">>();
+is<Same<NonNullable<(typeof course)["paid"]>["currency"], "INR" | "GBP">>();
+await classes.list({ currency: "GBP", orderBy: { price: "asc" } });
+is<Same<ReturnType<typeof money.zero<"GBP">>["currency"], "GBP">>();
+look(money.add(money.zero("GBP"), money(25, "GBP")).minorUnits + 1);
+
+// A field that names a person brings their name, and nothing else about them.
+const meals = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  accounts: { join: "anyone" },
+  data: { meals: records({ fields: { dish: field.text(), cookId: field.account() } }) },
+}).data.meals;
+const meal = (await meals.get("id", { include: { cook: true } }))!;
+is<Same<typeof meal.cook, { readonly id: string; readonly name: string | null } | null>>();
+await meals.list({ where: { cookId: meal.cookId } });
+
+// Amounts add up when both can only be in one currency, or once the code has looked.
+look(money.add(money(1, "GBP"), money(2, "GBP"), money(3, "GBP")));
+const some = (await classes.list({ currency: "GBP" })).items[0]!;
+if (some.price.currency === "GBP") look(money.subtract(some.price, money(1, "GBP")));
+const sumOf = <C extends "INR" | "GBP">(first: Money<C>, second: Money<C>) =>
+  money.add(first, second);
+look(sumOf);
+
+// A price that staff fill in for a button has every amount, and goes into a record like that.
+priced.action("courses", "reprice", {
+  label: "Change the price",
+  needs: "courses.edit",
+  input: { price: field.price({ currencies: ["INR", "GBP"] }) },
+  run: async ({ record, input: { price } }) => {
+    await classes.update(record.id, { price });
+    return `It costs ${price.GBP.text} now.`;
+  },
+});

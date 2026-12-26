@@ -130,6 +130,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       }).pipe(
         Context.add(Accounts, {
           describe,
+          titles: () => Effect.succeed(new Map()),
           findByEmail: () => Effect.succeed(null),
           exists: () => sql<object>`SELECT 1`,
         }),

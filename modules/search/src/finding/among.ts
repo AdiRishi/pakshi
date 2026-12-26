@@ -13,6 +13,7 @@ export interface Among {
 export interface Asked {
   readonly in: readonly string[] | null;
   readonly limit: number;
+  readonly currency?: string | undefined;
   readonly languages: Among["languages"] | null;
 }
 

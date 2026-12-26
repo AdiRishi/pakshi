@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 195 mistakes.
-- 107 answer with a sentence of Pakshi's in the first line.
+- 208 mistakes.
+- 117 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 80 are TypeScript's own message.
+- 83 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -124,7 +124,7 @@ await paper.data.articles.list({ language: "en", where: { section: "id" } });
 ```
 
 ```text
-Object literal may only specify known properties, but 'section' does not exist in type 'Where<{ title: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>; slug: Field<"slug", string, string, false, true, f…'. Did you mean to write 'sectionId'?
+Type 'string' is not assignable to type 'Problem<"Filter by sectionId.">'.
 ```
 
 ## 13. A read inside a batch
@@ -2011,4 +2011,134 @@ todo: { risk: "high" },
 
 ```text
 Type '"high"' is not assignable to type '(Test<"high" | "low"> & Problem<"Staff can't see risk, so they couldn't find what waits. Name a field that they see.">) | undefined'.
+```
+
+## 204. A price without its amount in one of the currencies
+
+```ts
+await courses.create({ price: { INR: money(4999, "INR") } });
+```
+
+```text
+Property 'GBP' is missing in type '{ INR: Amount<"INR">; }' but required in type '{ readonly GBP: Amount<"GBP">; readonly INR: Amount<"INR">; }'.
+```
+
+## 205. A filter by a price
+
+```ts
+await courses.list({ where: { price: { lte: money(50, "GBP") } } });
+```
+
+```text
+Object literal may only specify known properties, and 'lte' does not exist in type 'Problem<"A price has an amount for each currency, so nothing filters by price. Sort by it with orderBy and currency, or filter in your code.">'.
+```
+
+## 206. An amount in a currency that the field doesn't have
+
+```ts
+paid: money(1, "USD"),
+```
+
+```text
+Type 'Amount<"USD">' is not assignable to type 'Amount<"GBP"> | Amount<"INR"> | null | undefined'.
+```
+
+## 207. The smallest units of an amount by their old name
+
+```ts
+look(money(25, "GBP").minor + 1);
+```
+
+```text
+Operator '+' cannot be applied to types 'Unavailable<"Money has no minor. Show it with price.text. For sums use money.add and money.times, and minorUnits where a number is needed.">' and 'number'.
+```
+
+## 208. A field that names a person, and isn't called ...Id
+
+```ts
+cook: field.account(),
+```
+
+```text
+Property '"Call this field cookId. It holds the ID of an account, and include adds cook."' is missing in type 'Field<"account", string, string, false, false, false, "edit", May>' but required in type 'Problem<"Call this field cookId. It holds the ID of an account, and include adds cook.">'.
+```
+
+## 209. A time to keep records that isn't a number of days, months or years
+
+```ts
+retain: "a year",
+```
+
+```text
+Type '"a year"' is not assignable to type '`${number} day` | `${number} days` | `${number} month` | `${number} months` | `${number} year` | `${number} years` | undefined'.
+```
+
+## 210. An amount added to a price that can be in another currency
+
+```ts
+money.add(priced.price, money(5, "GBP"));
+```
+
+```text
+Argument of type 'Amount<"GBP">' is not assignable to parameter of type 'Amount<"GBP"> & Problem<"Both amounts have to be in one currency, and one of these can be in another. Look first, as in if (price.currency === \"GBP\").">'.
+```
+
+## 211. A read in a currency that no price of the site has
+
+```ts
+await courses.list({ currency: "EUR", orderBy: { price: "asc" } });
+```
+
+```text
+Type '"EUR"' is not assignable to type '"GBP" | "INR" | undefined'.
+```
+
+## 212. A filter by an amount that can be in several currencies
+
+```ts
+await courses.list({ where: { paid: money(25, "GBP") } });
+```
+
+```text
+Property '"paid can be in several currencies, and an amount in one is neither more nor less than one in another. Filter in your code."' is missing in type 'Amount<"GBP">' but required in type 'Problem<"paid can be in several currencies, and an amount in one is neither more nor less than one in another. Filter in your code.">'.
+```
+
+## 213. A field that names a person, in a site without accounts
+
+```ts
+data: { meals: records({ fields: { cookId: field.account() } }) },
+```
+
+```text
+Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+```
+
+## 214. A filter by the person and not by the field that holds the ID
+
+```ts
+await cooked.list({ where: { cook: "u1" } });
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"Filter by cookId.">'.
+```
+
+## 215. An order by an amount that can be in several currencies
+
+```ts
+await courses.list({ orderBy: { paid: "asc" } });
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"paid can be in several currencies, and an amount in one is neither more nor less than one in another. Sort in your code.">'.
+```
+
+## 216. A price in a form, which has one input for each field
+
+```ts
+gift: field.money({ currency: ["INR", "GBP"] }),
+```
+
+```text
+Property '"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" })."' is missing in type 'Field<"amount", Amount<"GBP"> | Amount<"INR">, Amount<"GBP"> | Amount<"INR">, false, false, false, "edit", "edit">' but required in type 'Problem<"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" }).">'.
 ```

@@ -218,6 +218,13 @@ it("tells staff at the order that the bank refused to give its money back", asyn
     isBack: false,
     refundProblems: [expect.stringMatching(/^£21\.95 couldn't go back\..* Pakshi tries again\.$/u)],
   });
+  // Whoever packs sees no money, and still has to know that some goes back.
+  const packer = {
+    ...mira,
+    permissions: ["orders.fulfil", "orders.read"] satisfies Permission[],
+  };
+  const { refundProblems } = await shop.staff("shop.order", { id }, { staff: packer });
+  expect(refundProblems).toEqual([expect.stringContaining("Money has to go back to the buyer")]);
   await shop.bankAnswersRefunds("done");
   await shop.advance(aWhile * 2);
   expect(await order()).toMatchObject({

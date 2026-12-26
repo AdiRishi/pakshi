@@ -72,6 +72,7 @@ const common = {
   visitor: optional(May),
   changeNeeds: optional(PermissionSchema),
 };
+const { private: _, ...withoutPrivate } = common;
 const translated = { translated: optional(Schema.Boolean) };
 
 export const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
@@ -105,6 +106,8 @@ const Field = Schema.Union([
     decimals: optional(Schema.Int),
   }),
   kind("money", { ...common, currency: Name, default: optional(WireMoney) }),
+  kind("amount", { ...common, currencies: Names, default: optional(WireMoney) }),
+  kind("price", { ...withoutPrivate, currencies: Names }),
   kind("boolean", { ...common, default: optional(Schema.Boolean) }),
   kind("date", { ...common, default: optional(Schema.String) }),
   kind("datetime", common),
@@ -126,6 +129,7 @@ const Field = Schema.Union([
     max: optional(Schema.Int),
     whenDeleted: optional(Schema.Literals(["refuse", "delete", "clear"])),
   }),
+  kind("account", withoutPrivate),
   kind("privateLink", { ...named, path: Path }),
   kind("list", {
     ...common,
@@ -158,6 +162,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
   staff: optional(May),
   todo: optional(Where),
+  retain: optional(Schema.String),
   staffQuestions: optional(Schema.Boolean),
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
 });

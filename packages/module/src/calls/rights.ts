@@ -55,9 +55,17 @@ export const checkSecondStep = Effect.fnUntraced(function* ({
 });
 
 /** Whether amounts are for them. A site that takes no payments has only prices that everybody reads. */
-export const seesAmounts = ({ staff, release }: Pick<Call["Service"], "staff" | "release">) =>
-  !staff || !release.definition.payments || mayDo(staff, "payments.read");
+export const seesAmounts = ({
+  staff,
+  release,
+}: Pick<Call["Service"], "release"> & {
+  readonly staff: Pick<StaffRights, "permissions"> | null;
+}) => !staff || !release.definition.payments || mayDo(staff, "payments.read");
 
 /** For a field that says in `changeNeeds` what somebody needs to change it. */
 export const fieldIsLocked = (name: string, label: string) =>
   staffRefusal("not_allowed", forStaff.said("field", { label }), { fields: [name] });
+
+/** For an amount that came along with a copy, and that nobody can find for whoever doesn't see it. */
+export const amountIsUnseen = (name: string, label: string) =>
+  staffRefusal("not_allowed", forStaff.said("unseen", { label }), { fields: [name] });

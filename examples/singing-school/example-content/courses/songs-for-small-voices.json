@@ -3,8 +3,7 @@
     "title": "Songs for small voices",
     "tamil": "பாப்பா பாட்டு",
     "summary": "For children from about six, and for the grandparents who sit beside them. We learn one song by Bharathiyar, line by line, and there is running involved.",
-    "priceInr": 2999,
-    "priceGbp": 36,
+    "price": { "INR": 2999, "GBP": 36 },
     "modules": [
       {
         "title": "Run and play",

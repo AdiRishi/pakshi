@@ -47,6 +47,11 @@ export const fr = translation<typeof en>()({
   "job.notifyAdvice": "Vous le trouvez avec les nouveaux.",
   "job.publish": "Quelque chose de prévu n'a pas été mis en ligne",
   "job.tidy": "Le nettoyage de la nuit n'a pas marché",
+  keptLonger: {
+    one: "{count} élément est plus ancien que ce que le site conserve, et n'a pas pu être supprimé. {why}",
+    other:
+      "{count} éléments sont plus anciens que ce que le site conserve, et n'ont pas pu être supprimés. {why}",
+  },
   "log.deleted": "Supprimé",
   "log.imported": "Importés",
   "log.online": "Sur le site",
@@ -77,6 +82,7 @@ export const fr = translation<typeof en>()({
   taken: "La place est prise par {titles}.",
   quoted: "« {title} »",
   "needed.more": "Le site en a aussi besoin en {languages}. À remplir, puis à publier.",
+  paidFor: "Quelqu'un le paie encore, ou a une facture à régler pour cela.",
   "publish.stopped": "La mise en ligne n'a pas marché. {why}",
   "publish.languages": "En {languages}.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",
@@ -93,6 +99,7 @@ export const fr = translation<typeof en>()({
   "notify.values.form": "Formulaire",
   "notify.inStudio": "dans Studio",
   "notify.long": "Une partie est trop longue pour un e-mail. Lisez tout dans Studio.",
+  "notify.amount": "Un montant, que votre rôle ne montre pas",
   "notify.more": "Certaines réponses se trouvent seulement dans Studio.",
   noAmounts: "Votre rôle ne montre pas les montants, donc une liste ne peut pas s'en servir.",
 });

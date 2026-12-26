@@ -74,7 +74,7 @@ export async function openParcel(id: string) {
     by,
     status,
     adults,
-    ages: children?.map(({ age }) => age) ?? [],
+    ages: children.map(({ age }) => age),
     cannotEat: cannotEat ?? [],
     noCooker,
     noFridge,

@@ -92,7 +92,7 @@ export function useFieldColumns<Row extends FieldRow>({
         name,
         label: nameOf(name, field),
         isSortable: isSortable(name),
-        isNumber: field.kind === "number" || field.kind === "money",
+        isNumber: field.kind === "number" || field.kind === "money" || field.kind === "amount",
         isText: name === long,
         isExtra: at >= usual || !first.includes(name),
         onPhone: name === main ? "beside" : at < 3 ? "below" : "hidden",

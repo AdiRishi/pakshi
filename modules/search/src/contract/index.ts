@@ -5,6 +5,8 @@ const where = {
   /** `null` for every collection that the definition's `search` names. */
   in: Schema.NullOr(Schema.Array(Schema.String)),
   limit: Schema.Int,
+  /** To read prices in. Without it, the first one that the site collects. */
+  currency: Schema.optionalKey(Schema.String),
 };
 
 const Found = Schema.Struct({

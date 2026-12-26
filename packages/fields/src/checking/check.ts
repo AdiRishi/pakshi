@@ -2,6 +2,7 @@ import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
+import { amountsOf } from "../money.ts";
 import { readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { isOptional, textOf } from "../stored/scalars.ts";
@@ -93,6 +94,12 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
       case "reference":
         if (Array.isArray(value)) checkCount(field, value, report);
         return;
+      case "price": {
+        const has = amountsOf(field, value).map(({ $money: [, currency] }) => currency);
+        const missing = field.currencies.filter((currency) => !has.includes(currency));
+        if (missing.length) report({ is: "no amount", currencies: missing });
+        return;
+      }
       case "list":
       case "blocks": {
         const items = readItems(value) ?? [];

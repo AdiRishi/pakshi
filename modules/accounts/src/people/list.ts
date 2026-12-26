@@ -1,5 +1,5 @@
 import type { Where } from "@repo/definition";
-import { decode, filesIn, findFiles, keyOf } from "@repo/fields";
+import { decode, filesIn, findFiles } from "@repo/fields";
 import { Call, checkLimit, type Chosen, Database, readPage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,6 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
+import { phoneIn, phoneKeys } from "./called.ts";
 import { filterAccounts } from "./filter.ts";
 import { AccountRow, describeRows, noAccount, versionOf } from "./rows.ts";
 
@@ -71,9 +72,7 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
 const matching = Effect.fnUntraced(function* (search: string | null) {
   const { sql } = yield* Database;
   const fields = accountFields((yield* Call).release.definition);
-  const phones = Object.entries(fields).flatMap(([name, field]) =>
-    field.kind === "text" && field.format === "phone" ? [keyOf(name, field)] : [],
-  );
+  const phones = phoneKeys(fields);
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
   const digits = (search ?? "").replaceAll(/[\s().+-]/gu, "");
   const hasPhone =
@@ -94,12 +93,14 @@ export const listAccounts = Effect.fn("accounts.list")(function* (
   asked: Asked & { readonly search: string | null },
 ) {
   const { rows, nextCursor, total } = yield* readAccounts(yield* matching(asked.search), asked);
+  const fields = accountFields((yield* Call).release.definition);
   return {
-    items: rows.map(({ id, email, name, created_at }) => ({
-      id,
-      email,
-      name,
-      createdAt: created_at,
+    items: rows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      phone: phoneIn(fields, row.fields),
+      createdAt: row.created_at,
     })),
     nextCursor,
     total,
@@ -137,6 +138,7 @@ export const openAccount = Effect.fn("accounts.open")(function* ({ id }: { reado
     id,
     email: row.email,
     name: row.name,
+    phone: phoneIn(fields, row.fields),
     createdAt: row.created_at,
     version: yield* versionOf(row),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),

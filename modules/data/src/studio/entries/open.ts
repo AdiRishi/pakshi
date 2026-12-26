@@ -16,7 +16,7 @@ import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
 import { identifier } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { titlesOf } from "../../titles/title.ts";
+import { titlesAndNames } from "../../titles/title.ts";
 import { findForContent } from "../find.ts";
 
 const everything = { withPrivate: true, whole: true };
@@ -91,7 +91,7 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
         },
       };
     }),
-    titles: yield* titlesOf(yield* (yield* Collections).forStaff, references, known[0]),
+    titles: yield* titlesAndNames(yield* (yield* Collections).forStaff, references, known[0]),
   };
 });
 

@@ -1,3 +1,5 @@
+import { holdsMoney } from "@repo/fields";
+
 import { comparable } from "../conditions/tests.ts";
 import { fitsInList, isForRecordings } from "../publishing/summary.ts";
 import type { ShownCollections } from "../schema/collections.ts";
@@ -21,9 +23,7 @@ export function columnsFor(collections: ShownCollections, collection: ShownColle
 /** What a list can be filtered and sorted by. */
 export const filtersFor = (collection: Collection, seesMoney: boolean) => [
   ...[...collection.fields.values()]
-    .filter(
-      ({ name, field }) => comparable(collection, name) && (seesMoney || field.kind !== "money"),
-    )
+    .filter(({ name, field }) => comparable(collection, name) && (seesMoney || !holdsMoney(field)))
     .map(({ name }) => name),
   ...(isContent(collection.definition) ? ["updatedAt", "publishedAt"] : ["createdAt", "updatedAt"]),
 ];

@@ -5,6 +5,8 @@ import type { Call, EmailKind, Refusal, TextLanguage } from "@repo/module/runtim
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
+import type { StaffReader } from "./staff-addresses.ts";
+
 interface Sending {
   /** An address, or "staff" for the members of staff who chose to get these. */
   readonly to: string;
@@ -65,10 +67,13 @@ export class Email extends Context.Service<
       facts: Facts,
       sending: ToVisitor,
     ) => Effect.Effect<void, Refusal, Call>;
-    /** Tells staff, each person in the language that they use Studio in. */
+    /**
+     * Tells staff, each person in the language that they use Studio in. `factsFor` gives what this
+     * one may know, such as no amounts to whoever doesn't see money.
+     */
     readonly tellStaff: <Facts>(
       kind: Kind<Facts>,
-      facts: Facts,
+      factsFor: (reader: StaffReader) => Facts,
       sending: ToStaff,
     ) => Effect.Effect<void, Refusal, Call>;
   }

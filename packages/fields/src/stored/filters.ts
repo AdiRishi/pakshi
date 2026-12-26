@@ -33,7 +33,18 @@ const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /** Lists, pictures and formatted text can't be compared with anything. */
 export const isComparable = ({ kind }: FieldDefinition) =>
-  !["image", "file", "transcript", "richText", "list", "blocks", "privateLink"].includes(kind);
+  ![
+    "image",
+    "file",
+    "transcript",
+    "richText",
+    "list",
+    "blocks",
+    "privateLink",
+    // An amount in rupees is neither more nor less than one in pounds.
+    "amount",
+    "price",
+  ].includes(kind);
 
 /** Reads a `where`, and refuses what would match by accident. */
 export const readTests = (

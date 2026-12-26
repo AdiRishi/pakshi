@@ -165,7 +165,23 @@ Every record gets an ID of its own. Give one yourself only if something else kno
 
 ## Forget personal data
 
-`delete` keeps a record in Studio for 30 days, so that staff can undo a mistake. When you promised to forget somebody, delete the record with `forever: true`. It is gone at once, with its files, and with the records that `whenDeleted: "delete"` deletes with it. It also works for a record that was deleted before.
+If you promised that something is gone after a time, say so on the collection:
+
+```ts
+const enquiries = records({
+  fields: { name: field.text(), message: field.text({ multiline: true }) },
+  retain: "1 year",
+});
+```
+
+- **Pakshi deletes each record for good once it is that old,** in the night. It counts whole days on the site's calendar from the day that the record was made, so nothing goes early. Write days, months or years, as in `"90 days"`, and no more than 100 years.
+- **Many old records go in several runs,** which Pakshi starts one after another. If you deploy a longer `retain` in between, the next run follows it.
+- **What `whenDeleted: "delete"` deletes with a record goes with it.** A record that something still needs with `whenDeleted: "refuse"` stays, and the others go all the same. Studio's first page then says how many stayed and what needs them.
+- **It never ends something that somebody pays for.** A record with a subscription that runs, or with a bill that nobody has paid, stays, and so does whatever that record belongs to. Studio's first page counts it among those that stayed. Its time begins again when the subscription is over or the bill is paid.
+- **Your code hears nothing about it.** No [event](./events-and-jobs.mdx#events) is sent, and no subscription ends because of it.
+- A form takes `retain` too.
+
+For anything else, your own code decides. `delete` keeps a record in Studio for 30 days, so that staff can undo a mistake. When you promised to forget somebody, delete the record with `forever: true`. It is gone at once, with its files, and with the records that `whenDeleted: "delete"` deletes with it. It also works for a record that was deleted before.
 
 ```ts title="src/handlers/forget.ts"
 import { site } from "../site";
@@ -193,7 +209,7 @@ What is left, and for how long:
 | Payments, with the name and the email address of the buyer | They stay, because the owner needs them for the books |
 | Emails that the site sent | In the inbox of whoever got them |
 
-So details that must be gone after a year need `forever: true` after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) and `whenAccountDeleted: "delete"` are deleted with the account, and then stay in Studio for 30 days like after any `delete`.
+So details that must be gone after a year need `retain: "1 year"`, or `forever: true` in your own job. A plain `delete` would have to come after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) and `whenAccountDeleted: "delete"` are deleted with the account, and then stay in Studio for 30 days like after any `delete`.
 
 ## Limits
 
@@ -386,7 +402,7 @@ A [form](./forms.mdx) has no `todo`. If staff have to decide something about wha
 - **Records can't be translated and have no drafts.** If staff write it for visitors to read, it is [content](./content.mdx).
 - **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. It works on a collection and on a single field. Mark a field with `staff: "read"` if only your code changes it. With `staff: "hidden"`, Studio never gets the field: no list, search, title or download has it. A hidden collection also gives no names: a record that points at one shows its own first value instead. A hidden field can't be inside a list.
 - **A field that staff can't fill in needs a default or `optional: true`** if staff can add records.
-- **`unique` compares texts letter by letter.** Turn an email address into lower case first, with `z.email().toLowerCase()`.
+- **`unique` compares texts letter by letter,** so "A12" and "a12" are two records. Only a text with `format: "email"` is kept and found in small letters, however somebody typed it.
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.
 - **Name the fields that you filter or sort by in `indexes`.** Without one, a large collection gets slow.
 - **A filter with `undefined` in it is an error,** because it would match everything. Leave the line out instead.

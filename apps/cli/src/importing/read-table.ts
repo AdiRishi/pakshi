@@ -1,4 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
+import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -38,19 +39,42 @@ const ticks = new Map<string, boolean>([
   ...["false", "no", "0", "faux", "non"].map((word) => [word, false] as const),
 ]);
 
+/**
+ * An amount as people write it in a cell, or `undefined`. With more decimals than the currency has,
+ * the dot or the comma stands between thousands, and 1.250 EUR would become 1.25 EUR.
+ */
+function readAmount(text: string, currency: string, hasDecimalComma: boolean) {
+  const written = hasDecimalComma
+    ? /^(\d+|\d{1,3}(?:\s\d{3})+)(?:[.,](\d+))?$/u
+    : /^(\d+|\d{1,3}(?:\s\d{3})+)(?:\.(\d+))?$/u;
+  const [, whole, decimals = ""] = written.exec(text.trim()) ?? [];
+  return whole === undefined || decimals.length > decimalsOf(currency)
+    ? undefined
+    : Number(`${whole.replaceAll(/\s/gu, "")}.${decimals}`);
+}
+
 /** What a file of an entry would say for this cell. One that doesn't fit stays a text, and is reported as that. */
 function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean): Json {
-  const number = () => {
-    const digits = cell
-      .replaceAll(/\s/gu, "")
-      .replace(field.kind === "money" ? field.currency : "", "");
-    const value = Number(hasDecimalComma ? digits.replace(",", ".") : digits);
-    return digits && Number.isFinite(value) ? value : cell;
-  };
   switch (field.kind) {
-    case "number":
+    case "number": {
+      const digits = cell.replaceAll(/\s/gu, "");
+      const value = Number(hasDecimalComma ? digits.replace(",", ".") : digits);
+      return digits && Number.isFinite(value) ? value : cell;
+    }
     case "money":
-      return number();
+      return readAmount(cell.replace(field.currency, ""), field.currency, hasDecimalComma) ?? cell;
+    // Such as "4999 INR, 60 GBP". All of the cell has to be that, or a part of it would be lost.
+    case "amount":
+    case "price": {
+      const amounts = new Map<string, number>();
+      const parts = cell.split(/(?<=[A-Z]{3})\s*[,;]\s*/u);
+      for (const part of parts) {
+        const [, text = "", currency = ""] = /^(.+?)\s*([A-Z]{3})$/u.exec(part) ?? [];
+        const amount = readAmount(text, currency, hasDecimalComma);
+        if (amount !== undefined) amounts.set(currency, amount);
+      }
+      return amounts.size === parts.length ? Object.fromEntries(amounts) : cell;
+    }
     case "boolean":
       return ticks.get(cell.toLowerCase()) ?? cell;
     // Spreadsheets drop the first zero, and some add seconds.

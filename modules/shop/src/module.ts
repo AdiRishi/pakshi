@@ -66,50 +66,51 @@ import { tidy, tidyJob } from "./tidy.ts";
 const ShopJobs = calls(termsJob, tellBuyerJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<Books | Database | Jobs | Published | Collections | Files | Site> =
-  {
-    id: "shop",
-    migrations,
-    calls: ShopCalls,
-    staff: ShopStaffCalls,
-    things: {
-      order: orderThing,
-      stock: stockThing,
-      copied_product: copiedProductThing,
-      delivery: deliveryThing,
-      code: codeThing,
-    },
-    jobs: ShopJobs,
-    finds: findOrders,
-    waits: findWaiting,
-    attention: findAttention,
-    emails: [orderSent, orderReady],
-    prepare: ({ shop }) => {
-      const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
-      return unknown.length
-        ? new Refusal({
-            code: "invalid",
-            message: `shop.deliverTo has ${unknown.join(", ")}, and there is no such country. Britain is "GB".`,
-          })
-        : Effect.void;
-    },
-    whenLive: (site) =>
-      renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
-    explainJob: (name) =>
-      name === tellBuyerJob._tag
-        ? {
-            needs: "orders.read",
-            title: forStaff.said("job.tellBuyer"),
-          }
-        : {
-            needs: "products.publish",
-            title: forStaff.said("job.follow"),
-          },
-    // Also without a shop, because an earlier release may have left carts behind.
-    schedules: ({ timeZone }) => [
-      { name: tidyJob._tag, job: tidyJob._tag, payload: {}, cron: "40 3 * * *", timeZone },
-    ],
-  };
+export const shopModule: Module<
+  Accounts | Books | Database | Jobs | Published | Collections | Files | Site
+> = {
+  id: "shop",
+  migrations,
+  calls: ShopCalls,
+  staff: ShopStaffCalls,
+  things: {
+    order: orderThing,
+    stock: stockThing,
+    copied_product: copiedProductThing,
+    delivery: deliveryThing,
+    code: codeThing,
+  },
+  jobs: ShopJobs,
+  finds: findOrders,
+  waits: findWaiting,
+  attention: findAttention,
+  emails: [orderSent, orderReady],
+  prepare: ({ shop }) => {
+    const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
+    return unknown.length
+      ? new Refusal({
+          code: "invalid",
+          message: `shop.deliverTo has ${unknown.join(", ")}, and there is no such country. Britain is "GB".`,
+        })
+      : Effect.void;
+  },
+  whenLive: (site) =>
+    renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
+  explainJob: (name) =>
+    name === tellBuyerJob._tag
+      ? {
+          needs: "orders.read",
+          title: forStaff.said("job.tellBuyer"),
+        }
+      : {
+          needs: "products.publish",
+          title: forStaff.said("job.follow"),
+        },
+  // Also without a shop, because an earlier release may have left carts behind.
+  schedules: ({ timeZone }) => [
+    { name: tidyJob._tag, job: tidyJob._tag, payload: {}, cron: "40 3 * * *", timeZone },
+  ],
+};
 
 type Services =
   | PaymentsServices

@@ -37,6 +37,7 @@ const definition: SiteDefinition = {
         name: { kind: "text" },
         left: { kind: "number", min: 0 },
         price: { kind: "money", currency: "EUR", optional: true },
+        abroad: { kind: "price", currencies: ["EUR", "MUR"], optional: true },
         fresh: { kind: "boolean" },
         writerId: { kind: "reference", to: "authors", optional: true },
         shelfId: { kind: "reference", to: "shelves", optional: true },
@@ -356,17 +357,18 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   const table = (...rows: string[]) =>
     folder.write("sheets/supplies.csv", `\uFEFF${rows.join("\r\n")}\r\n`);
   await table(
-    "name;left;price;fresh;writerId",
-    '"Beans; ""red""";12;1,50;oui;maria',
-    "Rice;3;;non;",
-    "Milk;7;2 EUR;yes;",
+    "name;left;price;abroad;fresh;writerId",
+    '"Beans; ""red""";12;1 250,50;1,80 EUR,90 MUR;oui;maria',
+    "Rice;3;;;non;",
+    "Milk;7;2 EUR;;yes;",
   );
   expect(await run("supplies", "sheets")).toMatchObject({ new: ['Beans; "red"', "Rice", "Milk"] });
   expect(await run("supplies", "sheets")).toMatchObject({ new: [], same: { length: 3 } });
   const known = new Map((await listStock()).map((record) => [record.title, record]));
   expect(known.get('Beans; "red"')?.values).toMatchObject({
     left: 12,
-    price: { $money: [150, "EUR"] },
+    price: { $money: [125_050, "EUR"] },
+    abroad: { EUR: { $money: [180, "EUR"] }, MUR: { $money: [9000, "MUR"] } },
     fresh: true,
     writerId: expect.any(String),
   });
@@ -396,7 +398,23 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
   const before = await listStock();
   await folder.write(
     "wrong/supplies.csv",
-    "name,left,colour,writerId\nPlums,many,,\nPears,-1,,\nFigs,2,,nobody\nPlums,3,,\n",
+    [
+      "name,left,colour,writerId,abroad,price",
+      "Plums,many,,,",
+      "Pears,-1,,,",
+      "Figs,2,,nobody,",
+      "Plums,3,,,",
+      // A cell is a price only if all of it is one, or a part of it would be lost.
+      'Dates,1,,,"-50 EUR, 90 MUR"',
+      "Limes,1,,,EUR 50 MUR 90",
+      'Kiwis,1,,,"50 EUR, 60 EUR, 90 MUR"',
+      'Leeks,1,,,"50 EUR, 90 MUR, free"',
+      'Beets,1,,,"1,250 EUR, 90 MUR"',
+      // Three decimals are thousands, and not a price that is a thousand times smaller.
+      'Onions,1,,,"1.250 EUR, 90 MUR"',
+      "Swedes,1,,,,1.250",
+      "",
+    ].join("\n"),
   );
   const { stderr } = await folder.pakshi("import", "supplies", "wrong", "--local");
   for (const mistake of [
@@ -405,6 +423,11 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
     "supplies.csv line 3: left can't be below 0",
     'supplies.csv line 4: writerId names "nobody", which isn\'t in authors',
     'supplies.csv line 5: has the same name as line 2: "Plums"',
+    ...[6, 7, 8, 9, 10, 11].map(
+      (line) => `supplies.csv line ${line}: abroad needs an amount for each of EUR and MUR`,
+    ),
+    "or 25 EUR, 25 MUR in a spreadsheet",
+    "supplies.csv line 12: price needs an amount in EUR",
   ])
     expect(stderr).toContain(mistake);
   expect(await listStock()).toEqual(before);

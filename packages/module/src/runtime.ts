@@ -16,6 +16,7 @@ export {
   checkNeeds,
   checkRights,
   checkSecondStep,
+  amountIsUnseen,
   fieldIsLocked,
   mayDo,
   needsCode,

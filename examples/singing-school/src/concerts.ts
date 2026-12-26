@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { money } from "pakshi";
 
-import { currencyOfVisitor, priceOf, sell } from "./buyers";
+import { currencyOfVisitor, sell } from "./buyers";
 import { site } from "./site";
 import { CHENNAI, momentIn } from "./when";
 
@@ -15,7 +15,7 @@ export async function nextConcert() {
 }
 
 export async function readConcert(slug: string) {
-  const concert = await site.data.concerts.get({ slug });
+  const concert = await site.data.concerts.get({ slug }, { currency: await currencyOfVisitor() });
   if (!concert) throw notFound();
   return {
     seo: concert.seo,
@@ -27,7 +27,7 @@ export async function readConcert(slug: string) {
     address: concert.address,
     when: momentIn(CHENNAI, concert.starts),
     over: concert.starts <= site.now(),
-    price: priceOf(await currencyOfVisitor(), concert).text,
+    price: concert.price.text,
     left: await site.data.tickets.left({ concertId: concert.id }),
   };
 }
@@ -42,14 +42,13 @@ export async function buyTickets({
   names: string[];
   email: string;
 }) {
-  const concert = await site.data.concerts.get({ slug });
+  const concert = await site.data.concerts.get({ slug }, { currency: await currencyOfVisitor() });
   if (!concert || concert.starts <= site.now()) throw notFound();
-  const currency = await currencyOfVisitor();
   return sell(
     () =>
       site.payments.start({
         title: `${concert.title}, ${names.length === 1 ? "1 ticket" : `${names.length} tickets`}`,
-        amount: money.times(priceOf(currency, concert), names.length),
+        amount: money.times(concert.price, names.length),
         creates: { tickets: names.map((name) => ({ concertId: concert.id, name, email })) },
         buyer: { email },
         returnTo: "/thank-you",

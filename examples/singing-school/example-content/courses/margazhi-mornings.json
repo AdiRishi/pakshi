@@ -3,8 +3,7 @@
     "title": "Margazhi mornings",
     "tamil": "மார்கழிக் காலைகள்",
     "summary": "In the cold month of Margazhi, Chennai sings before breakfast. We learn the first verse of Andal’s Tiruppavai, twelve hundred years old and still the best reason to get up at five.",
-    "priceInr": 3999,
-    "priceGbp": 48,
+    "price": { "INR": 3999, "GBP": 48 },
     "modules": [
       {
         "title": "The first verse",

@@ -1,5 +1,5 @@
 import { getRequestHeader } from "@tanstack/react-start/server";
-import { refused, type Money } from "pakshi";
+import { refused } from "pakshi";
 
 import { site } from "./site";
 
@@ -19,14 +19,6 @@ export async function settleCurrency(): Promise<Pays> {
   await site.accounts.update(id, { paysIn });
   return paysIn;
 }
-
-export const inCurrency = (
-  currency: Pays,
-  { inr, gbp }: { inr: Money<"INR">; gbp: Money<"GBP"> },
-) => (currency === "INR" ? inr : gbp);
-
-export const priceOf = (currency: Pays, item: { priceInr: Money<"INR">; priceGbp: Money<"GBP"> }) =>
-  inCurrency(currency, { inr: item.priceInr, gbp: item.priceGbp });
 
 /** What the visitor has paid for while the bank hasn’t answered, which can take days. */
 export async function readWaitingPayment(id: string | undefined) {
@@ -55,10 +47,9 @@ export async function sell(
  * The prices that staff set in Studio. Before they have published them, a price is `null`, and
  * nobody can buy: a page that shows a price fails then, which is better than a lesson for nothing.
  */
-export async function readPrices() {
-  const { monthInr, monthGbp, yearInr, yearGbp, lessonInr, lessonGbp } =
-    await site.data.teaching.get();
-  if (!monthInr || !monthGbp || !yearInr || !yearGbp || !lessonInr || !lessonGbp)
+export async function readPrices(currency: Pays) {
+  const { month, year, lesson } = await site.data.teaching.get({ currency });
+  if (!month || !year || !lesson)
     throw new Error("Publish the prices in Studio before anybody buys.");
-  return { monthInr, monthGbp, yearInr, yearGbp, lessonInr, lessonGbp };
+  return { month, year, lesson };
 }

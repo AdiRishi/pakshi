@@ -7,8 +7,7 @@
     "minutes": 60,
     "places": 8,
     "firstDay": "2026-12-01",
-    "priceInr": 800,
-    "priceGbp": 10,
+    "price": { "INR": 800, "GBP": 10 },
     "callLink": "https://zoom.example/evening-voices"
   }
 }

@@ -42,6 +42,10 @@ export const en = {
   "job.notifyAdvice": "You find it with the new ones.",
   "job.publish": "Something that was planned didn't go online",
   "job.tidy": "The nightly clean-up failed",
+  keptLonger: {
+    one: "{count} record is older than the website keeps it, and couldn't be deleted. {why}",
+    other: "{count} records are older than the website keeps them, and couldn't be deleted. {why}",
+  },
   "log.deleted": "Deleted",
   "log.imported": "Imported",
   "log.online": "On the website",
@@ -71,6 +75,7 @@ export const en = {
   taken: "It is taken by {titles}.",
   quoted: '"{title}"',
   "needed.more": "The website needs this in {languages} too. Fill it in and publish it.",
+  paidFor: "Somebody still pays for it, or has a bill for it.",
   "publish.stopped": "This couldn't go online. {why}",
   "publish.languages": "In {languages}.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",
@@ -86,6 +91,7 @@ export const en = {
   "notify.values.form": "Form",
   "notify.inStudio": "in Studio",
   "notify.long": "Some of it is too long for an email. Read all of it in Studio.",
+  "notify.amount": "An amount, which your role doesn't show",
   "notify.more": "Some answers are only in Studio.",
   noAmounts: "Your role doesn't show amounts, so a list can't use them.",
 } as const;
