@@ -1,6 +1,9 @@
 import { Refused } from "@repo/cloud-contract";
 import type { SecretReader } from "@repo/cloud-projects";
+import { refused } from "pakshi";
 
+import { noted } from "../deeds/note";
+import type { Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
@@ -36,12 +39,21 @@ async function startRuntimeAgain(projectId: string, isLive: boolean) {
   if (isLive) await start(projectId);
 }
 
+/** Lets a deployment go on that waited, unless it was stopped while the secrets were on their way. */
+async function goOn(project: Awaited<ReturnType<typeof openToChange>>, refusedBuildId: string) {
+  try {
+    await wantBuild(project, refusedBuildId, {}, { refusedBuildId });
+  } catch (error) {
+    if (!refused(error, "condition")) throw error;
+  }
+}
+
 /**
  * Several at once, because the project is busy for some seconds after each change. A deployment that
  * was refused goes on once it has the last one that it needs. Gives those that it still needs.
  */
 export async function saveSecrets(
-  project: Project,
+  project: Asked,
   secrets: readonly {
     readonly name: string;
     readonly value: string;
@@ -56,7 +68,9 @@ export async function saveSecrets(
   let isForRuntime = false;
   try {
     for (const secret of secrets) {
-      foundIn(await openPlatform().setSecret(project, secret));
+      await noted(project, { what: "secret.set", about: secret.name }, async () =>
+        foundIn(await openPlatform().setSecret(project, secret)),
+      );
       saved.add(secret.name);
       isForRuntime ||= secret.reader === "runtime";
     }
@@ -65,25 +79,29 @@ export async function saveSecrets(
     throw error;
   }
   const missing = required.filter((name) => !saved.has(name));
-  if (refusedBuild && required.length && !missing.length) await wantBuild(opened, refusedBuild.id);
+  if (refusedBuild && required.length && !missing.length) await goOn(opened, refusedBuild.id);
   else if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);
   return { missing };
 }
 
-export async function deleteSecret(project: Project, name: string) {
+export async function deleteSecret(project: Asked, name: string) {
   const { liveBuildId } = await openToChange(project);
   await limitChanges(project);
-  const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
-  if (!readers.length)
+  const readers = await noted(project, { what: "secret.deleted", about: name }, async () => {
+    const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
+    if (readers.length) return readers;
     throw new Refused({
       reason: `${project.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
     });
+  });
   if (readers.includes("runtime")) await startRuntimeAgain(project.id, liveBuildId !== null);
 }
 
 /** Another key for what the project's site signs itself. It has no value that anybody could see. */
-export async function renewKey(project: Project) {
+export async function renewKey(project: Asked) {
   await openToChange(project);
   await limitChanges(project);
-  foundIn(await openPlatform().renewKey(project));
+  await noted(project, { what: "key.renewed" }, async () =>
+    foundIn(await openPlatform().renewKey(project)),
+  );
 }

@@ -7,9 +7,9 @@ import { commandOf, invite, local } from "./cloud";
 
 it("lets a deploy key save the source and never read it", async () => {
   const nora = await invite("nora");
-  const { params, projectId, organizationId, accountId, visitor } = nora;
-  const project = { id: projectId, name: params.project, organizationId };
-  const key = await visitor.run(() => addKey(project, "CI", accountId));
+  const { params, visitor } = nora;
+  const project = await nora.opened();
+  const key = await visitor.run(() => addKey(project, "CI"));
   const ci = commandOf(await local.visitor(), key);
   const stranger = await invite("orla");
 

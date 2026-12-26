@@ -48,12 +48,12 @@ export const data = HttpApiGroup.make("data")
         secrets: SecretNames,
       }),
       error,
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
     HttpApiEndpoint.post("openBackupDoor", "/backup/door", {
       params,
       success: Door,
       error,
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
     /**
      * Answers with Cloudflare's own copy of the project's database at one moment, as a ZIP. Nobody
      * waits for it: the project doesn't notice. Only the platform's token can ask Cloudflare for it.
@@ -64,7 +64,7 @@ export const data = HttpApiGroup.make("data")
       payload: Schema.Struct({ bookmark: Schema.String }),
       success: HttpApiSchema.StreamUint8Array({ contentType: "application/zip" }),
       error,
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
 
     /**
      * Makes a project ready for a backup, for this build. It returns at once, and `status` says how far
@@ -81,16 +81,16 @@ export const data = HttpApiGroup.make("data")
       /** The secrets that the project has. */
       success: SecretNames,
       error,
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
     HttpApiEndpoint.post("openRestoreDoor", "/restore/door", {
       params,
       success: Door,
       error,
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
     /** All data is there, so the build of `startRestore` can go online. */
     HttpApiEndpoint.post("finishRestore", "/restore/finish", { params, error }).annotate(
       NeedsRole,
-      "admin",
+      "lead",
     ),
 
     /**
@@ -101,7 +101,7 @@ export const data = HttpApiGroup.make("data")
       params,
       payload: Schema.Struct({ id: Schema.String.check(Schema.isUUID()), to: Schema.Date }),
       error,
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
   )
   .prefix(`${projectPath}/data`)
   .middleware(OnProject)

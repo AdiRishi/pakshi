@@ -41,7 +41,7 @@ export const mfe = translation<typeof en>()({
     other: "Atann {count} er-tan ek sey ankor.",
   },
   notInvited:
-    "{email} pena kont isi. Zis dimounn ki finn invite kapav konekte, avek ladres kot invitasion-la finn ale.",
+    "{email} pa kapav konekte isi. Servi ladres ki nou konn, ouswa demann nou enn invitasion.",
   codeTitle: "Met ou kod",
   codeLead: {
     one: "Nou finn avoy enn imel lor {email}. So kod marse pou {count} minit.",
@@ -77,6 +77,7 @@ export const mfe = translation<typeof en>()({
   newAddressNo: "Gard mo ladres",
   newAddressTaken:
     "Enn lot dimounn ena sa ladres-la isi. Servi enn lot, ouswa dekonekte ek konekte avek li.",
+  newAddressClosed: "Pa kapav konekte isi avek sa ladres-la. Servi enn lot.",
   newAddressKnown:
     "Nou deza konn enn lot dimounn avek sa ladres-la. Servi enn lot, ouswa demann nou.",
   newAddressAgainWhy:
@@ -133,7 +134,7 @@ export const mfe = translation<typeof en>()({
   "mail.givenText": "{site} finn sanz li pou ou. Depi aster, konekte avek sa ladres-la.",
   "mail.strangerHeading": "Pena kont pou sa ladres-la",
   "mail.strangerText":
-    "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la. Zis dimounn ki finn invite ena enn kont. Si ou finn gagn enn invitasion, konekte avek ladres kot li finn arive.",
+    "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la. Pa tou dimounn kapav ena enn kont laba. Servi ladres ki {site} konn, par exanp sa ki finn gagn enn invitasion, ouswa demann enn invitasion.",
   "mail.strangerCare": "Si sa pa ti ou, ou kapav inior sa imel-la.",
   "mail.invitedHeading": "Bienvini kot {site}",
   "mail.invitedText": "{from} finn kre enn kont pou ou. Konekte kan ou anvi.",

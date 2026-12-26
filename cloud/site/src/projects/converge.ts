@@ -1,5 +1,8 @@
 import { takeBack } from "../data/rewinds";
+import { endDeed } from "../deeds/note";
 import { olderThanCloudflare } from "../operator/write-down";
+import { isRemoved } from "../people/removal";
+import { neverChecked } from "../people/studios";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 import { forget } from "./deletion";
@@ -12,6 +15,7 @@ import {
   saveFor,
   wantedOf,
 } from "./record";
+import { stopDeploymentsOf } from "./wanted";
 
 /** The operator gives it another Runtime. Visitors have the same build already, and nobody deployed. */
 const isUpgrade = ({ wantedBuild, wantedRuntime, liveBuildId, liveRuntime }: RunningProject) =>
@@ -38,6 +42,24 @@ const noteRelease = (projectId: string) => async (release: number) => {
   await site.system.data.projects.update(projectId, { newestRelease: release });
 };
 
+/**
+ * The project, as long as its record names this run. A deployment stops here if whoever began it was
+ * removed since. The removal stops it too, and can have ended halfway.
+ */
+async function openAllowed(run: Run) {
+  const project = await openRun(run);
+  if (!project) return null;
+  const { wantedBy, wantedBuildId, liveBuildId, restoring } = project;
+  const isAllowed =
+    wantedBy === null ||
+    wantedBuildId === liveBuildId ||
+    restoring !== null ||
+    !(await isRemoved(wantedBy));
+  if (isAllowed) return project;
+  await stopDeploymentsOf([wantedBy]);
+  return null;
+}
+
 /** Asks the platform for what is wanted. For an upgrade, any failure is a refusal: the site has to go on. */
 async function bringAbout(
   run: Run,
@@ -48,7 +70,7 @@ async function bringAbout(
   const ask = () =>
     openPlatform().converge(project, {
       wanted: async () => {
-        const now = await openRun(run);
+        const now = await openAllowed(run);
         return now && wantedOf(now);
       },
       noteRelease: noteRelease(project.id),
@@ -76,11 +98,13 @@ async function stopForOldRecord(
   { wantedBuild, liveBuildId, ...project }: RunningProject,
 ) {
   const hasDeployed = wantedBuild !== null && wantedBuild.id !== liveBuildId && !isOffline(project);
-  if (hasDeployed)
+  if (hasDeployed) {
     await site.system.data.builds.update(wantedBuild.id, {
       problem:
         "Pakshi Cloud was brought back from a backup and doesn't know the last releases of this project yet. Your site and its data are as they were. We look at it, and then you can deploy again.",
     });
+    await endDeed(project.wantedDeed, "failed");
+  }
   await saveFor(run, {
     ...noRun,
     trouble: olderThanCloudflare,
@@ -100,11 +124,15 @@ async function finish(run: Run, project: RunningProject, outcome: Done) {
   const missingKeys = payments.flatMap(({ title, keys }) =>
     keys.map((name) => ({ company: title, name })),
   );
+  // An upgrade of the Runtime can bring the last build again while the next one waits for a secret.
+  const isTheirs = project.refusedBuildId === null;
   await saveFor(run, {
     ...(await noteLive(project.id, { ...wanted, release })),
     ...noRun,
     missingKeys,
+    ...(isTheirs && { wantedDeed: null }),
   });
+  if (isTheirs) await endDeed(project.wantedDeed, "done");
 }
 
 interface Refusal {
@@ -127,10 +155,14 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
   const wasLive = live.liveBuildId === wantedBuild.id && live.liveRuntime === wantedRuntime;
   const isOfRuntime = isUpgrade(project) && !wasLive;
   // Only the first refusal is about what somebody asked for.
-  if (!isOfRuntime && project.refusedBuildId === null)
+  if (!isOfRuntime && project.refusedBuildId === null) {
     await site.system.data.builds.update(wantedBuild.id, { problem: reason });
+    await endDeed(project.wantedDeed, "failed");
+  }
   const changes = {
     ...live,
+    // The staff of a backup can have come already.
+    ...(project.restoring !== null && { staffCheckedAt: neverChecked }),
     wantedBuildId: live.liveBuildId,
     wantedRuntime: live.liveRuntime,
     restoring: null,
@@ -160,7 +192,7 @@ export async function converge(
   run: Run,
   round: number,
 ): Promise<"done" | "more" | "soon" | "later"> {
-  const project = await openRun(run);
+  const project = await openAllowed(run);
   if (!project) return "done";
   const report = (step: string) => saveFor(run, { step, progressAt: site.now() });
   try {

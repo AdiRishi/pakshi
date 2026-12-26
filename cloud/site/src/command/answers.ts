@@ -1,15 +1,16 @@
-import { AdminNeeded, NoProject, NotNow, Refused } from "@repo/cloud-contract";
+import { LeadNeeded, NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { notFound } from "@tanstack/react-router";
 
-import { NoOrganization } from "../people/people";
+import { AdministratorNeeded, NoTeam } from "../people/people";
 
 /** Whether it says no to whoever asked. Everything else is our mistake. */
 const saysNo = <Thrown>(error: Thrown) =>
   error instanceof Refused ||
   error instanceof NotNow ||
-  error instanceof AdminNeeded ||
+  error instanceof LeadNeeded ||
+  error instanceof AdministratorNeeded ||
   error instanceof NoProject ||
-  error instanceof NoOrganization;
+  error instanceof NoTeam;
 
 /** What stops the buttons and forms of this site. Each time there is a better sentence. */
 export const refusals = { refused: "This doesn't work now." };
@@ -40,6 +41,10 @@ export async function orNotFound<Shown>(work: Promise<Shown>) {
   try {
     return await work;
   } catch (error) {
-    throw error instanceof NoProject || error instanceof NoOrganization ? notFound() : error;
+    throw error instanceof NoProject ||
+      error instanceof NoTeam ||
+      error instanceof AdministratorNeeded
+      ? notFound()
+      : error;
   }
 }

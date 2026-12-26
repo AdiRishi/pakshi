@@ -1,13 +1,9 @@
 import { Refused } from "@repo/cloud-contract";
 import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
-import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
-import { openProjects } from "../src/pages";
-import { listKept } from "../src/people/members";
-import { listOrganizations } from "../src/people/people";
+import { openTeamFor } from "../src/people/people";
 import { addProject } from "../src/projects/projects";
-import { site } from "../src/site";
 import { invite, local } from "./cloud";
 
 it("deploys only what was uploaded for the same project", async () => {
@@ -28,40 +24,13 @@ it("deploys only what was uploaded for the same project", async () => {
   expect(await petr.status()).toMatchObject({ working: null, refused: null });
 });
 
-it("gives a name once, and an organization only as many projects as the operator says", async () => {
+it("gives a name once, in any team", async () => {
   const [paul, rita] = [await invite("paul"), await invite("rita")];
-  const make = ({ visitor }: typeof paul, organizationId: string, name: string) =>
-    visitor.run(() => addProject(organizationId, name, "asia"));
-  await expect(make(rita, rita.organizationId, "paul-site")).rejects.toThrow("is taken");
-  await expect(make(rita, rita.organizationId, "admin")).rejects.toThrow(Refused);
-
-  await local.press("organizations", "limit", paul.organizationId, { projectLimit: 2 });
-  await make(paul, paul.organizationId, "paul-two");
-  await expect(make(paul, paul.organizationId, "paul-three")).rejects.toThrow("as many projects");
-});
-
-it("deletes an organization with the account of the only one in it, unless it has a project", async () => {
-  const leave = (visitor: TestVisitor) =>
-    visitor.fetch("/pakshi/account/delete", {
-      method: "POST",
-      headers: { Origin: "https://site.test" },
-      body: new URLSearchParams(),
-    });
-  const sara = await invite("sara");
-  expect(await sara.visitor.run(() => listKept(sara.accountId))).toMatchObject([
-    { id: sara.organizationId, first: "delete projects" },
-  ]);
-  expect((await leave(sara.visitor)).status).toBe(409);
-  expect(await sara.status()).toMatchObject({ name: "sara-site" });
-
-  const vera = await local.visitor({ email: "vera@example.com" });
-  const id = vera.accountId ?? "";
-  await vera.run(() => openProjects());
-  expect(await vera.run(() => listOrganizations(id))).toHaveLength(1);
-  expect(await vera.run(() => listKept(id))).toEqual([]);
-  expect((await leave(vera)).status).toBe(303);
-  const left = () => site.system.data.organizations.get({ madeFor: id });
-  expect(await sara.visitor.run(left)).toBeNull();
+  const make = ({ visitor, accountId, teamId }: typeof paul, name: string) =>
+    visitor.run(async () => addProject(await openTeamFor(accountId, teamId, "lead"), name, "asia"));
+  await expect(make(rita, "paul-site")).rejects.toThrow("is taken");
+  await expect(make(rita, "admin")).rejects.toThrow(Refused);
+  await make(paul, "paul-two");
 });
 
 it("tells a command that is too old to update", async () => {

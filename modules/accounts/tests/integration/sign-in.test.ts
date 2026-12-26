@@ -331,7 +331,7 @@ it("signs in with a link from the command line, once, and after the site's own q
   ]);
 
   await site.deploy({ join: "invited" });
-  expect(await site.linkFor("ravi@home.example")).toContain("has no account at Tom");
+  expect(await site.linkFor("ravi@home.example")).toContain("can't sign in at Tom");
 });
 
 it("signs nobody in with a link that the site didn't make", async () => {
@@ -463,4 +463,35 @@ it("lets nobody in with Google on an invited site who only ordered or is a stran
   await site.comeWithGoogle(browser, "ines@gmail.com");
   expect(visitorOf(browser).session).not.toBeNull();
   expect(await site.provenOwnerOf("Ines@gmail.com")).not.toBeNull();
+});
+
+it("believes Google about a company's address only if Google names the company, each time", async () => {
+  const site = await openWithGoogle({ domains: ["acme.example"] });
+  const email = "ann@acme.example";
+  const isIn = async (who: string, hd?: string, sub?: string) => {
+    const browser = site.browser();
+    const page = await site.comeWithGoogle(browser, who, hd, sub);
+    return { page, browser, isIn: visitorOf(browser).session !== null };
+  };
+  expect(await isIn(email, "acme.example")).toMatchObject({ isIn: true });
+  // The same Google account after she has left, and other companies that wrote this address down.
+  for (const hd of [undefined, "evil.example"]) {
+    const { page, browser, isIn: isAtOnce } = await isIn(email, hd);
+    expect(isAtOnce).toBe(false);
+    const done = await browser.submit(page, codePage, { code: await site.codeFor(email) });
+    expect(done.url.pathname).toBe("/courses");
+  }
+  const stranger = await isIn("eve@evil.example", "evil.example");
+  expect(stranger).toMatchObject({ isIn: false, page: { status: 403 } });
+  expect(await isIn("eve@gmail.com")).toMatchObject({ isIn: false });
+  // Her Google account has gone with her to another company.
+  const moved = await isIn("ann@evil.example", "evil.example", `google-${email}`);
+  expect(moved).toMatchObject({ isIn: false, page: { status: 403 } });
+  // Whom staff invited from outside comes with any address.
+  const tutor = "tutor@home.example";
+  await site.ask("accounts.add", { person: { email: tutor }, invite: null });
+  expect(await isIn(tutor, "home.example")).toMatchObject({ isIn: true });
+  expect(await isIn("tutor@new.example", "new.example", `google-${tutor}`)).toMatchObject({
+    isIn: true,
+  });
 });

@@ -47,6 +47,7 @@ export const fr = translation<typeof en>()({
     "Quelqu'un qui peut déployer le site a créé un lien vers Studio pour {thing}",
   "did.staff.make_password_link": "A créé un lien pour un nouveau mot de passe pour {thing}",
   "did.staff.remove": "A retiré {thing} de l'équipe",
+  "did.staff.remove_from_outside": "L'hébergeur du site a retiré {thing} de l'équipe",
   "did.staff.renew_recovery_codes": "A créé de nouveaux codes de secours",
   "did.staff.save_role": "A modifié le rôle {thing}",
   "did.staff.save_settings": "A modifié ses propres réglages",

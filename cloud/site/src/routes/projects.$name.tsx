@@ -13,7 +13,6 @@ const parts = [
   { to: "/projects/$name/data", words: "Data" },
   { to: "/projects/$name/domains", words: "Domains" },
   { to: "/projects/$name/secrets", words: "Secrets" },
-  { to: "/projects/$name/people", words: "People" },
   { to: "/projects/$name/keys", words: "Keys" },
 ] as const;
 
@@ -44,8 +43,8 @@ function Project() {
         <Outlet />
       ) : (
         <p className="mt-8 max-w-xl">
-          {name} is deleted, so nothing in it can be changed. Until its data goes on {dataGoesAt},
-          an admin can{" "}
+          {name} is deleted, so nothing in it can be changed. Until its data goes on {dataGoesAt}, a
+          lead can{" "}
           <Link to="/projects/$name" params={{ name }} className="link">
             bring it back
           </Link>

@@ -1,9 +1,13 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 import type { DoorPurpose } from "@repo/cloud-projects";
 
+import { noted } from "../deeds/note";
+import { clearStudios } from "../handlers/clear-studios";
+import { handOut, type Asked } from "../people/people";
+import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { openToChange, type Project } from "../projects/projects";
-import { type BuildTaken, start, takeBuild, wantBuild } from "../projects/wanted";
+import { type BuildTaken, restore, start } from "../projects/wanted";
 
 // What the `pakshi` command can't do itself with a project's data. See `data` in cloud/contract.
 
@@ -18,14 +22,19 @@ async function openWithData(asked: Project) {
 }
 
 /** Lets a command give orders to the project's Runtime for 15 minutes, for one purpose. */
-export async function openDoor(asked: Project, purpose: DoorPurpose) {
+export async function openDoor(asked: Asked, purpose: DoorPurpose) {
   const { restoring } = await openWithData(asked);
   // This key runs any SQL in the project's database, so nobody gets it for a site with data.
   if (purpose === "restore" && restoring === null)
     throw new Refused({ reason: "Nobody restores this project now. Run the restore again." });
   await limitTo(5, `open-${purpose}`, asked.id, "minute");
   await limitTo(60, `open-${purpose}`, asked.id);
-  return foundIn(await openPlatform().openDoor(asked, purpose));
+  // Whoever is removed in this moment gets no key, because the removal looks for theirs only once.
+  const open = () =>
+    handOut(asked, async () =>
+      foundIn(await openPlatform().openDoor(asked, purpose, asked.actor.accountId)),
+    );
+  return purpose === "import" ? noted(asked, { what: "data.imported" }, open) : open();
 }
 
 export async function planBackup(project: Project) {
@@ -36,19 +45,23 @@ export async function planBackup(project: Project) {
 }
 
 /** Cloudflare's own copy of the project's database, which it starts ten times a minute for everybody. */
-export async function exportDatabase(project: Project, bookmark: string) {
+export async function exportDatabase(project: Asked, bookmark: string) {
   await openWithData(project);
   // A command asks every 15 seconds until Cloudflare has the moment.
   await limitTo(5, "backup-database", project.id, "minute", NotNow);
   await limitTo(60, "backup-database", project.id);
-  return foundIn(await openPlatform().exportDatabase(project, bookmark)).body;
+  return noted(project, { what: "data.exported" }, () =>
+    handOut(
+      project,
+      async () => foundIn(await openPlatform().exportDatabase(project, bookmark)).body,
+    ),
+  );
 }
 
 /** Makes a project ready for the data of a backup. The site goes online after `finishRestore`. */
 export async function startRestore(
-  asked: Project,
+  asked: Asked,
   { build, commit, backup }: BuildTaken & { readonly backup: string },
-  accountId: string,
 ) {
   const project = await openToChange(asked);
   if (project.liveBuildId !== null)
@@ -64,13 +77,15 @@ export async function startRestore(
     throw new Refused({
       reason: `The site needs ${required.map(({ name }) => name).join(", ")}. Nothing was changed. Set this with \`npx pakshi secret set <name>\` or on the project's page, and run the restore again.`,
     });
-  const buildId = await takeBuild(project, { build, commit }, { accountId, deployKey: null });
-  await wantBuild(project, buildId, { restoring: backup });
+  await restore(asked, { build, commit }, backup);
   return { site, runtime };
 }
 
 export async function finishRestore(asked: Project) {
   const { restoring } = await openToChange(asked);
   // The answer to the same call can have been lost.
-  if (restoring !== null) await start(asked.id, { restoring: null });
+  if (restoring === null) return;
+  // The backup can have somebody on the staff who was removed since.
+  await start(asked.id, { restoring: null, staffCheckedAt: neverChecked });
+  await clearStudios.start({}, { id: crypto.randomUUID() });
 }

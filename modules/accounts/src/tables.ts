@@ -6,7 +6,8 @@ export const migrations: Migrations = [
      * Everybody whom the site knows, also somebody who only ordered. Those with `may_sign_in` have an
      * account. `email_proven` says that they have read an email there, and `joined_at` when they first
      * signed in. Somebody with `unfinished_since` has proven their address and still has to answer the
-     * site's questions. The email is in lower case, and `fields` holds the site's own fields as JSON.
+     * site's questions. On a site for the people of some domains, one with `is_exception` can sign in
+     * with any address. Nobody with `blocked_at` can. The email is in lower case, and `fields` holds the site's own fields as JSON.
      * `version` and `updated_at` are others once something is that staff see.
      */
     `CREATE TABLE accounts (
@@ -14,6 +15,7 @@ export const migrations: Migrations = [
       fields TEXT NOT NULL DEFAULT '{}',
       email_proven INTEGER NOT NULL DEFAULT 0 CHECK (email_proven IN (0, 1)),
       may_sign_in INTEGER NOT NULL DEFAULT 0 CHECK (may_sign_in IN (0, 1)),
+      is_exception INTEGER NOT NULL DEFAULT 0 CHECK (is_exception IN (0, 1)), blocked_at INTEGER,
       joined_at INTEGER, invited_at INTEGER, unfinished_since INTEGER,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
       CHECK (may_sign_in = 0 OR email IS NOT NULL)) STRICT`,
@@ -22,6 +24,11 @@ export const migrations: Migrations = [
     `CREATE TABLE accounts_former_addresses (
       account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
       address TEXT NOT NULL, PRIMARY KEY (account_id, address)) STRICT, WITHOUT ROWID`,
+    /* The mailboxes of whoever is blocked. One has many addresses, and none makes a new account. */
+    `CREATE TABLE accounts_blocked_inboxes (
+      inbox TEXT NOT NULL,
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      PRIMARY KEY (inbox, account_id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_newest ON accounts (created_at, id)`,
     `CREATE INDEX accounts_unfinished ON accounts (unfinished_since)
       WHERE unfinished_since IS NOT NULL`,

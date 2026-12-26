@@ -1,4 +1,4 @@
-import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useAction } from "pakshi/react";
 import { type ReactNode, useState } from "react";
 
@@ -11,8 +11,6 @@ export const Route = createFileRoute("/projects/$name/secrets")({
   component: Secrets,
 });
 
-const project = getRouteApi("/projects/$name");
-
 interface Named {
   readonly name: string;
   readonly reader: "site" | "runtime";
@@ -23,7 +21,6 @@ interface Missing extends Named {
 
 function Secrets() {
   const found = Route.useLoaderData();
-  const { isAdmin } = project.useLoaderData();
   return (
     <section className="mt-8 max-w-xl">
       <h2>Secrets</h2>
@@ -34,40 +31,32 @@ function Secrets() {
         <Problem>{found.problem}</Problem>
       ) : (
         <>
-          {isAdmin && (
-            <>
-              <MissingSecrets
-                title="The site can’t go online without these"
-                missing={found.missing.filter(({ company }) => company === null)}
-              >
-                Once all of them are saved, the deployment goes on by itself.
-              </MissingSecrets>
-              <MissingSecrets
-                title="Nobody can pay without these"
-                missing={found.missing.filter(({ company }) => company !== null)}
-              >
-                You don’t have to deploy again.
-              </MissingSecrets>
-            </>
-          )}
+          <>
+            <MissingSecrets
+              title="The site can’t go online without these"
+              missing={found.missing.filter(({ company }) => company === null)}
+            >
+              Once all of them are saved, the deployment goes on by itself.
+            </MissingSecrets>
+            <MissingSecrets
+              title="Nobody can pay without these"
+              missing={found.missing.filter(({ company }) => company !== null)}
+            >
+              You don’t have to deploy again.
+            </MissingSecrets>
+          </>
           {found.saved.length > 0 ? (
             <ul className="border-line divide-line mt-6 divide-y border-y">
               {found.saved.map((secret) => (
-                <Saved key={secret.name} secret={secret} isAdmin={isAdmin} />
+                <Saved key={secret.name} secret={secret} />
               ))}
             </ul>
           ) : (
             <p className="mt-6">None is saved yet.</p>
           )}
           <p className="text-muted mt-4">
-            {isAdmin ? (
-              <>
-                When a deployment needs a new one, this page asks for it. In a terminal, in the
-                folder of the website: <Code>npx pakshi secret set WEATHER_KEY</Code>
-              </>
-            ) : (
-              "Only an admin can change them."
-            )}
+            When a deployment needs a new one, this page asks for it. In a terminal, in the folder
+            of the website: <Code>npx pakshi secret set WEATHER_KEY</Code>
           </p>
         </>
       )}
@@ -122,13 +111,7 @@ function MissingSecrets({
   );
 }
 
-function Saved({
-  secret: { name, reader },
-  isAdmin,
-}: {
-  readonly secret: Named;
-  readonly isAdmin: boolean;
-}) {
+function Saved({ secret: { name, reader } }: { readonly secret: Named }) {
   const { name: project } = Route.useParams();
   const saving = useAction(save);
   const forgetting = useAction(forgetSecret);
@@ -147,7 +130,7 @@ function Saved({
             {reader === "site" ? "For the site’s own code" : "For payments, emails or signing in"}
           </span>
         </span>
-        {isAdmin && !isReplacing && (
+        {!isReplacing && (
           <div className="flex flex-wrap gap-x-6">
             <Quiet disabled={isBusy} onClick={() => setIsReplacing(true)}>
               Replace

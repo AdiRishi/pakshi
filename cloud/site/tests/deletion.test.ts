@@ -1,6 +1,7 @@
 import { NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
+import { openTeamFor } from "../src/people/people";
 import { addProject } from "../src/projects/projects";
 import { cancelDeletion, start } from "../src/projects/wanted";
 import { site } from "../src/site";
@@ -8,8 +9,7 @@ import { invite, local, outside } from "./cloud";
 
 it("takes a deleted project offline at once, and its data after a week", async () => {
   const tom = await invite("tom");
-  const { params, ask, visitor, projectId, organizationId } = tom;
-  const project = { id: projectId, name: "tom-site", organizationId };
+  const { params, ask, visitor, projectId, teamId, accountId } = tom;
   const remove = async () => {
     const { dataGoesAt } = await ask((cloud) => cloud.deletion.start({ params }));
     await local.advance("0 minutes");
@@ -21,6 +21,7 @@ it("takes a deleted project offline at once, and its data after a week", async (
   expect(await tom.page()).toBeNull();
   await expect(tom.deploy("two")).rejects.toThrow("is deleted");
   await local.advance("20 minutes");
+  const project = await tom.opened();
   await visitor.run(() => cancelDeletion(project));
   await local.advance("0 minutes");
   expect(await tom.page()).toBe("one");
@@ -45,7 +46,8 @@ it("takes a deleted project offline at once, and its data after a week", async (
       text: expect.stringContaining("https://tom-site.example/hook"),
     }),
   ]);
-  await expect(visitor.run(() => addProject(organizationId, "tom-site", "asia"))).rejects.toThrow(
-    "is taken",
+  const again = visitor.run(async () =>
+    addProject(await openTeamFor(accountId, teamId, "lead"), "tom-site", "asia"),
   );
+  await expect(again).rejects.toThrow("is taken");
 });

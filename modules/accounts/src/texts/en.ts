@@ -36,7 +36,7 @@ export const en = {
     other: "Wait {count} hours and try again.",
   },
   notInvited:
-    "{email} has no account here. Only people who were invited can sign in, with the address that the invitation was for.",
+    "{email} can't sign in here. Use the address that we know you by, or ask us for an invitation.",
   codeTitle: "Enter your code",
   codeLead: {
     one: "We sent an email to {email}. The code in it works for {count} minute.",
@@ -73,6 +73,7 @@ export const en = {
   newAddressNo: "Keep my address",
   newAddressTaken:
     "Somebody else has this address here. Use another one, or sign out and sign in with it.",
+  newAddressClosed: "Nobody can sign in here with this address. Use another one.",
   newAddressKnown:
     "We know somebody else by this address already. Use another one, or ask us about it.",
   newAddressAgainWhy:
@@ -130,7 +131,7 @@ export const en = {
   "mail.givenText": "{site} has changed it for you. Sign in with this address from now on.",
   "mail.strangerHeading": "There is no account for this address",
   "mail.strangerText":
-    "Somebody, perhaps you, tried to sign in to {site} with it. Only people who were invited have an account. If you were, sign in with the address that the invitation was for.",
+    "Somebody, perhaps you, tried to sign in to {site} with it. Not everybody can have an account there. Use the address that {site} knows you by, such as the one that an invitation went to, or ask for an invitation.",
   "mail.strangerCare": "If it wasn't you, you can ignore this email.",
   "mail.invitedHeading": "Welcome to {site}",
   "mail.invitedText": "{from} has made you an account. Sign in whenever you like.",
