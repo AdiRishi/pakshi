@@ -9,7 +9,9 @@ import type {
   WhereOf,
   New,
   Filled,
+  Field,
   Fields,
+  Money,
 } from "@repo/module/site";
 
 import type { BatchClient, DataClient } from "./data/client-types.ts";
@@ -56,6 +58,24 @@ export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
   readonly shop: S["shop"] extends object ? ShopSystem<S> : TurnedOff<Say<"shop">>;
   readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
 }
+
+/** What staff choose from in a list, such as the state of an order. */
+type ChoicesOf<F extends Fields> = {
+  readonly [
+    K in keyof F as F[K] extends { kind: "select" | "boolean" } ? K : never
+  ]?: F[K] extends Field<"select", infer V, any, any, any, any>
+    ? V extends readonly (infer One)[]
+      ? One
+      : V | readonly V[]
+    : boolean;
+};
+/** A collection in Studio, with only the entries or records that have these choices. */
+type TargetIn<D> = {
+  [N in keyof D]: {
+    readonly collection: N;
+    readonly where?: D[N] extends { fields: infer F extends Fields } ? ChoicesOf<F> : never;
+  };
+}[keyof D];
 
 export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
@@ -172,6 +192,23 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
       needs: P & NeedsOf<S, P>;
       columns: F;
       rows: () => Awaitable<readonly New<F>[]>;
+    },
+  ): void;
+  /**
+   * Adds a number to the first page of Studio, which your code works out each time staff open it:
+   * `run: async () => ({ value: await site.system.data.alerts.count({ where: { status: "Open" } }) })`.
+   * `to` says which list or report it leads to. `needs` says who sees it. An amount stays hidden from
+   * whoever lacks "payments.read".
+   */
+  tile<const P extends string | readonly string[] = "any staff">(
+    name: string,
+    options: {
+      label: string;
+      needs: P & NeedsOf<S, P>;
+      run: (call: { readonly staff: StaffMember<PermissionOf<S>> }) => Awaitable<{
+        readonly value: number | Money;
+        readonly to?: TargetIn<S["data"]> | { readonly report: string };
+      }>;
     },
   ): void;
   /** Code that can wait for days and continues after a restart. Export it to start it from other files. */

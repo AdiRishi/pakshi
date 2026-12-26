@@ -129,6 +129,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
           ]
         : [],
     ),
+    tiles: (handlers.tiles ?? []).flatMap(({ name, label, needs }) =>
+      has(needs) ? [{ name, label }] : [],
+    ),
   };
 });
 

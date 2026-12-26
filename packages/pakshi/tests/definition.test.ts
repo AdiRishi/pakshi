@@ -84,6 +84,7 @@ it("writes the definition down as data, with the secrets of its email provider",
         },
       ],
       reports: [],
+      tiles: [],
       workflows: [],
     },
   });

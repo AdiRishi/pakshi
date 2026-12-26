@@ -170,6 +170,7 @@ export const fr = translation<typeof en>()({
   "review.sentBack": "{name} l'a renvoyé : {note}",
   "record.changed": "Quelqu'un d'autre l'a modifié entre-temps. Ouvrez-le à nouveau pour voir.",
   "record.chooseOwner": "Choisissez à qui cela appartient.",
+  "tile.gone": "Le site n'a plus ce chiffre.",
   "report.gone": "Ce rapport n'existe plus.",
   savedBefore: "C'est déjà enregistré.",
   "version.gone": "Cette version n'est plus là.",

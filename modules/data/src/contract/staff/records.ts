@@ -1,3 +1,4 @@
+import { StaffMoney } from "@repo/definition/schema";
 import { contract, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -242,6 +243,36 @@ export const reports = contract("reports", {
       reads: true,
       log: "download",
       thing: "report",
+    }),
+  },
+});
+
+/** What a number of the site leads to: a report, or a collection with some of its choices. */
+export const TileTarget = Schema.NullOr(
+  Schema.Union([
+    Schema.Struct({ report: Schema.String }),
+    Schema.Struct({
+      collection: Schema.String,
+      where: Schema.Record(
+        Schema.String,
+        Schema.Union([Schema.Boolean, Schema.String, Schema.Array(Schema.String)]),
+      ),
+    }),
+  ]),
+);
+
+export const tiles = contract("tiles", {
+  operations: {
+    /** Each tile says who may see it. */
+    run: operation({
+      says: "One of the site's own numbers for the first page of Studio. The site works it out each time.",
+      input: { name: Schema.String },
+      output: Schema.Struct({
+        value: Schema.Union([Schema.Finite, StaffMoney]),
+        to: TileTarget,
+      }),
+      who: { staff: { can: "any staff" } },
+      reads: true,
     }),
   },
 });

@@ -128,6 +128,7 @@ A page reads with a [query](./pages.mdx#queries-and-actions), and a visitor chan
 | Staff listen to recordings or watch videos that people send | Built in, with [`types` on the field](./files.mdx#show-them) |
 | Staff do something with one click: mark as packed, move, cancel, send | [`site.action`](./studio.mdx#add-a-button) |
 | A list or numbers that staff look at: who arrives, who has stopped coming | [`site.report`](./studio.mdx#add-a-report) |
+| One number on the first page of Studio: who is in the building, what came in this month | [`site.tile`](./studio.mdx#add-a-number-to-the-first-page) |
 | Personal details must be gone after some time | [`delete` with `forever: true`, in a job](./records.mdx#forget-personal-data) |
 | Two changes that must happen together, such as packing a parcel and taking its stock | [`site.batch`](./records.mdx#change-several-things-together) |
 | Colleagues who may do different things | [Roles in Studio](./studio.mdx#who-may-do-what), and [`needs` on a button](./studio.mdx#who-may-press-a-button) |
@@ -158,4 +159,4 @@ Say this to the owner early, and suggest another way.
 - **A membership can't pause.** The member cancels, and starts again later.
 - **An account belongs to one person.** For a family or a school, make a collection for it, and [let the accounts point at it](./accounts.mdx#accounts-that-belong-to-a-family-a-school-or-a-company).
 - **Studio speaks English and French,** and no other language.
-- **Studio's pages can't be changed,** apart from your buttons and reports.
+- **Studio's pages can't be changed,** apart from your buttons, reports and tiles.

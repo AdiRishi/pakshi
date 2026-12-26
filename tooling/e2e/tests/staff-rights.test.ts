@@ -60,6 +60,25 @@ site.action("bookings", "confirm", {
   },
 });
 
+site.tile("asked", {
+  label: "Bookings",
+  needs: "bookings.read",
+  run: async () => ({
+    value: await site.system.data.bookings.count(),
+    to: { collection: "bookings" },
+  }),
+});
+site.tile("held", {
+  label: "Not paid out yet",
+  needs: "bookings.read",
+  run: () => ({ value: money(12.5, "GBP") }),
+});
+site.tile("money", {
+  label: "This month",
+  needs: "payments.read",
+  run: () => ({ value: money(300, "GBP") }),
+});
+
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
@@ -106,6 +125,23 @@ async function sellBooking() {
   const [booking] = (await visitor.run(() => site.system.data.bookings.list({ limit: 1 }))).items;
   return { bookingId: booking?.id ?? "", status };
 }
+
+it("shows each number of the site to those who may see it, and amounts to those who see money", async () => {
+  expect(await local.tile("held")).toEqual(money(12.5, "GBP"));
+  const helper = await openAs("helper", "tom");
+  const { tiles } = await helper.call("studio.open", {});
+  expect(tiles.map(({ name }) => name)).toEqual(["asked", "held"]);
+  expect(await helper.call("tiles.run", { name: "asked" })).toEqual({
+    value: expect.any(Number),
+    to: { collection: "bookings", where: {} },
+  });
+  expect(await helper.call("tiles.run", { name: "held" })).toMatchObject({
+    value: { $money: null },
+  });
+  await expect(helper.call("tiles.run", { name: "money" })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+});
 
 it("gives money back through a button only for staff who may do it in Studio", async () => {
   const { bookingId, status } = await sellBooking();

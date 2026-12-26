@@ -49,6 +49,9 @@ export function checkPermissions(site: Checked) {
     ...(handlers?.reports ?? []).flatMap(({ name, needs }) =>
       unknown(`needs of the report ${name}`, namesIn(needs)),
     ),
+    ...(handlers?.tiles ?? []).flatMap(({ name, needs }) =>
+      unknown(`needs of the tile ${name}`, namesIn(needs)),
+    ),
   ];
 }
 

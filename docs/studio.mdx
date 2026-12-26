@@ -237,6 +237,32 @@ site.report("next-classes", {
 
 It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, which staff can send to somebody without Studio, such as a caterer. The columns have their labels, and an amount is a number with its currency in the heading.
 
+## Add a number to the first page
+
+A tile is one number that says how the business is doing. Your code works it out each time staff open Studio.
+
+```ts title="src/handlers/tiles.ts"
+import { site } from "../site";
+
+site.tile("came", {
+  label: "Cooks who came",
+  needs: "bookings.read",
+  async run() {
+    const where = { came: true };
+    return {
+      value: await site.system.data.bookings.count({ where }),
+      to: { collection: "bookings", where },
+    };
+  },
+});
+```
+
+- `value` is a number or an amount, such as `money(120, "GBP")`. Whoever lacks `payments.read` doesn't get an amount.
+- `to` is where the label leads. In a collection, `where` takes the fields with fixed choices: a `select` or a `boolean`. So staff see exactly what the number counts. `to: { report: "next-classes" }` leads to a report.
+- `needs` says who sees it, with [the same names as for a button](#who-may-press-a-button).
+- **What somebody has to do is no tile.** Give the collection a [`todo`](./records.mdx), and Studio counts it under **Waiting for you** and in the menu.
+- If your code throws, the tile says that the number can't be worked out. The others still show.
+
 ## Rules that cost people time
 
 - **Write `label` and `help` for people who never see the code.** Without a `label`, Studio makes one out of the name.

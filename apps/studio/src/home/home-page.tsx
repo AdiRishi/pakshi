@@ -13,6 +13,7 @@ import { linkToPlace } from "../shell/places.ts";
 import { useCollection, useSite } from "../shell/site.ts";
 import { attentionQuery, keyOf, type Item } from "./attention.ts";
 import { Problems } from "./problems.tsx";
+import { Tiles } from "./tiles.tsx";
 import { words } from "./words.ts";
 
 // Most sites have no shop.
@@ -37,7 +38,7 @@ export function HomePage() {
 }
 
 function Overview({ items }: { items: readonly Item[] }) {
-  const { shop } = useSite();
+  const { shop, tiles } = useSite();
   const mayOpen = useMayOpen();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasOrders = mayOpen("/shop/orders");
@@ -69,7 +70,7 @@ function Overview({ items }: { items: readonly Item[] }) {
           <BeforeSelling isKnownNew={isNew ?? false} />
         </Suspense>
       )}
-      {!shop && !items.length ? (
+      {!shop && !items.length && !tiles.length ? (
         <Beginning />
       ) : (
         // What is as wide as both columns lets the shorter parts after it move up beside the first.
@@ -80,6 +81,7 @@ function Overview({ items }: { items: readonly Item[] }) {
               <ShopParts />
             </Suspense>
           )}
+          <Tiles />
           <Asked items={items.filter(({ section }) => section === "asked")} />
           <Next items={items.filter(({ section }) => section === "next")} />
           <Lately items={lately} />

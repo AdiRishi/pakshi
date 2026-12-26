@@ -133,6 +133,7 @@ export const studio = contract("studio", {
             columns: FieldsSchema,
           }),
         ),
+        tiles: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
       }),
       who: { staff: { can: "any staff" } },
       reads: true,
