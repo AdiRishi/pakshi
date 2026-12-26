@@ -1,3 +1,4 @@
+import { day, hour } from "@repo/definition/values";
 import { transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -12,11 +13,10 @@ import { tellOrder } from "../settling/order-changed.ts";
 import { refundAlert } from "./link.ts";
 import { owedAgain, takeOut } from "./what-is-gone.ts";
 
-const hour = 3_600_000;
 /** A bank that refused once can say yes later, for example when the shop's balance is higher. */
 const againAfter = [1, 24, 72].map((hours) => hours * hour);
 /** Most take a few days. Stripe waits for up to 45 while the owner's balance is too low. */
-const slowAfter = 7 * 24 * hour;
+const slowAfter = 7 * day;
 const slowAlert = (id: string) => `slow:${id}`;
 const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 

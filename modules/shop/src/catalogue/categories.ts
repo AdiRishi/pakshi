@@ -2,6 +2,7 @@ import { chooseLanguage } from "@repo/data";
 import { published, type Row } from "@repo/data/contract";
 import { categoriesCollection } from "@repo/definition";
 import { WireImage } from "@repo/definition/schema";
+import { day } from "@repo/definition/values";
 import { textOf } from "@repo/fields";
 import { ask, Call } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -104,8 +105,6 @@ export const namedByCategories = Effect.fnUntraced(function* (ids: readonly stri
   const rows = yield* Effect.orDie(readCategories(found.flatMap((some) => Object.values(some))));
   return { named: rows.flatMap(({ firstIds }) => firstIds ?? []), findMore: rows.some(hasRule) };
 });
-
-const day = 86_400_000;
 
 /** What a category can find a product by. */
 interface Shelved {

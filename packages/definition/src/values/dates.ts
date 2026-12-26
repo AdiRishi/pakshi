@@ -1,3 +1,8 @@
+/** Fixed durations in milliseconds, independent of the site's clock. */
+export const minute = 60_000;
+export const hour = 60 * minute;
+export const day = 24 * hour;
+
 /** How somebody reads a moment: in their language, on the clock of the site. */
 export interface Clock {
   readonly locale: string;

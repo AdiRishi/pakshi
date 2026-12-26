@@ -1,3 +1,4 @@
+import { hour } from "@repo/definition/values";
 import {
   Call,
   checkRows,
@@ -55,7 +56,6 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
 });
 
 const mostUnpaid = 10;
-const hour = 60 * 60_000;
 const mostParcels = 5;
 const checkParcels = checkRows(
   Schema.Struct({

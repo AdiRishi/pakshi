@@ -1,3 +1,4 @@
+import { hour } from "@repo/definition/values";
 import { transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -20,7 +21,6 @@ import { endNow, finish } from "./over.ts";
 import { goOn } from "./pause.ts";
 import { saveSubscription } from "./saving.ts";
 
-const hour = 3_600_000;
 /** An attempt has a clock of its own, and its answer sets the next step. This is for one that got lost. */
 const untilAnswered = 24 * hour;
 
