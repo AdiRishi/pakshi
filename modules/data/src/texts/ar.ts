@@ -10,6 +10,7 @@ export const ar = translation<typeof en>()({
   duplicate: "يوجد سجلّ آخر بالقيمة نفسها في «{fields}»، أو أن شخصًا آخر يدفع مقابله الآن.",
   mustBeAfter: "يجب أن يأتي «{later}» بعد «{earlier}».",
   stillNeeded: "ما زال {collection} يحتاج إلى هذا. احذفه من هناك أولًا.",
+  peopleNeed: "ما زال هذا هو «{field}» لدى بعض الأشخاص. غيّره في صفحاتهم أولًا.",
   "range.below": "لا يمكن أن يقلّ «{field}» عن {limit}.",
   "range.above": "لا يمكن أن يتجاوز «{field}» {limit}.",
   "full.any": "لا يوجد مكان كافٍ في {collection}.",

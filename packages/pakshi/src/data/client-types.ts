@@ -1,5 +1,7 @@
 import type {
   Actor,
+  Approved,
+  Latest,
   Problem,
   Unavailable,
   Wrong,
@@ -118,7 +120,7 @@ interface DraftClient<F extends Fields, L> extends OtherNames<typeof publishing>
 
 interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur> extends Reads<
   D,
-  N,
+  D[N],
   A,
   All,
   L,
@@ -240,7 +242,7 @@ interface RecordsClient<
   L,
   Cur,
 >
-  extends Reads<D, N, A, All, L, Cur>, Writes<D[N], F, O, A, L> {
+  extends Reads<D, D[N], A, All, L, Cur>, Writes<D[N], F, O, A, L> {
   /**
    * How many places are left, by the collection's `capacity`. With several rules it is what one
    * more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves,
@@ -270,7 +272,7 @@ type LinkKey<F extends Fields> = {
 /** Records without an owner that name their readers. */
 interface SharedRecords<D extends Collections, N extends keyof D, All, L, Cur> extends Reads<
   D,
-  N,
+  D[N],
   "visitor",
   All,
   L,
@@ -302,7 +304,7 @@ interface OthersRecords<C, N> {
 }
 /** Whoever holds the private link also reads the record. */
 type LinkClient<D extends Collections, N extends keyof D, F extends Fields, All, L, Cur> = Pick<
-  Reads<D, N, "visitor", All, L, Cur, LinkKey<F>, Filters<D, D[N], "visitor">>,
+  Reads<D, D[N], "visitor", All, L, Cur, LinkKey<F>, Filters<D, D[N], "visitor">>,
   "get"
 > &
   Omit<OthersRecords<D[N], N>, "get">;
@@ -324,9 +326,75 @@ type VisitorsClient<
         ? OthersRecords<D[N], N>
         : LinkClient<D, N, F, All, L, PricedIn<D>>;
 
+/**
+ * Records that staff approve. Everybody reads the approved versions, and `latest` has what the owner
+ * wrote last.
+ */
+interface ModeratedReads<D extends Collections, C, Account, A extends Actor, L, Cur> extends Reads<
+  D,
+  Approved<C, A>,
+  A,
+  Included<D, Approved<C, A>, Account, L, A>,
+  L,
+  Cur
+> {
+  readonly left: LeftOf<C>;
+}
+interface ModeratedRecords<
+  D extends Collections,
+  C,
+  F extends Fields,
+  O,
+  Account,
+  A extends Actor,
+  L,
+  Cur,
+>
+  extends ModeratedReads<D, C, Account, A, L, Cur>, Writes<Latest<C>, F, O, A, L> {
+  readonly latest: LatestReads<D, C, Account, A, L, Cur>;
+}
+/** The visitor's own, or everybody's with `site.system`, whether they wait or not. Each says so in `moderation`. */
+type LatestReads<D extends Collections, C, Account, A extends Actor, L, Cur> = Reads<
+  D,
+  Latest<C>,
+  A,
+  Included<D, Latest<C>, Account, L, A>,
+  L,
+  Cur
+>;
+/** Approved records without an owner, which only the business writes. */
+interface OthersApproved<
+  D extends Collections,
+  N extends keyof D,
+  Account,
+  L,
+  Cur,
+> extends ModeratedReads<D, D[N], Account, "visitor", L, Cur> {
+  readonly create: Wrong<OnlyBusinessWrites<N>>;
+  readonly update: Wrong<OnlyBusinessWrites<N>>;
+  readonly upsert: Wrong<OnlyBusinessWrites<N>>;
+  readonly delete: Wrong<OnlyBusinessWrites<N>>;
+  readonly latest: D[N] extends { readonly shared: true }
+    ? LatestReads<D, D[N], Account, "visitor", L, Cur>
+    : Unavailable<OnlyBusiness<N>>;
+}
+type ModeratedClient<
+  D extends Collections,
+  N extends keyof D,
+  F extends Fields,
+  O,
+  A extends Actor,
+  Account,
+  L,
+> = true extends O | (A extends "business" ? true : false)
+  ? ModeratedRecords<D, D[N], F, O, Account, A, L, PricedIn<D>>
+  : OthersApproved<D, N, Account, L, PricedIn<D>>;
+
 export type DataClient<D extends Collections, A extends Actor, Account, L> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
-    ? ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L>
+    ? D[N] extends { readonly moderated: true }
+      ? ModeratedClient<D, N, F, O, A, Account, L>
+      : ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L>
     : never;
 };
 type ClientOf<

@@ -66,6 +66,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     returnTo: one.returnTo,
     cameFrom: "/",
     language: one.language,
+    followsBrowser: false,
     state: "open",
     failedAt: null,
     closedBecause: null,

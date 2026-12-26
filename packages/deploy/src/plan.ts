@@ -2,16 +2,20 @@ import { type LeftBehind, refuseFormat } from "@repo/definition";
 import { nameOfPlace, type Place, placeOf } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
+import { fingerprint } from "./build/fingerprint.ts";
 import type { SiteBuild } from "./build/read-build.ts";
 import { type RuntimeBuild, withModules } from "./build/runtime-build.ts";
 import { hasVectors } from "./cloudflare/vectors.ts";
+import { findWorker } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import {
   describeNoPayments,
   LiveReleaseRefused,
+  NameUsedTwice,
   OldDatabase,
   SecretsMissing,
+  ServiceMissing,
 } from "./site/errors.ts";
 import {
   checkOwner,
@@ -21,7 +25,7 @@ import {
   lookAtSite,
 } from "./site/finding/look.ts";
 import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
-import { hasSiteObject, readPlace } from "./site/versions/bindings.ts";
+import { hasSiteObject, readPlace, type Services } from "./site/versions/bindings.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
 import { runtimeFingerprint } from "./site/versions/runtime-version.ts";
 
@@ -31,6 +35,8 @@ export interface Deployment {
   readonly visitors: Place | null;
   readonly build: SiteBuild;
   readonly runtime: RuntimeBuild;
+  /** Other Workers that the site can call, as pakshi.json names them. */
+  readonly services: Services;
 }
 
 /** What a deployment would change. Nothing has been changed when it exists. */
@@ -51,14 +57,36 @@ export interface Plan extends Deployment {
   readonly leftBehind: LeftBehind | null;
 }
 
+/** The same code with other services is another version of the site. */
+const withServices = (build: SiteBuild, services: Services): SiteBuild =>
+  Object.keys(services).length
+    ? { ...build, fingerprint: fingerprint([build.fingerprint, JSON.stringify(services)]) }
+    : build;
+
+/** Cloudflare would refuse the site only after its database is made fit for the new release. */
+const checkServices = Effect.fnUntraced(function* (services: Services, secrets: readonly string[]) {
+  const twice = secrets.find((name) => Object.hasOwn(services, name));
+  if (twice !== undefined) return yield* new NameUsedTwice({ secret: twice });
+  yield* Effect.forEach(
+    Object.entries(services),
+    ([binding, worker]) =>
+      Effect.flatMap(findWorker(worker), (found) =>
+        found ? Effect.void : new ServiceMissing({ binding, worker }),
+      ),
+    { concurrency: "unbounded", discard: true },
+  );
+});
+
 const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(worker.live) : []);
 
 export const planDeployment = Effect.fn("planDeployment")(function* (asked: Deployment) {
-  const { name, build } = asked;
-  const deployment = { ...asked, runtime: withModules(asked.runtime, build.added) };
+  const { name, services } = asked;
+  const build = withServices(asked.build, services);
+  const deployment = { ...asked, build, runtime: withModules(asked.runtime, build.added) };
   const found = yield* lookAtSite(name);
   yield* refuseOwnTool(found);
   yield* checkOwner(found);
+  yield* checkServices(services, build.definition.secrets);
   const { names, site, runtime, bucket, workflows } = found;
   const { search, timeZone } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.

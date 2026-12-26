@@ -21,6 +21,7 @@ export const fr = translation<typeof en>()({
   "can.products.publish": "Mettre des articles en vente, et les retirer",
   "can.products.read": "Voir les articles",
   "can.publish": "Publier {label}",
+  "can.approve": "Approuver {label}",
   "can.read": "Voir {label}",
   "can.settings.edit": "Modifier les réglages",
   "can.stock.edit": "Compter le stock",

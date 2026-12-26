@@ -1,0 +1,18 @@
+import type { Accounts, CurrentAccount } from "@repo/accounts";
+import type { Collections } from "@repo/data";
+import type { Email } from "@repo/email";
+import type { Files } from "@repo/files";
+import type { Database, Events, Jobs } from "@repo/module/runtime";
+import type { PaymentsServices } from "@repo/payments";
+
+/** What the shop's calls and jobs can use. */
+export type Services =
+  | PaymentsServices
+  | Collections
+  | Files
+  | Accounts
+  | CurrentAccount
+  | Database
+  | Email
+  | Events
+  | Jobs;

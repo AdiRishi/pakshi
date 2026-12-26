@@ -1,0 +1,48 @@
+import type { Collections } from "@repo/data";
+import type { Email } from "@repo/email";
+import type { Files } from "@repo/files";
+import { choosing, defineModule, type Module } from "@repo/module/runtime";
+import type { PaymentsServices } from "@repo/payments";
+
+import { orders as contract, OrdersAsked } from "../contract/orders.ts";
+import { allOrders, chooseOrders, countWaiting, listOrders } from "../staff/list.ts";
+import { orderThing } from "../staff/order-thing.ts";
+import { showOrder, showSlips } from "../staff/orders.ts";
+import { priceThings, takeBack, takeBackAndRefund } from "../staff/returns.ts";
+import {
+  cancelOrder,
+  changeBuyer,
+  correctSent,
+  markCollected,
+  markReady,
+  markSent,
+  stepBack,
+} from "../staff/send.ts";
+
+const { operations, chooses } = defineModule(contract, {
+  migrations: [],
+  chooses: { "orders.list": choosing(OrdersAsked, chooseOrders) },
+  handlers: {
+    list: listOrders,
+    waiting: countWaiting,
+    get: showOrder,
+    slips: showSlips,
+    send: markSent,
+    correct_tracking: correctSent,
+    ready: markReady,
+    collected: markCollected,
+    step_back: stepBack,
+    change_buyer: changeBuyer,
+    price_of: priceThings,
+    take_back: takeBack,
+    take_back_and_refund: takeBackAndRefund,
+    cancel: cancelOrder,
+    all: allOrders,
+  },
+});
+
+/** What staff and the site's code do with orders. */
+export const orders: Pick<
+  Module<PaymentsServices | Collections | Files | Email>,
+  "operations" | "chooses" | "things"
+> = { operations, ...(chooses && { chooses }), things: { order: orderThing } };

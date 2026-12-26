@@ -1,0 +1,76 @@
+import { PlaceSchema } from "@repo/addresses/schema";
+import { addressLines } from "@repo/addresses/world";
+import { wireMoney } from "@repo/definition/wire";
+import { Call, Database, type ReadThing } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import { forStaff } from "../texts/staff/index.ts";
+import { idIn, timeOf } from "./thing.ts";
+
+const Text = Schema.NullOr(Schema.String);
+const Time = Schema.NullOr(Schema.Int);
+
+const OrderRow = Schema.Struct({
+  id: Schema.String,
+  number: Schema.NullOr(Schema.Int),
+  currency: Schema.String,
+  account_id: Text,
+  name: Text,
+  email: Text,
+  phone: Text,
+  address: Schema.NullOr(Schema.fromJsonString(PlaceSchema)),
+  tracking: Text,
+  ready_at: Time,
+  sent_at: Time,
+  cancelled_at: Time,
+  returned: Schema.Int,
+  given_back: Schema.Int,
+});
+
+/** An order for the activity log. */
+export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
+  const { sql } = yield* Database;
+  const [language] = (yield* Call).release.definition.languages;
+  const id = idIn(input);
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: OrderRow,
+    execute: () => sql`SELECT o.id, number, currency, account_id, name, email, phone, address,
+        coalesce(p.tracking, p.tracking_url) AS tracking, p.packed_at AS ready_at, p.sent_at, cancelled_at,
+        (SELECT coalesce(sum(returned), 0) FROM shop_order_lines WHERE order_id = o.id) AS returned,
+        (SELECT coalesce(sum(amount), 0) FROM shop_returns WHERE order_id = o.id) AS given_back
+      FROM shop_orders o LEFT JOIN shop_parcels p ON p.order_id = o.id WHERE o.id = ${id}`,
+  });
+  const [row] = yield* read();
+  if (!row) return null;
+  return {
+    kind: "order",
+    id,
+    name: `#${row.number ?? ""}`,
+    needs: "orders.read",
+    accountId: row.account_id,
+    fields: {
+      ready: { label: forStaff.said("log.ready"), value: timeOf(row.ready_at) },
+      sent: { label: forStaff.said("log.sent"), value: timeOf(row.sent_at) },
+      cancelled: { label: forStaff.said("log.cancelled"), value: timeOf(row.cancelled_at) },
+      tracking: { label: forStaff.said("log.tracking"), value: row.tracking },
+      name: { label: forStaff.said("log.name"), value: row.name },
+      email: { label: forStaff.said("log.email"), value: row.email },
+      phone: { label: forStaff.said("log.phone"), value: row.phone },
+      address: {
+        label: forStaff.said("log.address"),
+        value: row.address && addressLines(row.address, language).join(", "),
+      },
+      returned: {
+        label: forStaff.said("log.returned"),
+        value: row.returned,
+      },
+      givenBack: {
+        label: forStaff.said("log.givenBack"),
+        value: wireMoney(row.given_back, row.currency),
+      },
+    },
+  };
+});

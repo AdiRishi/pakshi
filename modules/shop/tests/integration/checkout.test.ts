@@ -71,14 +71,14 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
     tax: pounds(914),
   });
 
-  await shop.staff("orders.send", { id, trackingUrl: "https://post.example/AB1" });
+  await shop.staff("orders.send", { id, tracking: "https://post.example/AB1" });
   await shop.settle();
   expect(await asha.order(id)).toMatchObject({
     status: "sent",
     trackingUrl: "https://post.example/AB1",
   });
   expect(shop.emails[1]).toMatchObject({ subject: "Your order 1001 is on its way" });
-  await expect(shop.staff("orders.send", { id, trackingUrl: null })).rejects.toMatchObject({
+  await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({
     code: "condition",
   });
 });
@@ -112,7 +112,7 @@ it.each([
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(payment);
   const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   await shop.settle();
   expect(shop.emails.map(({ subject }) => subject)).toEqual(says.subjects);
   for (const { text } of shop.emails) expect(text).toContain(says.address);

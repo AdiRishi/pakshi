@@ -668,7 +668,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
 
       {asked === "send_back" && review?.kind === "asked" && (
         <SendBackDialog
-          name={review.by}
+          title={text.sendBackTitle(review.by)}
+          consequence={text.sendBackWhy(review.by)}
           onSend={async (note) => {
             await runStep({ kind: "send_back", note });
             toast.success(text.isSentBack(review.by));

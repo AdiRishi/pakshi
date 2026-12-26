@@ -1,5 +1,5 @@
 import { readGiven } from "@repo/fields";
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call, Refusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
@@ -17,6 +17,7 @@ import { shorterIn, valuesIn } from "../publishing/values-in.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { referencesIn } from "../titles/references.ts";
+import { approve, isModerated } from "../writing/moderation.ts";
 import { keepOldPaths } from "./old-paths.ts";
 import { saveRecords } from "./records.ts";
 import { inRun } from "./run-line.ts";
@@ -182,14 +183,16 @@ export const publishImported = Effect.fn("data.publishImported")(function* ({
       yield* findImported(collection, ids);
       const saving = yield* inRun({ collection, run, step: "publish", ids });
       yield* saving(
-        publishTogether(
-          collection,
-          some.map(({ publishedAt, ...one }) => ({
-            ...one,
-            collection: name,
-            imported: { publishedAt },
-          })),
-        ),
+        isModerated(collection)
+          ? transaction(approve(collection, ids))
+          : publishTogether(
+              collection,
+              some.map(({ publishedAt, ...one }) => ({
+                ...one,
+                collection: name,
+                imported: { publishedAt },
+              })),
+            ),
       );
     }),
   );

@@ -37,6 +37,7 @@ export const asPaidBy = (payment: Payment, payer: Payer | null): Payment => {
     buyerName: payment.buyerName ?? payer.name,
     buyerPlace: payer.place ?? payment.buyerPlace,
     language: payer.language,
+    followsBrowser: false,
   };
 };
 

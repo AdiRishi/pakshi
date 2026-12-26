@@ -55,13 +55,23 @@ export const accountFields = ({ accounts }: SiteDefinition): AccountFields =>
 export const longestName = 200;
 
 /** What every person has beside their address. Each is a column of its own, and empty is `null`. */
-export const aboutFields = ({ languages }: Pick<SiteDefinition, "languages">) =>
-  ({
-    name: { kind: "text", optional: true, maxLength: longestName },
-    phone: { kind: "text", optional: true, format: "phone" },
+export function aboutFields({
+  languages,
+  accounts,
+}: Pick<SiteDefinition, "languages" | "accounts">) {
+  const isOptional = (name: "name" | "phone") => !accounts?.required?.includes(name);
+  return {
+    name: { kind: "text", optional: isOptional("name"), maxLength: longestName },
+    phone: { kind: "text", optional: isOptional("phone"), format: "phone" },
     /** In which of the site's languages they get their emails. */
     language: { kind: "select", optional: true, options: languages },
-  }) satisfies Fields;
+  } satisfies Fields;
+}
+/** All that the site can want to know of a person. */
+export const personFields = (site: SiteDefinition) => ({
+  ...aboutFields(site),
+  ...accountFields(site),
+});
 
 const keyOfText = (name: string) => keyOf(name, { kind: "text" });
 const keys = {
@@ -70,6 +80,20 @@ const keys = {
   language: keyOfText("language"),
 };
 const given = (value: Stored[string]) => textOf(value).trim() || null;
+
+/** All that is stored of a person, by the keys of `personFields`. */
+export const allOf = ({
+  name,
+  phone,
+  language,
+  fields,
+}: Record<keyof typeof keys, string | null> & { readonly fields: Stored }): Stored => ({
+  ...fields,
+  // Better Auth writes an empty one for somebody new.
+  [keys.name]: name || null,
+  [keys.phone]: phone,
+  [keys.language]: language,
+});
 
 /** Tells `aboutFields` from the site's own fields, in values that were read together. */
 export function splitAbout(stored: Stored) {
@@ -104,7 +128,9 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
     if (["id", "email", ...Object.keys(aboutFields(site))].some((one) => names.includes(one)))
       return yield* refused(
         `Pakshi keeps the ${name} of every person already, so ${place} can't be a field of your own.`,
-        `Remove ${name} from fields.`,
+        ["name", "phone"].includes(name)
+          ? `Remove ${name} from fields. If everybody has to give it, write required: ["${name}"] in accounts.`
+          : `Remove ${name} from fields.`,
       );
     if (!isForAccounts(field))
       return yield* refused(

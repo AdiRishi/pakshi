@@ -151,6 +151,8 @@ export const Payment = Schema.Struct({
   returnTo: Schema.String,
   cameFrom: Schema.String,
   language: Schema.String,
+  /** Nobody knows what the buyer reads, so the page for paying takes the language of the browser. */
+  followsBrowser: Bit,
   /** `waiting`: the first payment of a plan that starts when older ones end. */
   state: Schema.Literals(["open", "waiting", "processing", "paid", "closed"]),
   /** The last try failed, and the buyer can try again. */

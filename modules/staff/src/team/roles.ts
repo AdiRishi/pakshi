@@ -158,5 +158,7 @@ export function describePermission(
   const [collection = "", last] = name.split(".");
   const verb = verbs.find((one) => one === last);
   const label = labelOf(collection, collections[collection] ?? {});
-  return verb ? forStaff.said(`can.${verb}`, { label }) : name;
+  if (!verb) return name;
+  const isApproving = verb === "publish" && Boolean(collections[collection]?.moderated);
+  return forStaff.said(isApproving ? "can.approve" : `can.${verb}`, { label });
 }

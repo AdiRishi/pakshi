@@ -142,6 +142,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         id,
         require: Effect.die(new Error("Nothing in a shop needs an account.")),
         query: Effect.map(id, (one) => sql<object>`SELECT ${one}`),
+        chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
           describe,

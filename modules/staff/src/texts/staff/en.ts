@@ -15,6 +15,7 @@ export const en = {
   "can.products.publish": "Put products in the shop, and take them out",
   "can.products.read": "See products",
   "can.publish": "Publish {label}",
+  "can.approve": "Approve {label}",
   "can.read": "See {label}",
   "can.settings.edit": "Change settings",
   "can.stock.edit": "Count stock",

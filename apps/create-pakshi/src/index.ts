@@ -7,12 +7,14 @@ import { parseArgs } from "node:util";
 import type { Manifest } from "./manifest.ts";
 
 const usage = "Usage: npm create pakshi <folder> [-- --no-install]";
+/** This command asks nothing, but people and agents say yes to every command that makes a project. */
+const yes = { type: "boolean", short: "y" } as const;
 
 function readArguments() {
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
-      options: { "no-install": { type: "boolean", default: false } },
+      options: { "no-install": { type: "boolean", default: false }, yes },
     });
     const [folder, ...others] = positionals;
     return folder === undefined || others.length ? undefined : { folder, ...values };
