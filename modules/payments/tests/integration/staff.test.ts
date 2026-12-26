@@ -8,9 +8,9 @@ const all = { search: "", show: "all", cursor: null } as const;
 
 /** What somebody has on their screen when they press the button. */
 async function lookAtRefund(site: TestSite, payment: string) {
-  const { seen } = await site.staff("money.prepare_refund", { payment });
+  const { seen, left } = await site.staff("money.prepare_refund", { payment, left: null });
   return (amount: number, keep: boolean, once: string) =>
-    site.staff("money.refund", { payment, amount: money(amount), keep, seen, once });
+    site.staff("money.refund", { payment, amount: money(amount), keep, left, seen, once });
 }
 const wentBack = async (site: TestSite) =>
   (await site.bank.refunds()).map(({ minorUnits }) => minorUnits);
@@ -35,7 +35,7 @@ async function bookStay(site: TestSite) {
 it("says what a refund would do, and then does that once", async () => {
   const site = await openSite();
   const { deposit, record } = await bookStay(site);
-  expect(await site.staff("money.prepare_refund", { payment: deposit })).toMatchObject({
+  expect(await site.staff("money.prepare_refund", { payment: deposit, left: null })).toMatchObject({
     left: money(5000),
     cancels: {
       records: [{ collection: "stays", id: record }],
@@ -61,7 +61,7 @@ it("refuses the second of two colleagues who refund at the same time", async () 
   await mira(700, true, "of-mira");
   await expect(olga(5000, true, "of-olga")).rejects.toMatchObject({
     code: "condition",
-    message: expect.stringContaining("Look at the amounts again"),
+    message: expect.stringContaining("£7.00 went back already"),
   });
   await site.settleDown();
   expect(await wentBack(site)).toEqual([700]);
@@ -78,7 +78,7 @@ it("doesn't give back what else was paid for a locker unless staff write that am
   });
   const [saved] = await listOf(site, "lockers");
   await asha.buy({ for: { lockers: saved?.id ?? "" }, once: "lock", amount: 300, title: "A lock" });
-  expect(await site.staff("money.prepare_refund", { payment: locker })).toMatchObject({
+  expect(await site.staff("money.prepare_refund", { payment: locker, left: null })).toMatchObject({
     cancels: { memberships: ["A locker"], usual: money(500), most: money(800) },
   });
   await (

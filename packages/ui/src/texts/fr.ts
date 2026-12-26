@@ -137,6 +137,8 @@ export const french: UiTexts = {
     selected: (count) => `${write(count)} ${count > 1 ? "sélectionnés" : "sélectionné"}`,
     selectMatching: (count) => `Sélectionner les ${write(count)}`,
     toActions: "Aller à ce que vous pouvez en faire",
+    atMostAtOnce: (most) =>
+      `${write(most)} à la fois au maximum. Réduisez la liste avec un filtre.`,
     clearSelection: "Effacer",
     actionsFor: (name) => `Actions pour ${name}`,
     count: (shown, total) =>

@@ -17,7 +17,7 @@ export const openReferral = createServerFn()
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     // Another school's referral is `null` here, whatever the ID in the address is.
-    const referral = await site.data.referrals.mine.get(data.id);
+    const referral = await site.data.referrals.mine.get({ id: data.id });
     if (!referral) throw notFound();
     return referral;
   });

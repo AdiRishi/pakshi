@@ -16,14 +16,12 @@ import {
   type Values,
 } from "@repo/fields";
 import { Call, Database, staffRefusal, tell } from "@repo/module/runtime";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accounts } from "../contract/index.ts";
 import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
-import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import {
   addressTaken,
@@ -36,17 +34,18 @@ import {
 } from "./create.ts";
 import { checkOpens } from "./opens.ts";
 import {
+  changedTo,
+  checkVersion,
   findPerson,
   findPersonByEmail,
   hasSignedIn,
   noAccount,
   ownerOf,
   type PersonRow,
-  versionOf,
 } from "./rows.ts";
 
 type Change = Partial<
-  Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at" | "unfinished_since">
+  Pick<PersonRow, "email" | "name" | "phone" | "language" | "fields" | "may_sign_in">
 >;
 
 /** An account has a value for each required field, and a person without one can lack some. */
@@ -75,7 +74,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
     Effect.gen(function* () {
       const before = yield* findPerson(id);
       if (!before) return yield* noAccount(id);
-      const next: PersonRow = { ...before, ...(yield* change(before)) };
+      const next = yield* changedTo(before, { ...before, ...(yield* change(before)) });
       const { email, name, phone, language, fields, may_sign_in } = next;
       const isNew = may_sign_in && !before.may_sign_in;
       yield* checkFindable(next);
@@ -98,7 +97,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)},
           may_sign_in = ${Number(may_sign_in)},
-          updated_at = ${timeText(yield* Clock.currentTimeMillis)} WHERE id = ${id}`,
+          updated_at = ${next.updated_at}, version = ${next.version} WHERE id = ${id}`,
         ...(yield* useFiles(id, fields)),
         ...(isNew ? yield* tellCreated(yield* asAccount(next)) : []),
       ]);
@@ -173,7 +172,7 @@ const missingOf = (fields: AccountFields, before: Stored, given: Stored): Stored
 
 interface Changing {
   /** With one, it is refused if the person isn't as they were then. */
-  readonly version?: string;
+  readonly version?: string | undefined;
   /** Another address, or `null` for none. */
   readonly email?: string | null | undefined;
   /** Whether they can sign in from now on. */
@@ -198,8 +197,8 @@ export const updatePerson = Effect.fnUntraced(function* (
   return yield* savePerson(
     id,
     Effect.fnUntraced(function* (before) {
-      if (version !== undefined && version !== (yield* versionOf(before)))
-        return yield* staffRefusal("condition", forStaff.said("person.changed"));
+      yield* checkVersion(before, version);
+      if (letIn) yield* asAccount(before);
       const hasAccount = before.may_sign_in || letIn;
       yield* refuseProblems(
         "accounts",

@@ -9,6 +9,7 @@ import {
   Page,
   PhoneField,
   PickField,
+  RadioField,
   TextField,
   useForm,
   type Refused,
@@ -223,6 +224,8 @@ test.each([
   expect(amounts.at(-1)).toBe(stored);
 });
 
+const reasons = [{ value: "wrong", label: "It was wrong" }];
+
 function Refund({ onRefund }: { onRefund: (amount: number | null) => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const form = useForm<{ amount: number | null }>({
@@ -239,12 +242,36 @@ function Refund({ onRefund }: { onRefund: (amount: number | null) => void }) {
         title="Refund"
         submit="Send it"
         done="Refunded"
+        needsPerson={{ kind: "refund", consequence: "It goes back to their card." }}
       >
         <MoneyField label="Amount" currency="GBP" max={50_00} {...form.field("amount")} />
+        <RadioField label="Why?" choices={reasons} value="wrong" onChange={() => {}} />
       </FormDialog>
     </>
   );
 }
+
+test("Enter in a field of a dialog that moves money only leads to its button", async () => {
+  const refunded: (number | null)[] = [];
+  show(<Refund onRefund={(amount) => void refunded.push(amount)} />);
+  await press("Open");
+  const amount = screen.getByLabelText<HTMLInputElement>("Amount");
+  const button = screen.getByRole("button", { name: "Send it" });
+  for (const field of [amount, screen.getByRole("radio", { name: "It was wrong" })]) {
+    field.focus();
+    // What a browser does with this key, and jsdom doesn't.
+    fireEvent.keyDown(field, { key: "Enter" });
+    act(() => amount.form?.requestSubmit(button));
+    fireEvent.keyUp(button, { key: "Enter" });
+    await settle();
+    expect(refunded).toEqual([]);
+    expect(document.activeElement).toBe(button);
+  }
+  // Whoever holds it down has the focus on the button by then, and hasn't pressed that.
+  expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+  await press("Send it");
+  expect(refunded).toEqual([50_00]);
+});
 
 test("every way to close a dialog asks before it loses what somebody typed", async () => {
   show(<Refund onRefund={() => {}} />);

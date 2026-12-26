@@ -26,7 +26,7 @@ import {
   searchLayer,
   wordsOnly,
 } from "@repo/search/runtime";
-import { followProducts, orderGoods, shopLayer } from "@repo/shop/runtime";
+import { followProducts, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -90,7 +90,7 @@ export const servicesOf = (bound: Bound, storage: SiteStorage, key: Redacted.Red
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, dataLayer)),
     Layer.provideMerge(
-      Layer.mergeAll(afterDeletingLayer, orderGoods, Books.layer, providers(Boolean(SIMULATED))),
+      Layer.mergeAll(afterDeletingLayer, Books.layer, providers(Boolean(SIMULATED))),
     ),
     Layer.provideMerge(followProducts),
     Layer.provideMerge(

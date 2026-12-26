@@ -15,6 +15,7 @@ import {
   notice,
   show,
   type Visit,
+  textIn,
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -38,7 +39,6 @@ import { missingFields } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forOwner, isRecent, signInAgain } from "./owner.ts";
 import { accountPath, newAddressPath, signOutPath } from "./paths.ts";
-import { textIn } from "./sign-in.ts";
 
 const deletePath = `${accountPath}/delete` as const;
 const everywherePath = `${accountPath}/sign-out-everywhere` as const;

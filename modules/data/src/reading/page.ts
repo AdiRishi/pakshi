@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { holdsMany } from "@repo/fields";
-import { type Order, readPage, Refusal } from "@repo/module/runtime";
+import { type HowMuch, type Order, readPage, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
@@ -31,12 +31,9 @@ export interface ListAsked {
   readonly currency?: string | undefined;
 }
 
-export interface PageAsked extends ListAsked {
+export interface PageAsked extends ListAsked, HowMuch {
   /** What to select from `e`, as SQL. */
   readonly columns: string;
-  readonly limit: number;
-  readonly cursor: string | null;
-  readonly total?: boolean | undefined;
 }
 
 /**
@@ -114,7 +111,10 @@ export const readPageOf = Effect.fnUntraced(function* ({
   columns,
   limit,
   cursor,
+  skip,
   total,
+  onlyCounts,
+  isLenient,
   ...asked
 }: PageAsked) {
   const { collection, list, wanted, orderBy } = asked;
@@ -124,7 +124,10 @@ export const readPageOf = Effect.fnUntraced(function* ({
     columns,
     limit,
     cursor,
+    skip,
     total,
+    onlyCounts,
+    isLenient,
     // The condition without its values, because "still to come" is another time on each page. A
     // price sorts by its amount in one currency, and a cursor belongs to that one.
     list: [

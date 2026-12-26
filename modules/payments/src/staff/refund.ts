@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
+import type { Attempt } from "../books/rows.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { Providers } from "../providers.ts";
@@ -13,8 +14,9 @@ import { askFirst } from "../refunding/ask-first.ts";
 import { decideTaken } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
-import { startRefund, stateOf } from "../refunding/refund.ts";
+import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
+import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -22,18 +24,25 @@ import { openAlerts } from "./alerts.ts";
 import { staffName } from "./lines.ts";
 import { missing } from "./payments.ts";
 
+const nameOnce = (once: string) => `staff:${once}`;
+
 /** What can go back, and what would end with it. The rules answer it as they answer a refund. */
 export const prepareRefund = Effect.fnUntraced(function* ({
   payment: id,
+  once,
+  left,
 }: InputOf<typeof money, "prepare_refund">) {
-  const payment = yield* (yield* Books).payments.one(id);
+  const { payments, refunds, sql } = yield* Books;
+  const payment = yield* payments.one(id);
   if (!payment) return yield* missing();
   yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
+  const [given] =
+    once === undefined ? [] : yield* refunds.find(sql`target = ${id} AND once = ${nameOnce(once)}`);
+  // Whoever hears of their own refund doesn't have to know what is left.
+  if (!given) yield* checkLeft(leftOf(facts, id), left ?? undefined, payment.currency);
   const { currency, opens, subscriptionId, accountId } = payment;
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
-  const leftOf = (one: string) =>
-    totalOf(facts.payments.find((other) => other.id === one)?.holdings ?? []);
   const everything = { target: { payment: id }, amount: null, currency: null, keep: false };
   const all = planReturn({ ...everything, anyway: true }, facts);
   if ("refused" in all) return yield* Effect.die(new Error(`Nothing refuses it: ${all.refused}`));
@@ -46,10 +55,12 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   const order = payment.goods !== null && !isOver ? payment.title : null;
   const canCancel =
     all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
+  const paidWith = yield* (yield* Books).attempts.one(payment.paidBy);
   const others = Map.groupBy(all.parts, (part) => part.payment);
   others.delete(id);
   return {
-    left: money(leftOf(id)),
+    given: given ? money(given.asked ?? 0) : null,
+    left: money(leftOf(facts, id)),
     cancels: canCancel
       ? {
           records: all.removes,
@@ -61,18 +72,18 @@ export const prepareRefund = Effect.fnUntraced(function* ({
             title: facts.rows.payments.get(other)?.title ?? "",
             amount: money(totalOf(parts)),
           })),
-          usual: money(isUsual ? totalOf(all.parts) : leftOf(id)),
+          usual: money(isUsual ? totalOf(all.parts) : leftOf(facts, id)),
         }
       : null,
-    byHandAt: yield* byHandAt(payment.paidBy),
+    byHandAt: yield* byHandAt(paidWith),
+    wasByHand: paidWith !== null && wayOf(paidWith) !== null,
     seen: yield* stateOf(facts),
   };
 });
 
 /** The provider that Pakshi can't give this back with. Keys that don't work now may do so soon. */
-const byHandAt = Effect.fnUntraced(function* (paidBy: string | null) {
-  const attempt = yield* (yield* Books).attempts.one(paidBy);
-  if (!attempt) return null;
+const byHandAt = Effect.fnUntraced(function* (attempt: Attempt | null) {
+  if (!attempt || wayOf(attempt)) return null;
   const { about, get } = yield* Providers;
   if (!(yield* about(attempt.provider))) return attempt.provider;
   const provider = yield* Effect.option(get(attempt.provider));
@@ -85,6 +96,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
   payment,
   amount,
   keep,
+  left,
   seen,
   once,
 }: InputOf<typeof money, "refund">) {
@@ -97,9 +109,10 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     target: { payment },
     amount: { minorUnits, currency },
     keep,
-    once: `staff:${once}`,
+    once: nameOnce(once),
     cause: { _tag: "staff", name: yield* staffName },
     seen,
+    left,
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
   yield* decideTaken(payment);
 });

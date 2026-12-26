@@ -1,4 +1,4 @@
-import { type FieldDefinition, type FieldKind, type Fields } from "@repo/definition";
+import { type FieldDefinition, type FieldKind, type Fields, startOf } from "@repo/definition";
 import {
   wireDate,
   wireMoney,
@@ -147,23 +147,11 @@ function encodeValue(field: FieldDefinition, value: Value, place: Place): Json {
   return encode ? encode(value, field, place) : (value as Json);
 }
 
-/** What a field holds that was left out, for whoever reads it. */
-function leftOut(field: FieldDefinition): Json {
-  if ("default" in field && field.default !== undefined) return field.default;
-  if (field.kind === "boolean") return false;
-  if (field.kind === "group" && !field.optional)
-    return Object.fromEntries(
-      Object.entries(field.fields).map(([name, inside]) => [name, leftOut(inside)]),
-    );
-  const isList = field.kind === "list" || field.kind === "blocks";
-  return isList || ("many" in field && field.many === true) ? [] : null;
-}
-
 /** Writes values as their fields say. What is `undefined` was left out. */
 export function encodeFields(fields: Fields, values: ValueObject, place: Place) {
   const { name, fillIn } = place;
   const encoded: { [field: string]: Json } = fillIn
-    ? Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, leftOut(field)]))
+    ? Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, startOf(field)]))
     : {};
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) continue;

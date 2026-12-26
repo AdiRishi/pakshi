@@ -4,11 +4,13 @@ import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */
-const Opens = Schema.Record(
+export const Opens = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Array(Schema.String)]),
 );
 export type Opens = typeof Opens.Type;
+/** The same as it is stored, always with a list. */
+export const OpensItems = Schema.Record(Schema.String, Schema.Array(Schema.String));
 
 const Holder = Schema.Struct({
   account: Person,
@@ -33,6 +35,14 @@ export const Grant = Schema.Struct({
   since: Schema.Int,
   until: Schema.NullOr(Schema.Int),
 });
+
+/** Everybody whom `accounts.list` finds can be chosen. */
+const many = { list: "accounts.list", takes: "accountId", version: "version" } as const;
+const whom = {
+  accountId: Schema.String,
+  /** The person's own. If somebody has changed them since, that is refused with `condition`. */
+  version: Schema.optionalKey(Schema.String),
+};
 
 export const access = contract("access", {
   operations: {
@@ -69,18 +79,18 @@ export const access = contract("access", {
     }),
     give: operation({
       says: "Gives access without a payment. Giving the same again replaces when it ends.",
-      input: { accountId: Schema.String, opens: Opens, until: Schema.NullOr(WireDate) },
+      input: { ...whom, opens: Opens, until: Schema.NullOr(WireDate) },
       output: Schema.Void,
       who: { staff: { can: "people.edit" } },
-      many: { list: "accounts.list", takes: "accountId" },
+      many,
       thing: "access",
     }),
     end: operation({
-      says: "Ends what was given. What somebody paid for stays open until that is refunded or over.",
-      input: { accountId: Schema.String, opens: Opens },
+      says: "Ends what was given. What somebody paid for stays open until that is refunded or over. Staff hear it if there was nothing to end.",
+      input: { ...whom, opens: Opens },
       output: Schema.Void,
       who: { staff: { can: "people.edit" } },
-      many: { list: "accounts.list", takes: "accountId" },
+      many,
       thing: "access",
     }),
   },

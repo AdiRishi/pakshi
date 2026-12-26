@@ -1,8 +1,8 @@
-import { isGallery, type FieldDefinition } from "@repo/definition";
+import { labelOf, isGallery, type FieldDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { Mark, type Column, type TitleColumn } from "@repo/ui";
 
-import { nameOf, useDescribe, type Titles } from "../fields/describe.ts";
+import { useDescribe, type Titles } from "../fields/describe.ts";
 import { isRecording } from "../fields/player.tsx";
 import { readFile, readImage, readItems, type Values } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
@@ -31,7 +31,7 @@ const firstPicture = (value: Json | undefined) =>
     .find(Boolean);
 
 interface Options {
-  collection: Collection;
+  collection: Pick<Collection, "made" | "title" | "fields" | "columns" | "filters" | "todo">;
   titles: Titles;
   playing: Playing;
   /** For a list that nobody can sort, such as the deleted ones. */
@@ -76,7 +76,7 @@ export function useFieldColumns<Row extends FieldRow>({
     const value = row.values[name];
     const file = field.kind === "file" ? readFile(value) : undefined;
     if (file && isRecording(file)) {
-      const about = `${row.title}, ${nameOf(name, field)}`;
+      const about = `${row.title}, ${labelOf(name, field)}`;
       return <PlayButton row={row.id} column={name} about={about} playing={playing} />;
     }
     const said = describe(field, value, titles);
@@ -90,7 +90,7 @@ export function useFieldColumns<Row extends FieldRow>({
     return [
       {
         name,
-        label: nameOf(name, field),
+        label: labelOf(name, field),
         isSortable: isSortable(name),
         isNumber: field.kind === "number" || field.kind === "money" || field.kind === "amount",
         isText: name === long,
@@ -103,7 +103,7 @@ export function useFieldColumns<Row extends FieldRow>({
   const titleField = title === null ? undefined : fields[title];
   const titleColumn: TitleColumn<Row> = {
     name: title ?? "title",
-    label: title !== null && titleField ? nameOf(title, titleField) : text.name,
+    label: title !== null && titleField ? labelOf(title, titleField) : text.name,
     isSortable: title !== null && isSortable(title),
     textOf: (row) => row.title || text.untitled,
     ...(picture !== undefined && {

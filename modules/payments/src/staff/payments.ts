@@ -9,6 +9,7 @@ import { Books } from "../books/books.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
 import type { money } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
+import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -71,6 +72,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
   const theirs = yield* staffReader;
   const left = (yield* holdings.of([id])).get(id) ?? [];
   const attempt = yield* attempts.one(paidBy);
+  const byHand = attempt && wayOf(attempt);
   const refunds = yield* allRefunds.find(
     sql`(source = ${id} OR payment_id = ${id})
       AND (state <> 'done' OR counts_at IS NOT NULL)`,
@@ -85,8 +87,11 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     order: payment.goods,
     opens,
     metadata,
-    provider: attempt && (yield* providerTitle(attempt.provider)),
+    provider: attempt && !byHand ? yield* providerTitle(attempt.provider) : null,
     reference: attempt?.reference ?? null,
+    byHand,
+    isOwnBill: payment.bill !== null,
+    instead: payment.instead,
     refunds: refunds.map((one) => ({
       id: one.id,
       amount: wireMoney(one.amount, one.currency),

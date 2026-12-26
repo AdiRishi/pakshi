@@ -136,6 +136,8 @@ interface Options {
   readonly bankIs?: BankChange | ((real: PaymentProvider) => BankChange);
 }
 
+const aMoment = Effect.promise(() => scheduler.wait(0));
+
 /** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
 export async function openSite({ definition: site = definition, bankIs }: Options = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
@@ -172,6 +174,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           canSignIn: () => Effect.succeed(true),
           findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
           exists: () => sql<object>`SELECT 1`,
+          versionOf: () => Effect.succeed("1"),
         }),
       );
     }),
@@ -194,7 +197,8 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           byLink,
           bank: {
             ...bank,
-            mood: Effect.andThen(alive, bank.mood),
+            // Every question begins with this, and a real bank never answers at once.
+            mood: Effect.andThen(aMoment, Effect.andThen(alive, bank.mood)),
             openCheckout: (checkout) => lasts(bank.openCheckout(checkout)),
             closeCheckout: (id) => lasts(bank.closeCheckout(id)),
             makeCharge: (charge) => lasts(bank.makeCharge(charge)),

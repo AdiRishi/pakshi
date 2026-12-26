@@ -1,3 +1,4 @@
+import { labelOf } from "@repo/definition";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import clsx from "clsx";
@@ -9,7 +10,7 @@ import { Button } from "../components/button.tsx";
 import { DownloadButton } from "../components/download-button.tsx";
 import { Empty, Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { useTableRoom } from "../components/use-width.ts";
-import { nameOf, useDescribe } from "../fields/describe.ts";
+import { useDescribe } from "../fields/describe.ts";
 import { ShowAll } from "../fields/show.tsx";
 import { Page } from "../layout/page.tsx";
 import { NotFound } from "../shell/not-found.tsx";
@@ -80,7 +81,7 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
                       isNumber(field.kind) ? "text-right" : "text-left",
                     )}
                   >
-                    {nameOf(name, field)}
+                    {labelOf(name, field)}
                   </th>
                 ))}
               </tr>

@@ -32,7 +32,7 @@ export function senderOf(
   const inPath = site.languages.find((language) => page?.pathname.split("/").includes(language));
   const wanted = inPath ?? headers.get("Accept-Language") ?? "";
   return {
-    visit: { url, headers, language: chooseLanguage(wanted, site), framed: false },
+    visit: { url, params: {}, headers, language: chooseLanguage(wanted, site), framed: false },
     wantsJson: headers.get("Accept")?.includes("application/json") === true,
     page: isOwn ? page.pathname + page.search : "/",
     place: `#${encodeURIComponent(formAnchor(form))}`,

@@ -12,6 +12,8 @@ type ValuesForm = ReturnType<typeof useForm<Record<string, Json>>>;
 export interface RecordForm extends ValuesForm {
   /** What the server refused, by the path of the field. */
   readonly problems: ReadonlyMap<string, Problem>;
+  /** Whether nothing is needed yet of what the site needs. */
+  readonly canWait: boolean;
   /** The value now. A file can arrive long after the page was drawn. */
   readonly readNow: (name: string) => Json | undefined;
 }
@@ -34,20 +36,30 @@ interface Options {
   saved: Values;
   /** Also needed, beside the fields of the site. */
   required?: readonly string[];
+  /** Whether the fields that the site needs are needed already. They are if it is left out. */
+  isWhole?: (values: Values) => boolean;
   /** Sends what somebody changed, or everything of something new. */
   send: (values: Values, changes: Values) => Promise<Refused<Record<string, Json>> | void>;
 }
 
 /** A form for fields that the site defines. What the server refuses stands at its field. */
-export function useRecordForm({ fields, saved, required = [], send }: Options): RecordForm {
+export function useRecordForm({
+  fields,
+  saved,
+  required = [],
+  isWhole,
+  send,
+}: Options): RecordForm {
   const [refused, setRefused] = useState<readonly Problem[]>([]);
   const [changed, setChanged] = useState<readonly string[]>([]);
   const form = useForm<Record<string, Json>>({
     saved: Object.fromEntries(
       [...Object.keys(fields), ...required].map((name) => [name, saved[name] ?? null]),
     ),
-    required: [
-      ...Object.keys(fields).filter((name) => fields[name] && isNeeded(fields[name])),
+    required: (values) => [
+      ...(isWhole?.(values) === false
+        ? []
+        : Object.keys(fields).filter((name) => fields[name] && isNeeded(fields[name]))),
       ...required,
     ],
     save: async (values, changes) => {
@@ -59,10 +71,16 @@ export function useRecordForm({ fields, saved, required = [], send }: Options): 
       try {
         return await send(values, Object.fromEntries(sent));
       } catch (error) {
-        if (!(error instanceof StaffRefusal) || !error.problems.length) throw error;
-        setRefused(error.problems);
+        if (!(error instanceof StaffRefusal)) throw error;
+        const { message } = error;
+        const ofFields = error.fields.flatMap((name): readonly Problem[] =>
+          fields[name] ? [{ field: name, path: name, label: name, message }] : [],
+        );
+        const found = error.problems.length ? error.problems : ofFields;
+        if (!found.length) throw error;
+        setRefused(found);
         const mistakes: Mistakes<Record<string, Json>> = Object.fromEntries(
-          error.problems.map(({ path, message }) => [path, message]),
+          found.map((problem) => [problem.path, problem.message]),
         );
         return { mistakes };
       }
@@ -82,6 +100,7 @@ export function useRecordForm({ fields, saved, required = [], send }: Options): 
   }
   return {
     ...form,
+    canWait: isWhole?.(form.values) === false,
     change(name, value) {
       setChanged((now) => [...now, name]);
       form.change(name, value);

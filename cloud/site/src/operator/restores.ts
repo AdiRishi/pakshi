@@ -13,7 +13,10 @@ const only = "only";
  */
 export async function lookForRestore() {
   const platform = openPlatform();
-  const [record, last] = await Promise.all([site.data.lastTime.get(only), platform.lastTime()]);
+  const [record, last] = await Promise.all([
+    site.data.lastTime.get({ id: only }),
+    platform.lastTime(),
+  ]);
   const time = site.now();
   const wasRestored = last !== null && (record === null || record.time < last);
   await site.batch((data) => {

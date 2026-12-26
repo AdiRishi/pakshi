@@ -4,15 +4,16 @@ import * as Effect from "effect/Effect";
 
 import { accounts } from "../contract/index.ts";
 import { codeOf } from "../sign-in/stored-code.ts";
-import { findPerson, noAccount } from "./rows.ts";
+import { checkVersion, findPerson, noAccount } from "./rows.ts";
 
 /** Deletes a person and everything that belongs to them, and tells the site. */
-export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
+export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string, version?: string) {
   const { sql, batch, transaction } = yield* Database;
   yield* transaction(
     Effect.gen(function* () {
       const person = yield* findPerson(id);
       if (!person) return yield* noAccount(id);
+      yield* checkVersion(person, version);
       yield* tell(accounts, "erased", { account: id });
       // Somebody else can have one of the former addresses by now.
       const addresses = sql<object>`SELECT ${person.email} UNION

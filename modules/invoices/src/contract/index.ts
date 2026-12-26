@@ -117,6 +117,21 @@ export const invoices = contract("invoices", {
       who: reading,
       reads: true,
     }),
+    issued_between: operation({
+      says: "What a module sold according to its invoices of some time, the oldest first. They stay when the books go back to an earlier moment.",
+      /** In milliseconds since 1970, both included. */
+      input: { source: Schema.String, from: Schema.Int, until: Schema.Int },
+      output: Schema.Array(
+        Schema.Struct({
+          sourceId: Schema.String,
+          number: Schema.String,
+          title: Schema.String,
+          buyer: Schema.String,
+        }),
+      ),
+      who: byModules,
+      reads: true,
+    }),
     attach: operation({
       says: "The document that was issued under a name, with its PDF for an email.",
       input: { once: Schema.String },

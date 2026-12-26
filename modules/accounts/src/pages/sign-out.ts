@@ -1,11 +1,19 @@
-import { button, form as formTo, hidden, html, leave, returnAddress, show } from "@repo/pages";
+import {
+  button,
+  form as formTo,
+  hidden,
+  html,
+  leave,
+  returnAddress,
+  show,
+  textIn,
+} from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { endSession, noSession, whoIsThere } from "../sessions/sessions.ts";
 import { forVisitors } from "../texts/index.ts";
 import { signOutPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { textIn } from "./sign-in.ts";
 
 export const signOutRoutes = [
   /** It asks first, because any page can have a link or a picture with this address. */

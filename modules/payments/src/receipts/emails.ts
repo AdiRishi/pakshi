@@ -211,7 +211,7 @@ export const startsLaterEmail = defineEmail({
 interface GoneBack extends Sale {
   readonly document: Issued | null;
 }
-/** The three emails about money that isn't ours any more. The amount stands below in any case. */
+/** The emails about money that isn't ours any more. The amount stands below in any case. */
 const moneyBack = (label: "mail.goesBack" | "mail.takenBack") =>
   ({
     labels: { ...labels, ...amountLabel },
@@ -358,6 +358,86 @@ export const failedEmail = defineEmail({
   })),
 });
 
+/** Staff had written down money that never came. */
+export const mistakenEmail = defineEmail({
+  id: "payments.mistaken",
+  title: forStaff.said("email.mistaken"),
+  when: forStaff.said("email.mistakenWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.mistaken",
+    heading: "mail.mistakenHeading",
+    opening: "mail.mistakenWhy",
+    button: "mail.payHere",
+  },
+  labels: { ...labels, ...amountLabel },
+  write: (
+    {
+      title,
+      amount,
+      document,
+      pay,
+    }: GoneBack & {
+      /** Where they pay it now. `null` if it is cancelled too. */
+      readonly pay: string | null;
+    },
+    reader,
+  ) => {
+    const say = forVisitors.in(reader);
+    return {
+      values: { title, amount },
+      url: pay ?? undefined,
+      parts: [
+        ...(pay === null
+          ? [{ text: say("mail.mistakenOver") }]
+          : [{ table: [], total: [say("mail.due"), reading(reader).money(amount)] as const }]),
+        ...documentLink(document, reader),
+      ],
+    };
+  },
+  example: Effect.map(example, ({ title, amount, creditNote, link }) => ({
+    title,
+    amount,
+    document: creditNote,
+    pay: link,
+  })),
+});
+
+/** For money that staff took themselves, so no bank brings it back. */
+export const backByHandEmail = defineEmail({
+  id: "payments.back_by_hand",
+  title: forStaff.said("email.backByHand"),
+  when: forStaff.said("email.backByHandWhen"),
+  says: forVisitors,
+  texts: { subject: "mail.back", heading: "mail.backHeading", opening: "mail.backByHandWhy" },
+  ...moneyBack("mail.goesBack"),
+});
+
+export const billEmail = defineEmail({
+  id: "payments.bill",
+  title: forStaff.said("email.bill"),
+  when: forStaff.said("email.billWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.bill",
+    heading: "mail.billHeading",
+    opening: "mail.billWhy",
+    button: "mail.payHere",
+  },
+  labels: { ...labels, ...amountLabel },
+  write: ({ title, amount, pay }: Sale & { readonly pay: string }, reader) => ({
+    values: { title, amount },
+    url: pay,
+    parts: [
+      {
+        table: [],
+        total: [forVisitors.in(reader)("mail.due"), reading(reader).money(amount)],
+      },
+    ],
+  }),
+  example: Effect.map(example, ({ title, amount, link }) => ({ title, amount, pay: link })),
+});
+
 export const toPayEmail = defineEmail({
   id: "payments.to_pay",
   title: forStaff.said("email.to_pay"),
@@ -428,10 +508,13 @@ export const paymentEmails = [
   startsLaterEmail,
   lateInvoiceEmail,
   backEmail,
+  backByHandEmail,
   lateCreditNoteEmail,
   disputedEmail,
   lateEmail,
+  mistakenEmail,
   failedEmail,
+  billEmail,
   toPayEmail,
   stoppedEmail,
   overEmail,

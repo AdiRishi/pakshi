@@ -1,29 +1,36 @@
-import { infiniteQueryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
+import type { Values } from "../fields/values.ts";
 
 export type Person = Answer<"accounts.open">;
 
-/** The cursor of the first page. */
-const start: string | null = null;
-
-export function peopleQuery(search: string | null) {
-  return infiniteQueryOptions({
-    queryKey: ["accounts.list", search],
-    queryFn: ({ pageParam }) => api.call("accounts.list", { search, cursor: pageParam }),
-    initialPageParam: start,
-    getNextPageParam: ({ nextCursor }) => nextCursor,
-    select: ({ pages }) => pages.flatMap(({ items }) => items),
+/** One page of the list. A new question ends the one before. */
+export const peopleQuery = (input: Question<"accounts.list">) =>
+  queryOptions({
+    queryKey: ["accounts.list", input],
+    queryFn: ({ signal }) => api.call("accounts.list", input, { signal }),
   });
-}
 
 export const personQuery = (id: string) => ask("accounts.open", { id });
 
-/** After a change, the list and the page of the person are read again. */
+/** With what belongs to them, which goes when they are deleted. */
+const lists = ["accounts.list", "accounts.open", "access.list", "records.list"];
+
+/** After a change, everything that could show the old state is read again. */
 export const refreshPeople = (client: QueryClient) =>
   client.invalidateQueries({
-    predicate: ({ queryKey: [call] }) => call === "accounts.list" || call === "accounts.open",
+    predicate: ({ queryKey }) => lists.some((one) => one === queryKey[0]),
   });
+
+/** Everything that a form can change, whether Pakshi or the site has the field. */
+export const valuesOf = ({ values, name, email, phone, language }: Person): Values => ({
+  ...values,
+  name,
+  email,
+  phone,
+  language,
+});
 
 /** What access opens instead of one entry: all of a collection, now and later. */
 export const everything = "all";
