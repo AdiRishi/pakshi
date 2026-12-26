@@ -1471,6 +1471,9 @@ importers:
       '@repo/transcripts':
         specifier: workspace:*
         version: link:../transcripts
+      '@repo/visits':
+        specifier: workspace:*
+        version: link:../visits
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1991,6 +1994,37 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  modules/visits:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing

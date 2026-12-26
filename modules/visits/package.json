@@ -1,0 +1,28 @@
+{
+  "name": "@repo/visits",
+  "private": true,
+  "description": "Counts views and visits by day on the clock of the site.",
+  "type": "module",
+  "exports": {
+    "./contract": "./dist/contract.js",
+    "./runtime": "./dist/runtime.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/definition": "workspace:*",
+    "@repo/module": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

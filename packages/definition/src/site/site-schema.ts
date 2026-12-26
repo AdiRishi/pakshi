@@ -127,6 +127,7 @@ const Studio = Schema.Struct({
       media: optional(Name),
       menus: optional(Name),
       oldAddresses: optional(Name),
+      visits: optional(Name),
     } satisfies { readonly [P in StudioPage]: Schema.Top }),
   ),
   /** Without it, Studio puts everything into an order of its own. */

@@ -76,6 +76,7 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = visit.onlyLooks ? asPreview(finished, draft) : finished;
     const answer = leaveCookies(visit, shown);
+    visit.countPage?.(request, answer);
     return nameVersion(request, env, visit.hasPrivateLink ? keepPrivate(answer) : answer);
   }
 
