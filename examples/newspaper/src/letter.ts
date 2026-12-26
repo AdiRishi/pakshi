@@ -25,13 +25,13 @@ export async function askForLetter(email: string, language: Language) {
     if (refused(error, "too_many")) return "attendre";
     throw error;
   }
-  const known = await site.data.readers.get({ email });
+  const known = await site.system.data.readers.get({ email });
   if (!known?.confirmed) {
-    const { id } = await site.data.readers.upsert({ email }, { language });
-    const reader = await site.data.readers.get({ id }, { withPrivate: true });
+    const { id } = await site.system.data.readers.upsert({ email }, { language });
+    const reader = await site.system.data.readers.get({ id }, { withPrivate: true });
     const { subject, text, otherwise } = confirmation[language];
     if (reader)
-      await site.email.send({
+      await site.system.email.send({
         to: email,
         subject,
         text: `${text}\n\n${reader.confirm.url}\n\n${otherwise}`,
@@ -43,16 +43,16 @@ export async function askForLetter(email: string, language: Language) {
 }
 
 export async function confirmLetter(token: string) {
-  const reader = await site.data.readers.get({ confirm: token });
+  const reader = await site.system.data.readers.get({ confirm: token });
   if (!reader) return { language: "fr", state: "inconnue" } as const;
-  await site.data.readers.update(reader.id, { confirmed: true });
+  await site.system.data.readers.update(reader.id, { confirmed: true });
   return { language: reader.language, state: "confirmee" } as const;
 }
 
 export async function stopLetter(token: string) {
-  const reader = await site.data.readers.get({ stop: token });
+  const reader = await site.system.data.readers.get({ stop: token });
   if (!reader) return { language: "fr", state: "inconnue" } as const;
-  await site.data.readers.delete(reader.id);
+  await site.system.data.readers.delete(reader.id);
   return { language: reader.language, state: "arretee" } as const;
 }
 
@@ -81,7 +81,7 @@ export async function sendSome(
   day: string,
   cursor: string | null,
 ) {
-  const { items, nextCursor } = await site.data.readers.list({
+  const { items, nextCursor } = await site.system.data.readers.list({
     where: { confirmed: true },
     withPrivate: true,
     limit: 50,
@@ -89,7 +89,7 @@ export async function sendSome(
   });
   for (const { id, email, language, stop } of items) {
     const { subject, text } = letters[language];
-    await site.email.send({
+    await site.system.email.send({
       to: email,
       subject,
       text: `${text}\n\n${words[language].letterStop} ${stop.url}`,

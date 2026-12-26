@@ -18,7 +18,7 @@ async function ask(call: string, input: Json, file?: File) {
       extension: null,
       run: null,
       pressedBy: null,
-      actor: "business",
+      actor: "visitor",
     }),
   );
   if (file) body.set("0", file);
@@ -69,7 +69,7 @@ it("does nothing a second time that changes something", async () => {
         extension: null,
         run: null,
         pressedBy: null,
-        actor: "business",
+        actor: "visitor",
       }),
     });
   const booking = { change: "create", collection: "bookings", mine: false, id: "a" };

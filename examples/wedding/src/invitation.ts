@@ -9,7 +9,7 @@ import { site } from "./site";
 import { type ages, parts, type Language, type Part } from "./wedding";
 
 export async function findHousehold(token: string) {
-  const household = await site.data.households.get({ link: token });
+  const household = await site.system.data.households.get({ link: token });
   if (!household) throw notFound();
   return household;
 }
@@ -85,7 +85,7 @@ export async function saveAnswers(token: string, { song, guests: given }: Answer
   if (replies.length < guests.length) return "incomplete";
 
   try {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       data.households.update(household.id, { song: song || null });
       for (const { id, changes } of replies) data.guests.update(id, changes);
     });

@@ -43,14 +43,14 @@ import { site } from "./site";
 
 /** Sends one letter to fifty people, and returns where the next fifty start. */
 export async function sendSome(letterId: string, cursor: string | null) {
-  const letter = await site.data.letters.get({ id: letterId });
+  const letter = await site.system.data.letters.get({ id: letterId });
   if (!letter) return null;
-  const { items, nextCursor } = await site.accounts.list({ where: { letters: true }, limit: 50, cursor });
+  const { items, nextCursor } = await site.system.accounts.list({ where: { letters: true }, limit: 50, cursor });
   for (const { id, email } of items) {
-    await site.data.letterLinks.upsert({ accountId: id }, {});
-    const found = await site.data.letterLinks.get({ accountId: id }, { withPrivate: true });
+    await site.system.data.letterLinks.upsert({ accountId: id }, {});
+    const found = await site.system.data.letterLinks.get({ accountId: id }, { withPrivate: true });
     if (!found) continue;
-    await site.email.send({
+    await site.system.email.send({
       to: email,
       subject: letter.subject,
       text: `${letter.text}\n\nStop these letters: ${found.link.url}`,
@@ -64,11 +64,11 @@ export async function sendSome(letterId: string, cursor: string | null) {
 /** Whether the link is a real one. */
 export const checkLink = createServerFn()
   .validator(z.string())
-  .handler(async ({ data: link }) => (await site.data.letterLinks.get({ link })) !== null);
+  .handler(async ({ data: link }) => (await site.system.data.letterLinks.get({ link })) !== null);
 
 export async function stopLetters(link: string) {
-  const found = await site.data.letterLinks.get({ link });
-  if (found) await site.accounts.update(found.accountId, { letters: false });
+  const found = await site.system.data.letterLinks.get({ link });
+  if (found) await site.system.accounts.update(found.accountId, { letters: false });
   return found !== null;
 }
 ```
@@ -106,7 +106,7 @@ site.action("letters", "try", {
   label: "Send it only to me",
   needs: "letters.edit",
   async run({ record, staff }) {
-    await site.email.send({ to: staff.email, subject: record.subject, text: record.text });
+    await site.system.email.send({ to: staff.email, subject: record.subject, text: record.text });
     return `Sent to ${staff.email}.`;
   },
 });

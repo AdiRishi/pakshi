@@ -16,7 +16,7 @@ export async function settleCurrency(): Promise<Pays> {
   const { id, paysIn: known } = await site.accounts.require();
   if (known) return known;
   const paysIn = await currencyOfVisitor();
-  await site.accounts.update(id, { paysIn });
+  await site.system.accounts.update(id, { paysIn });
   return paysIn;
 }
 

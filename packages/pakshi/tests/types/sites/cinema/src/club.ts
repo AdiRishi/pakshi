@@ -31,7 +31,7 @@ export const book = createServerFn({ method: "POST" })
 export const openBooking = createServerFn()
   .validator(z.object({ token: z.string() }))
   .handler(async ({ data }) => {
-    const booking = await site.data.bookings.get({ link: data.token });
+    const booking = await site.system.data.bookings.get({ link: data.token });
     const evening =
       booking && (await site.data.evenings.get({ id: booking.eveningId }, { withPrivate: true }));
     if (!evening) throw notFound();

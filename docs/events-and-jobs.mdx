@@ -42,8 +42,8 @@ import { site } from "../site";
 
 site.on("content.published", async ({ collection, entry, first }) => {
   if (collection !== "news" || !first) return;
-  for await (const reader of site.data.readers.all())
-    await site.email.send({
+  for await (const reader of site.system.data.readers.all())
+    await site.system.email.send({
       to: reader.email,
       subject: entry.title,
       text: entry.url,
@@ -78,8 +78,8 @@ site.job("weekly-count", {
   cron: "0 8 * * 1",
   async run({ now }) {
     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const count = await site.data.enquiries.count({ where: { createdAt: { gte: weekAgo } } });
-    await site.email.send({
+    const count = await site.system.data.enquiries.count({ where: { createdAt: { gte: weekAgo } } });
+    await site.system.email.send({
       to: "staff",
       subject: `${count} enquiries this week`,
       text: `Read them in Studio.`,
@@ -103,9 +103,9 @@ site.job("lesson-links", {
   cron: "*/5 * * * *",
   async run({ now }) {
     const inAnHour = new Date(now.getTime() + 60 * 60 * 1000);
-    const soon = site.data.lessons.all({ where: { starts: { gt: now, lte: inAnHour } } });
+    const soon = site.system.data.lessons.all({ where: { starts: { gt: now, lte: inAnHour } } });
     for await (const { id, email, starts } of soon)
-      await site.email.send({
+      await site.system.email.send({
         to: email,
         subject: "Your lesson starts in an hour",
         text: `Come in here: ${site.url("/room")}`,
@@ -128,11 +128,11 @@ const followUp = site.workflow("follow-up", {
   input: { name: field.text(), email: field.text() },
   async run({ input, step }) {
     await step.do("say thanks", () =>
-      site.email.send({ to: input.email, subject: "Thank you", text: `Dear ${input.name}, we answer today.` }),
+      site.system.email.send({ to: input.email, subject: "Thank you", text: `Dear ${input.name}, we answer today.` }),
     );
     await step.sleep("two days", "2 days");
     await step.do("ask", () =>
-      site.email.send({ to: input.email, subject: "Did we help?", text: "Reply if you still have a question." }),
+      site.system.email.send({ to: input.email, subject: "Did we help?", text: "Reply if you still have a question." }),
     );
   },
 });
@@ -156,7 +156,7 @@ site.on("form.submitted", async ({ eventId, record }) => {
 - **A handler can run twice.** If it throws or the server stops, Pakshi runs it again for some hours, and then shows it to staff. So make it safe to repeat: `upsert` instead of `create`, `if` in an `update`, `once` for an email. For another service, pass `eventId` along if it accepts a key against duplicates.
 - **Keep each run of a handler short.** On Pakshi Cloud, a handler has 30 seconds. After that it is stopped and runs again later, and in the end staff see that it took too long. For longer work, use a workflow with several steps.
 - **Put everything for one event into one function** in each site. A second handler for the same event is an error.
-- **There is no visitor.** `site.accounts.current()` is `null`, `mine` throws, and `site.access.has` throws. Ask `site.system.access.has` with `{ accountId }` instead.
+- **There is no visitor, so use `site.system`.** It [acts for the business](./pages.mdx#who-acts-the-visitor-or-the-business). `site.data`, `site.payments` and the others throw here, also in a function of another file that your handler calls. Whether somebody may open something, ask with `site.system.access.has` and `{ accountId }`.
 - **`site.on` and the others only work in `src/handlers`.** Put functions that pages need too into a file outside, and import them.
 - **Use `site.today()` and `site.now()`,** so that [a test](./testing.mdx) can move the time.
 

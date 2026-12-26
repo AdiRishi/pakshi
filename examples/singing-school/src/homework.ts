@@ -32,7 +32,7 @@ export async function sendHomework(homework: { who: string; note: string; record
     if (refused(error, "invalid")) return error.message;
     throw error;
   }
-  await site.email.send({
+  await site.system.email.send({
     to: "staff",
     subject: `Homework from ${homework.who}`,
     text: "Listen and answer in Studio, under Homework.",

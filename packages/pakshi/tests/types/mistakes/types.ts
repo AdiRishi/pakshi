@@ -151,7 +151,7 @@ await hall.payments.start({
   for: { hires: hire.id },
   once: `rest:${hire.id}`,
 });
-await hall.email.send({ to: "staff", subject: "x", text: "x" });
+await hall.system.email.send({ to: "staff", subject: "x", text: "x" });
 await cookery.data.bookings.mine.get({ classId: "x" });
 await cookery.batch((data) => {
   data.bookings.mine.delete("x");

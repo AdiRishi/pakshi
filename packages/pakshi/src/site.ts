@@ -4,6 +4,7 @@ import type {
   Say,
   Checked,
   ReadOne,
+  Unavailable,
   WhereOf,
   New,
   Filled,
@@ -15,7 +16,7 @@ import type { FieldsBeside } from "./definition/mistakes.ts";
 import type { NeedsOf, PermissionOf } from "./definition/permissions.ts";
 import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access, AccessSystem } from "./features/access.ts";
-import type { Accounts, PersonOf } from "./features/accounts.ts";
+import type { Accounts, AccountsSystem, PersonOf } from "./features/accounts.ts";
 import type { Email } from "./features/email.ts";
 import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
@@ -30,9 +31,8 @@ type NotAsync<R> = R extends PromiseLike<unknown> ? Problem<Say<"asyncBatch">> :
 
 declare const definition: unique symbol;
 
-export interface Site<S extends SiteDefinition> {
-  /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
-  readonly [definition]?: S;
+/** What `site` and `site.system` both have, with the same names. */
+interface Parts<S extends SiteDefinition> {
   /** Each collection from `data`. */
   readonly data: DataClient<S["data"], PersonOf<S>, Language<S>, Several<S>>;
   /**
@@ -40,21 +40,30 @@ export interface Site<S extends SiteDefinition> {
    * stop when something changed since. Refusals: those of the writes in it.
    */
   batch<R>(changes: (data: BatchClient<S["data"]>) => NotAsync<R>): Promise<R>;
+  readonly payments: S["payments"] extends object ? Payments<S> : TurnedOff<Say<"payments">>;
+  readonly shop: S["shop"] extends object ? Shop<S> : TurnedOff<Say<"shop">>;
+  readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
+  readonly menus: S["menus"] extends object ? Menus<S> : TurnedOff<Say<"menus">>;
+}
 
+/** `site.system`: the business itself. */
+export interface System<S extends SiteDefinition> extends Parts<S> {
+  readonly accounts: S["accounts"] extends object ? AccountsSystem<S> : TurnedOff<Say<"accounts">>;
+  readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
+  readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
+}
+
+export interface Site<S extends SiteDefinition> extends Parts<S> {
+  /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
+  readonly [definition]?: S;
   readonly accounts: S["accounts"] extends object ? Accounts<S> : TurnedOff<Say<"accounts">>;
   readonly access: S["accounts"] extends object ? Access<S> : TurnedOff<Say<"access">>;
   /**
-   * Acts for the business, and not for the visitor. It is what handlers, jobs and workflows use. In a
-   * page, check first that this visitor may have what you return.
+   * Acts for the business, and not for the visitor. It is the only one that works in `src/handlers`,
+   * where there is no visitor. In a page, return only what this visitor may see.
    */
-  readonly system: {
-    readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
-  };
-  readonly payments: S["payments"] extends object ? Payments<S> : TurnedOff<Say<"payments">>;
-  readonly shop: S["shop"] extends object ? Shop<S> : TurnedOff<Say<"shop">>;
-  readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
-  readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
-  readonly menus: S["menus"] extends object ? Menus<S> : TurnedOff<Say<"menus">>;
+  readonly system: System<S>;
+  readonly email: Unavailable<Say<"businessSends">>;
   readonly secrets: {
     readonly [K in S["secrets"] extends readonly string[] ? S["secrets"][number] : never]: string;
   };

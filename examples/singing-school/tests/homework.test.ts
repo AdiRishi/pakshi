@@ -22,7 +22,7 @@ it("keeps homework between the student and Asha, and forgets it after a year", a
   expect(asDev.ok).toBe(false);
 
   // Nobody stays signed in for a year, so count what is stored.
-  const stored = () => dev.run(() => site.data.homework.count());
+  const stored = () => dev.run(() => site.system.data.homework.count());
   await local.advance("364 days");
   expect(await stored()).toBe(1);
   await local.advance("2 days");

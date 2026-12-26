@@ -42,7 +42,7 @@ const explainJob: ExplainJob = (_, payload) => {
   };
 };
 
-/** `site.email.send`. The site writes paragraphs, and Pakshi doesn't know in which language. */
+/** `site.system.email.send`. The site writes paragraphs, and Pakshi doesn't know in which language. */
 const send = Effect.fnUntraced(function* ({
   text,
   replyTo,

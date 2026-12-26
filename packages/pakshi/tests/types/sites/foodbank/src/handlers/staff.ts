@@ -14,16 +14,16 @@ site.action("referrals", "collected", {
   when: { status: "packed" },
   confirm: "The school gets an email.",
   async run({ record }) {
-    const account = await site.accounts.get({ id: record.accountId });
+    const account = await site.system.accounts.get({ id: record.accountId });
     if (!account) return "The school no longer has an account.";
     // First, so that the button is still there if this stops halfway. `once` keeps it to one email.
-    await site.email.send({
+    await site.system.email.send({
       to: account.email,
       subject: `The ${record.family} family has their parcel`,
       text: `They collected it today. You can see all your referrals at ${site.url("/")}`,
       once: `collected:${record.id}`,
     });
-    await site.data.referrals.update(
+    await site.system.data.referrals.update(
       record.id,
       { status: "collected" },
       { if: { status: "packed" } },

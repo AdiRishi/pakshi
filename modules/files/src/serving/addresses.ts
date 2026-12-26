@@ -17,7 +17,7 @@ export class Addresses extends Context.Service<
   Addresses,
   {
     readonly makePublic: (file: { readonly public_id: string; readonly name: string }) => string;
-    /** Without a visitor or a member of staff it has no proof, so it opens for nobody. */
+    /** Without a browser or a member of staff it has no proof, so it opens for nobody. */
     readonly makePrivate: (
       file: { readonly id: string; readonly name: string },
       call: Call["Service"],
@@ -43,10 +43,10 @@ export const publicIdIn = (link: string) =>
   /^(?:https?:\/\/[^/]+)?\/pakshi\/files\/([\w-]+)\//u.exec(link)?.[1];
 
 /** Everything that the browser can prove, the strongest first. A guest who signs in stays a guest. */
-const holdersOf = ({ visitor, staff }: Call["Service"]) => [
+const holdersOf = ({ browser, staff }: Call["Service"]) => [
   ...(staff ? [`staff:${staff.id}`] : []),
-  ...(visitor?.session ? [`session:${visitor.session}`] : []),
-  ...(visitor?.guest ? [`guest:${visitor.guest}`] : []),
+  ...(browser?.session ? [`session:${browser.session}`] : []),
+  ...(browser?.guest ? [`guest:${browser.guest}`] : []),
 ];
 
 const make = (secret: Redacted.Redacted) => {

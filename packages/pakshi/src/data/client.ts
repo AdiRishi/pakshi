@@ -1,7 +1,6 @@
 import type { Change } from "@repo/data/contract";
 import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/module/site";
 
-import { requireVisitor } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
@@ -53,17 +52,19 @@ export function collectionClient(scope: Scope, name: string) {
     left: leftOf(scope, name),
     get mine() {
       if (!owned) return refuseToRun("notOwned");
-      requireOwner(name);
+      requireOwner(scope, name);
       return { ...readsOf(scope, name, true), ...writesOf(scope, name, true) };
     },
   };
 }
 
-/** Stops `mine` in a handler, where nobody is visiting. */
-export const requireOwner = (name: string) =>
-  requireVisitor(
-    `site.data.${name}.mine is for the visitor, and a handler has none. Use site.data.${name} with their accountId.`,
-  );
+/** `site.system` acts for nobody in particular. */
+export function requireOwner({ actor }: Scope, name: string) {
+  if (actor === "business")
+    throw new Error(
+      `site.system has no visitor, so ${name} has no mine there. Use site.system.data.${name} with their accountId.`,
+    );
+}
 
 const contentWrites = {
   create: () => refuseToRun("createContent"),

@@ -12,8 +12,8 @@ it("lets volunteers undo what they wrote down, but nothing that staff added", as
   const { arrivals } = await run(listArrivals);
   expect(arrivals).toMatchObject([{ food: "Rice", arrived: 6, untouched: true }]);
 
-  const lots = await run(() => site.data.lots.all({ where: { foodId } }));
+  const lots = await run(() => site.system.data.lots.all({ where: { foodId } }));
   await Promise.all(lots.map(({ id }) => run(() => takeBack(id))));
-  const kept = await run(() => site.data.lots.all({ where: { foodId } }));
+  const kept = await run(() => site.system.data.lots.all({ where: { foodId } }));
   expect(kept).toMatchObject([{ left: 40 }]);
 });

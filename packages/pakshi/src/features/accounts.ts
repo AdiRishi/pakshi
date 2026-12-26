@@ -1,19 +1,21 @@
 import { signInPage } from "@repo/definition/wire";
-import type {
-  Checked,
-  Changes,
-  New,
-  Read,
-  Say,
-  Simplify,
-  Unavailable,
-  Where,
-  Field,
-  Fields,
-  ValueObject,
+import {
+  refuseToRun,
+  type Checked,
+  type Changes,
+  type New,
+  type Read,
+  type Say,
+  type Simplify,
+  type Unavailable,
+  type Where,
+  type Field,
+  type Fields,
+  type ValueObject,
+  type Wrong,
 } from "@repo/module/site";
 
-import { currentContext, requireVisitor } from "../calling/context.ts";
+import { currentContext } from "../calling/context.ts";
 import { signInRedirect } from "../calling/redirect.ts";
 import { encodeFields, encodeFilter } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
@@ -73,15 +75,22 @@ interface About<S extends SiteDefinition> {
 }
 type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
 export interface Accounts<S extends SiteDefinition> {
-  /** The visitor's account, or `null` if they aren't signed in. Always `null` in src/handlers. */
+  /** The visitor's account, or `null` if they aren't signed in. */
   current(): Promise<AccountOf<S> | null>;
   /** The visitor's account. Sends anyone else to the sign-in page and back. */
   require(): Promise<AccountOf<S>>;
+  readonly get: Wrong<Say<"anybodysAccount">>;
+  readonly list: Wrong<Say<"anybodysAccount">>;
+  readonly all: Wrong<Say<"anybodysAccount">>;
+  readonly add: Wrong<Say<"anybodysAccount">>;
+  readonly update: Wrong<Say<"anybodysAccount">>;
+}
+export interface AccountsSystem<S extends SiteDefinition> {
   /** An account by its ID or its email, or `null`. Somebody who only ordered has none. */
   get(who: { readonly id: string } | { readonly email: string }): Promise<AccountOf<S> | null>;
   /**
-   * One page of all accounts, the newest first. It doesn't check who asks, so in a page look first
-   * whether this visitor may see everybody. For who may open something, use `site.system.access.holders`.
+   * One page of all accounts, the newest first. For who may open something, use
+   * `site.system.access.holders`.
    */
   list<const W extends AccountWhere<S>, T extends boolean = false, Many extends number = never>(
     options: Paged<T, Many> & {
@@ -132,9 +141,26 @@ type FoundAccount = Account & ValueObject;
 /** Pakshi's own page, unless the site has one. */
 export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? signInPage;
 
+const anybody = () => refuseToRun("anybodysAccount");
+
 export function accountsClient({ ask, definition }: Scope) {
-  const current = async (): Promise<FoundAccount | null> =>
-    currentContext().visitor ? ask("accounts.current", {}) : null;
+  const current = async (): Promise<FoundAccount | null> => ask("accounts.current", {});
+  return {
+    current,
+    async require() {
+      const account = await current();
+      if (!account) throw signInRedirect(currentContext(), signInPath(definition));
+      return account;
+    },
+    get: anybody,
+    list: anybody,
+    all: anybody,
+    add: anybody,
+    update: anybody,
+  };
+}
+
+export function accountsSystem({ ask, definition }: Scope) {
   /** The site's own fields, and what every account has. */
   const encode = (values: ValueObject) => {
     const files: File[] = [];
@@ -153,13 +179,6 @@ export function accountsClient({ ask, definition }: Scope) {
     );
 
   return {
-    current,
-    async require() {
-      requireVisitor("A handler has no visitor. Use site.accounts.get({ id: accountId }).");
-      const account = await current();
-      if (!account) throw signInRedirect(currentContext(), signInPath(definition));
-      return account;
-    },
     get: async (
       who: { readonly id: string } | { readonly email: string },
     ): Promise<FoundAccount | null> => ask("accounts.get", { by: who }),

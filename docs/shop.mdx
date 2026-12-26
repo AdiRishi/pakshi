@@ -266,7 +266,7 @@ import { site } from "../site";
 site.on("order.paid", async ({ order }) => {
   const gifts = order.lines.filter(({ note }) => note);
   if (!gifts.length) return;
-  await site.email.send({
+  await site.system.email.send({
     to: "staff",
     subject: `Order ${order.number} has a wish`,
     text: gifts.map(({ title, note }) => `${title}: ${note}`).join("\n"),

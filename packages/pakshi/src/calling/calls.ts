@@ -49,6 +49,10 @@ class RuntimeFailed extends Error {
 export function callerOf({ extension, actor, signInPath }: Caller): Ask {
   return async (call, input, files = []) => {
     const context = currentContext();
+    if (actor === "visitor" && !context.visitor)
+      throw new Error(
+        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(call, input)}.`,
+      );
     const answer = await send(
       context,
       {
@@ -72,6 +76,14 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
     // SAFETY: Pakshi's own Runtime answers, in the form that the contract gives for this call.
     return decode(answer.ok) as Answer<typeof call>;
   };
+}
+
+/** Such as `site.system.data.bookings`, for whoever reaches a call from a handler. */
+function onSystem(call: string, input: Parameters<Ask>[1]) {
+  const [module = ""] = call.split(".");
+  return module === "data" && "collection" in input
+    ? `site.system.data.${String(input.collection)}`
+    : `site.system, as in site.system.${module}`;
 }
 
 async function send(context: Context, message: CallMessage, files: readonly File[]) {

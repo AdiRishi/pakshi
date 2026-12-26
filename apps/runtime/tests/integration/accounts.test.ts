@@ -84,7 +84,7 @@ it("carries an account from its first code to its last event", async () => {
   });
   const signedIn = await visit("/sign-in/code", { email: asha, returnTo: "/courses", code });
   expect(signedIn.headers.get("Location")).toBe("https://site.example/courses");
-  const { ok: account } = await ask("accounts.current", {});
+  const { ok: account } = await ask("accounts.current", {}, "visitor");
   expect(account).toMatchObject({ email: asha });
 
   const yoga = { collection: "courses", id: "yoga" };
@@ -92,6 +92,18 @@ it("carries an account from its first code to its last event", async () => {
   const until = { $date: new Date(Date.now() + 86_400_000).toISOString() };
   const gift = { accountId: account.id, opens: { courses: "yoga" }, until };
   expect(await ask("access.give", gift, "visitor")).toMatchObject({ refused: { code: "invalid" } });
+  // The client of a page has none of these, and the Runtime doesn't trust it.
+  const [everybody, email] = [{ search: null }, { to: asha, subject: "x", text: "x" }];
+  for (const [call, input] of [
+    ["accounts.get", { by: { email: asha } }],
+    ["accounts.page", everybody],
+    ["accounts.add", { person: { email: asha }, invite: null }],
+    ["accounts.update", { id: account.id, changes: {} }],
+    ["email.send", email],
+  ] as const)
+    expect(await ask(call, input, "visitor")).toMatchObject({
+      refused: { message: `A visitor can't ask for ${call}.` },
+    });
   const other = { ...yoga, accountId: "somebody-else" };
   expect(await ask("access.has", other, "visitor")).toMatchObject({ refused: { code: "invalid" } });
   await ask("access.give", gift);
@@ -115,7 +127,7 @@ it("carries an account from its first code to its last event", async () => {
   await visit("/sign-in/code", Object.fromEntries(new URL(url).searchParams));
   expect(cookies.get("__Host-pakshi-session")).not.toBe(old);
   await visit("/account/delete", {});
-  expect(await ask("accounts.current", {})).toEqual({ ok: null });
+  expect(await ask("accounts.current", {}, "visitor")).toEqual({ ok: null });
   await vi.waitFor(async () => {
     await settle();
     expect((await heard()).at(-1)).toBe("event:account.deleted");

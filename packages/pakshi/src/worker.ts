@@ -67,11 +67,9 @@ const contextIn = (env: SiteBindings, origin: string, work: Work) =>
 export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
   catchPageErrors();
   const { definition, registry } = partsOfSite(site, texts, look);
-  const ask = callerOf({
-    extension: null,
-    actor: "visitor",
-    signInPath: signInPath(definition),
-  });
+  const own = { extension: null, signInPath: signInPath(definition) };
+  const ask = callerOf({ ...own, actor: "visitor" });
+  const askAsBusiness = callerOf({ ...own, actor: "business" });
 
   async function handle(request: Request, context: Context): Promise<HandleAnswer> {
     // SAFETY: Only the Runtime gets here, and it sends only this.
@@ -163,7 +161,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         run: event.instanceId,
         pressedBy,
       };
-      return runWorkflow(registry, event, step, context, ask);
+      return runWorkflow(registry, event, step, context, askAsBusiness);
     },
   };
 }

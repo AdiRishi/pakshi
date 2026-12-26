@@ -8,7 +8,7 @@ const followUp = site.workflow("follow-up", {
   async run({ input, step }) {
     await step.sleep("two days", "2 days");
     await step.do("ask", () =>
-      site.email.send({
+      site.system.email.send({
         to: input.email,
         subject: "Did we help?",
         text: `Dear ${input.name}, reply if you still have a question.`,
@@ -21,7 +21,7 @@ site.on("form.submitted", async ({ eventId, record }) => {
   await followUp.start({ email: record.email, name: record.name }, { id: eventId });
   const phone = record.answers.find(({ question }) => question.startsWith("Phone"));
   if (phone)
-    await site.email.send({
+    await site.system.email.send({
       to: "desk@harbour.example",
       subject: `Call ${record.name}`,
       text: phone.answer,
@@ -32,7 +32,7 @@ site.action("enquiries", "invite", {
   label: "Make them a patient",
   needs: "enquiries.edit",
   async run({ record: { email, name } }) {
-    await site.accounts.add({ email, name }, { invite: true });
+    await site.system.accounts.add({ email, name }, { invite: true });
     return `${name} has an invitation.`;
   },
 });

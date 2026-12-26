@@ -115,8 +115,9 @@ interface RecordsClient<D extends Collections, N extends keyof D, F extends Fiel
    * How many places are left, by the collection's `capacity`. With several rules it is what one
    * more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves,
    * or the smallest number if none has `counts`. For a period it is the fewest at any moment in it.
-   * Places that are held while someone pays are taken, except the visitor's own. Many calls at once
-   * are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask
+   * Places that are held while someone pays are taken. `site.data` leaves out those that the visitor
+   * holds, so somebody who goes back from the payment page can choose the same again. Use it in a
+   * page, and `site.system.data` in a handler. Many calls at once are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask
    * about that one alone.
    */
   readonly left: LeftOf<D[N]>;

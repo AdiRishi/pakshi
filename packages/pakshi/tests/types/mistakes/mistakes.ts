@@ -659,7 +659,7 @@ const quiet = defineSite({
 });
 // 120. An email from a site that sends none
 // @ts-expect-error
-await quiet.email.send({ to: "staff", subject: "x", text: "x" });
+await quiet.system.email.send({ to: "staff", subject: "x", text: "x" });
 const event = {
   kind: field.select({ options: ["Online", "In person"] }),
   venue: field.text({ optional: true }),
@@ -1270,7 +1270,7 @@ records({
 const [booking] = (await cookery.data.bookings.list({ include: { account: true }, limit: 5 }))
   .items;
 if (booking?.account)
-  await cookery.email.send({
+  await cookery.system.email.send({
     // @ts-expect-error
     to: booking.account.email,
     subject: "x",
@@ -1303,7 +1303,7 @@ await food.data.referrals.list({ limit: 5, offset: 5 });
 look(food.data.referrals.all().length);
 // 236. An account by a text
 // @ts-expect-error
-await food.accounts.get("asha@example.com");
+await food.system.accounts.get("asha@example.com");
 
 // 240. A menu that begins with a page that the site doesn't have
 const guide = { about: single({ path: "/about", fields: { story: field.text() } }) };
@@ -1371,3 +1371,9 @@ await food.data.referrals.list({ where: { family: { startsWith: maybe } }, limit
 // 254. A bound that may be missing
 // @ts-expect-error
 await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
+// 255. An email in the name of the visitor
+// @ts-expect-error
+await food.email.send({ to: "staff", subject: "x", text: "x" });
+// 256. Somebody else's account in the name of the visitor
+// @ts-expect-error
+await food.accounts.get({ email: "asha@example.com" });

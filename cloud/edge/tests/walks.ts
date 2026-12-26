@@ -49,7 +49,7 @@ async function doWhat(request: Request) {
       break;
     }
     case "/email":
-      await site.email.send({ to: "asha@walks.example", subject: "Hello", text: "Hello" });
+      await site.system.email.send({ to: "asha@walks.example", subject: "Hello", text: "Hello" });
       break;
     case "/remind":
       await remind.start({ name: "Asha" }, { id: "asha" });
@@ -58,7 +58,7 @@ async function doWhat(request: Request) {
       await site.payments.start({ amount: money(5, "GBP"), title: "A walk", returnTo: "/" });
       break;
     case "/join":
-      await site.accounts.add({ email: "asha@walks.example" });
+      await site.system.accounts.add({ email: "asha@walks.example" });
       break;
   }
   return "Done";

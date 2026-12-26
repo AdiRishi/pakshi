@@ -12,7 +12,7 @@ export interface Run {
 
 /** The project, as long as its record names this run. */
 export async function openRun({ projectId, run }: Run) {
-  const project = await site.data.projects.get(
+  const project = await site.system.data.projects.get(
     { id: projectId },
     {
       include: { wantedBuild: true, mainDomain: true, rewind: true },
@@ -25,10 +25,10 @@ export type RunningProject = NonNullable<Awaited<ReturnType<typeof openRun>>>;
 /** Saves something only while the record names this run. Otherwise another run knows better. */
 export async function saveFor(
   { projectId, run }: Run,
-  changes: ChangesOf<typeof site.data.projects>,
+  changes: ChangesOf<typeof site.system.data.projects>,
 ) {
   try {
-    await site.data.projects.update(projectId, changes, { if: { run } });
+    await site.system.data.projects.update(projectId, changes, { if: { run } });
   } catch (error) {
     if (!refused(error, "condition")) throw error;
   }
@@ -62,7 +62,7 @@ export const atRest = {
   liveBuildId: { not: null },
 } as const;
 
-type Live = Pick<RecordOf<typeof site.data.projects>, "liveBuildId" | "liveRuntime">;
+type Live = Pick<RecordOf<typeof site.system.data.projects>, "liveBuildId" | "liveRuntime">;
 
 /** Writes down a release that visitors get. The record of its build knows the format, unless it is new. */
 export async function noteLive(
@@ -73,9 +73,9 @@ export async function noteLive(
 ): Promise<Live> {
   const { build: hash, runtime, release, format } = online;
   const key = { projectId, hash };
-  let build = await site.data.builds.get(key);
+  let build = await site.system.data.builds.get(key);
   if (build?.release !== release)
-    build = await site.data.builds.upsert(key, {
+    build = await site.system.data.builds.upsert(key, {
       release,
       liveAt: site.now(),
       ...(format !== undefined && { format }),

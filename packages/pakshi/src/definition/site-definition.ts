@@ -135,7 +135,7 @@ export interface SiteDefinition {
     payment?: `/${string}`;
     checkout?: `/${string}`;
   };
-  /** The site sends emails. Adds `site.email`. `accounts` and `payments` need it, for sign-in codes and receipts. */
+  /** The site sends emails. Adds `site.system.email`. `accounts` and `payments` need it, for sign-in codes and receipts. */
   email?: {
     /** The address that they come from, as in "hello@millstreet.example" or "Mill Street <hello@millstreet.example>". */
     from: string;

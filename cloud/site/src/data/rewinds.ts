@@ -20,11 +20,11 @@ export async function takeBack(project: RunningProject, report: (step: string) =
     report,
     async note(before) {
       if (wayBack === null)
-        await site.data.rewinds.update(id, { wayBack: before, startedAt: site.now() });
+        await site.system.data.rewinds.update(id, { wayBack: before, startedAt: site.now() });
     },
   });
   if (outcome.status === "later") return outcome;
-  await site.batch((data) => {
+  await site.system.batch((data) => {
     data.rewinds.update(id, {
       doneAt: site.now(),
       problem: outcome.status === "done" ? outcome.problem : outcome.reason,
@@ -46,7 +46,7 @@ const month = 30 * 24 * 60 * 60 * 1000;
 export async function readLastRewind(projectId: string) {
   const {
     items: [last],
-  } = await site.data.rewinds.list({
+  } = await site.system.data.rewinds.list({
     where: { projectId, askedAt: { gt: new Date(site.now().getTime() - month) } },
     orderBy: { askedAt: "desc" },
     limit: 1,
@@ -65,7 +65,7 @@ const exactly = (time: Date) => ({ gte: time, lte: time });
 export async function findBookmark(project: Project, to: Date) {
   const {
     items: [undone],
-  } = await site.data.rewinds.list({
+  } = await site.system.data.rewinds.list({
     where: { projectId: project.id, startedAt: exactly(to) },
     limit: 1,
   });
