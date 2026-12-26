@@ -5,15 +5,17 @@ import type { StaffNeeds } from "../calls/contract.ts";
 import type { Many } from "../lists/selection.ts";
 
 /**
- * Who may ask for an operation. The business may ask for each of them, so it doesn't stand here: that
- * is `site.system`, a job and an event. A `visitor` asks for their own things, and the handler has to
- * see to that. Staff ask in Studio, and need this one thing. `public` is for whoever asks, also
- * before anybody has signed in.
+ * Who may ask for an operation. Without any of these, only the business may: that is `site.system`, a
+ * job and an event. A `visitor` asks for their own things, and the handler has to see to that. Staff
+ * ask in Studio, and need this one thing. `public` is for whoever asks, also before anybody has
+ * signed in. The site's own code finds one for staff only with `business`, because a site that was
+ * built with an earlier version goes on asking for all that it finds.
  */
-export interface AtTheDoors<Staff extends StaffNeeds = StaffNeeds> {
+export interface AtTheDoors {
   readonly visitor?: true;
   readonly public?: true;
-  readonly staff?: Staff;
+  readonly staff?: StaffNeeds;
+  readonly business?: true;
   readonly modules?: never;
 }
 /** Only other modules may ask, with `ask`. Not even the site's own code finds it. */
@@ -22,8 +24,13 @@ export interface OnlyModules {
   readonly visitor?: never;
   readonly public?: never;
   readonly staff?: never;
+  readonly business?: never;
 }
 type Who = AtTheDoors | OnlyModules;
+
+/** Whether the site's own code can ask for it, for a visitor or for the business. */
+export const isForSite = ({ modules, visitor, business, staff, public: anybody }: Who) =>
+  modules === undefined && (visitor ?? business ?? (staff ?? anybody) === undefined);
 
 /** What the doors of the Runtime know about an operation. It is plain data. */
 export interface AboutOperation {
@@ -82,13 +89,12 @@ export function operation<const Input extends Schema.Struct.Fields, Output exten
 export function operation<
   const Input extends Schema.Struct.Fields,
   Output extends Schema.Top,
-  const Staff extends StaffNeeds = never,
->(
-  parts: Parts<Input, Output> & {
-    /** Without it, only the business. */
-    readonly who?: AtTheDoors<Staff>;
-  },
-): Operation<Input, Output, AtTheDoors<Staff>>;
+  const Allowed extends AtTheDoors,
+>(parts: Parts<Input, Output> & { readonly who: Allowed }): Operation<Input, Output, Allowed>;
+/** Only the business may ask. */
+export function operation<const Input extends Schema.Struct.Fields, Output extends Schema.Top>(
+  parts: Parts<Input, Output> & { readonly who?: never },
+): Operation<Input, Output, {}>;
 export function operation<Input extends Schema.Struct.Fields, Output extends Schema.Top>({
   says,
   input,
@@ -167,25 +173,31 @@ type Named<One> =
         };
       }[keyof Operations & string]
     : never;
-type AtSomeDoor<Operations extends AnyOperations> = {
-  [Name in keyof Operations]: Operations[Name]["who"] extends OnlyModules ? never : Name;
-}[keyof Operations];
+/** Those of these operations that somebody may ask for. */
+type Allowing<One, Asks> =
+  One extends Contract<infer Id, infer Operations>
+    ? Named<
+        Contract<
+          Id,
+          {
+            [
+              Name in keyof Operations as Operations[Name]["who"] extends Asks ? Name : never
+            ]: Operations[Name];
+          }
+        >
+      >
+    : never;
 /** The operations that a contract describes, without those that are only for other modules. */
-export type OperationsOf<One> =
-  One extends Contract<infer Id, infer Operations>
-    ? Named<Contract<Id, Pick<Operations, AtSomeDoor<Operations>>>>
-    : never;
-
-type ForStaff<Operations extends AnyOperations> = {
-  [Name in keyof Operations]: Extract<Operations[Name]["who"]["staff"], object> extends never
-    ? never
-    : Name;
-}[keyof Operations];
+export type OperationsOf<One> = Allowing<One, AtTheDoors>;
 /** Those that Studio can ask for. */
-export type StaffOperationsOf<One> =
-  One extends Contract<infer Id, infer Operations>
-    ? Named<Contract<Id, Pick<Operations, ForStaff<Operations>>>>
-    : never;
+export type StaffOperationsOf<One> = Allowing<One, { readonly staff: StaffNeeds }>;
+/** Those that the site's own code can ask for, as `isForSite` says. */
+export type SiteOperationsOf<One> = Allowing<
+  One,
+  | { readonly visitor: true }
+  | { readonly business: true }
+  | { readonly staff?: never; readonly public?: never; readonly modules?: never }
+>;
 
 /** What a handler of this operation gets. */
 export type InputOf<
