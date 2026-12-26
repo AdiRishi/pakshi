@@ -1,21 +1,11 @@
-import { Database } from "@repo/module/runtime";
 import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import type { Meaning } from "../meaning/meaning.ts";
 
-interface Parts {
-  /** The passages and their words, in the site's database. */
-  readonly passages: Database["Service"];
-  readonly meaning: Meaning;
-}
-
-/** What visitors can find. */
-export class SearchIndex extends Context.Service<SearchIndex, Parts>()("@repo/search/SearchIndex") {
-  static readonly layer = (meaning: Meaning) =>
-    Layer.effect(
-      SearchIndex,
-      Effect.map(Database, (passages) => ({ passages, meaning })),
-    );
+/** What finds passages by what they mean. Their words are in the site's database. */
+export class SearchIndex extends Context.Service<SearchIndex, { readonly meaning: Meaning }>()(
+  "@repo/search/SearchIndex",
+) {
+  static readonly layer = (meaning: Meaning) => Layer.succeed(SearchIndex, { meaning });
 }

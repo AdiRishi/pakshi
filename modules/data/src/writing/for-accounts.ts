@@ -4,31 +4,30 @@ import { Call, Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { orRefuse } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change } from "./changes.ts";
+import { partsFor } from "./parts-for.ts";
+import { carryOut, toPart } from "./parts.ts";
 import { accountRules } from "./rules.ts";
-import { statementsFor } from "./statements.ts";
-import { toStatement } from "./steps.ts";
 
 const isKept = ({ definition }: Collection) => definition.whenAccountDeleted === "keep";
 
 /**
  * Deletes the records of a person. It refuses while a collection with `whenAccountDeleted: "refuse"`
  * has something of theirs, and while others still need what goes with one that has "refuseIfUsed".
- * The records of one with "keep" stay, and lose their owner.
+ * The records of one with "keep" stay, and lose their owner. It is a part of the transaction in which
+ * the account goes.
  */
 export const eraseRecords = Effect.fnUntraced(function* ({
   account,
 }: {
   readonly account: string;
 }) {
-  const { batch } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const now = yield* Clock.currentTimeMillis;
-  const run = yield* toStatement;
+  const run = yield* toPart;
   const target = { where: { text: "e.account_id = ?", values: [account] }, account: null };
   const owned = [...collections.values()].filter(({ definition }) => definition.owned);
   const rules = accountRules(owned, account).map(run);
@@ -51,8 +50,8 @@ export const eraseRecords = Effect.fnUntraced(function* ({
       evenIfUsed: collection.definition.whenAccountDeleted !== "refuseIfUsed",
       forever: false,
     }));
-  const deletions = yield* statementsFor(collections, changes, now, "account");
-  yield* batch([...rules, ...left, ...deletions]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  const deletions = yield* partsFor(collections, changes, now, "account");
+  yield* carryOut([...rules, ...left, ...deletions]);
 });
 
 /**

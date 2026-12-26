@@ -13,8 +13,9 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import type { Change, NewRecord } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { describe, find, goingWith, type FoundRecord, type RecordName } from "./looking.ts";
+import { partsFor } from "./parts-for.ts";
+import { asStatements } from "./parts.ts";
 import { readNew } from "./read-values.ts";
-import { statementsFor } from "./statements.ts";
 
 export interface RecordToMake {
   readonly collection: string;
@@ -88,7 +89,8 @@ export class Records extends Context.Service<
 
       const build = Effect.fnUntraced(function* (changes: readonly Change[]) {
         const collections = yield* (yield* Collections).all;
-        return yield* statementsFor(collections, changes, yield* Clock.currentTimeMillis);
+        const parts = yield* partsFor(collections, changes, yield* Clock.currentTimeMillis);
+        return yield* asStatements(parts);
       });
       const make = Effect.fnUntraced(function* (
         records: readonly RecordToMake[],

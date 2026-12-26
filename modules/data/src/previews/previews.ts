@@ -1,11 +1,10 @@
 import { write } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
 import { saidTo } from "@repo/fields";
-import { Call, Database, hash, staffReader, Site } from "@repo/module/runtime";
+import { Call, Database, hash, rowsOf, Site, staffReader } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { findContent, findEntry } from "../publishing/draft.ts";
@@ -66,6 +65,8 @@ export const findUnfinished = Effect.fn("content.unfinished")(function* (
   return { isShown, missing };
 });
 
+const readPath = rowsOf(Schema.Struct({ path: Schema.String }));
+
 /**
  * Gives the preview to the browser that opens its link. Nobody else can open it after that, also not
  * somebody who finds the link in the history or a log. The same browser can go back to it.
@@ -76,13 +77,13 @@ export const openPreview = Effect.fn("openPreview")(function* (secret: string) {
   const now = yield* Clock.currentTimeMillis;
   const { visitor } = yield* Call;
   const browser = newSecret();
-  const [opened] = yield* sql<{ path: string }>`UPDATE pakshi_previews
+  const [opened] = yield* readPath(sql`UPDATE pakshi_previews
     SET browser = ${yield* hash(browser)}, ends_at = ${now + previewLasts}
-    WHERE link = ${link} AND browser IS NULL AND ends_at > ${now} RETURNING path`;
+    WHERE link = ${link} AND browser IS NULL AND ends_at > ${now} RETURNING path`);
   if (opened) return { path: opened.path, browser };
   if (visitor?.preview == null) return null;
-  const [again] = yield* sql<{ path: string }>`SELECT path FROM pakshi_previews
-    WHERE link = ${link} AND browser = ${yield* hash(visitor.preview)} AND ends_at > ${now}`;
+  const [again] = yield* readPath(sql`SELECT path FROM pakshi_previews
+    WHERE link = ${link} AND browser = ${yield* hash(visitor.preview)} AND ends_at > ${now}`);
   return again ? { path: again.path, browser: visitor.preview } : null;
 });
 
@@ -95,6 +96,8 @@ const Found = Schema.Struct({
   rows: PreviewRows,
 });
 
+const readFound = rowsOf(Found);
+
 /** The preview that this visitor is in. */
 const findPreview = Effect.gen(function* () {
   const { visitor } = yield* Call;
@@ -102,12 +105,8 @@ const findPreview = Effect.gen(function* () {
   const { sql } = yield* Database;
   const browser = yield* hash(visitor.preview);
   const now = yield* Clock.currentTimeMillis;
-  const [found] = yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Found,
-    execute: () => sql`SELECT browser, ends_at, collection, entry, revision, rows
-      FROM pakshi_previews WHERE browser = ${browser} AND ends_at > ${now}`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  const [found] = yield* readFound(sql`SELECT browser, ends_at, collection, entry, revision, rows
+      FROM pakshi_previews WHERE browser = ${browser} AND ends_at > ${now}`);
   return found;
 });
 

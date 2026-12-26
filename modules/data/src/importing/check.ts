@@ -1,7 +1,8 @@
 import { readGiven, type Stored } from "@repo/fields";
 import { type DescribedFile, Files } from "@repo/files";
-import { Call, Database, type Refusal } from "@repo/module/runtime";
+import { Call, Database, isOneOf, type Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { ImportedEntry, ImportInput, ImportOutput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
@@ -10,7 +11,6 @@ import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 import { referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
 import { findTakenPaths } from "./old-paths.ts";
@@ -121,33 +121,29 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
   return { problems, missing };
 });
 
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+
 /** Says which of these point at nothing, also in a collection that staff don't see. */
 const findMissing = Effect.fnUntraced(function* (references: readonly Reference[]) {
-  const { batch, sql } = yield* Database;
+  const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
-  const wanted = [...Map.groupBy(references, ({ to }) => to)].flatMap(([to, some]) => {
+  const there = new Set<string>();
+  for (const [to, some] of Map.groupBy(references, (one) => one.to)) {
     const collection = collections.get(to);
-    return collection ? [{ collection, ids: JSON.stringify(some.map(({ id }) => id)) }] : [];
-  });
-  const found = wanted.length
-    ? yield* batch(
-        wanted.map(({ collection: { name, table, definition }, ids }) =>
-          isContent(definition)
-            ? sql<{ id: string }>`SELECT id FROM pakshi_entries WHERE collection = ${name}
-                AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(${ids}))`
-            : sql.unsafe<{ id: string }>(
-                `SELECT id FROM ${identifier(table)}
-                  WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
-                [ids],
-              ),
-        ),
-      ).pipe(Effect.catchTag("RuleBroken", Effect.die))
-    : [];
-  const there = new Set(
-    wanted.flatMap(({ collection }, index) =>
-      (found[index] ?? []).map(({ id }) => `${collection.name}/${id}`),
-    ),
-  );
+    if (!collection) continue;
+    const isAsked = isOneOf(
+      sql,
+      "id",
+      some.map(({ id }) => id),
+    );
+    const found = yield* readIds(
+      isContent(collection.definition)
+        ? sql`SELECT id FROM pakshi_entries
+            WHERE collection = ${to} AND deleted_at IS NULL AND ${isAsked}`
+        : sql`SELECT id FROM ${sql(collection.table)} WHERE deleted_at IS NULL AND ${isAsked}`,
+    );
+    for (const { id } of found) there.add(`${to}/${id}`);
+  }
   return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
 });
 

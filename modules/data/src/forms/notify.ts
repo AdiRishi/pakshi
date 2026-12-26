@@ -28,7 +28,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
-import { columnsOf, type SavedRow, storedIn } from "../reading/rows.ts";
+import { columnsOf, readSaved, type SavedRow, storedIn } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -179,11 +179,13 @@ export const notify = Effect.fn("data.notify")(function* ({
   const collection = withoutPrivate(form);
   const hasMore = hasPrivate(form.definition.fields);
   const { languages } = (yield* Call).release.definition;
-  const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)}, 
+  const [row] = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${columnsOf(collection, "e", true)}, 
         ${titleColumn(collections, collection, "e", languages[0])} AS title
       FROM ${identifier(collection.table)} e WHERE e.id = ? AND e.deleted_at IS NULL`,
-    [id],
+      [id],
+    ),
   );
   if (!row) return;
   const { release } = yield* Call;

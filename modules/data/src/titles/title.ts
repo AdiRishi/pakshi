@@ -2,9 +2,10 @@ import { Accounts } from "@repo/accounts";
 import { type FieldDefinition, type SiteDefinition } from "@repo/definition";
 import { localeFor, type Clock } from "@repo/definition/values";
 import { asText, holdsMany, isOptional, textOf, type Stored, type StoredValue } from "@repo/fields";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import { draftsOf, type WhichDrafts } from "../publishing/summary.ts";
@@ -161,6 +162,14 @@ export const titleOfValues = (
 export const titleSource = (collection: ShownCollection, language: string, which?: WhichDrafts) =>
   isContent(collection.definition) ? draftsOf(collection, language, which) : collection;
 
+/** Rows with the `titleColumn` of a collection, as `titleReader` takes it. */
+export const readTitles = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    title: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+  }),
+);
+
 /**
  * The titles of what some references point at, for whoever asks or for another `reader`. Something
  * that was deleted has none.
@@ -171,32 +180,24 @@ export const titlesOf = Effect.fnUntraced(function* (
   language: string,
   reader?: Clock,
 ) {
-  const { batch, sql } = yield* Database;
+  const { sql } = yield* Database;
   const clock = reader ?? (yield* readersClock);
-  const wanted = Map.groupBy(references, ({ to }) => to);
-  const targets = [...wanted].flatMap(([to, all]) => {
-    const collection = collections.get(to);
-    return collection ? [{ collection, ids: [...new Set(all.map(({ id }) => id))] }] : [];
-  });
-  if (!targets.length) return [];
-  const found = yield* batch(
-    targets.map(({ collection, ids }) => {
+  const found = yield* Effect.forEach(
+    Map.groupBy(references, ({ to }) => to),
+    Effect.fnUntraced(function* ([to, all]) {
+      const collection = collections.get(to);
+      if (!collection) return [];
       const source = titleSource(collection, language);
-      return sql.unsafe<{ id: string; title: string | number | null }>(
-        `SELECT e.id, ${titleColumn(collections, source, "e", language)} AS title FROM ${source.source} e
-          WHERE e.id IN (SELECT value FROM json_each(?)) AND e.deleted_at IS NULL`,
-        [JSON.stringify(ids)],
-      );
+      const ids = [...new Set(all.map(({ id }) => id))];
+      const title = sql.literal(titleColumn(collections, source, "e", language));
+      const rows = yield* readTitles(sql`SELECT e.id, ${title} AS title
+        FROM ${sql.literal(source.source)} e
+        WHERE ${isOneOf(sql, "e.id", ids)} AND e.deleted_at IS NULL`);
+      const read = titleReader(collections, collection, clock);
+      return rows.map((row) => ({ collection: to, id: row.id, title: read(row.title) }));
     }),
-  ).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  return targets.flatMap(({ collection }, index) => {
-    const read = titleReader(collections, collection, clock);
-    return (found[index] ?? []).map(({ id, title }) => ({
-      collection: collection.name,
-      id,
-      title: read(title),
-    }));
-  });
+  );
+  return found.flat();
 });
 
 /** The same with the names of the people that a field names, for an answer to Studio. */
