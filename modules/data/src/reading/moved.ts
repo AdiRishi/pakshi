@@ -1,20 +1,24 @@
 import { oldPathOf, withoutQuery } from "@repo/definition/values";
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { EntryName } from "../publishing/draft.ts";
 import { Collections } from "../schema/collections.ts";
 import { findPageAt } from "./page-at.ts";
 import { pathOf } from "./pages.ts";
-import { addressesOf, parseAddresses } from "./rows.ts";
+import { Addresses, addressesOf } from "./rows.ts";
 
-interface OldPath {
-  readonly path: string;
-  readonly collection: string | null;
-  readonly entry: string | null;
-  readonly language: string | null;
-  readonly goes_to: string | null;
-}
+const readOldPaths = rowsOf(
+  Schema.Struct({
+    path: Schema.String,
+    collection: Schema.NullOr(Schema.String),
+    entry: Schema.NullOr(Schema.String),
+    language: Schema.NullOr(Schema.String),
+    goes_to: Schema.NullOr(Schema.String),
+  }),
+);
+const readAddresses = rowsOf(Schema.Struct({ addresses: Addresses }));
 
 /**
  * The old address that a visitor follows with this one. One that has a query of its own, such as
@@ -23,10 +27,10 @@ interface OldPath {
 export const findOldPath = Effect.fnUntraced(function* (address: string) {
   const { sql } = yield* Database;
   const whole = oldPathOf(address);
-  const [found] = yield* sql<OldPath>`
+  const [found] = yield* readOldPaths(sql`
     SELECT path, collection, entry, language, goes_to FROM pakshi_old_paths
     WHERE path IN (${whole}, ${withoutQuery(whole)}) AND NOT is_given_up
-    ORDER BY path = ${whole} DESC LIMIT 1`;
+    ORDER BY path = ${whole} DESC LIMIT 1`);
   return found;
 });
 
@@ -35,11 +39,12 @@ const addressOf = Effect.fnUntraced(function* (page: EntryName, wanted: string |
   const { sql } = yield* Database;
   const collection = (yield* (yield* Collections).all).get(page.collection);
   if (!collection) return null;
-  const [row] = yield* sql.unsafe<{ addresses: string }>(
-    `SELECT ${addressesOf(collection, "e")} AS addresses FROM (SELECT ? AS id) e`,
-    [page.id],
+  const [row] = yield* readAddresses(
+    sql.unsafe(`SELECT ${addressesOf(collection, "e")} AS addresses FROM (SELECT ? AS id) e`, [
+      page.id,
+    ]),
   );
-  const published = parseAddresses(row?.addresses ?? "[]");
+  const published = row?.addresses ?? [];
   const address = published.find(([language]) => language === wanted) ?? published[0];
   return address ? pathOf(collection, address) : null;
 });

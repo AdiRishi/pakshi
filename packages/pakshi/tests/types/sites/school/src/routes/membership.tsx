@@ -1,11 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createServerFn, useServerFn } from "@tanstack/react-start";
-import { RichText } from "pakshi/react";
+import { ActionForm, RichText } from "pakshi/react";
 
-import { buyMembership } from "../buying";
-import { site } from "../site";
-
-const openMembership = createServerFn().handler(() => site.data.membership.get());
+import { buyMembership, openMembership } from "../buying";
 
 export const Route = createFileRoute("/membership")({
   loader: () => openMembership(),
@@ -14,15 +10,14 @@ export const Route = createFileRoute("/membership")({
 
 function Membership() {
   const { title, pitch, pricePerYear } = Route.useLoaderData();
-  const join = useServerFn(buyMembership);
   return (
     <main>
       <h1>{title}</h1>
       {pitch && <RichText value={pitch} />}
       {pricePerYear && (
-        <form action={() => join()}>
-          <button>Join for {pricePerYear.text} a year</button>
-        </form>
+        <ActionForm action={buyMembership}>
+          {(form) => <button disabled={form.pending}>Join for {pricePerYear.text} a year</button>}
+        </ActionForm>
       )}
     </main>
   );

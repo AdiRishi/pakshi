@@ -39,6 +39,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...written.flatMap(([name, collection]) => [
       ...checkNames(name, collection),
       ...checkOwner(name, collection, site),
+      ...checkReaders(name, collection),
       ...checkFields(name, collection.fields, site, collection.made),
       ...checkPath(name, collection),
       ...checkCapacity(name, collection, site),
@@ -56,6 +57,14 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }
+
+const checkReaders = (collection: string, { fields, readers = [] }: CollectionDefinition) =>
+  readers
+    .filter((name) => fields[name]?.kind !== "account")
+    .map(
+      (name) =>
+        `${collection}.readers names "${name}", and ${collection} has no field.account() with this name.`,
+    );
 
 function checkOwner(collection: string, { owned }: CollectionDefinition, site: Checked) {
   return owned && !site.accounts

@@ -1,15 +1,16 @@
-import { labelOf, permissionToSee } from "@repo/definition";
-import { holdsMoney } from "@repo/fields";
+import { labelOf } from "@repo/definition";
 import { Call, Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { readersOf } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { assignment, type Collection, newToken } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change } from "./changes.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut, toPart } from "./parts.ts";
+import { neededToSeeAll } from "./readers.ts";
 import { accountRules } from "./rules.ts";
 
 const isKept = ({ definition }: Collection) => definition.whenAccountDeleted === "keep";
@@ -78,9 +79,8 @@ export const renewLinks = Effect.fnUntraced(function* ({ account }: { readonly a
 });
 
 /**
- * The collections in which something belongs to a person. A deleted record counts too, because
- * somebody can bring it back. Studio shows an amount only with "payments.read", and the site shows it
- * to the owner.
+ * The collections in which something belongs to a person, or in which they read something. A deleted
+ * record counts too, because somebody can bring it back.
  */
 export const recordsOpened = Effect.fnUntraced(function* ({
   account,
@@ -89,21 +89,21 @@ export const recordsOpened = Effect.fnUntraced(function* ({
 }) {
   const { sql } = yield* Database;
   const { definition: site } = (yield* Call).release;
-  const owned = [...(yield* (yield* Collections).all).values()].filter(
-    ({ definition }) => definition.owned,
-  );
+  const collections = [...(yield* (yield* Collections).all).values()];
   const found = yield* Effect.forEach(
-    owned,
-    Effect.fnUntraced(function* ({ name, table, definition }) {
-      const [any] = yield* sql`SELECT 1 FROM ${sql(table)}
-        WHERE account_id = ${account} LIMIT 1`;
+    collections,
+    Effect.fnUntraced(function* (collection) {
+      const { name, table, definition } = collection;
+      const people = readersOf(collection, "e");
+      if (!people.length) return [];
+      const [any] = yield* sql.unsafe<object>(
+        `SELECT 1 FROM ${identifier(table)} e
+          WHERE ${people.map((value) => `${value} = ?`).join(" OR ")} LIMIT 1`,
+        people.map(() => account),
+      );
       if (!any) return [];
       const label = labelOf(name, definition);
-      const hasAmounts = Object.values(definition.fields).some(holdsMoney);
-      return [
-        { needs: permissionToSee(site, name), label },
-        ...(hasAmounts ? [{ needs: "payments.read" as const, label }] : []),
-      ];
+      return neededToSeeAll(site, collection).map((needs) => ({ needs, label }));
     }),
   );
   return found.flat();

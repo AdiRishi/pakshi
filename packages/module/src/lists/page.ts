@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Database } from "../database/database.ts";
+import { checkRows } from "../database/rows.ts";
 import { Refusal } from "../refusal.ts";
 import {
   fingerprint,
@@ -97,18 +98,25 @@ export interface PageAsked extends HowMuch {
   readonly list: readonly Json[];
 }
 
-interface Counted {
-  readonly total: number | null;
-  /** What tells them apart, of as many as somebody can choose at once. */
-  readonly keys: string;
-}
-const readKeys = Schema.decodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+const checkCounted = checkRows(
+  Schema.Struct({
+    total: Schema.NullOr(Schema.Int),
+    /** What tells them apart, of as many as somebody can choose at once. */
+    keys: Schema.fromJsonString(Schema.Array(Schema.String)),
+  }),
+);
+const readCell = Schema.decodeUnknownSync(
+  Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+);
 
 export const inOrder = (order: readonly Order[]) =>
   order.map(({ value, direction }) => `${value} ${direction}`).join(", ");
 
-/** One page. A row that is added while somebody turns the pages never repeats or hides another. */
-export const readPage = <Row extends object>({
+/**
+ * One page. A row that is added while somebody turns the pages never repeats or hides another. Check
+ * its rows with `checkRows`.
+ */
+export const readPage = ({
   columns,
   from,
   where,
@@ -136,17 +144,16 @@ export const readPage = <Row extends object>({
           );
     const parts = after ? partsAfter(order, after) : [whole];
     const keys = order.map(({ value }, index) => `${value} AS key${index}`).join(", ");
-    type Keyed = Row & { readonly [key: `key${number}`]: string | number | null };
     const reading = parts.map((part) => {
       const wanted = `${where.text} AND ${part.text}`;
       const values = [...where.values, ...part.values];
       const ordered = `ORDER BY ${inOrder(part.order)}`;
       const some = `LIMIT ${limit + 1} OFFSET ${skip}`;
       const select = `SELECT ${columns}, ${keys} FROM ${from} WHERE ${wanted}`;
-      if (!skip) return sql.unsafe<Keyed>(`${select} ${ordered} ${some}`, values);
+      if (!skip) return sql.unsafe<object>(`${select} ${ordered} ${some}`, values);
       // Anybody can ask for page 1,000,000, and SQLite would read each whole row before it.
       const last = order.at(-1)?.value ?? "NULL";
-      return sql.unsafe<Keyed>(
+      return sql.unsafe<object>(
         `${select} AND ${last} IN (SELECT ${last} FROM ${from} WHERE ${wanted} ${ordered} ${some})
           ${ordered}`,
         [...values, ...values],
@@ -159,24 +166,26 @@ export const readPage = <Row extends object>({
       : onlyCounts
         ? `SELECT count(*) AS total, '[]' AS keys FROM ${from} WHERE ${where.text}`
         : "SELECT NULL AS total, '[]' AS keys";
-    const counting = sql.unsafe<Counted>(counted, total || onlyCounts ? where.values : []);
+    const counting = sql.unsafe<object>(counted, total || onlyCounts ? where.values : []);
     // Together, so that the number and the rows are of the same moment.
-    const [[all], ...found] = yield* batch([counting, ...reading]).pipe(
+    const [counts, ...found] = yield* batch([counting, ...reading]).pipe(
       Effect.catchTag("RuleBroken", Effect.die),
     );
+    const [all] = yield* checkCounted(counts);
     const read = found.flat();
     const rows = read.slice(0, limit);
     const last = rows.at(-1);
+    const cells = new Map(Object.entries(last ?? {}));
     const nextCursor =
       last && read.length > limit
         ? yield* writeCursor(
             query,
-            order.map((_, index) => last[`key${index}`] ?? null),
+            order.map((_, index) => readCell(cells.get(`key${index}`))),
           )
         : null;
     // Afterwards, so that nothing on this page is newer than that.
     const readAt = yield* Clock.currentTimeMillis;
-    const digest = yield* digestOf(readKeys(all?.keys ?? "[]"));
+    const digest = yield* digestOf(all?.keys ?? []);
     const seen = total ? writeSeen({ readAt, digest }) : null;
     return { rows, nextCursor, total: all?.total ?? null, seen };
   });
