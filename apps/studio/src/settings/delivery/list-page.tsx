@@ -8,6 +8,7 @@ import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { useBackToSettings } from "../back.tsx";
 import { deliveriesQuery, type Delivery, placeFormQuery, type Zone, zonesQuery } from "./data.ts";
+import { usePriceText } from "./use-price-text.ts";
 import { words } from "./words.ts";
 
 export function DeliveriesPage() {
@@ -49,6 +50,7 @@ function Ways({ deliveries, zones }: { deliveries: readonly Delivery[]; zones: r
   const { money } = useFormat();
   const { shop, languages } = useSite();
   const list = usePlaceNames(zones);
+  const priceText = usePriceText();
   if (!deliveries.length) return <Empty title={text.none}>{text.noneWhy}</Empty>;
   const reached = new Set(
     deliveries.flatMap(({ goesTo }) =>
@@ -66,11 +68,11 @@ function Ways({ deliveries, zones }: { deliveries: readonly Delivery[]; zones: r
           label: name[languages[0]] ?? "",
           detail: [
             collects ? text.collected : text.goesTo(list(goesTo), list(notTo)),
-            price.$money[0] > 0 && freeFrom && text.freeFrom(money(...freeFrom.$money)),
+            freeFrom && text.freeFrom(money(...freeFrom.$money)),
           ]
             .filter(Boolean)
             .join(". "),
-          end: price.$money[0] ? money(...price.$money) : text.free,
+          end: priceText(price),
           link: <Link to="/settings/delivery/$id" params={{ id }} />,
         }))}
       />
