@@ -10,6 +10,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { useWords } from "../i18n/words.ts";
 import { ManyProvider } from "../many/provider.tsx";
 import { ManyWorks } from "../many/works.tsx";
+import { ConnectFirst } from "../me/connect-first.tsx";
 import { inStaffWords } from "../shop/labels.ts";
 import { Account } from "./account.tsx";
 import { Looking } from "./looking.tsx";
@@ -32,14 +33,20 @@ export function Shell() {
   const me = useQuery(meQuery);
   const [known, setKnown] = useState<Me>();
   if (me.data && me.data !== known) setKnown(me.data);
+  // Whoever has Studio open already keeps what they were typing.
+  const [isOpen, setIsOpen] = useState(false);
+  if (known && !known.mustConnect && !isOpen) setIsOpen(true);
 
   if (known) {
     return (
       <>
         <MeProvider value={known}>
-          <ManyProvider key={known.id}>
-            <Studio />
-          </ManyProvider>
+          {isOpen && (
+            <ManyProvider key={known.id}>
+              <Studio />
+            </ManyProvider>
+          )}
+          {me.data && <ConnectFirst isNeeded={known.mustConnect} />}
         </MeProvider>
         <Suspense>{me.data === null && <SignInAgain member={known} />}</Suspense>
       </>

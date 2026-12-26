@@ -15,6 +15,19 @@ export const words = inLanguages({
     you: (name: string) => `${name} (you)`,
     invited: (until: string) => `Invited. The link works until ${until}`,
 
+    requireApp: "Ask everybody for a phone code…",
+    requireAppTitle: "Does the whole team use a phone code?",
+    requireAppWhy:
+      "Everybody connects an authenticator app before they go on in Studio. Then a stolen password isn't enough.",
+    without: (names: readonly string[]) =>
+      `Still without one: ${new Intl.ListFormat("en").format(names)}.`,
+    requireAppConfirm: "Ask everybody",
+    appRequired: "Everybody has to use a phone code",
+    freeApp: "Leave the phone code to each person…",
+    freeAppTitle: "Leave the phone code to each person?",
+    freeAppWhy: "Whoever has an app keeps it. Others can go on without one.",
+    appFree: "Each person decides about the phone code",
+
     invite: "Invite someone",
     theirEmail: "Their email address",
     notAnEmail: "This isn't an email address.",
@@ -113,6 +126,18 @@ export const words = inLanguages({
     getsNone: "Aucun",
     you: (name) => `${name} (vous)`,
     invited: (until) => `Invitation envoyée. Le lien fonctionne jusqu'à : ${until}`,
+
+    requireApp: "Demander un code de téléphone à tous…",
+    requireAppTitle: "Toute l'équipe utilise-t-elle un code de téléphone ?",
+    requireAppWhy:
+      "Chaque personne relie une application d'authentification avant de continuer dans Studio. Un mot de passe volé ne suffit alors plus.",
+    without: (names) => `Encore sans application : ${new Intl.ListFormat("fr").format(names)}.`,
+    requireAppConfirm: "Demander à tous",
+    appRequired: "Tout le monde doit utiliser un code de téléphone",
+    freeApp: "Laisser le choix à chaque personne…",
+    freeAppTitle: "Laisser le choix du code de téléphone à chaque personne ?",
+    freeAppWhy: "Les personnes qui ont une application la gardent. Les autres peuvent s'en passer.",
+    appFree: "Chaque personne décide pour le code de téléphone",
 
     invite: "Inviter quelqu'un",
     theirEmail: "Son adresse e-mail",
