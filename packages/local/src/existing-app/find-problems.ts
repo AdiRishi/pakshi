@@ -25,7 +25,7 @@ const present = (root: string, files: readonly string[]) =>
   files.find((file) => existsSync(join(root, file)));
 
 /** The file in which the app names its Vite plugins. An app without one is built by Wrangler. */
-export const buildFileOf = (root: string) => present(root, astroFiles) ?? present(root, viteFiles);
+const buildFileOf = (root: string) => present(root, astroFiles) ?? present(root, viteFiles);
 
 const readText = (root: string, file: string) =>
   readFile(join(root, file), "utf8").catch(() => null);
@@ -184,8 +184,11 @@ async function* problemsWithEntry(
     };
 }
 
-async function* problemsWithBuild(root: string, worker: AppWorker): AsyncGenerator<Problem> {
-  const file = buildFileOf(root);
+async function* problemsWithBuild(
+  root: string,
+  worker: AppWorker,
+  file: string | undefined,
+): AsyncGenerator<Problem> {
   if (file === undefined) {
     if (!worker.buildCommand?.includes("pakshi generate"))
       yield {
@@ -210,14 +213,15 @@ async function* problemsWithBuild(root: string, worker: AppWorker): AsyncGenerat
 }
 
 /** Everything that is still missing in an app, in the order in which to do it. */
-export async function findProblems(root: string, worker: AppWorker): Promise<readonly Problem[]> {
+export async function findProblems(root: string, worker: AppWorker) {
+  const buildFile = buildFileOf(root);
   const { handlers, leftOut } = await handlersOfApp(root);
   const codes = await Promise.all(handlers.map((file) => readText(root, `src/${file}`)));
   const hasWorkflows = codes.some((code) => /\.workflow\s*\(/u.test(code ?? ""));
   const ignored = (await readText(root, ".gitignore")) ?? "";
   const notLoaded = sayLeftOut(leftOut);
   const { name } = await readOwnSite(root);
-  return [
+  const problems: Problem[] = [
     ...(name === worker.name
       ? []
       : [
@@ -228,7 +232,7 @@ export async function findProblems(root: string, worker: AppWorker): Promise<rea
           },
         ]),
     ...(await Array.fromAsync(problemsWithVersions(root))),
-    ...(existsSync(join(root, generatedFile)) || buildFileOf(root) !== undefined
+    ...(existsSync(join(root, generatedFile)) || buildFile !== undefined
       ? []
       : [
           {
@@ -237,7 +241,7 @@ export async function findProblems(root: string, worker: AppWorker): Promise<rea
             change: "npx pakshi generate",
           },
         ]),
-    ...(await Array.fromAsync(problemsWithBuild(root, worker))),
+    ...(await Array.fromAsync(problemsWithBuild(root, worker, buildFile))),
     ...problemsWithWorker(worker, hasWorkflows),
     ...(await Array.fromAsync(problemsWithEntry(root, worker, hasWorkflows))),
     ...(/^\/?\.pakshi\/?$/mu.test(ignored)
@@ -251,4 +255,9 @@ export async function findProblems(root: string, worker: AppWorker): Promise<rea
         ]),
     ...(notLoaded === null ? [] : [{ file: null, says: notLoaded, change: null }]),
   ];
+  const howToStart =
+    buildFile === undefined
+      ? "`npx pakshi dev` starts the app and Studio together."
+      : "Start the app as usual. The terminal shows Studio's address.";
+  return { problems, howToStart };
 }

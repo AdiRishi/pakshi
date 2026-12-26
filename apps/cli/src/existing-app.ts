@@ -24,7 +24,7 @@ export const isApp = inApp(isJoined);
 
 export const readProblems = Effect.gen(function* () {
   const app = yield* inApp(readApp);
-  return { app, problems: yield* inApp((root) => findProblems(root, app)) };
+  return yield* inApp((root) => findProblems(root, app));
 });
 
 const indent = (text: string) => text.replaceAll(/^(?=.)/gmu, "   ");

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { generatedFile } from "../register.ts";
 import { writeGenerated } from "../with-wrangler.ts";
-import { buildFileOf, ownWorker } from "./find-problems.ts";
+import { ownWorker } from "./find-problems.ts";
 import type { AppWorker } from "./read-app.ts";
 
 const siteFile = "src/site.ts";
@@ -80,5 +80,5 @@ export async function joinFiles(root: string, app: AppWorker, account: string | 
   const isNew = !existsSync(join(root, generatedFile));
   await writeGenerated(root);
   if (isNew) written.push(generatedFile);
-  return { written, isBuiltByWrangler: buildFileOf(root) === undefined };
+  return written;
 }

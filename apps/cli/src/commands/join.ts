@@ -26,8 +26,8 @@ export const join = Effect.gen(function* () {
   );
   const app = yield* inApp(readApp);
   const account = app.account ?? (yield* onlyAccount);
-  const { written } = yield* inApp((root) => joinFiles(root, app, account));
-  const problems = yield* inApp((root) => findProblems(root, app));
+  const written = yield* inApp((root) => joinFiles(root, app, account));
+  const { problems, howToStart } = yield* inApp((root) => findProblems(root, app));
   const text = [
     written.length
       ? `Wrote ${written.join(", ")}. No file of yours was changed.`
@@ -40,6 +40,7 @@ export const join = Effect.gen(function* () {
     problems.length
       ? `Now change this yourself:\n\n${describeProblems(problems)}\n\`npx pakshi check\` says what is still missing.`
       : "Nothing is left to change.",
+    howToStart,
     "To go online, upload Pakshi's Runtime first, and then deploy the app as you always do. `npx pakshi runtime` makes it, and says how.",
   ].join("\n\n");
   return {

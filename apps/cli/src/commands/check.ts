@@ -5,10 +5,10 @@ import type { Answer } from "../output.ts";
 
 /** Says what an app still lacks, and changes nothing. */
 export const check = Effect.gen(function* () {
-  const { problems } = yield* readProblems;
+  const { problems, howToStart } = yield* readProblems;
   if (!problems.length)
     return {
-      text: "The app has everything that Pakshi needs. Start it as you always do, and Studio's address stands in the terminal.",
+      text: `The app has everything that Pakshi needs. ${howToStart}`,
       data: { problems: [] },
     } satisfies Answer;
   yield* Effect.sync(() => {
