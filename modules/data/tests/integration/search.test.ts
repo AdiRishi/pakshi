@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { publish, saveDraft } from "../../src/index.ts";
 import { listEntries } from "../../src/studio/entries/list.ts";
 import { listRecords } from "../../src/studio/records/list.ts";
-import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
+import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const listing = {
   collection: "schools",
@@ -17,7 +17,9 @@ const listing = {
 
 it("finds the same spelling in Studio and in a field, and keeps vowel signs", async () => {
   const site = await openSite(
-    siteOf({ schools: collection("records", { name: text, notes: { kind: "text", staff: "hidden" } }) }),
+    siteOf({
+      schools: collection("records", { name: text, notes: { kind: "text", staff: "hidden" } }),
+    }),
   );
   const examples = [
     ["École du Nord", "ECOLE", "école", "Ecole", "e\u0301CoLe", "col"],
@@ -92,9 +94,13 @@ it("reads only a few rows to find a rare name or the cheapest prices", async () 
   );
   const price = { GBP: { $money: [200, "GBP"] }, INR: { $money: [19000, "INR"] } };
   await site.create("schools", { name: "École de Montmartre", price });
-  await site.rows(`WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<1000)
-    INSERT INTO records_schools(id,version,created_at,updated_at,"name:text",more)
-    SELECT n,'v',n,n,'London',json_object('price:price',json_array(json_object('GBP',300,'INR',20000))) FROM nums`);
+  const higher = { GBP: { $money: [300, "GBP"] }, INR: { $money: [20000, "INR"] } };
+  for (let page = 0; page < 5; page += 1)
+    await site.write(
+      Array.from({ length: 50 }, (_, index) =>
+        creating("schools", { name: `London ${page} ${index}`, price: higher }),
+      ),
+    );
   read = 0;
   const search = "montmartre";
   const studio = await site.during(listRecords({ ...listing, search }));
