@@ -33,6 +33,36 @@ const neverCame = async (shop: Shop, payment: string, due: string | null = null)
 const stateOf = async (shop: Shop, id: string) =>
   (await shop.rows("SELECT status FROM shop_orders WHERE id = ?", id))[0]?.["status"];
 
+it("waits again for the money of an order that lost a piece before its cash turned out to be a mistake", async () => {
+  const { shop, variant, left } = await openWith(9);
+  const { id, payment } = await order(shop, variant, "asha", 2);
+  await payInCash(shop, payment);
+  const [line] = (await shop.staff("shop.order", { id })).lines;
+  const things = [{ line: line?.id ?? "", quantity: 1, restock: true }];
+  await shop.staff("shop.take_back", { id, once: "one", things });
+  await neverCame(shop, payment, "2027-03-13");
+  expect(
+    (await shop.staff("shop.orders", { status: "paid", search: "", cursor: null })).items,
+  ).toEqual([]);
+  await shop.advance(4 * day);
+  expect(await stateOf(shop, id)).toBe("cancelled");
+  expect(await left()).toEqual({ stock: 9, held: 0, toSend: 0 });
+});
+
+it("doesn't pack an order that comes back from the post before anybody has paid it", async () => {
+  const { shop, variant, left } = await openWith(9);
+  const { buyer, id, payment } = await order(shop, variant, "asha", 2);
+  await payInCash(shop, payment);
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await neverCame(shop, payment, "2027-03-13");
+  expect(await buyer.order(id)).toMatchObject({ status: "sent" });
+  await shop.staff("shop.step_back", { id, from: "sent" });
+  expect(await buyer.order(id)).toMatchObject({ status: "unpaid" });
+  expect(await left()).toEqual({ stock: 7, held: 0, toSend: 2 });
+  await shop.advance(4 * day);
+  expect(await shop.attention()).toMatchObject([{ title: "Order 1001 isn't paid" }]);
+});
+
 it("writes down the disputes of all buyers, also about an order that was deleted long ago", async () => {
   const { shop, variant } = await openWith(9);
   await shop.bankAnswersRefunds("refused");

@@ -44,6 +44,9 @@ const rules = {
   "an order that is paid counts as unpaid": `SELECT o.id FROM shop_orders o
     JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
       AND m.there >= (SELECT sum(value) FROM shop_order_lines l WHERE l.order_id = o.id)`,
+  "an order is to be packed, and nobody has paid it": `SELECT o.id FROM shop_orders o
+    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NOT NULL
+      AND o.fulfilment_state IN ('unsent', 'packed') AND coalesce(m.paid, 0) = 0`,
   "an order waits for nothing": `SELECT o.id FROM shop_orders o
     LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
       AND coalesce(m.open + m.processing + m.paid, 0) = 0`,

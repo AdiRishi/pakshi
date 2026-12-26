@@ -1,13 +1,14 @@
 import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { isEmailAddress } from "@repo/definition/values";
-import { Call, Database, staffReader, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import { Books, startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import type { StaffInput } from "../contract/staff.ts";
+import { followMoney } from "../orders/paying.ts";
 import { writeAddress } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
@@ -83,7 +84,10 @@ export const correctSent = Effect.fn("shop.correctSent")(function* ({
   return null;
 });
 
-/** The tracking link stays, for whoever only wants to correct something and send it again. */
+/**
+ * The tracking link stays, for whoever only wants to correct something and send it again. If staff have
+ * found out meanwhile that nobody paid, the order waits for its money, because it is here again.
+ */
 export const stepBack = Effect.fn("shop.stepBack")(function* ({
   id,
   from,
@@ -101,8 +105,9 @@ export const stepBack = Effect.fn("shop.stepBack")(function* ({
     }`,
     ...countToSend(sql, id),
   ]);
+  yield* followMoney({ order: id });
   return null;
-});
+}, transaction);
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
 const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
