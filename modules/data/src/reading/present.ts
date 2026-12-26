@@ -135,6 +135,7 @@ export const present = Effect.fnUntraced(function* (
       id: row.id ?? "",
       ...opened,
       publishedAt: wireDate(new Date(Number(row.published_at))),
+      language,
       languages: published.map(([one]) => one),
       ...values,
     };

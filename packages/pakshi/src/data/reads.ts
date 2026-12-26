@@ -216,6 +216,14 @@ export interface InLanguage<L> {
   /** Another language than the one of the page. In a handler, the default is the site's first. */
   language?: L;
 }
+/** For what staff publish in some languages and not in others. */
+export interface ReadIn<L> extends InLanguage<L> {
+  /**
+   * Also brings what isn't published in this language, in the first language of the site that it has,
+   * with what `include` adds. `language` of each entry says which one that is.
+   */
+  fallback?: boolean;
+}
 
 /** Also for something that is a text or a key, whichever a function got. */
 type KeyProblem<K, Key> = [Extract<K, string>] extends [never]
@@ -247,7 +255,7 @@ export interface Reads<
     S extends keyof ReadOne<D[N], true, L> = never,
   >(
     key: K & KeyProblem<K, Key>,
-    options?: InLanguage<L> & One<I, P, Cur, S, HiddenIn<D[N], P>>,
+    options?: ReadIn<L> & One<I, P, Cur, S, HiddenIn<D[N], P>>,
   ): Promise<With<D[N], A, All, I, P, L, true, S> | null>;
   /** One page of them, at most `limit`. */
   list<
@@ -258,7 +266,7 @@ export interface Reads<
     Many extends number = never,
     S extends keyof ReadOne<D[N], true, L, false> = never,
   >(
-    options: InLanguage<L> &
+    options: ReadIn<L> &
       Filtered<Allowed, W> &
       Sorted<D[N]> &
       Paged<T, Many> &
@@ -273,7 +281,7 @@ export interface Reads<
     P extends boolean = false,
     S extends keyof ReadOne<D[N], true, L, false> = never,
   >(
-    options?: InLanguage<L> &
+    options?: ReadIn<L> &
       Filtered<Allowed, W> &
       Sorted<D[N]> &
       One<I, P, Cur, S, HiddenIn<D[N], P>>,
@@ -287,7 +295,7 @@ export interface Reads<
     P extends boolean = false,
     const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
   >(
-    options?: InLanguage<L> & Tallied<Allowed, W, B, P>,
+    options?: ReadIn<L> & Tallied<Allowed, W, B, P>,
   ): Promise<
     [B] extends [never]
       ? number
@@ -305,7 +313,7 @@ export interface Reads<
     const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
   >(
     field: X & SumProblem<D[N], X, HiddenIn<D[N], P>>,
-    options?: InLanguage<L> & Tallied<Allowed, W, B, P>,
+    options?: ReadIn<L> & Tallied<Allowed, W, B, P>,
   ): Promise<
     [B] extends [never]
       ? Summed<FieldsOf<D[N]>[X]>

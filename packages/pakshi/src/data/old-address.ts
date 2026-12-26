@@ -15,7 +15,7 @@ export function withPage<Options extends ReadOptions>(
 ): Options {
   const { path, fields } = collectionOf(scope, name);
   if (path === undefined || !options.select || !Object.keys(options.select).length) return options;
-  const needed = ["url", "seo", ...wordsIn(path).filter((word) => word in fields)];
+  const needed = ["url", "seo", "language", ...wordsIn(path).filter((word) => word in fields)];
   return {
     ...options,
     select: {
@@ -36,29 +36,36 @@ export const onlyChosen = (
     ),
   );
 
+/** The address of an entry in the language that a page asked for, under the key that it asked by. */
+export function addressAsked(
+  scope: Scope,
+  path: string,
+  words: ValueObject,
+  { language = languageHere(scope.definition) }: ReadOptions,
+) {
+  // SAFETY: Only slugs and the language can be in a path, and both are text.
+  const asked = path.replaceAll(
+    /\$(\w+)/gu,
+    (_, word: string) => (word === "language" ? language : words[word]) as string,
+  );
+  const { origin, pathname } = new URL(asked, currentContext().origin);
+  return { language, href: origin + pathname };
+}
+
 /**
  * Sends a visitor from an old address of an entry to the one that it has now. It only does that on
  * the page itself, because the site also finds an entry by an old address in a link.
  */
-export function leaveOldAddress(
-  scope: Scope,
-  name: string,
-  key: ValueObject,
-  entry: ValueObject | null,
-  options: ReadOptions,
-) {
-  const { path } = collectionOf(scope, name);
+export function leaveOldAddress(entry: ValueObject, asked: ReturnType<typeof addressAsked>) {
   const { origin, page, visitor } = currentContext();
   // Staff who look at a draft stay at the address that they opened.
-  if (!entry || path === undefined || !visitor || visitor.preview !== null) return;
-  const { language = languageHere(scope.definition) } = options;
-  const words: ValueObject = { ...entry, ...key, language };
-  // SAFETY: Only slugs and the language can be in a path, and both are text.
-  const asked = path.replaceAll(/\$(\w+)/gu, (_, word: string) => words[word] as string);
+  if (!visitor || visitor.preview !== null) return;
+  // With `fallback`, a page shows an entry that has no address in its language.
+  if (entry.language !== asked.language) return;
   const here = new URL(page, origin);
   // SAFETY: Every entry of a collection with a path has its address.
   const now = new URL(entry.url as string);
-  if (new URL(asked, origin).pathname !== here.pathname || now.pathname === here.pathname) return;
+  if (asked.href !== here.origin + here.pathname || now.pathname === here.pathname) return;
   now.search = here.search;
   throw redirect({
     href: now.href,

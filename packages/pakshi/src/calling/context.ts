@@ -59,7 +59,7 @@ export interface Context {
   readonly signingIn: string | null;
   readonly waiting: string | null;
   /** What the entries say about their pages that the queries of this request have read. */
-  readonly heads: Seo[];
+  readonly heads: HeadAt[];
   /** What the answer leaves in the browser. A text is a whole `Set-Cookie` header of the Runtime. */
   readonly newCookies: (NewCookie | string)[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
@@ -104,7 +104,7 @@ export const runIn = <Result>(context: Context, work: () => Result) => contexts.
 interface PageFunction {
   readonly kind: "query" | "action";
   /** What the entries that it read say about their pages. */
-  readonly heads: Seo[];
+  readonly heads: HeadAt[];
 }
 const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<PageFunction>();
 
@@ -112,14 +112,31 @@ const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<PageFunction>();
  * Runs the author's part of a query or an action. An action that a query calls still only reads, because
  * a link of anybody can lead to a page that asks it.
  */
-export const runAs = <Result>(kind: PageFunction["kind"], work: () => Result, heads: Seo[] = []) =>
-  pageFunctions.run({ kind: isInQuery() ? "query" : kind, heads }, work);
+export const runAs = <Result>(
+  kind: PageFunction["kind"],
+  work: () => Result,
+  heads: HeadAt[] = [],
+) => pageFunctions.run({ kind: isInQuery() ? "query" : kind, heads }, work);
 export const isInQuery = () => pageFunctions.getStore()?.kind === "query";
-/** Hands on what staff wrote about the page of an entry that has an address, for the query that reads it. */
-export function noteHeadOf(entry: Value) {
+/** What staff wrote about an entry, and the address of the page that shows it. */
+export interface HeadAt {
+  readonly href: string;
+  readonly seo: Seo;
+}
+
+/**
+ * Hands on what staff wrote about the page of an entry that has an address, for the query that reads it.
+ * A page in another language can show it as well, at the address that it `asked` for.
+ */
+export function noteHeadOf(
+  entry: Value,
+  asked?: { readonly language: string; readonly href: string },
+) {
   if (!(entry instanceof Object) || !("seo" in entry)) return;
   // SAFETY: The Runtime gives this to what has an address, and no field may have its name.
-  pageFunctions.getStore()?.heads.push(entry["seo"] as Value & Seo);
+  const seo = entry["seo"] as Value & Seo;
+  const isElsewhere = asked !== undefined && entry["language"] !== asked.language;
+  pageFunctions.getStore()?.heads.push({ href: isElsewhere ? asked.href : seo.url, seo });
 }
 /** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
 export const isPressed = () =>

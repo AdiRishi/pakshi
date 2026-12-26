@@ -758,3 +758,72 @@ it("filters by a start, by one of several lines, and through a reference", async
       message: expect.stringContaining(why),
     });
 });
+
+it("brings what isn't published in a language in the first one that it has", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        sections: collection("content", { name: { kind: "text", translated: true } }),
+        stories: collection(
+          "content",
+          {
+            title: { kind: "text", translated: true },
+            slug: { kind: "slug", from: "title", translated: true },
+            sectionId: { kind: "reference", to: "sections" },
+          },
+          { path: "/$language/news/$slug" },
+        ),
+        front: collection("single", { welcome: { kind: "text", translated: true } }),
+      },
+      { languages: ["fr", "en", "hi"] },
+    ),
+  );
+  const add = async (name: string, id: string, texts: Record<string, Record<string, Json>>) => {
+    const entry = { collection: name, id };
+    let revision: string | null = null;
+    for (const [language, values] of Object.entries(texts))
+      ({ revision } = await site.during(saveDraft({ ...entry, language, values, revision })));
+    await site.during(
+      publish({ ...entry, languages: Object.keys(texts), revision: revision ?? "" }),
+    );
+  };
+  await add("sections", "port", { fr: { name: "Port" } });
+  const story = (title: string) => ({ title, sectionId: "port" });
+  await add("stories", "quay", { fr: story("Quai"), en: story("Quay"), hi: story("Ghat") });
+  await add("stories", "boat", { fr: story("Bateau"), hi: story("Naav") });
+  await add("stories", "wave", { hi: story("Lahar") });
+  await add("front", "front", { hi: { welcome: "Namaste" } });
+
+  const inEnglish = { language: "en", fallback: true, orderBy: [["title", "asc"] as const] };
+  const all = await site.list("stories", { ...inEnglish, include: ["section"], total: true });
+  expect(all).toMatchObject({
+    total: 3,
+    items: [
+      { title: "Bateau", language: "fr", languages: ["fr", "hi"], section: { name: "Port" } },
+      { title: "Lahar", language: "hi", languages: ["hi"] },
+      { title: "Quay", language: "en", languages: ["fr", "en", "hi"], section: { language: "fr" } },
+    ],
+  });
+  const first = await site.list("stories", { ...inEnglish, limit: 2 });
+  const second = await site.list("stories", { ...inEnglish, limit: 2, cursor: first.nextCursor });
+  expect(second.items).toMatchObject([{ title: "Quay" }]);
+  const inPort = { ...inEnglish, where: { section: { name: "Port" } } };
+  expect((await site.list("stories", inPort)).items).toHaveLength(3);
+  expect((await site.list("stories", { ...inPort, fallback: false })).items).toEqual([]);
+
+  // The address of another language also finds it, and then it comes in the language asked for.
+  const find = async (slug: string, fallback: boolean) =>
+    site.get("stories", { slug }, { language: "en", fallback });
+  expect(await find("bateau", true)).toMatchObject({ id: "boat", language: "fr" });
+  expect(await find("ghat", true)).toMatchObject({ id: "quay", title: "Quay", language: "en" });
+  expect(await find("bateau", false)).toBeNull();
+
+  expect(await site.get("front", "front", { language: "en", fallback: true })).toMatchObject({
+    welcome: "Namaste",
+    language: "hi",
+  });
+  expect(await site.get("front", "front", { language: "en" })).toMatchObject({
+    welcome: null,
+    language: "en",
+  });
+});

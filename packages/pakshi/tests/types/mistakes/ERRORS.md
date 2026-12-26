@@ -1191,7 +1191,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 ```
 
 ```text
-Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: string; readonly portrait: ImageValue | …'.
+Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
 ```
 
 ## 124. Search data of an entry without a page
@@ -1201,7 +1201,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 ```
 
 ```text
-Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: string; readonly portrait: ImageValue | …'.
+Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
 ```
 
 ## 125. Text with parts, without saying how they look
@@ -1311,7 +1311,7 @@ look((await archive.search.find("silence")).map(({ entry }) => entry.title));
 ```
 
 ```text
-Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; readonly title: string; read…'.
+Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
 ```
 
 ## 136. A capacity for an option that doesn't exist
@@ -1369,7 +1369,7 @@ look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.tran
 ```
 
 ```text
-Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; readonly title: string; read…'.
+Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
 ```
 
 ## 141. A contact form that emails staff, on a site without a sender
@@ -2271,7 +2271,7 @@ await food.system.data.referrals.list({ where: { status: "waiting" } });
 ```
 
 ```text
-Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
+Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'ReadIn<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & In…'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ where: { status: "waiting"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
@@ -2382,7 +2382,7 @@ await food.system.data.referrals.list({ orderBy: { createdAt: "desc" } });
 ```
 
 ```text
-Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
+Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'ReadIn<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & In…'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ orderBy: { createdAt: "desc"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
