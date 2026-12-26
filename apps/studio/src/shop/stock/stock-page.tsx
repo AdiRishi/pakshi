@@ -217,6 +217,7 @@ export function StockPage() {
         label={text.numberOf(text.units[work], nameOfThing(row))}
         isLabelHidden
         min={0}
+        isDisabled={form.isSaving}
         value={typed ? typed.units : known}
         onChange={(units) => write([[row, { units, isEndless: false }]])}
         error={form.mistakeAt(`numbers.${variant}`)}
@@ -270,7 +271,12 @@ export function StockPage() {
               hint={isWriting ? text.changeFirst : undefined}
             />
             {isWriting && (
-              <TextField label={text.note} hint={text.noteWhy} {...form.field("note")} />
+              <TextField
+                isDisabled={form.isSaving}
+                label={text.note}
+                hint={text.noteWhy}
+                {...form.field("note")}
+              />
             )}
           </FieldRow>
         </div>
@@ -306,11 +312,13 @@ export function StockPage() {
                     isEndless(row)
                       ? {
                           label: text.countIt,
+                          isDisabled: form.isSaving,
                           icon: <ListOrdered aria-hidden />,
                           onAction: () => write([[row, { units: null, isEndless: false }]]),
                         }
                       : {
                           label: text.makeEndless,
+                          isDisabled: form.isSaving,
                           icon: <Endless aria-hidden />,
                           onAction: () => write([[row, { units: null, isEndless: true }]]),
                         },
