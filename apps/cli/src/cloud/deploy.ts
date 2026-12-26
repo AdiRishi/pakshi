@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { confirmLeftBehind } from "../confirm.ts";
 import { describeDeployed, describeSteps } from "../describe-deployment.ts";
 import type { Answer } from "../output.ts";
+import { isSpreading } from "../spreading.ts";
 import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
 import { saveSource } from "./source/save.ts";
@@ -141,7 +142,12 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   const { address, changed } = data;
   const text = describeDeployed({ name, release, address, changed, seconds });
   return {
-    text: [`${text} ${short}`, ...texts, ...about].join("\n\n"),
+    text: [
+      // Before the first release, Pakshi Cloud waits until the site is there everywhere.
+      `${text} ${changed && before.live !== null ? `${isSpreading} ` : ""}${short}`,
+      ...texts,
+      ...about,
+    ].join("\n\n"),
     data: { ...data, seconds, commit, sourceProblem: source.problem },
   } satisfies Answer;
 });

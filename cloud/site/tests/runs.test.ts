@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import { takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { before, invite, local } from "./cloud";
 
@@ -27,15 +28,17 @@ it("puts a newer build online soon after the run before it has stopped", async (
   expect(await ottilie.page()).toBe("two");
 });
 
-it("brings a site back after a suspension, also if what was wanted is refused", async () => {
+it("brings a site back after it was offline, also if what was wanted is refused", async () => {
   const lars = await invite("lars");
   await lars.deploy("one");
-  await lars.want(await lars.upload("broken"));
-  await local.press("projects", "suspend", lars.projectId);
+  const broken = await lars.upload("broken");
+  const project = await lars.opened();
+  before("/deploy/prepare", () => takeOffline(project, ""));
+  await lars.want(broken);
   await local.advance("3 minutes");
   expect(await lars.page()).toBeNull();
 
-  await local.press("projects", "bring-back", lars.projectId);
+  await lars.bringBack();
   await local.advance("0 minutes");
   expect(await lars.page()).toBe("one");
   expect(await lars.status()).toMatchObject({
@@ -44,10 +47,10 @@ it("brings a site back after a suspension, also if what was wanted is refused", 
   });
 });
 
-it("tells the operator when a site can't come back after a suspension", async () => {
+it("tells an administrator when a site can't come back after it was offline", async () => {
   const mona = await invite("mona");
   const build = await mona.deploy("one");
-  await local.press("projects", "suspend", mona.projectId);
+  await mona.takeOffline();
   const works = globalThis.fetch;
   onTestFinished(() => void vi.stubGlobal("fetch", works));
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
@@ -55,7 +58,7 @@ it("tells the operator when a site can't come back after a suspension", async ()
       ? new Response(null, { status: 404 })
       : works(input, init),
   );
-  await local.press("projects", "bring-back", mona.projectId);
+  await mona.bringBack();
 
   expect(await mona.status()).toMatchObject({ live: null, working: null });
   const project = await mona.visitor.run(() =>
@@ -64,7 +67,7 @@ it("tells the operator when a site can't come back after a suspension", async ()
   expect(project?.trouble).toContain("no longer has the build");
 });
 
-it("starts a run again that died, and tells the operator what the platform failed at", async () => {
+it("starts a run again that died, and tells an administrator what the platform failed at", async () => {
   const nina = await invite("nina");
   const build = await nina.deploy("one");
   // As it is when the Worker stops right after a deployment was written down.
@@ -75,7 +78,7 @@ it("starts a run again that died, and tells the operator what the platform faile
     );
     await site.system.data.projects.update(nina.projectId, {
       wantedBuildId: id,
-      suspended: true,
+      takenOffline: true,
       run: "died",
       progressAt: site.now(),
     });
@@ -89,7 +92,7 @@ it("starts a run again that died, and tells the operator what the platform faile
   vi.stubGlobal("fetch", async () =>
     Response.json({ success: false, errors: [{ code: 10000, message: "No" }] }, { status: 403 }),
   );
-  await local.press("projects", "bring-back", nina.projectId);
+  await nina.bringBack();
   const readTrouble = () =>
     nina.visitor.run(
       async () => (await site.system.data.projects.get({ id: nina.projectId }))?.trouble,
@@ -101,12 +104,12 @@ it("starts a run again that died, and tells the operator what the platform faile
   expect(await readTrouble()).toBeNull();
 });
 
-it("takes a suspended project offline, and lets nobody deploy it", async () => {
+it("takes a project offline with a reason, and lets nobody deploy it", async () => {
   const omar = await invite("omar");
   await omar.deploy("one");
-  await local.press("projects", "suspend", omar.projectId);
+  await omar.takeOffline();
   expect(await omar.page()).toBeNull();
-  await expect(omar.deploy("two")).rejects.toThrow("suspended");
-  await local.press("projects", "bring-back", omar.projectId);
+  await expect(omar.deploy("two")).rejects.toThrow("was taken offline");
+  await omar.bringBack();
   expect(await omar.page()).toBe("one");
 });

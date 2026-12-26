@@ -55,6 +55,8 @@ async function follow() {
       if (field.type === "radio") field.checked ||= field.value === typed.get(field.name);
       else field.value = typed.get(field.name);
     }
+    // The total follows the delivery that is chosen now.
+    form.dispatchEvent(new Event("change"));
     if (isInside && focused.name) form.elements.namedItem(focused.name)?.focus?.();
   } catch {
     // The button sends the form, and the browser says what is wrong.

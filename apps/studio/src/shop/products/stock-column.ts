@@ -1,15 +1,20 @@
-import type { Column } from "@repo/ui";
-import { useTranslation } from "react-i18next";
+import { useFormat, type Column } from "@repo/ui";
 
-import { usePageNames } from "../../shell/menu.tsx";
+import { useWords } from "../../i18n/words.ts";
+import { useCan } from "../../shell/me.ts";
 import { useStock } from "../stock/use-stock.ts";
+import { words } from "./list-words.ts";
 
-/** What is left of each product in a list of products. */
+/** More names than that say less than their number. */
+const mostNamed = 3;
+
+/** What is left of each product in a list, and which sizes are gone. */
 export function useStockColumn<Row extends { readonly id: string }>(
   rows: readonly Row[],
-): Column<Row> {
-  const { t } = useTranslation();
-  const names = usePageNames();
+): readonly Column<Row>[] {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const canCount = useCan()("stock.edit");
   const { stocks } = useStock(rows.map(({ id }) => id));
   const byProduct = Map.groupBy(
     stocks.filter(({ isOnSale }) => isOnSale),
@@ -18,10 +23,18 @@ export function useStockColumn<Row extends { readonly id: string }>(
   const cell = ({ id }: Row) => {
     const variants = byProduct.get(id);
     if (!variants) return "";
-    if (variants.some(({ isCounted }) => !isCounted)) return t("stock.uncountedShort");
-    if (variants.some(({ stock }) => stock === null)) return t("stock.endless");
-    const left = variants.reduce((sum, { stock }) => sum + (stock ?? 0), 0);
-    return left ? t("stock.left", { count: left }) : t("stock.soldOut");
+    if (variants.some(({ isCounted }) => !isCounted)) return text.uncounted;
+    if (variants.some(({ stock }) => stock === null)) return text.endless;
+    const left = number(variants.reduce((sum, { stock }) => sum + Math.max(0, stock ?? 0), 0));
+    const gone = variants.filter(({ stock }) => (stock ?? 0) <= 0);
+    if (gone.length === variants.length) return text.soldOut;
+    if (!gone.length) return text.left(left);
+    return gone.length > mostNamed
+      ? text.leftNotMany(left, number(gone.length))
+      : text.leftNotAll(
+          left,
+          gone.map(({ options }) => Object.values(options).join(", ")),
+        );
   };
-  return { name: "stock", label: names.stock, cell };
+  return canCount ? [{ name: "stock", label: text.stock, cell }] : [];
 }

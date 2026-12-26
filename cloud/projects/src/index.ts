@@ -24,6 +24,7 @@ import { exportDatabase, planBackup } from "./backup.ts";
 import { findUpload, offerBuild, offerWithAddresses } from "./builds/offer.ts";
 import { listWithOwn, type OwnRuntime } from "./builds/own-runtime.ts";
 import { findFormats, listRuntimes, publishRuntime } from "./builds/runtimes.ts";
+import { listBuilds } from "./builds/store.ts";
 import { refuseUpgrade } from "./deploy/check-build.ts";
 import { converge } from "./deploy/converge.ts";
 import { isNameTaken, type Seen } from "./deploy/look.ts";
@@ -35,6 +36,7 @@ import { lastTime, noteTime } from "./last-time.ts";
 import {
   type DoorPurpose,
   findGivenUp,
+  findLeftBehind,
   linkForAccount,
   linkForOwner,
   openDoor,
@@ -46,7 +48,7 @@ import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
-import { askGit, openSource } from "./source.ts";
+import { askGit, type ChangedFile, findChanges, openSource } from "./source.ts";
 
 export { describeLeftWebhooks, refuseUpgrade };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
@@ -57,6 +59,7 @@ export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
 export { packRuntime } from "./builds/runtimes.ts";
 export type { SecretReader } from "./secrets.ts";
+export type { ChangedFile };
 
 interface Common {
   readonly installation: Installation;
@@ -150,6 +153,9 @@ const calls = {
   /** What a deployment of this build with this Runtime would do. See `plan.ts`. */
   planDeployment: (project: Project, manifest: BuildManifest, runtime: string) =>
     outcomeOf(planDeployment(project, manifest, runtime)),
+  findLeftBehind: (project: Project, build: string) => outcomeOf(findLeftBehind(project, build)),
+  /** See `builds/store.ts`. */
+  listBuilds: (project: Project) => outcomeOf(listBuilds(project)),
   /** See `preview.ts`. Taking the project offline ends its preview too. */
   putPreview: (project: Project, build: string, record: PreviewRecord) =>
     outcomeOf(putPreview(project, build, record)),
@@ -204,6 +210,8 @@ const calls = {
     ),
   /** See `source.ts`. */
   openSource: (project: Project) => outcomeOf(openSource(project)),
+  findChanges: (project: Project, commits: Parameters<typeof findChanges>[1]) =>
+    outcomeOf(findChanges(project, commits)),
   askGit: (project: Project, use: GitUse, request: Request) =>
     outcomeOf(askGit(project, use, request)),
   reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
@@ -250,8 +258,8 @@ export const openCloud = ({ bucketKeys, ...settings }: CloudSettings) =>
     {
       ...calls,
       /** See `offer.ts`. */
-      offerBuild: (project: Project, manifest: BuildManifest) =>
-        outcomeOf(offerWithAddresses(project, manifest)),
+      offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
+        outcomeOf(offerWithAddresses(project, manifest, needed)),
       publishRuntime,
       listRuntimes: () => listRuntimes,
     },
@@ -267,8 +275,8 @@ export const openEngine = ({ builds, directory, runtime, ...settings }: EngineSe
     {
       ...calls,
       /** See `offer.ts`. */
-      offerBuild: (project: Project, manifest: BuildManifest) =>
-        outcomeOf(offerBuild(project, manifest)),
+      offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
+        outcomeOf(offerBuild(project, manifest, needed)),
       findUpload: (project: Project, build: string, hash: string) =>
         outcomeOf(findUpload(project, build, hash)),
       listRuntimes: () => listWithOwn(runtime),

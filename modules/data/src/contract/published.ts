@@ -1,3 +1,4 @@
+import { PermissionSchema } from "@repo/definition/schema";
 import { contract, hook, operation, siteListing, sitePageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -91,6 +92,18 @@ export const published = contract("published", {
       says: "Visitors read these entries in another way from now on, or no longer. They were published, taken off the site or deleted, or a file in them was replaced.",
       input: { entries: Schema.Array(EntryName) },
       output: Schema.Void,
+    }),
+    fitting: hook({
+      says: 'Which entries or drafts of this collection fit a filter of yours, such as products that are sold out? Its name begins with that of your module, as in "shop.stock". Answer `null` if you have no such filter.',
+      input: { collection, filter: Schema.String, wanted: Schema.Json },
+      output: Schema.NullOr(
+        Schema.Struct({
+          ids,
+          /** What staff need to use it. A list that they share with it needs that too. */
+          needs: PermissionSchema,
+        }),
+      ),
+      reads: true,
     }),
   },
 });

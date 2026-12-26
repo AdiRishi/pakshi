@@ -15,6 +15,7 @@ import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
 import { forgetCart, moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
+import { fittingProducts } from "./catalogue/fitting.ts";
 import { followProducts, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { keepRate } from "./checkout/rates.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
@@ -62,6 +63,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
     answerTo(accounts, "erased", forgetCart),
     answerTo(accounts, "opens", whatTheyOrdered),
     answerTo(published, "changed", followProducts),
+    answerTo(published, "fitting", fittingProducts),
     answerTo(orderMoney, "changed", followMoney),
     answerTo(orderMoney, "ends", endsUnpaid),
     answerTo(orderMoney, "receipt", describeOnReceipt),

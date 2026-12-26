@@ -102,7 +102,8 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
     const router = await findRouter();
     const refresh = async (goTo: string | null) => {
       await moveOn(router, goTo);
-      await readAgain();
+      // Without another page, all of this one was read again.
+      if (goTo !== null) await readAgain();
     };
     let sent: Returned;
     try {

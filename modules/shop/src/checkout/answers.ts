@@ -4,7 +4,7 @@ import { textIn } from "@repo/pages";
 
 import type { SayToBuyers } from "../texts/index.ts";
 import type { Answers } from "./pay.ts";
-import type { Quote } from "./quote.ts";
+import { deliveryOf, type Quote } from "./quote.ts";
 
 const fields = [
   "email",
@@ -55,14 +55,14 @@ export const typedFor = (country: string, from: string | File, typed: Typed): Ty
   ...(from !== country && { region: "", postcode: "" }),
 });
 
-/** Checks what the buyer typed, for the ways of delivery that the page showed. */
+/** Checks what the buyer typed. If nothing goes to them, the page says that beside the country. */
 export function check(
   typed: Typed,
-  { deliveries }: Quote,
+  quote: Quote,
   form: PlaceForm,
   say: SayToBuyers,
 ): { readonly answers: Answers } | { readonly mistakes: Mistakes } {
-  const delivery = deliveries.find(({ id }) => id === typed.delivery);
+  const delivery = deliveryOf(quote, typed.delivery);
   const isDelivered = delivery?.collects !== true;
   const { place, mistakes: inPlace } = readPlace(form, typed);
   const mistakes: Mistakes = {
@@ -70,7 +70,6 @@ export function check(
     ...(isDelivered && form.needsPhone && !typed.phone && { phone: form.mistakes.missing }),
     ...(!typed.name && { name: form.mistakes.missing }),
     ...(!isEmailAddress(typed.email) && { email: say("emailWrong") }),
-    ...(!delivery && { delivery: say("choose") }),
   };
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
   const { email, name, phone } = typed;

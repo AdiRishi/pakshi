@@ -44,7 +44,7 @@ const door = {
   ],
   findLive: [Project],
   planDeployment: [Project, BuildManifest, Version],
-  offerBuild: [Project, BuildManifest],
+  offerBuild: [Project, BuildManifest, Schema.Array(BuildId)],
   uploadFile: [
     Project,
     BuildId,

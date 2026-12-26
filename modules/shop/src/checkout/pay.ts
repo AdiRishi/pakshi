@@ -12,7 +12,7 @@ import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/ro
 import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/tax.ts";
 import { forVisitors } from "../texts/index.ts";
-import type { Quote } from "./quote.ts";
+import { type Quote, totalWith } from "./quote.ts";
 import { currentRate } from "./rates.ts";
 import { checkoutPath } from "./start.ts";
 
@@ -83,16 +83,16 @@ const linesFor = Effect.fnUntraced(function* (
 });
 
 /**
- * Saves the draft with its payment, so that both always have the same price, and says where the buyer
- * pays it. `null` if they were faster and have paid the price before.
+ * Saves the draft with its payment, so that both always have the same price. `null` if the buyer was
+ * faster and has paid the price before.
  */
-export const goToPay = Effect.fn("shop.goToPay")(function* (
+export const askForMoney = Effect.fn("shop.askForMoney")(function* (
   order: OrderRow,
   quote: Quote,
   { email, name, phone, address, delivery }: Answers,
 ) {
   const { sql } = yield* Database;
-  const { currency, code, subtotal, discount, country } = quote;
+  const { currency, code, country } = quote;
   // Every email about the order is in it.
   const { language } = order;
   const say = forVisitors.in(yield* readerFor(language));
@@ -104,7 +104,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
     once: null,
     // The number comes with the money, and so does a title that has it.
     title: say("yourOrder"),
-    amount: subtotal - discount + delivery.price,
+    amount: totalWith(quote, delivery),
     currency,
     buyer: { accountId: order.account_id, guest: order.guest, name, email },
     language,
@@ -137,7 +137,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
         ...writeOrderTerms(sql, { id: order.id, number: null, email, name, phone, language }),
         ...(yield* holdOrder(order.id, now + holdFor)),
       ]);
-      return (yield* ask(orderMoney, "start", payment)).url;
+      return yield* ask(orderMoney, "start", payment);
     }),
   );
 });

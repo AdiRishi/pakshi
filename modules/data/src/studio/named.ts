@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { Collections } from "../schema/collections.ts";
 import type { ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { askOthers, isOfOthers } from "./of-others.ts";
 import type { Asked } from "./search.ts";
 
 /**
@@ -13,12 +14,15 @@ import type { Asked } from "./search.ts";
  * the person or the amount. Whoever may only see the records themselves gets no view that names one of these.
  */
 export const namedIn = Effect.fnUntraced(function* (
-  { definition: { fields } }: ShownCollection,
+  collection: ShownCollection,
   { where, orderBy }: Pick<Asked, "where" | "orderBy">,
 ) {
   const { release } = yield* Call;
   const collections = yield* (yield* Collections).forStaff;
+  const { fields } = collection.definition;
   const names: Permission[] = [];
+  for (const [name, wanted] of Object.entries(where))
+    if (isOfOthers(name)) names.push((yield* askOthers(collection, name, wanted)).needs);
   for (const name of [...Object.keys(where), ...orderBy.map(([one]) => one)]) {
     const field = fields[name];
     if (name === "accountId") names.push("people.read");
