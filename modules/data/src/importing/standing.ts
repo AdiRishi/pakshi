@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { isContent, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
+import { identifier, literal } from "../schema/text.ts";
+import { isModerated } from "../writing/moderation.ts";
 
 const readStanding = rowsOf(
   Schema.Struct({
@@ -16,15 +17,20 @@ const readStanding = rowsOf(
 );
 
 /** SQL that says where an entry `i` that an import made stands now. */
-function standingOf({ table, definition }: Collection) {
-  if (!isContent(definition))
+function standingOf(collection: Collection) {
+  const { name, table, definition } = collection;
+  if (!isContent(definition)) {
+    const waits = `EXISTS (SELECT 1 FROM pakshi_moderated m
+      WHERE m.collection = ${literal(name)} AND m.id = i.entry`;
     return {
       // Only somebody who saves it changes `updated_at`.
       isSame: `EXISTS (SELECT 1 FROM ${identifier(table)} e
         WHERE e.id = i.entry AND e.updated_at = i.saved_at AND e.deleted_at IS NULL)`,
-      isPublished: "1",
-      wasPublished: "1",
+      isPublished: isModerated(collection) ? `NOT ${waits})` : "1",
+      // What staff have sent back is theirs, as an entry that they took offline.
+      wasPublished: isModerated(collection) ? `${waits} AND m.state = 'sent_back')` : "1",
     };
+  }
   return {
     // SQLite would read the entries themselves, and with them all of their drafts.
     isSame: `EXISTS (SELECT 1 FROM pakshi_entries e INDEXED BY pakshi_entries_newest

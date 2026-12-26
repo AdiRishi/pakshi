@@ -18,6 +18,7 @@ import { forgetDrafts } from "./publishing/versions.ts";
 import { forgetPastRetain } from "./retaining.ts";
 import { dropUnused } from "./schema/drop-unused.ts";
 import { collectionOf } from "./schema/layout.ts";
+import { findLateComers } from "./writing/moderation.ts";
 
 const keepDeleted = 30 * 86_400_000;
 const atOnce = 100;
@@ -113,13 +114,17 @@ export const tidy = Effect.fn("data.tidy")(function* () {
   const now = yield* Clock.currentTimeMillis;
   const tables = yield* recordTables;
   const started = yield* Effect.result(forgetPastRetain);
-  yield* eachForItself([
+  const work = [
     ...tables.map((table) => forgetRecords(table, now)),
     forgetEntries(now),
     forgetOldDrafts(now),
     sql`DELETE FROM pakshi_previews WHERE ends_at < ${now}`,
     forgetOldReleases,
+    findLateComers,
     dropUnused(),
-  ]);
+  ];
+  yield* eachForItself<Effect.Error<(typeof work)[number]>, Effect.Services<(typeof work)[number]>>(
+    work,
+  );
   if (Result.isFailure(started)) return yield* started.failure;
 });

@@ -36,10 +36,18 @@ const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", 
   return yield* staffRefusal("condition", why);
 });
 
-const readTracking = Effect.fnUntraced(function* (trackingUrl: string | null) {
-  const tracking = trackingUrl?.trim() || null;
-  if (tracking === null || /^https?:$/u.test(URL.parse(tracking)?.protocol ?? "")) return tracking;
-  return yield* staffRefusal("invalid", forStaff.said("order.tracking"));
+/** What staff typed, scanned or pasted: a number of the courier, or a link. */
+const readTracking = Effect.fnUntraced(function* (typed: string | null) {
+  const text = typed?.trim() || null;
+  if (text === null) return { tracking: null, tracking_url: null };
+  // Two cells of a table have a tab between them.
+  const isOne = !/\p{Cc}/u.test(text);
+  if (isOne && /^https?:$/u.test(URL.parse(text)?.protocol ?? ""))
+    return { tracking: null, tracking_url: text };
+  // No courier has these in a number, so it is a part of a link.
+  if (isOne && text.length <= 60 && !/[/.:]/u.test(text))
+    return { tracking: text, tracking_url: null };
+  return yield* staffRefusal("invalid", forStaff.said("order.tracking"), { fields: ["tracking"] });
 });
 
 /** Statements that change the parcel of an order. Its first one has the ID of the order. */
@@ -49,6 +57,7 @@ const moveParcel = Effect.fnUntraced(function* (
     readonly state: "packed" | "sent" | "delivered";
     readonly packed_at?: number;
     readonly sent_at?: number;
+    readonly tracking?: string | null;
     readonly tracking_url?: string | null;
   },
 ) {
@@ -62,18 +71,18 @@ const moveParcel = Effect.fnUntraced(function* (
 
 export const markSent = Effect.fn("orders.send")(function* ({
   id,
-  trackingUrl,
+  tracking,
   canTakeBack,
 }: InputOf<typeof orders, "send">) {
   const { sql } = yield* Database;
-  const tracking = yield* readTracking(trackingUrl);
+  const parcel = yield* readTracking(tracking);
   yield* orderThat("is sent", id);
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_send")),
     ...(yield* moveParcel(id, {
       state: "sent",
       sent_at: yield* Clock.currentTimeMillis,
-      tracking_url: tracking,
+      ...parcel,
     })),
     yield* emailBuyer(id, "sent", canTakeBack),
   ]);
@@ -81,20 +90,20 @@ export const markSent = Effect.fn("orders.send")(function* ({
 
 export const correctSent = Effect.fn("orders.correctTracking")(function* ({
   id,
-  trackingUrl,
+  tracking,
   tellBuyer,
 }: InputOf<typeof orders, "correct_tracking">) {
   const { sql } = yield* Database;
-  const tracking = yield* readTracking(trackingUrl);
+  const parcel = yield* readTracking(tracking);
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "sent")),
-    sql`UPDATE shop_parcels SET tracking_url = ${tracking} WHERE order_id = ${id}`,
+    sql`UPDATE shop_parcels SET ${sql.update(parcel)} WHERE order_id = ${id}`,
     ...(tellBuyer ? [yield* emailBuyer(id, "sent")] : []),
   ]);
 });
 
 /**
- * The tracking link stays, for whoever only wants to correct something and send it again. If staff have
+ * The tracking stays, for whoever only wants to correct something and send it again. If staff have
  * found out meanwhile that nobody paid, the order waits for its money, because it is here again.
  */
 export const stepBack = Effect.fn("orders.stepBack")(function* ({

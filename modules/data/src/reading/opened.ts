@@ -41,7 +41,8 @@ const whatOpens = Effect.fnUntraced(function* (collection: Collection, rows: rea
     : rows.filter((row) => readsIt(collection, row, accountId)).map(({ id }) => textOf(id));
   const open = new Set(ids);
   const own = new Set(rows.flatMap((row) => (row.account_id === accountId ? textOf(row.id) : [])));
-  return { opens: (id: string) => open.has(id), hasLink: (id: string) => own.has(id) };
+  const hasLink = (id: string) => !collection.latest && own.has(id);
+  return { opens: (id: string) => open.has(id), hasLink };
 });
 
 /** What `present` needs to know of whoever reads these rows. */

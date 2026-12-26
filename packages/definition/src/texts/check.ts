@@ -6,7 +6,7 @@ import { mainPart } from "./write.ts";
 type Site = Pick<SiteDefinition, "languages" | "texts">;
 
 const fileOf = (language: string) => `src/texts/${language}.json`;
-const allTexts = "node_modules/pakshi/docs/texts.json";
+const allTexts = "node_modules/@pakshi/cli/texts.json";
 const quoted = (names: Iterable<string>) => [...names].map((name) => `{${name}}`).join(", ");
 
 /** The key that somebody may have meant, by how it ends. */

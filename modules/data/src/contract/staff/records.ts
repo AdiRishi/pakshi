@@ -6,9 +6,12 @@ import { acting, choosing, listing, Time, Titles, Values } from "./shared.ts";
 
 const reading = { can: { collection: "read" } } as const;
 const editing = { can: { collection: "edit" } } as const;
+const publishing = { can: { collection: "publish" } } as const;
 
 /** All that `records.list` finds can be chosen. */
 const many = { list: "records.list", version: "version" } as const;
+/** The version is `moderation.version` here. */
+const manyRead = { ...many, reads: true } as const;
 
 const record = { collection: Schema.String, id: Schema.String };
 
@@ -20,8 +23,8 @@ const version = Schema.String;
 /** The same. Without it, a colleague's change doesn't matter. */
 const versionSeen = Schema.optionalKey(version);
 
-/** `deleted` has those of the last 30 days. */
-const show = Schema.Literals(["all", "deleted"]);
+/** `deleted` has those of the last 30 days, and `for_review` what somebody has to approve first. */
+const show = Schema.Literals(["all", "for_review", "deleted"]);
 
 export const SavedRecord = Schema.Struct({
   id: Schema.String,
@@ -47,6 +50,23 @@ export const SavedRecord = Schema.Struct({
   isWaiting: Schema.Boolean,
   /** The names of the actions that fit it now. */
   actions: Schema.Array(Schema.String),
+  /** Only in a collection whose records staff approve. */
+  moderation: Schema.NullOr(
+    Schema.Struct({
+      state: Schema.Literals(["approved", "waiting", "sent_back"]),
+      /** Whether everybody reads a version of it. It can be an earlier one. */
+      isOnline: Schema.Boolean,
+      /** Why somebody sent it back. */
+      note: Schema.NullOr(Schema.String),
+      /** Since when it isn't as staff approved it. */
+      since: Schema.NullOr(Time),
+      /**
+       * Goes back with `records.approve` and `records.send_back`. It is of what waits, so it stays while
+       * the site changes something else in the record. `null` if nothing waits.
+       */
+      version: Schema.NullOr(Schema.String),
+    }),
+  ),
 });
 
 const Sheet = Schema.Struct({
@@ -107,7 +127,12 @@ export const records = contract("records", {
     open: operation({
       says: "One record, also a deleted one.",
       input: record,
-      output: Schema.Struct({ record: SavedRecord, titles: Titles }),
+      output: Schema.Struct({
+        record: SavedRecord,
+        /** What everybody reads, if that isn't the record as it is now. */
+        approved: Schema.NullOr(Values),
+        titles: Titles,
+      }),
       who: { staff: reading },
       reads: true,
     }),
@@ -158,6 +183,24 @@ export const records = contract("records", {
       many: { ...many, inOrder: true },
       thing: "entry",
       waits: true,
+    }),
+    approve: operation({
+      says: "Lets everybody read a record as it is now.",
+      /** `version` is `moderation.version`. */
+      input: { ...record, version: versionSeen },
+      output: SavedRecord,
+      who: { staff: publishing },
+      many: manyRead,
+      thing: "entry",
+    }),
+    /** What everybody reads stays, and the owner reads the note on the site. */
+    send_back: operation({
+      says: "Says what should change before everybody can read a record.",
+      input: { ...record, version: versionSeen, note: Schema.String },
+      output: SavedRecord,
+      who: { staff: publishing },
+      many: manyRead,
+      thing: "entry",
     }),
     /** More are refused with `too_many`. */
     export: operation({

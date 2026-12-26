@@ -12,6 +12,11 @@ export interface Many {
    */
   readonly version?: "version" | "revision";
   /**
+   * Somebody decides about what they read in the list, as when they approve it. So the version is that
+   * of `reads` in the list, and what is different by now stays as it is, also if they chose it by name.
+   */
+  readonly reads?: boolean;
+  /**
    * The operation says itself why it can't be done to one that has left the list, such as a bill that
    * is paid by now. Without it, staff read that it isn't in the list any more.
    */
@@ -37,7 +42,12 @@ const list = Schema.JsonObject;
 
 /** What somebody chose in a list: some of it, or everything that it finds but for a few. */
 export const Selection = Schema.Union([
-  Schema.Struct({ list, ids: Schema.NonEmptyArray(Schema.String) }),
+  Schema.Struct({
+    list,
+    ids: Schema.NonEmptyArray(Schema.String),
+    /** What the list said when they read it. An operation with `reads` refuses all of them without it. */
+    seen: Schema.optionalKey(Schema.String),
+  }),
   Schema.Struct({
     list,
     /**

@@ -22,7 +22,7 @@ export function Story({ story, about }: StoryProps) {
   return (
     <Section title={text.story} action={notes.action}>
       {notes.failure}
-      <Timeline label={text.story} items={items} />
+      {items.length > 0 && <Timeline label={text.story} items={items} />}
       {notes.dialog}
     </Section>
   );

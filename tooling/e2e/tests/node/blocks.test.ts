@@ -96,7 +96,10 @@ async function openPottery(options: BrowserContextOptions = {}) {
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const page = await (await browser.newContext(options)).newPage();
+  // Without JavaScript nothing waits for somebody who is quicker than any person.
+  const readPage = () => page.waitForTimeout(options.javaScriptEnabled === false ? 2000 : 0);
   const askForCode = async (email: string) => {
+    await readPage();
     await page.getByLabel("Email address").fill(email);
     await page.getByRole("button", { name: "Email me a code" }).click();
     await page.getByText(`We sent an email to ${email}.`).waitFor();
@@ -104,6 +107,7 @@ async function openPottery(options: BrowserContextOptions = {}) {
     return /^\d{4}\s\d{4}/u.exec((await runtime.emails()).at(-1)?.subject ?? "")?.[0] ?? "";
   };
   const type = async (code: string) => {
+    await readPage();
     await page.getByLabel("Code", { exact: true }).fill(code);
     await page.getByRole("button", { name: "Sign in" }).click();
   };

@@ -25,8 +25,8 @@ import { ask } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
 import { type Titles } from "../fields/describe.ts";
 import { Reference } from "../fields/show.tsx";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
+import { InvoiceLinks, useInvoicesOf } from "../invoices/of-payment.tsx";
 import { words as ofInvoices } from "../invoices/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
@@ -175,25 +175,11 @@ function SendBill({ payment, link }: { payment: Payment; link: string }) {
   );
 }
 
-const aMinute = 60_000;
-
-/** The invoice of a payment, and its credit notes. Each comes a moment after the money does. */
-function useInvoices({ id, story }: Payment) {
-  const { invoices } = useSite();
-  const now = useNow();
-  const { data = [] } = useQuery({
-    ...ask("invoices.about", { source: "payments", sourceId: id }),
-    enabled: invoices,
-    refetchInterval: story.some(({ at }) => now - at < aMinute) ? 2_000 : false,
-  });
-  return data;
-}
-
 function Details({ payment }: { payment: Payment }) {
   const text = useWords(words);
   const { title: invoicesTitle } = useWords(ofInvoices);
   const ofByHand = useWords(byHandWords);
-  const invoices = useInvoices(payment);
+  const invoices = useInvoicesOf(payment);
   const { language } = useUi();
   const { locale } = useClock();
   const money = useMoney();
@@ -208,22 +194,11 @@ function Details({ payment }: { payment: Payment }) {
         [text.who, <Buyer key="buyer" {...payment} />],
         [ofByHand.due, payment.dueOn && dayText(payment.dueOn, locale)],
         [text.what, payment.for && <Records records={[payment.for]} titles={titles} />],
-        [
-          invoicesTitle,
-          invoices.length > 0 && (
-            <span className="flex flex-wrap gap-x-4 gap-y-1">
-              {invoices.map(({ id, number }) => (
-                <TextLink key={id} link={<Link to="/payments/invoices/$id" params={{ id }} />}>
-                  {number}
-                </TextLink>
-              ))}
-            </span>
-          ),
-        ],
+        [invoicesTitle, invoices.length > 0 && <InvoiceLinks invoices={invoices} />],
         [
           text.order,
           order !== null && (
-            <TextLink link={<Link to="/shop/orders/$id" params={{ id: order }} />}>
+            <TextLink link={<Link to="/orders/$order" params={{ order }} />}>
               {text.seeOrder}
             </TextLink>
           ),

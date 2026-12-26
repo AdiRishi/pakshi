@@ -5,7 +5,7 @@ import {
   PasswordInputToggle,
 } from "@ui-sdk/react/password-input";
 import { Textarea } from "@ui-sdk/react/textarea";
-import type { HTMLInputAutoCompleteAttribute } from "react";
+import { useRef, useState, type HTMLInputAutoCompleteAttribute } from "react";
 
 import { useUi } from "../app/context.ts";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
@@ -26,6 +26,12 @@ interface TextFieldProps extends FieldProps<string> {
   unreadable?: string | undefined;
   /** What they can put in at the cursor. */
   pieces?: readonly Piece[];
+  /**
+   * For a field that a scanner types into. It can have the focus on a phone without its keyboard, which
+   * would cover half of the page. A finger in the field opens the keyboard. Whatever comes next replaces
+   * what is in it, because a scanner would type its number behind the old one.
+   */
+  isScanned?: boolean;
 }
 
 /** Says that a text is too long. The browser would cut off the end of a pasted one in silence. */
@@ -44,8 +50,11 @@ export const TextField = ({
   isReadOnly = false,
   unreadable,
   pieces = [],
+  isScanned = false,
   ...field
 }: TextFieldProps) => {
+  const [isTouched, setIsTouched] = useState(false);
+  const isJustFocused = useRef(false);
   const { hasLeft, onBlur } = useHasLeft();
   const { control, putIn } = usePutIn<HTMLInputElement>(field);
   return (
@@ -60,6 +69,19 @@ export const TextField = ({
         placeholder={placeholder}
         autoComplete={autoComplete}
         readOnly={isReadOnly}
+        inputMode={isScanned && !isTouched ? "none" : undefined}
+        onPointerDown={() => setIsTouched(true)}
+        {...(isScanned && {
+          onFocus: (event) => {
+            isJustFocused.current = true;
+            event.currentTarget.select();
+          },
+          // The first click puts the cursor somewhere after that, and only the second one is meant to.
+          onClick: (event) => {
+            if (isJustFocused.current) event.currentTarget.select();
+            isJustFocused.current = false;
+          },
+        })}
         {...(autoComplete === "one-time-code" && { autoCapitalize: "none", spellCheck: false })}
         // An address has its own direction, also between Arabic words.
         lang={lang}

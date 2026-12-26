@@ -4,10 +4,12 @@ import { Database, defineModule, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { published } from "../contract/published.ts";
+import { ItemValues, published } from "../contract/published.ts";
 import { collectionsToRead } from "../previews/previews.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf } from "../schema/layout.ts";
+import { literal } from "../schema/text.ts";
+import { currenciesFor } from "./currencies.ts";
 import { get } from "./get.ts";
 import { list } from "./list.ts";
 import { present } from "./present.ts";
@@ -35,7 +37,7 @@ const read = Effect.fnUntraced(function* (asked: Input<"read">) {
   const shown = yield* present(collection, rows, {
     withPrivate: false,
     whole: false,
-    currency: asked.currency,
+    currencies: yield* currenciesFor(asked.currency),
   });
   return Object.fromEntries(shown.map((item) => [textOf(item.id), item]));
 });
@@ -67,14 +69,27 @@ const texts = Effect.fnUntraced(function* (asked: Input<"texts">) {
   });
 });
 
-const readItems = rowsOf(Schema.Struct({ entry: Schema.String, item: Schema.String }));
+const readItems = rowsOf(
+  Schema.Struct({
+    entry: Schema.String,
+    item: Schema.String,
+    values: Schema.fromJsonString(ItemValues),
+  }),
+);
 
 const items = Effect.fnUntraced(function* (asked: Input<"items">) {
   const { sql } = yield* Database;
   const { name, table, definition } = yield* findCollection(asked.collection);
   const field = definition.fields[asked.list];
-  if (!field) return yield* Effect.die(new Error(`${name} has no ${asked.list}.`));
-  return yield* readItems(sql`SELECT DISTINCT e.id AS entry, item.value ->> 'id' AS item
+  if (field?.kind !== "list")
+    return yield* Effect.die(new Error(`${name} has no list ${asked.list}.`));
+  const values = (asked.fields ?? []).map((one) => {
+    const inside = field.fields[one];
+    const path = inside ? literal(`$."${keyOf(one, inside)}"`) : "NULL";
+    return `${literal(one)}, item.value -> ${path}`;
+  });
+  return yield* readItems(sql`SELECT DISTINCT e.id AS entry, item.value ->> 'id' AS item,
+      json_object(${sql.literal(values.join(", "))}) AS "values"
     FROM ${sql(table)} e, json_each(e.more, ${`$."${keyOf(asked.list, field)}"`}) item
     WHERE ${isOneOf(sql, "e.id", asked.ids)}`);
 });

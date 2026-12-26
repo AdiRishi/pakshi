@@ -41,11 +41,11 @@ export function checkFields(
         ...checkField(place, field, fields, collections, made),
         ...checkRenamed(path, key, field, fields),
         ...checkLanguagesOf(place, field, languages, made, parted),
-        ...(where ? checkNested(place, field, where) : []),
+        ...(where ? checkNested(place, field, where, name === "accounts" && made === null) : []),
         ...("changeNeeds" in field && !(name === "accounts" && made === null)
           ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
           : []),
-        ...checkWhoMay(place, field, ownerOf(name, made), where),
+        ...checkWhoMay(place, field, made === "form" ? "visitors" : ownerOf(name, made), where),
         ...(field.kind === "account" && !accounts
           ? [
               `${place} names a person with an account, and the site has no accounts. Add accounts: { join: "anyone" } or "invited".`,
@@ -202,13 +202,14 @@ function checkUnder(
 }
 
 /**
- * `staff` is for a field of records, and `visitor` for what a person keeps about themselves. Staff
- * write content and products, and they save a list or a text as a whole.
+ * `staff` is for a field of records, and `visitor` for what a person keeps about themselves and for
+ * what nobody types into a form. Staff write content and products, and they save a list or a text as
+ * a whole.
  */
 function checkWhoMay(
   place: string,
   field: FieldDefinition,
-  owner: "accounts" | "staff" | "site",
+  owner: "accounts" | "staff" | "site" | "visitors",
   where: Where | null,
 ) {
   const staff = "staff" in field ? field.staff : undefined;
@@ -220,8 +221,20 @@ function checkWhoMay(
           `${place} has staff: "${staff}", and staff change what the site keeps about a person. Remove it. To leave a field to some of them, use changeNeeds.`,
         ]
       : [];
-  if (visitor !== undefined)
-    return [`${place} has visitor, and only a field of accounts can. Remove it.`];
+  if (visitor !== undefined && owner !== "visitors")
+    return [`${place} has visitor, and only a field of accounts or of a form can. Remove it.`];
+  if (visitor !== undefined && where !== null)
+    return [
+      `${place} has visitor ${where}, and a visitor sends that as a whole. Put the field beside it.`,
+    ];
+  if (visitor === "read")
+    return [
+      `${place} has visitor: "read", and nobody sees again what they have sent. Write visitor: "hidden" for a field of your staff.`,
+    ];
+  if (visitor === "hidden" && hasNoStart(field))
+    return [
+      `${place} is hidden from the visitor, so nothing is in it when the form is sent. Give it a default, or optional: true.`,
+    ];
   if (limited && owner === "staff")
     return [
       `${place} has staff: "${staff}", and only staff write this, so nobody could fill it in. Keep it in a collection made with records().`,
@@ -232,6 +245,12 @@ function checkWhoMay(
       ]
     : [];
 }
+
+/** Whether it stays empty until somebody fills it in, although it may not be. A box begins unticked. */
+const hasNoStart = (field: FieldDefinition) =>
+  field.kind !== "boolean" &&
+  !("optional" in field && field.optional) &&
+  !("default" in field && field.default !== undefined);
 
 function checkRenamed(
   path: string,
@@ -293,18 +312,19 @@ function checkLanguagesOf(
   ];
 }
 
-function checkNested(place: string, field: FieldDefinition, where: Where) {
+function checkNested(place: string, field: FieldDefinition, where: Where, isOfAccount: boolean) {
   if (field.kind === "slug" || field.kind === "privateLink")
     return [
       `${place} is a ${field.kind}, which doesn't work ${where}. Put it into a collection, beside its lists.`,
     ];
-  if (
-    field.kind === "reference" &&
-    field.whenDeleted !== undefined &&
-    field.whenDeleted !== "refuse"
-  )
-    return [
-      `${place} has whenDeleted: "${field.whenDeleted}", which doesn't work ${where}. Put the reference into a collection, beside its lists, or leave whenDeleted out.`,
-    ];
-  return [];
+  if (field.kind !== "reference" || (field.whenDeleted ?? "refuse") === "refuse") return [];
+  if (isOfAccount && where === "outside a collection")
+    return field.whenDeleted === "delete"
+      ? [
+          `${place} has whenDeleted: "delete", and a person never goes with an entry. Write "refuse" or "clear".`,
+        ]
+      : [];
+  return [
+    `${place} has whenDeleted: "${field.whenDeleted}", which doesn't work ${where}. Put the reference into a collection, beside its lists, or leave whenDeleted out.`,
+  ];
 }

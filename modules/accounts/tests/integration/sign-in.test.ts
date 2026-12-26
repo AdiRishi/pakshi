@@ -91,6 +91,34 @@ it("speaks the visitor's language on the pages and in the email, also one that t
   expect((await ask("ur")).subject).toMatch(/کے لیے آپ کا کوڈ/u);
 });
 
+it("goes on in the language of the page that led there, until another page leads there", async () => {
+  const site = await openSite();
+  const browser = site.browser();
+  const from = (path: string) => ({ headers: { Referer: `https://school.example${path}` } });
+  const page = await browser.open(signInPage, from("/fr/courses"));
+  expect(page.html).toContain('<html lang="fr"');
+  const code = await browser.submit(page, signInPage, { email: asha });
+  expect(code.html).toContain('<html lang="fr"');
+  expect((await site.emails()).at(-1)?.text).toContain("Votre code");
+  expect((await browser.open(signInPage, from("/pakshi/account"))).html).toContain('lang="fr"');
+  expect((await browser.open(signInPage, from("/courses"))).html).toContain('lang="en-GB"');
+  const back = `${signInPage}?returnTo=${encodeURIComponent("/fr/courses")}`;
+  expect((await browser.open(back, from("/courses"))).html).toContain('lang="fr"');
+
+  // Somebody only passes through the site's own page for signing in.
+  const own = await openSite({ pages: { signIn: "/welcome" } });
+  const visitor = own.browser();
+  const { url } = await visitor.open("/pakshi/account", from("/fr/courses"));
+  expect(url.pathname + url.search).toBe("/welcome?returnTo=%2Fpakshi%2Faccount&language=fr");
+  await visitor.open(signInPage, from("/welcome"));
+  expect((await visitor.open(signInPage)).html).toContain('lang="fr"');
+
+  // The browser asks for the same one, so there is nothing to remember.
+  const other = site.browser();
+  await other.open(signInPage, from("/courses"));
+  expect([...other.cookies.keys()].join()).not.toContain("language");
+});
+
 it("brings somebody back who followed a link without returnTo", async () => {
   const site = await openSite();
   const from = "https://school.example/courses?page=2";

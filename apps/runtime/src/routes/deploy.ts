@@ -116,7 +116,15 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     )
     .handle("removeStaff", ({ payload }) => orRefuse(removeStaff(payload.emails)))
     .handle("linkForAccount", ({ payload }) =>
-      orRefuse(calling({ actor: "business" }, linkForAccount(payload.email))),
+      Effect.flatMap(Bindings, ({ SIMULATED }) =>
+        // On their own computer, a developer is whoever invites people.
+        orRefuse(
+          calling(
+            { actor: "business" },
+            linkForAccount(payload.email, { invites: SIMULATED !== undefined }),
+          ),
+        ),
+      ),
     )
     .handle("countPasskeys", () =>
       Effect.map(Effect.orDie(countPasskeyOwners), (people) => ({ people })),

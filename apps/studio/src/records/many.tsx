@@ -10,9 +10,10 @@ import {
   type Action,
   type Selected,
 } from "@repo/ui";
-import { Trash2, Undo2 } from "lucide-react";
+import { Check, Trash2, Undo2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { SendBackDialog } from "../content/send-back.tsx";
 import { type Titles } from "../fields/describe.ts";
 import { canBeEmpty, holdsMany } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
@@ -30,6 +31,8 @@ interface Options extends ListNow {
   readonly titles: Titles;
   readonly rows: readonly Row[];
   readonly isDeleted: boolean;
+  /** They may, and they see all that waits in each of them. */
+  readonly canApprove: boolean;
 }
 
 interface ManyRecords {
@@ -40,13 +43,14 @@ interface ManyRecords {
 
 /** What staff can do to many records at once. */
 export function useManyRecords(options: Options): ManyRecords {
-  const { collection, rows, isDeleted } = options;
+  const { collection, rows, isDeleted, canApprove } = options;
   const { name, can, actions, fields } = collection;
   const text = useWords(words);
   const { number } = useFormat();
   const send = useSend(options);
   const ofSite = useManyActions(options);
   const [changing, setChanging] = useState<Choice>();
+  const [sendingBack, setSendingBack] = useState<Choice>();
 
   const remove = (forever: boolean) => (choice: Choice) =>
     send(
@@ -80,6 +84,21 @@ export function useManyRecords(options: Options): ManyRecords {
       },
     },
   ];
+  const approving = (choice: Choice): readonly Action[] => [
+    {
+      label: text.approve,
+      icon: <Check aria-hidden />,
+      onAction: () =>
+        send({ call: "records.approve", input: { collection: name }, label: text.approve }, choice),
+      asks: {
+        kind: "publish",
+        question: text.approveTitle(number(choice.count)),
+        consequence: text.approveWhy,
+        confirm: text.approveConfirm(number(choice.count)),
+      },
+    },
+    { label: text.sendBack, onAction: () => setSendingBack(choice) },
+  ];
   const changes = editable(fields);
   const canChange = can.change && Object.keys(changes).length > 0;
   const inUse = (choice: Choice): readonly Action[] => {
@@ -92,6 +111,7 @@ export function useManyRecords(options: Options): ManyRecords {
         choice,
         (one) => !knowsAll || seen.some((row) => row.actions.includes(one)),
       ),
+      ...(canApprove ? approving(choice) : []),
       ...(canChange ? [{ label: text.change, onAction: () => setChanging(choice) }] : []),
       ...(can.delete
         ? [
@@ -114,11 +134,27 @@ export function useManyRecords(options: Options): ManyRecords {
   const close = () => setChanging(undefined);
   return {
     bulkActions:
-      isDeleted || actions.length || canChange || can.delete
+      isDeleted || actions.length || canChange || canApprove || can.delete
         ? choiceIn(options, isDeleted ? inTheBin : inUse)
         : undefined,
     dialog: changing ? (
       <ChangeDialog {...options} fields={changes} choice={changing} onClose={close} />
+    ) : sendingBack ? (
+      <SendBackDialog
+        title={text.sendBackTitle(number(sendingBack.count))}
+        consequence={text.sendBackWhy}
+        onSend={(note) =>
+          send(
+            {
+              call: "records.send_back",
+              input: { collection: name, note },
+              label: text.sendingBack,
+            },
+            sendingBack,
+          )
+        }
+        onClose={() => setSendingBack(undefined)}
+      />
     ) : (
       ofSite.dialog
     ),

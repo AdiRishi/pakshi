@@ -92,6 +92,8 @@ export const payments = contract("payments", {
         first: Schema.NullOr(WireMoney),
         for: Schema.NullOr(OneRecord),
         once: Schema.NullOr(Schema.NonEmptyString),
+        /** If the code names one. The Runtime knows the account of the buyer and the page that they are on. */
+        language: Schema.optionalKey(Schema.NullOr(Schema.String)),
       },
       output: Schema.Struct({ id: Schema.String, url: Schema.String }),
       who: byVisitor,

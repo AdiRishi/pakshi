@@ -24,7 +24,12 @@ import {
   readAssetsRecord,
   writeAssetsRecord,
 } from "./site/versions/assets-record.ts";
-import { addressBinding, hasSiteObject, siteBindings } from "./site/versions/bindings.ts";
+import {
+  addressBinding,
+  hasSiteObject,
+  serviceBindings,
+  siteBindings,
+} from "./site/versions/bindings.ts";
 import { writeLabel } from "./site/versions/label.ts";
 import { checkStillLive, replaceLive, uploadOverLive } from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
@@ -243,6 +248,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
         },
         VERSION: { type: "version_metadata" },
       }),
+      ...serviceBindings(plan.services),
       ...build.definition.secrets.map((name): NewBinding => ({
         type: "inherit",
         name,

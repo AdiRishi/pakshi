@@ -62,5 +62,6 @@ export const mfe = translation<typeof en>()({
   "mail.readyHeading": "Ou komann finn pare",
   "mail.to": "Ladres livrezon",
   "mail.at": "Vinn pran li isi",
+  "mail.tracking": "Nimero swivi",
   "mail.track": "Get kot li ete",
 });

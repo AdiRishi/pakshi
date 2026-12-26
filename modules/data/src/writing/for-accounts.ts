@@ -4,10 +4,11 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { readersOf } from "../reading/scope.ts";
-import { Collections } from "../schema/collections.ts";
-import { assignment, type Collection, newToken } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
+import { Collections, leftApproved } from "../schema/collections.ts";
+import { assignment, type Collection, newToken, tablesOf } from "../schema/layout.ts";
+import { identifier, literal } from "../schema/text.ts";
 import type { Change } from "./changes.ts";
+import { withdraw } from "./moderation.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut, toPart } from "./parts.ts";
 import { neededToSeeAll } from "./readers.ts";
@@ -32,13 +33,24 @@ export const eraseRecords = Effect.fnUntraced(function* ({
   const target = { where: { text: "e.account_id = ?", values: [account] }, account: null };
   const owned = [...collections.values()].filter(({ definition }) => definition.owned);
   const rules = accountRules(owned, account).map(run);
-  const left = owned.filter(isKept).map(({ table }) =>
+  const left = tablesOf(owned.filter(isKept)).map(({ table }) =>
     run({
       text: `UPDATE ${identifier(table)} SET account_id = NULL, version = ?, updated_at = ?
         WHERE account_id = ?`,
       values: [crypto.randomUUID(), now, account],
     }),
   );
+  const others = [...(yield* leftApproved(collections))].flatMap(([name, table]) => {
+    const collection = collections.get(name);
+    const theirs = `(SELECT id FROM ${identifier(table)} WHERE account_id = ${literal(account)})`;
+    if (!collection || !isKept(collection)) return withdraw(name, table, theirs).map(run);
+    return [
+      run({
+        text: `UPDATE ${identifier(table)} SET account_id = NULL WHERE account_id = ?`,
+        values: [account],
+      }),
+    ];
+  });
   const changes = owned
     .filter((collection) => !isKept(collection))
     .map((collection): Change => ({
@@ -60,7 +72,7 @@ export const eraseRecords = Effect.fnUntraced(function* ({
       ids: sql`SELECT id FROM ${sql(table)} WHERE account_id = ${account}`,
     }),
   );
-  yield* carryOut([...rules, ...theirs.flat(), ...left, ...deletions]);
+  yield* carryOut([...rules, ...theirs.flat(), ...left, ...others, ...deletions]);
 });
 
 /**

@@ -17,14 +17,30 @@ const placeBinding = "LOCATION_HINT";
 
 const ownNames: ReadonlySet<string> = new Set(ownBindings);
 
-export const SecretName = Schema.String.check(
-  Schema.isPattern(/^[A-Z][A-Z0-9_]*$/u, {
-    message: "Use capital letters, numbers and underscores, such as STRIPE_SECRET_KEY",
-  }),
-  Schema.makeFilter((name) =>
-    ownNames.has(name) || name.startsWith("PAKSHI_") ? "Pakshi sets this one itself" : true,
+/** A name that the site's owner chooses for something that the site is bound to. */
+const nameSuchAs = (example: string) =>
+  Schema.String.check(
+    Schema.isPattern(/^[A-Z][A-Z0-9_]*$/u, {
+      message: `Use capital letters, numbers and underscores, such as ${example}`,
+    }),
+    Schema.makeFilter((name) =>
+      ownNames.has(name) || name.startsWith("PAKSHI_") ? "Pakshi sets this one itself" : true,
+    ),
+  );
+
+export const SecretName = nameSuchAs("STRIPE_SECRET_KEY");
+
+/** Other Workers of the owner's account that the site's code can call, by the name of the binding. */
+export const Services = Schema.Record(
+  nameSuchAs("WAREHOUSE"),
+  Schema.String.check(
+    Schema.isPattern(/^[A-Za-z0-9_-]+$/u, { message: "Write the name of a Worker" }),
   ),
 );
+export type Services = typeof Services.Type;
+
+export const serviceBindings = (services: Services): readonly NewBinding[] =>
+  Object.entries(services).map(([name, service]) => ({ type: "service", name, service }));
 
 type Unnamed<Binding> = Binding extends NewBinding ? Omit<Binding, "name"> : never;
 /** One that an owner's account and Pakshi Cloud make in different ways. */

@@ -1,4 +1,4 @@
-import { formAnchor, formInputs } from "@repo/definition/wire";
+import { formAnchor } from "@repo/definition/wire";
 import {
   use,
   useState,
@@ -10,6 +10,7 @@ import {
 
 import { sentForm, thanksOf, wasSent } from "#form-page";
 
+import { formMissing } from "../page/offline.ts";
 import {
   type AnyFormParts,
   type FormChildren,
@@ -17,7 +18,7 @@ import {
   type FormName,
   partsOf,
 } from "./form-parts.ts";
-import { OwnInputs } from "./own-inputs.tsx";
+import { OwnInputs, sayTimeOpen } from "./own-inputs.tsx";
 import { Paragraphs } from "./paragraphs.tsx";
 import { QuestionInput } from "./question-input.tsx";
 import { formPath } from "./questions.ts";
@@ -92,6 +93,7 @@ export function Form<const N extends FormName>({
 
   const asked = sentForm(to);
   const opened = asked instanceof Promise ? use(asked) : asked;
+  if (!opened) return <Unseen messages={[formMissing()]} />;
   const { questions, inputs } = opened;
   const errors = problems?.errors ?? {};
   // What is about a group stands at its first input, and what has none stands above the button.
@@ -127,9 +129,9 @@ export function Form<const N extends FormName>({
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const written = new FormData(event.currentTarget);
-    written.set(formInputs.waited, String(Math.round(performance.now())));
     if (!pending)
       startSending(async () => {
+        await sayTimeOpen(written);
         const answer = await send(to, written);
         if ("sent" in answer) setSent(answer);
         else setProblems(answer);
@@ -146,7 +148,8 @@ export function Form<const N extends FormName>({
       onSubmit={submit}
       data-form={JSON.stringify(opened)}
     >
-      <OwnInputs />
+      {/* A browser can have filled in the hidden one. After a refusal it's empty again. */}
+      <OwnInputs key={problems ? "again" : "first"} />
       {content}
       {questions.map((question) => (
         <QuestionInput

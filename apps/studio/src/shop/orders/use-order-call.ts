@@ -1,0 +1,24 @@
+import { useQueryClient } from "@tanstack/react-query";
+
+import { api, type Call, type Question } from "../../api.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
+
+type Step = Exclude<
+  Extract<Call, `orders.${string}`>,
+  `orders.${"list" | "waiting" | "get" | "slips" | "price_of"}`
+>;
+
+/**
+ * Gives a function that does something to an order and reads everything again. It does so after a refusal
+ * too, because a colleague was faster then and the page shows an old state.
+ */
+export function useOrderCall() {
+  const client = useQueryClient();
+  return async <Name extends Step>(call: Name, input: Question<Name>) => {
+    try {
+      await api.call(call, input);
+    } finally {
+      await refreshShopAndMoney(client);
+    }
+  };
+}

@@ -88,6 +88,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     tax: tax === null ? null : money(tax),
     paidAt: order.paid_at,
     payUntil: order.status === "placed" ? order.pay_until : null,
+    tracking: order.tracking,
     trackingUrl: order.tracking_url,
     toldAt: order.told_at,
     readyAt: order.collects ? order.packed_at : null,

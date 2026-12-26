@@ -10,6 +10,7 @@ import { filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import type { Collection, StoredField } from "../schema/layout.ts";
+import { inState } from "./approved.ts";
 import { visible } from "./rows.ts";
 import { type Condition, type InLanguage, readableTo, seenIn } from "./scope.ts";
 
@@ -77,6 +78,16 @@ const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where,
     }),
   );
   const parts = yield* Effect.forEach(Object.entries(line), ([name, wanted]) => {
+    if (name === "moderation" && collection.approved) {
+      const text = inState(collection, wanted);
+      return text === undefined
+        ? refuse(
+            collection,
+            name,
+            `moderation in a filter of ${collection.name} is "approved", "waiting" or "sent_back".`,
+          )
+        : Effect.succeed({ text, values: [] } satisfies Condition);
+    }
     const reference = references.get(name);
     if (reference) return through(collection, reference, name, wanted, reader);
     return Effect.map(

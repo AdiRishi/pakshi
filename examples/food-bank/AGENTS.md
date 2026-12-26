@@ -1,10 +1,6 @@
 # Working on this site
 
-This site runs on Pakshi. You haven't seen this framework before, so read its guides before you write code. They are in `node_modules/pakshi/docs` and fit the installed version.
-
-1. Read `node_modules/pakshi/docs/what-to-use.md`. It names the feature and the guide for each job.
-2. Read the guide for each job that you have. Each one starts with code that you can copy.
-3. Look up exact names in `node_modules/pakshi/docs/reference.md`.
+This site runs on Pakshi. You haven't seen this framework before, so don't guess its names. Look at how this site does something similar, and read the comments in the types in `node_modules/pakshi` for an exact name.
 
 `src/site.ts` says what the site stores and which features it has. Everything else imports `site` from it.
 

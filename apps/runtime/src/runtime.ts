@@ -266,6 +266,7 @@ export function open(host: ObjectHost<Bound>) {
         waitsForSite = isRestored();
       }
     if (isClosed) return answerWhileClosed(request, door, "closed", await findDefinition());
+    if (!hasTables()) return answerWhileClosed(request, door, "soon", null);
     if (door.door === "site" || door.door === "preview") {
       if (follower && pathname === releasePath) return introduce(follower, request);
       const name = request.headers.get(releaseHeaderName);
