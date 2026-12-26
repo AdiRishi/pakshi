@@ -8,8 +8,8 @@ const { local, run, addFood, send, newest, refer } = await startFoodBank();
 
 const countLeft = (foodId: string) =>
   run(async () => {
-    const { items } = await site.data.lots.list({ where: { foodId }, orderBy: { useBy: "asc" } });
-    return items.map(({ left }) => left);
+    const lots = await site.data.lots.all({ where: { foodId }, orderBy: { useBy: "asc" } });
+    return lots.map(({ left }) => left);
   });
 
 it("gives the last box to one of two volunteers who pack at the same moment", async () => {
@@ -21,7 +21,9 @@ it("gives the last box to one of two volunteers who pack at the same moment", as
   expect(answers.filter((answer) => answer === undefined)).toHaveLength(1);
   expect(answers.find((answer) => answer)).toContain("no Nappies left");
   expect(await countLeft(nappies)).toEqual([0]);
-  const saved = await run(() => Promise.all(parcels.map(({ id }) => site.data.referrals.get(id))));
+  const saved = await run(() =>
+    Promise.all(parcels.map(({ id }) => site.data.referrals.get({ id }))),
+  );
   expect(new Set(saved.map((parcel) => parcel?.status))).toEqual(new Set(["Packed", "To pack"]));
 });
 
@@ -62,7 +64,7 @@ it("packs a parcel again after its food went back and staff moved it", async () 
   await run(() => setOutcome(id, "Didn't come"));
   await local.press("referrals", "unpack", id);
   await local.press("referrals", "move", id, { day: "2027-01-06" });
-  expect(await run(() => site.data.referrals.get(id))).toMatchObject({
+  expect(await run(() => site.data.referrals.get({ id }))).toMatchObject({
     status: "To pack",
     day: "2027-01-06",
   });

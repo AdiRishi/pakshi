@@ -5,19 +5,14 @@ import { words } from "./words";
 export const languageOf = { English: "en", Polish: "pl" } as const;
 
 export async function readGuests(householdId: string) {
-  const { items } = await site.data.guests.list({
-    where: { householdId },
-    orderBy: { createdAt: "asc" },
-    limit: 100,
-  });
-  return items;
+  return await site.data.guests.all({ where: { householdId }, orderBy: { createdAt: "asc" } });
 }
 
 /** Everybody who hasn't said yes or no to something that they are invited to, by household. */
 export async function listSilent() {
   const [households, guests] = await Promise.all([
-    Array.fromAsync(site.data.households.all({ orderBy: { name: "asc" } })),
-    Array.fromAsync(site.data.guests.all({ orderBy: { name: "asc" } })),
+    site.data.households.all({ orderBy: { name: "asc" } }),
+    site.data.guests.all({ orderBy: { name: "asc" } }),
   ]);
   const byHousehold = Map.groupBy(guests, ({ householdId }) => householdId);
   return households
@@ -36,7 +31,7 @@ export async function sendLink(
   householdId: string,
   once?: string,
 ) {
-  const household = await site.data.households.get(householdId, { withPrivate: true });
+  const household = await site.data.households.get({ id: householdId }, { withPrivate: true });
   if (!household?.email) return;
   const language = languageOf[household.language];
   const [{ invitation }, { replyUntil }] = await Promise.all([

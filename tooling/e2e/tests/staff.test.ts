@@ -26,9 +26,9 @@ site.report("full", {
   needs: "lessons.read",
   columns: { lesson: field.reference({ to: "lessons" }), riders: field.number() },
   rows: async () => {
-    const { items } = await site.data.lessons.list({ language: "fr" });
+    const lessons = await site.data.lessons.all({ language: "fr" });
     const count = (lessonId: string) => site.data.riders.count({ where: { lessonId } });
-    return Promise.all(items.map(async ({ id }) => ({ lesson: id, riders: await count(id) })));
+    return Promise.all(lessons.map(async ({ id }) => ({ lesson: id, riders: await count(id) })));
   },
 });
 const local = await startTestSite(site);
@@ -42,7 +42,7 @@ it("lets a test do what staff do: publish, press a button and read a report", as
   );
   const visitor = await local.visitor();
   const rider = await visitor.run(async () => {
-    expect(await site.data.lessons.get(lesson.id, { language: "fr" })).toMatchObject({
+    expect(await site.data.lessons.get({ id: lesson.id }, { language: "fr" })).toMatchObject({
       title: "Premier galop",
     });
     return site.data.riders.create({ name: "Asha", lessonId: lesson.id });

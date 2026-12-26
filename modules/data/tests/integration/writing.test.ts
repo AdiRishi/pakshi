@@ -159,6 +159,15 @@ it("saves one record when many people upsert the same key at once", async () => 
   ).toMatchObject({ choice: "last" });
 });
 
+it("finds the one record that each account has, without a key", async () => {
+  const profiles = collection("records", { name: text }, { owned: true, unique: [["accountId"]] });
+  const site = await openSite(siteOf({ profiles }));
+  for (const who of ["asha", "tom"]) await site.create("profiles", { name: who }, signedInAs(who));
+  const find = (mine: boolean) => site.get("profiles", {}, { mine }, signedInAs("tom"));
+  expect(await find(true)).toMatchObject({ name: "tom" });
+  await expect(find(false)).rejects.toMatchObject({ code: "invalid" });
+});
+
 it("never lets a visitor reach the records of somebody else", async () => {
   const letters = collection("records", { email: text }, { owned: true, unique: [["email"]] });
   const site = await openSite(siteOf({ letters }));

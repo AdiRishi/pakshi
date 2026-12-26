@@ -19,8 +19,11 @@ type Declared = ESTree.TSInterfaceDeclaration | ESTree.TSTypeAliasDeclaration;
 const longestType = 70;
 /** Type parameters such as `P`, and types that are worked out from the definition. */
 const machinery = /\n|\b[A-Z]\b|<|\b(?:extends|infer|keyof)\b/u;
-/** What an interface may extend from another file, because it has nothing for a reader. */
-const withoutOptions = new Set(["Error", "OtherNames"]);
+/**
+ * What an interface may extend from another file, because it has nothing for a reader, or a heading
+ * of its own.
+ */
+const withoutOptions = new Set(["Error", "OtherNames", "Reads"]);
 
 /**
  * `headed` are the names of the file that have a heading of their own. What a type takes over from

@@ -4,7 +4,7 @@ import { site } from "../site";
 
 site.on("access.started", async ({ account, collection, entryId }) => {
   if (collection !== "courses" || !account.email) return;
-  const course = entryId === "all" ? null : await site.data.courses.get(entryId);
+  const course = entryId === "all" ? null : await site.data.courses.get({ id: entryId });
   await site.email.send({
     to: account.email,
     subject: course ? `${course.title} is yours` : "Welcome, member",

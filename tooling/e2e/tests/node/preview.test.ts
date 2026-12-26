@@ -52,7 +52,7 @@ async function page(request: Request) {
     return say("Saved");
   }
   if (pathname === "/") {
-    const { items } = await site.data.articles.list();
+    const { items } = await site.data.articles.list({ limit: 10 });
     const titles = items.map(({ title }) => title).join(", ");
     return new Response(`<html lang="fr"><body>${titles}</body></html>`, {
       headers: { "Content-Type": "text/html" },
