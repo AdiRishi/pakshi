@@ -72,6 +72,7 @@ export function asText(field: FieldDefinition, value: Json, reading: Reading): s
     case "select":
       return list.map(textOf).join(", ");
     case "reference":
+    case "account":
     case "file":
       return list.map((id) => nameOf(textOf(id)) ?? "").join(", ");
     // Both are kept as a list that starts with the file.

@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import { type FieldDefinition, type SiteDefinition } from "@repo/definition";
 import { localeFor, type Clock } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
@@ -15,7 +16,7 @@ import {
   type StoredField,
 } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
-import type { Reference } from "./references.ts";
+import { people, type Reference } from "./references.ts";
 
 /** What names an entry. */
 interface Title {
@@ -53,7 +54,7 @@ export function titleOf(
     ({ field }) =>
       // Some of the staff may not see amounts, and everybody reads a title.
       columnTypeOf(field) !== null &&
-      !["reference", "privateLink", "slug", "boolean", "money"].includes(field.kind),
+      !["reference", "account", "privateLink", "slug", "boolean", "money"].includes(field.kind),
   );
   const own = plain[0] ?? texts[0] ?? known;
   return own && { own };
@@ -175,4 +176,20 @@ export const titlesOf = Effect.fnUntraced(function* (
       title: read(title),
     }));
   });
+});
+
+/** The same with the names of the people that a field names, for an answer to Studio. */
+export const titlesAndNames = Effect.fnUntraced(function* (
+  collections: ShownCollections,
+  references: readonly Reference[],
+  language: string,
+) {
+  const named = [...new Set(references.flatMap(({ to, id }) => (to === people ? [id] : [])))];
+  const accounts = named.length ? yield* (yield* Accounts).describe(named) : new Map();
+  const names = [...accounts.values()].map(({ id, name, email }) => ({
+    collection: people,
+    id,
+    title: name ?? email,
+  }));
+  return [...(yield* titlesOf(collections, references, language)), ...names];
 });

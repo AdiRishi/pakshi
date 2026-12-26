@@ -149,6 +149,8 @@ function Input({ beside, ...props }: EditPropsBeside) {
       return <SelectEdit {...props} field={field} />;
     case "reference":
       return <ReferenceField {...props} field={field} />;
+    case "account":
+      return <ReferenceField {...props} field={{ ...field, kind: "reference", to: "accounts" }} />;
     case "image":
       return <ImageField {...props} field={field} />;
     case "file":

@@ -158,6 +158,11 @@ type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
         ? never
         : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`
       : never)
+  | (F[K] extends { kind: "account" }
+      ? K extends `${string}Id`
+        ? never
+        : `Call this field ${K & string}Id. It holds the ID of an account, and include adds ${K & string}.`
+      : never)
   | FromWrong<F, K>
   | ForAccounts<K, F[K]>
   | NobodyFills<M, K, F[K], Staff>

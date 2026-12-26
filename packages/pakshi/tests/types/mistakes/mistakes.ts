@@ -1130,3 +1130,11 @@ await courses.create({
 // 207. The smallest units of an amount by their old name
 // @ts-expect-error
 look(money(25, "GBP").minor + 1);
+// 208. A field that names a person, and isn't called ...Id
+records({
+  fields: {
+    dish: field.text(),
+    // @ts-expect-error
+    cook: field.account(),
+  },
+});

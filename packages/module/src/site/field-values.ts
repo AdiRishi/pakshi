@@ -105,6 +105,7 @@ export type Filter<X> =
             ? { readonly has: string }
             : Test<string>
           : never)
+      | (K extends "account" ? Test<string> : never)
       | (O extends true ? null | { readonly not: null } : never)
     : never;
 
@@ -118,6 +119,7 @@ type Filterable =
   | "boolean"
   | "select"
   | "reference"
+  | "account"
   | "money";
 /** Every line must match. Leave a line out to match all. `undefined` is an error. */
 export type Where<F extends Fields> = {

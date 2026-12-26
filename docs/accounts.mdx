@@ -140,6 +140,22 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 
 A kept record still has what the person wrote into it. Keep only what the business needs there, and nothing that names them beyond that.
 
+### Name another person in a record
+
+A record can name somebody who isn't its owner, such as the cook of a meal or the teacher of a lesson. `field.account()` holds the ID of their account, in a field that ends in `Id`:
+
+```ts
+const meals = records({
+  fields: { dish: field.text(), cookId: field.account() },
+});
+```
+
+- `include: { cook: true }` adds `cook` with the `id` and the `name` of the person, and nothing else about them.
+- **A write that names an account which isn't there is refused** with `not_found`.
+- **Staff choose the person by name in Studio.**
+- **The ID stays when the account is deleted.** `cook` then reads as `null`.
+- It gives the person no right to read the record. Check `cookId` against `site.accounts.current()` in your own code.
+
 ## Accounts that belong to a family, a school or a company
 
 An account is one person. Make a collection for what they belong to, and let each account point at it. This food bank has partners, and several people work at each one:

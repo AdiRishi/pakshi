@@ -50,6 +50,7 @@ export function columnTypeOf(field: FieldDefinition) {
     case "date":
     case "time":
     case "reference":
+    case "account":
     case "privateLink":
       return "TEXT";
     case "number":

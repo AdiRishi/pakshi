@@ -1,6 +1,7 @@
 import { Files } from "@repo/files";
 import { Database, forgetInActivity } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
@@ -113,9 +114,22 @@ const addedTo = (collection: Collection, changes: readonly Change[]) =>
     ),
   );
 
+/** The owners of new records, and the people that a field names. */
 const accountsIn = (changes: readonly Change[]) => [
   ...new Set(
-    changes.flatMap((change) => ("record" in change ? (change.record.accountId ?? []) : [])),
+    changes.flatMap((change) => {
+      const naming = [...change.collection.fields.values()].filter(
+        ({ field }) => field.kind === "account",
+      );
+      const saved = [
+        "record" in change ? change.record.values : {},
+        "edit" in change ? change.edit.values : {},
+      ];
+      const owner = "record" in change ? change.record.accountId : null;
+      return [owner, ...saved.flatMap((values) => naming.map(({ key }) => values[key]))].filter(
+        Predicate.isString,
+      );
+    }),
   ),
 ];
 

@@ -60,6 +60,7 @@ export function toScalar(field: FieldDefinition, value: Json): Scalar | undefine
     case "slug":
     case "select":
     case "reference":
+    case "account":
     case "privateLink":
       return Predicate.isString(value) ? value : undefined;
     default:
@@ -104,6 +105,8 @@ export function describeValue(field: FieldDefinition): string {
       return 'a time of day, as in "18:30"';
     case "reference":
       return `an ID from ${field.to}`;
+    case "account":
+      return "the ID of an account";
     case "image":
     case "file":
       return "a file";

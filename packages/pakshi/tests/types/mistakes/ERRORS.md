@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 199 mistakes.
-- 110 answer with a sentence of Pakshi's in the first line.
+- 200 mistakes.
+- 111 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 81 are TypeScript's own message.
 
@@ -2051,4 +2051,14 @@ look(money(25, "GBP").minor + 1);
 
 ```text
 Operator '+' cannot be applied to types 'Unavailable<"Money has no minor. Show it with price.text. For sums use money.add and money.times, and minorUnits where a number is needed.">' and 'number'.
+```
+
+## 208. A field that names a person, and isn't called ...Id
+
+```ts
+cook: field.account(),
+```
+
+```text
+Property '"Call this field cookId. It holds the ID of an account, and include adds cook."' is missing in type 'Field<"account", string, string, false, false, false, "edit", May>' but required in type 'Problem<"Call this field cookId. It holds the ID of an account, and include adds cook.">'.
 ```

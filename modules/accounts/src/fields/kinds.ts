@@ -10,6 +10,7 @@ type OnlyInData =
   | "privateLink"
   | "list"
   | "blocks"
+  | "account"
   | "amount"
   | "price";
 /** A field that an account can have. */
@@ -23,6 +24,7 @@ const onlyInData = new Set<FieldDefinition["kind"]>([
   "privateLink",
   "list",
   "blocks",
+  "account",
   "amount",
   "price",
 ]);

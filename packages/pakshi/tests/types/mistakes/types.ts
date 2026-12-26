@@ -562,3 +562,16 @@ is<Same<NonNullable<(typeof course)["paid"]>["currency"], "INR" | "GBP">>();
 await classes.list({ currency: "GBP", orderBy: { price: "asc" } });
 is<Same<ReturnType<typeof money.zero<"GBP">>["currency"], "GBP">>();
 look(money.add(money.zero("GBP"), money(25, "GBP")).minorUnits + 1);
+
+// A field that names a person brings their name, and nothing else about them.
+const meals = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  accounts: { join: "anyone" },
+  data: { meals: records({ fields: { dish: field.text(), cookId: field.account() } }) },
+}).data.meals;
+const meal = (await meals.get("id", { include: { cook: true } }))!;
+is<Same<typeof meal.cook, { readonly id: string; readonly name: string | null } | null>>();
+await meals.list({ where: { cookId: meal.cookId } });

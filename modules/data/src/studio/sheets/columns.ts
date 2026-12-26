@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 
 import { Collections } from "../../schema/collections.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { titlesOf } from "../../titles/title.ts";
+import { titlesAndNames } from "../../titles/title.ts";
 import type { Cell } from "./csv.ts";
 
 type Words = Parameters<typeof asText>[2];
@@ -24,7 +24,11 @@ export interface SheetColumn {
 export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
   const { timeZone, languages } = (yield* Call).release.definition;
   const references = all.flatMap((stored) => referencesIn(fields, stored));
-  const titles = yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]);
+  const titles = yield* titlesAndNames(
+    yield* (yield* Collections).forStaff,
+    references,
+    languages[0],
+  );
   const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
   const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
   const names = new Map([

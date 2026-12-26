@@ -182,5 +182,18 @@ export type Included<D extends Collections, C, Account, Language> =
             ? readonly ReadOne<D[To], false, Language, false>[]
             : ReadOne<D[To], false, Language, false> | null
           : never;
+      } & {
+        readonly [
+          K in keyof F as F[K] extends { kind: "account" }
+            ? K extends `${infer Name}Id`
+              ? Name
+              : never
+            : never
+        ]: Person | null;
       } & (O extends true ? { readonly account: Account | null } : unknown)
     : never;
+/** Who a `field.account()` names. Their other details stay with the account. */
+export interface Person {
+  readonly id: string;
+  readonly name: string | null;
+}

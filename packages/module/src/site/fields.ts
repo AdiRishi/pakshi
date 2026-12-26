@@ -405,6 +405,15 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     },
   ): ReferenceField<To, M, O, S, V>;
 
+  /**
+   * A person with an account, in a field called like `cookId`. `include: { cook: true }` adds their
+   * `id` and `name`, or `null` once the account is gone. A write that names an account which isn't
+   * there is refused.
+   */
+  account<O extends boolean = false, S extends May = "edit">(
+    options?: Omit<Common<O, false, S, "edit">, "private" | "visitor">,
+  ): Field<"account", string, string, O, false, false, S>;
+
   /** An unguessable address that Pakshi makes for each record. Whoever has it may open the page, so reads leave it out until you pass `withPrivate: true`. Studio shows it with a copy button. */
   privateLink(
     options: Named & { path: `/${string}` },
@@ -491,6 +500,7 @@ export const field: FieldFunctions = {
   file: kind("file"),
   transcript: kind("transcript"),
   reference: kind("reference"),
+  account: kind("account"),
   privateLink: kind("privateLink"),
   list: kind("list"),
   blocks: ({ types, ...options }) => {

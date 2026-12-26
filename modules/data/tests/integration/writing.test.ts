@@ -480,3 +480,17 @@ it("finds an email however it was typed, and reads a list that nobody filled as 
     fields: ["email"],
   });
 });
+
+it("refuses a record that names an account which isn't there, and brings only the name of one that is", async () => {
+  const site = await openSite(
+    siteOf({ meals: collection("records", { dish: text, cookId: { kind: "account" } }) }),
+  );
+  const gone = { code: "not_found", message: "There is no account nobody." };
+  await expect(site.create("meals", { dish: "Dal", cookId: "nobody" })).rejects.toMatchObject(gone);
+
+  const { id } = await site.create("meals", { dish: "Dal", cookId: "tom" });
+  const meal = await site.get("meals", id, { include: ["cook"] });
+  expect(meal?.cook).toEqual({ id: "tom", name: "Name of tom" });
+  await expect(site.update("meals", id, { cookId: "nobody" })).rejects.toMatchObject(gone);
+  expect((await site.list("meals", { where: { cookId: "tom" } })).items).toHaveLength(1);
+});

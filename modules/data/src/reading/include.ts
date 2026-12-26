@@ -36,16 +36,24 @@ export const include = Effect.fnUntraced(function* (
     const target = field.kind === "reference" ? collections.get(field.to) : undefined;
     return included && target ? [{ name, included, target, many: holdsMany(field) }] : [];
   });
+  const people = [...collection.fields.values()].flatMap(({ name, field }) => {
+    const included = includedName(name, field);
+    return included && field.kind === "account" ? [{ name, included }] : [];
+  });
   const withAccount = collection.definition.owned === true && names.includes("account");
   const wanted = known.filter(({ included }) => names.includes(included));
+  const named = people.filter(({ included }) => names.includes(included));
   const unknown = names.find(
     (name) =>
-      !(name === "account" && withAccount) && !wanted.some(({ included }) => included === name),
+      !(name === "account" && withAccount) &&
+      ![...wanted, ...named].some(({ included }) => included === name),
   );
   if (unknown !== undefined)
     return yield* new Refusal({
       code: "invalid",
-      message: `${collection.name} has no reference that include could add as "${unknown}". It has ${known.map(({ included }) => included).join(", ") || "none"}.`,
+      message: `${collection.name} has no reference that include could add as "${unknown}". It has ${
+        [...known, ...people].map(({ included }) => included).join(", ") || "none"
+      }.`,
       collection: collection.name,
     });
 
@@ -70,10 +78,17 @@ export const include = Effect.fnUntraced(function* (
       },
     ),
   );
-  if (withAccount) {
-    const ids = [...new Set(rows.flatMap((row) => listOf(row.accountId)))];
+  if (withAccount || named.length) {
+    const fields = [...(withAccount ? ["accountId"] : []), ...named.map(({ name }) => name)];
+    const ids = [...new Set(rows.flatMap((row) => fields.flatMap((name) => listOf(row[name]))))];
     const accounts = yield* (yield* Accounts).describe(ids);
-    added.push((row) => ["account", accounts.get(textOf(row.accountId)) ?? null]);
+    if (withAccount) added.push((row) => ["account", accounts.get(textOf(row.accountId)) ?? null]);
+    // Whoever reads the record learns who it is, and nothing else about them.
+    for (const { name, included } of named)
+      added.push((row) => {
+        const person = accounts.get(textOf(row[name]));
+        return [included, person ? { id: person.id, name: person.name } : null];
+      });
   }
   return rows.map((row): Row => ({
     ...row,

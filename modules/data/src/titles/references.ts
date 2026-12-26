@@ -6,6 +6,9 @@ export interface Reference {
   readonly id: string;
 }
 
+/** Where a field that names a person points. No collection of a site can have this name. */
+export const people = "accounts";
+
 /** What some values point at, also inside lists, blocks and texts. */
 export const referencesIn = (fields: Fields, stored: Stored): readonly Reference[] =>
   Object.entries(fields).flatMap(([name, field]): readonly Reference[] => {
@@ -16,6 +19,7 @@ export const referencesIn = (fields: Fields, stored: Stored): readonly Reference
         to: field.to,
         id: textOf(id),
       }));
+    if (field.kind === "account") return [{ to: people, id: textOf(value) }];
     return itemsIn(field, value).flatMap((item) => referencesIn(item.fields, item.values));
   });
 

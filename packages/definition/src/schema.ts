@@ -129,6 +129,7 @@ const Field = Schema.Union([
     max: optional(Schema.Int),
     whenDeleted: optional(Schema.Literals(["refuse", "delete", "clear"])),
   }),
+  kind("account", withoutPrivate),
   kind("privateLink", { ...named, path: Path }),
   kind("list", {
     ...common,

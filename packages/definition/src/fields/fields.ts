@@ -100,6 +100,8 @@ export type FieldDefinition =
       readonly max?: number;
       readonly whenDeleted?: "refuse" | "delete" | "clear";
     })
+  /** A person with an account, by their ID. */
+  | (Omit<Common, "private" | "visitor"> & { readonly kind: "account" })
   | (Named & { readonly kind: "privateLink"; readonly path: string })
   | (Common & {
       readonly kind: "list";

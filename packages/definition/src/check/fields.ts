@@ -11,7 +11,11 @@ import { isName } from "./names.ts";
 export function checkFields(
   name: string,
   all: Fields,
-  { collections, languages }: Pick<SiteDefinition, "collections" | "languages">,
+  {
+    collections,
+    languages,
+    accounts,
+  }: Pick<SiteDefinition, "collections" | "languages" | "accounts">,
   made: CollectionDefinition["made"] | null,
 ) {
   /** `where` is set for a field that isn't one of the collection's own. */
@@ -31,6 +35,11 @@ export function checkFields(
           ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
           : []),
         ...checkWhoMay(place, field, ownerOf(name, made), where),
+        ...(field.kind === "account" && !accounts
+          ? [
+              `${place} names a person with an account, and the site has no accounts. Add accounts: { join: "anyone" } or "invited".`,
+            ]
+          : []),
         ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
         ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
         ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
@@ -66,6 +75,12 @@ function checkField(
       if (!Object.hasOwn(collections, field.to))
         problems.push(
           `${place} points at "${field.to}", but there is no collection "${field.to}". The site has ${names.join(", ") || "none"}.`,
+        );
+      break;
+    case "account":
+      if (!place.endsWith("Id"))
+        problems.push(
+          `${place} holds the ID of an account. Call it like cookId, and include adds cook.`,
         );
       break;
     case "slug":
