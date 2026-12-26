@@ -37,6 +37,7 @@ export const migrations: Migrations = [
       owner TEXT PRIMARY KEY, code TEXT, order_id TEXT, updated_at INTEGER NOT NULL)
       STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_carts_updated ON shop_carts (updated_at)`,
+    `CREATE INDEX shop_carts_order ON shop_carts (order_id) WHERE order_id IS NOT NULL`,
     /* "title", "options" and "price" are as they were when the buyer last chose this. */
     `CREATE TABLE shop_cart_lines (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, product TEXT NOT NULL, variant TEXT NOT NULL,
