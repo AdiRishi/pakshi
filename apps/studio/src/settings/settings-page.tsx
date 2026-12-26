@@ -7,6 +7,8 @@ import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { isFailing, receiversQuery } from "./apps/data.ts";
+import { words as appWords } from "./apps/words.ts";
 import { toneOfEmails } from "./connections-page.tsx";
 import { deliveriesQuery } from "./delivery/data.ts";
 import { usePriceText } from "./delivery/use-price-text.ts";
@@ -38,6 +40,7 @@ export function SettingsPage() {
     invoices: useInvoices(has("invoices")),
     delivery: useDelivery(has("delivery")),
     tax: useTax(has("tax")),
+    apps: useApps(has("apps")),
     emails: team.emails,
     team: team.people,
     roles: useRoles(has("roles")),
@@ -121,6 +124,22 @@ function useInvoices(enabled: boolean): Line {
       <Mark tone="waiting">{whichNumber}</Mark>
     ) : data?.issuers.length === 0 ? (
       <Mark tone="waiting">{nobodyIssues}</Mark>
+    ) : undefined,
+  };
+}
+
+function useApps(enabled: boolean): Line {
+  const text = useWords(appWords);
+  const few = useFew();
+  const { data } = useQuery({ ...receiversQuery, enabled });
+  const broken = data?.find(isFailing);
+  const missing = data?.find(({ hasAddress }) => !hasAddress);
+  return {
+    detail: data && few(data.map(({ name }) => name)),
+    end: broken ? (
+      <Mark tone="bad">{text.failing(broken.name)}</Mark>
+    ) : missing ? (
+      <Mark tone="waiting">{text.noAddressFor(missing.name)}</Mark>
     ) : undefined,
   };
 }

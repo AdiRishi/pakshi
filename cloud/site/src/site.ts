@@ -1,3 +1,4 @@
+import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
@@ -27,17 +28,9 @@ export const site = defineSite({
   secrets: [
     // The address of the first administrator. Another one makes that person an administrator too.
     "ADMINISTRATOR",
-    // What the stack of cloud/infra printed, as JSON.
-    "INSTALLATION",
-    // The account of the projects.
-    "CLOUDFLARE_ACCOUNT",
-    // It can delete every project, so it belongs nowhere else. It edits Workers Scripts, Workers R2
-    // Storage, Workers KV Storage, Vectorize and Artifacts in the account of the projects. For the
-    // domains of customers, it also edits SSL and Certificates in the zone of SITES_DOMAIN.
-    "CLOUDFLARE_TOKEN",
-    // An R2 API token with "Object Read & Write", only for the bucket `<CLOUD_NAME>-builds`.
-    "BUILDS_KEY_ID",
-    "BUILDS_KEY_SECRET",
+    // Not secret. They are those of cloud/infra, and different in each installation.
+    "SITES_DOMAIN",
+    "STUDIO_DOMAIN",
   ],
   data: {
     teams: records({
@@ -217,6 +210,8 @@ export const site = defineSite({
         }),
         /** Whether there are some, for the list of all. */
         cantPay: field.boolean(),
+        /** Notices that it may send in a day, if an administrator gave it a number of its own. */
+        emailsADay: field.number({ optional: true, min: 1, max: mostEmailsADay }),
       },
       unique: ["name"],
       indexes: [
@@ -347,6 +342,11 @@ export const site = defineSite({
         /** The leads were told. */
         toldAt: field.datetime({ optional: true }),
       },
+    }),
+    /** One record: what each project may use, once an administrator has changed it. */
+    limits: records({
+      staff: "hidden",
+      fields: { emailsADay: field.number({ min: 1, max: mostEmailsADay }) },
     }),
     /** One record, which `restores.ts` compares with the time in the bucket. */
     lastTime: records({ staff: "hidden", fields: { time: field.datetime() } }),

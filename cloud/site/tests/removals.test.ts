@@ -202,7 +202,9 @@ it("asks a project whose restore somebody cut short with a deployment", async ()
   await remove(eve.id);
   await local.advance("6 minutes");
   const build = await lead.upload("one");
-  await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
+  await ask((cloud) =>
+    cloud.data.startRestore({ params, payload: { build, backup: crypto.randomUUID() } }),
+  );
   await local.advance("6 minutes");
   // The backup has her on the staff, and the command ended before it was done.
   await lead.setStaff("eve.c@example.com", "owner@example.com");
@@ -217,7 +219,9 @@ it("ends the key with which somebody restores a project", async () => {
   const eve = await join(lead, "eve.k@example.com", "lead");
   const build = await lead.upload("one");
   const { params } = lead;
-  await eve.ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
+  await eve.ask((cloud) =>
+    cloud.data.startRestore({ params, payload: { build, backup: crypto.randomUUID() } }),
+  );
   await local.advance("0 minutes");
   const { url, headers } = await eve.ask((cloud) => cloud.data.openRestoreDoor({ params }));
   const write = async () => {

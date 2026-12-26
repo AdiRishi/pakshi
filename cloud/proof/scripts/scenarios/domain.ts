@@ -1,6 +1,6 @@
-import { openCloud } from "@repo/cloud-projects";
+import { openEngine } from "@repo/cloud-projects";
 
-import { account, bucketKeys, findZone, prefix, token, withText } from "../account.ts";
+import { account, findZone, prefix, token, withText } from "../account.ts";
 import type { OpenProject } from "../project.ts";
 import { foundBy, online, type Tools, until } from "./scenario.ts";
 
@@ -10,14 +10,15 @@ import { foundBy, online, type Tools, until } from "./scenario.ts";
  */
 export async function openDomain(
   { installation }: Pick<Tools, "installation">,
-  { project, passOn }: OpenProject,
+  { project, passOn, bindings, runtime }: OpenProject,
   hostname: string,
 ) {
-  const cloud = openCloud({
+  const cloud = openEngine({
     installation: { ...installation, domainsZone: await findZone() },
     account,
     token,
-    bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
+    ...bindings,
+    runtime,
     fetch: passOn,
   });
   const domain = { hostname, proof: crypto.randomUUID() };

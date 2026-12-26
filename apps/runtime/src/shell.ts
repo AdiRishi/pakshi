@@ -315,7 +315,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
             "The site's object asked somebody for keys who can't make them",
             500,
           );
-        return await withStoredBody({ bucket, images }, request, answer);
+        return await withStoredBody({ bucket, images, ctx: this.ctx }, request, answer);
       } catch (error) {
         // Cloudflare can take some seconds until it starts the object of a new site.
         return failed(request, "The site's object gave no answer", 503, error);

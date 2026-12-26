@@ -11,6 +11,7 @@ import {
   releasesModule,
   siteModule,
   tick,
+  webhooksModule,
 } from "@repo/kernel";
 import { dispatcherOf, type JobMessage, migrate, tellJob } from "@repo/module/host";
 import {
@@ -149,7 +150,9 @@ export async function openModules<Services, E>({
     return inObject(() => Effect.runPromise(clock ? atTime(() => clock.now, ready) : ready));
   };
 
-  await run(migrate([releasesModule, jobsModule, limitsModule, activityModule, ...modules]));
+  await run(
+    migrate([releasesModule, jobsModule, limitsModule, activityModule, webhooksModule, ...modules]),
+  );
 
   /**
    * Puts the jobs that are due into `queue`, where a test sees them and does them one by one. `false`

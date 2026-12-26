@@ -62,7 +62,7 @@ interface Opened {
 
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
 export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
-  const { definition, registry } = partsOfSite(site, texts, look);
+  const { definition, registry, sitemap } = partsOfSite(site, texts, look);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -105,11 +105,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       return {
         // SAFETY: Every handler gets an object.
         ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(
-            name,
-            // Another service can write an object that looks like a value of Pakshi.
-            (registry.isWebhook(name) ? input : decode(input)) as ValueObject,
-          ),
+          registry.run(name, (registry.takesJson(name) ? input : decode(input)) as ValueObject),
         ),
       };
     } catch (error) {
@@ -137,6 +133,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
 
   return {
     definition,
+    sitemap,
     ask,
     openWithoutAsking,
     contextIn,

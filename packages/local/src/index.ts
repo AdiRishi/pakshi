@@ -6,3 +6,7 @@ export { runtimeWorker, studioFiles } from "./bundled-runtime.ts";
 export { freePort } from "./free-port.ts";
 export { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 export type { Terminal } from "./beside.ts";
+export { buildAddedModules, definitionOf } from "./added-modules.ts";
+export { findProblems, type Problem } from "./existing-app/find-problems.ts";
+export { hasSiteFile, isJoined, joinFiles } from "./existing-app/join-app.ts";
+export { readApp } from "./existing-app/read-app.ts";

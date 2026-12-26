@@ -40,7 +40,11 @@ it("ends a login with its code, when its owner disconnects it, and after a month
     });
   await wasUsed(29);
   await listProjects();
-  expect((await readLogin())?.usedAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+  const { usedAt, now } = await lena.visitor.run(async () => ({
+    usedAt: (await listComputers())[0]?.usedAt.getTime(),
+    now: site.now().getTime(),
+  }));
+  expect(usedAt).toBeGreaterThan(now - 60_000);
   await wasUsed(31);
   await expect(listProjects()).rejects.toThrow(LoginNeeded);
   expect(await readLogin()).toBeUndefined();

@@ -1,11 +1,11 @@
-import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import type { GitUse } from "@repo/cloud-contract";
+import type { Limits } from "@repo/cloud-contract/limits";
 import {
   Account,
   type BuildManifest,
   Cloudflare,
   Credentials,
-  describeLeftWebhooks,
+  type describeLeftWebhooks,
   Progress,
   RequestsForOthers,
 } from "@repo/deploy/shared";
@@ -17,15 +17,13 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
-import { bucketBindingLayer } from "./account/bucket-binding.ts";
-import { BucketKeys, bucketWithKeysLayer } from "./account/bucket-with-keys.ts";
-import { directoryBindingLayer, directoryOverApiLayer } from "./account/directory.ts";
+import { bucketBindingLayer, type BuildsBucket } from "./account/bucket-binding.ts";
+import { directoryBindingLayer, type DirectoryNamespace, tellLimits } from "./account/directory.ts";
 import { exportDatabase, planBackup } from "./backup.ts";
-import { findUpload, offerBuild, offerWithAddresses } from "./builds/offer.ts";
+import { findUpload, offerBuild } from "./builds/offer.ts";
 import { listWithOwn, type OwnRuntime } from "./builds/own-runtime.ts";
-import { findFormats, listRuntimes, publishRuntime } from "./builds/runtimes.ts";
+import { findFormats } from "./builds/runtimes.ts";
 import { listBuilds } from "./builds/store.ts";
-import { refuseUpgrade } from "./deploy/check-build.ts";
 import { converge } from "./deploy/converge.ts";
 import { isNameTaken, type Seen } from "./deploy/look.ts";
 import { planDeployment } from "./deploy/plan.ts";
@@ -44,53 +42,57 @@ import {
   removePeople,
   renewKey,
 } from "./live-runtime.ts";
-import { outcomeOf } from "./outcome.ts";
+import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
 import { askGit, type ChangedFile, findChanges, openSource } from "./source.ts";
 
-export { describeLeftWebhooks, refuseUpgrade };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
 export type { Reconciled, Seen };
-export type { Outcome } from "./outcome.ts";
+export type { BuildsBucket, DirectoryNamespace, Outcome, OwnRuntime };
 export { Installation, type Project } from "./platform.ts";
 export { packRuntime } from "./builds/runtimes.ts";
 export type { SecretReader } from "./secrets.ts";
 export type { ChangedFile };
 
-interface Common {
+export interface EngineSettings {
   readonly installation: Installation;
   /** The Cloudflare account of the projects. */
   readonly account: string;
-  /** Lets this program change Workers, R2, KV and Artifacts there. */
+  /** Lets the engine change Workers, R2, Vectorize and Artifacts and read Workers Observability. */
   readonly token: string;
+  /** The bucket with the builds of all projects. */
+  readonly builds: BuildsBucket;
+  /** What the edge reads. */
+  readonly directory: DirectoryNamespace;
+  /** The Runtime that this program brings along for the projects. */
+  readonly runtime: OwnRuntime;
   /** Instead of the global one. */
   readonly fetch?: typeof globalThis.fetch;
   /** Instead of the computer's own, for tests. */
   readonly clock?: Clock.Clock;
 }
-export interface CloudSettings extends Common {
-  /** For R2's S3 API. They read and write the bucket with the builds, and sign the uploads. */
-  readonly bucketKeys: { readonly id: string; readonly secret: string };
-}
-export interface EngineSettings extends Common {
-  readonly builds: R2Bucket;
-  readonly directory: KVNamespace;
-  /** What the Worker brings along for the projects. */
-  readonly runtime: OwnRuntime;
-}
 
 /** All projects share 1,200 requests in five minutes, and somebody has to be able to mend things. */
 const requestsForOthers = 100;
 
-const commonLayer = ({ installation, account, token, ...settings }: Common) =>
+const layerOf = ({
+  installation,
+  account,
+  token,
+  builds,
+  directory,
+  ...settings
+}: EngineSettings) =>
   Cloudflare.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
+        bucketBindingLayer(builds),
+        directoryBindingLayer(directory),
         Layer.succeed(RequestsForOthers, requestsForOthers),
         Layer.succeed(Platform, installation),
         Layer.succeed(Account, { id: account }),
@@ -121,10 +123,10 @@ type Promised<Calls> = {
 };
 
 /**
- * What a program can ask. What asks Cloudflare's API gives an `Outcome`, and fails only if the
+ * What the Cloud site can ask. What asks Cloudflare's API gives an `Outcome`, and fails only if the
  * platform itself does, which nobody but its operator can change.
  */
-const calls = {
+const callsWith = (runtime: OwnRuntime) => ({
   /** See `converge.ts`. `wanted` reads the project's record, and `report` hears each step. */
   converge: (
     project: Project,
@@ -190,6 +192,8 @@ const calls = {
   /** See `failures.ts`. */
   findFailures: (project: Project, most: number) => outcomeOf(findFailures(project, most)),
   findRequest: (project: Project, request: string) => outcomeOf(findRequest(project, request)),
+  /** For all projects at once. What this doesn't name has no number of its own any more. */
+  setLimits: (limits: Limits) => outcomeOf(Effect.as(tellLimits(limits), {})),
   /** See `backup.ts`. */
   planBackup: (project: Project) => outcomeOf(planBackup(project)),
   exportDatabase: (project: Project, bookmark: string) =>
@@ -225,7 +229,14 @@ const calls = {
   /** See `last-time.ts`. */
   lastTime: () => lastTime,
   noteTime,
-};
+  /** See `offer.ts`. */
+  offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
+    outcomeOf(offerBuild(project, manifest, needed)),
+  findUpload: (project: Project, build: string, hash: string) =>
+    outcomeOf(findUpload(project, build, hash)),
+  /** See `own-runtime.ts`. */
+  listRuntimes: () => listWithOwn(runtime),
+});
 
 /** What is left of Cloudflare's limit is remembered between the calls, so keep what this returns. */
 const promised = <
@@ -247,43 +258,16 @@ const promised = <
   ) as Promised<Calls>;
 };
 
-/** For a program outside of Cloudflare, or one without a binding to the bucket and the directory. */
-export const openCloud = ({ bucketKeys, ...settings }: CloudSettings) =>
-  promised(
-    Layer.mergeAll(bucketWithKeysLayer, directoryOverApiLayer).pipe(
-      Layer.provideMerge(
-        Layer.succeed(BucketKeys, {
-          id: bucketKeys.id,
-          secret: Redacted.make(bucketKeys.secret),
-        }),
-      ),
-      Layer.provideMerge(commonLayer(settings)),
-    ),
-    {
-      ...calls,
-      /** See `offer.ts`. */
-      offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
-        outcomeOf(offerWithAddresses(project, manifest, needed)),
-      publishRuntime,
-      listRuntimes: () => listRuntimes,
-    },
-  );
-export type Cloud = ReturnType<typeof openCloud>;
+/** The engine, for whoever has its token and its bindings. The Cloud site asks the one in `cloud/engine`. */
+export const openEngine = (settings: EngineSettings) =>
+  promised(layerOf(settings), callsWith(settings.runtime));
 
-/** For the engine, which has both as bindings and brings the Runtime along. */
-export const openEngine = ({ builds, directory, runtime, ...settings }: EngineSettings) =>
-  promised(
-    Layer.mergeAll(bucketBindingLayer(builds), directoryBindingLayer(directory)).pipe(
-      Layer.provideMerge(commonLayer(settings)),
-    ),
-    {
-      ...calls,
-      /** See `offer.ts`. */
-      offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
-        outcomeOf(offerBuild(project, manifest, needed)),
-      findUpload: (project: Project, build: string, hash: string) =>
-        outcomeOf(findUpload(project, build, hash)),
-      listRuntimes: () => listWithOwn(runtime),
-    },
-  );
-export type Engine = ReturnType<typeof openEngine>;
+/** What the Cloud site's binding to the engine can do. */
+export type Engine = Omit<ReturnType<typeof openEngine>, "findUpload"> & {
+  /** Takes one file of a build that was offered, if it is what the build says. */
+  readonly uploadFile: (
+    project: Project,
+    build: string,
+    file: { readonly hash: string; readonly body: ReadableStream },
+  ) => Promise<Outcome>;
+};

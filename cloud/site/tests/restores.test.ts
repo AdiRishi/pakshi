@@ -1,9 +1,11 @@
 import { commitMessageOf } from "@repo/cloud-contract";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, inject, it, onTestFinished, vi } from "vitest";
 
-import { findDifferences, writeDownAll } from "../src/installation/reconcile";
+import { limitAll, limitOne } from "../src/installation/limits";
+import { findDifferences, markDifferences, writeDownAll } from "../src/installation/reconcile";
 import { tellLeads } from "../src/installation/restores";
 import { addFromCloudflare } from "../src/installation/write-down";
+import { openProjectFor } from "../src/people/people";
 import { site } from "../src/site";
 import { invite, type Invited, local, openInstallation } from "./cloud";
 
@@ -42,7 +44,7 @@ it("follows no run of an old record, and lets people deploy once it is up to dat
   const old = await recordOf(freya);
   await freya.deploy("two");
   // The backup is from the middle of the first deployment.
-  const lastSign = new Date(Date.now() - 600_000);
+  const lastSign = await freya.visitor.run(() => new Date(site.now().getTime() - 600_000));
   const first = { ...old, liveBuildId: null, liveRuntime: null, newestRelease: 0 };
   await goBackTo(freya, first, { run: "old", progressAt: lastSign });
   await local.advance("2 minutes");
@@ -68,7 +70,7 @@ it("deletes no project that was brought back, also if it is offline now", async 
   await tariq.deploy("one");
   await tariq.takeOffline();
   // Both were deleted at the time of the backup, and came back later.
-  const dataGoesAt = new Date(Date.now() - 60_000);
+  const dataGoesAt = await umar.visitor.run(() => new Date(site.now().getTime() - 60_000));
   for (const person of [umar, tariq])
     await goBackTo(person, await recordOf(person), { dataGoesAt });
   await local.advance("61 minutes");
@@ -142,6 +144,12 @@ it("notices a restore, and helps with what came after the backup", async () => {
   ]);
 });
 
+/** What the edge reads. Only this file writes it, because all test files share one directory. */
+const readAtEdge = async () => {
+  const answer = await fetch(new URL("/limits", inject("cloud").address));
+  return answer.json();
+};
+
 /** The site finds out by itself that its records are from before. */
 const restoreEverything = async ({ visitor }: Invited) => {
   await local.advance("5 minutes");
@@ -150,6 +158,37 @@ const restoreEverything = async ({ visitor }: Invited) => {
   );
   await local.advance("5 minutes");
 };
+
+it("tells the edge how many emails each site may send, and again after a restore", async () => {
+  const lena = await invite("lena");
+  const { visitor: ada, by, id } = await openInstallation();
+  const administrator = await by();
+  await ada.run(() => limitAll(administrator, 500));
+  const own = (emailsADay: number | null) =>
+    ada.run(async () =>
+      limitOne(await openProjectFor({ id }, "lena-site", "administrator"), emailsADay),
+    );
+  await own(3000);
+  const before = { forAll: 500, sites: [{ name: "lena-site", emailsADay: 3000 }] };
+  expect(await readAtEdge()).toEqual(before);
+  await own(null);
+  expect(await readAtEdge()).toEqual({ forAll: 500, sites: [] });
+
+  await ada.run(() => site.system.data.projects.update(lena.projectId, { emailsADay: 3000 }));
+  await restoreEverything(lena);
+  expect(await readAtEdge()).toEqual(before);
+});
+
+it("republishes saved email limits on the next comparison even without a restore", async () => {
+  const nora = await invite("nora");
+  await nora.visitor.run(async () => {
+    await site.system.data.projects.update(nora.projectId, { emailsADay: 7 });
+    await markDifferences();
+  });
+  expect(await readAtEdge()).toMatchObject({
+    sites: expect.arrayContaining([{ name: "nora-site", emailsADay: 7 }]),
+  });
+});
 
 it("notices that its records are from some minutes ago", async () => {
   const operator = await local.visitor();

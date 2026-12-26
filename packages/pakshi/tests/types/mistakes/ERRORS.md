@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 308 mistakes.
-- 178 answer with a sentence of Pakshi's in the first line.
+- 310 mistakes.
+- 180 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
 - 120 are TypeScript's own message.
 
@@ -3143,4 +3143,24 @@ await school.payments.start({
 
 ```text
 Argument of type '{ title: string; price: { courses: string; }; amount: Amount<"INR">; returnTo: "/"; }' is not assignable to parameter of type 'Sale<{ name: "Saanjh School of Singing"; timeZone: "Asia/Kolkata"; languages: readonly ["en-IN"]; email: { readonly from: "hello@saanjh.example"; }; data: { rea…'.
+```
+
+## 384. A service that hears of an event that the site doesn't have
+
+```ts
+webhooks: { crm: { secret: "CRM_KEY", events: ["visit.asked"] } },
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"There is no event \"visit.asked\" in this site.">'.
+```
+
+## 385. A service whose secret the site doesn't have
+
+```ts
+webhooks: { crm: { secret: ["CRM_KEY", "CRM_KEY_NEW"] } },
+```
+
+```text
+Property '"Add \"CRM_KEY_NEW\" to secrets of defineSite."' is missing in type 'string[]' but required in type 'Problem<"Add \"CRM_KEY_NEW\" to secrets of defineSite.">'.
 ```

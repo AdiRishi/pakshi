@@ -29,7 +29,18 @@ it("gives a name once, in any team", async () => {
   const make = ({ visitor, accountId, teamId }: typeof paul, name: string) =>
     visitor.run(async () => addProject(await openTeamFor(accountId, teamId, "lead"), name, "asia"));
   await expect(make(rita, "paul-site")).rejects.toThrow("is taken");
-  await expect(make(rita, "admin")).rejects.toThrow(Refused);
+  for (const name of [
+    "admin",
+    "postmaster",
+    "hostmaster",
+    "webmaster",
+    "noreply",
+    "no-reply",
+    "support",
+    "security",
+    "billing",
+  ])
+    await expect(make(rita, name)).rejects.toThrow(Refused);
   await make(paul, "paul-two");
 });
 

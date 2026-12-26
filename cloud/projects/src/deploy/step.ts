@@ -17,7 +17,7 @@ export const Wanted = Schema.Union([
     state: Schema.Literal("online"),
     /** From `offerBuild`. An earlier one is a rollback. */
     build: Schema.String,
-    /** A version from `publishRuntime`. */
+    /** A version of the Runtime stored by the engine. */
     runtime: Schema.String,
     /**
      * One of the project's own domains, once visitors reach the site there. Links in emails and the

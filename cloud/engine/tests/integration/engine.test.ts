@@ -109,3 +109,26 @@ it("lets nobody name anything else in the account", async () => {
   // @ts-expect-error Uploads are made of it, and it isn't for the Cloud site.
   await expect(answerOf(engine.findUpload(walks, "", ""))).rejects.toThrow("findUpload");
 });
+
+it("reads failures and request logs for the website", async () => {
+  for (const limit of [1, 2_000])
+    expect(await engine.findFailures(walks, limit)).toMatchObject({ status: "done", failures: [] });
+  expect(await engine.findRequest(walks, "77aa")).toEqual({ status: "done", lines: [] });
+  for (const limit of [0, 1.5, 2_001])
+    await expect(answerOf(engine.findFailures(walks, limit))).rejects.toThrow(otherForm);
+});
+
+it("publishes only valid daily email limits to the edge", async () => {
+  const limits = { forAll: 500, sites: [{ name: "walks", emailsADay: 10 }] };
+  expect(await engine.setLimits(limits)).toEqual({ status: "done" });
+  await expect(answerOf(engine.setLimits({ ...limits, forAll: 0 }))).rejects.toThrow(otherForm);
+  await expect(
+    answerOf(
+      engine.setLimits({
+        ...limits,
+        sites: [{ name: "walks", emailsADay: 1_000_001 }],
+      }),
+    ),
+  ).rejects.toThrow(otherForm);
+  expect(await env.DIRECTORY.get("limits", "json")).toEqual(limits);
+});
