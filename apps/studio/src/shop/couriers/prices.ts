@@ -29,6 +29,7 @@ export function usePrices(
       queryKey: ["couriers.offers", order, { address, name: buyer.name, phone }, courier, settled],
       enabled: packed !== null && settled === now,
       retry: false,
+      staleTime: Infinity,
       gcTime: 0,
       queryFn: async () => {
         if (!packed) return [];

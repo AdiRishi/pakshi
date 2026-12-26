@@ -70,10 +70,6 @@ export const bookingById = Effect.fnUntraced(function* (id: string) {
   return (yield* findBookings(sql`b.id = ${id}`))[0] ?? null;
 });
 
-/** Whether a label waits for its parcel, or may be about to. */
-export const isWaiting = ({ state, parcel }: BookingRow) =>
-  parcel === null && (state === "asked" || state === "booked");
-
 /** Tells one address of an order from the next, without keeping another copy of it. */
 export const markOf = ({ name, phone, address }: Pick<OrderRow, "name" | "phone" | "address">) => {
   const { line1, line2, city, region, postcode, country }: Place = address ?? nowhere;
@@ -99,7 +95,8 @@ export const refused = (says: Said) => staffRefusal("condition", says);
 export const waitingLabels = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const rows = yield* sql<{ order_id: string; state: "asked" | "booked" }>`
-    SELECT order_id, state FROM shop_bookings WHERE parcel IS NULL AND state IN ('asked', 'booked')
+    SELECT order_id, iif(state = 'booked', 'booked', 'asked') AS state FROM shop_bookings
+    WHERE parcel IS NULL AND state IN ('asked', 'booked', 'cancelling')
     AND order_id IN (SELECT value FROM json_each(${JSON.stringify(orders)}))`;
   return new Map(rows.map(({ order_id, state }) => [order_id, state]));
 });

@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { couriers } from "../contract/couriers.ts";
+import { checkChosen } from "../orders/pieces.ts";
 import { linesOf, toSendOf } from "../orders/rows.ts";
 import { paidOrder } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -12,9 +13,8 @@ import { Offered } from "./answers.ts";
 import { askCourier } from "./ask.ts";
 import {
   bookingById,
-  findBookings,
   findSender,
-  isWaiting,
+  waitingLabels,
   markOf,
   refused,
   writeBox,
@@ -23,14 +23,16 @@ import {
 import { aboutCourier } from "./show.ts";
 
 /** An order that a parcel can be booked for: paid, to be sent, and without a label that waits. */
-export const orderToBook = Effect.fnUntraced(function* (id: string) {
-  const { sql } = yield* Database;
+export const orderToBook = Effect.fnUntraced(function* (
+  id: string,
+  items?: InputOf<typeof couriers, "book">["items"],
+) {
   const order = yield* paidOrder(id);
   if (order.collects) return yield* refused(forStaff.said("order.isCollected"));
-  if (!toSendOf(order, (yield* linesOf([id])).get(id) ?? []).length)
-    return yield* refused(forStaff.said("order.changed"));
-  if ((yield* findBookings(sql`b.order_id = ${id}`)).some(isWaiting))
-    return yield* refused(forStaff.said("courier.waits"));
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  if (!toSendOf(order, lines).length) return yield* refused(forStaff.said("order.changed"));
+  if (items) yield* checkChosen(items, lines);
+  if ((yield* waitingLabels([id])).has(id)) return yield* refused(forStaff.said("courier.waits"));
   return order;
 });
 

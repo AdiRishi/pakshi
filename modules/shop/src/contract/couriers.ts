@@ -32,6 +32,7 @@ export const bookingStates = [
   /** Pakshi has asked the courier and doesn't know yet what became of it. It looks again by itself. */
   "asked",
   "booked",
+  "cancelling",
   /** The courier took nothing, so nobody pays. */
   "failed",
   /** Staff gave the label back before anybody used it. */
@@ -150,7 +151,7 @@ export const couriers = contract("couriers", {
       log: "never",
     }),
     cancel: operation({
-      says: "Gives back a label that nobody has used, so that nobody pays for it.",
+      says: "Asks the courier to take an unused label back. A pending refund keeps the label out of use.",
       input: { id },
       output: Schema.Void,
       who: sending,

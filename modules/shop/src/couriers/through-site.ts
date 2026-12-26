@@ -58,15 +58,14 @@ export const couriersThroughSite = Layer.effect(
           const handler = handlerName("provider", `courier.${courier}`);
           return yield* site.run(handler, { question, secrets }).pipe(Effect.timeout(patience));
         },
-        Effect.catch((error) =>
-          Effect.fail(
+        Effect.mapError(
+          (error) =>
             new CourierUnclear({
               message:
                 error._tag === "TimeoutError"
                   ? `The courier didn't answer in ${patience}.`
                   : hideSecrets(error.message),
             }),
-          ),
         ),
       ),
       loadLabel,

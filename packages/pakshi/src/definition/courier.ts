@@ -50,11 +50,11 @@ export interface NewCourier<Secret extends string> {
     booking: CourierBooking,
     secrets: Keys<NoInfer<Secret>>,
   ) => Promise<BookingAnswer | null>;
-  /** Gives back a label that nobody has used. Without it, staff do that at your company. */
+  /** Gives back an unused label. Return "processing" until `look` confirms the refund. */
   readonly cancel?: (
     booking: CourierBooking,
     secrets: Keys<NoInfer<Secret>>,
-  ) => Promise<Refused | void>;
+  ) => Promise<Refused | "processing" | void>;
   /**
    * Where a parcel with this number is, or `null` if your company doesn't know it yet. Pakshi asks some
    * times a day until it is delivered. Without it, staff say what became of a parcel.

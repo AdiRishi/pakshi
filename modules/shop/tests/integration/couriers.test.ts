@@ -9,11 +9,13 @@ import { minute, mira, openShop, pounds } from "../site.ts";
 
 async function pack() {
   const post = {
-    answer: "yes" as "yes" | "lost" | "no",
+    answer: "yes",
     visible: true,
+    refundPending: false,
+    refunded: false,
     charges: 0,
     label: "first",
-    state: "waiting" as "waiting" | "sent" | "back",
+    state: "waiting",
   };
   const courier = Layer.succeed(Couriers, {
     missing: () => Effect.succeed([]),
@@ -37,6 +39,9 @@ async function pack() {
             label: "https://post.example/label",
           });
         case "look":
+          if (post.refunded) return Effect.succeed({ state: "failed" });
+          if (post.refundPending)
+            return Effect.succeed({ state: "processing", reference: about.id });
           return Effect.succeed(
             post.visible
               ? {
@@ -52,7 +57,7 @@ async function pack() {
         case "follow":
           return Effect.succeed({ state: post.state, at: new Date(shop.now()).toISOString() });
         case "cancel":
-          return Effect.succeed(null);
+          return Effect.succeed(post.refundPending ? "processing" : null);
       }
     },
     loadLabel: () => Effect.succeed(new TextEncoder().encode(post.label)),
@@ -75,6 +80,26 @@ async function pack() {
     shop.staff("orders.send", { id: order, once: request.id, tracking: "AB1", items });
   return { shop, post, order, get, request, book, packing, label, send, line };
 }
+
+it("shares boxes and the address for notices with staff who only edit settings", async () => {
+  const { shop } = await pack();
+  const staff = { ...mira, permissions: ["settings.edit"] as const };
+  expect(await shop.staff("couriers.all", {}, { staff })).toEqual({
+    ...sending,
+    couriers: [
+      {
+        id: "post",
+        title: "Post",
+        state: "ready",
+        missing: [],
+        noticesTo: "https://loom.example/pakshi/couriers/post",
+      },
+    ],
+  });
+  await expect(
+    shop.staff("couriers.all", {}, { staff: { ...staff, permissions: [] } }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+});
 
 it("keeps a paid label pending through an empty search and recovers it without buying another", async () => {
   const { shop, post, order, book, packing } = await pack();
@@ -120,6 +145,18 @@ it("lets only one of two packers buy a label and keeps the order out of bulk sen
   await expect(shop.staff("orders.send", { id: order, tracking: null })).rejects.toThrow("label");
 });
 
+it("won't spend a second packer's quote on pieces that have already left", async () => {
+  const { shop, order, request, line, post } = await pack();
+  const second = await quote(shop, order);
+  const items = [{ line, quantity: 1, of: 2 }];
+  const { id: once, tracking } = await shop.staff("couriers.book", { ...request, items });
+  await shop.staff("orders.send", { id: order, items, once, tracking });
+  await expect(shop.staff("couriers.book", { ...second, items })).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(post.charges).toBe(420);
+});
+
 it("keeps a label with an old address for cancellation but refuses to send it", async () => {
   const { shop, order, book, packing, send } = await pack();
   await book();
@@ -139,6 +176,19 @@ it("keeps a label with an old address for cancellation but refuses to send it", 
   });
   expect((await packing()).bookings).toMatchObject([{ isForOldAddress: true, canCancel: true }]);
   await expect(send()).rejects.toThrow("old address");
+});
+
+it("keeps a label out of use while the courier processes the refund", async () => {
+  const { shop, order, post, book, request, send, packing } = await pack();
+  await book();
+  post.refundPending = true;
+  await shop.staff("couriers.cancel", { id: request.id });
+  await shop.advance(3 * minute);
+  await expect(send()).rejects.toMatchObject({ code: "condition" });
+  await expect(quote(shop, order)).rejects.toThrow("label");
+  post.refunded = true;
+  await shop.advance(4 * minute);
+  expect((await packing()).bookings).toMatchObject([{ state: "cancelled" }]);
 });
 
 it("lets staff return the unused label after cancelling the order", async () => {

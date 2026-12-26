@@ -6,8 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { couriers } from "../contract/couriers.ts";
-import { checkChosen, samePieces } from "../orders/pieces.ts";
-import { linesOf } from "../orders/rows.ts";
+import { samePieces } from "../orders/pieces.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Booked, Known } from "./answers.ts";
 import { askCourier } from "./ask.ts";
@@ -23,22 +22,29 @@ export const lookAtBookingJob = call("shop.look_at_booking", {
   input: { booking: Schema.String },
   output: Schema.Void,
 });
-const lookLater = Effect.fnUntraced(function* (booking: string, wait: number) {
+export const lookLater = Effect.fnUntraced(function* (booking: string, wait = 2 * minute) {
   const at = new Date((yield* Clock.currentTimeMillis) + wait);
   return yield* (yield* Jobs).save(lookAtBookingJob, { booking }, { key: booking, at });
 });
 
 /** Writes down what became of a booking, unless somebody knows it already. */
-const settle = Effect.fnUntraced(function* (id: string, answer: BookingAnswer | Refused) {
+const settle = Effect.fnUntraced(function* (
+  id: string,
+  answer: BookingAnswer | Refused,
+  pending: "asked" | "cancelling" = "asked",
+) {
   const { sql, batch } = yield* Database;
   const write = (change: Readonly<Record<string, string | null>>) =>
-    sql`UPDATE shop_bookings SET ${sql.update(change)} WHERE id = ${id} AND state = 'asked'`;
+    sql`UPDATE shop_bookings SET ${sql.update(change)} WHERE id = ${id} AND state = ${pending}`;
   if ("refused" in answer) return yield* write({ state: "failed", because: answer.refused });
   switch (answer.state) {
     case "processing":
-      return yield* write({ reference: answer.reference ?? null });
+      return answer.reference ? yield* write({ reference: answer.reference }) : undefined;
     case "failed":
-      return yield* write({ state: "failed", because: answer.because ?? null });
+      return yield* write({
+        state: pending === "cancelling" ? "cancelled" : "failed",
+        because: answer.because ?? null,
+      });
     case "booked":
       return yield* batch([
         write({
@@ -73,8 +79,7 @@ export const bookParcel = Effect.fn("couriers.book")(function* ({
       }
       const chosen = row.offers.find((one) => one.id === offer);
       if (!chosen) return yield* staffRefusal("not_found", forStaff.said("courier.askAgain"));
-      const order = yield* orderToBook(row.order_id);
-      yield* checkChosen(items, (yield* linesOf([order.id])).get(order.id) ?? []);
+      const order = yield* orderToBook(row.order_id, items);
       if (row.address !== (yield* markOf(order)))
         return yield* refused(forStaff.said("courier.moved"));
       yield* batch([
@@ -89,7 +94,7 @@ export const bookParcel = Effect.fn("couriers.book")(function* ({
           currency: chosen.price.currency,
           at: yield* Clock.currentTimeMillis,
         })} WHERE id = ${id}`,
-        yield* lookLater(id, 2 * minute),
+        yield* lookLater(id),
       ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
       return row;
     }),
@@ -123,15 +128,16 @@ export const lookAtBooking = Effect.fn("shop.lookAtBooking")(function* ({
 }) {
   const { batch } = yield* Database;
   const row = yield* bookingById(id);
-  if (row?.state !== "asked") return;
+  if (!row || (row.state !== "asked" && row.state !== "cancelling")) return;
+  const pending = row.state;
   yield* lookAt(row).pipe(
     // An empty search can mean that the courier hasn't indexed a paid label yet.
-    Effect.flatMap((answer) => (answer ? settle(id, answer) : Effect.void)),
+    Effect.flatMap((answer) => (answer ? Effect.asVoid(settle(id, answer, pending)) : Effect.void)),
     Effect.catchTag("CourierUnclear", (unclear) =>
       log.warning("Nobody knows yet what became of a booking", unclear),
     ),
   );
-  if ((yield* bookingById(id))?.state !== "asked") return;
+  if ((yield* bookingById(id))?.state !== pending) return;
   const since = (yield* Clock.currentTimeMillis) - row.at;
   yield* batch([yield* lookLater(id, Math.min(Math.max(since, 2 * minute), 6 * hour))]).pipe(
     Effect.catchTag("RuleBroken", Effect.die),

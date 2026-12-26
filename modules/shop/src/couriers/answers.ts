@@ -56,4 +56,4 @@ export const Noticed: AnswerOf<CourierNotice | null> = Schema.NullOr(
     Schema.Struct({ tracking: Schema.NonEmptyString }),
   ]),
 );
-export const Cancelled = Schema.NullOr(Refusal);
+export const Cancelled = Schema.NullOr(Schema.Union([Refusal, Schema.Literal("processing")]));

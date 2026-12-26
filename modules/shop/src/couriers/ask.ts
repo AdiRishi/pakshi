@@ -11,7 +11,7 @@ export const askCourier = Effect.fnUntraced(function* <Answer>(
   answer: Schema.Codec<Answer, unknown>,
 ) {
   const said = yield* (yield* Couriers).ask(courier, question);
-  return yield* Schema.decodeUnknownEffect(answer)(said).pipe(
+  return yield* Schema.decodeEffect(answer)(said).pipe(
     Effect.mapError(
       ({ message }) =>
         new CourierUnclear({

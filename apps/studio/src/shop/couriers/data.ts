@@ -19,7 +19,9 @@ export const packingQuery = (order: Order) =>
     queryFn: () => api.call("couriers.of_order", { order: order.id }),
     // It changes at the courier, and nobody here hears of it.
     refetchInterval: ({ state: { data } }) =>
-      data && waitingOf(data)?.state === "asked" ? 5000 : false,
+      data?.bookings.some(({ state }) => state === "asked" || state === "cancelling")
+        ? 5000
+        : false,
   });
 export type Packing = Answer<"couriers.of_order">;
 export type Booking = Packing["bookings"][number];
@@ -27,7 +29,8 @@ export type Booking = Packing["bookings"][number];
 /** The label that waits for its parcel, or may be about to. An order has one at most. */
 export const waitingOf = ({ bookings }: Packing) =>
   bookings.find(
-    ({ state, parcel }) => parcel === null && (state === "asked" || state === "booked"),
+    ({ state, parcel }) =>
+      parcel === null && (state === "asked" || state === "booked" || state === "cancelling"),
   );
 
 /** Staff can't ask for a price without a key and an address. */

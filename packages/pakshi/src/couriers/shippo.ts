@@ -113,8 +113,9 @@ function bookingOf(transaction: Transaction): BookingAnswer {
       return { state: "processing", reference };
     case "ERROR":
       return { state: "failed", because: saidIn(messages) };
-    case "REFUNDED":
     case "REFUNDPENDING":
+      return { state: "processing", reference };
+    case "REFUNDED":
       return { state: "failed" };
     case "SUCCESS":
     case "REFUNDREJECTED":
@@ -241,6 +242,7 @@ export const shippo = () =>
       );
       if ("refused" in answer) return answer;
       if (answer.status === "ERROR") return { refused: "Shippo doesn't take this label back." };
+      if (answer.status !== "SUCCESS") return "processing";
     },
     follow: async ({ offer, tracking }, { SHIPPO_TOKEN }) => {
       const rate = await ask<{ readonly carrier_account: string }>(SHIPPO_TOKEN, `/rates/${offer}`);

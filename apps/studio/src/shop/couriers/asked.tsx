@@ -15,11 +15,20 @@ interface AskedProps extends StepProps {
 }
 
 /** The answer of the courier got lost, or it takes its time. Another booking could be a second one. */
-export function Asked({ booking: { courier, at }, otherWay, ...props }: AskedProps) {
+export function Asked({ booking: { courier, at, state }, otherWay, ...props }: AskedProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const goOn = useGoOn(props);
   const isLong = useNow() - at > anHour;
+  if (state === "cancelling")
+    return (
+      <NextStep
+        title={text.cancelling(courier)}
+        action={{ label: text.goOn, onAction: () => goOn() }}
+      >
+        {text.cancelWait}
+      </NextStep>
+    );
   return (
     <NextStep title={text.asked(courier)} action={{ label: text.goOn, onAction: () => goOn() }}>
       <p>{isLong ? text.askedLong(courier, momentInside(at)) : text.askedWhy}</p>

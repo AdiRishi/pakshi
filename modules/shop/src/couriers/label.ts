@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, log, staffRefusal } from "@repo/module/runtime";
+import { Database, log, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 
@@ -7,7 +7,7 @@ import type { couriers } from "../contract/couriers.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Cancelled } from "./answers.ts";
 import { askCourier } from "./ask.ts";
-import { lookAt } from "./book.ts";
+import { lookAt, lookLater } from "./book.ts";
 import { bookingById, refused } from "./rows.ts";
 import { Couriers } from "./service.ts";
 import { aboutCourier } from "./show.ts";
@@ -42,10 +42,20 @@ export const openLabel = Effect.fn("couriers.label")(function* ({
 export const cancelBooking = Effect.fn("couriers.cancel")(function* ({
   id,
 }: InputOf<typeof couriers, "cancel">) {
-  const { sql } = yield* Database;
-  const { row, title, cancels } = yield* bookedOne(id);
-  if (row.parcel !== null) return yield* refused(forStaff.said("courier.used"));
-  if (!cancels) return yield* refused(forStaff.said("courier.cancelThere", { title }));
+  const { sql, batch } = yield* Database;
+  const { row, title } = yield* transaction(
+    Effect.gen(function* () {
+      const found = yield* bookedOne(id);
+      if (found.row.parcel !== null) return yield* refused(forStaff.said("courier.used"));
+      if (!found.cancels)
+        return yield* refused(forStaff.said("courier.cancelThere", { title: found.title }));
+      yield* batch([
+        sql`UPDATE shop_bookings SET state = 'cancelling' WHERE id = ${id}`,
+        yield* lookLater(id),
+      ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
+      return found;
+    }),
+  );
   const { offer, reference } = row;
   const answer = yield* askCourier(
     row.courier,
@@ -56,7 +66,9 @@ export const cancelBooking = Effect.fn("couriers.cancel")(function* ({
       Effect.andThen(log.warning("A label wasn't cancelled", unclear), Effect.fail(silent(title))),
     ),
   );
+  if (answer === "processing") return;
+  yield* sql`UPDATE shop_bookings SET state = ${answer ? "booked" : "cancelled"}
+    WHERE id = ${id} AND state = 'cancelling'`;
   if (answer)
     return yield* refused(forStaff.said("courier.saidNo", { title, why: answer.refused }));
-  yield* sql`UPDATE shop_bookings SET state = 'cancelled' WHERE id = ${id} AND state = 'booked'`;
 });

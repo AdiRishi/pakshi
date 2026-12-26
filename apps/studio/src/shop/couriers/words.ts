@@ -54,7 +54,9 @@ export const words = inLanguages({
     cancelSent: (order: string) => `Order ${order} then waits to be sent again.`,
     cancelTold: (name: string) => `${name} has an email already that it's on its way.`,
     cancelConfirm: "Cancel the label",
-    isCancelled: "The label is cancelled",
+    cancelling: (courier: string) => `Waiting for ${courier} to cancel the label`,
+    cancelWait: "Leave this label off the parcel. This page will update when the courier replies.",
+    isCancelled: "Cancellation requested",
     cancelThere: (courier: string) => `Pakshi can't cancel it. Do that at ${courier}.`,
 
     says: {
@@ -130,7 +132,10 @@ export const words = inLanguages({
     cancelSent: (order) => `La commande ${order} attend alors d'être envoyée à nouveau.`,
     cancelTold: (name) => `${name} a déjà reçu un e-mail qui annonce l'envoi.`,
     cancelConfirm: "Annuler l'étiquette",
-    isCancelled: "L'étiquette est annulée",
+    cancelling: (courier) => `En attente de l'annulation de l'étiquette par ${courier}`,
+    cancelWait:
+      "Ne collez pas cette étiquette sur le colis. Cette page se mettra à jour dès que le transporteur répondra.",
+    isCancelled: "Annulation demandée",
     cancelThere: (courier) => `Pakshi ne peut pas l'annuler. Faites-le chez ${courier}.`,
 
     says: {

@@ -104,6 +104,7 @@ export type CourierQuestion = {
   };
 }[keyof CourierQuestions];
 export type CourierAnswer =
+  | "processing"
   | "ready"
   | "test"
   | "refused"

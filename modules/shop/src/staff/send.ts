@@ -125,7 +125,10 @@ export const markSent = Effect.fn("orders.send")(function* ({
     if (booking.address !== (yield* markOf(order)))
       return yield* refused(forStaff.said("courier.old"));
   } else if ((yield* waitingLabels([id])).has(id)) {
-    return yield* refused(forStaff.said("courier.waits"));
+    // After an hour a packer can check with the courier and send by hand. Bulk sending never can.
+    const [unanswered] = yield* sql`SELECT 1 FROM shop_bookings
+      WHERE order_id = ${id} AND state = 'asked' AND at < ${(yield* Clock.currentTimeMillis) - 60 * 60_000}`;
+    if (!once || !items || !unanswered) return yield* refused(forStaff.said("courier.waits"));
   }
   if (items) yield* checkChosen(items, lines);
   if (!wanted.length) {

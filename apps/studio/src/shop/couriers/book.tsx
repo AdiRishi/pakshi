@@ -58,7 +58,8 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
     save: async ({ counts }): Promise<Refused<Values> | undefined> => {
       if (!chosen) return { mistakes: { offer: text.noPrices } };
       try {
-        await book(chosen, chosenOf(lines, counts));
+        const outcome = await book(chosen, chosenOf(lines, counts));
+        if (outcome === "failed" || outcome === "cancelled") await prices.askAgain();
         return undefined;
       } catch (error) {
         // Without an answer, the next press asks for the same booking, so nobody pays twice.
@@ -155,7 +156,7 @@ function useBook(props: StepProps) {
         offer,
         items: withCounts(order, items),
       });
-      if (state !== "booked") return;
+      if (state !== "booked") return state;
       try {
         const print = await loadLabel(id, nameOf(order));
         await send({ items, once: id, tracking: trackingUrl ?? tracking }, () => {
@@ -166,6 +167,7 @@ function useBook(props: StepProps) {
         // The label waits now, and the page shows that instead of this form.
         if (error instanceof Error) toast.error(explain(error));
       }
+      return state;
     } finally {
       await refreshShopAndMoney(client);
     }
