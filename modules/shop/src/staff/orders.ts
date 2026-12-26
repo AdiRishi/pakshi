@@ -25,8 +25,8 @@ import {
   toSendOf,
   withBuyer,
 } from "../orders/rows.ts";
+import { missingOf, notHere } from "../stock/allocation.ts";
 import { notedAmong, orderLine, receiptsOf } from "./lines.ts";
-import { missingOf } from "./missing.ts";
 import { orderNamed } from "./refuse.ts";
 import { canLeaveOut, canRefundUnsent, readReturns } from "./returns.ts";
 
@@ -75,7 +75,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       note: line.note || null,
       quantity: line.quantity,
       toSend: order.status === "placed" ? hereOf(line) : 0,
-      missing: missing(line),
+      ...missing(line),
       stranded: line.stranded,
       withBuyer: withBuyer(line),
       returned: line.returned,
@@ -144,6 +144,7 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   const ids = found.map(({ id }) => id);
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
+  const printed: [string, number][] = [];
   const parcels = yield* parcelsOf(ids);
   const forOrder = (order: ReleasedOrder) => {
     const all = lines.get(order.id) ?? [];
@@ -174,17 +175,21 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       if (out.length) return out.map((parcel) => slip(linesIn(parcel, all), [], parcel.collect));
       return [slip(stillTheirs(order, all), [], null)];
     }
-    const chosen = only?.items;
-    const now = (line: LineRow) =>
-      chosen
-        ? Math.min(line.quantity, chosen.find((one) => one.line === line.id)?.quantity ?? 0)
-        : line.quantity - missing(line);
-    const some = (of: (line: LineRow) => number) =>
-      waits.map((line) => ({ ...line, quantity: of(line) })).filter(({ quantity }) => quantity > 0);
-    const things = some(now);
-    const later = some((line) => line.quantity - now(line));
+    const chosen = only && "items" in only ? only.items : null;
+    const things: LineRow[] = [];
+    const later: LineRow[] = [];
+    for (const line of itemsIn(all)) {
+      const left = hereOf(line);
+      const quantity = Math.min(
+        left - notHere(missing(line)),
+        chosen ? (chosen.find((one) => one.line === line.id)?.quantity ?? 0) : left,
+      );
+      printed.push([line.id, quantity]);
+      if (quantity > 0) things.push({ ...line, quantity });
+      if (quantity < left) later.push({ ...line, quantity: left - quantity });
+    }
     const collect =
-      order.paid_at === null
+      things.length && order.paid_at === null
         ? cashFor(order, all, own, (line) =>
             ridesAlong(line)
               ? line.quantity
@@ -194,5 +199,8 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
     return [slip(things, later, collect)];
   };
   const slips = new Map(found.map((order) => [order.id, forOrder(order)]));
+  if (printed.length)
+    yield* sql`UPDATE shop_order_lines SET on_slip = j.value ->> 1
+      FROM json_each(${JSON.stringify(printed)}) j WHERE shop_order_lines.id = j.value ->> 0`;
   return orders.flatMap((id) => slips.get(id) ?? []);
 });

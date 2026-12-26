@@ -370,7 +370,15 @@ it("leads whoever has paid to the page of their order, which opens on another de
   await staff.call("content.publish", { ...entry, languages: [language], revision });
   await staff.call("stock.count", {
     once: "first",
-    changes: [{ product: entry.id, variant, revision: 0, from: 0, to: 5 }],
+    changes: [{ product: entry.id, variant, revision: 0, from: 0, to: 1 }],
+  });
+  const year = new Date().getUTCFullYear() + 1;
+  await staff.call("stock.expect", {
+    id: crypto.randomUUID(),
+    variant,
+    units: 1,
+    sells: true,
+    day: `${year}-03-01`,
   });
   const postFor = (pence: number) =>
     staff.call("shop.save_delivery", {
@@ -396,6 +404,11 @@ it("leads whoever has paid to the page of their order, which opens on another de
     Postcode: "LS1 1AA",
   }))
     await page.getByLabel(label, { exact: true }).fill(text);
+  await expect(
+    page.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
   await postFor(495);
   await page.getByRole("button", { name: "Pay £39.95" }).click();
   await expect(page.getByRole("alert")).toHaveText(
@@ -409,6 +422,11 @@ it("leads whoever has paid to the page of their order, which opens on another de
   const plain = await withoutScripts.newPage();
   await plain.goto(page.url());
   await plain.getByRole("link", { name: "Check out on a page without it" }).click();
+  await expect(
+    plain.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(plain.getByRole("button", { name: "Pay £40.95" })).toBeVisible();
 
   await page.getByRole("button", { name: "Pay £40.95" }).click();
@@ -418,7 +436,12 @@ it("leads whoever has paid to the page of their order, which opens on another de
   const elsewhere = await browser.newPage();
   const answer = await elsewhere.goto(page.url());
   expect(answer?.headers()["referrer-policy"]).toBe("same-origin");
-  await expect(elsewhere.getByText("Celadon bowl")).toBeVisible();
+  await expect(elsewhere.getByRole("term").filter({ hasText: "Celadon bowl" })).toBeVisible();
+  await expect(
+    elsewhere.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
   // The data of the page is in its HTML too.
   expect(await elsewhere.content()).not.toContain("emily@home.example");
 }, 60_000);

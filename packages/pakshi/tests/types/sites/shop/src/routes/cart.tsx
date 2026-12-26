@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ActionForm, useAction } from "pakshi/react";
+import { ActionForm, Time, useAction } from "pakshi/react";
 
 import { applyCode, checkout, openCart, setQuantity } from "../shop";
 
@@ -25,6 +25,12 @@ function CartPage() {
               changing.run({ lineId: line.id, quantity: target.valueAsNumber || 0 })
             }
           />
+          {line.comesOn && (
+            <>
+              {" "}
+              Expected in stock on <Time value={line.comesOn} />.
+            </>
+          )}
           {line.total.text}
         </p>
       ))}

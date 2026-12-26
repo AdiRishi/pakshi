@@ -34,6 +34,7 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
     lines: lines.map((line) => ({
       id: line.id,
       variantId: line.variant,
+      comesOn: line.comesOn,
       title: line.title,
       options: line.options,
       image: line.offered?.image ?? null,

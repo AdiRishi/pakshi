@@ -6,6 +6,7 @@ import { html, notice, pageRoutes, type PageRoute, show, type Visit } from "@rep
 import * as Effect from "effect/Effect";
 
 import type { OpenedOrder } from "../contract/index.ts";
+import { stockNotices } from "../orders/stock-notice.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
 
@@ -99,6 +100,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     // The money can come at any moment, and nobody has to press anything for that.
     ...(order.news === "paying" && { refreshAfter: 60 }),
     body: html`${why !== undefined && html`<p class="lead">${why}</p>`}
+      ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
       ${toPay && html`<p><a class="button" href="${toPay.url}">${say("pay", { amount: money(toPay.amount) })}</a></p>`}
       ${due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
       ${parcels.map(aboutParcel)}

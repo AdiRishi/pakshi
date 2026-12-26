@@ -13,6 +13,8 @@ import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/ro
 import { placeOrder } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
+import { soldOut } from "../refusals.ts";
+import { allot } from "../stock/allot.ts";
 import { forVisitors } from "../texts/index.ts";
 import type { Quote } from "./quote.ts";
 import { checkoutPath } from "./start.ts";
@@ -104,6 +106,16 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
   const { email, name, phone, address, delivery, payBy } = answers;
   const { currency, code, country } = quote;
   const { id, language } = order;
+  const stocked = yield* allot(quote.things, id);
+  if (
+    quote.things.some(
+      (thing, i) =>
+        thing.comesOn !== stocked[i]?.comesOn ||
+        thing.waiting !== stocked[i]?.waiting ||
+        thing.quantity !== stocked[i]?.given,
+    )
+  )
+    return yield* soldOut;
   const lines = yield* linesFor(order, quote, answers);
   const now = yield* Clock.currentTimeMillis;
   return [
