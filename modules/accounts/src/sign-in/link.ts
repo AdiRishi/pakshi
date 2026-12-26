@@ -1,14 +1,30 @@
+import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
-import { Call, lineFor, Refusal, Site } from "@repo/module/runtime";
+import { Call, isSignedBy, lineFor, Refusal, sign, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { accountSettings, cleanEmail, findAccountByEmail } from "../people/rows.ts";
 import { personThing } from "../people/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { Auth } from "./auth.ts";
 import { codeFor } from "./code.ts";
 
 export const linkPath = `${signInPage}/link` as const;
+
+const claim = (email: string, code: string) => JSON.stringify(["sign-in link", email, code]);
+
+/**
+ * What a link signs somebody in with, or `null` if this site didn't make it. Without the signature, a
+ * stranger could make one with a code for their own address, and whoever opens it would be in the
+ * account of the stranger.
+ */
+export const readLink = Effect.fnUntraced(function* ({ searchParams }: URL) {
+  const { key } = yield* Auth;
+  const [email = "", code = "", proof = ""] = ["email", "code", "proof"].map(
+    (name) => searchParams.get(name) ?? "",
+  );
+  return isSignedBy(key, proof, claim(email, code)) ? { email, code } : null;
+});
 
 /**
  * For the command line, whose user already has power over everything. It lets somebody try a site
@@ -18,7 +34,7 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (text: strin
   yield* accountSettings;
   const { name } = (yield* Call).release.definition;
   const email = cleanEmail(text);
-  if (!isAddress(email))
+  if (!isEmailAddress(email))
     return yield* new Refusal({ code: "invalid", message: `"${text}" isn't an email address.` });
   const url = new URL(linkPath, (yield* Site).address);
   const made = yield* Effect.orDie(codeFor({ url, headers: new Headers() }, email));
@@ -37,6 +53,8 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (text: strin
       : { kind: "person", id: null, name: forStaff.said("link.newcomer"), fields: {} },
   });
   yield* statement;
-  url.search = new URLSearchParams({ email, code: made.code }).toString();
+  const { code } = made;
+  const proof = sign((yield* Auth).key, claim(email, code));
+  url.search = new URLSearchParams({ email, code, proof }).toString();
   return { url: url.href, expiresAt: made.expiresAt };
 });

@@ -12,7 +12,6 @@ import { type AuthApi, type AuthOptions, type FromGoogle, openAuth } from "./bet
 
 /** What Better Auth told us while it answered. */
 interface Heard {
-  code: string | null;
   google: FromGoogle | null;
   accountId: string | null;
 }
@@ -37,6 +36,8 @@ export class Auth extends Context.Service<
       question: (api: AuthApi, headers: Headers) => Promise<Answer>,
       asking?: Asking,
     ) => Effect.Effect<Asked<Answer>, AuthRefused, Call>;
+    /** Signs what visitors bring back to this site. */
+    readonly key: Redacted.Redacted;
   }
 >()("@repo/accounts/Auth") {
   static readonly layer = ({
@@ -47,6 +48,7 @@ export class Auth extends Context.Service<
     readonly secret: Redacted.Redacted;
   }) =>
     Layer.succeed(Auth, {
+      key: visitorKey(secret),
       ask: Effect.fnUntraced(function* <Answer>(
         visit: Pick<Visit, "url" | "headers">,
         question: (api: AuthApi, headers: Headers) => Promise<Answer>,
@@ -54,7 +56,7 @@ export class Auth extends Context.Service<
       ) {
         const { accounts } = (yield* Call).release.definition;
         const now = yield* Clock.currentTimeMillis;
-        const heard: Heard = { code: null, google: null, accountId: null };
+        const heard: Heard = { google: null, accountId: null };
         // Better Auth reads its options at once, and one request in a Worker can't wait for another's
         // promise, so an instance never outlives its question.
         const answer = yield* askAuth(() => {
@@ -65,9 +67,6 @@ export class Auth extends Context.Service<
             now,
             join: accounts?.join ?? "invited",
             google,
-            onCode: (code) => {
-              heard.code = code;
-            },
             onGoogle: (person) => {
               heard.google = person;
             },

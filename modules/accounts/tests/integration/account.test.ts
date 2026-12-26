@@ -195,6 +195,10 @@ it("deletes an account after a fresh sign-in, and leaves nothing of it behind", 
     code: await site.codeFor(asha),
   });
   expect(back.url.pathname).toBe(deletePage);
+  // Somebody whose address ends with this one waits for a code.
+  const natasha = site.browser();
+  const start = await natasha.open("/pakshi/sign-in");
+  await natasha.submit(start, "/pakshi/sign-in", { email: `nat${asha}` });
   const done = await browser.submit(back, deletePage);
   expect(done.url.pathname).toBe("/");
   expect(visitorOf(browser).session).toBeNull();
@@ -203,7 +207,10 @@ it("deletes an account after a fresh sign-in, and leaves nothing of it behind", 
     event: { accountId: id },
   });
 
-  for (const table of ["accounts", "accounts_sessions", "accounts_codes", "files_used", "carts"])
+  expect(await site.rows("SELECT identifier FROM accounts_codes")).toEqual([
+    { identifier: `sign-in-otp-nat${asha}` },
+  ]);
+  for (const table of ["accounts", "accounts_sessions", "files_used", "carts"])
     expect(await site.rows(`SELECT * FROM ${table}`)).toEqual([]);
 });
 

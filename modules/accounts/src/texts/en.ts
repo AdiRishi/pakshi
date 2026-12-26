@@ -12,10 +12,14 @@ export const en = {
   or: "or",
   google: "Continue with Google",
   googleFailed: "Signing in with Google didn't work. Try again, or use a code by email.",
-  tooMany:
-    "Too many codes were asked for. Wait 15 minutes and try again, or look for the last email we sent.",
+  tooMany: "Too many codes were asked for. Look for the last email we sent.",
   over: "That took too long, or the code was used already. Start again.",
-  usedUp: "There were too many wrong codes. Wait 15 minutes and try again.",
+  tooManyWrong: "There were too many wrong codes.",
+  wait: {
+    one: "Wait {count} minute and try again.",
+    other: "Wait {count} minutes and try again.",
+  },
+  tomorrow: "Try again tomorrow.",
   notInvited:
     "{email} has no account here. Only people who were invited can sign in, with the address that the invitation was for.",
   codeTitle: "Enter your code",
@@ -25,12 +29,12 @@ export const en = {
   },
   code: "Code",
   codeHelp:
-    "6 digits. Never give it to anybody. If you can't find the email, look in your spam folder.",
-  codeWrong: "This isn't the code from the last email we sent.",
+    "The 8 digits from the newest email. Never give them to anybody. If you can't find it, look in your spam folder.",
+  codeWrong: "This code isn't right, or it doesn't work any more.",
   another: "Send a new code",
   otherAddress: "Use another address",
   detailsTitle: "One more step",
-  detailsLead: "We need this to finish your account.",
+  detailsLead: "We need this to finish the account of {email}.",
   finish: "Finish",
   signOut: "Sign out",
   signOutAsk: "Sign out?",
@@ -64,8 +68,9 @@ export const en = {
   "mail.code": "{code} is your code for {site}",
   "mail.codeHeading": "Your code",
   "mail.codeText": {
-    one: "Type it on the page that asks for it. It works for {count} minute.",
-    other: "Type it on the page that asks for it. It works for {count} minutes.",
+    one: "Type it on the page that asks for it. It works for {count} minute. If you get another code, use the newest one.",
+    other:
+      "Type it on the page that asks for it. It works for {count} minutes. If you get another code, use the newest one.",
   },
   "mail.codeCare":
     "Never give it to anybody. Nobody from {site} will ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.",

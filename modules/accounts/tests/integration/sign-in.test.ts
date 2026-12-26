@@ -42,6 +42,15 @@ it("signs somebody in with a code, and brings them and their cart back", async (
     { name: "account.joined", event: { account: { email: asha } } },
   ]);
 
+  const other = site.browser();
+  await signIn(site, other, "tom&asha@home.xn--p1ai");
+  expect(visitorOf(other).session).not.toBeNull();
+  const third = site.browser();
+  const refused = await third.submit(await third.open(signInPage), signInPage, {
+    email: "josé@home.example",
+  });
+  expect(refused.html).toContain("Write an email address");
+
   const page = await browser.open("/pakshi/account");
   expect(page.html).toContain("Tom &amp; &lt;Asha&gt;");
   expect(page.headers.get("Cache-Control")).toBe("no-store");
@@ -67,6 +76,14 @@ it("speaks the visitor's language on the pages and in the email, also one that t
   expect(arabic.page).toContain('<html lang="ar" dir="rtl">');
   expect(arabic.page).toContain(">أهلًا بك</h1>");
   expect(arabic.code).toContain("أدخل");
+  const phone = site.browser();
+  const page = await phone.submit(await phone.open(signInPage), signInPage, { email: asha });
+  const code = (await site.codeFor(asha)).replaceAll(
+    /\d/gu,
+    (digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)] ?? "",
+  );
+  await phone.submit(page, codePage, { code });
+  expect(visitorOf(phone).session).not.toBeNull();
   expect((await ask("ur")).subject).toMatch(/کے لیے آپ کا کوڈ/u);
 });
 
@@ -119,8 +136,27 @@ it("accepts a code from any browser, once and for ten minutes, whoever else asks
   const later = await start(computer);
   const next = await site.codeFor(asha);
   vi.setSystemTime(new Date("2027-01-01T09:10:01Z"));
-  expect((await computer.submit(later, codePage, { code: next })).status).toBe(410);
+  expect((await computer.submit(later, codePage, { code: next })).status).toBe(422);
   expect(visitorOf(computer).session).toBeNull();
+});
+
+it("makes a new code after ten minutes, however often somebody asks", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
+  const site = await openSite();
+  const browser = site.browser();
+  const askAt = async (time: string) => {
+    vi.setSystemTime(new Date(`2027-01-01T${time}Z`));
+    const page = await browser.submit(await browser.open(signInPage), signInPage, { email: asha });
+    return { page, code: await site.codeFor(asha) };
+  };
+  const first = await askAt("09:00:00");
+  expect((await askAt("09:09:30")).code).toBe(first.code);
+  const { page, code } = await askAt("09:10:30");
+  expect(code).not.toBe(first.code);
+  await browser.submit(page, codePage, { code: first.code });
+  expect(visitorOf(browser).session).toBeNull();
+  await browser.submit(page, codePage, { code });
+  expect(visitorOf(browser).session).not.toBeNull();
 });
 
 it("stops a stranger after five guesses, also at once, and still lets the owner in", async () => {
@@ -137,6 +173,34 @@ it("stops a stranger after five guesses, also at once, and still lets the owner 
   expect(late.html).toContain("There were too many wrong codes.");
   expect(visitorOf(stranger).session).toBeNull();
   await owner.submit(page, codePage, { code });
+  expect(visitorOf(owner).session).not.toBeNull();
+
+  // Nor does it help to try a few codes with each of many addresses.
+  const others = await Promise.all(
+    Array.from({ length: 60 }, (_, place) =>
+      stranger.submit(page, codePage, { email: `guest${place}@home.example`, code: wrong }),
+    ),
+  );
+  expect(others.filter(({ status }) => status === 422)).toHaveLength(45);
+});
+
+it("lets the owner in after a stranger has guessed all day from one place", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
+  const site = await openSite();
+  const stranger = site.browser("198.51.100.9");
+  const page = await stranger.submit(await stranger.open(signInPage), signInPage, { email: asha });
+  const guess = async () => (await stranger.submit(page, codePage, { code: "1" })).html;
+  const said: string[] = [];
+  for (let quarter = 0; quarter < 8; quarter++) {
+    vi.setSystemTime(new Date(Date.UTC(2027, 0, 1, 9, quarter * 16)));
+    for (let time = 0; time < 5; time++) await guess();
+    said.push(await guess());
+  }
+  expect(said[0]).toContain("Wait 15 minutes");
+  expect(said.at(-1)).toContain("Try again tomorrow.");
+
+  const owner = site.browser();
+  await signIn(site, owner, asha);
   expect(visitorOf(owner).session).not.toBeNull();
 });
 
@@ -168,11 +232,16 @@ it("forgets whoever never answered the site's questions, and doesn't count them 
   await signIn(site, browser, asha);
   expect(visitorOf(browser).session).not.toBeNull();
   expect(await site.currentId(visitorOf(browser))).toBeNull();
+  // Whoever comes back has another day for the questions.
+  vi.setSystemTime(new Date("2027-01-02T08:00:00Z"));
+  await signIn(site, site.browser(), asha);
+  vi.setSystemTime(new Date("2027-01-02T10:00:00Z"));
+  await site.tick();
   const everybody = { search: null, limit: 10, cursor: null };
   expect(await site.ask("accounts.list", everybody)).toMatchObject({ ok: { items: [] } });
   const count = () => site.rows("SELECT count(*) AS people FROM accounts");
   expect(await count()).toEqual([{ people: 1 }]);
-  vi.setSystemTime(new Date("2027-01-02T10:00:00Z"));
+  vi.setSystemTime(new Date("2027-01-03T09:00:00Z"));
   await site.tick();
   expect(await count()).toEqual([{ people: 0 }]);
   expect(await site.events()).toEqual([]);
@@ -223,7 +292,7 @@ it("says so when a code can't go out just now, and sends one a moment later", as
   expect(page.html).toContain("Try again in a minute.");
   isFull = false;
   await browser.submit(page, "/pakshi/sign-in", { email });
-  expect(await site.codeFor(email)).toMatch(/\d{3} \d{3}/u);
+  expect(await site.codeFor(email)).toMatch(/\d{4} \d{4}/u);
 });
 
 it("refuses a form that another site sends", async () => {
@@ -250,6 +319,7 @@ it("signs in with a link from the command line, once, and after the site's own q
   const page = await browser.open(link);
   expect(page.html).toContain(asha);
   const details = await browser.submit(page, codePage);
+  expect(details.html).toContain(asha);
   const done = await browser.submit(details, "/pakshi/sign-in/details", {
     "field.school": "Hill Road",
   });
@@ -269,27 +339,55 @@ it("signs in with a link from the command line, once, and after the site's own q
   expect(await site.linkFor("ravi@home.example")).toContain("has no account at Tom");
 });
 
+it("signs nobody in with a link that the site didn't make", async () => {
+  const site = await openSite();
+  const eve = "eve@bad.example";
+  const stranger = site.browser("198.51.100.9");
+  await stranger.submit(await stranger.open(signInPage), signInPage, { email: eve });
+  const own = new URLSearchParams({ email: eve, code: await site.codeFor(eve) });
+  const { searchParams } = new URL(await site.linkFor(asha));
+  for (const proof of ["", searchParams.get("proof") ?? ""]) {
+    own.set("proof", proof);
+    const page = await site.browser().open(`${signInPage}/link?${own.toString()}`);
+    expect(page.status).toBe(410);
+    expect(page.forms.map(({ action }) => action)).toEqual([signInPage]);
+  }
+});
+
+it("ends the session of somebody who leaves before they answer the site's questions", async () => {
+  const site = await openSite({ accounts: { fields: { school: { kind: "text" } } } });
+  const browser = site.browser();
+  await signIn(site, browser, asha);
+  await browser.submit(await browser.open("/pakshi/sign-out"), "/pakshi/sign-out");
+  expect(await site.rows("SELECT * FROM accounts_sessions")).toEqual([]);
+});
+
 it("tells a stranger on an invited-only site nothing, except by email", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
   const site = await openSite({ accounts: { join: "invited" } });
   accountIn(await site.ask("accounts.add", { person: { email: asha }, invite: null }));
+  const sent: Awaited<ReturnType<typeof site.emails>>[number][] = [];
   const wayOf = async (email: string) => {
     const browser = site.browser();
     const code = await browser.submit(await browser.open(signInPage), signInPage, { email });
-    const wrong = await browser.submit(code, codePage, { code: "123456" });
+    sent.push(...(await site.emails()).slice(-1));
+    const wrong = await browser.submit(code, codePage, { code: "1" });
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    const late = await browser.submit(code, codePage, { code: "1" });
     const seen = ({ url, status, html }: Page) => [
       url.pathname,
       status,
       html.replaceAll(email, "(address)").replaceAll(/nonce="[^"]+"/gu, ""),
     ];
-    return [seen(code), seen(wrong)];
+    return [seen(code), seen(wrong), seen(late)];
   };
   expect(await wayOf("eve@home.example")).toEqual(await wayOf(asha));
 
-  const [toEve, toAsha] = await site.emails();
-  expect(toAsha?.text).toMatch(/\n\d{3} \d{3}\n/u);
+  const [toEve, toAsha] = sent;
+  expect(toAsha?.text).toMatch(/\n\d{4} \d{4}\n/u);
   expect(toEve?.to).toBe("eve@home.example");
   expect(toEve?.text).toContain("There is no account for this address");
-  expect(toEve?.text).not.toMatch(/\d{3} \d{3}/u);
+  expect(toEve?.text).not.toMatch(/\d{4} \d{4}/u);
   expect(await site.ask("accounts.get", { by: { email: "eve@home.example" } })).toEqual({
     ok: null,
   });
@@ -415,6 +513,8 @@ it("lets nobody in with Google on an invited site who only ordered or is a stran
     expect(page).toMatchObject({ status: 403, html: expect.stringContaining(email) });
     expect(visitorOf(browser).session).toBeNull();
   }
+  // So staff can still correct the address.
+  expect(await site.rows("SELECT email_proven FROM accounts")).toEqual([{ email_proven: 0 }]);
   await site.ask("accounts.add", { person: { email: "ines@gmail.com" }, invite: null });
   const browser = site.browser();
   await site.comeWithGoogle(browser, "ines@gmail.com");

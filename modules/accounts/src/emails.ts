@@ -29,7 +29,7 @@ export const codeEmail = defineEmail({
       parts: [{ code: shown }, { small: forVisitors.in(reader)("mail.codeCare", { site }) }],
     };
   },
-  example: Effect.map(nameOfSite, (site) => ({ site, code: "161358" })),
+  example: Effect.map(nameOfSite, (site) => ({ site, code: "16135824" })),
 });
 
 /** For somebody without an account, on a site where only people who were invited have one. */

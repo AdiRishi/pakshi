@@ -1,5 +1,5 @@
+import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
 import {
   checkLocked,
   fallbackOf,
@@ -123,7 +123,7 @@ const correctEmail = Effect.fnUntraced(function* (before: PersonRow, email: stri
       yield* refuseProblems("accounts", [problemWithEmail({ is: "required" })]);
     return null;
   }
-  if (!isAddress(email))
+  if (!isEmailAddress(email))
     yield* refuseProblems("accounts", [problemWithEmail({ is: "badly written", format: "email" })]);
   if (yield* findPersonByEmail(email)) return yield* addressTaken;
   return email;

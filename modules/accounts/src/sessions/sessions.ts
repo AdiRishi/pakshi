@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import type { Fragment } from "effect/sql/Statement";
 
 const day = 86_400_000;
 /** Somebody who comes back within this time stays signed in. */
@@ -75,25 +76,24 @@ export const sessionCondition = Effect.gen(function* () {
     WHERE accounts.id = accounts_sessions.account_id AND accounts.may_sign_in = 1)`;
 });
 
-/** The visitor's session, or `null`. Without a cookie it costs nothing. */
-export const findSession = Effect.gen(function* () {
-  const mine = yield* sessionCondition;
+const readSession = Effect.fnUntraced(function* (mine: Fragment | null) {
   if (mine === null) return null;
   const { sql } = yield* Database;
   const [found] = yield* readSessions(sql`SELECT token, account_id, expires_at
     FROM accounts_sessions WHERE ${mine}`);
-  if (!found) return null;
-  yield* extendSession(found);
+  return found ?? null;
+});
+
+/** The visitor's session, or `null`. Without a cookie it costs nothing. */
+export const findSession = Effect.gen(function* () {
+  const found = yield* readSession(yield* sessionCondition);
+  if (found) yield* extendSession(found);
   return found;
 });
 
 /** Whose session this browser has, also if they haven't answered the site's questions yet. */
 export const whoIsThere = Effect.gen(function* () {
-  const mine = yield* anySession;
-  if (mine === null) return null;
-  const { sql } = yield* Database;
-  const [found] = yield* readSessions(sql`SELECT token, account_id, expires_at
-    FROM accounts_sessions WHERE ${mine}`);
+  const found = yield* readSession(yield* anySession);
   return found?.account_id ?? null;
 });
 

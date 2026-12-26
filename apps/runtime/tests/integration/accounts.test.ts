@@ -80,7 +80,7 @@ it("carries an account from its first code to its last event", async () => {
   const code = await vi.waitFor(async () => {
     await settle();
     const [email] = await emails();
-    return /\d{3} \d{3}/u.exec(email?.text ?? "")?.[0] ?? "";
+    return /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0] ?? "";
   });
   const signedIn = await visit("/sign-in/code", { email: asha, returnTo: "/courses", code });
   expect(signedIn.headers.get("Location")).toBe("https://site.example/courses");

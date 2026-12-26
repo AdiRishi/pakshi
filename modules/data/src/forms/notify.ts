@@ -1,7 +1,8 @@
 import { type Fields, labelOf, permissionOn } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
+import { isEmailAddress } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
-import { cut, Email, isAddress, type StaffReader } from "@repo/email";
+import { cut, Email, type StaffReader } from "@repo/email";
 import {
   filesIn,
   holdsMoney,
@@ -164,7 +165,7 @@ function replyAddress({ fields }: Collection, stored: Stored) {
     ({ field }) => field.kind === "text" && field.format === "email",
   );
   const address = email ? textOf(stored[keyOf(email.name, email.field)]) : "";
-  return isAddress(address) ? address : undefined;
+  return isEmailAddress(address) ? address : undefined;
 }
 
 export const notify = Effect.fn("data.notify")(function* ({

@@ -1,6 +1,15 @@
 import type { Reason, Stored } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
-import { button, form as formTo, formParts, hidden, html, show, type Visit } from "@repo/pages";
+import {
+  button,
+  form as formTo,
+  formParts,
+  hidden,
+  html,
+  inBold,
+  show,
+  type Visit,
+} from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { askFor, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
@@ -12,7 +21,7 @@ import { whoIsThere } from "../sessions/sessions.ts";
 import { missingFields } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
 import { goFurther, startAgain } from "./code.ts";
-import { detailsPath } from "./paths.ts";
+import { detailsPath, signOutPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { addressAfter, textIn } from "./sign-in.ts";
 
@@ -35,7 +44,7 @@ interface Tried {
 
 const showDetails = (
   visit: Visit,
-  { fields, timeZone }: Unfinished,
+  { person, fields, timeZone }: Unfinished,
   returnTo: string,
   { form, faults }: Tried,
 ) => {
@@ -43,13 +52,15 @@ const showDetails = (
   const say = forVisitors.in(language);
   const stored: Stored = {};
   const asking = { parts: formParts(language), language, timeZone, stored, form, faults };
-  const body = html`<p class="lead">${say("detailsLead")}</p>
+  const email = person.email ?? "";
+  const body = html`<p class="lead">${inBold(say("detailsLead", { email }), email)}</p>
     ${formTo(
       { to: detailsPath, hasFiles: hasFiles(fields) },
       hidden("returnTo", returnTo),
       askFor(fields, asking),
       button(say("finish")),
-    )}`;
+    )}
+    <div class="others"><a href="${signOutPath}">${say("signOut")}</a></div>`;
   return show(visit, { title: say("detailsTitle"), status: faults.size ? 422 : 200, body });
 };
 

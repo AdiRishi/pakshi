@@ -37,10 +37,9 @@ import { findSignedIn, type SignedInRow } from "../people/rows.ts";
 import { endAllSessions, endSession, noSession } from "../sessions/sessions.ts";
 import { missingFields } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
-import { signInAddress } from "./paths.ts";
+import { signInAddress, signOutPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { textIn } from "./sign-in.ts";
-import { signOutPath } from "./sign-out.ts";
 
 const accountPath = "/pakshi/account";
 const deletePath = `${accountPath}/delete` as const;

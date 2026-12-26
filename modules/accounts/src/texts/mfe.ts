@@ -16,10 +16,14 @@ export const mfe = translation<typeof en>()({
   or: "ouswa",
   google: "Kontigne avek Google",
   googleFailed: "Koneksion avek Google pa finn marse. Sey ankor, ouswa servi enn kod par imel.",
-  tooMany:
-    "Finn demann tro boukou kod. Atann 15 minit ek sey ankor, ouswa rod dernie imel ki nou finn avoye.",
+  tooMany: "Finn demann tro boukou kod. Rod dernie imel ki nou finn avoye.",
   over: "Sa finn pran tro letan, ouswa kod-la finn deza servi. Rekoumanse.",
-  usedUp: "Finn ena tro boukou move kod. Atann 15 minit ek sey ankor.",
+  tooManyWrong: "Finn ena tro boukou move kod.",
+  wait: {
+    one: "Atann {count} minit ek sey ankor.",
+    other: "Atann {count} minit ek sey ankor.",
+  },
+  tomorrow: "Sey ankor demin.",
   notInvited:
     "{email} pena kont isi. Zis dimounn ki finn invite kapav konekte, avek ladres kot invitasion-la finn ale.",
   codeTitle: "Met ou kod",
@@ -28,12 +32,12 @@ export const mfe = translation<typeof en>()({
     other: "Nou finn avoy enn imel lor {email}. So kod marse pou {count} minit.",
   },
   code: "Kod",
-  codeHelp: "6 sif. Pa donn li personn. Si ou pa trouv imel-la, get dan spam.",
-  codeWrong: "Sa pa kod ki dan dernie imel ki nou finn avoye.",
+  codeHelp: "8 sif ki dan dernie imel. Pa donn zot personn. Si ou pa trouv imel-la, get dan spam.",
+  codeWrong: "Sa kod-la pa bon, ouswa li nepli marse.",
   another: "Avoy enn nouvo kod",
   otherAddress: "Servi enn lot ladres",
   detailsTitle: "Enn dernie letap",
-  detailsLead: "Nou bizin sa pou fini ou kont.",
+  detailsLead: "Nou bizin sa pou fini kont {email}.",
   finish: "Fini",
   signOut: "Dekonekte",
   signOutAsk: "Dekonekte?",
@@ -67,8 +71,9 @@ export const mfe = translation<typeof en>()({
   "mail.code": "{code} se ou kod pou {site}",
   "mail.codeHeading": "Ou kod",
   "mail.codeText": {
-    one: "Tap li lor paz ki pe demann li. Li marse pou {count} minit.",
-    other: "Tap li lor paz ki pe demann li. Li marse pou {count} minit.",
+    one: "Tap li lor paz ki pe demann li. Li marse pou {count} minit. Si ou gagn enn lot kod, servi dernie-la.",
+    other:
+      "Tap li lor paz ki pe demann li. Li marse pou {count} minit. Si ou gagn enn lot kod, servi dernie-la.",
   },
   "mail.codeCare":
     "Pa donn li personn. Personn kot {site} pa pou demann ou li.\n\nSi ou pa finn demann enn kod, ou kapav inior sa imel-la.",

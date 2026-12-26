@@ -1,5 +1,6 @@
 import { isNothing, needsValue, storedOr, type Stored } from "@repo/fields";
 import { Call, Database, tell } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { accounts } from "../contract/index.ts";
@@ -26,7 +27,7 @@ export const enter = Effect.fnUntraced(function* (accountId: string, language: s
   const { release, visitor } = yield* Call;
   const fields = accountFields(release.definition);
   const guest = visitor?.guest ?? null;
-  const { transaction } = yield* Database;
+  const { sql, transaction } = yield* Database;
   return yield* transaction(
     Effect.gen(function* () {
       const person = yield* findPerson(accountId);
@@ -34,7 +35,11 @@ export const enter = Effect.fnUntraced(function* (accountId: string, language: s
       const mayEnter = person?.may_sign_in || release.definition.accounts?.join === "anyone";
       if (!person || !mayEnter) return "over";
       const needsDetails = Object.keys(missingFields(fields, person.fields)).length > 0;
-      if (needsDetails && !person.may_sign_in) return "details";
+      if (needsDetails && !person.may_sign_in) {
+        yield* sql`UPDATE accounts SET unfinished_since = ${yield* Clock.currentTimeMillis}
+          WHERE id = ${accountId} AND unfinished_since IS NOT NULL`;
+        return "details";
+      }
       const account = yield* asAccount(person);
       yield* letIn(account, language);
       const { email } = account;

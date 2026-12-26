@@ -116,7 +116,7 @@ it("shows emails and missing secrets during development, and takes an import", a
     body: new URLSearchParams({ email: "asha@example.com" }),
     redirect: "manual",
   });
-  await see(/Email to asha@example\.com\n +Subject: \d{3} \d{3} is your code/u);
+  await see(/Email to asha@example\.com\n +Subject: \d{4} \d{4} is your code/u);
 
   await inSite("@pakshi/cli/index.js", "import", "news", "old", "--local", "--publish");
   const old = await fetch(`${address}/7.html`, { redirect: "manual" });

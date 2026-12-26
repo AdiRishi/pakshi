@@ -1,6 +1,6 @@
 import { write } from "@repo/definition/texts";
+import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
 import { Call } from "@repo/module/runtime";
 import {
   button,
@@ -23,7 +23,7 @@ import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
 import { emailCode } from "../sign-in/code.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
-import { mayEmail } from "../sign-in/limits.ts";
+import { takeEmail } from "../sign-in/limits.ts";
 import { forVisitors } from "../texts/index.ts";
 import { showCodeForm } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
@@ -111,6 +111,16 @@ export const showSignIn = Effect.fnUntraced(function* (
   });
 });
 
+/** Says what somebody did too often, and when they can go on. */
+export const tooOften = (
+  { language }: Pick<Visit, "language">,
+  what: "tooMany" | "tooManyWrong",
+  minutes: number,
+) => {
+  const say = forVisitors.in(language);
+  return `${say(what)} ${minutes > 60 ? say("tomorrow") : say("wait", { count: minutes })}`;
+};
+
 /** Sends a code to an address and asks for it. */
 export const sendCode = Effect.fnUntraced(function* (
   visit: Visit,
@@ -119,14 +129,17 @@ export const sendCode = Effect.fnUntraced(function* (
 ) {
   const say = forVisitors.in(visit.language);
   const email = cleanEmail(written);
-  if (!isAddress(email))
+  if (!isEmailAddress(email))
     return yield* showSignIn(visit, returnTo, {
       status: 422,
       email: written,
       emailError: say("emailWrong"),
     });
-  if (!(yield* mayEmail(email, (yield* Call).visitor?.address ?? null)))
-    return yield* showSignIn(visit, returnTo, { status: 429, email, problem: say("tooMany") });
+  const minutes = yield* takeEmail(email, (yield* Call).visitor?.address ?? null);
+  if (minutes !== null) {
+    const problem = tooOften(visit, "tooMany", minutes);
+    return yield* showSignIn(visit, returnTo, { status: 429, email, problem });
+  }
   return yield* emailCode(visit, email).pipe(
     Effect.andThen(showCodeForm(visit, email, returnTo)),
     Effect.catchTag("Refusal", ({ message, says = message }) =>

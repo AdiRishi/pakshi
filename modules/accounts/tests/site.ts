@@ -177,7 +177,7 @@ export async function openSite({
     /** The code in the last email to an address. */
     codeFor: async (address: string) => {
       const last = (await emails()).findLast(({ to }) => to === address);
-      return /\d{3} \d{3}/u.exec(last?.text ?? "")?.[0] ?? "";
+      return /\d{4} \d{4}/u.exec(last?.text ?? "")?.[0] ?? "";
     },
     ask: async (
       name: string,

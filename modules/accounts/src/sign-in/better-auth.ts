@@ -2,12 +2,13 @@ import { forBetterAuth, openSession } from "@repo/better-auth";
 import type { SiteDefinition } from "@repo/definition";
 import { isPlainLocalhost, visitorCookieName } from "@repo/definition/wire";
 import type { SiteStorage } from "@repo/module/runtime";
-import { betterAuth } from "better-auth";
+import { betterAuth, type GenericEndpointContext } from "better-auth";
 import { APIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 
 import { sessionLasts } from "../sessions/sessions.ts";
 import { codeDigits, codeMinutes } from "./digits.ts";
+import { guessesInDay } from "./limits.ts";
 
 /** The only addresses of Better Auth that are served are below it, and only Google leads to one. */
 export const authPath = "/pakshi/auth";
@@ -34,7 +35,6 @@ export interface AuthOptions {
   readonly now: number;
   readonly join: NonNullable<SiteDefinition["accounts"]>["join"];
   readonly google: { readonly clientId: string; readonly clientSecret: string } | null;
-  readonly onCode: (code: string) => void;
   readonly onGoogle: (person: FromGoogle) => void;
   /** The account that a new session is for. */
   readonly onSession: (accountId: string) => void;
@@ -44,10 +44,13 @@ type WithCookies<Response> = Promise<{ readonly headers: Headers; readonly respo
 
 /** All that we ask of Better Auth. */
 export interface AuthApi {
-  readonly sendVerificationOTP: (asked: {
+  /** Both take any address. The one that also sends a code refuses some that exist, such as `a&b@`. */
+  readonly getVerificationOTP: (asked: {
+    readonly query: { readonly email: string; readonly type: "sign-in" };
+  }) => Promise<{ readonly otp: string | null }>;
+  readonly createVerificationOTP: (asked: {
     readonly body: { readonly email: string; readonly type: "sign-in" };
-    readonly headers: Headers;
-  }) => Promise<{ readonly success: boolean }>;
+  }) => Promise<string>;
   readonly signInEmailOTP: (asked: {
     readonly body: { readonly email: string; readonly otp: string };
     readonly headers: Headers;
@@ -88,6 +91,12 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
   const { storage, secret, page, join, google, now } = options;
   const isPlain = isPlainLocalhost(page);
   const since = { createdAt: new Date(now), updatedAt: new Date(now) };
+  const refuseUninvited = async (userId: string, ctx: GenericEndpointContext | null) => {
+    if (join !== "invited") return;
+    const person = await ctx?.context.internalAdapter.findUserById(userId);
+    if (person && "maySignIn" in person && person.maySignIn === true) return;
+    throw new APIError("FORBIDDEN", { code: "NOT_INVITED" });
+  };
   return betterAuth({
     database: forBetterAuth(storage),
     secret,
@@ -138,10 +147,7 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
       session: {
         create: {
           before: async (session, ctx) => {
-            const person = await ctx?.context.internalAdapter.findUserById(session.userId);
-            const maySignIn = person && "maySignIn" in person && person.maySignIn === true;
-            if (join === "invited" && !maySignIn)
-              throw new APIError("FORBIDDEN", { code: "NOT_INVITED" });
+            await refuseUninvited(session.userId, ctx);
             const expiresAt = new Date(now + sessionLasts);
             // Where somebody is and with what is nobody's business, until a page shows it to them.
             return {
@@ -153,18 +159,22 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
       },
       account: {
         create: {
-          // Google's tokens open more than we need, so they aren't kept.
-          before: async (login) => ({
-            data: {
-              ...login,
-              accessToken: undefined,
-              refreshToken: undefined,
-              idToken: undefined,
-              accessTokenExpiresAt: undefined,
-              refreshTokenExpiresAt: undefined,
-              scope: undefined,
-            },
-          }),
+          before: async (login, ctx) => {
+            // Better Auth takes the address for proven once this is saved, and staff can't correct it.
+            await refuseUninvited(login.userId, ctx);
+            // Google's tokens open more than we need, so they aren't kept.
+            return {
+              data: {
+                ...login,
+                accessToken: undefined,
+                refreshToken: undefined,
+                idToken: undefined,
+                accessTokenExpiresAt: undefined,
+                refreshTokenExpiresAt: undefined,
+                scope: undefined,
+              },
+            };
+          },
         },
       },
     },
@@ -187,14 +197,11 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
       emailOTP({
         otpLength: codeDigits,
         expiresIn: codeMinutes * 60,
-        // More than one network may try, so that a stranger can't use up the tries of the owner.
-        allowedAttempts: 10,
+        // Our own limits stop whoever guesses, and tell a stranger from the owner. This one can't.
+        allowedAttempts: guessesInDay,
         storeOTP: "encrypted",
-        // A stranger who asks for a code for the same address doesn't end the one that is on its way.
-        resendStrategy: "reuse",
-        disableSignUp: join === "invited",
-        // It catches what goes wrong here and says that the code is sent, so our operation sends it.
-        sendVerificationOTP: async ({ otp }) => options.onCode(otp),
+        // Nothing asks for it. Our operation sends the code, because it hears if that fails.
+        sendVerificationOTP: async () => {},
       }),
       { id: "pakshi-accounts", endpoints: { openSession } },
     ],

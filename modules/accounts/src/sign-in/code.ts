@@ -1,16 +1,19 @@
-import type { AuthRefused } from "@repo/better-auth";
 import type { Reader } from "@repo/definition/texts";
 import { Email } from "@repo/email";
-import { Call } from "@repo/module/runtime";
+import { Call, Database } from "@repo/module/runtime";
 import type { Visit } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { codeEmail, strangerEmail } from "../emails.ts";
 import { accountSettings, findAccountByEmail } from "../people/rows.ts";
+import { timeText } from "../sessions/sessions.ts";
 import { Auth } from "./auth.ts";
 import { codeMinutes } from "./digits.ts";
 import { guessing } from "./limits.ts";
+import { codeOf } from "./stored-code.ts";
+
+const codeLasts = codeMinutes * 60_000;
 
 /** Whether somebody with this address can sign in here at all, once they have proven it. */
 const mayComeIn = Effect.fnUntraced(function* (email: string) {
@@ -18,18 +21,31 @@ const mayComeIn = Effect.fnUntraced(function* (email: string) {
   return join === "anyone" || (yield* findAccountByEmail(email)) !== null;
 });
 
-/** A code for an address, and until when it works. `null` if nobody can sign in with it. */
+/**
+ * A code for an address, and until when it works. `null` if nobody can sign in with it. A stranger who
+ * asks for the same address doesn't end the code that is on its way, because within ten minutes
+ * everybody gets the same one. After that there is a new one, so none works longer than 20.
+ */
 export const codeFor = Effect.fnUntraced(function* (
   visit: Pick<Visit, "url" | "headers">,
   email: string,
 ) {
   if (!(yield* mayComeIn(email))) return null;
+  const { sql, batch } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  const expiresAt = now + codeLasts;
+  yield* batch([
+    sql`DELETE FROM accounts_codes
+      WHERE ${codeOf(sql, email)} AND created_at <= ${timeText(now - codeLasts)}`,
+    sql`UPDATE accounts_codes SET expires_at = ${timeText(expiresAt)} WHERE ${codeOf(sql, email)}`,
+  ]);
   const { ask } = yield* Auth;
-  const { code } = yield* ask(visit, (api, headers) =>
-    api.sendVerificationOTP({ body: { email, type: "sign-in" }, headers }),
-  );
-  if (code === null) return null;
-  return { code, expiresAt: (yield* Clock.currentTimeMillis) + codeMinutes * 60_000 };
+  const { answer: code } = yield* ask(visit, async (api) => {
+    const asked = { email, type: "sign-in" } as const;
+    const { otp } = await api.getVerificationOTP({ query: asked });
+    return otp ?? api.createVerificationOTP({ body: asked });
+  });
+  return { code, expiresAt };
 });
 
 /**
@@ -42,36 +58,28 @@ export const emailCode = Effect.fnUntraced(function* (visit: Visit, to: string) 
   const { tell } = yield* Email;
   const reader: Reader = visit.language;
   const now = yield* Clock.currentTimeMillis;
-  const until = made?.expiresAt ?? now + codeMinutes * 60_000;
+  const until = made?.expiresAt ?? now + codeLasts;
   const sending = { to, reader, secret: { until } };
   yield* made
     ? tell(codeEmail, { site, code: made.code }, sending)
     : tell(strangerEmail, { site }, sending);
 });
 
-const whyNot = ({ code }: AuthRefused) =>
-  Effect.succeed({
-    is:
-      code === "OTP_EXPIRED"
-        ? ("over" as const)
-        : code === "TOO_MANY_ATTEMPTS"
-          ? ("used_up" as const)
-          : ("wrong" as const),
-  });
-
 /**
  * Signs a browser in with a code. It can come from any browser, because somebody can ask for it on a
- * computer and read it on a phone.
+ * computer and read it on a phone. A code that is wrong, over or used up gets one answer, because on a
+ * site for invited people a stranger's code is always wrong.
  */
 export const useCode = Effect.fnUntraced(function* (visit: Visit, email: string, code: string) {
   const guess = guessing(email, (yield* Call).visitor?.address ?? null);
-  if (!(yield* guess.isAllowed)) return { is: "used_up" } as const;
+  const minutes = yield* guess.take;
+  if (minutes !== null) return { is: "too_many", minutes } as const;
   if (!(yield* mayComeIn(email))) return { is: "wrong" } as const;
   const { ask } = yield* Auth;
   const asked = yield* ask(visit, (api, headers) =>
     api.signInEmailOTP({ body: { email, otp: code }, headers, returnHeaders: true }),
-  ).pipe(Effect.catchTag("AuthRefused", whyNot));
-  if ("is" in asked) return asked;
+  ).pipe(Effect.catchTag("AuthRefused", () => Effect.succeed(null)));
+  if (!asked) return { is: "wrong" } as const;
   yield* guess.wasRight;
   const { user } = asked.answer.response;
   const cookies = asked.answer.headers.getSetCookie();

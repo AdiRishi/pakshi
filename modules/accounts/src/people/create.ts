@@ -1,6 +1,6 @@
 import { inEnglish } from "@repo/definition/texts";
+import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
 import {
   checkLocked,
   inside,
@@ -130,7 +130,7 @@ export const addPerson = Effect.fnUntraced(function* (
   );
   yield* refuseProblems("accounts", [
     ...(email === null && needsEmail ? [problemWithEmail({ is: "required" })] : []),
-    ...(email !== null && !isAddress(email)
+    ...(email !== null && !isEmailAddress(email)
       ? [problemWithEmail({ is: "badly written", format: "email" })]
       : []),
     ...problems.filter(({ reason }) => email !== null || reason.is !== "required"),

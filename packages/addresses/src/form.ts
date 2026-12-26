@@ -1,3 +1,5 @@
+import { plainDigits } from "@repo/definition/values";
+
 import type { Place, PlacePart } from "./address.ts";
 
 /** One of the states, provinces or islands of a country. */
@@ -50,15 +52,6 @@ export const autoComplete = {
   region: "address-level1",
   postcode: "postal-code",
 } as const satisfies Record<PlacePart, string>;
-
-/** Turns digits of any script into 0 to 9. In each script, all ten follow each other. */
-const plainDigits = (text: string) =>
-  text.normalize("NFKC").replaceAll(/\p{Nd}/gu, (digit) => {
-    const code = digit.codePointAt(0) ?? 0;
-    let zero = code;
-    while (code - zero < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero -= 1;
-    return String(code - zero);
-  });
 
 /** Whether a phone can show its keys for numbers. */
 export const isNumber = ({ pattern }: { readonly pattern: string }) =>

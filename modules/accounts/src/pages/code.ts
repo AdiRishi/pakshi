@@ -21,7 +21,7 @@ import { enter } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
 import { codePath, detailsAddress, signInAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { addressAfter, showSignIn, textIn } from "./sign-in.ts";
+import { addressAfter, showSignIn, textIn, tooOften } from "./sign-in.ts";
 
 /** Asks for the code that went to an address. */
 export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWrong = false) => {
@@ -43,6 +43,8 @@ export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWr
           class: "code",
           autocomplete: "one-time-code",
           inputmode: "numeric",
+          // The two groups would change places on a page from right to left.
+          dir: "ltr",
           maxlength: 20,
           autofocus: true,
         },
@@ -100,7 +102,6 @@ export const codeRoutes = [
     "POST",
     codePath,
     Effect.fnUntraced(function* (visit, form) {
-      const say = forVisitors.in(visit.language);
       const { href } = yield* addressAfter(visit, textIn(form, "returnTo"));
       const email = cleanEmail(textIn(form, "email"));
       const used = yield* Effect.orDie(useCode(visit, email, readCode(textIn(form, "code"))));
@@ -109,10 +110,10 @@ export const codeRoutes = [
           return yield* arrive(visit, used.accountId, href, used.cookies);
         case "wrong":
           return yield* showCodeForm(visit, email, href, true);
-        case "used_up":
-          return yield* showSignIn(visit, href, { status: 429, email, problem: say("usedUp") });
-        case "over":
-          return yield* startAgain(visit, href);
+        case "too_many": {
+          const problem = tooOften(visit, "tooManyWrong", used.minutes);
+          return yield* showSignIn(visit, href, { status: 429, email, problem });
+        }
       }
     }),
   ),
