@@ -105,7 +105,8 @@ export function permissionsIn({
       ["products.edit", ["products.read"]],
       ["products.publish", ["products.edit"]],
       ["prices.edit", ["products.read", "payments.read"]],
-      ["stock.edit", []],
+      // The page for stock lists the products.
+      ["stock.edit", ["products.read"]],
     );
   for (const [name, collection] of theirs) {
     all.push(

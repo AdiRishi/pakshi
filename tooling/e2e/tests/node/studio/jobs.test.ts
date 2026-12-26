@@ -205,7 +205,7 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await addPerson({ email: "ines@example.com", name: "Ines Moreau", phone: "+44 20 7946 0000" });
   await addPerson({ email: "tom@example.com", name: "Tom Baker" });
   const page = await openStudio();
-  await page.getByRole("link", { name: "People" }).click();
+  await openPage(page, "People");
   await page.getByRole("textbox", { name: "Search People" }).fill("moreau");
   await expect(page.getByRole("link", { name: "Tom Baker" })).toBeHidden();
   await page.getByRole("link", { name: "Ines Moreau" }).click();
@@ -236,7 +236,7 @@ it("opens what somebody clicks while their search is still on its way", async ()
   await addPerson({ email: "yusuf@example.com", name: "Yusuf Aydin", phone: "+44 20 7946 0001" });
   const page = await openStudio();
   await page.clock.install();
-  await page.getByRole("link", { name: "People" }).click();
+  await openPage(page, "People");
   const person = page.getByRole("link", { name: "Yusuf Aydin" });
   await expect(person).toBeVisible();
   const arrived = Promise.withResolvers<undefined>();
@@ -267,7 +267,7 @@ it("offers nobody new while Find can't ask for the people", async () => {
 it("adds and invites a parent, and says which club they run", async () => {
   const clubId = await addClub();
   const page = await openStudio();
-  await page.getByRole("link", { name: "People" }).click();
+  await openPage(page, "People");
   await page.getByRole("link", { name: "Add someone" }).click();
   await page.getByLabel("Email", { exact: true }).fill("Noor.Haddad@example");
   await page.getByLabel("Name").fill("Noor Haddad");
@@ -405,13 +405,25 @@ it("goes on with a repeated event whose first try saved it and couldn't publish 
   ]);
 });
 
-it("invites a colleague who only looks after what comes in", async () => {
+it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");
-  await owner.getByRole("link", { name: "Team" }).click();
+  await owner.getByRole("link", { name: "Roles", exact: true }).click();
+  await owner.getByRole("link", { name: "New role" }).click();
+  await owner.getByRole("button", { name: "Helper" }).click();
+  await owner.getByLabel("Name").fill("Weekend help");
+  await owner.getByRole("checkbox", { name: "Change Absences" }).click();
+  await expect(owner.getByRole("list", { name: "What Weekend help sees" })).toContainText(
+    "Absences",
+  );
+  await owner.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("link", { name: "Weekend help" })).toBeVisible();
+
+  await openPage(owner, "Settings");
+  await owner.getByRole("link", { name: "Team", exact: true }).click();
   await owner.getByRole("button", { name: "Invite someone" }).click();
   await owner.getByLabel("Their email address").fill("sam@millstreet.example");
-  await owner.getByRole("radio", { name: /^Helper/u }).click();
+  await owner.getByRole("radio", { name: /^Weekend help/u }).click();
   await owner.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(owner.getByText(/on its way to sam@/u)).toBeVisible();
 
@@ -427,7 +439,8 @@ it("invites a colleague who only looks after what comes in", async () => {
   await page.getByLabel("Choose a password").fill("frogs in the pond");
   await page.getByRole("button", { name: "Get started" }).click();
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(page.getByRole("link", { name: "School visits" }).last()).toBeVisible();
-  for (const hidden of ["Website", "Products", "Payments", "Settings"])
+  for (const shown of ["School visits", "Absences"])
+    await expect(page.getByRole("link", { name: shown }).last()).toBeVisible();
+  for (const hidden of ["Club places", "Website", "Products", "Payments", "Settings"])
     await expect(page.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
 });

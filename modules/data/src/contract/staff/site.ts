@@ -1,4 +1,4 @@
-import { FieldsSchema } from "@repo/definition/schema";
+import { FieldsSchema, PermissionSchema } from "@repo/definition/schema";
 import { call } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -100,6 +100,8 @@ export const siteCalls = [
           name: Schema.String,
           label: Schema.String,
           help: Schema.NullOr(Schema.String),
+          /** What somebody has to have to see it. */
+          needs: Schema.Array(PermissionSchema),
           columns: FieldsSchema,
         }),
       ),

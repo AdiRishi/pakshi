@@ -86,6 +86,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
               name: report.name,
               label: report.label,
               help: report.help ?? null,
+              needs: permissionsOf(report.needs),
               columns: report.columns,
             },
           ]
