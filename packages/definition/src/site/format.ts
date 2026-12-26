@@ -1,16 +1,29 @@
 /**
- * The form of a site's definition, and of the messages between the site and the Runtime. The build
- * writes it into the definition, and each message belongs to a release, which has one. Add 1 for a
- * change that a Runtime or a site of the version before can't read.
+ * Why each format is another one than that before it. Add a sentence for a change that a site or a
+ * Runtime of the version before can't read. `apps/runtime/tests/promise` finds such a change.
  */
-export const siteFormat = 4;
+const reasons = [
+  "The first one.",
+  "A definition says what each role may do.",
+  "A site has its texts in several languages.",
+  "Each collection says who may see its values, and how long it keeps them.",
+];
+
+/**
+ * The form of a site's definition, and of the messages between the site and the Runtime. The build
+ * writes it into the definition, and each message belongs to a release, which has one.
+ */
+export const siteFormat = reasons.length;
 
 export interface FormatRange {
   readonly oldest: number;
   readonly newest: number;
 }
 
-/** What the Runtime of this version works with. */
+/**
+ * What the Runtime of this version works with. If a site of the version before can't go on, `oldest`
+ * is the newest one.
+ */
 export const acceptedFormats: FormatRange = { oldest: 4, newest: siteFormat };
 
 /** Why a Runtime can't run a release with this format, and what to do. `null` if it can. */

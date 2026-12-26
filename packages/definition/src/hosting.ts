@@ -10,6 +10,7 @@ export {
   versionHeaderName,
   whichVersionHeaderName,
 } from "./deployment-api/deployers.ts";
+export { commandVersion, commandVersionHeader } from "./deployment-api/command-version.ts";
 export {
   deployPath,
   staffCallPath,
