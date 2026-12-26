@@ -30,6 +30,8 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
     sql`DELETE FROM shop_cart_lines WHERE owner IN
       (SELECT owner FROM shop_carts WHERE updated_at < ${before})`,
     sql`DELETE FROM shop_carts WHERE updated_at < ${before}`,
+    // Nobody chose one of these offers.
+    sql`DELETE FROM shop_bookings WHERE state = 'offered' AND at < ${now - day}`,
   ]);
   // Each has a job of its own at its last day. This finds what a restore or a crash left behind.
   const late = yield* sql<{ id: string }>`SELECT id FROM shop_orders WHERE status = 'placed'

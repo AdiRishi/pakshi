@@ -14,6 +14,7 @@ export { html, markdown } from "./data/written-text.ts";
 export { defineSite } from "./define-site.ts";
 export type { DataCheck } from "./definition/mistakes.ts";
 export type {
+  Courier,
   EmailProvider,
   Extension,
   PaymentProvider,

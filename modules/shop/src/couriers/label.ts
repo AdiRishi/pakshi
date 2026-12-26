@@ -1,0 +1,62 @@
+import type { InputOf } from "@repo/module/contract";
+import { Database, log, staffRefusal } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
+
+import type { couriers } from "../contract/couriers.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { Cancelled } from "./answers.ts";
+import { askCourier } from "./ask.ts";
+import { lookAt } from "./book.ts";
+import { bookingById, refused } from "./rows.ts";
+import { Couriers } from "./service.ts";
+import { aboutCourier } from "./show.ts";
+
+const bookedOne = Effect.fnUntraced(function* (id: string) {
+  const row = yield* bookingById(id);
+  if (row?.state !== "booked")
+    return yield* staffRefusal("not_found", forStaff.said("courier.noLabel"));
+  return { row, ...(yield* aboutCourier(row.courier)) };
+});
+
+const silent = (title: string) => refused(forStaff.said("courier.silent", { title }));
+
+/** Pakshi keeps no copy, because the address of the buyer is on it. The courier has it for as long as it wants. */
+export const openLabel = Effect.fn("couriers.label")(function* ({
+  id,
+}: InputOf<typeof couriers, "label">) {
+  const { row, title } = yield* bookedOne(id);
+  const pdf = yield* Effect.gen(function* () {
+    const now = yield* lookAt(row);
+    if (now?.state !== "booked") return null;
+    return yield* (yield* Couriers).loadLabel(now.label);
+  }).pipe(
+    Effect.catchTag("CourierUnclear", (unclear) =>
+      Effect.andThen(log.warning("A label didn't load", unclear), Effect.fail(silent(title))),
+    ),
+  );
+  if (!pdf) return yield* staffRefusal("not_found", forStaff.said("courier.noLabel"));
+  return { pdf: Base64.encode(pdf) };
+});
+
+export const cancelBooking = Effect.fn("couriers.cancel")(function* ({
+  id,
+}: InputOf<typeof couriers, "cancel">) {
+  const { sql } = yield* Database;
+  const { row, title, cancels } = yield* bookedOne(id);
+  if (row.parcel !== null) return yield* refused(forStaff.said("courier.used"));
+  if (!cancels) return yield* refused(forStaff.said("courier.cancelThere", { title }));
+  const { offer, reference } = row;
+  const answer = yield* askCourier(
+    row.courier,
+    { ask: "cancel", about: { id, offer: offer ?? "", reference } },
+    Cancelled,
+  ).pipe(
+    Effect.catchTag("CourierUnclear", (unclear) =>
+      Effect.andThen(log.warning("A label wasn't cancelled", unclear), Effect.fail(silent(title))),
+    ),
+  );
+  if (answer)
+    return yield* refused(forStaff.said("courier.saidNo", { title, why: answer.refused }));
+  yield* sql`UPDATE shop_bookings SET state = 'cancelled' WHERE id = ${id} AND state = 'booked'`;
+});

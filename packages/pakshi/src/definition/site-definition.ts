@@ -23,6 +23,11 @@ export interface PaymentProvider<C extends Currency = Currency> {
   readonly id: string;
 }
 
+/** A company that takes parcels, by another author. */
+export interface Courier {
+  readonly id: string;
+}
+
 /** One text for every language, or one for each, as in `{ en: "News", fr: "Actualités" }`. */
 export type MenuLabel = string | { readonly [language: string]: string };
 type MenuLinkStart =
@@ -131,6 +136,11 @@ export interface SiteDefinition {
     path?: `/${string}`;
     /** Details of your own on every product, such as the care instructions. */
     fields?: Fields;
+    /**
+     * Companies with which staff book parcels in Studio, as in `[shippo()]` from "pakshi/couriers". Another
+     * one comes from `defineCourier` in `@pakshi/module`. Without any, staff type the number of a parcel.
+     */
+    couriers?: readonly Courier[];
   };
   /**
    * Visitors can search by meaning, in their own words. Name the collections and the fields to look in,

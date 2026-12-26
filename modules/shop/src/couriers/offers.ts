@@ -1,0 +1,89 @@
+import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
+import { Database, log, staffRefusal } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import type { couriers } from "../contract/couriers.ts";
+import { linesOf, toSendOf } from "../orders/rows.ts";
+import { paidOrder } from "../staff/refuse.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { Offered } from "./answers.ts";
+import { askCourier } from "./ask.ts";
+import {
+  bookingById,
+  findBookings,
+  findSender,
+  isWaiting,
+  markOf,
+  refused,
+  writeBox,
+  writeOffers,
+} from "./rows.ts";
+import { aboutCourier } from "./show.ts";
+
+/** An order that a parcel can be booked for: paid, to be sent, and without a label that waits. */
+export const orderToBook = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  const order = yield* paidOrder(id);
+  if (order.collects) return yield* refused(forStaff.said("order.isCollected"));
+  if (!toSendOf(order, (yield* linesOf([id])).get(id) ?? []).length)
+    return yield* refused(forStaff.said("order.changed"));
+  if ((yield* findBookings(sql`b.order_id = ${id}`)).some(isWaiting))
+    return yield* refused(forStaff.said("courier.waits"));
+  return order;
+});
+
+export const showOffers = Effect.fn("couriers.offers")(function* ({
+  id,
+  order: orderId,
+  courier,
+  grams,
+  box,
+}: InputOf<typeof couriers, "offers">) {
+  const { sql } = yield* Database;
+  const { title, isThere } = yield* aboutCourier(courier);
+  if (!isThere) return yield* staffRefusal("not_found", forStaff.said("courier.gone"));
+  const before = yield* bookingById(id);
+  if (before && before.state !== "offered") return yield* refused(forStaff.said("courier.waits"));
+  const { name, phone, email, address } = yield* orderToBook(orderId);
+  const sender = yield* findSender;
+  if (!sender || !address) return yield* refused(forStaff.said("courier.sender"));
+  const question = {
+    ask: "offers",
+    about: {
+      from: sender,
+      to: { ...address, name: name ?? "", phone: phone ?? "", email: email ?? "" },
+      grams,
+      box,
+    },
+  } as const;
+  const answer = yield* askCourier(courier, question, Offered).pipe(
+    Effect.catchTag("CourierUnclear", (unclear) =>
+      Effect.andThen(
+        log.warning("A courier didn't say what a parcel costs", unclear),
+        Effect.fail(refused(forStaff.said("courier.silent", { title }))),
+      ),
+    ),
+  );
+  if ("refused" in answer)
+    return yield* refused(forStaff.said("courier.saidNo", { title, why: answer.refused }));
+  const offers = answer
+    .map(({ days, ...offer }) => ({ ...offer, days: days ?? null }))
+    .toSorted((one, other) => one.price.minorUnits - other.price.minorUnits);
+  const row = {
+    order_id: orderId,
+    courier,
+    state: "offered",
+    offers: writeOffers(offers),
+    address: yield* markOf({ name, phone, address }),
+    box: writeBox(box),
+    at: yield* Clock.currentTimeMillis,
+  };
+  yield* sql`INSERT INTO shop_bookings ${sql.insert({ id, ...row })}
+    ON CONFLICT (id) DO UPDATE SET ${sql.update(row)} WHERE state = 'offered'`;
+  return offers.map(({ price, ...offer }) => ({
+    ...offer,
+    price: wireMoney(price.minorUnits, price.currency),
+  }));
+});

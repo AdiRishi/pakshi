@@ -1,0 +1,102 @@
+import type { Refused } from "./payment-provider.ts";
+
+/** An amount as staff and buyers know it, in the smallest unit of its currency. */
+interface Price {
+  readonly minorUnits: number;
+  readonly currency: string;
+}
+
+/** Where a parcel leaves from or goes. What somebody left out is empty. */
+export interface CourierAddress {
+  /** Whoever is there, or the business. */
+  readonly name: string;
+  readonly phone: string;
+  readonly email: string;
+  readonly line1: string;
+  readonly line2: string;
+  readonly city: string;
+  /** A code where the country has them, such as "OR". */
+  readonly region: string;
+  readonly postcode: string;
+  /** Such as "GB". */
+  readonly country: string;
+}
+
+/** What somebody has packed. */
+export interface CourierParcel {
+  readonly from: CourierAddress;
+  readonly to: CourierAddress;
+  /** With the box. */
+  readonly grams: number;
+  /** The outside of the box, in centimetres. */
+  readonly box: { readonly length: number; readonly width: number; readonly height: number };
+}
+
+/** One way in which a courier would take a parcel. */
+export interface CourierOffer {
+  /** How your company calls exactly this offer. Whoever books it pays its price. */
+  readonly id: string;
+  /** What staff read, such as "Royal Mail Tracked 48". */
+  readonly service: string;
+  readonly price: Price;
+  /** How long it takes, if your company says it. */
+  readonly days?: number | null | undefined;
+}
+
+export interface CourierBooking {
+  /** Pakshi's name for this booking. It asks again with the same one, and then it has to be the same parcel. */
+  readonly id: string;
+  /** The `id` of the offer that staff chose. */
+  readonly offer: string;
+  /** What `book` or `look` said about it before, or `null` if no answer arrived. */
+  readonly reference: string | null;
+}
+
+/** How a booking stands. */
+export type BookingAnswer =
+  /** Your company still works on it. Pakshi looks again. */
+  | { readonly state: "processing"; readonly reference?: string | null | undefined }
+  | {
+      readonly state: "booked";
+      /** How your company calls the booking. */
+      readonly reference: string;
+      /** The number of the parcel, if it has one. */
+      readonly tracking?: string | null | undefined;
+      /** Where the buyer can follow it. */
+      readonly trackingUrl?: string | null | undefined;
+      /** Where the label is, as a PDF. Pakshi copies it once and keeps it private. */
+      readonly label: string;
+    }
+  /** Nothing was booked, or it was cancelled. Nobody pays for it. */
+  | { readonly state: "failed"; readonly because?: string | null | undefined };
+
+/** What the Runtime asks a courier. */
+export interface CourierQuestions {
+  readonly offers: CourierParcel;
+  readonly book: CourierBooking;
+  readonly look: CourierBooking;
+  readonly cancel: CourierBooking;
+}
+export type CourierQuestion = {
+  readonly [Name in keyof CourierQuestions]: {
+    readonly ask: Name;
+    readonly about: CourierQuestions[Name];
+  };
+}[keyof CourierQuestions];
+export type CourierAnswer =
+  | readonly CourierOffer[]
+  | BookingAnswer
+  | Refused
+  | null
+  | undefined
+  | void;
+
+/** What the Runtime has to know about a courier. Its code runs in the site. */
+export interface SiteCourier {
+  /** What staff read. */
+  readonly title: string;
+  /** The names of the keys, each with a sentence on where the owner finds it. */
+  readonly secrets: { readonly [name: string]: string };
+  /** Whether a booking can be cancelled from here. */
+  readonly cancels: boolean;
+}

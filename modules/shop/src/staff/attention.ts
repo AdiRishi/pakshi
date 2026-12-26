@@ -10,6 +10,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { findSilent } from "../couriers/show.ts";
 import { findOrders } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findQueues } from "./list.ts";
@@ -48,8 +49,10 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
 });
 
 const mostUnpaid = 10;
+const hour = 60 * 60_000;
 
-/** Why nobody can buy, what buyers have paid for and isn't there, and orders that nobody paid in time. */
+/** Why nobody can buy, what buyers have paid for and isn't there, orders that nobody paid in time,
+ * and bookings that a courier doesn't answer about. */
 export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
   const { sql } = yield* Database;
@@ -60,6 +63,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   // The clock has ended all others.
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
+  const silent = yield* findSilent(now - hour);
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
     ...(found?.noDelivery
@@ -94,6 +98,17 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
           detail: forStaff.said("home.unpaidWhy"),
           at,
           opens: { place: "payment", id: payment ?? "" },
+        }) as const,
+    ),
+    ...silent.slice(0, mostUnpaid).map(
+      ({ title, number, at }) =>
+        ({
+          ...problem,
+          needs: "orders.fulfil",
+          title: forStaff.said("home.asked", { title, number }),
+          detail: forStaff.said("home.askedWhy"),
+          at,
+          opens: { place: "order", id: number },
         }) as const,
     ),
   ];

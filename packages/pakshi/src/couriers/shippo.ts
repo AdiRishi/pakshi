@@ -1,0 +1,208 @@
+import { decimalsOf } from "@repo/definition/values";
+import type { BookingAnswer, CourierAddress, CourierOffer } from "@repo/definition/wire";
+
+import { defineCourier } from "../definition/courier.ts";
+
+// https://docs.goshippo.com/spec/shippoapi/public-api.yaml
+const api = "https://api.goshippo.com";
+
+interface Message {
+  readonly text?: string;
+}
+interface Shipment {
+  readonly rates: readonly {
+    readonly object_id: string;
+    readonly amount: string;
+    readonly currency: string;
+    readonly provider: string;
+    readonly servicelevel: { readonly name?: string };
+    readonly estimated_days?: number | null;
+    /** The label of a test key takes no parcel anywhere. */
+    readonly test?: boolean;
+  }[];
+  readonly messages?: readonly Message[];
+}
+interface Transaction {
+  readonly object_id: string;
+  readonly status:
+    | "WAITING"
+    | "QUEUED"
+    | "SUCCESS"
+    | "ERROR"
+    | "REFUNDED"
+    | "REFUNDPENDING"
+    | "REFUNDREJECTED";
+  readonly label_url?: string | null;
+  readonly tracking_number?: string | null;
+  readonly tracking_url_provider?: string | null;
+  readonly messages?: readonly Message[];
+}
+
+/** Shippo says why not. Everything else that isn't an answer throws, because then nobody knows. */
+class ShippoSaidNo extends Error {}
+
+async function ask<Answer>(token: string, path: string, body?: object): Promise<Answer> {
+  const response = await fetch(`${api}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: `ShippoToken ${token.trim()}`,
+      "Content-Type": "application/json",
+      "SHIPPO-API-VERSION": "2018-02-08",
+    },
+    ...(body && { body: JSON.stringify(body) }),
+  });
+  if (response.ok) return response.json();
+  if (response.status === 401) throw new ShippoSaidNo("Shippo doesn't know this key.");
+  const said = (await response.text()).slice(0, 500);
+  if (response.status === 400) throw new ShippoSaidNo(textsIn(said).join(" ") || said);
+  throw new Error(`Shippo answered ${response.status}: ${said}`);
+}
+
+/** The sentences in `{ "address_to": [{ "zip": ["This field is required."] }] }`, each with its field. */
+function textsIn(json: string): readonly string[] {
+  const texts: string[] = [];
+  try {
+    JSON.parse(json, (name, value) => {
+      if (typeof value === "string") texts.push(/\D/u.test(name) ? `${name}: ${value}` : value);
+      return value;
+    });
+  } catch {
+    return [];
+  }
+  return texts;
+}
+
+const saidIn = (messages: readonly Message[] = []) =>
+  [...new Set(messages.flatMap(({ text }) => text || []))].join(" ");
+
+async function orRefused<Answer>(work: Promise<Answer>) {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof ShippoSaidNo) return { refused: error.message };
+    throw error;
+  }
+}
+
+const addressFor = ({ line1, line2, region, postcode, ...rest }: CourierAddress) => ({
+  ...rest,
+  street1: line1,
+  street2: line2,
+  state: region,
+  zip: postcode,
+});
+
+/** Between two countries of the EU, a parcel needs no papers for the customs. */
+const union = new Set(
+  "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" "),
+);
+const needsCustoms = (from: string, to: string) =>
+  from !== to && !(union.has(from) && union.has(to));
+
+function bookingOf(transaction: Transaction): BookingAnswer {
+  const { object_id: reference, status, messages, label_url: label } = transaction;
+  switch (status) {
+    case "WAITING":
+    case "QUEUED":
+      return { state: "processing", reference };
+    case "ERROR":
+      return { state: "failed", because: saidIn(messages) };
+    case "REFUNDED":
+    case "REFUNDPENDING":
+      return { state: "failed" };
+    case "SUCCESS":
+    case "REFUNDREJECTED":
+      if (!label) throw new Error(`Shippo has no label for ${reference}.`);
+      return {
+        state: "booked",
+        reference,
+        label,
+        tracking: transaction.tracking_number,
+        trackingUrl: transaction.tracking_url_provider,
+      };
+  }
+}
+
+/** Compares and books many couriers of the US, Canada, Britain, Europe and Australia through one account. */
+export const shippo = () =>
+  defineCourier({
+    id: "shippo",
+    title: "Shippo",
+    secrets: {
+      SHIPPO_TOKEN:
+        "In Shippo, open Settings, then API. A test token makes labels that take no parcel anywhere.",
+    },
+    offers: async ({ from, to, grams, box }, { SHIPPO_TOKEN }) => {
+      if (needsCustoms(from.country, to.country))
+        return {
+          refused:
+            "This parcel needs papers for the customs, which Pakshi doesn't write. Book it at Shippo, and type its number here.",
+        };
+      return orRefused(
+        ask<Shipment>(SHIPPO_TOKEN, "/shipments/", {
+          address_from: addressFor(from),
+          address_to: addressFor(to),
+          parcels: [
+            {
+              length: String(box.length),
+              width: String(box.width),
+              height: String(box.height),
+              distance_unit: "cm",
+              weight: String(grams),
+              mass_unit: "g",
+            },
+          ],
+          async: false,
+        }).then(({ rates, messages }) => {
+          if (!rates.length)
+            return { refused: saidIn(messages) || "No courier of this account takes the parcel." };
+          return rates.map((rate): CourierOffer => ({
+            id: rate.object_id,
+            service: [
+              rate.provider,
+              rate.servicelevel.name,
+              ...(rate.test ? ["(test, not a real label)"] : []),
+            ]
+              .filter(Boolean)
+              .join(" "),
+            price: {
+              minorUnits: Math.round(Number(rate.amount) * 10 ** decimalsOf(rate.currency)),
+              currency: rate.currency,
+            },
+            days: rate.estimated_days,
+          }));
+        }),
+      );
+    },
+    book: ({ id, offer }, { SHIPPO_TOKEN }) =>
+      orRefused(
+        ask<Transaction>(SHIPPO_TOKEN, "/transactions/", {
+          rate: offer,
+          label_file_type: "PDF_4x6",
+          metadata: `Pakshi ${id}`,
+          async: false,
+        }).then(bookingOf),
+      ),
+    look: async ({ offer, reference }, { SHIPPO_TOKEN }) => {
+      if (reference !== null)
+        return bookingOf(await ask<Transaction>(SHIPPO_TOKEN, `/transactions/${reference}`));
+      // Each offer belongs to one booking of Pakshi, so whatever was bought for it is this one.
+      const { results } = await ask<{ readonly results: readonly Transaction[] }>(
+        SHIPPO_TOKEN,
+        `/transactions/?rate=${encodeURIComponent(offer)}`,
+      );
+      const found = results.find(({ status }) => status !== "ERROR") ?? results[0];
+      return found ? bookingOf(found) : null;
+    },
+    cancel: async ({ reference }, { SHIPPO_TOKEN }) => {
+      const answer = await orRefused(
+        ask<{ readonly status: "QUEUED" | "PENDING" | "SUCCESS" | "ERROR" }>(
+          SHIPPO_TOKEN,
+          "/refunds/",
+          { transaction: reference, async: false },
+        ),
+      );
+      if ("refused" in answer) return answer;
+      if (answer.status === "ERROR") return { refused: "Shippo doesn't take this label back." };
+    },
+  });

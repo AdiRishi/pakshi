@@ -8,6 +8,17 @@ export {
   rememberGuestHeader,
 } from "./wire/cookies.ts";
 export type {
+  BookingAnswer,
+  CourierAddress,
+  CourierAnswer,
+  CourierBooking,
+  CourierOffer,
+  CourierParcel,
+  CourierQuestion,
+  CourierQuestions,
+  SiteCourier,
+} from "./wire/courier.ts";
+export type {
   EmailAttachment,
   EmailPart,
   EmailRefused,

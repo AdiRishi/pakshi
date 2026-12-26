@@ -24,6 +24,8 @@ import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
+import { lookAtBooking, lookAtBookingJob } from "./couriers/book.ts";
+import type { Couriers } from "./couriers/service.ts";
 import { buyers, eraseOrders } from "./customers/orders-of.ts";
 import { getOrder } from "./order-page/open.ts";
 import { orderRoutes } from "./order-page/page.ts";
@@ -33,6 +35,7 @@ import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { codes } from "./parts/codes.ts";
+import { couriers } from "./parts/couriers.ts";
 import { deliveries } from "./parts/deliveries.ts";
 import { orders } from "./parts/orders.ts";
 import { products } from "./parts/products.ts";
@@ -48,21 +51,23 @@ import { tidy, tidyJob } from "./tidy.ts";
 /** What buyers see before they pay and afterwards. */
 export const shopPages = Layer.mergeAll(checkoutRoutes, orderRoutes);
 
-const ShopJobs = calls(termsJob, tellBuyerJob, closeUnpaidJob, tidyJob);
+const ShopJobs = calls(termsJob, tellBuyerJob, closeUnpaidJob, lookAtBookingJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<PaymentsServices | Collections | Files | Email> = {
+export const shopModule: Module<PaymentsServices | Collections | Couriers | Files | Email> = {
   id: "shop",
   migrations,
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,
+  operations: [...(orders.operations ?? []), ...couriers.operations],
   things: {
     ...orders.things,
     ...products.things,
     ...stock.things,
     ...codes.things,
     ...deliveries.things,
+    ...couriers.things,
   },
   jobs: ShopJobs,
   answers: [
@@ -103,6 +108,8 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
       return { needs: "orders.read", title: forStaff.said("job.tellBuyer") };
     if (name === closeUnpaidJob._tag)
       return { needs: "orders.read", title: forStaff.said("job.closeUnpaid") };
+    if (name === lookAtBookingJob._tag)
+      return { needs: "orders.fulfil", title: forStaff.said("job.lookAtBooking") };
     return { needs: "products.publish", title: forStaff.said("job.follow") };
   },
   // Also without a shop, because an earlier release may have left carts behind.
@@ -129,6 +136,7 @@ const JobsLayer = ShopJobs.toLayer(
     "shop.write_terms": handle(writeTerms),
     "shop.tell_buyer": handle(tellBuyer),
     "shop.close_unpaid": handle(closeUnpaidOrder),
+    "shop.look_at_booking": handle(lookAtBooking),
     "shop.tidy": handle(tidy),
   })),
 );

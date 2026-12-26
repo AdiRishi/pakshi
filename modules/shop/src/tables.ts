@@ -187,4 +187,19 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_person ON shop_orders (person_id, placed_at)
       WHERE person_id IS NOT NULL`,
   ],
+  [
+    /* A parcel at a courier. "offered" has what the courier would take for it, until staff choose one of
+       "offers" or a day has passed. "address" only tells whether the order has another one by now. A parcel
+       of the order that left with it has its ID as "once". */
+    `CREATE TABLE shop_bookings (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL, courier TEXT NOT NULL,
+      state TEXT NOT NULL, offers TEXT NOT NULL, offer TEXT, service TEXT, price INTEGER, currency TEXT,
+      reference TEXT, tracking TEXT, tracking_url TEXT, because TEXT,
+      address TEXT NOT NULL, box TEXT NOT NULL, at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_bookings_order ON shop_bookings (order_id, at)`,
+    `CREATE INDEX shop_bookings_latest ON shop_bookings (at)`,
+    `CREATE INDEX shop_bookings_open ON shop_bookings (state, at) WHERE state IN ('offered', 'asked')`,
+    /* From where the shop sends its parcels. It has one row at most. */
+    `CREATE TABLE shop_sender (id INTEGER PRIMARY KEY CHECK (id = 1), sender TEXT NOT NULL) STRICT`,
+  ],
 ];

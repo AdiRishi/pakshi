@@ -15,6 +15,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./browser": "./dist/browser.js",
+    "./couriers": "./dist/couriers.js",
     "./extension": "./dist/extension.js",
     "./react": "./dist/react.js",
     "./testing": "./dist/testing.js",

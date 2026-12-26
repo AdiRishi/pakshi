@@ -1,3 +1,13 @@
+export {
+  type BookingAnswer,
+  type Courier,
+  type CourierAddress,
+  type CourierBooking,
+  type CourierOffer,
+  type CourierParcel,
+  defineCourier,
+  type NewCourier,
+} from "./courier.ts";
 export { defineExtension } from "./extension.ts";
 export {
   defineEmailProvider,
