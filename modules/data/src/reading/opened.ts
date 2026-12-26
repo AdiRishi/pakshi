@@ -29,6 +29,13 @@ function readsIt(collection: Collection, row: SavedRow, accountId: string) {
  */
 const whatOpens = Effect.fnUntraced(function* (collection: Collection, rows: readonly SavedRow[]) {
   if (!(yield* asksForThemselves)) return { opens: everything, hasLink: everything };
+  return yield* visitorRights(collection, rows);
+});
+
+export const visitorRights = Effect.fnUntraced(function* (
+  collection: Collection,
+  rows: readonly SavedRow[],
+) {
   const accountId = yield* (yield* CurrentAccount).id;
   if (accountId === null) return { opens: nothing, hasLink: nothing };
   const { name, definition } = collection;

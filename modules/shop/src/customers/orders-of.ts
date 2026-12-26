@@ -36,7 +36,7 @@ export const buyers = Effect.succeed([
 ]);
 
 export const begunBy = (sql: SqlClient, { account, addresses }: Subject) =>
-  sql`person_id IS NULL AND paid_at IS NULL AND status <> 'placed' AND (account_id = ${account}
+  sql`person_id IS NULL AND paid_at IS NULL AND released_at IS NULL AND status <> 'placed' AND (account_id = ${account}
     OR (account_id IS NULL AND lower(email) IN
       (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))))`;
 

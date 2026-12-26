@@ -13,17 +13,16 @@ import {
   toCsv,
   checkDownload,
 } from "@repo/module/runtime";
-import { sumLost } from "@repo/payments";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 
 import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { costOf, findOrders, isPaid, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
+import { costOf, findOrders, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { refundedOf } from "./lines.ts";
+import { receipts, receiptsOf } from "./lines.ts";
 
 /** They are all in memory at once. */
 const mostRows = 10_000;
@@ -55,11 +54,12 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
     ORDER BY paid_at, id LIMIT ${mostRows + 1}`);
   if (orders.length > mostRows)
     return yield* staffRefusal("too_many", forStaff.said("export.tooMany", { most: mostRows }));
-  const lines = yield* linesOf(orders.map(({ id }) => id));
-  const refunded = yield* refundedOf(orders);
+  const ids = orders.map(({ id }) => id);
+  const lines = yield* linesOf(ids);
+  const money = yield* receiptsOf(ids);
   return orders
-    .filter(isPaid)
-    .map((order) => ({ order, lines: lines.get(order.id) ?? [], refunded: refunded(order) }));
+    .flatMap(({ paid_at, ...order }) => (paid_at === null ? [] : [{ ...order, paid_at }]))
+    .map((order) => ({ order, lines: lines.get(order.id) ?? [], ...money(order.id) }));
 });
 
 const mostThings = 50;
@@ -76,12 +76,12 @@ export const showSales = Effect.fn("shop.sales")(function* ({
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const sold = soldIn(sql, from, until);
-  const [sums] = yield* sql<{ orders: number; total: number; delivery: number }>`
-    SELECT count(DISTINCT l.order_id) AS orders, coalesce(sum(l.value), 0) AS total,
-      coalesce(sum(iif(l.kind = 'delivery', l.value, 0)), 0) AS delivery
-    FROM (SELECT id FROM shop_orders WHERE ${sold}) o
-      JOIN shop_order_lines l ON l.order_id = o.id`;
-  const refunded = yield* sumLost(sql`SELECT payment_id FROM shop_orders WHERE ${sold}`);
+  const [sums] = yield* sql<{ orders: number; total: number; refunded: number; delivery: number }>`
+    SELECT count(DISTINCT id) AS orders, coalesce(sum(amount), 0) AS total,
+      coalesce(sum(lost), 0) AS refunded,
+      (SELECT coalesce(sum(value), 0) FROM shop_order_lines
+        WHERE kind = 'delivery' AND order_id IN (SELECT id FROM shop_orders WHERE ${sold})) AS delivery
+    FROM (${receipts(sql, sold)})`;
   // SQLite takes the title and the options from the row with the latest time, because a thing may
   // have had another name before.
   const things = yield* sql<{
@@ -91,7 +91,7 @@ export const showSales = Effect.fn("shop.sales")(function* ({
     quantity: number;
     total: number;
   }>`SELECT l.variant, l.title, l.options, max(o.paid_at),
-      sum(l.quantity - l.cancelled - l.returned) AS quantity, sum(l.unbilled_value) AS total
+      sum(l.quantity - l.cancelled - l.returned) AS quantity, sum(l.unbilled_value + l.sent_value) AS total
     FROM (SELECT id, paid_at FROM shop_orders WHERE ${sold}) o
       JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
     GROUP BY l.variant HAVING sum(l.quantity - l.cancelled - l.returned) > 0
@@ -100,7 +100,7 @@ export const showSales = Effect.fn("shop.sales")(function* ({
     orders: sums?.orders ?? 0,
     total: wireMoney(sums?.total ?? 0, currency),
     delivery: wireMoney(sums?.delivery ?? 0, currency),
-    refunded: wireMoney(refunded, currency),
+    refunded: wireMoney(sums?.refunded ?? 0, currency),
     things: things.map(({ variant, title, options, quantity, total }) => ({
       variant,
       title,
@@ -120,12 +120,9 @@ export const showSalesOverTime = Effect.fn("shop.salesOverTime")(function* ({
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const [from = until] = steps;
-  const sums = yield* readSums(sql`SELECT o.at, count(DISTINCT o.id) AS orders,
-      coalesce(sum(l.value), 0) AS total
-    FROM (SELECT id, ${sql.literal(quarterOf("paid_at"))} AS at FROM shop_orders
-      WHERE ${soldIn(sql, from, until)}) o
-      JOIN shop_order_lines l ON l.order_id = o.id
-    GROUP BY o.at`);
+  const sums = yield* readSums(sql`SELECT ${sql.literal(quarterOf("paid_at"))} AS at,
+      count(DISTINCT id) AS orders, sum(amount) AS total
+    FROM (${receipts(sql, soldIn(sql, from, until))}) GROUP BY at`);
   return inSteps(steps, sums).map((some) => ({
     orders: some.reduce((sum, { orders }) => sum + orders, 0),
     total: wireMoney(
@@ -145,10 +142,10 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
     dateStyle: "short",
     timeZone: release.definition.timeZone,
   });
-  const rows = (yield* paidIn(time)).map(({ order, lines, refunded }): readonly Cell[] => {
+  const rows = (yield* paidIn(time)).map(({ order, lines, paid, refunded }): readonly Cell[] => {
     const amount = (minorUnits: number) => wireMoney(minorUnits, order.currency);
     const { name, address } = order;
-    const { subtotal, discount, delivery, total, tax } = costOf(lines);
+    const { subtotal, discount, delivery, tax } = costOf(lines);
     return [
       order.number ?? "",
       day.format(order.paid_at),
@@ -163,7 +160,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
       amount(subtotal),
       amount(discount),
       amount(delivery.price),
-      amount(total),
+      amount(paid),
       amount(tax ?? 0),
       amount(refunded),
       order.currency,

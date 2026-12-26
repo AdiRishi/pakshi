@@ -127,6 +127,25 @@ it("takes nothing from a folder in which somebody has put a key for the new site
   expect(account.workers.size).toBe(0);
 });
 
+it("can find words in the restored rows before anyone edits them", async () => {
+  const shop = await openBusyShop(5);
+  shop.sql.exec(`CREATE TABLE records_schools(id TEXT PRIMARY KEY, folded TEXT);
+    CREATE VIRTUAL TABLE "pakshi_folded_records_schools#" USING fts5(
+      folded, content='records_schools', tokenize='trigram case_sensitive 1');
+    INSERT INTO records_schools VALUES ('one', 'ecole de musique');
+    INSERT INTO "pakshi_folded_records_schools#"("pakshi_folded_records_schools#") VALUES ('rebuild')`);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  await openShop(shop.account, "second").restore(folder, buildOf("copy"));
+  const sql = databaseOf(shop.account, "second");
+  expect(
+    sql
+      .prepare(`SELECT id FROM records_schools WHERE rowid IN
+    (SELECT rowid FROM "pakshi_folded_records_schools#" WHERE folded MATCH 'musique')`)
+      .all(),
+  ).toEqual([{ id: "one" }]);
+});
+
 it("restores into another site, and only into one without data", async () => {
   const shop = await openBusyShop();
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");

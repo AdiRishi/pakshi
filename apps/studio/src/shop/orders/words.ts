@@ -208,6 +208,12 @@ export const words = inLanguages({
     refunded: "Refunded",
     goesBack: "Refund on its way",
 
+    cash: "Cash on delivery",
+    cashIsDue: (amount: string) => `${amount} still to pay at the door`,
+    cashIsThere: "The couriers have brought all of it.",
+    toCollect: (amount: string) => `The courier asks for ${amount} at the door.`,
+    collectsCash: (amount: string) => `To collect at the door: ${amount}`,
+    broughtCash: (amount: string) => `Paid at the door: ${amount}`,
     deliverTo: "Deliver to",
     collects: "The buyer collects it",
     copyAddress: "Copy the address",
@@ -246,6 +252,7 @@ export const words = inLanguages({
     cancelRestocksRest: "What hasn't been sent goes back into the stock.",
     cancelSent:
       "What was sent isn't in the stock. When its parcel comes back, say so at the parcel.",
+    cancelCash: "Nobody has paid anything yet, so no money goes back.",
     cancelUnpaid: "Nobody can pay it any more. Money that still arrives goes back by itself.",
     isCancelled: (number: string) => `Order ${number} is cancelled`,
 
@@ -515,6 +522,12 @@ export const words = inLanguages({
     refunded: "Remboursé",
     goesBack: "Remboursement en cours",
 
+    cash: "Paiement à la livraison",
+    cashIsDue: (amount: string) => `Encore ${amount} à payer à la livraison`,
+    cashIsThere: "Les livreurs ont tout rapporté.",
+    toCollect: (amount: string) => `Le livreur demande ${amount} à la livraison.`,
+    collectsCash: (amount: string) => `À encaisser à la livraison : ${amount}`,
+    broughtCash: (amount: string) => `Payé à la livraison : ${amount}`,
     deliverTo: "Livrer à",
     collects: "L'acheteur vient la chercher",
     copyAddress: "Copier l'adresse",
@@ -553,6 +566,7 @@ export const words = inLanguages({
     cancelRestocksRest: "Ce qui n'est pas envoyé retourne en stock.",
     cancelSent:
       "Ce qui est envoyé n'est pas en stock. Quand le colis reviendra, indiquez-le près du colis.",
+    cancelCash: "Personne n'a encore rien payé : aucun argent n'est remboursé.",
     cancelUnpaid:
       "Personne ne peut plus la payer. L'argent qui arrive encore repart automatiquement.",
     isCancelled: (number: string) => `La commande ${number} est annulée`,

@@ -1,19 +1,24 @@
 import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { isEmailAddress, newSecret } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, staffReader, staffRefusal } from "@repo/module/runtime";
-import { Books, startRefund } from "@repo/payments";
+import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { Books, prepareRefund, startRefund } from "@repo/payments";
+import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
-import { writeAddress } from "../orders/rows.ts";
-import { personOf } from "../orders/steps.ts";
+import { refuseWhileOut } from "../orders/cash.ts";
+import { parcelsOf } from "../orders/parcels.ts";
+import { describe, isThere } from "../orders/paying.ts";
+import { type OrderRow, writeAddress } from "../orders/rows.ts";
+import { cancelOrder as endOrder, personOf } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
-import { onlyIf, paidOrder, placedOrder, saveOnce } from "./refuse.ts";
+import { onlyIf, releasedOrder, placedOrder, saveOnce } from "./refuse.ts";
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
 const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
@@ -42,7 +47,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   address,
 }: InputOf<typeof orders, "change_buyer">) {
   const { sql, payments } = yield* Books;
-  const order = yield* paidOrder(id);
+  const order = yield* releasedOrder(id);
   const name = typed.trim();
   if (!isEmailAddress(email))
     return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
@@ -86,12 +91,59 @@ export const replaceLink = Effect.fn("orders.newLink")(function* ({
   ]);
 });
 
+const cashToRefund = Effect.fnUntraced(function* (id: string) {
+  return (yield* ask(orderMoney, "of", { order: id })).filter(isThere);
+});
+
+export const prepareCancel = Effect.fn("orders.prepareCancel")(function* ({
+  id,
+}: InputOf<typeof orders, "prepare_cancel">) {
+  const order = yield* placedOrder(id);
+  if (order.pay_by === "online" && order.payment_id !== null && order.paid_at !== null) {
+    const { left, byHandAt, wasByHand } = yield* prepareRefund({
+      payment: order.payment_id,
+      left: null,
+    });
+    return { left, byHandAt, wasByHand };
+  }
+  const cash = order.pay_by === "cash" ? yield* cashToRefund(id) : [];
+  const left = cash.reduce((sum, one) => sum + one.amount - one.refunded, 0);
+  return { left: wireMoney(left, order.currency), byHandAt: null, wasByHand: cash.length > 0 };
+});
+
+/** What the couriers have brought goes back by hand. Without any, the order just ends. */
+const cancelCashOrder = Effect.fnUntraced(function* ({ id }: OrderRow) {
+  const { staff } = yield* Call;
+  yield* refuseWhileOut((yield* parcelsOf([id])).get(id) ?? []);
+  const there = yield* cashToRefund(id);
+  for (const [index, { id: payment }] of there.entries())
+    yield* startRefund({
+      target: { payment },
+      amount: null,
+      // The last one ends the order, and by then nothing of the others is left.
+      keep: index < there.length - 1,
+      once: null,
+      cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
+    });
+  if (there.length) return;
+  yield* transaction(
+    Effect.gen(function* () {
+      const found = yield* describe(id);
+      if (!found || found.order.status !== "placed") return;
+      yield* refuseWhileOut(found.parcels);
+      yield* endOrder(found, true);
+    }),
+  );
+});
+
 /** The payment engine gives the money back, and tells the order that it is cancelled. */
 export const cancelOrder = Effect.fn("orders.cancel")(function* ({
   id,
 }: InputOf<typeof orders, "cancel">) {
   const order = yield* placedOrder(id);
-  if (order.status === "cancelled" || order.payment_id === null) return;
+  if (order.status === "cancelled") return;
+  if (order.pay_by === "cash") return yield* cancelCashOrder(order);
+  if (order.payment_id === null) return;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },

@@ -122,7 +122,17 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
     // If the answer gets lost, the same rows come again and are ignored.
     yield* ask([...statements, { sql: `UPDATE ${restoringTable} SET step = ?`, params: [step] }]);
   }
-  return otherStatements(schema, "trigger");
+  return [
+    // An external content index has no rows of its own, and the triggers were off while copying.
+    ...schema.flatMap(({ name, sql }) =>
+      sql.startsWith("CREATE VIRTUAL TABLE") && name.startsWith("pakshi_folded_")
+        ? [{ sql: `INSERT INTO ${quoted(name)}(${quoted(name)}) VALUES ('rebuild')` }]
+        : [],
+    ),
+    ...otherStatements(schema, "trigger").map((sql) => ({
+      sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
+    })),
+  ];
 });
 
 const fileKeys = Effect.fnUntraced(function* ({ files }: BackupFolder) {
@@ -218,7 +228,7 @@ export const fillSite = Effect.fn("fillSite")(
     const about = yield* runtime.about;
     yield* checkVersion(about, backup.about);
     const progress = yield* readProgress(ask, backup.about.id);
-    const triggers =
+    const last =
       progress.kind === "whole"
         ? null
         : yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
@@ -233,12 +243,10 @@ export const fillSite = Effect.fn("fillSite")(
           },
         ]);
     }
-    if (triggers !== null) {
+    if (last !== null) {
       const { id } = backup.about;
       yield* ask([
-        ...triggers.map((sql) => ({
-          sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
-        })),
+        ...last,
         {
           // By the clock of the site's object, which also dates its payments.
           sql: `UPDATE pakshi_restores SET restored_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)

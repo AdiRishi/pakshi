@@ -43,7 +43,8 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
 
   for (;;) {
     const old = yield* readBegun(sql`SELECT id, payment_id FROM shop_orders
-      WHERE paid_at IS NULL AND status <> 'placed' AND updated_at < ${before}
+      WHERE paid_at IS NULL AND released_at IS NULL AND status <> 'placed'
+        AND updated_at < ${before}
       ORDER BY updated_at LIMIT ${atOnce}`);
     yield* forgetBegun(old);
     if (old.length < atOnce) return;

@@ -119,6 +119,7 @@ const rulesFor = Effect.fnUntraced(function* (collection: Moderated, now: number
       ...Object.fromEntries(columns.map((column) => [column, latest[column] ?? null])),
       ...Object.fromEntries(known.columns),
       more: JSON.stringify(more),
+      folded: known.folded,
     };
     if (approved && Object.entries(row).every(([column, value]) => approved[column] === value))
       return row;

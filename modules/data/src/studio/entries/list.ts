@@ -74,7 +74,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const drafts = draftsOf(collection, language);
   const { rows, nextCursor, total, seen } = yield* readPageOf({
-    ...(yield* inPieces(yield* findDrafts(drafts, language, input), input.search)),
+    ...(yield* inPieces(yield* findDrafts(drafts, language, input))),
     columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(collections, drafts, "e", language)} AS title`,
     limit: yield* checkLimit(input.limit),
     cursor: input.cursor,

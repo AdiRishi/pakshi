@@ -6,7 +6,8 @@ import type { PaymentsServices } from "@repo/payments";
 
 import { orders as contract, OrdersAsked } from "../contract/orders.ts";
 import { countForPeople } from "../customers/orders-of.ts";
-import { cancelOrder, changeBuyer, replaceLink } from "../staff/change.ts";
+import { oneOrder } from "../orders/present.ts";
+import { cancelOrder, changeBuyer, prepareCancel, replaceLink } from "../staff/change.ts";
 import { allOrders, chooseOrders, countWaiting, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
 import { showOrder, showSlips } from "../staff/orders.ts";
@@ -44,13 +45,19 @@ const { operations, chooses } = defineModule(contract, {
     cancel_parcel_and_refund: cancelParcelAndRefund,
     take_back: takeBack,
     take_back_and_refund: takeBackAndRefund,
+    prepare_cancel: prepareCancel,
     cancel: cancelOrder,
+    one: oneOrder,
     all: allOrders,
   },
 });
 
 /** What staff and the site's code do with orders. */
-export const orders: Pick<
-  Module<PaymentsServices | Collections | Files | Email>,
-  "operations" | "chooses" | "things"
-> = { operations, ...(chooses && { chooses }), things: { order: orderThing } };
+export const orders: Required<
+  Pick<Module<PaymentsServices | Collections | Files | Email>, "operations" | "things">
+> &
+  Pick<Module<PaymentsServices | Collections | Files | Email>, "chooses"> = {
+  operations,
+  ...(chooses && { chooses }),
+  things: { order: orderThing },
+};

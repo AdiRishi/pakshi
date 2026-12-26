@@ -198,7 +198,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
   const next = crypto.randomUUID();
   const save = Effect.fnUntraced(function* ({ id, draft, before }: ToStore) {
     const text = writeDraft(draft);
-    const summary = yield* summaryOf(collection, draft);
+    const { summary, folded } = yield* summaryOf(collection, draft);
     const use = [
       ...files.use(
         ownerOf.draft({ collection: name, id }),
@@ -210,9 +210,9 @@ export const draftsToStore = Effect.fnUntraced(function* (
     if (!before)
       return [
         sql<object>`INSERT INTO pakshi_entries
-          (collection, id, draft, summary, revision, created_at, updated_at, updated_by,
+          (collection, id, draft, summary, folded, revision, created_at, updated_at, updated_by,
             updated_by_id, is_staffs)
-          VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by}, ${byId},
+          VALUES (${name}, ${id}, ${text}, ${summary}, ${folded}, ${next}, ${now}, ${now}, ${by}, ${byId},
             ${isStaffs})`,
         ...use,
       ];
@@ -221,7 +221,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
     const isPlanOld = planned !== null && !isSameIn(languages ?? [], planned, draft);
     return [
       isUnchanged({ collection: name, id }, before.revision),
-      sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
+      sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary}, folded = ${folded},
         live = ${live}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
         plan_is_old = ${Number(isPlanOld)}, updated_at = ${now}, updated_by = ${by},
         updated_by_id = ${byId}, is_staffs = max(is_staffs, ${isStaffs})

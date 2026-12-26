@@ -260,6 +260,7 @@ export const fr = translation<typeof en>()({
   "did.money.record": "A noté que {thing} est payé",
   "did.money.was_a_mistake": "A annulé le paiement de {thing}, noté par erreur",
   "cause.mistake": "{name} dit que cela a été noté par erreur : {reason}",
+  "note.at_the_door": "C'est payé en espèces à la livraison.",
   "note.recorded_cash": "{staff} a noté que c'est payé en espèces.",
   "note.recorded_transfer": "{staff} a noté que c'est payé par virement.",
   "note.recorded_other": "{staff} a noté que c'est payé.",

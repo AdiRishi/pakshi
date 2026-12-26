@@ -1,5 +1,5 @@
 import { isGallery, type FieldDefinition } from "@repo/definition";
-import { isMoney, itemsIn, keyOf, type StoredValue } from "@repo/fields";
+import { foldedValues, isMoney, itemsIn, keyOf, type StoredValue } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -48,9 +48,16 @@ export const summaryOf = Effect.fnUntraced(function* (collection: Collection, dr
       const value = shortOf(field, values[key] ?? null);
       return value === null ? [] : [[key, value]];
     });
-    return [language, Object.fromEntries(own)];
+    return [language, Object.fromEntries(own)] as const;
   });
-  return JSON.stringify(Object.fromEntries(summary));
+  return {
+    summary: JSON.stringify(Object.fromEntries(summary)),
+    folded: JSON.stringify(
+      Object.fromEntries(
+        summary.map(([language, values]) => [language, foldedValues(values, fields)]),
+      ),
+    ),
+  };
 });
 
 /** Whether visitors see a row `e` of `draftsOf` in some language. An index has the same words. */
@@ -81,14 +88,19 @@ export function draftsOf<One extends Collection>(
   which: WhichDrafts = "there",
 ): One {
   const { name, table, fields } = collection;
-  return {
-    ...collection,
-    source: `(SELECT n.rowid AS row, n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.lacking, n.publish_at, n.publish_languages,
+  const from = (
+    index: string,
+  ) => `(SELECT n.rowid AS row, n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.lacking, n.publish_at, n.publish_languages,
         n.publish_problem, n.planned_by, n.plan_is_old, n.offline_at, n.offline_by, n.last_step, n.review, n.live, n.created_at, n.updated_at, n.updated_by, n.deleted_at,
         (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
-        coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere
-      FROM pakshi_entries n WHERE n.collection = ${literal(name)}
-        AND ${whichRows[which]})`,
+        coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere,
+        n.folded -> ${literal(`$."${language}"`)} AS folded, n.folded AS folded_anywhere
+      FROM pakshi_entries n${index} WHERE n.collection = ${literal(name)}
+        AND ${whichRows[which]})`;
+  return {
+    ...collection,
+    source: from(""),
+    byRow: from(" NOT INDEXED"),
     fields: new Map([...fields].map(([field, stored]) => [field, { ...stored, place: "more" }])),
     system: new Map(Object.entries(system)),
     isDrafts: true,
