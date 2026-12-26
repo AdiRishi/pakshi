@@ -1,5 +1,7 @@
+import { access } from "@repo/access/contract";
 import { Files } from "@repo/files";
 import {
+  ask,
   Database,
   forgetOldReleases,
   forgetThings,
@@ -59,6 +61,7 @@ const forgetRecords = Effect.fnUntraced(function* (table: string, now: number) {
       Effect.gen(function* () {
         yield* files.forget(collection, ids);
         for (const statement of yield* forgetEntriesOf(collection, ids)) yield* statement;
+        yield* ask(access, "forget", { collection, ids });
         yield* sql`DELETE FROM ${sql(table)} WHERE ${isOneOf(sql, "id", ids)}`;
       }),
     );
@@ -79,6 +82,7 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
         Effect.gen(function* () {
           yield* files.forget(collection, [id]);
           for (const statement of yield* forgetEntriesOf(collection, [id])) yield* statement;
+          yield* ask(access, "forget", { collection, ids: [id] });
           yield* sql`DELETE FROM pakshi_versions WHERE ${isIts}`;
           yield* sql`DELETE FROM pakshi_addresses WHERE ${isIts}`;
           yield* sql`DELETE FROM pakshi_old_paths WHERE ${isIts}`;
@@ -103,6 +107,12 @@ const forgetOldDrafts = Effect.fnUntraced(function* (now: number) {
     yield* letOthersIn;
   }
 });
+
+type Part = Effect.Effect<
+  unknown,
+  Effect.Error<ReturnType<typeof forgetRecords> | ReturnType<typeof dropUnused>>,
+  Effect.Services<ReturnType<typeof forgetRecords>>
+>;
 
 /**
  * Starts the deleting of what a collection keeps no longer than its `retain`, and forgets what was

@@ -12,6 +12,8 @@ export interface Pointing {
   readonly whenDeleted: "refuse" | "clear";
   /** Finds whoever points at one of `ids`, which is a list or a query in SQL. */
   readonly find: (ids: string) => string;
+  /** Selects each `account_id` with an `entry` that this person points at. */
+  readonly pairs: string;
   /** Lets them point at none of these any more. */
   readonly clear: (ids: string, now: number) => string;
 }
@@ -37,6 +39,9 @@ export const pointingOf = (definition: SiteDefinition): readonly Pointing[] =>
         label: labelOf(name, field),
         to: field.to,
         whenDeleted: field.whenDeleted === "clear" ? "clear" : "refuse",
+        pairs: field.many
+          ? `SELECT accounts.id AS account_id, value AS entry FROM accounts, ${each}`
+          : `SELECT id AS account_id, fields ->> ${path} AS entry FROM accounts`,
         find: (ids) => `SELECT 1 FROM accounts WHERE ${isPointing(ids)}`,
         clear: (ids, now) =>
           `UPDATE accounts SET fields = ${without(ids)}, updated_at = '${timeText(now)}',

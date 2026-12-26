@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { access } from "./contract/index.ts";
 import { checkCollection } from "./opens.ts";
+import { everyGrantText } from "./shared.ts";
 import { openAt } from "./union.ts";
 
 const checkHolders = checkRows(Schema.Struct({ account_id: Schema.String }));
@@ -29,12 +30,13 @@ export const listHolders = Effect.fnUntraced(function* ({
 }: InputOf<typeof access, "holders">) {
   yield* checkCollection(collection);
   const { sql } = yield* Database;
+  const everything = yield* everyGrantText;
   const now = yield* Clock.currentTimeMillis;
   // 9e15 stands for ever.
   const { rows, nextCursor, total, seen } = yield* readPage({
     columns: "account_id",
     from: `(SELECT account_id, collection, max(coalesce(closes_at, 9e15)) AS open_until
-      FROM access_grants GROUP BY collection, account_id)`,
+      FROM ${everything} GROUP BY collection, account_id)`,
     where: { text: "collection = ? AND open_until > ?", values: [collection, now] },
     order: [{ value: "account_id", is: "text", direction: "asc" }],
     limit: yield* checkLimit(limit),
@@ -43,7 +45,8 @@ export const listHolders = Effect.fnUntraced(function* ({
     list: ["access.holders", collection],
   });
   const ids = (yield* checkHolders(rows)).map(({ account_id }) => account_id);
-  const reasonsOf = yield* readRows(sql`SELECT account_id, entry, since, until FROM access_grants
+  const reasonsOf = yield* readRows(sql`SELECT account_id, entry, since, until
+    FROM ${sql.literal(everything)}
     WHERE collection = ${collection} AND ${openAt(sql, now)} AND ${isOneOf(sql, "account_id", ids)}
     ORDER BY account_id, since, entry`);
   const grants = Map.groupBy(reasonsOf, ({ account_id }) => account_id);
