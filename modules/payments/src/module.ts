@@ -100,7 +100,7 @@ import {
   refundWasMarked,
 } from "./staff/refund.ts";
 import { paymentThing, subscriptionThing } from "./staff/things.ts";
-import { preparePayment, startPayment } from "./starting/for-order.ts";
+import { nameOrder, preparePayment, startPayment } from "./starting/for-order.ts";
 import { start } from "./starting/start.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
@@ -205,7 +205,7 @@ const forStudio = defineModule(money, {
 /** What the shop asks about the money of its orders. */
 const forOrders = defineModule(orderMoney, {
   migrations: [],
-  handlers: { prepare: preparePayment, start: startPayment, of: paymentsOfOrder },
+  handlers: { prepare: preparePayment, start: startPayment, name: nameOrder, of: paymentsOfOrder },
 });
 
 /** `find` describes the providers, because they are other modules. */

@@ -31,6 +31,14 @@ const saleFor = ({ order, once, title, amount, currency }: ForOrder): Sale => ({
   once,
 });
 
+export const nameOrder = Effect.fnUntraced(function* ({
+  order,
+  title,
+}: InputOf<typeof orderMoney, "name">) {
+  const { sql, payments } = yield* Books;
+  yield* payments.updateAll(sql`goods = ${order}`, { title });
+});
+
 /** The payment of this name that is open, or that somebody made already. */
 const findKnown = Effect.fnUntraced(function* (sale: Sale) {
   const { sql, payments } = yield* Books;

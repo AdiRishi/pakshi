@@ -71,6 +71,12 @@ export const orderMoney = contract("order_money", {
       output: Schema.Struct({ id: Schema.String, url: Schema.String }),
       who: byModules,
     }),
+    name: operation({
+      says: "Gives the payments of an order another title, such as one with its number. It changes nothing that the buyer agreed to.",
+      input: { ...order, title: Schema.String },
+      output: Schema.Void,
+      who: byModules,
+    }),
     of: operation({
       says: "The payments of one order, the oldest first.",
       input: order,
