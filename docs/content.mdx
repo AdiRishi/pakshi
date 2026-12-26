@@ -144,7 +144,7 @@ When staff change the address of a published entry, the old address leads to the
 | `field.list({ fields })` | Items of one shape that staff add and drag, such as lessons or opening hours. A list can hold another list. |
 | `field.blocks({ types })` | Sections of different shapes, for a page that staff put together. |
 | `field.richText({ blocks })` | A quote or a video between two paragraphs. |
-| `field.group({ fields })` | Fields that belong together and have one value each, such as the parts of a banner. Your code reads `banner.title`. |
+| `field.group({ fields })` | Fields that belong together and have one value each, such as the parts of a banner. Your code reads `banner.title`. In records, your code writes [all of it at once](./records.mdx#change). |
 
 Staff read the name of a section or a block, made from its name in your code. To choose other words, give it a `label` and its `fields`: `{ quote: { label: "Citation", fields: { words: field.text() } } }`. Reading it stays the same.
 
@@ -186,6 +186,7 @@ const branches = content({
 
 - **Show `address.lines`.** They are in the order of the country, with the name and the country itself: `["12 MG Road", "Bengaluru 560001", "Karnataka", "India"]`.
 - **Your code writes at least `line1`, `city` and `country`,** which is a code such as `"IN"` or `"GB"`. Pakshi tidies the postcode, and finds the state from it where there is only one.
+- **It only keeps what the country writes in an address.** In Dubai and in Singapore `city` comes back empty, Dubai has no postcode, and a county doesn't belong to an address in Britain. `lines` has everything that the post needs.
 - What nobody filled in is an empty text. `name` and `phone` are for whoever is there, and never required.
 - Nothing filters by an address. Put a town that you filter by into a field of its own.
 

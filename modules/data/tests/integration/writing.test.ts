@@ -555,11 +555,18 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
 
   // What was read can be sent back, with the lines that Pakshi wrote.
   const { address = null } = shop;
+  // The site's code didn't read the code of the door, so it would lose it without knowing.
+  await expect(site.update("shops", shop.id, { hours: { opens: "10:00" } })).rejects.toMatchObject({
+    fields: ["hours"],
+    message: expect.stringMatching(/^shops\.hours\.code is private and has a value/u),
+    fix: expect.stringContaining("withPrivate: true"),
+  });
   await site.update("shops", shop.id, {
     address,
-    hours: { opens: "10:00" },
+    hours: { opens: "10:00", code: null },
     answer: { $json: {} },
   });
+  await site.update("shops", shop.id, { hours: { opens: "10:00" } });
   expect(await site.get("shops", shop.id, { withPrivate: true })).toMatchObject({
     hours: { opens: "10:00", closes: null, code: null },
     address: whole,

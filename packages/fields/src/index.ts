@@ -13,6 +13,7 @@ export {
   withoutMoney,
 } from "./money.ts";
 export { problemsIn } from "./checking/check.ts";
+export { privateLeftOut } from "./checking/left-out.ts";
 export {
   type FileUse,
   type FoundFile,
