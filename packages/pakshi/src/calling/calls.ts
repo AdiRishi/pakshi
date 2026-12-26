@@ -1,13 +1,8 @@
-import type { access } from "@repo/access/contract";
-import type { accounts, limits } from "@repo/accounts/contract";
-import type { Change, data, events, forms, menus } from "@repo/data/contract";
+import type { Change } from "@repo/data/contract";
 import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
-import type { email } from "@repo/email/contract";
 import type { workflows } from "@repo/kernel/contract";
-import type { CallsOf, Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
-import type { payments } from "@repo/payments/contract";
-import type { search } from "@repo/search/contract";
-import type { ShopCalls } from "@repo/shop/contract";
+import type { Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
+import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
 
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError } from "../refusal.ts";
@@ -15,19 +10,8 @@ import { ownName } from "../scope.ts";
 import { currentContext, type Context } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
-type SiteCall =
-  | SiteOperationsOf<typeof access>
-  | SiteOperationsOf<typeof accounts>
-  | SiteOperationsOf<typeof data>
-  | SiteOperationsOf<typeof menus>
-  | SiteOperationsOf<typeof events>
-  | SiteOperationsOf<typeof forms>
-  | SiteOperationsOf<typeof email>
-  | SiteOperationsOf<typeof limits>
-  | SiteOperationsOf<typeof payments>
-  | SiteOperationsOf<typeof search>
-  | CallsOf<typeof ShopCalls>
-  | SiteOperationsOf<typeof workflows>;
+/** The kernel is no module, so it stands beside them. */
+type SiteCall = ModulesCall | SiteOperationsOf<typeof workflows>;
 
 export type Answer<Name extends Tag<SiteCall>> = Decoded<Output<SiteCall, Name>>;
 

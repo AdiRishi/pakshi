@@ -1,0 +1,33 @@
+{
+  "name": "@repo/modules",
+  "private": true,
+  "description": "The list of Pakshi's modules. A new one gets a line in each of its two files, and nothing else names it.",
+  "type": "module",
+  "exports": {
+    "./contracts": "./dist/contracts.js",
+    "./runtime": "./dist/runtime.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/access": "workspace:*",
+    "@repo/accounts": "workspace:*",
+    "@repo/data": "workspace:*",
+    "@repo/email": "workspace:*",
+    "@repo/files": "workspace:*",
+    "@repo/invoices": "workspace:*",
+    "@repo/module": "workspace:*",
+    "@repo/payments": "workspace:*",
+    "@repo/search": "workspace:*",
+    "@repo/shop": "workspace:*",
+    "@repo/staff": "workspace:*",
+    "@repo/transcripts": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
