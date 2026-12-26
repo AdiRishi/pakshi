@@ -455,6 +455,14 @@ export const orders = contract("orders", {
       waits: true,
       ...ofOrder,
     }),
+    prepare_cancel: operation({
+      says: "How much goes back if staff cancel the order, and who gives it back.",
+      input: { id: Schema.String },
+      output: Schema.Struct({ left: WireMoney, byHandAt: Text, wasByHand: Schema.Boolean }),
+      who: refunding,
+      reads: true,
+      waits: true,
+    }),
     cancel: operation({
       says: "Cancels a whole order and gives back all that is left of the money. What wasn't sent goes back into the stock. The site hears `order.cancelled`.",
       input: { id: Schema.String },

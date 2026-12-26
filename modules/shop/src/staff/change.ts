@@ -1,9 +1,10 @@
 import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { isEmailAddress, newSecret } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
-import { Books, startRefund } from "@repo/payments";
+import { Books, prepareRefund, startRefund } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
@@ -90,11 +91,31 @@ export const replaceLink = Effect.fn("orders.newLink")(function* ({
   ]);
 });
 
+const cashToRefund = Effect.fnUntraced(function* (id: string) {
+  return (yield* ask(orderMoney, "of", { order: id })).filter(isThere);
+});
+
+export const prepareCancel = Effect.fn("orders.prepareCancel")(function* ({
+  id,
+}: InputOf<typeof orders, "prepare_cancel">) {
+  const order = yield* placedOrder(id);
+  if (order.pay_by === "online" && order.payment_id !== null && order.paid_at !== null) {
+    const { left, byHandAt, wasByHand } = yield* prepareRefund({
+      payment: order.payment_id,
+      left: null,
+    });
+    return { left, byHandAt, wasByHand };
+  }
+  const cash = order.pay_by === "cash" ? yield* cashToRefund(id) : [];
+  const left = cash.reduce((sum, one) => sum + one.amount - one.refunded, 0);
+  return { left: wireMoney(left, order.currency), byHandAt: null, wasByHand: cash.length > 0 };
+});
+
 /** What the couriers have brought goes back by hand. Without any, the order just ends. */
 const cancelCashOrder = Effect.fnUntraced(function* ({ id }: OrderRow) {
   const { staff } = yield* Call;
   yield* refuseWhileOut((yield* parcelsOf([id])).get(id) ?? []);
-  const there = (yield* ask(orderMoney, "of", { order: id })).filter(isThere);
+  const there = yield* cashToRefund(id);
   for (const [index, { id: payment }] of there.entries())
     yield* startRefund({
       target: { payment },

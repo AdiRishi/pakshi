@@ -216,3 +216,17 @@ it("counts only the cash that arrived after a delivery report was corrected", as
   expect((await shop.staff("shop.export_orders", { from, until })).csv).toContain(",3.95,15.00,");
   expect(await order()).toMatchObject({ paid: pounds(1500) });
 });
+
+it("quotes the cash left from both parcels before cancelling the order", async () => {
+  const { shop, id, order, send, report } = await orderThree();
+  await send(1);
+  await send(2);
+  await report(1, "delivered");
+  await report(2, "delivered");
+  expect(await shop.staff("orders.prepare_cancel", { id })).toMatchObject({
+    left: pounds(3600),
+    wasByHand: true,
+  });
+  await shop.staff("orders.cancel", { id });
+  expect(await order()).toMatchObject({ status: "cancelled", refunded: pounds(3600) });
+});

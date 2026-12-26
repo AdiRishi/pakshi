@@ -30,13 +30,11 @@ function AskCancel({ order, onClose }: CancelProps) {
   const money = useMoney();
   const whoGivesBack = useWhoGivesBack();
   const call = useOrderCall();
-  const { id, buyer, payBy, isReleased, payment, lines } = order;
-  const hasMoney = isReleased && payment !== null;
+  const { id, buyer, payBy, isReleased, lines } = order;
   const isHere = lines.some(({ toSend, stranded }) => toSend + stranded > 0);
   const isWithBuyer = lines.some(({ withBuyer }) => withBuyer > 0);
   const prepared = useQuery({
-    ...ask("money.prepare_refund", { payment: payment ?? "", left: null }),
-    enabled: hasMoney,
+    ...ask("orders.prepare_cancel", { id }),
     staleTime: 0,
   });
   const name = nameOf(order);
@@ -51,11 +49,11 @@ function AskCancel({ order, onClose }: CancelProps) {
   const left = prepared.data?.left;
   const goesBack = left !== undefined && left.$money[0] > 0;
   // Nobody agrees to a refund before the amount stands there.
-  if (hasMoney && prepared.isPending) return null;
+  if (!prepared.data || prepared.isFetching) return null;
   const happens = [
     goesBack && ofPayments.goesTo(money(left), buyer.name),
-    goesBack && prepared.data && whoGivesBack(prepared.data),
-    payBy === "cash" ? !hasMoney && text.cancelCash : !isReleased && text.cancelUnpaid,
+    goesBack && whoGivesBack(prepared.data),
+    payBy === "cash" ? !goesBack && text.cancelCash : !isReleased && text.cancelUnpaid,
     isHere && (isWithBuyer ? text.cancelRestocksRest : text.cancelRestocks),
     isWithBuyer && text.cancelSent,
   ];
