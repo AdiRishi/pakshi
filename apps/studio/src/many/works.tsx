@@ -205,6 +205,10 @@ function useUndo(work: Kept) {
 
 const linkTo = ({ area, collection }: Kept, id: string) => {
   switch (area) {
+    case "payments":
+      return <Link to="/payments/$id" params={{ id }} />;
+    case "memberships":
+      return <Link to="/payments/memberships/$id" params={{ id }} />;
     case "people":
       return <Link to="/people/$id" params={{ id }} />;
     case "forms":

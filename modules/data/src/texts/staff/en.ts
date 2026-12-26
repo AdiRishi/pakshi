@@ -1,7 +1,13 @@
 export const en = {
   accountGone: "This account isn't there any more.",
+  "address.above": '"{title}" has no address in {language} yet. Publish it there first.',
   "address.inUse": "This page has the address now. Give it another one first.",
+  "address.itself": "A page can't be below itself, or below a page that is already below it.",
+  "address.met":
+    '"{title}" in {collection} has the address {path}, or had it before. Choose another one for this page.',
   "address.taken": 'Another page has the address "{slug}", or had it before. Choose another one.',
+  "address.takenBelow":
+    'A page below this one would get the address "{slug}", which another page has or had before. Choose another one.',
   "address.takenBy":
     '"{title}" has the address "{slug}", or had it before. Choose another one, or free it there.',
   "address.takenByDeleted":
@@ -50,6 +56,10 @@ export const en = {
   "did.forms.save_settings": "Changed the settings of {thing}",
   "did.reports.export": "Downloaded the report {thing}",
   "draft.changed": "Somebody else has changed this in the meantime. Have a look before you go on.",
+  "neededBy.one":
+    "“{name}” in {collection} still needs this. Choose something else there first, or delete it.",
+  "neededBy.more":
+    "“{name}” and {more} more in {collection} still need this. Choose something else there first, or delete them.",
   "full.taken": "{name} already has something then.",
   "full.then": "{name} has no room left then.",
   "full.now": "{name} has no room left.",
@@ -159,6 +169,12 @@ export const en = {
   "elsewhere.waits":
     "“{item}” isn't on the page in {languages} yet. Publish that language too, and it is.",
   "elsewhere.gone": "“{item}” also goes from the page in {languages}.",
+  "move.languages":
+    "The page moves in {languages} too, because all languages share the page above.",
+  "move.below": {
+    one: "{count} page below this one moves along. Its old address leads to the new one.",
+    other: "{count} pages below this one move along. Their old addresses lead to the new ones.",
+  },
   "elsewhere.empty":
     "“{field}” would have too little to show in {languages}. Publish that language too.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",

@@ -10,8 +10,7 @@ import { languageOf } from "../page/look.ts";
 import { offerFor, textOf } from "../page/offer.ts";
 import { startRefund } from "../refunding/refund.ts";
 import { settle } from "../settling/settle.ts";
-import { needsAccount } from "../starting/buyer.ts";
-import { saleOf } from "../starting/sale.ts";
+import { needsSignIn } from "../starting/buyer.ts";
 import { pretendBank } from "./bank.ts";
 import { inDatabase } from "./store.ts";
 
@@ -33,7 +32,7 @@ export const payAsBuyer = Effect.fnUntraced(function* (url: string, outcome: Out
     if (pathname.startsWith("/pakshi/")) return yield* missing(`There is no payment at ${url}.`);
     return withoutPayment(url);
   }
-  if (payment.accountId === null && (yield* needsAccount(saleOf(payment))))
+  if (yield* needsSignIn(payment))
     return yield* missing(
       "The buyer must sign in on this page, so start the payment as a visitor.",
     );

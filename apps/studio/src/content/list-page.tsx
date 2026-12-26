@@ -232,6 +232,7 @@ function Entries({ collection, add }: EntriesProps) {
         columns={columns}
         filters={[
           ...filters,
+          { name: "publishedAt", label: text.onlineSince, kind: "days", presets: past },
           { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
         ]}
         search={text.search}
@@ -312,6 +313,13 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
           },
         ]
       : []),
+    {
+      name: "publishedAt",
+      label: text.onlineSince,
+      isExtra: true,
+      isSortable: ofFields.isSortable("publishedAt"),
+      cell: ({ publishedAt }) => publishedAt !== null && moment(publishedAt),
+    },
     {
       name: "updatedAt",
       label: text.lastChange,

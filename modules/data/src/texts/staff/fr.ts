@@ -4,9 +4,17 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   accountGone: "Ce compte n'existe plus.",
+  "address.above":
+    "« {title} » n'a pas encore d'adresse en {language}. Publiez d'abord cette page dans cette langue.",
   "address.inUse": "Cette page a cette adresse en ce moment. Donnez-lui-en d'abord une autre.",
+  "address.itself":
+    "Une page ne peut pas être sous elle-même, ni sous une page qui est déjà sous elle.",
+  "address.met":
+    "« {title} » dans {collection} a l'adresse {path}, ou l'a eue avant. Choisissez-en une autre pour cette page.",
   "address.taken":
     "Une autre page a l'adresse « {slug} », ou l'a eue avant. Choisissez-en une autre.",
+  "address.takenBelow":
+    "Une page sous celle-ci aurait l'adresse « {slug} », qu'une autre page a ou a eue avant. Choisissez-en une autre.",
   "address.takenBy":
     "« {title} » a l'adresse « {slug} », ou l'a eue avant. Choisissez-en une autre, ou libérez-la là-bas.",
   "address.takenByDeleted":
@@ -55,6 +63,10 @@ export const fr = translation<typeof en>()({
   "did.forms.save_settings": "A modifié les réglages de {thing}",
   "did.reports.export": "A téléchargé le rapport {thing}",
   "draft.changed": "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
+  "neededBy.one":
+    "« {name} » dans {collection} en a encore besoin. Choisissez-y d'abord autre chose, ou supprimez-le.",
+  "neededBy.more":
+    "« {name} » et {more} de plus dans {collection} en ont encore besoin. Choisissez-y d'abord autre chose, ou supprimez-les.",
   "full.taken": "{name} a déjà quelque chose à ce moment-là.",
   "full.then": "{name} n'a plus de place à ce moment-là.",
   "full.now": "{name} n'a plus de place.",
@@ -172,6 +184,12 @@ export const fr = translation<typeof en>()({
   "elsewhere.waits":
     "« {item} » n'est pas encore sur la page en {languages}. Publiez aussi cette langue pour l'y mettre.",
   "elsewhere.gone": "« {item} » disparaît aussi de la page en {languages}.",
+  "move.languages":
+    "La page se déplace aussi en {languages}, car toutes les langues partagent la page au-dessus.",
+  "move.below": {
+    one: "{count} page en dessous suit. Son ancienne adresse mène à la nouvelle.",
+    other: "{count} pages en dessous suivent. Leurs anciennes adresses mènent aux nouvelles.",
+  },
   "elsewhere.empty":
     "« {field} » n'aurait pas assez à montrer en {languages}. Publiez aussi cette langue.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",

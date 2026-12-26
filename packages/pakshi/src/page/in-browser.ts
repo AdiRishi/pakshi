@@ -1,4 +1,5 @@
 import type { InputsOfForm } from "@repo/definition";
+import { cameFromHeader } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 import { isRedirect, type AnyRouter } from "@tanstack/react-router";
 
@@ -15,10 +16,23 @@ import { forgetOthers, keep, noticeUse } from "./waiting.ts";
 
 /** The server function that the plugin wrote for a query or an action. */
 interface ServerFunction {
-  (options: { readonly data: ValueObject | FormData }): Promise<Returned>;
+  (options: {
+    readonly data: ValueObject | FormData;
+    readonly headers?: HeadersInit;
+  }): Promise<Returned>;
   readonly url: string;
 }
 type FindRouter = () => AnyRouter | Promise<AnyRouter>;
+
+/**
+ * The page that the visitor leaves, for a query of the next one. The browser already names that one
+ * as the page that asks.
+ */
+function pageBefore({ state: { resolvedLocation } }: AnyRouter) {
+  const { href } = location;
+  const before = resolvedLocation && new URL(resolvedLocation.href, href).href;
+  return before === undefined || before === href ? {} : { [cameFromHeader]: before };
+}
 
 /** A query, as the browser has it. */
 export function query(serverFunction: ServerFunction, findRouter: FindRouter) {
@@ -26,7 +40,8 @@ export function query(serverFunction: ServerFunction, findRouter: FindRouter) {
   const read = async (input: ValueObject = {}) => {
     const data = pack(input);
     if (data instanceof FormData) throw new Error("A query takes no file. Use an action.");
-    const answer = await serverFunction({ data });
+    const headers = pageBefore(await findRouter());
+    const answer = await serverFunction({ data, headers });
     return answer instanceof Response ? saveFile(answer) : answer;
   };
   return Object.assign(read, { [about]: { kind: "query", url: serverFunction.url } });

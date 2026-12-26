@@ -49,6 +49,7 @@ export const words = inLanguages({
     lacks: (languages: readonly string[]) =>
       `Not in ${new Intl.ListFormat("en").format(languages)}`,
     lastChange: "Last change",
+    onlineSince: "Online since",
     lastChangeBy: (moment: string, name: string) => `${moment}, ${name}`,
   },
   fr: {
@@ -94,6 +95,7 @@ export const words = inLanguages({
       `Incomplet en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
     lacks: (languages) => `Pas en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
     lastChange: "Dernière modification",
+    onlineSince: "En ligne depuis",
     lastChangeBy: (moment, name) => `${moment}, ${name}`,
   },
 });

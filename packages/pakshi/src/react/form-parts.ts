@@ -81,6 +81,11 @@ export interface FormParts<I, Codes extends string = never> {
    */
   readonly refused: { readonly code: PageRefusalCode | Codes; readonly message: string } | null;
   readonly pending: boolean;
+  /**
+   * Whether it has just worked, for a form that stays: `<output>{form.done && "Saved."}</output>`. A
+   * screen reader says what comes into an `<output>` that is there already.
+   */
+  readonly done: boolean;
 }
 export type FormChildren<I, Codes extends string = never> = (
   form: FormParts<I, Codes>,
@@ -109,6 +114,7 @@ export interface AnyFormParts {
   readonly errors: { readonly [name: string]: string };
   readonly refused: { readonly code: string; readonly message: string } | null;
   readonly pending: boolean;
+  readonly done: boolean;
 }
 
 interface FormState {
@@ -122,13 +128,14 @@ interface FormState {
   readonly errors: { readonly [name: string]: string };
   readonly refused: AnyFormParts["refused"];
   readonly pending: boolean;
+  readonly done: boolean;
 }
 
 const isIn = (start: InputOfField["start"], value: string) =>
   Array.isArray(start) ? start.includes(value) : start === value;
 
 /** Makes what the children get, and remembers which mistakes they have looked at. */
-export function partsOf({ id, inputs, fixed, typed, errors, refused, pending }: FormState) {
+export function partsOf({ id, inputs, fixed, typed, errors, refused, pending, done }: FormState) {
   const shown = new Set<string>();
   const attributes = (name: string): InputAttributes & Pick<InputOfField, "type"> => {
     const known = inputs[name];
@@ -195,6 +202,7 @@ export function partsOf({ id, inputs, fixed, typed, errors, refused, pending }: 
       return refused;
     },
     pending,
+    done,
   };
   return {
     parts,

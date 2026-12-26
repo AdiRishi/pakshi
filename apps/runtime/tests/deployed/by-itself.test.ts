@@ -83,6 +83,8 @@ it("does at once what a rewind or a restore has left as due since ever", async (
 it("does what is long overdue, also while somebody visits all the time", async () => {
   await goLive(often);
   await settled();
+  // Its own schedule would add one if a minute begins meanwhile.
+  await rows("UPDATE pakshi_schedules SET next_at = ?", Date.now() + 3_600_000);
   const before = (await seen()).length;
   await rows(
     `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)

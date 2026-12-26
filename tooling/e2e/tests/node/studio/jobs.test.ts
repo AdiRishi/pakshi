@@ -4,6 +4,7 @@ import { it } from "vitest";
 import {
   addClub,
   addFair,
+  addGuide,
   addJumper,
   addPerson,
   advanceTo,
@@ -519,6 +520,44 @@ it("keeps a table from a word processor in one piece, also with a list in a cell
   ]);
 });
 
+it("links a text and a button to a page of the website", async () => {
+  const id = await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "News");
+  await page.locator(`a[href$="${id}"]`).click();
+  await page.getByRole("textbox", { name: "Body" }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Page" }).fill("home");
+  await page.getByRole("option", { name: "Homepage" }).click();
+  await dialog.getByRole("button", { name: "Set the link" }).click();
+  const next = page.getByRole("group", { name: "Read next" });
+  await next.getByRole("combobox", { name: "Page" }).fill("home");
+  await page.getByRole("option", { name: "Homepage" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  const { languages } = await staff.call("content.open", { collection: "articles", id });
+  const [english] = languages;
+  expect(english?.values["next"]).toBe("pakshi-page:homepage/homepage");
+  expect(JSON.stringify(english?.values["body"])).toContain("pakshi-page:homepage/homepage");
+});
+
+it("moves the pages below a page along with it", async () => {
+  const top = await addGuide("Starting school");
+  await addGuide("What to bring", top);
+  expect(await visit("/guides/starting-school/what-to-bring")).toContain("What to bring");
+  const page = await openStudio();
+  await openPage(page, "Website", "Guides for families");
+  await page.getByRole("link", { name: "Starting school" }).click();
+  await page.getByRole("textbox", { name: "Web address" }).fill("first-day");
+  await expect(page.getByText("1 page below this one moves along.")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
+  expect(await visit("/guides/first-day/what-to-bring")).toContain("What to bring");
+});
+
 it("leads from the settings to what isn't translated yet", async () => {
   await addJumper("Hat for the summer", 1);
   const page = await openStudio();
@@ -699,7 +738,7 @@ it("deletes a whole list, goes on after the window closed, and names the one tha
   await next.getByRole("button", { name: "Go on" }).click();
   const outcome = next.getByRole("alert");
   await expect(outcome).toContainText("29 are deleted. 1 stayed as it was.");
-  await expect(outcome).toContainText("Class outing 1: Club places still needs this.");
+  await expect(outcome).toContainText("Class outing 1: “Noah” in Club places still needs this.");
 });
 
 it("deletes the whole list that somebody saw, and nothing that came in since", async () => {

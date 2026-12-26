@@ -67,6 +67,7 @@ import { RepeatEntry } from "./repeat-entry.tsx";
 import { SendBackDialog } from "./send-back.tsx";
 import { Sharing } from "./sharing.tsx";
 import { EntryMark } from "./state.tsx";
+import { useTree } from "./tree.tsx";
 import { useDraft } from "./use-draft.ts";
 import { useEntryMenu } from "./use-entry-menu.tsx";
 import { useOnline, versionsQuery } from "./use-online.ts";
@@ -196,6 +197,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const asksLanguage = languages.length > 1 && !isSameEverywhere(collection);
 
   const values = valuesIn(fields, now, language);
+  const tree = useTree({ fields, values, opened, language });
   const titles = opened?.titles ?? [];
   const { title: named } = collection;
   const ownTitle =
@@ -330,6 +332,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
 
   const place: Editing = {
     collection: name,
+    addressAbove: tree.addressAbove,
     area: "content",
     language,
     titles,
@@ -341,16 +344,20 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     reached,
     below: ({ field, path: at, onChange }) => {
       const isShared = !fields[at] || !differsByLanguage(fields[at]);
-      if (otherLanguage === undefined || otherLanguage === language || isShared) return null;
+      if (otherLanguage === undefined || otherLanguage === language || isShared)
+        return tree.noteAt(at);
       return (
-        <OtherLanguage
-          language={otherLanguage}
-          name={at}
-          field={field}
-          value={valuesIn(fields, now, otherLanguage)[at]}
-          titles={titles}
-          onCopy={onChange}
-        />
+        <>
+          {tree.noteAt(at)}
+          <OtherLanguage
+            language={otherLanguage}
+            name={at}
+            field={field}
+            value={valuesIn(fields, now, otherLanguage)[at]}
+            titles={titles}
+            onCopy={onChange}
+          />
+        </>
       );
     },
   };

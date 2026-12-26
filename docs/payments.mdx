@@ -226,7 +226,7 @@ async function askForTheRest(bookingId: string) {
 
 **Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer. Who that is depends on what you pass:
 
-- **With an email in `buyer`, or an account, the bill is theirs,** whoever pays. The receipt and the invoice go to them, and the grandmother can't give the money back. Once they sign in with that email, `site.payments` has it for them.
+- **With an email in `buyer`, or an account, the bill is theirs,** whoever pays. The receipt and the invoice go to them, and the grandmother can't give the money back. If they have an account with that email, `site.payments` has it for them, and otherwise once they sign in with it. What `opens` names opens for them too, so a father can pay a course for his daughter. If she has never signed in, she is in Studio under People from then on, and the course waits until she does. With `join: "invited"`, invite her.
 - **With neither, the buyer is whoever pays it.** The page asks them for an email. If several people open the `url`, the one whose money arrived counts.
 - **A new plan belongs to whoever pays the first time,** unless an account started it. It's their card, so they have to be able to stop it. Whoever pays a later month for somebody else pays that one month. The page says so, their card isn't kept, and the owner of the plan gets a link for the next one. An owner who opens the link on another device can sign in there first, and then their card is kept.
 
@@ -443,7 +443,7 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
 - **Somebody who is signed in finds only what their account bought or paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest bought moves to their account when they sign in with the same email address.
 - **In a page, `site.payments` is about the visitor.** `refund` gives back only what they bought, and cancels only their own record, or one without an owner that they bought. Anything else is `not_found`, also a bill that they paid for somebody else. `list` and `bills` show everything about a record of their own, and of any other only what they bought or started. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and go on with `site.system.payments`.
-- **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
+- **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent. `opens` opens at once too, and an address that you pass becomes a person in Studio. So for something free, give the action `signedIn: true` or a `limit`.
 - **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.
 
 ## Providers

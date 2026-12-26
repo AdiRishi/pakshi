@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { ImportCalls } from "@repo/data/contract/importing";
+import { importModule } from "@repo/data/runtime";
 import { acceptedFormats, formatReasons, releasedFormat } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { commandReasons, commandVersion, releasedCommandVersion } from "@repo/definition/hosting";
@@ -53,8 +53,7 @@ it("goes on with commands from before", async () => {
     apart: SiteDefinitionSchema,
     parts: {
       ...endpointsOf(DeploymentApi),
-      ...partsOf([ImportCalls]),
-      ...Object.fromEntries<Part>(operationsOf([filesModule])),
+      ...Object.fromEntries<Part>(operationsOf([importModule, filesModule])),
     },
   });
   await expect(kept).resolves.toBeUndefined();

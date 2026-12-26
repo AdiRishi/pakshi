@@ -23,13 +23,13 @@ export const site = defineSite({
       warehouse: field.boolean({
         label: "Works in the warehouse",
         help: "Volunteers. They see today's parcels and vans, and write down donations.",
-        visitor: "hidden",
+        visitor: "read",
       }),
       partnerId: field.reference({
         to: "partners",
         label: "Sends families for",
         optional: true,
-        visitor: "hidden",
+        visitor: "read",
       }),
     },
   },

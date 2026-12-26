@@ -103,6 +103,8 @@ export function Form<const N extends FormName>({
     errors: Object.fromEntries(Object.entries(errors).filter(([name]) => name in inputs)),
     refused: message,
     pending,
+    // Then `thanks` stands in its place.
+    done: false,
   });
 
   const content =

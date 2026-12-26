@@ -68,6 +68,7 @@ function openPage() {
       seoFromEntry: seo,
     })),
     addresses: [],
+    tree: null,
     actions: [],
     described: {},
     titles: [],

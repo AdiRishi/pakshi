@@ -1,0 +1,142 @@
+import { currentContext, isPressed } from "../calling/context.ts";
+import type { NewCookie } from "../calling/cookies.ts";
+import { rememberInAddress, signedInRedirect } from "../calling/redirect.ts";
+import { leadTo } from "../page/go.ts";
+import type { Go } from "../page/types.ts";
+import type { Scope } from "../scope.ts";
+
+/** What a sign-in page shows to one browser. */
+export interface OpenedSignIn {
+  /**
+   * Where a code went, or `null` if the page still asks for an address. It is whole once, right after
+   * the code went out. Whoever opens the page later reads "a…@home.example".
+   */
+  readonly sentTo: string | null;
+  /** Where they go afterwards. Give it to `check` and `google`. */
+  readonly returnTo: string;
+  /** Why they are here again, in their language. It is there once. */
+  readonly problem: string | null;
+  /**
+   * What happens afterwards with a form that somebody sent before they were signed in. It can have been
+   * somebody else at this computer, so show it with a link to `deleteAt`, such as "This wasn't me".
+   */
+  readonly waits: { readonly says: string; readonly deleteAt: string } | null;
+  /** What `signInWith` in your definition allows. */
+  readonly ways: readonly ("email" | "google")[];
+  /** With "anyone", the first sign-in also makes the account. */
+  readonly join: "anyone" | "invited";
+}
+
+interface ReturnTo {
+  /** A page of your site. An address of another site is ignored. */
+  readonly returnTo?: string | null | undefined;
+}
+
+/** Signs a visitor in on a page of your own. */
+export interface SignIn {
+  /**
+   * What the page shows, for a query. Somebody who is signed in already goes on at once. The address of
+   * the page says where to, in `?returnTo=`. Whoever comes without that goes back to the page that they
+   * came from, or to `pages.afterSignIn`.
+   */
+  open(options?: ReturnTo): Promise<OpenedSignIn>;
+  /**
+   * Emails a code, for an action. The answer is the same for an address that has no account. Pakshi
+   * limits how many codes one address and one network get, and refuses more with `too_many`.
+   */
+  send(email: string): Promise<void>;
+  /** Emails a code once more to the address that got the last one from this browser. */
+  sendAgain(): Promise<void>;
+  /**
+   * Signs the visitor in with the code that they typed, for an action. Return what it gives, and they go
+   * to `returnTo`, or first to Pakshi's page for the account fields that are required. A wrong code is
+   * refused with `invalid`.
+   */
+  check(typed: { readonly code: string } & ReturnTo): Promise<Go>;
+  /** Leads to Google, for an action. Return what it gives. */
+  google(options?: ReturnTo): Promise<Go>;
+  /** Asks for an address again, in place of the code. */
+  startOver(): Promise<void>;
+}
+
+const takeAway = (kept: NewCookie["kept"]): NewCookie => ({ kept, value: null, seconds: 0 });
+
+/** A path of the site is another page than the one where people sign in. */
+const isElsewhere = (path: string, signInPath: string) => path.split("?")[0] !== signInPath;
+
+/** Otherwise a link of somebody else could sign a visitor in to an account of theirs. */
+function inAction(name: string) {
+  if (!isPressed())
+    throw new Error(
+      `site.accounts.${name} works only when a visitor presses something, because any link can lead to a page. Call it in an action().`,
+    );
+  return currentContext();
+}
+
+export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definition">): SignIn {
+  const leave = (cookies: readonly string[]) => void currentContext().newCookies.push(...cookies);
+  const browserOf = ({ origin, reads }: ReturnType<typeof currentContext>) => ({ origin, reads });
+  const goWith = ({
+    to,
+    cookies,
+  }: {
+    readonly to: string;
+    readonly cookies: readonly string[];
+  }) => {
+    leave(cookies);
+    return leadTo({ url: to });
+  };
+  return {
+    async open({ returnTo: given } = {}) {
+      const context = currentContext();
+      const { cameFrom, origin, page } = context;
+      const own = definition.pages.signIn;
+      const returnTo = given ?? new URL(page, origin).searchParams.get("returnTo");
+      if (!returnTo && cameFrom !== null && own !== undefined && isElsewhere(cameFrom, own))
+        throw rememberInAddress(own, cameFrom);
+      const { isSignedIn, cookies, ...opened } = await ask("accounts.open_sign_in", {
+        browser: browserOf(context),
+        signingIn: context.signingIn,
+        waiting: context.waiting,
+        returnTo: returnTo ?? cameFrom,
+      });
+      if (isSignedIn) throw signedInRedirect(context, opened.returnTo);
+      leave(cookies);
+      return opened;
+    },
+    async send(email) {
+      const context = inAction("signIn.send");
+      const { signingIn } = context;
+      const browser = browserOf(context);
+      leave((await ask("accounts.send_code", { browser, signingIn, email })).cookies);
+    },
+    async sendAgain() {
+      const context = inAction("signIn.sendAgain");
+      const { signingIn } = context;
+      const browser = browserOf(context);
+      leave((await ask("accounts.send_code", { browser, signingIn, email: null })).cookies);
+    },
+    async check({ code, returnTo = null }) {
+      const context = inAction("signIn.check");
+      const { signingIn } = context;
+      const browser = browserOf(context);
+      return goWith(await ask("accounts.check_code", { browser, signingIn, code, returnTo }));
+    },
+    async google({ returnTo = null } = {}) {
+      const browser = browserOf(inAction("signIn.google"));
+      return goWith(await ask("accounts.go_to_google", { browser, returnTo }));
+    },
+    async startOver() {
+      inAction("signIn.startOver").newCookies.push(takeAway("signing-in"));
+    },
+  };
+}
+
+/** Ends the session, and takes its cookie out of the browser. */
+export const signOutWith =
+  ({ ask }: Pick<Scope, "ask">) =>
+  async ({ everywhere = false }: { readonly everywhere?: boolean } = {}) => {
+    const { newCookies } = inAction("signOut");
+    await ask("accounts.sign_out", { everywhere });
+    newCookies.push(takeAway("session"), takeAway("signing-in"));
+  };

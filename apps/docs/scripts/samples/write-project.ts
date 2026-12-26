@@ -93,7 +93,7 @@ export async function writeProject(page: Page, folder: string): Promise<Project>
   if (usesBlocks) {
     await write("src/routes/index.tsx", homepage);
     await write("package.json", JSON.stringify({ type: "module", dependencies: { pakshi: "*" } }));
-    await run(pakshi, ["add", "header"], { cwd: folder });
+    await run(pakshi, ["add", "header", "sign-in", "account"], { cwd: folder });
   }
   const hasSite = page.samples.some(({ title }) => title === "src/site.ts");
   if (hasSite) {

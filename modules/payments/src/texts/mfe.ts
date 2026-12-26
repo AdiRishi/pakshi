@@ -24,6 +24,8 @@ export const mfe = translation<typeof en>()({
     "Sa pey enn an. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin lane.",
   once_year_for:
     "Sa pey enn an pou {name}. Nou pa gard ou kart, ek nou pou avoy {name} enn lien par imel pou prosin lane.",
+  goesTo: "Ou pe pey sa pou enn lot dimounn. Li pou al lor so kont.",
+  goesTo_for: "Ou pe pey sa pou {name}. Li pou al lor so kont.",
   isYours: "Eski sa ou labonnman? Konekte pou gard ou kart.",
   stopsNow: 'Sa pe ranplas "{plan}", ki pe arete aster.',
   stopsOn: 'Sa pe ranplas "{plan}", ki pou arete le {day}.',

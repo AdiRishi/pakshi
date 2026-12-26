@@ -1,4 +1,4 @@
-import { call, calls } from "@repo/module/contract";
+import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 const where = {
@@ -25,27 +25,35 @@ const Found = Schema.Struct({
 });
 export type Found = typeof Found.Type;
 
+const who = { visitor: true } as const;
+
 /** What `site.search` asks the Runtime for. Both answer with the best first, each entry once. */
-export const SearchCalls = calls(
-  call("search.find", {
-    input: {
-      words: Schema.String,
-      ...where,
-      /** `null` on a site with one language. */
-      languages: Schema.NullOr(Schema.NonEmptyArray(Schema.String)),
-    },
-    output: Schema.Array(Found),
-    reads: true,
-  }),
-  call("search.like", {
-    /** One collection with the ID of an entry. */
-    input: {
-      entry: Schema.Record(Schema.String, Schema.String),
-      ...where,
-      /** `null` on a site with one language. */
-      language: Schema.NullOr(Schema.String),
-    },
-    output: Schema.Array(Found),
-    reads: true,
-  }),
-);
+export const search = contract("search", {
+  operations: {
+    find: operation({
+      says: "Finds entries by their meaning and by their words.",
+      input: {
+        words: Schema.String,
+        ...where,
+        /** `null` on a site with one language. */
+        languages: Schema.NullOr(Schema.NonEmptyArray(Schema.String)),
+      },
+      output: Schema.Array(Found),
+      who,
+      reads: true,
+    }),
+    like: operation({
+      says: "Finds entries that are like this one.",
+      /** One collection with the ID of an entry. */
+      input: {
+        entry: Schema.Record(Schema.String, Schema.String),
+        ...where,
+        /** `null` on a site with one language. */
+        language: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Array(Found),
+      who,
+      reads: true,
+    }),
+  },
+});

@@ -769,3 +769,75 @@ it("deletes nothing from a list by state when another article has come into it",
   const now = await olga.call("content.list", { ...online, total: true });
   expect(now.items.map(({ id }) => id).toSorted()).toEqual(["draft", "storm"]);
 });
+
+it("finds a place by the town of its address, and names what still needs it", async () => {
+  await openSite(
+    siteOf({
+      collections: {
+        halls: {
+          made: "content",
+          fields: {
+            name: { kind: "text" },
+            address: { kind: "address" },
+            contact: {
+              kind: "group",
+              fields: { person: { kind: "text" }, door: { kind: "text", private: true } },
+            },
+          },
+        },
+        events: {
+          made: "content",
+          label: "Events",
+          fields: { title: { kind: "text" }, hallId: { kind: "reference", to: "halls" } },
+        },
+      },
+    }),
+  );
+  const olga = await openAsOwner("Olga");
+  const save = (collection: string, id: string, values: Readonly<Record<string, Json>>) =>
+    olga.call("content.save_draft", {
+      collection,
+      id,
+      language: "en",
+      values,
+      seo: null,
+      revision: null,
+    });
+  const address = { line1: "1 Mill Lane", city: "Leeds", postcode: "LS1 1AA", country: "GB" };
+  const { revision } = await save("halls", "mill", {
+    name: "The Mill",
+    address,
+    contact: { person: "Bela", door: "4711" },
+  });
+  const find = async (search: string) => {
+    const all = { show: "all", where: {}, orderBy: [], cursor: null } as const;
+    const { items } = await olga.call("content.list", {
+      collection: "halls",
+      language: "en",
+      search,
+      ...all,
+    });
+    return items.map(({ title }) => title);
+  };
+  expect(await find("leeds")).toEqual(["The Mill"]);
+  expect(await find("bela")).toEqual(["The Mill"]);
+  // Nobody would see in the list why this was found.
+  expect(await find("4711")).toEqual([]);
+
+  const publish = (collection: string, id: string, seen: string) =>
+    olga.call("content.publish", { collection, id, languages: ["en"], revision: seen });
+  const online = await publish("halls", "mill", revision);
+  for (const [id, title] of [
+    ["fair", "Spring fair"],
+    ["ball", "Winter ball"],
+  ] as const)
+    await publish("events", id, (await save("events", id, { title, hallId: "mill" })).revision);
+  await expect(
+    olga.call("content.delete", { collection: "halls", id: "mill", revision: online.revision }),
+  ).rejects.toMatchObject({
+    code: "in_use",
+    message: expect.stringMatching(
+      /^“(?:Winter ball|Spring fair)” and 1 more in Events still need/u,
+    ),
+  });
+});

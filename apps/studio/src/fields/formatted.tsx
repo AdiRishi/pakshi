@@ -1,5 +1,5 @@
 import { blockLabelOf, type FieldDefinition } from "@repo/definition";
-import { isSafeLink } from "@repo/definition/wire";
+import { isSafeLink, linkedPage } from "@repo/definition/wire";
 import { TextLink } from "@repo/ui";
 import type { ReactNode } from "react";
 
@@ -8,7 +8,7 @@ import { useWords } from "../i18n/words.ts";
 import type { Titles } from "./describe.ts";
 import type { Line, Run } from "./lines.ts";
 import { plainAddress } from "./lookalikes.ts";
-import { ShowAll } from "./show.tsx";
+import { Reference, ShowAll } from "./show.tsx";
 import { words } from "./words.ts";
 
 interface FormattedProps {
@@ -31,7 +31,7 @@ function ShowLine({ field, line, titles }: Omit<FormattedProps, "lines"> & { lin
   const text = useWords(words);
   switch (line.kind) {
     case "words": {
-      const said = line.runs.map((run, place) => <ShowRun key={place} run={run} />);
+      const said = line.runs.map((run, place) => <ShowRun key={place} run={run} titles={titles} />);
       const { as, depth, number = 1 } = line;
       if (as === "paragraph") return <p className="whitespace-pre-line">{said}</p>;
       if (as === "quote")
@@ -80,11 +80,22 @@ const Kind = ({ children }: { children: string }) => (
   <span className="text-muted-foreground me-2 text-xs font-normal">{children}</span>
 );
 
-function ShowRun({ run: { text, isBold, isItalic, href, isChanged } }: { run: Run }) {
+function ShowRun({ run, titles }: { run: Run; titles: Titles }) {
+  const { text, isBold, isItalic, href, isChanged } = run;
   let said: ReactNode = text;
   if (isItalic) said = <em>{said}</em>;
   if (isBold) said = <strong>{said}</strong>;
-  if (href !== undefined)
+  const page = linkedPage(href ?? "");
+  if (page)
+    said = (
+      <>
+        {said}{" "}
+        <span className="text-muted-foreground">
+          (<Reference collection={page.collection} id={page.id} titles={titles} />)
+        </span>
+      </>
+    );
+  else if (href !== undefined)
     said = (
       <>
         {isSafeLink(href) ? (
