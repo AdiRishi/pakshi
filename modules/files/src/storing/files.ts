@@ -15,6 +15,12 @@ import { forgetFiles, isUnused } from "./forget.ts";
 import { Storage } from "./storage.ts";
 import { columnsOf, Stored } from "./stored.ts";
 
+const hashOf = (file: File) =>
+  Effect.promise(async () =>
+    Buffer.from(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())).toString("hex"),
+  );
+const readId = rowsOf(Schema.Struct({ id: Schema.String }));
+
 /** The subtitles of a day-long film are smaller than this. */
 const mostTextBytes = 5 * megabyte;
 
@@ -77,10 +83,17 @@ const make = Effect.gen(function* () {
         added_at: now,
         uploaded_at: now,
         unused_since: now,
+        sent: yield* hashOf(file),
       })}`.pipe(Effect.orDie);
       yield* storage.put(id, body);
       return id;
     }),
+
+    findSame: Effect.fnUntraced(function* (file, among) {
+      const found = yield* readId(sql`SELECT id FROM files
+        WHERE sent = ${yield* hashOf(file)} AND ${isOneOf(sql, "id", among)}`);
+      return found.map(({ id }) => id);
+    }, Effect.orDie),
 
     readBytes: Effect.fn("Files.readBytes")(function* (id) {
       const [found] = yield* Effect.orDie(

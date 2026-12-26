@@ -15,6 +15,11 @@ const language = Schema.NullOr(Schema.String);
 /** A paragraph, or a line of subtitles with the second when it is said. */
 const Line = Schema.Struct({ at: Schema.NullOr(Schema.Finite), text: Schema.String });
 export type Line = typeof Line.Type;
+/** `null` for what is empty, and for what the live release has no field for. */
+export const ItemValues = Schema.Record(
+  Schema.String,
+  Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+);
 const FieldText = Schema.Struct({ field: Schema.String, lines: Schema.Array(Line) });
 export type FieldText = typeof FieldText.Type;
 
@@ -66,8 +71,12 @@ export const published = contract("published", {
         /** The name of a field with `list`. */
         list: Schema.String,
         ids,
+        /** Texts and numbers of an item that aren't translated, which come as `values`. */
+        fields: Schema.optionalKey(Schema.Array(Schema.String)),
       },
-      output: Schema.Array(Schema.Struct({ entry: Schema.String, item: Schema.String })),
+      output: Schema.Array(
+        Schema.Struct({ entry: Schema.String, item: Schema.String, values: ItemValues }),
+      ),
       ...reads,
     }),
     ids: operation({
