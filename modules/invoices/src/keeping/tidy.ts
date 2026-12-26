@@ -1,3 +1,4 @@
+import { keepObjects } from "@repo/definition/hosting";
 import { Database, Jobs } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -31,15 +32,24 @@ const forgetOld = Effect.gen(function* () {
   const day = yield* today;
   const old = yield* findStored(sql`id IN (SELECT id FROM invoices_documents
     WHERE keep_until <= ${day} ORDER BY keep_until LIMIT ${atOnce})`);
-  if (!old.length) return;
-  // The bucket first. The other way round, a copy could stay that nobody knows of.
-  yield* inBucket((bucket) =>
-    bucket.delete(old.flatMap(({ content }) => [fileOf(content, "json"), fileOf(content, "pdf")])),
-  );
-  yield* sql`DELETE FROM invoices_documents WHERE ${sql.in(
-    "id",
-    old.map(({ id }) => id),
-  )}`;
+  const now = yield* Clock.currentTimeMillis;
+  if (old.length) {
+    const keys = old.flatMap(({ content }) => [fileOf(content, "json"), fileOf(content, "pdf")]);
+    yield* (yield* Database).batch([
+      sql`INSERT OR IGNORE INTO invoices_expired SELECT value,${now + keepObjects} FROM json_each(${JSON.stringify(keys)})`,
+      sql`DELETE FROM invoices_documents WHERE ${sql.in(
+        "id",
+        old.map(({ id }) => id),
+      )}`,
+    ]);
+  }
+  const due = yield* sql<{
+    key: string;
+  }>`SELECT key FROM invoices_expired WHERE remove_at<=${now} LIMIT ${2 * atOnce}`;
+  if (!due.length) return;
+  const keys = due.map((row) => row.key);
+  yield* inBucket((bucket) => bucket.delete(keys));
+  yield* sql`DELETE FROM invoices_expired WHERE ${sql.in("key", keys)}`;
 });
 
 export const tidy = Effect.gen(function* () {

@@ -1,7 +1,7 @@
 import type { DurableObjectStorage, R2Bucket } from "@cloudflare/workers-types";
 import {
   type BackupAction,
-  fileBatch,
+  keptNights,
   type Night,
   nights,
   ownFolder,
@@ -21,38 +21,31 @@ export const wantedFiles = (storage: DurableObjectStorage) =>
     Array.from(storage.sql.exec(sql).raw<[string, number]>(), ([key, bytes]) => ({ key, bytes })),
   );
 
-const keep = 7;
 const oneDay = 86_400_000;
 
 async function expire(bucket: R2Bucket, day: string) {
   const before =
-    nights + new Date(Date.parse(day) - (keep - 1) * oneDay).toISOString().slice(0, 10);
+    nights + new Date(Date.parse(day) - (keptNights - 1) * oneDay).toISOString().slice(0, 10);
   const { objects, truncated } = await bucket.list({ prefix: nights });
   const keys = objects.map((file) => file.key).filter((key) => key < before);
   if (keys.length) await bucket.delete(keys);
   return Number(truncated && keys.length === objects.length);
 }
 
-interface FileSize {
-  key: string;
-  bytes: number;
-}
-
-async function filesOf(bucket: R2Bucket, folder: string, page: number) {
-  const inventory = await bucket.get(folder + "inventory/" + page);
-  if (!inventory) throw new Error("The file list is missing.");
-  const files = await inventory.json<FileSize[]>();
-  for (let i = 0; i < files.length; i += 3)
-    await Promise.all(
-      files.slice(i, i + 3).map(async ({ key, bytes }) => {
-        if (key.startsWith(ownFolder)) throw new Error("A private Pakshi file can't be copied.");
-        const file = await bucket.get(key);
-        if (!file || file.size !== bytes)
-          throw new Error("A file is missing or has the wrong size.");
-        const written = await bucket.put(folder + "files/" + key, file.body, {});
-        if (written.size !== bytes) throw new Error("A file didn't arrive whole.");
-      }),
-    );
+/** A list request checks up to a thousand objects without reading their contents. */
+async function missingFiles(bucket: R2Bucket, files: ReturnType<typeof wantedFiles>) {
+  const left = new Map(files.map(({ key, bytes }) => [key, bytes]));
+  const folders = new Set(files.map(({ key }) => key.slice(0, key.indexOf("/") + 1)));
+  for (const prefix of folders) {
+    if (prefix === ownFolder) throw new Error("A private Pakshi file cannot belong to a backup.");
+    let cursor: string | undefined;
+    do {
+      const listed = await bucket.list({ prefix, ...(cursor && { cursor }) });
+      for (const { key, size } of listed.objects) if (left.get(key) === size) left.delete(key);
+      cursor = listed.truncated ? listed.cursor : undefined;
+    } while (cursor);
+  }
+  return [...left.keys()];
 }
 
 /** Runs inside the site's object. A retry resumes from the last page saved in R2. */
@@ -76,14 +69,10 @@ export async function backUpNight(
       const takenAt = Date.now();
       const db = startSnapshot(storage, id, backupRules.without);
       const files = wantedFiles(storage);
-      const header = { ...aboutVersion(version), ...db, release, takenAt };
+      const missing = await missingFiles(bucket, files);
+      const header = { ...aboutVersion(version), ...db, release, takenAt, files, missing };
       await bucket.put(folder + "database.json", JSON.stringify(header));
-      for (let i = 0; i < files.length; i += fileBatch)
-        await bucket.put(
-          folder + "inventory/" + i / fileBatch,
-          JSON.stringify(files.slice(i, i + fileBatch)),
-        );
-      return files.length;
+      return missing.length;
     }
     case "records":
       return Number(
@@ -94,17 +83,16 @@ export async function backUpNight(
     case "close":
       discardSnapshot(storage, id);
       return 0;
-    case "files":
-      await filesOf(bucket, folder, action.page);
-      return 0;
     case "publish": {
-      const { pages, files } = action;
-      const marker = await bucket.put(
-        nights + day + ".json",
-        JSON.stringify({ id, pages, files }),
-        {},
+      const { pages, missing } = action;
+      const marker = await bucket.put(nights + day + ".json", JSON.stringify({ id, pages }), {});
+      const at = marker.uploaded.getTime();
+      storage.sql.exec(
+        `UPDATE pakshi_backups SET completed = ?, missing_since=CASE WHEN ? > 0 THEN coalesce(missing_since,?) END`,
+        at,
+        missing,
+        at,
       );
-      storage.sql.exec("UPDATE pakshi_backups SET completed = ?", marker.uploaded.getTime());
       return 0;
     }
   }

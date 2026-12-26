@@ -67,7 +67,7 @@ const preparePicture = Effect.fnUntraced(function* (id: string) {
 const forgetWhole = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
   yield* forgetUpload(id);
-  yield* sql`INSERT INTO files_deleted VALUES (${id})`;
+  yield* sql`INSERT INTO files_deleted (id) VALUES (${id})`;
   yield* sql`DELETE FROM files WHERE id = ${id}`;
 });
 

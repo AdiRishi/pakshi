@@ -73,5 +73,6 @@ export {
   snapshotPrefix,
   quoted,
   readSchemaSql,
-  fileBatch,
+  keptNights,
+  keepObjects,
 } from "./hosting/backups.ts";

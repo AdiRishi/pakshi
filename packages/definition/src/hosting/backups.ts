@@ -12,7 +12,8 @@ export const readSchemaSql = `SELECT type, name, sql FROM sqlite_schema WHERE sq
   AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
   ORDER BY type, name`;
 
-export const fileBatch = 100;
+export const keptNights = 7;
+export const keepObjects = (keptNights + 1) * 86_400_000;
 
 export interface Night {
   readonly day: string;
@@ -21,17 +22,17 @@ export interface Night {
 
 export type BackupAction =
   | { kind: "expire" | "begin" | "close" }
-  | { kind: "records" | "files"; page: number }
-  | { kind: "publish"; pages: number; files: number };
+  | { kind: "records"; page: number }
+  | { kind: "publish"; pages: number; missing: number };
 
 /** Only page counts cross the Workflow boundary. The site's data stays in its bucket. */
 export async function copyNight(run: (name: string, action: BackupAction) => Promise<number>) {
   let expired = 0;
   while (await run(`Expire ${expired}`, { kind: "expire" })) expired++;
-  let files = 0;
+  let missing = 0;
   let page = 0;
   try {
-    files = await run("Take snapshot", { kind: "begin" });
+    missing = await run("Take snapshot", { kind: "begin" });
     let more;
     do {
       more = await run(`Records ${page}`, { kind: "records", page });
@@ -40,6 +41,5 @@ export async function copyNight(run: (name: string, action: BackupAction) => Pro
   } finally {
     await run("Close snapshot", { kind: "close" });
   }
-  for (let n = 0; n * fileBatch < files; n++) await run(`Files ${n}`, { kind: "files", page: n });
-  await run("Publish", { kind: "publish", pages: page, files });
+  await run("Publish", { kind: "publish", pages: page, missing });
 }

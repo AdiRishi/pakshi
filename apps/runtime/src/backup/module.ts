@@ -25,16 +25,21 @@ export const overdue = Effect.gen(function* () {
 
 export const backupsModule: Module<Bindings | Database | Jobs> = {
   id: "backups",
-  migrations: [["CREATE TABLE pakshi_backups (began INTEGER NOT NULL, completed INTEGER) STRICT"]],
+  migrations: [
+    [
+      "CREATE TABLE pakshi_backups (began INTEGER NOT NULL, completed INTEGER,missing_since INTEGER,source TEXT NOT NULL DEFAULT (lower(hex(randomblob(16))))) STRICT",
+    ],
+  ],
   prepare: () =>
     Effect.gen(function* () {
       if ((yield* Bindings).SIMULATED) return;
       const { sql } = yield* Database;
-      yield* sql`INSERT INTO pakshi_backups SELECT ${yield* Clock.currentTimeMillis},NULL WHERE NOT EXISTS (SELECT 1 FROM pakshi_backups)`;
+      yield* sql`INSERT INTO pakshi_backups (began,completed) SELECT ${yield* Clock.currentTimeMillis},NULL WHERE NOT EXISTS (SELECT 1 FROM pakshi_backups)`;
     }).pipe(Effect.orDie),
   backup: {
+    withoutKey: ["UPDATE pakshi_backups SET source=lower(hex(randomblob(16)))"],
     afterwards: [
-      "UPDATE pakshi_backups SET completed = NULL, began = CAST(unixepoch('subsec')*1000 AS INTEGER)",
+      "UPDATE pakshi_backups SET completed = NULL,missing_since=NULL, began = CAST(unixepoch('subsec')*1000 AS INTEGER)",
     ],
   },
   work: [
@@ -55,21 +60,42 @@ export const backupsModule: Module<Bindings | Database | Jobs> = {
     title: forStaff.said("backupStart"),
     advice: forStaff.said("backupAdvice"),
   }),
-  attention: Effect.map(overdue, (at) =>
-    at === null
-      ? []
-      : [
-          {
-            section: "problem",
-            kind: "backups.overdue",
-            needs: "settings.edit",
-            at,
-            title: forStaff.said("backupLate"),
-            detail: forStaff.said("backupAdvice"),
-            by: null,
-            opens: null,
-            count: null,
-          },
-        ],
-  ),
+  attention: Effect.gen(function* () {
+    const { sql } = yield* Database;
+    const [missing] = yield* sql<{
+      since: number;
+    }>`SELECT missing_since AS since FROM pakshi_backups WHERE missing_since IS NOT NULL`;
+    const at = yield* overdue;
+    const problem = {
+      section: "problem",
+      needs: "settings.edit",
+      by: null,
+      opens: null,
+      count: null,
+    } as const;
+    return [
+      ...(at === null
+        ? []
+        : [
+            {
+              ...problem,
+              kind: "backups.overdue",
+              at,
+              title: forStaff.said("backupLate"),
+              detail: forStaff.said("backupAdvice"),
+            },
+          ]),
+      ...(missing
+        ? [
+            {
+              ...problem,
+              kind: "backups.missing",
+              at: missing.since,
+              title: forStaff.said("backupMissing"),
+              detail: forStaff.said("backupFiles"),
+            },
+          ]
+        : []),
+    ];
+  }),
 };
