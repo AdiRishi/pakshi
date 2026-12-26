@@ -49,9 +49,10 @@ export const migrations: Migrations = [
       title TEXT NOT NULL, options TEXT NOT NULL, price INTEGER NOT NULL, added_at INTEGER NOT NULL,
       UNIQUE (owner, variant, note)) STRICT, WITHOUT ROWID`,
 
+    /* "goes_to" and "not_to" have countries, such as "GB", and IDs of zones. */
     `CREATE TABLE shop_deliveries (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, countries TEXT NOT NULL,
-      collects INTEGER NOT NULL, currency TEXT NOT NULL,
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, goes_to TEXT NOT NULL,
+      not_to TEXT NOT NULL DEFAULT '[]', collects INTEGER NOT NULL, currency TEXT NOT NULL,
       price INTEGER NOT NULL CHECK (price >= 0), free_from INTEGER) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_codes (
       code TEXT PRIMARY KEY, currency TEXT NOT NULL, percent INTEGER, amount INTEGER,
@@ -167,5 +168,12 @@ export const migrations: Migrations = [
     /* Whatever waits for somebody here. It stays small however many orders were sent. */
     `CREATE INDEX shop_orders_waiting ON shop_orders (coalesce(placed_at, updated_at), id)
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
+  ],
+  [
+    /* Places that staff named once, for several ways of delivery. "regions" are codes of the only country,
+       and "postcodes" its postcodes as "rules/postcodes.ts" reads them. */
+    `CREATE TABLE shop_zones (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, countries TEXT NOT NULL,
+      regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
   ],
 ];
