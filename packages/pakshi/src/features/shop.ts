@@ -1,3 +1,4 @@
+import { wireMoney } from "@repo/definition/wire";
 import type {
   Address,
   OnPage,
@@ -20,6 +21,7 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
+import { stockClient, type Stock } from "./stock.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
   fields: infer F extends Fields;
@@ -56,6 +58,7 @@ export interface Category extends CategoryName {
 }
 export interface Variant {
   readonly id: string;
+  readonly sku: string | null;
   /** Such as { Size: "S" }. */
   readonly options: { readonly [name: string]: string };
   readonly price: Money;
@@ -133,6 +136,11 @@ export interface Order {
     readonly id: string;
     readonly title: string;
     readonly options: { readonly [name: string]: string };
+    readonly productId: string;
+    readonly variantId: string;
+    readonly sku: string | null;
+    /** The price of one piece before discounts, as it was ordered. */
+    readonly price: Money;
     /** As it was ordered. */
     readonly quantity: number;
     /** How many the shop left out, or never sent because the order was cancelled. */
@@ -152,7 +160,7 @@ export interface Order {
   readonly total: Money;
   /** Where it goes, or `null` if the buyer collects it. */
   readonly address: Omit<Address, "name" | "phone"> | null;
-  readonly buyer: { readonly name: string; readonly email: string };
+  readonly buyer: { readonly name: string; readonly email: string; readonly phone: string | null };
   readonly accountId: string | null;
   /** `cash`: the buyer pays at the door, if staff have switched that on in Studio. */
   readonly payBy: "online" | "cash";
@@ -294,8 +302,29 @@ export interface ParcelReport {
    */
   unfit?: readonly { readonly line: string; readonly quantity: number }[];
 }
+export interface ReturnItem {
+  /** The ID of the order line. */
+  readonly line: string;
+  readonly quantity: number;
+  /** Whether the shop can sell these again. */
+  readonly restock: boolean;
+}
+
+export interface TakeBack {
+  /** A unique name for this return across the shop. Use it again on retry. */
+  readonly once: string;
+  /** Use "shelf" to leave out something that has yet to ship. */
+  readonly from: "buyer" | "shelf";
+  readonly things: readonly ReturnItem[];
+  /** Omit this to leave the buyer's payment alone. */
+  readonly refund?: Money;
+}
+
+type CancelParcel = Pick<TakeBack, "once" | "refund"> & { readonly parcel: number };
+
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
+  readonly stock: Stock;
   readonly orders: {
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
@@ -308,7 +337,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: WithStatus): Everything<Order>;
     /**
-     * Says that a parcel of a paid order is on its way, as staff do in Studio. The buyer gets an email.
+     * Says that a parcel is on its way, as staff do in Studio. The buyer gets an email.
      * `items` is what is in it. Without it, everything goes that still has to be sent and is there.
      *
      * It is refused as "condition" if nothing is left to send, if `items` has more of a line than is still
@@ -318,8 +347,8 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     send(which: { readonly id: string }, options?: SendOptions): Promise<void>;
     /**
      * Says what became of a parcel, such as from the webhook of a courier. A later report corrects the
-     * one before. Nothing is cancelled and no money moves: once a parcel is back or lost, staff decide in
-     * Studio what happens with its things.
+     * one before. Reporting delivery records the cash the courier collected. Correcting that report
+     * reverses the payment. Staff decide what happens to the items in a returned or lost parcel.
      *
      * If a parcel is delivered after staff have decided about it, Home tells them.
      *
@@ -328,6 +357,21 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
      * refused as "invalid" if several parcels have left and `parcel` doesn't say which one it is.
      */
     report(which: { readonly id: string }, report: ParcelReport): Promise<void>;
+    /** Tells the buyer they can come for the order. */
+    ready(which: { readonly id: string }): Promise<void>;
+    /** The buyer picked up the order. It need not have been marked ready. */
+    collected(which: { readonly id: string }): Promise<void>;
+    /** What the buyer paid for these pieces, after discounts. */
+    priceOf(
+      which: { readonly id: string },
+      change: Pick<TakeBack, "from" | "things">,
+    ): Promise<Money>;
+    /** Takes back part of an order or leaves it out before shipment. */
+    takeBack(which: { readonly id: string }, change: TakeBack): Promise<void>;
+    /** Puts a lost or returned parcel back in the queue to send. */
+    sendAgain(which: { readonly id: string }, options: { readonly parcel: number }): Promise<void>;
+    /** Cancels a lost or returned parcel. Pass a refund to give money back too. */
+    cancelParcel(which: { readonly id: string }, options: CancelParcel): Promise<void>;
     /**
      * Cancels a whole order and gives all of its money back. What wasn't sent can be bought again.
      * Your handlers hear "order.cancelled". A second time changes nothing.
@@ -400,6 +444,7 @@ export function shopClient(scope: Scope) {
       await ask("orders.all", { status: status ?? null, ...listing }),
     );
   return {
+    stock: stockClient(scope),
     products: {
       get: async (
         which: { readonly slug: string } | { readonly id: string },
@@ -439,7 +484,9 @@ export function shopClient(scope: Scope) {
         }),
       ),
     orders: {
-      get: async ({ link }: { readonly link: string }) => {
+      get: async (which: { readonly link: string } | { readonly id: string }) => {
+        if ("id" in which) return ask("orders.one", { id: which.id });
+        const { link } = which;
         currentContext().hasPrivateLink = true;
         return ask("shop.orders.get", { link });
       },
@@ -467,6 +514,34 @@ export function shopClient(scope: Scope) {
           ...(at && { at: at.getTime() }),
           ...(unfit && { unfit }),
         }),
+      ready: async ({ id }: { readonly id: string }) => {
+        await ask("orders.ready", { id });
+      },
+      collected: ({ id }: { readonly id: string }) => ask("orders.collected", { id }),
+      priceOf: (
+        { id }: { readonly id: string },
+        { from, things }: Pick<TakeBack, "from" | "things">,
+      ) => ask("orders.price_of", { id, from, things }),
+      takeBack: ({ id }: { readonly id: string }, { once, from, things, refund }: TakeBack) => {
+        const taken = { id, once, from, things };
+        return refund
+          ? ask("orders.take_back_and_refund", {
+              ...taken,
+              amount: wireMoney(refund.minorUnits, refund.currency),
+            })
+          : ask("orders.take_back", taken);
+      },
+      sendAgain: ({ id }: { readonly id: string }, { parcel }: { readonly parcel: number }) =>
+        ask("orders.send_again", { id, parcel }),
+      cancelParcel: ({ id }: { readonly id: string }, { once, parcel, refund }: CancelParcel) => {
+        const taken = { id, once, parcel };
+        return refund
+          ? ask("orders.cancel_parcel_and_refund", {
+              ...taken,
+              amount: wireMoney(refund.minorUnits, refund.currency),
+            })
+          : ask("orders.cancel_parcel", taken);
+      },
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },
   };

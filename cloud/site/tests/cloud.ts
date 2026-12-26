@@ -1,10 +1,14 @@
 import { hashOf, openCloudSite, type CloudSite } from "@repo/cloud-contract";
+import { standIn } from "@repo/cloud-engine/testing";
+import { bringAlong } from "@repo/cloud-projects/testing/bindings";
 import { passOn } from "@repo/cloud-projects/testing/pass-on";
 import { siteFormat } from "@repo/definition";
 import { noAddedModules } from "@repo/definition/hosting";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
 import { afterAll, inject, vi } from "vitest";
 import { z } from "zod";
@@ -27,19 +31,27 @@ import { site } from "../src/site";
 const Answer = z.object({ page: z.string() });
 type Page = "one" | "two" | "broken" | "shop";
 
-const { address, domains, runtime, secrets } = inject("cloud");
+const { address, domains, engine, secrets } = inject("cloud");
 passOn({ to: address, domains });
+Object.assign(env, { ENGINE: standIn(engine) });
 keepLastTime();
 skipPauses();
 
-export const local = await startTestSite(site, { secrets });
+/**
+ * Some jobs run every five minutes, and a test site does what is due after each step. So it starts right
+ * after such a moment, or the job would sometimes do what a test looks for before it can look.
+ */
+const fiveMinutes = 300_000;
+const now = new Date(Math.floor(Date.now() / fiveMinutes) * fiveMinutes + 1000);
+
+export const local = await startTestSite(site, { secrets, now });
 afterAll(() => local.stop());
 
 // All test files share one account, and one of them publishes a version that doesn't work.
 const operator = await local.visitor();
 await operator.run(() =>
   site.system.data.runtimes.create({
-    name: runtime,
+    name: engine.version,
     storedAt: site.now(),
     releasedAt: site.now(),
     oldestFormat: siteFormat,
@@ -56,7 +68,7 @@ function keepLastTime() {
   let last: ArrayBuffer | null = null;
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
-    if (!request.url.endsWith("/cloud-site.json")) return fetch(request);
+    if (!request.url.endsWith("?key=cloud-site.json")) return fetch(request);
     const headers = { ETag: '"last"' };
     if (request.method === "PUT") {
       last = await request.arrayBuffer();
@@ -82,7 +94,7 @@ function skipPauses() {
 export function before(address: string, work: () => Promise<void>) {
   const { fetch } = globalThis;
   globalThis.fetch = async (input, init) => {
-    if (new Request(input).url.includes(address)) {
+    if (decodeURIComponent(new Request(input).url).includes(address)) {
       globalThis.fetch = fetch;
       await work();
     }
@@ -203,11 +215,14 @@ export async function upload(
   if (!packed) throw new Error(`There is no build "${page}".`);
   const payload = { manifest: JSON.parse(packed.manifest) };
   const offer = () => ask((cloud) => cloud.project.offer({ params, payload }));
-  for (const { hash, url, headers } of (await offer()).missing) {
+  const { build, ...first } = await offer();
+  for (const hash of first.missing) {
     const bytes = Uint8Array.from(atob(packed.files[hash] ?? ""), (letter) => letter.charCodeAt(0));
-    await fetch(url, { method: "PUT", headers, body: bytes });
+    await ask((cloud) =>
+      cloud.project.upload({ params: { ...params, build, hash }, payload: Stream.make(bytes) }),
+    );
   }
-  const { build, missing } = await offer();
+  const { missing } = await offer();
   if (missing.length) throw new Error("The platform didn't get all files.");
   return build;
 }
@@ -221,7 +236,7 @@ export const sitesOf = async (visitor: TestVisitor) => {
 
 export type Invited = Awaited<ReturnType<typeof invite>>;
 
-/** Publishes a version as the operator's script does. Every build here has the format of today. */
+/** Brings a version as another deployment of the engine does. Every build here has the format of today. */
 export const publish = (
   { visitor }: Invited,
   version: string,
@@ -229,7 +244,7 @@ export const publish = (
 ) =>
   visitor.run(async () => {
     const code = `export const shell = () => ({}); export class Runtime {} // ${version}`;
-    await openPlatform().publishRuntime({
+    const runtime = bringAlong({
       version,
       fingerprint: version,
       accepts,
@@ -237,6 +252,7 @@ export const publish = (
       added: noAddedModules,
       studio: [],
     });
+    await standIn(engine, runtime).listRuntimes();
   });
 
 export const openRuntime = async ({ visitor }: Invited, name: string) => {

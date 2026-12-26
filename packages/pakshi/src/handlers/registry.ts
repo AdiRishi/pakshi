@@ -9,6 +9,7 @@ import {
 import type { ValueObject } from "@repo/module/site";
 
 import { refuseElsewhere } from "./loading.ts";
+import { printUnsent } from "./outgoing.ts";
 import type { WrittenWebhook } from "./webhooks.ts";
 import type { Step } from "./workflows.ts";
 
@@ -40,6 +41,8 @@ export class HandlerRegistry {
   readonly workflows = new Map<string, RunWorkflow>();
   /** What other services call, by the name in the address. */
   readonly webhooks = new Map<string, WrittenWebhook>();
+  /** What happens to a message for another service where nothing is sent. A test keeps them. */
+  tellUnsent = printUnsent;
   readonly #runs = new Map<string, Run>();
 
   add(kind: Exclude<HandlerKind, "event">, name: string, extension: string | null, run: Run) {
@@ -80,8 +83,11 @@ export class HandlerRegistry {
     this.#runs.set(handler, run);
   }
 
-  isWebhook(handler: string) {
-    return handler.startsWith(handlerName("webhook", ""));
+  /** For a message of another service or to one. It can have an object that looks like a value of Pakshi. */
+  takesJson(handler: string) {
+    return [handlerName("webhook", ""), handlerName("provider", "webhooks.")].some((kind) =>
+      handler.startsWith(kind),
+    );
   }
 
   async run(handler: string, input: ValueObject) {

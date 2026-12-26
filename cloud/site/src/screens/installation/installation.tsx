@@ -1,3 +1,4 @@
+import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import {
   type Action,
   Button,
@@ -6,6 +7,7 @@ import {
   LinkList,
   Mark,
   Notice,
+  NumberField,
   Section,
   SelectField,
   toast,
@@ -21,6 +23,7 @@ import {
   adoptSite,
   compareNow,
   giveVersion,
+  limitAllEmails,
   type openInstallation,
   repairAll,
   tellAll,
@@ -93,8 +96,58 @@ export function Installation() {
           <p className="text-muted-foreground">{text.noVersions}</p>
         )}
       </Section>
+      <Sending />
       <Compare />
     </Page>
+  );
+}
+
+/** How many emails each site may send. */
+function Sending() {
+  const text = useWords(words);
+  const { sending } = route.useLoaderData();
+  const { number } = useFormat();
+  const { run } = useAction(limitAllEmails);
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useForm<{ emailsADay: number | null }>({
+    saved: { emailsADay: sending.forAll },
+    required: ["emailsADay"],
+    save: async ({ emailsADay }) => orRefuseForm(run)({ emailsADay: emailsADay ?? sending.forAll }),
+  });
+  return (
+    <Section
+      title={text.sending}
+      description={text.sendingWhy(number(sending.forAll), number(2 * sending.forAll))}
+      action={{ label: text.changeSending, onAction: () => setIsOpen(true) }}
+    >
+      {sending.sites.length > 0 && (
+        <LinkList
+          label={text.ownSending}
+          rows={sending.sites.map(({ name, emailsADay }) => ({
+            id: name,
+            label: name,
+            detail: text.inADay(number(emailsADay)),
+            link: <Link to="/sites/$name/settings" params={{ name }} hash="emails" />,
+          }))}
+        />
+      )}
+      <FormDialog
+        form={form}
+        title={text.sending}
+        submit={text.changeSending}
+        done={text.sendingSaved}
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+      >
+        <NumberField
+          label={text.notices}
+          hint={text.noticesHint}
+          min={1}
+          max={mostEmailsADay}
+          {...form.field("emailsADay")}
+        />
+      </FormDialog>
+    </Section>
   );
 }
 

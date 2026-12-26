@@ -1,8 +1,9 @@
+import { type Limits, usualEmailsADay } from "@repo/cloud-contract/limits";
 import type { EmailPurpose } from "@repo/definition/wire";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
-import { codesADay, type ProjectProps } from "./names.ts";
+import { codesADay, directory, type ProjectProps } from "./names.ts";
 import { usageOf } from "./usage.ts";
 
 /** What a project's Runtime sends: see `cloudflareDelivery` in `modules/email`. */
@@ -39,12 +40,19 @@ const names = {
   notice: "other emails",
 } as const satisfies { readonly [Purpose in EmailPurpose]: string };
 
+/** It can take a minute until the edge knows of a change. */
+async function readNotices({ DIRECTORY }: Bindings, project: string) {
+  const limits = await DIRECTORY.get<Limits>(directory.limits, "json");
+  const own = limits?.sites.find(({ name }) => name === project);
+  return own?.emailsADay ?? limits?.forAll ?? usualEmailsADay;
+}
+
 /** `send_email` as a project's Runtime knows it. */
 export class Email extends WorkerEntrypoint<Bindings, ProjectProps> {
   async send({ from, ...email }: ProjectEmail, { purpose }: { readonly purpose: EmailPurpose }) {
     const { project } = this.ctx.props;
-    const { EMAIL, EMAIL_ADDRESS, EMAILS_A_DAY } = this.env;
-    const most = limitsOf(EMAILS_A_DAY)[purpose];
+    const { EMAIL, EMAIL_DOMAIN } = this.env;
+    const most = limitsOf(await readNotices(this.env, project))[purpose];
     const roomAt = await usageOf(this.env, project).take(`emails ${purpose}`, 1, {
       most,
       seconds: emailDay,
@@ -54,11 +62,12 @@ export class Email extends WorkerEntrypoint<Bindings, ProjectProps> {
         `${project} has sent its ${most} ${names[purpose]} for one day.`,
         roomAt,
       );
-    // Only the platform's own domain is set up for sending.
+    // Only the platform's own domain is set up for sending. With a name of its own there, a mailbox
+    // that blocks one project still takes the emails of the others.
     return EMAIL.send({
       replyTo: from.email,
       ...email,
-      from: { name: from.name, email: EMAIL_ADDRESS },
+      from: { name: from.name, email: `${project}@${EMAIL_DOMAIN}` },
     });
   }
 }

@@ -25,6 +25,14 @@ async function startCloudSite() {
   const site = await copySite("cloud/site", "cloud/site");
   const secrets = Object.entries(cloud.secrets).map(([name, value]) => `${name}='${value}'\n`);
   await writeFile(join(site, ".dev.vars"), secrets.join(""));
+  // On disk, because Vite looks there for the packages of a site before it starts.
+  const platform = join(site, "src/platform.ts");
+  const engine = `
+import { standIn } from "@repo/cloud-engine/testing";
+import { env as bindings } from "cloudflare:workers";
+Object.assign(bindings, { ENGINE: standIn(${JSON.stringify(cloud.engine)}) });
+`;
+  await writeFile(platform, engine + (await readFile(platform, "utf8")));
   const config = `
 import config from "./vite.config.ts";
 
@@ -412,6 +420,15 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await page.getByRole("button", { name: "Show all of it" }).click();
   await expect(page.getByRole("dialog")).toContainText("TypeError");
   await page.keyboard.press("Escape");
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Change the number" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Receipts and other notices in a day").fill("3000");
+  await dialog.getByRole("button", { name: "Change the number" }).click();
+  await expect(page.getByText("This site may send 3,000 receipts")).toBeVisible();
+  await page.getByRole("link", { name: "Installation" }).click();
+  await expect(page.getByText("3,000 in a day")).toBeVisible();
 
   const pulled = join(computer, "hills-2");
   const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");

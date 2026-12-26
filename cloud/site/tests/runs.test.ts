@@ -4,6 +4,21 @@ import { takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { before, invite, local } from "./cloud";
 
+it("keeps the Runtime's private release number out of deployment progress", async () => {
+  const lila = await invite("lila");
+  await lila.deploy("one");
+  const build = await lila.upload("two");
+  await lila.ask((cloud) => cloud.project.preview({ params: lila.params, payload: { build } }));
+  let working: string | null = null;
+  before("/deploy/activate", async () => {
+    working = (await lila.status()).working;
+  });
+  await lila.want(build);
+  await local.advance("0 minutes");
+  expect(working).toBe("Making the release live");
+  expect((await lila.status()).live?.release).toBe(2);
+});
+
 it("goes back to the release that visitors have, also if nobody had written it down", async () => {
   const kate = await invite("kate");
   await kate.deploy("one");

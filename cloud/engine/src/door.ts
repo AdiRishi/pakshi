@@ -1,5 +1,7 @@
+import { Commit } from "@repo/cloud-contract";
+import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
-import { Wanted } from "@repo/cloud-projects";
+import { type Engine, Wanted } from "@repo/cloud-projects";
 import { BuildId, BuildManifest, SecretName } from "@repo/deploy/shared";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -15,6 +17,11 @@ const Name = Schema.String.check(Schema.makeFilter((name) => refuseProjectName(n
 const Project = Schema.Struct({ id: Id, name: Name });
 /** A version of the Runtime, as `runtimeBuildOf` names it. */
 const Version = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+[0-9a-z.-]*$/iu));
+const EmailsADay = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: mostEmailsADay }));
+const Limits = Schema.Struct({
+  forAll: EmailsADay,
+  sites: Schema.Array(Schema.Struct({ name: Name, emailsADay: EmailsADay })),
+});
 const Hash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const Hostname = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$/u),
@@ -43,8 +50,13 @@ const door = {
     }),
   ],
   findLive: [Project],
+  findFailures: [Project, Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 }))],
+  findRequest: [Project, Schema.String],
+  setLimits: [Limits],
   planDeployment: [Project, BuildManifest, Version],
+  findLeftBehind: [Project, BuildId],
   offerBuild: [Project, BuildManifest, Schema.Array(BuildId)],
+  listBuilds: [Project],
   uploadFile: [
     Project,
     BuildId,
@@ -66,7 +78,7 @@ const door = {
   domainRecords: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   setDomain: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   removeDomain: [Project, Hostname],
-  openDoor: [Project, Schema.Literals(["backup", "restore"]), Schema.String],
+  openDoor: [Project, Schema.Literals(["import", "backup", "restore"]), Schema.String],
   linkForOwner: [Project, Schema.Struct({ email: Schema.String, askedBy: Schema.String })],
   findGivenUp: [Project],
   linkForAccount: [Project, Schema.String],
@@ -92,40 +104,47 @@ const door = {
     }),
   ],
   openSource: [Project],
+  findChanges: [Project, Schema.Struct({ before: Commit, after: Commit })],
   askGit: [Project, Schema.Literals(["save", "read"]), Schema.instanceOf(Request)],
   reconcile: [Schema.Array(Schema.Struct({ ...Project.fields, wanted: Wanted }))],
   findFormats: [Version],
   lastTime: [],
   noteTime: [Schema.Date],
   listRuntimes: [],
-} as const;
+} as const satisfies Record<keyof Engine, readonly Schema.Constraint[]>;
 
 const checkOf = <A>(schema: Schema.Codec<A, unknown>) =>
   Schema.decodeUnknownSync(Schema.toType(schema));
 
 type Method = (...args: never[]) => Promise<object | null | void>;
-type Behind = { readonly [Name in keyof typeof door]: Method };
+const checkWanted = checkOf(Answer);
+const checkNames = checkOf(Names);
 
-/** The methods in `door`. None of them runs with anything that has another form. */
-export const guard = <Methods extends Behind>(methods: Methods) =>
-  // SAFETY: Each one takes and gives what it did.
-  Object.fromEntries(
+/** Checks both the initial request and the answers during a deployment. */
+export function guard(engine: Engine): Engine {
+  const methods: Engine = {
+    ...engine,
+    converge: (project, asked) =>
+      engine.converge(project, {
+        ...asked,
+        wanted: async () => {
+          const answer = await asked.wanted();
+          checkNames(answer);
+          return checkWanted(answer);
+        },
+      }),
+  };
+  // SAFETY: The door lists every method, and each wrapper forwards its arguments unchanged.
+  return Object.fromEntries(
     Object.entries(door).map(([name, takes]) => {
       const check = checkOf(Schema.Tuple(takes));
-      // SAFETY: `Behind` has all names of `door`.
-      const method: Method = methods[name as keyof Behind];
+      // SAFETY: The keys of the door are exactly those of Engine.
+      const method: Method = methods[name as keyof Engine];
       const guarded: Method = async (...args) => {
         check(args);
         return method(...args);
       };
       return [name, guarded];
     }),
-  ) as Pick<Methods, keyof Behind>;
-
-const checkWanted = checkOf(Answer);
-const checkNames = checkOf(Names);
-/** The same for what the Cloud site says when the engine asks it what is wanted. */
-export function guardWanted(answer: Wanted | null) {
-  checkNames(answer);
-  return checkWanted(answer);
+  ) as Engine;
 }

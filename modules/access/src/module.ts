@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { end, give, has, list, opened } from "./calls.ts";
 import { access } from "./contract/index.ts";
-import { forgetGrants, whatIsOpen } from "./grants.ts";
+import { copyGrants, forgetGrants, whatIsOpen } from "./grants.ts";
 import { listHolders } from "./holders.ts";
 import { forgetShared, share, unshare, whatJoiningOpens } from "./shared.ts";
 import { migrations } from "./tables.ts";
@@ -46,6 +46,7 @@ export const accessModule = defineModule(access, {
   ],
   answers: [
     answerTo(accounts, "erased", forgetGrants),
+    answerTo(accounts, "copied", copyGrants),
     answerTo(accounts, "opens", whatIsOpen),
     answerTo(accounts, "joins", whatJoiningOpens),
   ],

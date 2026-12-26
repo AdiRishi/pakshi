@@ -1,6 +1,6 @@
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, Database, Events, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
 import { startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,7 +8,7 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import type { orders, OrderShown } from "../contract/orders.ts";
+import { type orders, type OrderShown, ReturnedThings } from "../contract/orders.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
 import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
@@ -32,15 +32,10 @@ import { forStaff } from "../texts/staff/index.ts";
 import { releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
 import { checkUndecided, ifStill, parcelToReport } from "./report.ts";
 
-const Things = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({ line: Schema.String, quantity: Schema.Int, restock: Schema.Boolean }),
-  ),
-);
 export const readReturns = rowsOf(
   Schema.Struct({
     order_id: Schema.String,
-    things: Things,
+    things: ReturnedThings,
     amount: Schema.NullOr(Schema.Int),
     at: Schema.Int,
     by: Schema.NullOr(Schema.String),
@@ -92,6 +87,8 @@ export const canLeaveOut = (
     return "none";
   return items.some(({ sent }) => sent > 0) ? "all" : "some";
 };
+
+const writeThings = Schema.encodeSync(ReturnedThings);
 
 /**
  * Whether these things came back already, because the answer to the same click got lost. Whoever
@@ -181,7 +178,7 @@ const takeIn = Effect.fnUntraced(function* (
     sql<object>`INSERT INTO shop_returns ${sql.insert({
       id: once,
       order_id: id,
-      things: JSON.stringify(things),
+      things: writeThings(things),
       amount,
       at: yield* Clock.currentTimeMillis,
       by: staff?.name ?? null,
@@ -196,6 +193,12 @@ const takeIn = Effect.fnUntraced(function* (
       : []),
     ...statements,
     ...countParcels(sql, id),
+    ...(yield* (yield* Events).save("order.returned", {
+      orderId: id,
+      from: typeof from === "string" ? from : "parcel",
+      parcel: parcel?.number ?? null,
+      things,
+    })),
     refuse(
       forStaff.said("return.all"),
       sql`SELECT 1 FROM shop_orders o WHERE o.id = ${id} AND o.status = 'placed'
@@ -233,7 +236,7 @@ const refundToo = Effect.fnUntraced(function* (
     amount: { minorUnits, currency },
     keep: true,
     once: `shop:${once}`,
-    cause: { _tag: "staff", name: staff?.name ?? "" },
+    cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
     also: yield* takeIn(order, once, taken, minorUnits),
   });
 });

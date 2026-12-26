@@ -3,7 +3,7 @@ import { holdsMany } from "@repo/fields";
 
 import { valueOf } from "../conditions/sql.ts";
 import { waitingIn } from "../conditions/waiting.ts";
-import { isContent, type Collection } from "./layout.ts";
+import { isContent, priceOrder, type Collection } from "./layout.ts";
 import { identifier } from "./text.ts";
 
 export interface Index {
@@ -53,7 +53,20 @@ export function indexesOf(collection: Collection): readonly Index[] {
   const places = capacity.flatMap((rule) =>
     rule.during ? rule.during.map((moment) => [...placeFields(rule), moment]) : [placeFields(rule)],
   );
+  const prices = [...collection.fields.values()].flatMap((stored) =>
+    stored.field.kind === "price"
+      ? stored.field.currencies.flatMap((currency) =>
+          (["asc", "desc"] as const).map((direction) => {
+            const amount = priceOrder(stored, currency, identifier(table), direction);
+            return content
+              ? make(["language", amount, "id"])
+              : make([amount], "deleted_at IS NULL AND held_until IS NULL");
+          }),
+        )
+      : [],
+  );
   const wanted = [
+    ...prices,
     content
       ? make(["language", ...newest])
       : make(newest, "deleted_at IS NULL AND held_until IS NULL"),

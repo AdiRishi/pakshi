@@ -117,8 +117,9 @@ it("shows people to the front desk, and leaves changing them to those who may", 
     code: "not_allowed",
   });
   await olga.call("accounts.delete", { id: accountId });
-  const { record } = await hana.call("records.open", { collection: "lessons", id: "first" });
-  expect(record.deletedAt).not.toBeNull();
+  await expect(
+    hana.call("records.open", { collection: "lessons", id: "first" }),
+  ).rejects.toMatchObject({ code: "not_found" });
   expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toHaveLength(1);
 });
 

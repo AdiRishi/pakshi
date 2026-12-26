@@ -169,6 +169,24 @@ const oneEmail = createRoute({
   staticData: { isHere: ({ can }) => can("settings.edit") },
 });
 
+const apps = createRoute({
+  getParentRoute: () => root,
+  path: "apps",
+  staticData: { isHere: isPageHere.apps },
+});
+
+const allApps = createRoute({
+  getParentRoute: () => apps,
+  path: "/",
+  component: lazyPage(() => import("./apps/list-page.tsx"), "AppsPage"),
+});
+
+const oneApp = createRoute({
+  getParentRoute: () => apps,
+  path: "$name",
+  component: lazyPage(() => import("./apps/app-page.tsx"), "AppPage"),
+});
+
 const team = createRoute({
   getParentRoute: () => root,
   path: "team",
@@ -243,6 +261,7 @@ export const settingsRoute = root.addChildren([
   tax.addChildren([taxPlaces, taxPlace.addChildren([taxRates, taxRate, newTaxKind])]),
   delivery.addChildren([deliveries, newDelivery, newZone, oneZone, oneDelivery]),
   emails.addChildren([allEmails, oneEmail]),
+  apps.addChildren([allApps, oneApp]),
   team,
   roles.addChildren([allRoles, newRole, oneRole]),
   website,

@@ -28,6 +28,8 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["ways_to_pay", () => ({ to: "/settings/ways" })],
   ["delivery", (id) => ({ to: "/settings/delivery/$id", params: { id } })],
   ["zone", (id) => ({ to: "/settings/delivery/zones/$id", params: { id } })],
+  ["receivers", () => ({ to: "/settings/apps" })],
+  ["receiver", (id) => ({ to: "/settings/apps/$name", params: { name: id } })],
   ["email", (id) => ({ to: "/settings/emails/$id", params: { id } })],
 ]);
 

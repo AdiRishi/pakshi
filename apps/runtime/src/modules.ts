@@ -11,6 +11,7 @@ import {
   problemsModule,
   releasesModule,
   siteModule,
+  webhooksModule,
   whenLiveOf,
 } from "@repo/kernel";
 import type { Module, ServicesOf } from "@repo/module/runtime";
@@ -26,6 +27,7 @@ const pakshis = [
   limitsModule,
   activityModule,
   siteModule,
+  webhooksModule,
   ...modulesWith(findProvider),
 ];
 /** What this site added. `faultOfAdded` says why the Runtime can't work with it. */

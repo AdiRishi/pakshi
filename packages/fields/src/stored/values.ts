@@ -9,7 +9,7 @@ export type Values = { readonly [field: string]: Json };
  * One value as it is stored. It is never an object by itself, because SQLite's `json_patch` would mix
  * the old one with the new one, and what somebody took out would come back. What has parts is a list:
  * a picture is `[id, alt]`, a formatted text `[document, words]`, a transcript `[file, lines, words]`
- * and a price holds `[currency, amount]` for each of its currencies. A group is a list with one item,
+ * and a price holds one object such as `[{ GBP: 500, INR: 60000 }]`. A group is a list with one item,
  * and an address and a JSON value are the one thing in theirs.
  */
 export const StoredValue = Schema.Union([

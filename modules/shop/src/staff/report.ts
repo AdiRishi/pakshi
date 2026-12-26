@@ -1,6 +1,6 @@
 import type { Said } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
-import { Database, staffRefusal, transaction } from "@repo/module/runtime";
+import { Database, Events, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -118,6 +118,13 @@ const arriveLate = Effect.fnUntraced(function* (
         ]
       : []),
     ...countParcels(sql, id),
+    ...(parcel.arrived_at === null
+      ? yield* (yield* Events).save("order.reported", {
+          orderId: id,
+          parcel: parcel.number,
+          state: "delivered",
+        })
+      : []),
   ]);
   yield* takeCash(order, parcel, at);
 });
@@ -200,6 +207,13 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
     })} WHERE id = ${parcel.id}`,
     ...(endsNow ? [yield* endPieces(parcel)] : []),
     ...countParcels(sql, id),
+    ...(state === parcel.state
+      ? []
+      : yield* (yield* Events).save("order.reported", {
+          orderId: id,
+          parcel: parcel.number,
+          state,
+        })),
   ]);
   // The courier has the money of what is delivered, and of nothing else.
   if (state === "delivered" && parcel.cash_payment === null) yield* takeCash(order, parcel, at);

@@ -1711,3 +1711,19 @@ await school.payments.start({
   amount: money(1, "INR"),
   returnTo: "/",
 });
+// 384. A service that hears of an event that the site doesn't have
+defineSite({
+  ...basics,
+  data: {},
+  secrets: ["CRM_KEY"],
+  // @ts-expect-error
+  webhooks: { crm: { secret: "CRM_KEY", events: ["visit.asked"] } },
+});
+// 385. A service whose secret the site doesn't have
+defineSite({
+  ...basics,
+  data: {},
+  secrets: ["CRM_KEY"],
+  // @ts-expect-error
+  webhooks: { crm: { secret: ["CRM_KEY", "CRM_KEY_NEW"] } },
+});

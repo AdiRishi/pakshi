@@ -8,7 +8,6 @@ declare namespace Cloudflare {
     /** The bucket of that project, where a deployer leaves the file of its key. */
     readonly FILES: R2Bucket;
     readonly BUILDS: R2Bucket;
-    readonly EMAILS_A_DAY: number;
   }
   interface GlobalProps {
     readonly mainModule: typeof import("../src/worker.ts");

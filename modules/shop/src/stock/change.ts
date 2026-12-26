@@ -1,4 +1,4 @@
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, Events } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -32,11 +32,17 @@ export const moveStock = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
-  const list = JSON.stringify(
-    pieces.flatMap(({ variant, units }) => (variant === null ? [] : [[variant, units]])),
+  const { save } = yield* Events;
+  const totals = new Map<string, number>();
+  for (const { variant, units } of pieces)
+    if (variant !== null) totals.set(variant, (totals.get(variant) ?? 0) + units);
+  if (!totals.size) return [];
+  const events = yield* Effect.forEach(totals, ([variant, units]) =>
+    save("stock.changed", { variant, units, reason, orderId: order ?? null }),
   );
-  const moved = sql`(SELECT value ->> 0 AS variant, sum(value ->> 1) AS units
-    FROM json_each(${list}) GROUP BY 1)`;
+  const list = JSON.stringify([...totals]);
+  const moved = sql`(SELECT value ->> 0 AS variant, value ->> 1 AS units
+    FROM json_each(${list}))`;
   const unlimited = sql`v.stock IS NULL AND ${reason} <> 'endless'`;
   return [
     sql<object>`UPDATE shop_variants SET stock = stock + m.units FROM ${moved} m
@@ -48,6 +54,7 @@ export const moveStock = Effect.fnUntraced(function* (
         v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
         ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
       FROM ${moved} m JOIN shop_variants v ON v.id = m.variant`,
+    ...events.flat(),
   ];
 });
 

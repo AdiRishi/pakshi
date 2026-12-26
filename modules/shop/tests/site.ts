@@ -88,7 +88,11 @@ const shop = {
   path: "/$language/products/$slug",
   fields: { maker: { kind: "text", optional: true } },
 } as const;
-const siteWith = (deliverTo: readonly string[], fields: Fields = shop.fields): SiteDefinition => ({
+const siteWith = (
+  deliverTo: readonly string[],
+  fields: Fields = shop.fields,
+  hear: readonly string[] = [],
+): SiteDefinition => ({
   format: siteFormat,
   name: "Moor & Loom",
   timeZone: "Europe/London",
@@ -107,6 +111,7 @@ const siteWith = (deliverTo: readonly string[], fields: Fields = shop.fields): S
       "order.cancelled",
       "payment.paid",
       "payment.refunded",
+      ...hear,
     ].map((event) => ({
       event,
       name: "Hear it",
@@ -181,6 +186,9 @@ const kendal: IssuerForm = {
 export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits, "GBP"] });
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 interface ShopOptions {
+  readonly hear?: readonly string[];
+  /** What another service hears, which the site's own code doesn't. */
+  readonly tells?: readonly string[];
   readonly missingKeys?: readonly string[];
   readonly deliverTo?: readonly string[];
   /** Whether staff have written down their business. */
@@ -191,13 +199,18 @@ interface ShopOptions {
   readonly also?: Module<never>;
 }
 export async function openShop({
+  hear = [],
+  tells = [],
   missingKeys = [],
   deliverTo = ["GB", "IE"],
   seller = true,
   collections,
   also,
 }: ShopOptions = {}) {
-  const plain = siteWith(deliverTo);
+  const plain: SiteDefinition = {
+    ...siteWith(deliverTo, shop.fields, hear),
+    webhooks: { feed: { events: tells } },
+  };
   const definition = { ...plain, collections: { ...plain.collections, ...collections } };
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   let rowsRead = 0;
@@ -407,7 +420,7 @@ export async function openShop({
     },
     /** Puts a release online whose products have other fields of the site's own. */
     changeFields: async (fields: Fields) => {
-      const changed = siteWith(deliverTo, fields);
+      const changed = siteWith(deliverTo, fields, hear);
       await site.release(changed);
       await during(shopModule.whenLive?.(changed) ?? Effect.void);
       await settle();
