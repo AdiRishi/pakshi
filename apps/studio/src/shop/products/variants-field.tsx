@@ -295,7 +295,7 @@ function RowMenu({
   const { counting, stockOf } = numbers;
   const stock = stockOf(variant);
   const typed = counting.counts.get(variant);
-  const isEndless = (typed ? typed.text : stock.stock) === null;
+  const isEndless = (typed ? typed.text : stock.onShelf) === null;
   return <CountMenu {...{ name, stock, counting, isEndless }}>{items}</CountMenu>;
 }
 

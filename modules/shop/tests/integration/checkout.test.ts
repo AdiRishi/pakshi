@@ -60,6 +60,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   await asha.comeBack(url);
   expect(shop.events).toMatchObject([
     { name: "order.paid", event: { order: { id, number: "1001", url: order?.url } } },
+    { name: "payment.paid", event: { payment: { source: "shop", amount: pounds(5480) } } },
   ]);
   expect(shop.emails).toMatchObject([
     { to: "asha@home.example", subject: "Your receipt: Order 1001" },
@@ -243,7 +244,7 @@ it("sends an order for nothing without a payment", async () => {
   await asha.useCode("gift");
   const id = await asha.buy({ delivery: "collect" });
   expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(0) });
-  expect(shop.events).toMatchObject([{ name: "order.paid" }]);
+  expect(shop.events).toMatchObject([{ name: "order.paid" }, { name: "payment.paid" }]);
 
   const ben = browserOf(shop, "guest-2");
   await ben.add(jumper.ids["S"] ?? "");

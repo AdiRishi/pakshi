@@ -28,7 +28,6 @@ export const words = inLanguages({
     allStock: "Count stock",
     left: (count: string) => `${count} left`,
     soldOut: "Sold out",
-    notCounted: "Not counted",
 
     today: "Sales today",
     yesterday: "Sales yesterday",
@@ -82,7 +81,6 @@ export const words = inLanguages({
     allStock: "Compter le stock",
     left: (count) => `Reste ${count}`,
     soldOut: "Épuisé",
-    notCounted: "Pas compté",
 
     today: "Ventes d'aujourd'hui",
     yesterday: "Ventes d'hier",

@@ -54,7 +54,7 @@ it("keeps the old price if too many pieces have sold to save the count", async (
   await expect(
     shop.staff("shop.set_prices", {
       changes: [{ product, variant, price: { from: pounds(1800), to: pounds(2100) } }],
-      stock: { once: "count", changes: [{ product, variant, from: 6, to: 0 }] },
+      stock: { once: "count", changes: [{ product, variant, revision: 1, from: 6, to: 0 }] },
     }),
   ).rejects.toMatchObject({ code: "condition" });
   expect(await seen()).toMatchObject([{ price: pounds(1800) }]);

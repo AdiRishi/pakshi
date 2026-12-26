@@ -467,9 +467,9 @@ it("takes a product out of the search and the shop when its time is over", async
   });
   await setPrices(olga, jumper.id, { small: 1800 });
   await olga.call("content.publish", { ...jumper, languages: ["en"], revision });
-  await olga.call("shop.change_stock", {
+  await olga.call("stock.count", {
     once: "first",
-    changes: [{ product: jumper.id, variant: variant.id, from: 0, to: 5 }],
+    changes: [{ product: jumper.id, variant: variant.id, revision: 0, from: 0, to: 5 }],
   });
   const ask = async (call: string, input: { readonly [name: string]: Json }) => {
     const answer = await askAsSite(call, { language: "en", ...input }, null, { guest: "kim" });

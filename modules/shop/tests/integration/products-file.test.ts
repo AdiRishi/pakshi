@@ -182,6 +182,13 @@ it("keeps sales and recounts when a corrected file repeats a count", async () =>
   await buyer.buy({ delivery: "post" });
   await load(shop, header, "Mug,MUG,8,5");
   expect((await stockOf(shop, id))(variant)).toMatchObject({ stock: 3, toSend: 2 });
+  const [current] = await shop.staff("stock.of", { products: [id] });
+  await shop.staff("stock.count", {
+    once: "recount",
+    changes: [{ product: id, variant, from: 5, to: 4, revision: current?.revision ?? 0 }],
+  });
+  await load(shop, header, "Mug,MUG,8,5");
+  expect((await stockOf(shop, id))(variant)).toMatchObject({ stock: 2, toSend: 2 });
   await load(shop, header, "Mug,MUG,8,7");
   expect((await stockOf(shop, id))(variant)).toMatchObject({ stock: 5, toSend: 2 });
 });

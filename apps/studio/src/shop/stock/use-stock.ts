@@ -11,7 +11,7 @@ export function useStock(products: readonly string[]) {
   const pages = Map.groupBy(products, (_, index) => Math.floor(index / pageSize));
   const answers = useQueries({
     queries: [...pages.values()].map((page) => ({
-      ...ask("shop.stock", { products: page }),
+      ...ask("stock.of", { products: page }),
       ...followsSales,
       enabled: isTheirs,
     })),

@@ -63,6 +63,7 @@ import * as Schema from "effect/Schema";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
+import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
 import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
 
@@ -335,7 +336,8 @@ export async function openShop({
   if (seller) await saveSeller({});
 
   const staff = site.asking<
-    CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders | typeof taxes>
+    | CallsOf<typeof ShopStaffCalls>
+    | OperationsOf<typeof money | typeof orders | typeof stock | typeof taxes>
   >();
   return {
     saveSeller,
@@ -350,6 +352,7 @@ export async function openShop({
     emails,
     during,
     settle,
+    runJob: site.runJob,
     /** Copies the site's database, and gives back what puts the copy in its place. The bank forgets nothing. */
     backUp: async () => {
       const restore = await backUpSite(clock, ["pretend_bank"]);

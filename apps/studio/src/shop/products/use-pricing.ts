@@ -11,7 +11,7 @@ import { useSite } from "../../shell/site.ts";
 type Saved = Answer<"shop.prices">[number];
 type Name = "price" | "recommended";
 type Change = Question<"shop.set_prices">["changes"][number];
-type Stock = Question<"shop.change_stock">;
+type Stock = Question<"stock.count">;
 interface Edit {
   readonly product: string;
   readonly variant: string;

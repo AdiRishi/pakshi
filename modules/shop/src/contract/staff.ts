@@ -7,7 +7,6 @@ import { PriceCalls } from "./staff/prices.ts";
 import { ProductsFileCalls } from "./staff/products-file.ts";
 import { ProductCalls } from "./staff/products.ts";
 import { SalesCalls } from "./staff/sales.ts";
-import { StockCalls } from "./staff/stock.ts";
 
 export { ProductsFileCalls };
 
@@ -15,7 +14,6 @@ export { ProductsFileCalls };
 export const ShopStaffCalls = ProductCalls.merge(
   ProductsFileCalls,
   PriceCalls,
-  StockCalls,
   CodeCalls,
   DeliveryCalls,
   SalesCalls,

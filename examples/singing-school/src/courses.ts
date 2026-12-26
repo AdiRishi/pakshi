@@ -136,7 +136,8 @@ export async function buyCourse(buyer: Buyer, slug: string) {
   if (!course) throw notFound();
   return site.payments.start({
     title: course.title,
-    amount: course.price,
+    price: { courses: course.id },
+    currency: paysIn,
     opens: { courses: course.id },
     returnTo: `/courses/${slug}`,
   });

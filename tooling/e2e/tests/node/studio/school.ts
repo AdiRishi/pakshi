@@ -254,9 +254,15 @@ export async function addJumper(title: string, stock: number) {
     undefined,
     product,
   );
-  await staff.call("shop.change_stock", {
+  await staff.call("stock.count", {
     once: crypto.randomUUID(),
-    changes: [small, medium].map((variant) => ({ product, variant, from: 0, to: stock })),
+    changes: [small, medium].map((variant) => ({
+      product,
+      variant,
+      revision: 0,
+      from: 0,
+      to: stock,
+    })),
   });
   await staff.call("shop.save_delivery", {
     id: "post",

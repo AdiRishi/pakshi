@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 305 mistakes.
+- 308 mistakes.
 - 178 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 117 are TypeScript's own message.
+- 120 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -325,7 +325,7 @@ school.on("payment.payed", { name: "x", run: () => {} });
 ```
 
 ```text
-Argument of type '"payment.payed"' is not assignable to parameter of type '"payment.payed" & Problem<"There is no \"payment.payed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.">'.
+Argument of type '"payment.payed"' is not assignable to parameter of type '"payment.payed" & Problem<"There is no \"payment.payed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.">'.
 ```
 
 ## 36. `refused` without a code
@@ -445,7 +445,7 @@ cookery.on("payment.failed", { name: "x", run: () => {} });
 ```
 
 ```text
-Argument of type '"payment.failed"' is not assignable to parameter of type '"payment.failed" & Problem<"There is no \"payment.failed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.">'.
+Argument of type '"payment.failed"' is not assignable to parameter of type '"payment.failed" & Problem<"There is no \"payment.failed\". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.">'.
 ```
 
 ## 46. A read-only field that nobody can fill in
@@ -1982,7 +1982,7 @@ amount: (await club.data.fees.get()).year,
 ```
 
 ```text
-Type 'Amount<"GBP"> | null' is not assignable to type 'Amount<"GBP">'.
+Type 'Amount<"GBP"> | null' is not assignable to type 'Amount<"GBP"> | undefined'.
 ```
 
 ## 203. Something to do that names a field which staff can't see
@@ -3113,4 +3113,34 @@ await office.system.email.send({ to: { staff: "notes.read" }, subject: "News", t
 
 ```text
 Type '"notes.read"' is not assignable to type 'PermissionOf<{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; email: { readonly from: "x@example.com"; }; permissions: { readonly "reports.re…'.
+```
+
+## 381. Which price to charge when a collection has several
+
+```ts
+await cinema.payments.start({ title: "Club", price: { plans: true }, returnTo: "/" });
+```
+
+```text
+Type '{ plans: true; }' is not assignable to type 'EntryPrice<{ readonly plans: Collection<"single", { friendMonth: Field<"money", Amount<"MUR">, Amount<"MUR">, false, false, false, "edit", "edit">; friendYear: …'.
+```
+
+## 382. A field that is not a price
+
+```ts
+price: { courses: "id", field: "title" },
+```
+
+```text
+Type '"title"' is not assignable to type '"price"'.
+```
+
+## 383. An amount that overrides the published price
+
+```ts
+await school.payments.start({
+```
+
+```text
+Argument of type '{ title: string; price: { courses: string; }; amount: Amount<"INR">; returnTo: "/"; }' is not assignable to parameter of type 'Sale<{ name: "Saanjh School of Singing"; timeZone: "Asia/Kolkata"; languages: readonly ["en-IN"]; email: { readonly from: "hello@saanjh.example"; }; data: { rea…'.
 ```

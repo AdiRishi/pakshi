@@ -2,10 +2,12 @@ import { shopCollections } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import {
+  advanceTo,
   listing,
   openAsColleague,
   openAsOwner,
   openSite,
+  readEmails,
   settle,
   setPrices,
   siteOf,
@@ -92,10 +94,11 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     const changes = left.map((to, at) => ({
       product: id,
       variant: variants[at]?.id ?? "",
+      revision: 0,
       from: 0,
       to,
     }));
-    if (changes.length) await olga.call("shop.change_stock", { once: id, changes });
+    if (changes.length) await olga.call("stock.count", { once: id, changes });
   };
   await add("jumper", { S: 1800, M: 2100 }, [0, 9]);
   await add("scarf", { one: 900 }, [2]);
@@ -103,7 +106,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   await add("draft", { one: 500 });
 
   const asked = { ...listing, collection, language: "en", show: "all" } as const;
-  const find = async (wanted: "sold_out" | "uncounted" | { atMost: number }) => {
+  const find = async (wanted: "sold_out" | "low" | "uncounted") => {
     const { items } = await olga.call("content.list", {
       ...asked,
       where: { "shop.stock": wanted },
@@ -111,8 +114,14 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     return items.map(({ id }) => id).toSorted();
   };
   expect(await find("sold_out")).toEqual(["jumper"]);
-  expect(await find({ atMost: 2 })).toEqual(["jumper", "scarf"]);
+  expect(await find("low")).toEqual(["jumper", "scarf"]);
   expect(await find("uncounted")).toEqual(["mug"]);
+
+  await olga.call("stock.set_warnings", {
+    usual: 2,
+    changes: [{ variant: "jumper-M", lowAt: 10 }],
+  });
+  expect(await find("low")).toEqual(["jumper"]);
 
   const pounds = (amount: number) => ({ $money: [amount, "GBP"] });
   expect(await olga.call("shop.price_list", { products: ["draft", "jumper"] })).toMatchObject([
@@ -124,4 +133,39 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   await expect(
     rita.call("content.list", { ...asked, where: { "shop.stock": "sold_out" } }),
   ).rejects.toMatchObject({ code: "not_allowed" });
+});
+
+it("sends the nightly stock email only to staff who can see stock", async () => {
+  await openSite(site);
+  const owner = await openAsOwner("Olga");
+  const reader = await openAsColleague(owner, "Rita", "reader");
+  const product = { collection: "shop/products", id: "scarf" };
+  const variants = [{ id: "wool", options: [] }];
+  const { revision } = await owner.call("content.save_draft", {
+    ...product,
+    revision: null,
+    language: "en",
+    values: { title: "Wool scarf", variants },
+    seo: null,
+  });
+  await setPrices(owner, product.id, { wool: 900 });
+  await owner.call("content.publish", { ...product, languages: ["en"], revision });
+  await owner.call("stock.count", {
+    once: "shelf",
+    changes: [{ product: product.id, variant: "wool", revision: 0, from: 0, to: 6 }],
+  });
+  const settings = { usual: 7, changes: [] };
+  await expect(reader.call("stock.set_warnings", settings)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(owner.call("stock.set_warnings", { usual: 0, changes: [] })).rejects.toMatchObject({
+    code: "invalid",
+  });
+  await owner.call("stock.set_warnings", settings);
+  await settle();
+  await advanceTo(Date.now() + 2 * 86_400_000);
+  const warnings = (await readEmails()).filter(({ text }) => text.includes("Wool scarf"));
+  expect(warnings).toMatchObject([
+    { to: "olga@site.example", text: expect.stringContaining("/studio/inventory") },
+  ]);
 });

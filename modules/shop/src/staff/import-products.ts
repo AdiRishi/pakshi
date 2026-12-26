@@ -22,7 +22,8 @@ import * as Schema from "effect/Schema";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { nameOfPicture, sizeKey } from "../rules/products-file.ts";
 import { tagsIn } from "../rules/tags.ts";
-import { changeStock } from "../stock/staff.ts";
+import { countStock } from "../stock/correct.ts";
+import { standingOf } from "../stock/standing.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { setPrices, showProductPrices } from "./product-prices.ts";
 
@@ -344,15 +345,12 @@ const countVariants = Effect.fnUntraced(function* (
   );
   if (!counts.length) return 0;
   yield* checkPerson("stock.edit");
-  const known = new Map(
-    (yield* sql<{ id: string; stock: number | null; counted: number }>`SELECT id, stock, counted
-      FROM shop_variants WHERE product = ${product}`).map((row) => [row.id, row]),
-  );
-  const changes = counts.flatMap(({ variant, to }) => {
-    const { stock: from, counted } = known.get(variant) ?? { stock: 0, counted: 0 };
-    return counted && from === to ? [] : [{ product, variant, from, to }];
+  const known = yield* standingOf(counts.map(({ variant }) => variant));
+  const changes = counts.map(({ variant, to }) => {
+    const { onShelf: from = 0, revision = 0 } = known.get(variant) ?? {};
+    return { product, variant, from, revision, to };
   });
-  if (changes.length) yield* changeStock({ once: crypto.randomUUID(), changes });
+  yield* countStock({ once: crypto.randomUUID(), changes, note: "Import" });
   yield* sql`INSERT INTO shop_import_stock (variant, units)
     SELECT value ->> 'variant', value ->> 'to' FROM json_each(${JSON.stringify(counts)}) WHERE true
     ON CONFLICT DO UPDATE SET units = excluded.units`;
@@ -449,19 +447,19 @@ const importOne = Effect.fnUntraced(function* (
     : variants.ofFile.filter(({ id }) => existing.has(id));
   const priced = yield* priceVariants(id, updating);
   const stock = yield* countVariants(id, updating);
-  const toPublish = revision !== null && (revision !== before.revision || pending);
-  if (toPublish && (show || !pending || revision !== before.revision))
+  const changedDraft = revision !== before.revision;
+  if (revision !== null && (changedDraft || (show && pending)))
     yield* finishDraft(entry, revision, language, show).pipe(
       Effect.catchTag("Refusal", (refusal) =>
         Effect.flatMap(besideRows(refusal, variants), Effect.fail),
       ),
     );
   const missing = pictures?.missing ?? [];
-  const isSame = revision === before.revision && !priced && !stock && !missing.length;
+  const isSame = !changedDraft && !priced && !stock && !missing.length;
   return {
     id,
     did: known === null ? ("new" as const) : isSame ? ("same" as const) : ("changed" as const),
-    published: show && toPublish,
+    published: show && (changedDraft || pending),
     problems: [],
     stock,
     pictures: missing,

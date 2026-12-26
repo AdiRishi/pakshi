@@ -2,7 +2,7 @@ import { StaffMoney, WireMoney } from "@repo/definition/schema";
 import { call, calls } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { stockBatch } from "./stock.ts";
+import { stockBatch } from "../stock.ts";
 
 const products = Schema.Array(Schema.String).check(Schema.isMaxLength(100));
 const Changed = Schema.Struct({

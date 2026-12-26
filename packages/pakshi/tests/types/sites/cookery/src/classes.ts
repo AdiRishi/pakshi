@@ -25,7 +25,7 @@ export const bookClass = action({
     if (!cookery) return notFound();
     return site.payments.start({
       title: cookery.title,
-      amount: cookery.price,
+      price: { classes: classId },
       creates: { bookings: { classId } },
       buyer: { email: account.email },
       returnTo: "/classes",

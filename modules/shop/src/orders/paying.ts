@@ -41,19 +41,20 @@ const cancelledAlready = new Refusal({
 
 /**
  * The order follows its money, inside the transaction that changes it. It is placed once money is there
- * or on its way, also if that comes late, and paid once the money covers all of it. It answers whether
- * the site hears of that from the order.
+ * or on its way, also if that comes late, and paid once the money covers all of it.
  */
 export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"changed">) {
   const { sql } = yield* Database;
   const found = yield* describe(id);
-  if (!found) return false;
+  if (!found) return;
   const payments = yield* ask(orderMoney, "of", { order: id });
   const there = payments.filter(isThere);
   const onItsWay = payments.find(({ state }) => state === "processing");
   const open = payments.find(({ state }) => state === "open");
-  if (found.order.status === "cancelled")
-    return open || there.length ? yield* cancelledAlready : false;
+  if (found.order.status === "cancelled") {
+    if (open || there.length) return yield* cancelledAlready;
+    return;
+  }
 
   const arrived = there.reduce((sum, { amount, refunded }) => sum + amount - refunded, 0);
   const last = there.at(-1);
@@ -66,7 +67,7 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
       yield* carryOut(
         open?.until == null ? yield* endHolds(id) : yield* holdLonger(found.order, open.until),
       );
-      return false;
+      return;
     }
     yield* placeOrder(found);
   }
@@ -75,7 +76,7 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
   const waits = order.paid_at === null;
   if (isCovered) {
     if (waits) yield* payOrder(now, last.paidAt ?? (yield* Clock.currentTimeMillis));
-    return waits;
+    return;
   }
   const isHere = ["unsent", "packed", "part_sent"].includes(order.fulfilment_state);
   const isNeverPaid = payments.every(({ state, isMistaken }) => state === "closed" || isMistaken);
@@ -90,7 +91,6 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
     (waits || (isHere && isNeverPaid) || payments.some(({ isCancelled }) => isCancelled))
   )
     yield* cancelOrder(now, wasPaid);
-  return false;
 });
 
 /** Whether the clock ends an order after the last day to pay it. */

@@ -24,7 +24,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [counts, setCounts] = useState<Counts>(new Map());
-  /** Somebody bought so many of these that they have to be counted again. */
+  /** These need a fresh count. */
   const [again, setAgain] = useState<ReadonlySet<string>>(new Set());
   const inDoubt = useRef<Batch>(undefined);
   const changes = changesIn(counts);
@@ -32,7 +32,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
   /** The rows of these show the number of now. */
   async function askAgain(batch: Batch) {
     const products = [...new Set(batch.changes.map(({ product }) => product))];
-    const now = await client.query({ ...ask("shop.stock", { products }), staleTime: 0 });
+    const now = await client.query({ ...ask("stock.of", { products }), staleTime: 0 });
     const gone = soldMeanwhile(batch, now);
     setAgain(gone);
     setCounts((old) => new Map([...old].filter(([variant]) => !gone.has(variant))));
@@ -44,7 +44,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
         inDoubt.current = batch;
         try {
           if (withPrices) await withPrices(batch);
-          else await api.call("shop.change_stock", batch);
+          else await api.call("stock.count", batch);
         } catch (error) {
           if (error instanceof StaffRefusal) {
             inDoubt.current = undefined;

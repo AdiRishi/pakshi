@@ -6,6 +6,7 @@ export { saveDraft } from "./publishing/save-draft.ts";
 export { openDraft } from "./publishing/from-code.ts";
 export { publish } from "./publishing/publish.ts";
 export { unpublish } from "./publishing/unpublish.ts";
+export { readPublished } from "./reading/published.ts";
 export { chooseLanguage } from "./reading/scope.ts";
 export { orRefuse, refusalOf, refuseIf } from "./refusals.ts";
 export { Collections } from "./schema/collections.ts";

@@ -16,7 +16,7 @@ import { offeredBy } from "../catalogue/product.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { settingPrices } from "../prices/set.ts";
 import { shopOfSite } from "../site.ts";
-import { changeStock } from "../stock/staff.ts";
+import { countStock } from "../stock/correct.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveOnce } from "./refuse.ts";
 
@@ -55,7 +55,7 @@ export const setPrices = Effect.fnUntraced(function* ({
 }: StaffInput<"shop.set_prices">) {
   if (stock) yield* checkPerson("stock.edit");
   yield* saveOnce(yield* settingPrices(changes));
-  if (stock) yield* changeStock(stock);
+  if (stock) yield* countStock(stock);
   return null;
 }, transaction);
 
