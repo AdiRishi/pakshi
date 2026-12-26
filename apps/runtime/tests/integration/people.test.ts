@@ -540,3 +540,48 @@ it("keeps no address of a person that the site used as the name of something don
     if (JSON.stringify(await rows(`SELECT * FROM "${name}"`)).includes(address)) found.push(name);
   expect(found).toEqual([]);
 });
+
+it("lets staff put somebody into a family only if they see all that the family may open", async () => {
+  await openSite(
+    siteOf({
+      roles: { helper: { label: "Helper", can: ["people.edit"] } },
+      accounts: {
+        join: "invited",
+        signInWith: ["email"],
+        fields: {
+          familyId: { kind: "reference", to: "families", visitor: "read", optional: true },
+        },
+      },
+      collections: {
+        families: { made: "records", fields: { name: text } },
+        plans: { made: "records", label: "Care plans", fields: { topic: text } },
+      },
+    }),
+  );
+  const olga = await openAsOwner("Olga");
+  const hal = await openAsColleague(olga, "Hal", "helper");
+  for (const id of ["rao", "okafor"])
+    await olga.call("records.create", { collection: "families", id, values: { name: id } });
+  const plans = { collection: "families", opens: { plans: "all" }, until: null };
+  await askAsSite("access.share", { ...plans, id: "rao" }, null);
+  const unknown = await askAsSite("access.share", { ...plans, id: "roa" }, null);
+  expect(await unknown.json()).toMatchObject({ refused: { code: "not_found" } });
+
+  const add = (staff: typeof hal, familyId: string, email: string) =>
+    staff.call("accounts.create", { person: { email, familyId }, invite: false });
+  const refused = { code: "not_allowed", message: expect.stringContaining("Care plans") };
+  await expect(add(hal, "rao", "hal@evil.example")).rejects.toMatchObject(refused);
+  const { id, version } = await add(hal, "okafor", "ada@home.example");
+  await expect(
+    hal.call("accounts.change", { id, version, values: { familyId: "rao" } }),
+  ).rejects.toMatchObject(refused);
+  await olga.call("accounts.change", { id, version, values: { familyId: "rao" } });
+  expect(await olga.call("access.list", { accountId: id })).toMatchObject([
+    { collection: "plans", because: "gift", through: { collection: "families", id: "rao" } },
+  ]);
+  // With the address, he could sign in as her.
+  const { version: next } = await hal.call("accounts.open", { id });
+  await expect(
+    hal.call("accounts.change", { id, version: next, values: { email: "hal@evil.example" } }),
+  ).rejects.toMatchObject(refused);
+});

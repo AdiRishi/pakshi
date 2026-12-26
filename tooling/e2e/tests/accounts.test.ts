@@ -202,3 +202,41 @@ it("keeps a family while somebody belongs to it, and lets people leave a team th
   await visitor.run(() => site.system.accounts.update(id, { familyId: null }));
   await visitor.run(() => families.delete(family.id));
 });
+
+it("opens to everybody of a family what the family was given, for as long as they belong to it", async () => {
+  const visitor = await local.visitor();
+  const { access, accounts, data } = site.system;
+  const { id } = await visitor.run(() => data.families.create({ name: "Rao" }));
+  const to = { families: id };
+  const join = (email: string, familyId: string | null) =>
+    local.visitor({ email, voice: "alto", familyId });
+  const [meera, tom] = [
+    await join("meera@choir.example", id),
+    await join("tom@choir.example", null),
+  ];
+  const maySing = (who: typeof meera) => who.run(() => site.access.has("songs", "all"));
+
+  const until = site.at(site.today({ days: 40 }), "12:00");
+  await visitor.run(() => access.give({ to, opens: { songs: "all" }, until }));
+  expect(await visitor.run(() => access.has("songs", "all", { to }))).toBe(true);
+  expect([await maySing(meera), await maySing(tom)]).toEqual([true, false]);
+
+  await visitor.run(() => accounts.update(tom.accountId ?? "", { familyId: id }));
+  await visitor.run(() => accounts.update(meera.accountId ?? "", { familyId: null }));
+  expect([await maySing(meera), await maySing(tom)]).toEqual([false, true]);
+  const holders = await visitor.run(() => Array.fromAsync(access.holders("songs")));
+  expect(holders.map(({ account }) => account.email)).toContain("tom@choir.example");
+  expect(holders.map(({ account }) => account.email)).not.toContain("meera@choir.example");
+
+  await visitor.run(() => access.end({ to, opens: { songs: "all" } }));
+  expect(await maySing(tom)).toBe(false);
+  await visitor.run(() => access.give({ to, opens: { songs: "all" }, until }));
+  await local.advance("41 days");
+  expect(await maySing(tom)).toBe(false);
+
+  await visitor.run(() => access.give({ to, opens: { songs: "all" } }));
+  await visitor.run(() => accounts.update(tom.accountId ?? "", { familyId: null }));
+  await visitor.run(() => data.families.delete(id));
+  await local.advance("32 days");
+  expect(await visitor.run(() => access.has("songs", "all", { to }))).toBe(false);
+});

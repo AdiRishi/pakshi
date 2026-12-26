@@ -10,6 +10,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { Ending } from "./access.ts";
 import { all, type Item } from "./opens.ts";
+import { everyGrant } from "./shared.ts";
 
 /** Compares what the site has heard about an account with what the account may open now. */
 export const compareJob = job("access.compare", { accountId: Schema.String });
@@ -42,6 +43,7 @@ const Closed = Schema.Struct({
 
 const atATime = 500;
 const aMinute = 60_000;
+const readHeld = rowsOf(Schema.Struct({ collection: Schema.String, entry: Schema.String }));
 const readMoment = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
 
 /** Looks at the same account again at the moment when the next thing ends. */
@@ -58,7 +60,7 @@ const planNext = Effect.fnUntraced(function* (accountId: string) {
  * Sends `access.started` and `access.ended` for one account. Each event is saved together
  * with what remembers it, and nobody gives or ends anything in between. So the site hears of every
  * change once, whether a payment, a colleague or the clock made it, and hears nothing if one reason
- * takes over from another.
+ * takes over from another, or if a family opens the same.
  */
 export const compare = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Database;
@@ -82,6 +84,14 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
       GROUP BY collection, entry`,
   });
   const rows = yield* read();
+  const held = yield* readHeld(sql`SELECT collection, entry FROM ${yield* everyGrant}
+    WHERE account_id = ${accountId} AND through IS NOT NULL AND ${isOpen}`);
+  /** A record that they belong to opens it as well, so for them nothing changes. */
+  const isHeld = (row: Item) =>
+    held.some(
+      ({ collection, entry }) =>
+        collection === row.collection && (entry === row.entry || entry === all),
+    );
   const covers = (row: typeof Row.Type, which: "is_open" | "is_told") =>
     row.entry !== all &&
     rows.some(
@@ -103,7 +113,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
   const start = Effect.fnUntraced(function* (row: typeof Row.Type) {
     yield* sql`INSERT INTO access_told (account_id, collection, entry, holds_until)
       VALUES (${accountId}, ${row.collection}, ${row.entry}, ${row.closes_at})`;
-    if (covers(row, "is_told")) return;
+    if (covers(row, "is_told") || isHeld(row)) return;
     yield* Effect.all(
       yield* events.save("access.started", payload(row), ownerOf(row.collection).extension),
     );
@@ -117,7 +127,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
   });
   const end = Effect.fnUntraced(function* (row: typeof Row.Type) {
     yield* sql`DELETE FROM access_told WHERE ${itemOf(row)}`;
-    if (covers(row, "is_open")) return;
+    if (covers(row, "is_open") || isHeld(row)) return;
     const reason: Ending = Option.match(yield* findEnding(row), {
       onNone: () => "removed",
       onSome: ({ closes_because }) => closes_because,

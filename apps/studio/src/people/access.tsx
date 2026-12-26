@@ -35,9 +35,10 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
   const [isGiving, setIsGiving] = useState(false);
   const query = useQuery(ask("access.list", { accountId }));
   const titles = useTitles(
-    (query.data ?? [])
-      .filter(({ opens }) => opens !== everything)
-      .map(({ collection, opens }) => ({ collection, id: opens })),
+    (query.data ?? []).flatMap(({ collection, opens, through }) => [
+      ...(opens === everything ? [] : [{ collection, id: opens }]),
+      ...(through ? [through] : []),
+    ]),
   );
 
   /** Somebody chose a last day, and the access ends with it. */
@@ -89,22 +90,24 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
           ) : (
             <ul aria-label={text.access} className="border-border divide-border divide-y border-y">
               {grants.map((grant) => {
-                const { collection, opens, because, since, until } = grant;
+                const { collection, opens, because, since, until, through } = grant;
                 const what = whatIs(grant);
                 const link = linkTo(grant);
                 const lasts = until === null ? text.forGood : sayUntil(until);
                 return (
                   <li
-                    key={`${collection} ${opens} ${because} ${since}`}
+                    key={`${collection} ${opens} ${because} ${since} ${through?.id}`}
                     className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5"
                   >
                     <div className="min-w-0 flex-1 basis-56">
                       <p className="font-semibold wrap-anywhere">
                         {link ? <TextLink link={link}>{what}</TextLink> : what}
                       </p>
-                      <p className="text-muted-foreground">{`${text.because[because]}, ${lasts}`}</p>
+                      <p className="text-muted-foreground">
+                        {`${through ? text.through(titleOf(titles, through.collection, through.id)) : text.because[because]}, ${lasts}`}
+                      </p>
                     </div>
-                    {canEdit && because === "gift" && partOf(collection) !== undefined && (
+                    {canEdit && because === "gift" && !through && partOf(collection) !== undefined && (
                       <Button {...end(grant, what)} />
                     )}
                   </li>

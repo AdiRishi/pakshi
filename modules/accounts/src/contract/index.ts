@@ -417,6 +417,12 @@ export const accounts = contract("accounts", {
       ),
       reads: true,
     }),
+    joins: hook({
+      says: "A member of staff lets somebody belong to these records. Name what that opens for them, and what a member of staff needs to see the same in Studio.",
+      input: { collection: Schema.String, ids: Schema.Array(Schema.String) },
+      output: Schema.Array(Schema.Struct({ needs: PermissionSchema, label: SaidSchema })),
+      reads: true,
+    }),
     section: hook({
       says: "Somebody looks at their account page. Show what they have here, each part as a `<section>` with a heading.",
       input: {
