@@ -6,7 +6,7 @@ import { words } from "../languages";
 import { openFront } from "../pages";
 
 export const Route = createFileRoute("/$language/")({
-  loader: ({ params }) => openFront({ data: params }),
+  loader: ({ params }) => openFront(params),
   head({ params: { language }, loaderData }) {
     const { meta, links } = seoHead(loaderData?.seo);
     const feed = { rel: "alternate", type: "application/rss+xml", href: `/${language}/rss.xml` };

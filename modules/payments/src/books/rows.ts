@@ -242,7 +242,7 @@ export const Payer = Schema.Struct({
   accountId: Text,
   /** Their browser, if they weren't signed in. */
   guest: Text,
-  /** Of their account, or what they typed if the payment had no address. */
+  /** Of their account, or what they gave. `null` if they pay what names somebody else. */
   email: Text,
   name: Text,
   /** For the tax and the invoice. */

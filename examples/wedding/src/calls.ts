@@ -1,45 +1,76 @@
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { getRequestHeader } from "@tanstack/react-start/server";
+import { action, field, query } from "pakshi";
 
-import { readAnswers } from "./answers";
 import { readInvitation, saveAnswers } from "./invitation";
 import { readPhotos, savePhoto } from "./photos";
 import { readPlan } from "./plan";
 import { site } from "./site";
-import { languages } from "./wedding";
+import { languages, mains } from "./wedding";
+import { problems, words } from "./words";
 
-export const openFront = createServerFn()
-  .validator(z.object({ language: z.enum(languages) }))
-  .handler(async ({ data: { language } }) => {
+export const prefersPolish = query(() =>
+  (getRequestHeader("accept-language") ?? "").toLowerCase().startsWith("pl"),
+);
+
+const language = field.select({ options: languages });
+export const openFront = query({
+  input: { language },
+  run: async ({ input }) => {
     const [{ seo, headline, welcome }, { meeraPhone }, plan] = await Promise.all([
-      site.data.home.get({ language }),
+      site.data.home.get({ language: input.language }),
       site.data.details.get(),
-      readPlan(language),
+      readPlan(input.language),
     ]);
-    return { language, seo, headline, welcome, meeraPhone, ...plan };
-  });
+    return { language: input.language, seo, headline, welcome, meeraPhone, ...plan };
+  },
+});
 
-const token = z.string().min(1).max(200);
+const link = {
+  token: field.text(),
+  /** Without it, the page is in the language of the household. */
+  language: field.select({ options: languages, optional: true }),
+};
+export const openInvitation = query({
+  input: link,
+  run: ({ input }) => readInvitation(input.token, input.language),
+});
+export const openPhotos = query({
+  input: { ...link, cursor: field.text({ optional: true }) },
+  run: ({ input }) => readPhotos(input.token, input.language, input.cursor),
+});
 
-export const openInvitation = createServerFn()
-  .validator(z.object({ token, language: z.enum(languages).optional() }))
-  .handler(({ data }) => readInvitation(data.token, data.language));
+const answer = field.select({ options: ["Yes", "No"], optional: true });
+export const sendAnswers = action({
+  input: {
+    token: field.text(),
+    song: field.text({ optional: true, maxLength: 200 }),
+    guests: field.list({
+      fields: {
+        guestId: field.text(),
+        mehndi: answer,
+        wedding: answer,
+        walk: answer,
+        main: field.select({ options: mains, optional: true }),
+        allergies: field.text({ optional: true, maxLength: 500 }),
+        bus: field.boolean(),
+      },
+    }),
+  },
+  refusals: problems,
+  run: async ({ input, refuse }) => {
+    const problem = await saveAnswers(input);
+    if (problem) return refuse(problem);
+  },
+});
 
-export const sendAnswers = createServerFn({ method: "POST" })
-  .validator((form: FormData) => ({
-    token: token.parse(form.get("token")),
-    answers: readAnswers(form),
-  }))
-  .handler(({ data }) => saveAnswers(data.token, data.answers));
-
-export const openPhotos = createServerFn()
-  .validator(
-    z.object({ token, language: z.enum(languages).optional(), cursor: z.string().optional() }),
-  )
-  .handler(({ data }) => readPhotos(data.token, data.language, data.cursor));
-
-const upload = z.object({ token, photo: z.file() });
-
-export const addPhoto = createServerFn({ method: "POST" })
-  .validator((form: FormData) => upload.parse(Object.fromEntries(form)))
-  .handler(({ data }) => savePhoto(data.token, data.photo));
+export const addPhoto = action({
+  input: { token: field.text(), photo: field.image() },
+  refusals: {
+    too_early: { en: words.en.photosLater, pl: words.pl.photosLater },
+    too_many: { en: words.en.photoLimit, pl: words.pl.photoLimit },
+  },
+  limit: { times: 200, per: "hour" },
+  run: async ({ input, refuse }) => {
+    if (!(await savePhoto(input))) return refuse("too_early");
+  },
+});

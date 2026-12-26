@@ -1,7 +1,6 @@
 import { refused } from "pakshi";
 
 import { halfYearBefore, weekdayOf } from "../calendar";
-import type { Family } from "../family";
 import { collects, keepFamilyDays, visitsPerHalfYear, waiting, vans, type Van } from "../rules";
 import { site } from "../site";
 
@@ -34,16 +33,32 @@ export async function withVan<T>(save: (van: Van) => Promise<T>) {
   }
 }
 
-/** Saves what a partner sends. It returns what is wrong, or nothing. */
-export async function sendFamily(partnerId: string, sentBy: string, family: Family) {
-  const { delivery, ages, ...rest } = family;
-  const { collections, deliveries } = await findDays();
-  const offered = delivery ? deliveries.map(({ day }) => day) : collections;
-  if (!offered.includes(family.day)) return "We can't do that day. Please choose another one.";
+interface Family extends Pick<
+  Parameters<typeof site.system.data.referrals.create>[0],
+  | "name"
+  | "phone"
+  | "address"
+  | "postcode"
+  | "adults"
+  | "cannotEat"
+  | "noCooker"
+  | "noFridge"
+  | "note"
+> {
+  ages: readonly number[];
+  how: "collect" | "delivery";
+  day: string;
+}
 
+/** Saves what a partner sends. It refuses when the vans are full, and a family that they sent before. */
+export async function sendFamily(
+  partnerId: string,
+  sentBy: string,
+  { how, ages, ...family }: Family,
+) {
   const save = (by: Van | typeof collects) =>
     site.system.data.referrals.create({
-      ...rest,
+      ...family,
       children: ages.map((age) => ({ age })),
       by,
       partnerId,
@@ -51,15 +66,8 @@ export async function sendFamily(partnerId: string, sentBy: string, family: Fami
       // It waits until the checks are done, so that a failure halfway can't plan it unchecked.
       status: waiting,
     });
-  try {
-    const { id } = await (delivery ? withVan(save) : save(collects));
-    await checkVisits(id, family);
-  } catch (error) {
-    if (refused(error, "full")) return "The vans are full on that day. Please choose another one.";
-    if (refused(error, "duplicate"))
-      return "You have already sent this family for that day. It is in your list.";
-    throw error;
-  }
+  const { id } = await (how === "delivery" ? withVan(save) : save(collects));
+  await checkVisits(id, family);
 }
 
 /** Plans the parcel, or asks staff for a yes. The partner doesn't read why: others may have sent the family too. */

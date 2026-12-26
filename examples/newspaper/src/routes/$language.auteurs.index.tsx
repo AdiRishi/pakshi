@@ -5,7 +5,7 @@ import { words } from "../languages";
 import { listAuthors } from "../pages";
 
 export const Route = createFileRoute("/$language/auteurs/")({
-  loader: ({ params }) => listAuthors({ data: params }),
+  loader: ({ params }) => listAuthors(params),
   head: ({ params: { language } }) => pageHead(language, words[language].authors),
   component: Authors,
 });

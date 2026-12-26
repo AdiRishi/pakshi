@@ -1,6 +1,5 @@
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useActionState } from "react";
+import { ActionForm } from "pakshi/react";
 
 import { book } from "../actions";
 import { ComeIn, Problem, WhoComes } from "../components/forms";
@@ -64,11 +63,6 @@ function Meeting({
 }) {
   const { signedIn } = door.useLoaderData();
   const timeZone = useTimeZone();
-  const send = useServerFn(book);
-  const [problem, start, sending] = useActionState(
-    (_: string | undefined, data: FormData) => send({ data }),
-    undefined,
-  );
   return (
     <li className="grid gap-x-10 gap-y-3 py-6 lg:grid-cols-[1fr_2fr]">
       <p>
@@ -94,22 +88,31 @@ function Meeting({
             <summary className="button-quiet">
               {freePlaces ? "Take a free place" : `Book for ${price}`}
             </summary>
-            <form action={start} className="bg-wall mt-3 grid max-w-md gap-4 rounded-lg p-5">
-              <input type="hidden" name="classId" value={classId} />
-              <input type="hidden" name="starts" value={starts.toISOString()} />
-              <input type="hidden" name="timeZone" value={timeZone} />
-              <WhoComes names={names} label="Who comes? For a child, the first name is enough." />
-              <button className="button" disabled={sending}>
-                {freePlaces ? "Take this place for free" : `Pay ${price}`}
-              </button>
-              {freePlaces > 0 && (
-                <p>
-                  You have {freePlaces} free {freePlaces === 1 ? "class" : "classes"} left in the
-                  month of this class.
-                </p>
+            <ActionForm
+              action={book}
+              values={{ classId, starts, timeZone }}
+              className="bg-wall mt-3 grid max-w-md gap-4 rounded-lg p-5"
+            >
+              {(form) => (
+                <>
+                  <WhoComes
+                    {...form.field("who")}
+                    names={names}
+                    label="Who comes? For a child, the first name is enough."
+                  />
+                  <button className="button" disabled={form.pending}>
+                    {freePlaces ? "Take this place for free" : `Pay ${price}`}
+                  </button>
+                  {freePlaces > 0 && (
+                    <p>
+                      You have {freePlaces} free {freePlaces === 1 ? "class" : "classes"} left in
+                      the month of this class.
+                    </p>
+                  )}
+                  <Problem>{form.refused?.message}</Problem>
+                </>
               )}
-              <Problem>{problem}</Problem>
-            </form>
+            </ActionForm>
           </details>
         )}
       </div>

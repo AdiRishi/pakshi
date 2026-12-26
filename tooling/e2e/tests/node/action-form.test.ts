@@ -233,6 +233,13 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await expect(second.getByLabel("Large")).toBeChecked();
   const chosen = second.getByLabel("Photo");
   expect(await chosen.evaluate((input: HTMLInputElement) => input.files?.length)).toBe(1);
+  // What refuses it is often news, so the page shows what has changed since.
+  const other = await page.context().newPage();
+  await other.goto(`${address}/pots`, { waitUntil: "networkidle" });
+  await send(other.getByRole("region", { name: "Kiln 1" }), "Ash");
+  await expect(other.getByRole("article")).toBeVisible();
+  await send(second, "Soot");
+  await expect(page.locator("li")).toHaveCount(2);
   await send(second, "Go");
   await page.waitForURL(`${address}/`);
 }, 60_000);

@@ -1497,3 +1497,18 @@ look(ActionForm({ action: sendOne, children: (form) => form.field("glase").id })
 // 318. A form that isn't in data
 // @ts-expect-error
 look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
+// 264. A reader who isn't an account
+records({
+  fields: { dish: field.text(), cookId: field.account() },
+  // @ts-expect-error
+  readers: ["dish"],
+});
+// 265. A change by somebody who only reads
+const canteen = defineSite({
+  ...basics,
+  accounts: { join: "anyone" },
+  data: { shifts: records({ fields: { cookId: field.account() }, readers: ["cookId"] }) },
+});
+await canteen.data.shifts.list({ limit: 5 });
+// @ts-expect-error
+await canteen.data.shifts.create({ cookId: "x" });

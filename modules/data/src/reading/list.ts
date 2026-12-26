@@ -48,7 +48,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
   });
   const shown = yield* present(collection, rows, {
     withPrivate,
-    ...(withPrivate && { opens: yield* whatOpens(collection, rows) }),
+    ...(withPrivate && (yield* whatOpens(collection, rows))),
     whole: false,
     currency,
   });

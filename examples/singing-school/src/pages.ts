@@ -1,6 +1,5 @@
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { field, query } from "pakshi";
 
 import { currencyOfVisitor, readPrices, readWaitingPayment } from "./buyers";
 import { nextConcert, readConcert, readTicket } from "./concerts";
@@ -20,7 +19,7 @@ import { canStillCancel, countFreePlaces, listFreeTimes, listOpenMeetings } from
 import { CHENNAI, dateInChennai, momentIn } from "./when";
 
 /** What every page shows at the door. */
-export const openDoor = createServerFn().handler(async () => {
+export const openDoor = query(async () => {
   const [account, concert] = await Promise.all([site.accounts.current(), nextConcert()]);
   return {
     signedIn: account !== null,
@@ -84,7 +83,7 @@ const listNames = async () => {
   return [...new Set(account.name ? [account.name, ...names] : names)];
 };
 
-export const openHome = createServerFn().handler(async () => {
+export const openHome = query(async () => {
   const [home, courses, classes] = await Promise.all([
     site.data.home.get(),
     showCourses(),
@@ -94,26 +93,28 @@ export const openHome = createServerFn().handler(async () => {
   return { headline, welcome, about, seo, courses, classes: classes.slice(0, 3) };
 });
 
-export const openCourses = createServerFn().handler(showCourses);
+export const openCourses = query(showCourses);
 
-export const openCourse = createServerFn()
-  .validator(z.object({ slug: z.string(), payment: z.string().optional() }))
-  .handler(async ({ data }) => ({
-    ...(await readCourse(data.slug)),
-    waitsFor: await readWaitingPayment(data.payment),
-  }));
+export const openCourse = query({
+  input: { slug: field.text(), payment: field.text({ optional: true }) },
+  run: async ({ input }) => ({
+    ...(await readCourse(input.slug)),
+    waitsFor: await readWaitingPayment(input.payment),
+  }),
+});
 
-export const openLesson = createServerFn()
-  .validator(z.object({ slug: z.string(), lessonId: z.string() }))
-  .handler(({ data }) => readLesson(data.slug, data.lessonId));
+export const openLesson = query({
+  input: { slug: field.text(), lessonId: field.text() },
+  run: ({ input }) => readLesson(input.slug, input.lessonId),
+});
 
-export const openClasses = createServerFn().handler(async () => ({
+export const openClasses = query(async () => ({
   classes: await listClasses(),
   names: await listNames(),
   freeAMonth: FREE_CLASSES_A_MONTH,
 }));
 
-export const openLessons = createServerFn().handler(async () => {
+export const openLessons = query(async () => {
   const [times, prices, names] = await Promise.all([
     listFreeTimes(),
     currencyOfVisitor().then(readPrices),
@@ -142,7 +143,7 @@ const showMembership = async () => {
   };
 };
 
-export const openMembership = createServerFn().handler(async () => {
+export const openMembership = query(async () => {
   const [{ recentCourses, month, year }, membership] = await Promise.all([
     currencyOfVisitor().then(offerMembership),
     showMembership(),
@@ -161,10 +162,10 @@ export const openMembership = createServerFn().handler(async () => {
   };
 });
 
-export const openRoom = createServerFn()
-  .validator(z.object({ payment: z.string().optional() }))
-  .handler(async ({ data }) => {
-    const { name } = await site.accounts.require();
+export const openRoom = query({
+  signedIn: true,
+  input: { payment: field.text({ optional: true }) },
+  run: async ({ input, account: { name } }) => {
     const ahead = { where: { starts: { gt: site.now() } } } as const;
     const [bookings, lessons, courses, progress, membership] = await Promise.all([
       site.data.bookings.all({ ...ahead, include: { class: true } }),
@@ -175,7 +176,7 @@ export const openRoom = createServerFn()
     ]);
     return {
       name,
-      waitsFor: await readWaitingPayment(data.payment),
+      waitsFor: await readWaitingPayment(input.payment),
       membership,
       visits: [
         ...bookings.map((booking) => ({
@@ -212,35 +213,44 @@ export const openRoom = createServerFn()
         };
       }),
     };
-  });
-
-export const openHomework = createServerFn().handler(async () => {
-  const homework = await listHomework();
-  return {
-    names: await listNames(),
-    isStudent: await isStudent(),
-    homework: homework.map(({ id, createdAt, who, note, recording, answer, answerRecording }) => ({
-      id,
-      sent: dateInChennai(createdAt),
-      who,
-      note,
-      recording,
-      answer,
-      answerRecording,
-    })),
-  };
+  },
 });
 
-export const openConcert = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(({ data }) => readConcert(data.slug));
+export const openHomework = query({
+  signedIn: true,
+  run: async () => {
+    const homework = await listHomework();
+    return {
+      names: await listNames(),
+      isStudent: await isStudent(),
+      homework: homework.map(
+        ({ id, createdAt, who, note, recording, answer, answerRecording }) => ({
+          id,
+          sent: dateInChennai(createdAt),
+          who,
+          note,
+          recording,
+          answer,
+          answerRecording,
+        }),
+      ),
+    };
+  },
+});
 
-export const openTicket = createServerFn()
-  .validator(z.object({ token: z.string() }))
-  .handler(({ data }) => readTicket(data.token));
+export const openConcert = query({
+  input: { slug: field.text() },
+  run: ({ input }) => readConcert(input.slug),
+});
 
-export const openLetterLink = createServerFn()
-  .validator(z.object({ token: z.string() }))
-  .handler(async ({ data }) => {
-    if (!(await isLetterLink(data.token))) throw notFound();
-  });
+export const openTicket = query({
+  input: { token: field.text() },
+  run: ({ input }) => readTicket(input.token),
+});
+
+export const openLetterLink = query({
+  input: { token: field.text() },
+  run: async ({ input }) => {
+    if (!(await isLetterLink(input.token))) throw notFound();
+  },
+});

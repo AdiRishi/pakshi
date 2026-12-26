@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { money } from "pakshi";
 
-import { currencyOfVisitor, sell } from "./buyers";
+import { currencyOfVisitor } from "./buyers";
 import { site } from "./site";
 import { CHENNAI, momentIn } from "./when";
 
@@ -33,28 +33,16 @@ export async function readConcert(slug: string) {
 }
 
 /** One ticket for each name. All of them, or none if the hall is too full. */
-export async function buyTickets({
-  slug,
-  names,
-  email,
-}: {
-  slug: string;
-  names: string[];
-  email: string;
-}) {
+export async function buyTickets(slug: string, names: readonly string[], email: string) {
   const concert = await site.data.concerts.get({ slug }, { currency: await currencyOfVisitor() });
   if (!concert || concert.starts <= site.now()) throw notFound();
-  return sell(
-    () =>
-      site.payments.start({
-        title: `${concert.title}, ${names.length === 1 ? "1 ticket" : `${names.length} tickets`}`,
-        amount: money.times(concert.price, names.length),
-        creates: { tickets: names.map((name) => ({ concertId: concert.id, name, email })) },
-        buyer: { email },
-        returnTo: "/thank-you",
-      }),
-    { full: "There aren’t that many seats left." },
-  );
+  return site.payments.start({
+    title: `${concert.title}, ${names.length === 1 ? "1 ticket" : `${names.length} tickets`}`,
+    amount: money.times(concert.price, names.length),
+    creates: { tickets: names.map((name) => ({ concertId: concert.id, name, email })) },
+    buyer: { email },
+    returnTo: "/thank-you",
+  });
 }
 
 /** Whoever has the link may see the ticket. */

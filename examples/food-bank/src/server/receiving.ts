@@ -1,5 +1,3 @@
-import { refused } from "pakshi";
-
 import { site } from "../site";
 
 export async function listArrivals() {
@@ -31,34 +29,31 @@ export async function listArrivals() {
 }
 
 interface Arrival {
-  donor: string;
+  donor: string | null;
   foodId: string;
   quantity: number;
   useBy: string | null;
 }
 
 export async function receive({ donor, foodId, quantity, useBy }: Arrival, receivedBy: string) {
-  if (useBy && useBy < site.today()) return "That date is past. Don't put it on a shelf.";
   await site.system.data.lots.create({
     foodId,
     arrived: quantity,
     left: quantity,
     useBy,
-    donor: donor || null,
+    donor,
     receivedBy,
   });
 }
 
-/** Undoes a line that was typed wrong today. Nothing older, and nothing that went into a parcel. */
+/**
+ * Undoes a line that was typed wrong today. For anything older it does nothing and returns `false`, and
+ * it refuses once some of it went into a parcel.
+ */
 export async function takeBack(id: string) {
   const lot = await site.system.data.lots.get({ id });
   const isFromToday = lot?.receivedBy && lot.createdAt >= site.at(site.today(), "00:00");
-  if (!isFromToday) return "Only a member of staff can change this.";
-  try {
-    await site.system.data.lots.delete(id, { if: { left: lot.arrived } });
-  } catch (error) {
-    if (refused(error, "condition", "in_use"))
-      return "Some of it is in a parcel already. Tell a member of staff.";
-    throw error;
-  }
+  if (!isFromToday) return false;
+  await site.system.data.lots.delete(id, { if: { left: lot.arrived } });
+  return true;
 }

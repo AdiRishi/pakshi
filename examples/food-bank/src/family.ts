@@ -1,54 +1,53 @@
-import { z } from "zod";
+import { field } from "pakshi";
 
 import { allergens } from "./rules";
 
-const phone = z
-  .string()
-  .transform((text) => text.replaceAll(/[^\d+]/g, "").replace(/^(\+44|0044)0?/, "0"))
-  .pipe(z.string().regex(/^0\d{9,10}$/, "Write the whole number, such as 07700 900123."));
+/** What a partner fills in. */
+export const familyFields = {
+  name: field.text({ maxLength: 100 }),
+  phone: field.text({ format: "phone" }),
+  address: field.text({ maxLength: 300 }),
+  postcode: field.text(),
+  adults: field.number({ min: 1, default: 1 }),
+  ages: field.text({ optional: true }),
+  cannotEat: field.select({ options: allergens, many: true, optional: true }),
+  noCooker: field.boolean(),
+  noFridge: field.boolean(),
+  note: field.text({ optional: true, maxLength: 500 }),
+  how: field.select({ options: ["collect", "delivery"], default: "collect" }),
+  day: field.date(),
+};
 
-const postcode = z
-  .string()
-  .transform((text) =>
-    text
-      .toUpperCase()
-      .replaceAll(/\s/g, "")
-      .replace(/(.{3})$/, " $1"),
-  )
-  .pipe(
-    z
-      .string()
-      .regex(/^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$/, "Write the whole postcode, such as PL18 9AB."),
-  );
+interface Written {
+  phone: string;
+  postcode: string;
+  adults: number;
+  ages: string | null;
+}
 
 const tooMany = "Please call us about a household of this size.";
 
-const ages = z
-  .string()
-  .transform((text) => text.match(/\d+/g)?.map(Number) ?? [])
-  .pipe(z.array(z.number().max(17, "Count everybody of 18 or more as an adult.")).max(15, tooMany));
-
 /**
- * What a partner fills in. One phone number and one postcode are always written the same way,
- * because the phone number is how we recognise a family that comes again.
+ * One phone number and one postcode are always written the same way, because the phone number is how
+ * we recognise a family that comes again. `mistakes` says what we can't read, by its input.
  */
-export const familySchema = z.object({
-  name: z.string().trim().min(1, "Write a name.").max(100),
-  phone,
-  address: z.string().trim().min(1, "Write the address.").max(300),
-  postcode,
-  adults: z.coerce
-    .number<string>("Write a number.")
-    .int("Write a whole number.")
-    .min(1, "Somebody of 18 or more must live there.")
-    .max(15, tooMany),
-  ages,
-  cannotEat: z.array(z.enum(allergens)),
-  noCooker: z.boolean(),
-  noFridge: z.boolean(),
-  note: z.string().trim().max(500),
-  delivery: z.boolean(),
-  day: z.iso.date("Choose a day."),
-});
-
-export type Family = z.output<typeof familySchema>;
+export function tidyUp(written: Written) {
+  const phone = written.phone.replaceAll(/[^\d+]/g, "").replace(/^(\+44|0044)0?/, "0");
+  const postcode = written.postcode
+    .toUpperCase()
+    .replaceAll(/\s/g, "")
+    .replace(/(.{3})$/, " $1");
+  const ages = written.ages?.match(/\d+/g)?.map(Number) ?? [];
+  const mistakes = {
+    ...(!/^0\d{9,10}$/.test(phone) && {
+      phone: "Write the whole number, such as 07700 900123.",
+    }),
+    ...(!/^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$/.test(postcode) && {
+      postcode: "Write the whole postcode, such as PL18 9AB.",
+    }),
+    ...(written.adults > 15 && { adults: tooMany }),
+    ...(ages.length > 15 && { ages: tooMany }),
+    ...(ages.some((age) => age > 17) && { ages: "Count everybody of 18 or more as an adult." }),
+  };
+  return { phone, postcode, ages, mistakes };
+}

@@ -44,6 +44,7 @@ export const mark = action({
   refusals: { closed: { "en-GB": "The kiln is off.", fr: "Le four est éteint." } },
   run: async ({ input, account, refuse }) => {
     if (input.mark === "closed") return refuse("closed");
+    if (input.mark === "crowded") return refuse("closed", "There is room for 2 more.");
     if (input.mark === "gone") return refuse("not_found");
     if (input.mark === "shelf") return notFound();
     if (input.mark === "attic") throw notFound();
@@ -214,6 +215,10 @@ it("does nothing for somebody who has to sign in, and answers in words of the vi
   expect(await answer(ana, "closed")).toMatchObject({
     code: "closed",
     message: "The kiln is off.",
+  });
+  expect(await answer(ana, "crowded")).toMatchObject({
+    code: "closed",
+    message: "There is room for 2 more.",
   });
   expect(await answer(inFrench, "closed")).toMatchObject({ message: "Le four est éteint." });
   expect(await answer(inFrench, "gone")).toMatchObject({ message: "Cela n'existe plus." });
