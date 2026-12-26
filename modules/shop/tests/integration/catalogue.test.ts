@@ -1,4 +1,4 @@
-import { publish, saveDraft } from "@repo/data";
+import { deleteEntry, publish, saveDraft } from "@repo/data";
 import { goods } from "@repo/data/contract";
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { answerTo, type Visitor } from "@repo/module/runtime";
@@ -370,4 +370,63 @@ it("gives a record its product as the shop does, and asks once for all of them",
   await expect(read({ product: { title: "Shawl" } })).rejects.toMatchObject({
     message: "reviews.product is a product, and nothing filters by what is in one.",
   });
+});
+
+it("tells the site only when the public product changes, including its last day online", async () => {
+  const shop = await openShop({ hear: ["product.published", "product.unpublished"] });
+  const variant = { id: "paper", options: [], price: pounds(900) };
+  const values = { title: "Moor tales", maker: "Olga", variants: [variant] };
+  const first = await shop.publishProduct({}, values);
+  const { id } = first;
+  const get = () => shop.call("shop.products.get", { by: { id }, language: "en-GB" }, { visitor });
+  const product = await get();
+  const same = await shop.publishProduct(first, {
+    ...values,
+    variants: [{ ...variant, grams: 300 }],
+  });
+  const updated = await shop.publishProduct(same, { title: "More tales" });
+  const changed = await get();
+  await shop.during(
+    deleteEntry({ collection: productsCollection, id, revision: updated.revision ?? "" }),
+  );
+  await shop.settle();
+  expect(shop.events).toMatchObject([
+    { name: "product.published", event: { product, language: "en-GB" } },
+    { name: "product.published", event: { product: changed, language: "en-GB" } },
+    { name: "product.unpublished", event: { product: changed, language: "en-GB" } },
+  ]);
+  expect(await get()).toBeNull();
+});
+
+it("reports shared price changes in every live language and takes a translation offline once", async () => {
+  const shop = await openShop({ hear: ["product.published", "product.unpublished"] });
+  const price = (amount: number) => ({
+    variants: [{ id: "book", options: [], price: pounds(amount) }],
+  });
+  const english = await shop.publishProduct({}, { title: "Moor tales", ...price(900) });
+  const french = await shop.publishProduct(english, { title: "Contes" }, ["fr"]);
+  const before = shop.events.length;
+  await shop.publishProduct(french, price(800));
+  expect(shop.events.slice(before)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        event: expect.objectContaining({
+          language: "fr",
+          product: expect.objectContaining({ title: "Contes", from: pounds(800) }),
+        }),
+      }),
+      expect.objectContaining({
+        event: expect.objectContaining({
+          language: "en-GB",
+          product: expect.objectContaining({ title: "Moor tales", from: pounds(800) }),
+        }),
+      }),
+    ]),
+  );
+  expect(shop.events.slice(before)).toHaveLength(2);
+  await shop.unpublishProduct(english.id);
+  await shop.unpublishProduct(english.id);
+  expect(shop.events.filter(({ name }) => name === "product.unpublished")).toMatchObject([
+    { event: { language: "en-GB", product: { title: "Moor tales" } } },
+  ]);
 });

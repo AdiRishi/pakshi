@@ -19,7 +19,7 @@ import {
   type Subscription,
   type SubscriptionOf,
 } from "../features/payments.ts";
-import type { Order } from "../features/shop.ts";
+import type { Order, ProductOf } from "../features/shop.ts";
 import type { StockChange } from "../features/stock.ts";
 import { ownName, recordCollections, type Scope } from "../scope.ts";
 
@@ -123,6 +123,10 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
       : {}) &
     (S["shop"] extends object
       ? {
+          /** What visitors now see, once for each language that changed. */
+          "product.published": { readonly product: ProductOf<S>; readonly language: Language<S> };
+          /** The product as visitors last saw it in this language. */
+          "product.unpublished": { readonly product: ProductOf<S>; readonly language: Language<S> };
           "stock.changed": StockChange;
           "order.paid": { readonly order: Order };
           "order.cancelled": { readonly order: Order };
@@ -153,6 +157,8 @@ export interface NeedsFeature {
   "subscription.payment_failed": "payments";
   "subscription.cancelled": "payments";
   "subscription.ended": "payments";
+  "product.published": "shop";
+  "product.unpublished": "shop";
   "stock.changed": "shop";
   "order.paid": "shop";
   "order.cancelled": "shop";

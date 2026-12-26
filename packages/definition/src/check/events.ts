@@ -10,6 +10,7 @@ const taken = [
   "invoice",
   "order",
   "payment",
+  "product",
   "record",
   "return",
   "stock",

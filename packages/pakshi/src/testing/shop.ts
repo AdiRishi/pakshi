@@ -89,12 +89,17 @@ export type PutOnline = (
   /** The one that is there now. */
   revision: string | null,
   files?: readonly File[],
+  beforePublish?: (id: string) => Promise<void>,
 ) => Promise<void>;
 
 interface Studio {
   readonly definition: Definition;
   /** Publishes an entry in the first language of the site. */
-  readonly publish: (collection: string, values: ValueObject) => Promise<{ readonly id: string }>;
+  readonly publish: (
+    collection: string,
+    values: ValueObject,
+    options?: { beforePublish: (id: string) => Promise<void> },
+  ) => Promise<{ readonly id: string }>;
   readonly putOnline: PutOnline;
   readonly staff: ReturnType<typeof createStaffClient>;
   /** Waits until everything that follows from a change is done. */
@@ -176,14 +181,21 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
           ...facts,
         },
       }));
-      const { id } = await publish(productsCollection, {
-        ...values,
-        images: images.map((image) => ({ image })),
-        categoryIds,
-        variants: made.map(({ item }) => item),
-      });
-      for (const { item } of made) products.set(item.id, id);
-      await count(made.map(({ item, stock }) => [item.id, stock]));
+      const { id } = await publish(
+        productsCollection,
+        {
+          ...values,
+          images: images.map((image) => ({ image })),
+          categoryIds,
+          variants: made.map(({ item }) => item),
+        },
+        {
+          beforePublish: async (product) => {
+            for (const { item } of made) products.set(item.id, product);
+            await count(made.map(({ item, stock }) => [item.id, stock]));
+          },
+        },
+      );
       return { id, variantIds: made.map(({ item }) => item.id) };
     },
     async setPrice(variantId: string, price: Money) {

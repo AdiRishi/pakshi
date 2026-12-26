@@ -20,6 +20,25 @@ const site = defineSite({
     fields: { care: field.text({ optional: true, label: "Care instructions" }) },
   },
 });
+const published: {
+  id: string;
+  language: string;
+  price: string;
+  care: string | null;
+  available: boolean;
+}[] = [];
+site.on("product.published", {
+  name: "Update the product feed",
+  run: ({ product, language }) => {
+    published.push({
+      id: product.id,
+      language,
+      price: product.from.text,
+      care: product.care,
+      available: product.variants.some(({ inStock }) => inStock),
+    });
+  },
+});
 const movements: { variant: string; reason: string; units: number }[] = [];
 site.on("stock.changed", {
   name: "Update the till",
@@ -257,5 +276,22 @@ it("records a till sale once and applies the same shelf limits as Studio", async
   await local.advance("1 minute");
   expect(movements.filter((one) => one.variant === variant && one.reason === "sold")).toEqual([
     { variant, reason: "sold", units: -7 },
+  ]);
+});
+
+it("publishes the product with its opening stock and skips a repeat of the same price", async () => {
+  const {
+    id,
+    variantIds: [variant = ""],
+  } = await local.shop.addProduct({
+    title: "Felt gloves",
+    care: "Hand wash",
+    variants: [{ price: pounds(30), stock: 2 }],
+  });
+  await local.shop.setPrice(variant, pounds(20));
+  await local.shop.setPrice(variant, pounds(20));
+  expect(published.filter((one) => one.id === id)).toEqual([
+    { id, language: "en-GB", price: "£30.00", care: "Hand wash", available: true },
+    { id, language: "en-GB", price: "£20.00", care: "Hand wash", available: true },
   ]);
 });

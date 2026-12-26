@@ -337,9 +337,17 @@ export async function startTestSite<S extends AnySite>(
   const [firstLanguage] = definition.languages;
 
   /** Saves these values in wire form as staff do, and publishes the entry. */
-  const putOnline: PutOnline = async (entry, language, values, before, files = []) => {
+  const putOnline: PutOnline = async (
+    entry,
+    language,
+    values,
+    before,
+    files = [],
+    beforePublish,
+  ) => {
     const draft = { ...entry, language, values, seo: null, revision: before };
     const { revision } = await staff.call("content.save_draft", draft, { files });
+    await beforePublish?.(entry.id);
     await staff.call("content.publish", { ...entry, languages: [language], revision });
     await settle();
   };
@@ -347,7 +355,11 @@ export async function startTestSite<S extends AnySite>(
   async function publish(
     collection: string,
     values: ValueObject,
-    { language = firstLanguage, id: given }: { language?: string; id?: string } = {},
+    {
+      language = firstLanguage,
+      id: given,
+      beforePublish,
+    }: { language?: string; id?: string; beforePublish?: (id: string) => Promise<void> } = {},
   ) {
     const { made, fields } = collectionOf(scope, collection);
     const files: File[] = [];
@@ -357,7 +369,7 @@ export async function startTestSite<S extends AnySite>(
     const known = existing === undefined ? null : await staff.call("content.open", entry);
     const place = { name: collection, files };
     const encoded = encodeFields(fields, formatTexts(fields, values), place);
-    await putOnline(entry, language, encoded, known?.state?.revision ?? null, files);
+    await putOnline(entry, language, encoded, known?.state?.revision ?? null, files, beforePublish);
     return { id };
   }
 
