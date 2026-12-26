@@ -95,7 +95,16 @@ export interface Order {
   /** Short, for people: "1042". */
   readonly number: string;
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
-  readonly status: "unpaid" | "paid" | "part_sent" | "sent" | "collected" | "cancelled";
+  readonly status:
+    | "unpaid"
+    | "paid"
+    | "part_sent"
+    | "sent"
+    /** Nothing is left to send, and a parcel is back or lost. Staff decide what happens. */
+    | "not_delivered"
+    | "delivered"
+    | "collected"
+    | "cancelled";
   readonly lines: readonly {
     readonly id: string;
     readonly title: string;
@@ -104,7 +113,7 @@ export interface Order {
     readonly quantity: number;
     /** How many the shop left out, or never sent because the order was cancelled. */
     readonly cancelled: number;
-    /** How many have left in parcels. */
+    /** How many are on their way, or with the buyer. What came back with a parcel isn't in it. */
     readonly sent: number;
     /** How many of these came back. */
     readonly returned: number;
@@ -135,6 +144,7 @@ export interface Order {
     /** Where the buyer can follow it, or `null`. */
     readonly trackingUrl: string | null;
     readonly sentAt: Date;
+    readonly state: ParcelState;
   }[];
   readonly createdAt: Date;
 }
@@ -197,6 +207,18 @@ export type SendOptions = {
       once: string;
     }
 );
+/**
+ * What became of a parcel. `refused`: the buyer didn't take it, and the courier may try again. `back`: it
+ * is in the shop again. `sent` takes an earlier report away.
+ */
+export type ParcelState = "sent" | "refused" | "delivered" | "back" | "lost";
+export interface ParcelReport {
+  state: ParcelState;
+  /** Its `number` in the order. Without it, the order must have only one that has left. */
+  parcel?: number;
+  /** Of one that is back, what nobody can sell any more. `line` is the `id` of a line of the order. */
+  unfit?: readonly { readonly line: string; readonly quantity: number }[];
+}
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly orders: {
@@ -219,6 +241,15 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
      * `null`. It is refused as "invalid" if the order has no such line.
      */
     send(which: { readonly id: string }, options?: SendOptions): Promise<void>;
+    /**
+     * Says what became of a parcel, such as from the webhook of a courier. A later report corrects the
+     * one before. Nothing is cancelled and no money moves: once a parcel is back or lost, staff decide in
+     * Studio what happens with its things.
+     *
+     * It is refused as "condition" once staff have decided, and if the buyer collects the order. It is
+     * refused as "invalid" if several parcels have left and `parcel` doesn't say which one it is.
+     */
+    report(which: { readonly id: string }, report: ParcelReport): Promise<void>;
     /**
      * Cancels a whole order and gives all of its money back. What wasn't sent can be bought again.
      * Your handlers hear "order.cancelled". A second time changes nothing.
@@ -350,6 +381,8 @@ export function shopClient(scope: Scope) {
           tracking: tracking ?? null,
         });
       },
+      report: async ({ id }: { readonly id: string }, { state, parcel, unfit }: ParcelReport) =>
+        ask("orders.report", { id, parcel: parcel ?? null, state, ...(unfit && { unfit }) }),
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },
   };

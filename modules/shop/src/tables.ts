@@ -168,4 +168,16 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_waiting ON shop_orders (coalesce(placed_at, updated_at), id)
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
   ],
+  [
+    /* What became of a parcel. The pieces of one that is "back" or "lost" are "stranded" until staff have
+       decided: "again" makes them wait to be sent, and "cancelled" ends them. "unfit" are those that nobody
+       can sell any more. The stock changes with the decision, because the order took its pieces before. */
+    `ALTER TABLE shop_parcels ADD COLUMN decided TEXT`,
+    `ALTER TABLE shop_parcels ADD COLUMN reported_at INTEGER`,
+    `ALTER TABLE shop_parcel_lines ADD COLUMN unfit INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE shop_order_lines ADD COLUMN stranded INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE shop_returns ADD COLUMN parcel INTEGER`,
+    `CREATE INDEX shop_parcels_stranded ON shop_parcels (reported_at, id)
+      WHERE state IN ('back', 'lost') AND decided IS NULL`,
+  ],
 ];

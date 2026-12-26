@@ -9,7 +9,14 @@ import { cancelOrder, changeBuyer } from "../staff/change.ts";
 import { allOrders, chooseOrders, countWaiting, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
 import { showOrder, showSlips } from "../staff/orders.ts";
-import { priceThings, takeBack, takeBackAndRefund } from "../staff/returns.ts";
+import { reportParcel, sendAgain } from "../staff/report.ts";
+import {
+  cancelParcel,
+  cancelParcelAndRefund,
+  priceThings,
+  takeBack,
+  takeBackAndRefund,
+} from "../staff/returns.ts";
 import { correctSent, markCollected, markReady, markSent, stepBack } from "../staff/send.ts";
 
 const { operations, chooses } = defineModule(contract, {
@@ -27,6 +34,10 @@ const { operations, chooses } = defineModule(contract, {
     step_back: stepBack,
     change_buyer: changeBuyer,
     price_of: priceThings,
+    report: reportParcel,
+    send_again: sendAgain,
+    cancel_parcel: cancelParcel,
+    cancel_parcel_and_refund: cancelParcelAndRefund,
     take_back: takeBack,
     take_back_and_refund: takeBackAndRefund,
     cancel: cancelOrder,

@@ -11,6 +11,11 @@ const en = {
   "did.orders.step_back": "Took order {thing} one step back",
   "did.orders.take_back": "Took things of order {thing} back",
   "did.orders.take_back_and_refund": "Took things of order {thing} back and refunded them",
+  "did.orders.report": "Said what became of a parcel of order {thing}",
+  "did.orders.send_again": "Let a parcel of order {thing} be sent again",
+  "did.orders.cancel_parcel": "Cancelled what was in a parcel of order {thing}",
+  "did.orders.cancel_parcel_and_refund":
+    "Cancelled what was in a parcel of order {thing} and refunded it",
   "find.orders": "Orders",
   "home.to_send": "Orders to send",
   "home.to_collect": "Orders to collect",
@@ -20,6 +25,8 @@ const en = {
   "log.cancelled": "Cancelled",
   "log.email": "Email",
   "log.givenBack": "Money for what came back",
+  "log.delivered": "Parcels delivered",
+  "log.notDelivered": "Parcels not delivered",
   "log.name": "Name",
   "log.leftOut": "Things left out",
   "log.parcels": "Parcels sent",
@@ -51,6 +58,10 @@ const en = {
   "order.none": "There is no such order.",
   "order.tracking":
     "Scan or type the number of the parcel, or paste the whole link, such as https://www.royalmail.com/track/AB123.",
+  "parcel.isDecided":
+    "Somebody has decided already what happens with the things in this parcel, so it can only be back or lost.",
+  "parcel.unfit": "Say it only for a parcel that is back, and for no more than was in it.",
+  "parcel.which": "Several parcels of this order have left. Say which one it is, by its number.",
   "return.all":
     "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
   "return.amount": "Write an amount above zero in {currency}.",
@@ -65,6 +76,8 @@ const en = {
   "state.ready": "Ready to collect",
   "state.part_sent": "Part sent",
   "state.sent": "Sent",
+  "state.not_delivered": "Not delivered",
+  "state.delivered": "Delivered",
   "state.collected": "Collected",
   "state.cancelled": "Cancelled",
   "email.sent": "The order is on its way",
@@ -73,6 +86,9 @@ const en = {
   "email.readyWhen": "When somebody on the team marks an order as ready to collect.",
   "email.unpaid": "Nobody has paid the order",
   "email.unpaidWhen": "When the last day to pay an order is over and no money has come.",
+  "home.back": "A parcel of order {number} came back",
+  "home.lost": "A parcel of order {number} is lost",
+  "home.strandedWhy": "Send its things again, or cancel them and give the money back.",
   "home.unpaid": "Order {number} isn't paid",
   "home.unpaidWhy":
     "It is packed or partly sent, and its last day to pay is over. Ask the buyer, or take the bill back.",
@@ -91,6 +107,11 @@ const fr = translation<typeof en>()({
   "did.orders.step_back": "A remis la commande {thing} à l'étape précédente",
   "did.orders.take_back": "A repris des articles de la commande {thing}",
   "did.orders.take_back_and_refund": "A repris et remboursé des articles de la commande {thing}",
+  "did.orders.report": "A indiqué ce qu'est devenu un colis de la commande {thing}",
+  "did.orders.send_again": "A remis à envoyer un colis de la commande {thing}",
+  "did.orders.cancel_parcel": "A annulé le contenu d'un colis de la commande {thing}",
+  "did.orders.cancel_parcel_and_refund":
+    "A annulé et remboursé le contenu d'un colis de la commande {thing}",
   "find.orders": "Commandes",
   "home.to_send": "Commandes à envoyer",
   "home.to_collect": "Commandes à retirer",
@@ -100,6 +121,8 @@ const fr = translation<typeof en>()({
   "log.cancelled": "Annulée",
   "log.email": "E-mail",
   "log.givenBack": "Montant des articles repris",
+  "log.delivered": "Colis livrés",
+  "log.notDelivered": "Colis non livrés",
   "log.name": "Nom",
   "log.leftOut": "Articles retirés",
   "log.parcels": "Colis envoyés",
@@ -132,6 +155,11 @@ const fr = translation<typeof en>()({
   "order.none": "Cette commande n'existe pas.",
   "order.tracking":
     "Scannez ou tapez le numéro du colis, ou collez le lien entier, comme https://www.laposte.fr/suivi/AB123.",
+  "parcel.isDecided":
+    "Quelqu'un a déjà décidé du sort des articles de ce colis : il ne peut plus être que revenu ou perdu.",
+  "parcel.unfit":
+    "Indiquez-le seulement pour un colis revenu, et pas pour plus d'articles qu'il n'en contenait.",
+  "parcel.which": "Plusieurs colis de cette commande sont partis. Indiquez lequel, par son numéro.",
   "return.all":
     "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
   "return.amount": "Indiquez un montant positif en {currency}.",
@@ -147,6 +175,8 @@ const fr = translation<typeof en>()({
   "state.ready": "Prête",
   "state.part_sent": "Envoyée en partie",
   "state.sent": "Envoyée",
+  "state.not_delivered": "Non livrée",
+  "state.delivered": "Livrée",
   "state.collected": "Retirée",
   "state.cancelled": "Annulée",
   "email.sent": "La commande est en route",
@@ -156,6 +186,9 @@ const fr = translation<typeof en>()({
   "email.unpaid": "Personne n'a payé la commande",
   "email.unpaidWhen":
     "Quand le dernier jour pour payer une commande est passé et que l'argent n'est pas arrivé.",
+  "home.back": "Un colis de la commande {number} est revenu",
+  "home.lost": "Un colis de la commande {number} est perdu",
+  "home.strandedWhy": "Renvoyez ses articles, ou annulez-les et remboursez l'acheteur.",
   "home.unpaid": "La commande {number} n'est pas payée",
   "home.unpaidWhy":
     "Elle est prête ou envoyée en partie, et le dernier jour pour la payer est passé. Demandez à l'acheteur, ou retirez la demande de paiement.",

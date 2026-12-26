@@ -40,6 +40,7 @@ const checkReturns = checkRows(
     at: Schema.Int,
     by: Schema.NullOr(Schema.String),
     never_left: Schema.BooleanFromBit,
+    parcel: Schema.NullOr(Schema.Int),
   }),
 );
 
@@ -64,7 +65,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const { isBack, problems } = yield* refundsOf(order.payment_id ?? "");
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
   const returns = yield* checkReturns(
-    yield* sql<object>`SELECT things, amount, at, by, never_left FROM shop_returns
+    yield* sql<object>`SELECT things, amount, at, by, never_left, parcel FROM shop_returns
       WHERE order_id = ${id} ORDER BY at`,
   );
   const money = (minorUnits: number) => wireMoney(minorUnits, order.currency);
@@ -87,6 +88,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       quantity: line.quantity,
       toSend: order.status === "placed" ? hereOf(line) : 0,
       missing: missing(line),
+      stranded: line.stranded,
       withBuyer: withBuyer(line),
       returned: line.returned,
       cancelled: line.cancelled,
@@ -108,16 +110,19 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       packedAt: parcel.packed_at,
       sentAt: parcel.sent_at,
       toldAt: parcel.told_at,
+      reportedAt: parcel.reported_at,
+      decided: parcel.decided,
     })),
     cancelledAt: order.cancelled_at,
     payment: order.payment_id,
     isBack,
     refundProblems: problems,
     canLeaveOut: canLeaveOut(order, lines),
-    returns: returns.map(({ things, amount, at, by, never_left: neverLeft }) => ({
+    returns: returns.map(({ things, amount, at, by, never_left: neverLeft, parcel }) => ({
       at,
       by,
       neverLeft,
+      parcel,
       things,
       amount: amount === null ? null : money(amount),
     })),

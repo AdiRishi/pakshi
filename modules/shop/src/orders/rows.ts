@@ -91,8 +91,10 @@ export const LineRow = Schema.Struct({
   unbilled_taxes: Taxes,
   cancelled: Schema.Int,
   returned: Schema.Int,
-  /** How many have left in parcels, also if they came back since. */
+  /** How many have left in parcels, also if the buyer gave them back since. */
   sent: Schema.Int,
+  /** How many are in parcels that are back or lost, until staff have decided about them. */
+  stranded: Schema.Int,
 });
 export type LineRow = typeof LineRow.Type;
 
@@ -136,7 +138,8 @@ export function statusOf(order: OrderRow): ListedOrder["status"] {
   if (order.paid_at === null) return "unpaid";
   if (state === "part_sent") return "part_sent";
   if (state === "sent") return "sent";
-  if (state === "delivered") return "collected";
+  if (state === "stranded") return "not_delivered";
+  if (state === "delivered") return collects ? "collected" : "delivered";
   if (!collects) return "to_send";
   return state === "packed" ? "ready" : "to_collect";
 }
@@ -170,7 +173,8 @@ export const linesOf = Effect.fnUntraced(function* (orders: readonly string[]) {
 });
 
 /** How many pieces of a line haven't left, and still can. */
-export const hereOf = ({ quantity, cancelled, sent }: LineRow) => quantity - cancelled - sent;
+export const hereOf = ({ quantity, cancelled, sent, stranded }: LineRow) =>
+  quantity - cancelled - sent - stranded;
 /** How many the buyer has, or are on their way to them. */
 export const withBuyer = ({ sent, returned }: LineRow) => sent - returned;
 

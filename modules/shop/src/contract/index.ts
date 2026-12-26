@@ -5,6 +5,8 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
+import { reports } from "../rules/order.ts";
+
 const Text = Schema.NullOr(Schema.String);
 /** Such as `{ Size: "S" }`. */
 export const Options = Schema.Record(Schema.String, Schema.String);
@@ -43,7 +45,16 @@ export const Order = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
-  status: Schema.Literals(["unpaid", "paid", "part_sent", "sent", "collected", "cancelled"]),
+  status: Schema.Literals([
+    "unpaid",
+    "paid",
+    "part_sent",
+    "sent",
+    "not_delivered",
+    "delivered",
+    "collected",
+    "cancelled",
+  ]),
   lines: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -52,7 +63,7 @@ export const Order = Schema.Struct({
       quantity: Schema.Int,
       /** How many the shop left out, or never sent because the order was cancelled. */
       cancelled: Schema.Int,
-      /** How many have left in parcels. */
+      /** How many are on their way, or with the buyer. What came back with a parcel isn't in it. */
       sent: Schema.Int,
       /** How many of these came back. */
       returned: Schema.Int,
@@ -84,6 +95,7 @@ export const Order = Schema.Struct({
       tracking: Text,
       trackingUrl: Text,
       sentAt: WireDate,
+      state: Schema.Literals(reports),
     }),
   ),
   /** When the buyer placed it, also if the money came later. */

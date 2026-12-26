@@ -10,7 +10,7 @@ import {
 } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { parcelStates } from "../rules/order.ts";
+import { parcelStates, reports } from "../rules/order.ts";
 import { Options, Order } from "./index.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -35,6 +35,9 @@ export const orderStatuses = [
   /** A part of it has left, and the rest is still to be sent. */
   "part_sent",
   "sent",
+  /** Nothing is left to send, and a parcel is back or lost. Somebody has to decide what happens. */
+  "not_delivered",
+  "delivered",
   "collected",
   "cancelled",
 ] as const;
@@ -143,6 +146,8 @@ export const orders = contract("orders", {
             toSend: Schema.Int,
             /** Of these, how many aren't there. */
             missing: Schema.Int,
+            /** How many are in parcels that are back or lost, until somebody decides. */
+            stranded: Schema.Int,
             /** How many the buyer has, or are on their way. */
             withBuyer: Schema.Int,
             /** How many came back. */
@@ -173,7 +178,17 @@ export const orders = contract("orders", {
             number: Schema.Int,
             state: Schema.Literals(parcelStates),
             /** What is in it, once it has left. */
-            things: Schema.Array(Schema.Struct({ line: Schema.String, quantity: Schema.Int })),
+            things: Schema.Array(
+              Schema.Struct({
+                line: Schema.String,
+                quantity: Schema.Int,
+                /** Of one that is back or lost, how many nobody can sell any more. */
+                unfit: Schema.Int,
+              }),
+            ),
+            reportedAt: Schema.NullOr(Time),
+            /** What staff decided about one that is back or lost, or `null` as long as it waits. */
+            decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
             tracking: Text,
             trackingUrl: Text,
             packedAt: Schema.NullOr(Time),
@@ -202,6 +217,8 @@ export const orders = contract("orders", {
             by: Text,
             /** Staff left it out before it was sent. */
             neverLeft: Schema.Boolean,
+            /** The number of the parcel that didn't arrive, if it was about one. */
+            parcel: Schema.NullOr(Schema.Int),
             things: Things,
             /** What went back for it, or `null`. */
             amount: Schema.NullOr(StaffMoney),
@@ -305,6 +322,42 @@ export const orders = contract("orders", {
       },
       output: Schema.Void,
       who: sending,
+      ...ofOrder,
+    }),
+    report: operation({
+      says: "Says what became of a parcel that was sent, as the courier tells it. A later report corrects the one before. Nothing is cancelled and no money moves: once a parcel is back or lost, staff decide about its things.",
+      input: {
+        id: Schema.String,
+        /** Its `number`. `null` if the order has only one that has left and that nobody decided about. */
+        parcel: Schema.NullOr(Schema.Int),
+        state: Schema.Literals(reports),
+        /** Of one that is back, what nobody can sell any more. */
+        unfit: Schema.optionalKey(Schema.Array(Piece)),
+      },
+      output: Schema.Void,
+      who: { ...sending, business: true },
+      ...ofOrder,
+    }),
+    send_again: operation({
+      says: "What was in a parcel that is back or lost waits to be sent again. What can't be sold any more is taken from the stock anew.",
+      input: { id: Schema.String, parcel: Schema.Int },
+      output: Schema.Void,
+      who: sending,
+      ...ofOrder,
+    }),
+    cancel_parcel: operation({
+      says: "What was in a parcel that is back or lost isn't sent again, and no money goes back. What can be sold goes back into the stock.",
+      input: { id: Schema.String, once, parcel: Schema.Int },
+      output: Schema.Void,
+      who: editing,
+      ...ofOrder,
+    }),
+    cancel_parcel_and_refund: operation({
+      says: "The same, and this much money goes back. `invalid` if it is more than is left of the payment.",
+      input: { id: Schema.String, once, parcel: Schema.Int, amount: WireMoney },
+      output: Schema.Void,
+      who: refunding,
+      waits: true,
       ...ofOrder,
     }),
     change_buyer: operation({

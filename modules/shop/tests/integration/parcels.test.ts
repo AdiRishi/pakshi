@@ -177,3 +177,87 @@ it("names a parcel for a single time, and never says that something left which d
     parcels: [{ state: "sent", things: [{ line: jumpers, quantity: 1 }] }],
   });
 });
+
+/** All of it has left in one parcel, and the courier says something about it. */
+async function sendAll() {
+  const sold = await sellThree();
+  const { shop, id } = sold;
+  await shop.staff("orders.send", { id, once: "shipment 7", tracking: "AB1" });
+  const report = (state: "delivered" | "refused" | "back" | "lost", torn = 0) =>
+    shop.staff("orders.report", {
+      id,
+      parcel: null,
+      state,
+      ...(torn > 0 && { unfit: [{ line: sold.jumpers, quantity: torn }] }),
+    });
+  const waiting = async () =>
+    (await shop.staff("orders.list", { show: "to_send", search: null, cursor: null })).items.length;
+  return { ...sold, report, waiting };
+}
+
+it("sends a parcel again that came back, with a new piece for a torn one", async () => {
+  const { shop, asha, id, order, stock, report, waiting } = await sendAll();
+  await report("refused");
+  expect((await order()).status).toBe("sent");
+  await report("back", 1);
+  expect(await order()).toMatchObject({
+    status: "not_delivered",
+    lines: [{ stranded: 2, toSend: 0, withBuyer: 0 }, { stranded: 1 }],
+  });
+  // Nobody sends it again by habit, and the stock waits for the decision.
+  expect(await waiting()).toBe(0);
+  expect(await stock()).toMatchObject({ stock: 7 });
+
+  await shop.staff("orders.send_again", { id, parcel: 1 });
+  expect(await waiting()).toBe(1);
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 2 });
+  // The name of the first parcel is free again too.
+  await shop.staff("orders.send", { id, once: "shipment 7", tracking: "AB2" });
+  await shop.staff("orders.report", { id, parcel: 2, state: "delivered" });
+  expect(await asha.order(id)).toMatchObject({
+    status: "delivered",
+    parcels: [
+      { number: 1, state: "back" },
+      { number: 2, state: "delivered" },
+    ],
+  });
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("cancels what got lost with its money, and takes it into the stock if it turns up", async () => {
+  const { shop, id, order, stock, jumpers, scarf } = await sellThree();
+  await shop.staff("orders.send", { id, items: [{ line: jumpers, quantity: 2 }], tracking: null });
+  await shop.staff("orders.send", { id, items: [{ line: scarf, quantity: 1 }], tracking: null });
+  await expect(shop.staff("orders.report", { id, parcel: null, state: "lost" })).rejects.toThrow(
+    "Say which one it is",
+  );
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+  const cancelled = { id, once: "lost", parcel: 1, amount: pounds(2000) };
+  await shop.staff("orders.cancel_parcel_and_refund", cancelled);
+  await shop.staff("orders.cancel_parcel_and_refund", cancelled);
+  await shop.settle();
+  expect(await order()).toMatchObject({
+    status: "sent",
+    lines: [{ cancelled: 2 }, { withBuyer: 1 }],
+    returns: [{ parcel: 1, amount: pounds(2000) }],
+  });
+  expect(await stock()).toMatchObject({ stock: 7 });
+  expect(await shop.refunds()).toHaveLength(1);
+
+  await expect(shop.staff("orders.report", { id, parcel: 1, state: "delivered" })).rejects.toThrow(
+    "decided already",
+  );
+  await shop.staff("orders.report", { id, parcel: 1, state: "back" });
+  expect(await stock()).toMatchObject({ stock: 9 });
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("takes the parcel of a cancelled order into the stock without asking anybody", async () => {
+  const { shop, id, order, stock, report } = await sendAll();
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  await report("back", 1);
+  expect(await stock()).toMatchObject({ stock: 8 });
+  expect((await order()).parcels).toMatchObject([{ state: "back", decided: "cancelled" }]);
+  expect(await brokenRules(shop)).toEqual({});
+});
