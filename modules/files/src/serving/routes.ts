@@ -1,5 +1,5 @@
 import { imageWidths } from "@repo/definition/wire";
-import { Call, Database, rowsOf } from "@repo/module/runtime";
+import { Call, Database, type Modules, rowsOf, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -7,6 +7,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { files } from "../contract/index.ts";
+import { Files } from "../files.ts";
 import { Storage } from "../storing/storage.ts";
 import { columnsOf, Stored } from "../storing/stored.ts";
 import { Addresses, Proof } from "./addresses.ts";
@@ -30,6 +32,8 @@ export const fileRoutes = HttpRouter.use(
     const { sql } = yield* Database;
     const storage = yield* Storage;
     const addresses = yield* Addresses;
+    const { usersOf } = yield* Files;
+    const services = yield* Effect.context<Database | Modules>();
 
     // Emails and pages that a browser kept can still have the address of what somebody replaced.
     const find = (id: string) =>
@@ -53,7 +57,12 @@ export const fileRoutes = HttpRouter.use(
 
     const mayOpen = Effect.fnUntraced(function* (id: string) {
       const proof = yield* Effect.option(HttpServerRequest.schemaSearchParams(Proof));
-      return Option.isSome(proof) && (yield* addresses.allows(id, proof.value, yield* Call));
+      if (Option.isSome(proof) && (yield* addresses.allows(id, proof.value, yield* Call)))
+        return true;
+      if (!(yield* Call).visitor?.session) return false;
+      const owners = (yield* usersOf([id])).map(({ owner }) => owner);
+      const answers = yield* Effect.provideContext(tell(files, "opens", { owners }), services);
+      return answers.includes(true);
     });
 
     const serve = Effect.gen(function* () {
@@ -65,7 +74,7 @@ export const fileRoutes = HttpRouter.use(
       if (!isPublic && !(yield* mayOpen(file.id)))
         return say(
           403,
-          "This address works for one hour, and only in one browser. Open the page with the file again.",
+          "Only somebody who may see this file can open it. Sign in, or open the page with the file again.",
         );
       const asked = yield* Effect.option(HttpServerRequest.schemaSearchParams(Width));
       if (Option.isNone(asked))

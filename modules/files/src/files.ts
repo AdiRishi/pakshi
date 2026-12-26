@@ -98,13 +98,15 @@ export class Files extends Context.Service<
       ids: readonly string[],
     ) => Effect.Effect<readonly { readonly file: string; readonly owner: FileOwner }[], SqlError>;
     /**
-     * Looks files up to show them. A private one gets an address that works for an hour, only in the
-     * browser of the visitor or the member of staff who asked. In a job nobody asks, so there it gets
-     * one that opens for nobody. An unknown ID is left out.
+     * Looks files up to show them. A private one gets an address that works for a while, only in the
+     * browser of the visitor or the member of staff who asked. With `byRight` it gets one that stays,
+     * because whoever asks may read what has the file: each time that somebody opens it, the hook
+     * `opens` says whether they still may. In a job nobody asks, so it gets that one too. An unknown
+     * ID is left out.
      */
     readonly describe: (
       ids: readonly string[],
-      options: { readonly private: boolean },
+      options: { readonly private: boolean; readonly byRight?: boolean },
     ) => Effect.Effect<ReadonlyMap<string, DescribedFile>, SqlError, Call>;
     /** The IDs of the files whose public address these links are, now or before a replacement. */
     readonly idsAt: (links: readonly string[]) => Effect.Effect<ReadonlyMap<string, string>>;

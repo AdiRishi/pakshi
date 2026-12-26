@@ -27,7 +27,10 @@ export interface ImageValue {
 }
 
 export interface FileValue {
-  /** Public files have a lasting address. For the rest, it works for one hour in this visitor's browser. */
+  /**
+   * A public file has an address for everybody. Of the rest, what `site.data` reads stays for whoever may
+   * read it, and what `site.system` reads works for a day in this browser.
+   */
   readonly url: string;
   readonly name: string;
   readonly type: string;

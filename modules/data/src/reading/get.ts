@@ -8,7 +8,7 @@ import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { include } from "./include.ts";
-import { whatOpens } from "./opened.ts";
+import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
 import { columnsOf, parseMore, type SavedRow, visible } from "./rows.ts";
 import {
@@ -47,7 +47,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const { withPrivate, language, currency } = input;
   const found = yield* present(collection, rows, {
     withPrivate,
-    ...(withPrivate && (yield* whatOpens(collection, rows))),
+    ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: true,
     currency,
   });
