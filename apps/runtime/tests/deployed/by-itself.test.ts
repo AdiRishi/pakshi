@@ -20,6 +20,9 @@ async function goLive(definition: SiteDefinition) {
 
 const seen = async () => (await env.SITE.fetch("https://site/seen")).json<string[]>();
 
+/** An alarm rings a second later at the earliest. */
+const soon = <Result>(check: () => Promise<Result>) => vi.waitFor(check, { timeout: 8000 });
+
 const often = siteOf({
   handlers: {
     events: ["form.submitted"],
@@ -35,7 +38,7 @@ const makeDue = (at: number) =>
 it("does its jobs when they are due, and nobody has to ask for it", async () => {
   await goLive(often);
   // Each module follows the release in a job, and the schedules are planned.
-  await vi.waitFor(async () => {
+  await soon(async () => {
     expect(await rows("SELECT name FROM pakshi_schedules WHERE name LIKE 'site.%'")).toHaveLength(
       1,
     );
@@ -44,11 +47,11 @@ it("does its jobs when they are due, and nobody has to ask for it", async () => 
   await makeDue(Date.now() + 300);
   // Whatever anybody asks, the object looks when it has to wake.
   await exports.default.fetch(new Request("https://runtime/studio/"));
-  await vi.waitFor(async () => expect(await seen()).toContain("job:often"), { timeout: 5000 });
+  await soon(async () => expect(await seen()).toContain("job:often"));
 });
 
 const settled = () =>
-  vi.waitFor(async () =>
+  soon(async () =>
     expect(await rows("SELECT id FROM pakshi_jobs WHERE attempts = 0 OR is_running")).toEqual([]),
   );
 const object = () => env.OBJECT.get(env.OBJECT.idFromName("site"));
@@ -74,7 +77,7 @@ it("does at once what a rewind or a restore has left as due since ever", async (
   const job = `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
     VALUES ('ever', 'site.run', '{"handler":"job:often","input":{}}', 0, 'r')`;
   await post("/deploy/database", JSON.stringify({ batch: [{ sql: job }] }));
-  await vi.waitFor(async () => expect((await seen()).length).toBeGreaterThan(before));
+  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
 });
 
 it("comes back for a job whose object ended during it, whoever visits first", async () => {
@@ -107,30 +110,51 @@ it("asks to be called again while its database fails, and goes on afterwards", a
   const before = (await seen()).length;
   await makeDue(Date.now());
   await visit();
-  await vi.waitFor(async () => expect((await seen()).length).toBeGreaterThan(before));
+  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
 });
 
-it("serves visitors while its note can't be read, and does no jobs until it can", async () => {
+it("rests between two tries of a schedule that can't start", async () => {
   await goLive(often);
   await settled();
-  await env.FILES.put("pakshi/rewind.json", "not a note");
+  await rows(`CREATE TRIGGER full BEFORE INSERT ON pakshi_jobs
+    BEGIN SELECT RAISE(ABORT, 'The database is full.'); END`);
+  await makeDue(Date.now());
+  await runInDurableObject(object(), (_, { storage }) => storage.setAlarm(Date.now() + 10));
+  await scheduler.wait(1500);
+  expect(await alarm()).toBeGreaterThan(Date.now() + 50_000);
   const before = (await seen()).length;
+  await rows("DROP TRIGGER full");
+  await runInDurableObject(object(), (_, { storage }) => storage.setAlarm(Date.now() + 10));
+  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
+});
+
+it("shows nobody its records until it knows whether they are from an earlier time", async () => {
+  await goLive(often);
+  await settled();
+  const before = (await seen()).length;
+  await env.FILES.put("pakshi/rewind.json", "not a note");
   await runInDurableObject(object(), (_, { storage }) =>
     storage.kv.put("pakshi/session", "another"),
   );
   await runInDurableObject(object(), (_, state) => state.abort("It ends.")).catch(() => undefined);
-  await makeDue(Date.now());
   const site = exports.default({ props: { door: "site", release: 1 } });
-  const open = async () =>
-    (await site.fetch(new Request("https://site.example/pakshi/release"))).status;
-  expect(await open()).toBe(200);
-  await scheduler.wait(300);
-  expect(await seen()).toHaveLength(before);
+  const open = async () => {
+    const answer = await site.fetch(new Request("https://site.example/pakshi/release"));
+    return [answer.status, await answer.text()];
+  };
+  expect(await open()).toEqual([503, "This website is back in a moment. Please try again."]);
+  // So no command can end the rewind before the site has heard of it.
+  const { get } = await openDeployer();
+  expect((await get("/deploy/status")).status).toBe(503);
   const note = { id: "two", wayBack: { bookmark: "today", at: 5 } };
   await env.FILES.put("pakshi/rewind.json", JSON.stringify(note));
-  await runInDurableObject(object(), (_, { storage }) => storage.setAlarm(Date.now()));
-  await vi.waitFor(async () => expect(await open()).toBe(503));
+  expect(await open()).toEqual([503, expect.stringContaining("records of this website")]);
+  expect((await get("/deploy/status")).status).toBe(200);
   expect(await seen()).toHaveLength(before);
+  const { post } = await openDeployer();
+  const end = { batch: [{ sql: "DROP TABLE pakshi_rewinding" }] };
+  await post("/deploy/database", JSON.stringify(end));
+  expect((await open())[0]).toBe(200);
 });
 
 it("does nothing by itself while it is offline on Pakshi Cloud, until it is back", async () => {
@@ -144,9 +168,7 @@ it("does nothing by itself while it is offline on Pakshi Cloud, until it is back
   await scheduler.wait(300);
   expect(await seen()).toHaveLength(before);
   await goLive(often);
-  await vi.waitFor(async () => expect((await seen()).length).toBeGreaterThan(before), {
-    timeout: 5000,
-  });
+  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
 });
 
 it("answers nobody but a deployer when it finds itself at an earlier moment", async () => {

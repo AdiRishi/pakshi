@@ -44,15 +44,14 @@ const atATime = 500;
 const aMinute = 60_000;
 const readMoment = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
 
-/** Looks again at the moment when the next thing ends that the site has heard of. */
-const planNext = Effect.gen(function* () {
+/** Looks at the same account again at the moment when the next thing ends. */
+const planNext = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const [next] = yield* readMoment(
-    sql`SELECT min(holds_until) AS at FROM access_told WHERE holds_until > ${now}`,
-  );
+  const [next] = yield* readMoment(sql`SELECT min(holds_until) AS at FROM access_told
+    WHERE account_id = ${accountId}`);
   if (next?.at == null) return;
-  yield* yield* (yield* Jobs).save(compareExpiredJob, {}, { key: "next", at: new Date(next.at) });
+  const timing = { key: `${accountId}:next`, at: new Date(next.at) };
+  yield* yield* (yield* Jobs).save(compareJob, { accountId }, timing);
 });
 
 /**
@@ -137,7 +136,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
       yield* sql`UPDATE access_told SET holds_until = ${row.closes_at} WHERE ${itemOf(row)}`;
     else yield* row.is_open ? start(row) : end(row);
   }
-  yield* planNext;
+  yield* planNext(accountId);
 }, transaction);
 
 const readDue = rowsOf(Schema.Struct({ account_id: Schema.String }));
@@ -153,6 +152,6 @@ export const compareExpired = Effect.gen(function* () {
     discard: true,
     concurrency: 6,
   });
-  if (due.length < atATime) return yield* planNext;
-  yield* yield* save(compareExpiredJob, {}, { key: "next", at: new Date(now + aMinute) });
+  if (due.length === atATime)
+    yield* yield* save(compareExpiredJob, {}, { key: "next", at: new Date(now + aMinute) });
 });

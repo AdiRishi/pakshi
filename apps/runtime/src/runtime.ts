@@ -55,11 +55,12 @@ const readDoor = Schema.decodeUnknownSync(
 function answerWhileClosed(
   { url, headers }: Request,
   { door }: Door,
+  why: "closed" | "soon",
   site: SiteDefinition | null,
 ): Response {
   const { pathname } = new URL(url);
   const wanted = headers.get("Pakshi-Language") ?? headers.get("Accept-Language") ?? "";
-  const { text, language } = sayClosed(wanted, site);
+  const { text, language } = sayClosed(why, wanted, site);
   if (door === undefined && pathname.startsWith("/staff/"))
     return Response.json({ failed: text }, { status: 503 });
   if ((door === "site" || door === "preview") && pathname === "/call")
@@ -85,7 +86,7 @@ export function open(host: ObjectHost<Bound>) {
     waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
   };
   const key = Redacted.make(host.key);
-  const services = servicesOf({ bound, storage, key, begin: () => jobs.plan() }).pipe(
+  const services = servicesOf({ bound, storage, key, begin: () => jobs.begin() }).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(Versions, { own: version, ...versions }),
@@ -213,9 +214,19 @@ export function open(host: ObjectHost<Bound>) {
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
 
+  let knowsItself = false;
+  async function findOut() {
+    if (knowsItself) return true;
+    knowsItself = await host.knowsItself();
+    // What it has found out can have closed the site.
+    isClosed = isBeingFilled();
+    return knowsItself;
+  }
+
   async function answer(request: Request, door: Door, work: Work): Promise<Response> {
     const { pathname } = new URL(request.url);
     const ours = hostFor(work);
+    if (!(await findOut())) return answerWhileClosed(request, door, "soon", await findDefinition());
     if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
       try {
         return await own.handler(request, ours);
@@ -223,7 +234,7 @@ export function open(host: ObjectHost<Bound>) {
         isClosed = isBeingFilled();
         waitsForSite = isRestored();
       }
-    if (isClosed) return answerWhileClosed(request, door, await findDefinition());
+    if (isClosed) return answerWhileClosed(request, door, "closed", await findDefinition());
     if (door.door === "site" || door.door === "preview") {
       const onlyReads = door.door === "preview";
       const host = hostFor(work, door.release, onlyReads);

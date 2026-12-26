@@ -8,5 +8,6 @@ export const en = {
     "It was sent from another website, or your browser hides where it came from. Open the page on this website and try again.",
   failed: "This didn't work",
   failedWhy: "The fault is ours. Please try again in a few minutes.",
+  soon: "This website is back in a moment. Please try again.",
   closed: "The records of this website are being restored. Please try again in a few minutes.",
 } as const;

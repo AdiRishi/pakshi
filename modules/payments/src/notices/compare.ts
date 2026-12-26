@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { names } from "../books/names.ts";
 import { newAttempt, type Attempt } from "../books/rows.ts";
-import { compareSoon, doAt, settleJob, takenBackJob } from "../jobs.ts";
+import { compareAgain, compareSoon, doAt, settleJob, takenBackJob } from "../jobs.ts";
 import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
 import { type History, type PaymentProvider, ProviderUnclear } from "../provider/index.ts";
@@ -38,10 +38,11 @@ type Paid = History["paid"][number];
  * Compares Pakshi's books with those of each provider, from the last comparison on. After a restore
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
-export const compareAll = Effect.gen(function* () {
+export const compareAll = Effect.fnUntraced(function* (tries: number) {
   yield* rememberOwnMoney;
   const { sql, alertStaff, solved } = yield* Books;
   const { missing } = yield* Providers;
+  let isSilent = false;
   for (const name of providersIn((yield* Call).release.definition)) {
     // A company that the owner has yet to sign up with has no books, and nobody has to hear of it.
     if ((yield* missing(name)).length) {
@@ -66,7 +67,9 @@ export const compareAll = Effect.gen(function* () {
           said: compared.message,
         },
       );
+    else isSilent = true;
   }
+  if (isSilent) yield* compareAgain(tries);
 });
 
 /** No provider knows of the money that staff took themselves, so they hear what to look for. */

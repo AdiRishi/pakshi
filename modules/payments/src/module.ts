@@ -32,6 +32,7 @@ import { payments } from "./contract/index.ts";
 import { money } from "./contract/staff.ts";
 import {
   compareJob,
+  compareSoon,
   documentJob,
   lateDocumentJob,
   newsJob,
@@ -111,6 +112,8 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
 
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
   const { missing } = yield* Providers;
+  // Somebody may have changed a key, and then an alert about the old one is over.
+  if (site.payments) yield* Effect.orDie(compareSoon);
   for (const name of providersIn(site)) {
     // The site is online before its owner has these keys, and saving the last one runs this again.
     if ((yield* missing(name)).length) continue;
@@ -212,7 +215,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       doing(documentJob, ({ id }) => issueAgain(id)),
       doing(lateDocumentJob, ({ id }) => sendLateDocument(id)),
       doing(sweepJob, () => sweep),
-      doing(compareJob, () => compareAll),
+      doing(compareJob, ({ tries = 0 }) => compareAll(tries)),
     ],
     answers: [
       answerTo(accounts, "moved", moveBooks),
