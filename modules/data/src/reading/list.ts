@@ -13,12 +13,8 @@ import { rightsTo } from "./opened.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
-import { asksForThemselves, scopeOf, seenIn } from "./scope.ts";
+import { isForEverybody, asksForThemselves, scopeOf, seenIn } from "./scope.ts";
 import { readSelect } from "./select.ts";
-
-/** Whether a visitor also reads entries that aren't theirs to open. */
-export const isForEverybody = ({ definition, latest }: Collection) =>
-  isContent(definition) || latest !== undefined;
 
 /** What the caller may see, and of that what they want. The collection is as `seenIn` gives it. */
 export const conditionsOf = Effect.fnUntraced(function* (

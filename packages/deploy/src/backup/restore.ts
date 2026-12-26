@@ -124,6 +124,12 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
     yield* ask([...statements, { sql: `UPDATE ${restoringTable} SET step = ?`, params: [step] }]);
   }
   yield* ask([
+    // An external content index has no rows of its own, and the triggers were off while copying.
+    ...schema.flatMap(({ name, sql }) =>
+      sql.startsWith("CREATE VIRTUAL TABLE") && /using fts5\(.*\bcontent\s*=\s*'[^']+'/isu.test(sql)
+        ? [{ sql: `INSERT INTO ${quoted(name)}(${quoted(name)}) VALUES ('rebuild')` }]
+        : [],
+    ),
     ...otherStatements(schema, "trigger").map((sql) => ({
       sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
     })),

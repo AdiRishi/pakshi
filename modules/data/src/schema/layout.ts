@@ -197,6 +197,7 @@ export const tableColumns = (definition: Pick<CollectionDefinition, "made">) =>
         // What staff wrote for search engines and social media.
         "seo TEXT NOT NULL DEFAULT '{}'",
         "more TEXT NOT NULL DEFAULT '{}'",
+        "folded TEXT NOT NULL DEFAULT '{}'",
       ]
     : [
         "id TEXT PRIMARY KEY",
@@ -211,6 +212,7 @@ export const tableColumns = (definition: Pick<CollectionDefinition, "made">) =>
         // Staff can still see it for 30 days.
         "deleted_at INTEGER",
         "more TEXT NOT NULL DEFAULT '{}'",
+        "folded TEXT NOT NULL DEFAULT '{}'",
       ];
 
 const pathOf = (key: string) => literal(`$."${key}"`);

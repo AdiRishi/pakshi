@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { readSaved, type SavedRow, valuesIn } from "../reading/rows.ts";
 import { Collections, isForStaff, type SiteCollections } from "../schema/collections.ts";
+import { foldedValues } from "../schema/folded.ts";
 import {
   type Collection,
   isContent,
@@ -119,6 +120,7 @@ const rulesFor = Effect.fnUntraced(function* (collection: Moderated, now: number
       ...Object.fromEntries(columns.map((column) => [column, latest[column] ?? null])),
       ...Object.fromEntries(known.columns),
       more: JSON.stringify(more),
+      folded: JSON.stringify(foldedValues(values)),
     };
     if (approved && Object.entries(row).every(([column, value]) => approved[column] === value))
       return row;

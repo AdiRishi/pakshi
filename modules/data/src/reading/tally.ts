@@ -11,10 +11,10 @@ import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
 import { findCollection } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { conditionsOf, isForEverybody } from "./list.ts";
+import { conditionsOf } from "./list.ts";
 import { offsetIn } from "./local-time.ts";
 import type { Condition } from "./scope.ts";
-import { asksForThemselves, seenIn } from "./scope.ts";
+import { isForEverybody, asksForThemselves, seenIn } from "./scope.ts";
 
 type By = DataInput<"data.tally">["by"][number];
 type Part = Exclude<By, string>["part"];

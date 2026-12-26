@@ -1,3 +1,4 @@
+import { foldText } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import type { Stored } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
@@ -5,6 +6,7 @@ import * as Predicate from "effect/Predicate";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
+import { foldedValues } from "../schema/folded.ts";
 import {
   assignment,
   type Collection,
@@ -32,13 +34,18 @@ export function divide(fields: Iterable<StoredField>, values: Stored) {
     if (place === "column") columns.push([key, toColumn(value)]);
     else more.push([key, value]);
   }
-  return { columns, more: more.length ? JSON.stringify(Object.fromEntries(more)) : null };
+  const folded = foldedValues(Object.fromEntries([...columns, ...more]));
+  return {
+    columns,
+    folded: JSON.stringify(folded),
+    more: more.length ? JSON.stringify(Object.fromEntries(more)) : null,
+  };
 }
 
 /** The same as a row would have them. */
 export function savedAs({ fields }: Collection, values: Stored) {
-  const { columns, more } = divide(fields.values(), values);
-  return { ...Object.fromEntries(columns), more: more ?? "{}" };
+  const { columns, more, folded } = divide(fields.values(), values);
+  return { ...Object.fromEntries(columns), folded, more: more ?? "{}" };
 }
 
 /** Lists what was saved, for the rules that look at it when the batch is done. */
@@ -56,11 +63,12 @@ const touch = (
 function update(collection: Collection, target: Target, edit: Edit, now: number): readonly Step[] {
   if (!edit.fields.length) return [];
   const { text, values } = targeted(target);
-  const { columns, more } = divide(collection.fields.values(), edit.values);
+  const { columns, more, folded } = divide(collection.fields.values(), edit.values);
   const place = identifier(collection.table);
   const set = [
     "version = ?",
     "updated_at = ?",
+    "folded = json_patch(folded, ?)",
     ...(edit.accountId === undefined ? [] : ["account_id = ?"]),
     ...columns.map(([key]) => `${identifier(key)} = ?`),
     ...(more === null ? [] : ["more = json_patch(more, ?)"]),
@@ -68,6 +76,7 @@ function update(collection: Collection, target: Target, edit: Edit, now: number)
   const bound = [
     edit.version,
     now,
+    folded,
     ...(edit.accountId === undefined ? [] : [edit.accountId]),
     ...columns.map(([, value]) => value),
     ...(more === null ? [] : [more]),
@@ -129,7 +138,7 @@ function insert(
   unless: Target | null,
   now: number,
 ): readonly Step[] {
-  const { columns, more } = divide(collection.fields.values(), record.values);
+  const { columns, more, folded } = divide(collection.fields.values(), record.values);
   const all: readonly (readonly [string, Bound])[] = [
     ["id", record.id],
     ["version", record.version],
@@ -140,6 +149,7 @@ function insert(
     ["held_until", record.hold?.until ?? null],
     ["held_by", record.hold?.by ?? null],
     ["more", more ?? "{}"],
+    ["folded", folded],
     ...columns,
   ];
   const place = identifier(collection.table);
@@ -212,6 +222,10 @@ function numberSlug(collection: Collection, slug: StoredField, record: NewRecord
     {
       text: `UPDATE ${place} SET ${assignment(slug, free)} WHERE id = ?2`,
       values: [wanted, record.id],
+    },
+    {
+      text: `UPDATE ${place} AS e SET folded = json_set(folded, ${literal(`$."${slug.key}"`)}, ? || substr(${valueOf(collection, slug.name, "e")}, length(?) + 1)) WHERE id = ?`,
+      values: [foldText(wanted), wanted, record.id],
     },
   ];
 }

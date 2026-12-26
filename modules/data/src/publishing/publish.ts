@@ -15,6 +15,7 @@ import { published } from "../contract/published.ts";
 import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
+import { foldedValues } from "../schema/folded.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
@@ -342,16 +343,16 @@ const showEntry = Effect.fnUntraced(function* (
   ]);
 
   const rows = [...values].map(([language, stored]) => {
-    const { columns, more } = divide(collection.fields.values(), stored);
+    const { columns, more, folded } = divide(collection.fields.values(), stored);
     const seo = writeSeo(out.seo[language] ?? {});
-    return { language, columns, more: more ?? "{}", seo };
+    return { language, columns, folded, more: more ?? "{}", seo };
   });
-  const shown = rows.map(({ language, columns, more, seo }) => {
-    const all = [["seo", seo], ["more", more], ...columns] as const;
+  const shown = rows.map(({ language, columns, more, folded, seo }) => {
+    const all = [["seo", seo], ["more", more], ["folded", folded], ...columns] as const;
     const names = all.map(([column]) => identifier(column));
     const replace = names.map((column) =>
-      column === '"more"'
-        ? "more = json_patch(more, excluded.more)"
+      column === '"more"' || column === '"folded"'
+        ? `${column} = json_patch(${column}, excluded.${column})`
         : `${column} = excluded.${column}`,
     );
     const publishedAt = imported?.publishedAt ?? entry.dated_at ?? null;
@@ -370,11 +371,10 @@ const showEntry = Effect.fnUntraced(function* (
       run(text, [...bound, id, JSON.stringify(languages)]),
     ),
     ...inOthers.map((one) =>
-      run(`UPDATE ${table} SET more = json_patch(more, ?) WHERE id = ? AND language = ?`, [
-        JSON.stringify(one.values),
-        id,
-        one.language,
-      ]),
+      run(
+        `UPDATE ${table} SET more = json_patch(more, ?), folded = json_patch(folded, ?) WHERE id = ? AND language = ?`,
+        [JSON.stringify(one.values), JSON.stringify(foldedValues(one.values)), id, one.language],
+      ),
     ),
     ...(yield* keepPublished(collection, id, out, {
       at: now,
@@ -402,17 +402,22 @@ const showEntry = Effect.fnUntraced(function* (
 function shareValues(collection: Collection, values: ReadonlyMap<string, Stored>) {
   const [stored] = values.values();
   const shared = [...collection.fields.values()].filter(({ field }) => !differsByLanguage(field));
-  const { columns, more } = divide(shared, stored ?? {});
+  const { columns, more, folded } = divide(shared, stored ?? {});
   const set = [
     ...columns.map(([key]) => `${identifier(key)} = ?`),
     ...(more === null ? [] : ["more = json_patch(more, ?)"]),
+    ...(folded === "{}" ? [] : ["folded = json_patch(folded, ?)"]),
   ];
   if (!set.length) return [];
   return [
     {
       text: `UPDATE ${identifier(collection.table)} SET ${set.join(", ")}
         WHERE id = ? AND language NOT IN (SELECT value FROM json_each(?))`,
-      bound: [...columns.map(([, value]) => value), ...(more === null ? [] : [more])],
+      bound: [
+        ...columns.map(([, value]) => value),
+        ...(more === null ? [] : [more]),
+        ...(folded === "{}" ? [] : [folded]),
+      ],
     },
   ];
 }

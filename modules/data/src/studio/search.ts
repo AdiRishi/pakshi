@@ -1,4 +1,4 @@
-import type { FieldDefinition, Where } from "@repo/definition";
+import { foldText, type FieldDefinition, type Where } from "@repo/definition";
 import { holdsMoney, keyOf, partsOfAddress } from "@repo/fields";
 import {
   Call,
@@ -11,7 +11,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { filterOf, valueOf } from "../conditions/sql.ts";
+import { candidates, defaultMatches, filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { ListAsked } from "../reading/page.ts";
 import type { Condition } from "../reading/scope.ts";
@@ -51,13 +51,17 @@ export function searchFor(
   search: string | null,
 ): Condition {
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
-  const own = [...collection.fields.values()].flatMap(({ name, field }) =>
+  const fields = [...collection.fields.values()];
+  const own = fields.flatMap(({ name, field }) =>
     isShort(field)
-      ? [valueOf(collection, name, "e")]
-      : textsInside(field).map((path) => `${valueOf(collection, name, "e")} ->> ${literal(path)}`),
+      ? [valueOf(collection, name, "e", true)]
+      : textsInside(field).map(
+          (path) => `${valueOf(collection, name, "e", true)} ->> ${literal(path)}`,
+        ),
   );
-  const texts = titleOf(collections, collection)?.of
-    ? [...own, titleColumn(collections, collection, "e", language)]
+  const inherited = titleOf(collections, collection)?.of;
+  const texts = inherited
+    ? [...own, titleColumn(collections, collection, "e", language, true)]
     : own;
   if (!words.length) return { text: "1", values: [] };
   const parts = Array.from({ length: Math.ceil(texts.length / atOnce) }, (_, index) =>
@@ -65,12 +69,20 @@ export function searchFor(
   );
   if (!parts.length) return { text: "0", values: [] };
   const hasWord = parts
-    .map((part) => `instr(lower(concat_ws(char(10), ${part.join(", ")})), lower(?)) > 0`)
+    .map((part) => `instr(concat_ws(char(10), ${part.join(", ")}), ?) > 0`)
     .join(" OR ");
-  return {
-    text: words.map(() => `(${hasWord})`).join(" AND "),
-    values: words.flatMap((word) => parts.map(() => word)),
+  const values: string[] = [];
+  const bind = (value: string) => {
+    values.push(value);
+    return "?";
   };
+  const tests = words.map(foldText).map((word) => {
+    const outside = inherited || fields.some(({ field }) => defaultMatches(field, word));
+    const narrow = outside ? "1" : candidates(collection, "e", word, bind);
+    values.push(...parts.map(() => word));
+    return `(${narrow} AND (${hasWord}))`;
+  });
+  return { text: tests.join(" AND "), values };
 }
 
 export interface Asked {
@@ -138,7 +150,7 @@ export const inPieces = Effect.fnUntraced(function* <Asked extends ListAsked>(
   asked: Asked,
   search: string | null,
 ) {
-  if (!search?.trim()) return asked;
+  if (!search?.trim() || asked.wanted.text.includes("folded MATCH")) return asked;
   const { sql } = yield* Database;
   const { collection, wanted } = asked;
   const row = collection.isDrafts ? "e.row" : "e.rowid";

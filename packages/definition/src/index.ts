@@ -1,3 +1,4 @@
+export { foldText } from "./fields/fold-text.ts";
 export type { LeftBehind, UnusedValues } from "./site/left-behind.ts";
 export {
   sentByVisitors,

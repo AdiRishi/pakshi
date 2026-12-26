@@ -17,6 +17,10 @@ export interface Condition {
 /** Whether somebody asks for themselves. The business and staff reach the records of everybody. */
 export const asksForThemselves = Effect.map(Call, ({ actor }) => actor === "visitor");
 
+/** Whether a visitor also reads entries that aren't theirs to open. */
+export const isForEverybody = ({ definition, latest }: Collection) =>
+  isContent(definition) || latest !== undefined;
+
 /** Nobody owns these, so only the business can say who may see or change one. */
 const notTheirs = ({ name }: Collection, does: "reaches" | "writes") =>
   new Refusal({
@@ -145,7 +149,7 @@ export const seenIn = Effect.fnUntraced(function* (
     const before = all.slice(0, index).map(literal).join(", ");
     const isFirst = `NOT EXISTS (SELECT 1 FROM ${everyLanguage} b
       WHERE b.id = o.id AND b.language IN (${before}))`;
-    return `SELECT * FROM ${everyLanguage} o
+    return `SELECT ${collection.isPreview ? "" : "o.rowid AS row,"} o.* FROM ${everyLanguage} o
       WHERE o.language = ${literal(language)}${before && ` AND ${isFirst}`}`;
   });
   const source = `(${parts.join(" UNION ALL ")})`;

@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { foldText, labelOf } from "@repo/definition";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -42,7 +42,7 @@ export const findPages = Effect.fn("pages.find")(function* ({
   const { theirs } = yield* contentFor("read");
   const collections = yield* (yield* Collections).forStaff;
   const words = (search ?? "").split(/\s+/u).filter(Boolean);
-  const has = (text: string, word: string) => text.toLowerCase().includes(word.toLowerCase());
+  const has = (text: string, word: string) => foldText(text).includes(foldText(word));
   const wanted = theirs.flatMap((name) => {
     const collection = collections.get(name);
     if (collection?.definition.path === undefined) return [];
@@ -110,8 +110,8 @@ const findIn = Effect.fnUntraced(function* (
     return readFound(
       sql.unsafe(
         `SELECT e.id, ${title} AS title, e.updated_at FROM ${drafts.source} e WHERE ${found.text}
-          ORDER BY instr(lower(coalesce(${title}, '')), lower(?)) > 0 DESC, e.updated_at DESC LIMIT ?`,
-        [...found.values, search, most],
+          ORDER BY instr(coalesce(${titleColumn(collections, drafts, "e", language, true)}, ''), ?) > 0 DESC, e.updated_at DESC LIMIT ?`,
+        [...found.values, foldText(search), most],
       ),
     );
   });

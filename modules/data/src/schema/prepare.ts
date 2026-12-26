@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { readWhere } from "../conditions/tests.ts";
 import { openCollections, readPlaces, type SiteCollections } from "./collections.ts";
 import { refuseSharedEmails } from "./emails.ts";
+import { foldedIn, indexExisting, textIndex } from "./folded.ts";
 import { indexesOf } from "./indexes.ts";
 import {
   assignment,
@@ -44,8 +45,20 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     ),
   );
 
+  const addIndex = Effect.fnUntraced(function* (table: string) {
+    if (tables.has(foldedIn(table))) return;
+    for (const statement of textIndex(table)) yield* sql.unsafe(statement);
+    if (tables.has(table)) yield* indexExisting(table);
+  });
+  yield* addIndex("pakshi_entries");
+
   const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
   for (const collection of current.values()) yield* checkFilters(collection);
+  for (const { table } of tablesOf(current.values())) {
+    if (tables.has(table) && !tables.has(foldedIn(table))) {
+      yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN folded TEXT NOT NULL DEFAULT '{}'`;
+    }
+  }
   const there = new Map([...current].filter(([, { table }]) => tables.has(table)));
   yield* refuseBrokenPromises(next, there);
   yield* refuseSharedEmails(there);
@@ -85,6 +98,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
       ...indexesOf(collection).map((index) => index.sql),
     ])
       yield* sql.unsafe(text);
+    yield* addIndex(table);
   }
 });
 

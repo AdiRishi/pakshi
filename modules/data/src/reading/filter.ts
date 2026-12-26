@@ -12,7 +12,14 @@ import type { SiteCollections } from "../schema/collections.ts";
 import type { Collection, StoredField } from "../schema/layout.ts";
 import { inState } from "./approved.ts";
 import { visible } from "./rows.ts";
-import { type Condition, type InLanguage, readableTo, seenIn } from "./scope.ts";
+import {
+  asksForThemselves,
+  isForEverybody,
+  type Condition,
+  type InLanguage,
+  readableTo,
+  seenIn,
+} from "./scope.ts";
 
 interface Reader {
   readonly collections: SiteCollections;
@@ -69,6 +76,20 @@ export const readFilter = Effect.fnUntraced(function* (
   return joined([whole, some.length ? joined(some, "OR") : none], "AND");
 });
 
+/** Even a count would give away a private value on a public entry. */
+const checkFields = Effect.fnUntraced(function* (collection: Collection, names: readonly string[]) {
+  if (!isForEverybody(collection) || !(yield* asksForThemselves)) return;
+  for (const name of names) {
+    const field = collection.fields.get(name)?.field;
+    if (field && "private" in field && field.private)
+      return yield* refuse(
+        collection,
+        name,
+        `${collection.name}.${name} is private. A visitor can't filter by it.`,
+      );
+  }
+});
+
 /** Every part of a line must match. */
 const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where, reader: Reader) {
   const references = new Map(
@@ -76,6 +97,10 @@ const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where,
       const name = stored.field.kind === "reference" && includedName(stored.name, stored.field);
       return name ? [[name, stored]] : [];
     }),
+  );
+  yield* checkFields(
+    collection,
+    Object.keys(line).map((name) => references.get(name)?.name ?? name),
   );
   const parts = yield* Effect.forEach(Object.entries(line), ([name, wanted]) => {
     if (name === "moderation" && collection.approved) {
@@ -123,6 +148,7 @@ const through = Effect.fnUntraced(function* (
       `${collection.name}.${followed} follows a reference, so its filter needs fields of ${target?.name ?? "what it points at"}.`,
       `Write ${followed}: { ... }, or filter by ${name}.`,
     );
+  yield* checkFields(target, Object.keys(line));
   const reachable = yield* readableTo(target, "t");
   const filter = filterOf(target, yield* Effect.fromResult(readWhere(target, line)), "t");
   const found = `SELECT t.id FROM ${target.source} t
