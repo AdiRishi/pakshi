@@ -72,6 +72,8 @@ export const OrderRow = Schema.Struct({
   updated_at: Schema.Int,
   placed_at: Time,
   paid_at: Time,
+  /** A correction can clear paid_at, but the site has already heard order.paid. */
+  paid_once: Schema.BooleanFromBit,
   released_at: Time,
   cancelled_at: Time,
 });

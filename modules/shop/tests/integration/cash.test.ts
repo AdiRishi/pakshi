@@ -226,6 +226,7 @@ it("counts only the cash that arrived after a delivery report was corrected", as
   });
   await report(1, "delivered");
   await report(2, "delivered");
+  await shop.settle();
   await report(2, "back");
   await shop.staff("orders.cancel_parcel", { id, once: "back", parcel: 2 });
   expect(await shop.staff("shop.sales", { from, until })).toMatchObject({
@@ -239,6 +240,8 @@ it("counts only the cash that arrived after a delivery report was corrected", as
   ]);
   expect((await shop.staff("shop.export_orders", { from, until })).csv).toContain(",3.95,15.00,");
   expect(await order()).toMatchObject({ paid: pounds(1500) });
+  await shop.settle();
+  expect(shop.heard.filter(({ name }) => name === "order.paid")).toHaveLength(1);
 });
 
 it("quotes the cash left from both parcels before cancelling the order", async () => {

@@ -119,8 +119,10 @@ export const payOrder = Effect.fnUntraced(function* (
   const paid = { ...order, paid_at: paidAt, released_at: order.released_at ?? paidAt };
   yield* carryOut([
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, released_at = coalesce(released_at, ${paidAt}),
-      pay_until = NULL WHERE id = ${order.id}`,
-    ...(yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
+      paid_once = 1, pay_until = NULL WHERE id = ${order.id}`,
+    ...(order.paid_once
+      ? []
+      : yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
   ]);
 });
 

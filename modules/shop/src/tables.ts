@@ -273,6 +273,7 @@ export const migrations: Migrations = [
     `ALTER TABLE shop_orders ADD COLUMN pay_by TEXT NOT NULL DEFAULT 'online'`,
     `ALTER TABLE shop_orders ADD COLUMN cash_unit INTEGER NOT NULL DEFAULT 1`,
     `ALTER TABLE shop_orders ADD COLUMN released_at INTEGER`,
+    `ALTER TABLE shop_orders ADD COLUMN paid_once INTEGER NOT NULL DEFAULT 0`,
     `UPDATE shop_orders SET released_at = paid_at`,
     `ALTER TABLE shop_parcels ADD COLUMN collect INTEGER`,
     `ALTER TABLE shop_parcels ADD COLUMN cash_payment TEXT`,
