@@ -228,6 +228,8 @@ export const Subscription = Schema.Struct({
   needsBuyer: Bit,
   /** Staff have to decide about its money first, so it goes on and nothing is charged. */
   paused: Bit,
+  /** It opens nothing until then. `paidUntil` has moved by as long as that. */
+  pausedUntil: Maybe,
   /** Since then the running period counts as unpaid, because staff had written it down by mistake. */
   owedSince: Maybe,
   replacedBy: Text,

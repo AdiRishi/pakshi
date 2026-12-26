@@ -100,11 +100,12 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
 });
 
 function stateOf(one: Subscription): MembershipLine["state"] {
-  const { state, renews, failedAt, replacedBy, paused } = one;
+  const { state, renews, failedAt, replacedBy, paused, pausedUntil } = one;
   if (state === "ended" || state === "replaced") return "over";
   if (state === "waiting") return "waiting";
   if (isPaidUp(one)) return "paid_up";
   if (!renews || replacedBy !== null) return "stopped";
+  if (pausedUntil !== null) return "on_a_break";
   if (paused) return "paused";
   return failedAt === null ? "active" : "failing";
 }
@@ -115,6 +116,7 @@ export function membershipLine(one: Subscription): MembershipLine {
     waiting: one.startsAt,
     active: one.paidUntil,
     paused: one.paidUntil,
+    on_a_break: one.pausedUntil ?? one.paidUntil,
     failing: Math.max(one.paidUntil, one.owedSince ?? 0) + graceDays * day,
     stopped: one.paidUntil,
     paid_up: one.paidFrom,

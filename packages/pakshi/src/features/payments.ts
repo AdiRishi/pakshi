@@ -70,6 +70,8 @@ export interface Subscription<
   readonly every: Every;
   /** The end of what is paid for. Access lasts until then, and 7 days more after a failed payment. */
   readonly paidUntil: Date;
+  /** Staff paused it. Until then it opens nothing, and nothing is charged. `paidUntil` is later by as long as that. */
+  readonly pausedUntil: Date | null;
   /**
    * "automatic", or "by_link" when the bank wants the buyer's approval each time, so Pakshi emails
    * them. "off" means that it was cancelled and stops at `paidUntil`. "paid" means that the last part of

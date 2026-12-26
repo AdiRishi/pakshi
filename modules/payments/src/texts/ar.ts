@@ -96,6 +96,7 @@ export const ar = translation<typeof en>()({
   cardOnce: "استخدام بطاقة أخرى في المرة القادمة",
   cardOnceWhy: "سنرسل إليك رابطًا بالبريد الإلكتروني للدفعة التالية، وتختار البطاقة هناك.",
   cardSaved: "تغيّرت بطاقتك.",
+  onBreak: "متوقف مؤقتًا حتى {day}. لن يُخصم شيء حتى ذلك اليوم.",
   stopped: "لن يتجدد الاشتراك.",
   kept: "يستمر الاشتراك كما كان.",
   payments: "المدفوعات",
@@ -162,6 +163,11 @@ export const ar = translation<typeof en>()({
   "mail.toPayWhy":
     "الدفعة التالية بمبلغ {amount} مقابل «{title}» مستحقة في {day}. لن يُخصم شيء قبل موافقتك.",
   "mail.toPayEnds": "من دون دفع، ينتهي الاشتراك في {day}.",
+  "mail.break": "توقف مؤقت: {title}",
+  "mail.breakHeading": "بدأ توقف مؤقت",
+  "mail.breakWhy":
+    "«{title}» متوقف مؤقتًا من اليوم، ويُستأنف في {day}. المدة التي دفعت مقابلها لا تنقص خلال ذلك.",
+  "mail.breakNext": "الدفعة التالية، وقدرها {amount}، في {day}.",
   "mail.stopped": "أوقفت «{title}»",
   "mail.stoppedWhy": "يستمر حتى {day}، ولن يُخصم شيء آخر.",
   "mail.over": "انتهى «{title}»",

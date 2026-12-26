@@ -59,10 +59,19 @@ const MembershipLine = Schema.Struct({
   every: Subscription.fields.every,
   parts: Subscription.fields.parts,
   /**
-   * `paid_up` has paid the last part of its price, and is theirs. `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
+   * `on_a_break` was paused by staff until a day. `paid_up` has paid the last part of its price, and is theirs. `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
    * on until staff have decided about money that was taken back.
    */
-  state: Schema.Literals(["waiting", "active", "failing", "paused", "stopped", "paid_up", "over"]),
+  state: Schema.Literals([
+    "waiting",
+    "active",
+    "failing",
+    "paused",
+    "on_a_break",
+    "stopped",
+    "paid_up",
+    "over",
+  ]),
   buyer: Buyer,
   /** When it starts, renews or ends next, or when it ended. */
   at: Time,
@@ -205,7 +214,7 @@ export const money = contract("money", {
         /** What Pakshi does by itself, or `null` if it is over or paused. */
         next: Schema.NullOr(
           Schema.Struct({
-            what: Schema.Literals(["charge", "warn", "remind", "end", "start"]),
+            what: Schema.Literals(["go_on", "charge", "warn", "remind", "end", "start"]),
             at: Time,
           }),
         ),
@@ -428,6 +437,24 @@ export const money = contract("money", {
       output: Schema.Void,
       who: recording,
       many: { list: "money.memberships", takes: "membership", saysWhy: true },
+      thing: "subscription",
+    }),
+    pause: operation({
+      says: "Pauses a membership until a day. It opens nothing and nothing is charged, and what is paid for is still there afterwards.",
+      input: {
+        membership: Schema.String,
+        /** The day on which it goes on, such as "2027-03-01", at most a year ahead. */
+        until: Schema.String,
+      },
+      output: Schema.Void,
+      who: recording,
+      thing: "subscription",
+    }),
+    go_on: operation({
+      says: "Ends the pause of a membership now.",
+      input: { membership: Schema.String },
+      output: Schema.Void,
+      who: recording,
       thing: "subscription",
     }),
 

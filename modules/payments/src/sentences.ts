@@ -78,6 +78,10 @@ export const sayNote = Note.match({
   stopped: ({ by }) => said(`note.stopped_by_${by}`),
   stopped_by_staff: ({ staff, now }) =>
     said(now ? "note.ended_by_staff" : "note.stopped_by_staff", { staff }),
+  taking_a_break: ({ staff, until, timeZone }) =>
+    said("note.taking_a_break", { staff, day: { day: until, timeZone } }),
+  goes_on: ({ staff }) =>
+    staff === null ? said("note.goes_on") : said("note.goes_on_by_staff", { staff }),
   kept: () => said("note.kept"),
   over: ({ because }) => said(`ended.${because}`),
 });

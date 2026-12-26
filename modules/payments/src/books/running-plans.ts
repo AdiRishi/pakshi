@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { totalOf } from "../rules/money.ts";
 import { next, endOf } from "../rules/periods.ts";
-import { hasBegun, isPaidUp } from "../rules/renewals.ts";
+import { hasBegun, isPaidUp, withoutPause } from "../rules/renewals.ts";
 import {
   isSameBuyer,
   type Buyer,
@@ -53,7 +53,7 @@ export const runningPlansOf = Effect.fnUntraced(function* (
       "id",
       found.flatMap(({ replacedBy }) => replacedBy ?? []),
     )})`);
-  const all = new Map([...found, ...linked].map((one) => [one.id, one]));
+  const all = new Map([...found, ...linked].map((one) => [one.id, withoutPause(one, at)]));
 
   const paying = yield* payments.find(sql`state = 'processing' AND
     ${isOneOf(

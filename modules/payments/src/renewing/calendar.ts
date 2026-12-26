@@ -33,22 +33,26 @@ export const stepOf = (one: Subscription, takesHours: number | null) =>
 /** Later than anybody decides. `null` would mean that they own it for good. */
 const undecided = Date.UTC(9999, 0);
 
-type Paid = Pick<Subscription, "paidUntil" | "renews" | "paused" | "times" | "timesPaid">;
+type Paid = Pick<
+  Subscription,
+  "paidFrom" | "paidUntil" | "pausedUntil" | "renews" | "paused" | "times" | "timesPaid"
+>;
 
 /**
  * How long access lasts: what is paid, and a week more while a card that failed is tried again. While
- * staff have to decide, it stays open, and once the last part of a price is paid, for good.
+ * staff have to decide, it stays open, and during a pause it is closed. Once the last part of a price is paid, for good.
  */
-export const periodOf = (one: Paid): Period =>
-  isPaidUp(one)
-    ? { until: null }
-    : {
-        until: new Date(one.paidUntil),
-        closesAt: new Date(
-          one.renews ? (one.paused ? undecided : one.paidUntil + graceDays * day) : one.paidUntil,
-        ),
-        closesAs: one.renews ? "payment_failed" : "not_renewed",
-      };
+export function periodOf(one: Paid): Period {
+  if (isPaidUp(one)) return { until: null };
+  if (one.pausedUntil !== null) return { until: new Date(one.paidFrom), closesAs: "removed" };
+  const until = new Date(one.paidUntil);
+  const late = one.paused ? undecided : one.paidUntil + graceDays * day;
+  return {
+    until,
+    closesAt: new Date(one.renews ? late : one.paidUntil),
+    closesAs: one.renews ? "payment_failed" : "not_renewed",
+  };
+}
 /**
  * The clock ends this access when the next plan takes its place, and it can be late. So it stays open
  * for longer, and nobody loses access between two plans.

@@ -33,6 +33,7 @@ import {
   backEmail,
   chargeSoonEmail,
   billEmail,
+  breakEmail,
   disputedEmail,
   failedEmail,
   freeEmail,
@@ -295,6 +296,12 @@ const sendEmail = Effect.fnUntraced(
           manage,
         };
         return yield* tell(toPayEmail, bill, sending);
+      }
+      case "on_a_break": {
+        if (one?.pausedUntil == null || manage === null) return;
+        const { price, pausedUntil, paidUntil } = one;
+        const next = { amount: money(price), due: on(paidUntil) };
+        return yield* tell(breakEmail, { title, day: on(pausedUntil), ...next, manage }, sending);
       }
       case "cancelled":
         if (!one || manage === null) return;
