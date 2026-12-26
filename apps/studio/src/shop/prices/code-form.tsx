@@ -1,3 +1,4 @@
+import { dayOf } from "@repo/definition/values";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,7 @@ import { FormDialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/field.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
-import { addDays, fromLocalInput, toLocalInput } from "../../format/clock.ts";
+import { addDays, fromLocalInput } from "../../format/clock.ts";
 import { AmountInput, type Amount } from "../../money/amount-input.tsx";
 import { useClock } from "../../shell/site.ts";
 import type { Code } from "../data.ts";
@@ -42,11 +43,9 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
     code && "amount" in code.takes ? code.takes.amount : null,
   );
   const [least, setLeast] = useState<Amount>(code?.least ?? null);
-  const dayOf = (time: number | null | undefined) =>
-    time ? toLocalInput(time, clock).slice(0, 10) : "";
-  const [first, setFirst] = useState(dayOf(code?.from));
+  const [first, setFirst] = useState(code?.from ? dayOf(code.from, clock.timeZone) : "");
   // It ends at the midnight after its last day.
-  const [last, setLast] = useState(dayOf(code?.until && code.until - 1));
+  const [last, setLast] = useState(code?.until ? dayOf(code.until - 1, clock.timeZone) : "");
   const [most, setMost] = useState(code?.most ? String(code.most) : "");
   const [tried, setTried] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
