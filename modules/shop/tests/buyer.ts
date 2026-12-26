@@ -158,11 +158,16 @@ interface Wanted {
   readonly title?: string;
   /** The price and the stock of each size. */
   readonly sizes: { readonly [size: string]: readonly [price: number, stock: number | null] };
+  /** What each size weighs. */
+  readonly grams?: number;
   readonly more?: { readonly [field: string]: Json };
 }
 
 /** Publishes a product with sizes, and counts them. It gives the ID of each size. */
-export async function addProduct(shop: Shop, { title = "Moor jumper", sizes, more = {} }: Wanted) {
+export async function addProduct(
+  shop: Shop,
+  { title = "Moor jumper", sizes, grams, more = {} }: Wanted,
+) {
   const names = Object.keys(sizes);
   const ids = Object.fromEntries(names.map((name) => [name, crypto.randomUUID()]));
   const values = (prices: Partial<Record<string, number>> = {}) => ({
@@ -172,6 +177,7 @@ export async function addProduct(shop: Shop, { title = "Moor jumper", sizes, mor
       id: ids[name] ?? "",
       options: name ? [{ name: "Size", value: name }] : [],
       price: pounds(prices[name] ?? sizes[name]?.[0] ?? 0),
+      ...(grams !== undefined && { grams }),
     })),
   });
   const { id, revision } = await shop.publishProduct({}, values());
@@ -219,7 +225,7 @@ export async function addDeliveries(shop: Shop) {
     goesTo: ["GB"],
     notTo: [],
     collects: false,
-    price: pounds(395),
+    price: { by: "order", price: pounds(395) } as const,
     freeFrom: pounds(10_000),
   };
   await shop.staff("shop.save_delivery", { id: "post", ...way });
@@ -228,7 +234,7 @@ export async function addDeliveries(shop: Shop) {
     id: "ireland",
     name: { "en-GB": "An Post" },
     goesTo: ["IE"],
-    price: pounds(900),
+    price: { by: "order", price: pounds(900) } as const,
     freeFrom: null,
   });
   await shop.staff("shop.save_delivery", {
@@ -237,7 +243,7 @@ export async function addDeliveries(shop: Shop) {
     name: { "en-GB": "Collect it in Hebden" },
     goesTo: [],
     collects: true,
-    price: pounds(0),
+    price: { by: "order", price: pounds(0) } as const,
     freeFrom: null,
   });
 }

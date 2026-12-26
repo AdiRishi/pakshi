@@ -1,6 +1,8 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "delivery.steps":
+    "Each step has to go further than the one before it. Only the last one can go without a limit.",
   "delivery.place": "Choose at least one place that the shop delivers to.",
   "delivery.name": "Give it a name that buyers understand.",
   "did.shop.delete_delivery": "Deleted the delivery {thing}",
@@ -11,6 +13,7 @@ const en = {
   "home.noDeliveryWhy": "The shop has products, and no price for the delivery.",
   "log.countries": "Countries",
   "log.freeFrom": "Free from",
+  "log.notTo": "But not to",
   "log.places": "Where it goes",
   "log.postcodes": "Postcodes",
   "log.price": "Price",
@@ -24,6 +27,8 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "delivery.steps":
+    "Chaque palier doit aller plus loin que le précédent. Seul le dernier peut rester sans limite.",
   "delivery.place": "Choisissez au moins un endroit où la boutique livre.",
   "delivery.name": "Donnez-lui un nom que les acheteurs comprennent.",
   "did.shop.delete_delivery": "A supprimé la livraison {thing}",
@@ -34,6 +39,7 @@ const fr = translation<typeof en>()({
   "home.noDeliveryWhy": "La boutique a des articles, mais aucun prix de livraison.",
   "log.countries": "Pays",
   "log.freeFrom": "Gratuit à partir de",
+  "log.notTo": "Mais pas vers",
   "log.places": "Où elle va",
   "log.postcodes": "Codes postaux",
   "log.price": "Prix",
