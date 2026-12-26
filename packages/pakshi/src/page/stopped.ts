@@ -10,12 +10,13 @@ export type NotDone = Extract<Answer<never, string>, { ok: false }>;
 export class Stopped extends Error {
   override readonly name = "Stopped";
   readonly code: string;
-  readonly fields: { readonly [name: string]: string };
+  /** A sentence of its own, or what is wrong with each input. */
+  readonly why: string | { readonly [name: string]: string };
 
-  constructor(code: string, fields: { readonly [name: string]: string } = {}) {
+  constructor(code: string, why: string | { readonly [name: string]: string } = {}) {
     super(`An action stopped with "${code}".`);
     this.code = code;
-    this.fields = fields;
+    this.why = why;
   }
 }
 
@@ -66,12 +67,13 @@ export async function refusedByPakshi(
 /** What `refuse` was called with. */
 export async function refusedBySite(
   context: Context,
-  { code, fields }: Stopped,
+  { code, why }: Stopped,
   refusals: WrittenRefusals,
 ): Promise<NotDone> {
+  if (typeof why === "string") return { ok: false, code, message: why, fields: {} };
   const message = wordsFor(context, code, refusals);
-  if (message !== undefined) return { ok: false, code, message, fields };
-  return { ...(await sayWhy(context, code)), fields };
+  if (message !== undefined) return { ok: false, code, message, fields: why };
+  return { ...(await sayWhy(context, code)), fields: why };
 }
 
 /** For a fault. The visitor gets the ID of its line in the log. */

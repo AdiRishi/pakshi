@@ -1,8 +1,8 @@
-import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState, useTransition } from "react";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { useAction } from "pakshi/react";
+import { useRef, useState } from "react";
 
-import { practise } from "../actions";
+import { finishLesson, notePlace } from "../actions";
 import type { openLesson } from "../pages";
 
 type OpenLesson = Extract<Awaited<ReturnType<typeof openLesson>>, { open: true }>;
@@ -24,9 +24,8 @@ export function Lesson({
   lesson: OpenLesson;
 }) {
   const { signedIn } = door.useLoaderData();
-  const remember = useServerFn(practise);
-  const router = useRouter();
-  const [saving, startSaving] = useTransition();
+  const note = useAction(notePlace);
+  const finishing = useAction(finishLesson);
   // Each read brings a new address for the video, which would start it again while somebody watches.
   const [source] = useState(`${video.url}#t=${seconds}`);
   const lastNote = useRef(seconds);
@@ -35,13 +34,9 @@ export function Lesson({
 
   const noteTime = (at: number) => {
     lastNote.current = at;
-    remember({ data: { ...lesson, seconds: Math.floor(at) } }).catch(reportError);
+    void note.run({ ...lesson, seconds: Math.floor(at) });
   };
-  const finish = () =>
-    startSaving(async () => {
-      await remember({ data: { ...lesson, seconds: 0, done: true } });
-      await router.invalidate();
-    });
+  const finish = () => void finishing.run(lesson);
 
   return (
     <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[3fr_2fr]">
@@ -67,7 +62,12 @@ export function Lesson({
         <div className="mt-6 flex flex-wrap items-center gap-3">
           {done && <p className="font-semibold">Done. Sing it once more anyway.</p>}
           {signedIn && !done && (
-            <button type="button" className="button-quiet" onClick={finish} disabled={saving}>
+            <button
+              type="button"
+              className="button-quiet"
+              onClick={finish}
+              disabled={finishing.pending}
+            >
               I can sing this
             </button>
           )}
@@ -115,9 +115,7 @@ export function Lesson({
               src={track.url}
               controls
               loop
-              onPlay={() => {
-                remember({ data: lesson }).catch(reportError);
-              }}
+              onPlay={() => note.run(lesson)}
             />
             <div className="mt-3 flex gap-2">
               {speeds.map(({ label, rate }) => (

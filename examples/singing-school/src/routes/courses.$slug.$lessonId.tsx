@@ -4,7 +4,7 @@ import { Lesson } from "../components/Lesson";
 import { openLesson } from "../pages";
 
 export const Route = createFileRoute("/courses/$slug/$lessonId")({
-  loader: ({ params }) => openLesson({ data: params }),
+  loader: ({ params }) => openLesson(params),
   head: ({ loaderData }) => ({
     meta: [{ title: `${loaderData?.title ?? "Lesson"} | Asha’s Music Room` }],
   }),

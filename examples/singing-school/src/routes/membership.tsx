@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useActionState } from "react";
+import { useAction } from "pakshi/react";
 
 import { join } from "../actions";
 import { Problem } from "../components/forms";
@@ -18,11 +17,7 @@ const list = new Intl.ListFormat("en-GB");
 function Membership() {
   const { month, year, freeAMonth, daysToChange, recentCourses, membership } =
     Route.useLoaderData();
-  const start = useServerFn(join);
-  const [problem, joinBy, joining] = useActionState(
-    (_: string | undefined, every: "month" | "year") => start({ data: { every } }),
-    undefined,
-  );
+  const joining = useAction(join);
   const plans = [
     { every: "month", ...month, about: "Stay as long as you like, and stop when you like." },
     { every: "year", ...year, about: "For those who already know that they can’t stop." },
@@ -54,16 +49,19 @@ function Membership() {
             {current?.every === every && !current.stopped ? (
               <p className="mt-3 font-semibold">This is what you have.</p>
             ) : (
-              <form action={() => joinBy(every)}>
-                <button className="button mt-3" disabled={joining}>
-                  {current ? `Change to the ${every}` : `Join by the ${every}`}
-                </button>
-              </form>
+              <button
+                type="button"
+                className="button mt-3"
+                disabled={joining.pending}
+                onClick={() => joining.run({ every })}
+              >
+                {current ? `Change to the ${every}` : `Join by the ${every}`}
+              </button>
             )}
           </li>
         ))}
       </ul>
-      <Problem>{problem}</Problem>
+      <Problem>{joining.refused?.message}</Problem>
       <section className="mt-12 grid gap-x-12 gap-y-6 lg:grid-cols-2">
         <div>
           <h3>Did you just buy a course?</h3>

@@ -8,7 +8,7 @@ import { newsArticle } from "../news-article";
 import { openStory } from "../pages";
 
 export const Route = createFileRoute("/$language/articles/$slug")({
-  loader: ({ params }) => openStory({ data: params }),
+  loader: ({ params }) => openStory(params),
   head: ({ loaderData }) => {
     if (!loaderData) return {};
     const data = JSON.stringify(newsArticle(loaderData)).replaceAll("<", "\\u003c");

@@ -149,6 +149,14 @@
   },
   "overrides": [
     {
+      // `run` of `useAction` never rejects: what goes wrong is its answer.
+      "files": ["examples/**/*.tsx"],
+      "rules": {
+        "typescript/no-floating-promises": "error",
+        "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }]
+      }
+    },
+    {
       // Pakshi Cloud's own log, which no customer has.
       "files": ["cloud/**"],
       "rules": { "eslint/no-restricted-properties": "off" }

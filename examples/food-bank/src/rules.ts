@@ -10,7 +10,6 @@ export const allergens = [
   "Meat",
   "Pork",
 ] as const;
-export type Allergen = (typeof allergens)[number];
 export const equipment = ["Cooker", "Fridge"] as const;
 export const containers = ["Tin", "Jar", "Packet", "Bottle", "Box"] as const;
 

@@ -74,10 +74,20 @@ export type WrittenRefusals = {
     | { readonly [L in RegisteredDefinition["languages"][number]]: string };
 };
 
-/** Stops the action with one of its own `refusals`, or with "not_found" or "sign_in", which Pakshi words itself. Nothing after it runs. */
-export type Refuse<X> = (
-  code: (keyof X & string) | "not_found" | "sign_in",
-  fields?: { readonly [name: string]: string },
+/** What is wrong, by the name of the input. */
+interface Wrong {
+  readonly [name: string]: string;
+}
+/**
+ * Stops the action with one of its own `refusals`, or with "not_found" or "sign_in", which Pakshi words
+ * itself. Nothing after it runs. An object says what is wrong with each input, as in
+ * `refuse("wrong", { email: "Nobody here has this address." })`. With a code of your own, a text takes
+ * the place of the written sentence, for what only this moment knows:
+ * `refuse("full", "There are only 2 places left.")`. The visitor reads it, so write it in their language.
+ */
+export type Refuse<X> = <Code extends (keyof X & string) | "not_found" | "sign_in">(
+  code: Code,
+  why?: Wrong | (Code extends keyof X ? string : never),
 ) => never;
 
 type Signed<G> = G extends true
@@ -145,7 +155,7 @@ export interface ActionOptions<I, R, X, G> extends OtherNames {
   limit?: { readonly times: number; readonly per: "minute" | "hour" | "day" };
   /**
    * Say `false` for something that the page doesn't show, such as how far somebody has watched. The page
-   * then keeps its data. Otherwise it reads everything again.
+   * then keeps its data. Otherwise it reads everything again, also after a refusal: "full" is often news.
    */
   refresh?: boolean;
   run: (
