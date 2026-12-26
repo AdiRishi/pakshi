@@ -60,5 +60,6 @@ export const en = {
   "mail.readyHeading": "Your order is ready",
   "mail.to": "It goes to",
   "mail.at": "You can collect it here",
+  "mail.tracking": "Tracking number",
   "mail.track": "See where it is",
 } as const;

@@ -17,7 +17,3 @@ export function nameDay(time: number, clock: Clock) {
 /** A moment in full, such as "Tomorrow at 18:00" in words that every language can order itself. */
 export const formatMoment = (time: number, clock: Clock) =>
   `${nameDay(time, clock)}, ${timeText(time, clock)}`;
-
-/** The time for today, and the day for everything else. */
-export const formatRecent = (time: number, clock: Clock) =>
-  daysAway(time, clock) === 0 ? timeText(time, clock) : nameDay(time, clock);

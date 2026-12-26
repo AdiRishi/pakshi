@@ -53,7 +53,7 @@ export const fr = translation<typeof en>()({
   "log.returned": "Articles repris",
   "log.sent": "Envoyée",
   "log.starts": "Début",
-  "log.tracking": "Lien de suivi",
+  "log.tracking": "Suivi",
   "order.address": "Indiquez où va cette commande.",
   "order.name": "Indiquez le nom du destinataire.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
@@ -67,7 +67,8 @@ export const fr = translation<typeof en>()({
   "order.isSent": "Cette commande est envoyée au client : personne ne vient la chercher.",
   "order.unpaid": "Cette commande n'est pas encore payée.",
   "order.none": "Cette commande n'existe pas.",
-  "order.tracking": "Collez l'adresse entière, comme https://www.laposte.fr/suivi/AB123.",
+  "order.tracking":
+    "Scannez ou tapez le numéro du colis, ou collez le lien entier, comme https://www.laposte.fr/suivi/AB123.",
   "price.wrong": "Indiquez un montant en {currency}, pas en dessous de zéro.",
   "return.all":
     "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",

@@ -45,6 +45,7 @@ export const presentOrder = (order: OrderRow, lines: readonly LineRow[]): Order 
     address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
     buyer: { name: order.name ?? "", email: order.email ?? "" },
     accountId: order.account_id,
+    tracking: order.sent_at === null ? null : order.tracking,
     trackingUrl: order.sent_at === null ? null : order.tracking_url,
     createdAt: wireDate(new Date(order.placed_at ?? order.updated_at)),
   };
