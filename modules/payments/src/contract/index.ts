@@ -179,7 +179,7 @@ export const payments = contract("payments", {
       output: Schema.Void,
     }),
     expected: hook({
-      says: "The buyer has paid an order, and their bank takes its time. Its things are still kept.",
+      says: "The buyer has paid an order, and their bank takes its time. Its things are still kept. Don't refuse here, because the money can't wait.",
       input: orderAndPayment,
       output: Schema.Void,
     }),
@@ -189,7 +189,7 @@ export const payments = contract("payments", {
       output: Schema.Void,
     }),
     released: hook({
-      says: "Nobody pays an order any more. Others can have its things.",
+      says: "Nobody pays an order any more. Others can have its things. Don't refuse here, because nobody could undo it.",
       input: orderAndPayment,
       output: Schema.Void,
     }),
@@ -197,6 +197,11 @@ export const payments = contract("payments", {
       says: "A paid order is cancelled as a whole, and its money goes back.",
       input: orderAndPayment,
       output: Schema.Void,
+    }),
+    owed: hook({
+      says: "Staff had written down money for an order that never came. Let it wait for its payment again, which is `instead` now, and keep its things until then. Say whether it does. One that is on its way to the buyer can't.",
+      input: { ...orderAndPayment, instead: Schema.String, until: Schema.Int },
+      output: Schema.Boolean,
     }),
     receipt: hook({
       says: "The buyer of an order gets their receipt. Say what stands below its amounts, such as where the things go.",

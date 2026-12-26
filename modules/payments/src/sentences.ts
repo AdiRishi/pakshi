@@ -4,6 +4,7 @@ import { Cause, type Decision, type UnusableReason } from "./books/rows.ts";
 import { Alert, Note } from "./books/story.ts";
 import { readableAccount } from "./provider-tools/account.ts";
 import type { Amount, Reason } from "./provider/index.ts";
+import { takenByHand } from "./rules/by-hand.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
 /** Everything that staff read about what happened. The books keep only what it was and its values. */
@@ -36,12 +37,16 @@ export const sayCause = Cause.match({
     together(said("cause.dispute", { amount }), decided && decision(amount, decided)),
   dashboard: ({ amount, provider }) => said("cause.dashboard", { amount, provider }),
   forgotten: ({ amount, provider }) => said("cause.forgotten", { amount, provider }),
+  mistake: ({ name, reason }) => said("cause.mistake", { name, reason }),
 });
 
 export const sayNote = Note.match({
   started: ({ title }): Said => said("note.started", { title }),
+  asked: ({ staff, title }) => said("note.asked", { staff, title }),
+  asked_again: ({ staff }) => said("note.asked_again", { staff }),
   on_its_way: () => said("note.on_its_way"),
   arrived: () => said("note.arrived"),
+  recorded: ({ staff, way }) => said(`note.recorded_${way}`, { staff }),
   nothing_to_pay: () => said("note.nothing_to_pay"),
   unusable: ({ because }) => together(arrivedBut(because), said("note.allGoesBack")),
   not_paid: ({ reason }) => reasonFor(reason),
@@ -51,6 +56,8 @@ export const sayNote = Note.match({
   going_back: ({ amount, cause }) => together(said("note.going_back", { amount }), sayCause(cause)),
   went_back: ({ amount }) => said("note.went_back", { amount }),
   given_by_hand: ({ staff }) => said("note.given_by_hand", { staff }),
+  owed: () => said("note.owed"),
+  was_a_mistake: ({ staff, reason }) => said("cause.mistake", { name: staff, reason }),
   taken_back: ({ cause }) => sayCause(cause),
   counted: ({ amount }) => said("note.counted", { amount }),
   owed_again: ({ amount }) => said("note.owed_again", { amount }),
@@ -118,6 +125,7 @@ export const sayAlert = (alert: Alert | null, timeZone: string): Said => {
     refund_slow: ({ amount, provider, since }) =>
       said("alert.refund_slow", { amount, provider, day: { day: since, timeZone } }),
     refund_by_hand: ({ amount, provider, account }) => {
+      if (provider === takenByHand) return said("alert.takenByHand", { amount });
       const known = account && readableAccount(account);
       return together(
         account === null
@@ -143,6 +151,8 @@ export const sayAlert = (alert: Alert | null, timeZone: string): Said => {
       together(said("alert.page_refused", { provider }), inBrackets(words)),
     keys_refused: ({ provider, said: words }) =>
       together(said("alert.keys_refused", { provider }), inBrackets(words)),
+    compare_own_money: ({ since }) =>
+      said("alert.compare_own_money", { day: { day: since, timeZone } }),
     compare_by_hand: ({ provider, since }) =>
       said("alert.compare_by_hand", { provider, day: { day: since, timeZone } }),
   });

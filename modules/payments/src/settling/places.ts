@@ -23,7 +23,9 @@ const ifThere = <E, R>(work: Effect.Effect<readonly Statement<object>[], Refusal
 export const holdLonger = Effect.fnUntraced(function* (payment: Payment, until: number) {
   const { id, goods, creates } = payment;
   if (!creates.length && goods === null) return;
-  yield* (yield* Books).payments.update(id, { heldUntil: until });
+  yield* (yield* Books).payments.update(id, {
+    heldUntil: Math.max(until, payment.heldUntil ?? 0),
+  });
   if (goods !== null) yield* tell(contract, "kept", { order: goods, payment: id, until });
   const held = { until: new Date(until), by: holderOf(payment) };
   yield* runTheirs(ifThere((yield* Records).keep(creates, held)));

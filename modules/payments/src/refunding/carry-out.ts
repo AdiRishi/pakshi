@@ -102,7 +102,12 @@ export const carryOut = Effect.fnUntraced(function* (
   for (const [payment, parts] of Map.groupBy(plan.parts, (part) => part.payment)) {
     const currency = rows.payments.get(payment)?.currency ?? "GBP";
     const amount = { minorUnits: totalOf(parts), currency };
-    yield* note({ payment }, { _tag: "going_back", amount, cause });
+    yield* note(
+      { payment },
+      cause._tag === "mistake"
+        ? { _tag: "was_a_mistake", staff: cause.name, reason: cause.reason }
+        : { _tag: "going_back", amount, cause },
+    );
   }
   if (!plan.parts.length)
     for (const payment of plan.closes) yield* note({ payment }, { _tag: "cancelled", cause });
@@ -120,7 +125,7 @@ const cancelSale = Effect.fnUntraced(function* (payment: Payment | undefined) {
 /** One event and one email for each payment that the buyer made. */
 const tellWhatWentBack = Effect.fnUntraced(function* (
   { parts, removes, closes }: ReturnPlan,
-  { request }: Asked,
+  { request, cause }: Asked,
   cancelled: readonly Payment[],
 ) {
   // Without any money, the site still hears what was cancelled.
@@ -132,7 +137,9 @@ const tellWhatWentBack = Effect.fnUntraced(function* (
   let removed = removes.map((name) => ({ ...name }));
   for (const source of sources) {
     const amount = amountOf(parts, source);
-    yield* announce("refunded", [request, source], { payment: source }, { removed, amount });
+    const mistaken = cause._tag === "mistake";
+    const details = { removed, amount, mistaken };
+    yield* announce("refunded", [request, source], { payment: source }, details);
     removed = [];
   }
 });
@@ -147,6 +154,8 @@ const writeRefunds = Effect.fnUntraced(function* (
 ) {
   const { sql, payments, refunds, holdings } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
+  // There never was any money, so nobody has to send it.
+  const isDone = cause._tag === "mistake";
   const sources = yield* payments.find(
     isOneOf(
       sql,
@@ -180,11 +189,11 @@ const writeRefunds = Effect.fnUntraced(function* (
         target,
         once,
         asked,
-        lookAt: now,
         createdAt: now,
+        ...(isDone ? { state: "done", doneAt: now, lookAt: null } : { lookAt: now }),
       }),
     );
-    yield* doAt(sendRefundJob, id);
+    if (!isDone) yield* doAt(sendRefundJob, id);
   }
 });
 

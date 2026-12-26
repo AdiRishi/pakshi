@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
+import type { Attempt } from "../books/rows.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { Providers } from "../providers.ts";
@@ -15,6 +16,7 @@ import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
 import { startRefund, stateOf } from "../refunding/refund.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
+import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -46,6 +48,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   const order = payment.goods !== null && !isOver ? payment.title : null;
   const canCancel =
     all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
+  const paidWith = yield* (yield* Books).attempts.one(payment.paidBy);
   const others = Map.groupBy(all.parts, (part) => part.payment);
   others.delete(id);
   return {
@@ -64,15 +67,15 @@ export const prepareRefund = Effect.fnUntraced(function* ({
           usual: money(isUsual ? totalOf(all.parts) : leftOf(id)),
         }
       : null,
-    byHandAt: yield* byHandAt(payment.paidBy),
+    byHandAt: yield* byHandAt(paidWith),
+    wasByHand: paidWith !== null && wayOf(paidWith) !== null,
     seen: yield* stateOf(facts),
   };
 });
 
 /** The provider that Pakshi can't give this back with. Keys that don't work now may do so soon. */
-const byHandAt = Effect.fnUntraced(function* (paidBy: string | null) {
-  const attempt = yield* (yield* Books).attempts.one(paidBy);
-  if (!attempt) return null;
+const byHandAt = Effect.fnUntraced(function* (attempt: Attempt | null) {
+  if (!attempt || wayOf(attempt)) return null;
   const { about, get } = yield* Providers;
   if (!(yield* about(attempt.provider))) return attempt.provider;
   const provider = yield* Effect.option(get(attempt.provider));

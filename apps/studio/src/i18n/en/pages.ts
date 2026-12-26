@@ -203,6 +203,7 @@ export const pages = {
       processing: "On its way",
       paid: "Paid",
       refunded: "Given back",
+      mistaken: "Never paid",
       failed: "Failed",
       cancelled: "Cancelled",
     },
@@ -273,6 +274,9 @@ export const pages = {
     giveRest: "Give back the rest",
     leave: "Leave it as it is",
     doneByHand: "Now give {{amount}} back at {{provider}}",
+    yourself:
+      "This wasn't paid online, so you give the money back yourself. Studio reminds you until it's done.",
+    doneYourself: "Now give {{amount}} back to {{name}}",
     isDone: "I've given it back",
     isDoneTitle: "Is the money back?",
     isDoneHelp: "Pakshi doesn't send it any more, and this goes off your list.",

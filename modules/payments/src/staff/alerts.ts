@@ -20,6 +20,7 @@ import { Books } from "../books/books.ts";
 import { Alert } from "../books/story.ts";
 import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
+import { takenByHand } from "../rules/by-hand.ts";
 import { sayAlert } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -62,6 +63,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     ...row,
     words: write(sayAlert(alert, timeZone), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
+    canTryAgain: alert?._tag !== "refund_by_hand" || alert.provider !== takenByHand,
     wantsDecision: alert?._tag === "taken_back" || alert?._tag === "won_back",
     asksWhichRefund: alert?._tag === "which_refund",
   })) satisfies Alerts;

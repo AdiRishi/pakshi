@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { Reason } from "../provider/reason.ts";
 import { Amount } from "../provider/values.ts";
+import { ways } from "../rules/by-hand.ts";
 import { Cause, Decision, endedReasons, unusableReasons } from "./rows.ts";
 
 const Text = Schema.String;
@@ -11,8 +12,14 @@ const because = Schema.Literals(unusableReasons);
 export const Note = Schema.TaggedUnion({
   /** Somebody opened a payment. */
   started: { title: Text },
+  /** Staff wrote a bill. */
+  asked: { staff: Text, title: Text },
+  /** The payment before it was never made. */
+  asked_again: { staff: Text },
   on_its_way: {},
   arrived: {},
+  /** Staff have the money, and no provider knows of it. */
+  recorded: { staff: Text, way: Schema.Literals(ways) },
   nothing_to_pay: {},
   unusable: { because },
   /** Nobody paid, or a bank said no. */
@@ -24,6 +31,10 @@ export const Note = Schema.TaggedUnion({
   going_back: { amount: Amount, cause: Cause },
   went_back: { amount: Amount },
   given_by_hand: { staff: Text },
+  /** The money never came, and the buyer has to pay the period again to go on. */
+  owed: {},
+  /** Staff had written it down by mistake. */
+  was_a_mistake: { staff: Text, reason: Text },
   /** A bank or the provider's dashboard took it, before Pakshi knew. */
   taken_back: { cause: Cause },
   /** The buyer has this much of what Pakshi still had to give back, so Pakshi doesn't send it. */
@@ -102,6 +113,8 @@ export const Alert = Schema.TaggedUnion({
   /** Nobody can pay until somebody changes something at the provider. */
   page_refused: { provider: Text, said: Text },
   keys_refused: { provider: Text, said: Text },
+  /** Only staff know what they took themselves since the backup was made. */
+  compare_own_money: { since: Schema.Int },
   /** The provider can't say what was paid since the backup was made. */
   compare_by_hand: { provider: Text, since: Schema.Int },
 });

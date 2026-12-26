@@ -47,6 +47,8 @@ const nowhere = Effect.fnUntraced(function* (visit: Visit) {
 /** What the page says instead when nobody can pay this any more. */
 const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { say } = yield* writingFor(visit);
+  const owed = yield* (yield* Books).payments.one(payment.instead);
+  if (owed) return yield* goOn(visit, yield* payUrl(owed));
   if (payment.state === "processing" && payment.goods !== null) {
     // The site has nothing to show yet, because an order is only there once it is paid.
     const more = html`<p>

@@ -103,7 +103,8 @@ export const listBills = Effect.fnUntraced(function* ({
 }: InputOf<typeof payments, "bills">) {
   const { sql, payments: all } = yield* Books;
   const { collection, id } = nameOf(record);
-  const payments = yield* all.find(sql`state = 'open' AND once IS NOT NULL
+  const payments = yield* all.find(sql`state = 'open' AND every IS NULL
+    AND (once IS NOT NULL OR bill IS NOT NULL)
     AND for_collection = ${collection} AND for_id = ${id}`);
   return yield* Effect.forEach(payments, (payment) =>
     Effect.map(payUrl(payment), (url) => ({

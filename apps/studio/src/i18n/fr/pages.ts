@@ -214,6 +214,7 @@ export const pages: typeof english = {
       processing: "En route",
       paid: "Payé",
       refunded: "Remboursé",
+      mistaken: "Jamais payé",
       failed: "Échoué",
       cancelled: "Annulé",
     },
@@ -284,6 +285,9 @@ export const pages: typeof english = {
     giveRest: "Rembourser le reste",
     leave: "Ne rien changer",
     doneByHand: "Remboursez maintenant {{amount}} chez {{provider}}",
+    yourself:
+      "Cela n'a pas été payé en ligne, vous rendez donc l'argent vous-même. Studio vous le rappelle jusqu'à ce que ce soit fait.",
+    doneYourself: "Rendez maintenant {{amount}} à {{name}}",
     isDone: "J'ai remboursé",
     isDoneTitle: "L'argent est-il remboursé ?",
     isDoneHelp: "Pakshi n'essaie plus de l'envoyer, et ceci disparaît de votre liste.",

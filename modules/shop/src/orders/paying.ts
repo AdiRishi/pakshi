@@ -120,6 +120,27 @@ export const orderIsCancelled = Effect.fnUntraced(function* (told: Told<"cancell
   ]);
 });
 
+/** The money never came. An order that nobody has sent waits for it again, and keeps its things. */
+export const orderIsOwed = Effect.fnUntraced(function* (told: Told<"owed">) {
+  const { sql } = yield* Database;
+  const { order: id, payment, instead, until } = told;
+  const { order, lines } = yield* describe(id);
+  if (order.state !== "paid" || order.payment_id !== payment) return false;
+  if (lines.some(({ returned }) => returned > 0)) return false;
+  yield* carryOut([
+    sql`UPDATE shop_variants AS v SET stock = stock + (SELECT sum(l.quantity)
+        FROM shop_order_lines l WHERE l.order_id = ${id} AND l.variant = v.id)
+      WHERE id IN (SELECT variant FROM shop_order_lines WHERE order_id = ${id})`,
+    sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${order.code}`,
+    sql`UPDATE shop_orders SET state = 'open', payment_id = ${instead}, paid_at = NULL,
+      ready_at = NULL, pays_until = ${until}, updated_at = ${yield* Clock.currentTimeMillis}
+      WHERE id = ${id}`,
+    countToSend(sql, id),
+    ...(yield* keepStock(id, yield* thingsOf(id), until)),
+  ]);
+  return true;
+});
+
 /** Where the things go, or where the buyer collects them. */
 export const whereOnReceipt = Effect.fnUntraced(function* ({
   order: id,

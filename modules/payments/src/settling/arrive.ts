@@ -33,7 +33,8 @@ import { freePlaces } from "./places.ts";
 export interface Arrived {
   readonly attempt: Attempt;
   readonly at: number;
-  readonly reference: string;
+  /** `null` for money that staff took. */
+  readonly reference: string | null;
   readonly method: SavedMethod | null;
 }
 
@@ -164,6 +165,7 @@ const renew = Effect.fnUntraced(function* (
     failures: 0,
     reminders: 0,
     needsBuyer: false,
+    owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });
   yield* moveCredit(

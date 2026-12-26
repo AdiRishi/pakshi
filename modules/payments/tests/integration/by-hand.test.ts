@@ -1,0 +1,323 @@
+import { expect, it } from "vitest";
+
+import { browserOf, listOf } from "../people.ts";
+import { documentsOf, jaipur, openSchool, saveIssuer, withTax } from "../school.ts";
+import { day, mira, money, openSite, type TestSite } from "../site.ts";
+
+const asha = { name: "Asha", email: "asha@home.example" };
+
+const askAsha = (site: TestSite, once = "dialog") =>
+  site.staff("money.ask", {
+    title: "Piano lesson",
+    amount: money(3000),
+    buyer: asha,
+    language: null,
+    sends: true,
+    once,
+  });
+const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
+const pay = (site: TestSite, payment: string, day = dayOf(site.now())) =>
+  site.staff("money.record", { payment, way: "cash", day, buyer: null });
+const mistake = (site: TestSite, payment: string, outcome: "owed" | "cancel" = "owed") =>
+  site.staff("money.was_a_mistake", { payment, reason: "That was Ravi's money", outcome });
+const courses = { title: "The course", opens: { videos: "all" }, amount: 4500 } as const;
+const lookAt = (site: TestSite, id: string) => site.staff("money.payment", { id });
+const subjects = (site: TestSite) => site.emails.map(({ subject }) => subject);
+
+it("sends a bill that stays open until somebody pays it online", async () => {
+  const site = await openSite();
+  const bill = await askAsha(site);
+  // The answer got lost, so they press it again.
+  expect(await askAsha(site)).toEqual(bill);
+  await site.settleDown();
+  expect(subjects(site)).toEqual(["To pay: Piano lesson"]);
+  expect(site.emails[0]?.text).toContain(bill.url);
+
+  await site.advance(400 * day);
+  await site.hourly();
+  const { items } = await site.staff("money.payments", { search: "", show: "bills", cursor: null });
+  expect(items).toMatchObject([{ id: bill.id, standing: "open" }]);
+  const [first] = (await lookAt(site, bill.id)).story;
+  expect(first?.words).toBe("Mira asked for a payment for “Piano lesson”.");
+  await browserOf(site, null, "guest-1").payAt(bill.url);
+  expect(await lookAt(site, bill.id)).toMatchObject({ standing: "paid", byHand: null });
+  await expect(site.staff("money.take_bill_back", { payment: bill.id })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("closes a bill that staff take back, and leaves those of the website alone", async () => {
+  const site = await openSite();
+  const bill = await askAsha(site);
+  await site.staff("money.take_bill_back", { payment: bill.id });
+  expect(await lookAt(site, bill.id)).toMatchObject({ standing: "cancelled", link: null });
+  const gift = await browserOf(site, "asha").start({ title: "A gift", amount: 500 });
+  await expect(site.staff("money.take_bill_back", { payment: gift.id })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("delivers what somebody pays in cash, and writes it down once, on its day", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id } = await guest.start({
+    creates: { stays: [{ name: "Asha" }] },
+    amount: 5000,
+    title: "A stay",
+    email: asha.email,
+  });
+  await pay(site, id, "2027-03-09");
+  await pay(site, id);
+  // Somebody else has other money for it.
+  await expect(
+    site.staff("money.record", { payment: id, way: "transfer", day: "2027-03-10", buyer: null }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await site.settleDown();
+  expect(await listOf(site, "stays")).toMatchObject([{ name: "Asha", paymentId: id }]);
+  expect(subjects(site)).toEqual(["Your receipt: A stay"]);
+  expect(await lookAt(site, id)).toMatchObject({ standing: "paid", byHand: "cash" });
+  expect(await site.bank.payments()).toEqual([]);
+
+  const { csv } = await site.staff("money.export", { from: site.now() - day, until: site.now() });
+  expect(csv.trim().split("\r\n")).toHaveLength(2);
+  expect(csv).toContain("payment,50.00,GBP,A stay,,asha@home.example,Cash");
+});
+
+it("closes the page of the bank before staff write down cash", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "A class", amount: 1200, email: asha.email });
+  const checkout = guest.checkoutIn(await guest.agree(url));
+  await pay(site, id);
+  expect(await site.bank.pay(checkout ?? "")).toBe(false);
+  await site.settleDown();
+  expect(await site.bank.payments()).toEqual([]);
+});
+
+it("renews a membership that somebody pays in cash, and asks for the next one by link", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const { id } = await buyer.start({ title: "The club", amount: 500, every: "month" });
+  await pay(site, id);
+  await site.settleDown();
+  const [first] = await buyer.plans();
+  expect(first).toMatchObject({ title: "The club" });
+
+  await site.advance(28 * day);
+  const { items } = await site.staff("money.payments", { search: "", show: "bills", cursor: null });
+  expect(items).toMatchObject([{ title: "The club", standing: "open" }]);
+  await pay(site, items[0]?.id ?? "");
+  await site.settleDown();
+  const [renewed] = await buyer.plans();
+  expect(Date.parse(renewed?.paidUntil.$date ?? "")).toBeGreaterThan(
+    Date.parse(first?.paidUntil.$date ?? ""),
+  );
+});
+
+it("lets staff give cash back themselves", async () => {
+  const site = await openSite();
+  const { id } = await askAsha(site);
+  await pay(site, id);
+  const prepared = await site.staff("money.prepare_refund", { payment: id });
+  expect(prepared).toMatchObject({ wasByHand: true, byHandAt: null, left: money(3000) });
+  await site.staff("money.refund", {
+    payment: id,
+    amount: money(1000),
+    keep: true,
+    seen: prepared.seen,
+    once: "click",
+  });
+  await site.settleDown();
+  const [alert] = await site.staff("money.alerts", {});
+  expect(alert?.words).toContain("give £10.00 back yourself");
+  await site.staff("money.refund_is_done", { refund: alert?.refund ?? "" });
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await lookAt(site, id)).toMatchObject({ refunds: [{ state: "done" }], isBack: true });
+});
+
+it("asks again for money that never came, with the same bill under a new link", async () => {
+  const site = await openSchool();
+  const { id, url } = await askAsha(site);
+  await pay(site, id);
+  await site.settleDown();
+  const { instead } = await mistake(site, id);
+  expect(await mistake(site, id)).toEqual({ instead });
+  await site.settleDown();
+  const { link, title, amount } = await lookAt(site, instead ?? "");
+  expect({ title, amount }).toEqual({ title: "Piano lesson", amount: money(3000) });
+  expect(site.emails.at(-1)).toMatchObject({
+    subject: "We made a mistake: Piano lesson",
+    attached: ["CN-0001.pdf"],
+  });
+  expect(site.emails.at(-1)?.text).toContain(link);
+
+  const { standing, refunds, story } = await lookAt(site, id);
+  expect({ standing, refunds }).toMatchObject({
+    standing: "mistaken",
+    refunds: [{ state: "done", amount: money(3000) }],
+  });
+  expect(story.at(-1)?.words).toBe(
+    `${mira.name} says that this was written down by mistake: That was Ravi's money`,
+  );
+  // The link in the first email leads to the new bill, and somebody pays it there.
+  const guest = browserOf(site, null, "guest-1");
+  expect(link).toContain((await guest.get(url)).location);
+  await guest.payAt(link ?? "");
+  expect(await lookAt(site, instead ?? "")).toMatchObject({ standing: "paid" });
+  const { csv } = await site.staff("money.export", { from: 0, until: site.now() + 1 });
+  expect(csv).toContain("mistake,-30.00,GBP,Piano lesson");
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+
+it("closes what somebody could open until it is really paid", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const { id } = await buyer.start(courses);
+  await pay(site, id);
+  expect(await site.has("asha", "videos")).toBe(true);
+  const { instead } = await mistake(site, id);
+  expect(await site.has("asha", "videos")).toBe(false);
+  await pay(site, instead ?? "");
+  expect(await site.has("asha", "videos")).toBe(true);
+});
+
+it("keeps the place of a booking that isn't paid after all, or cancels it too", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const stay = { title: "Deposit", amount: 2000, email: asha.email };
+  const { id } = await guest.start({ ...stay, creates: { stays: [{ name: "Asha" }] } });
+  await pay(site, id);
+  const [saved] = await listOf(site, "stays");
+  const record = { stays: saved?.id ?? "" };
+  // The rest came by card, so the bank is asked what went back of it.
+  await guest.buy({ ...stay, title: "Rest", amount: 3000, for: record, once: "rest" });
+  const { instead } = await mistake(site, id);
+  expect(await listOf(site, "stays")).toMatchObject([{ name: "Asha" }]);
+  expect(await site.call("payments.bills", { record })).toMatchObject([{ title: "Deposit" }]);
+
+  await pay(site, instead ?? "");
+  expect(await mistake(site, instead ?? "", "cancel")).toEqual({ instead: null });
+  await site.settleDown();
+  expect(await listOf(site, "stays")).toEqual([]);
+  expect(site.emails.at(-1)?.text).toContain("So it is cancelled, and you owe nothing.");
+  // What came by card stays until staff give it back.
+  expect(await site.bank.refunds()).toEqual([]);
+  expect(site.failures).toEqual([]);
+});
+
+it("owes a month of a membership again, and ends it a week later", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const { id } = await buyer.start({ ...courses, every: "month" });
+  await pay(site, id);
+  const [before] = await buyer.plans();
+  await site.advance(20 * day);
+  const first = await mistake(site, id);
+  expect(await site.has("asha", "videos")).toBe(false);
+  await pay(site, first.instead ?? "");
+  expect(await buyer.plans()).toMatchObject([{ paidUntil: before?.paidUntil }]);
+  expect(await site.has("asha", "videos")).toBe(true);
+
+  await mistake(site, first.instead ?? "");
+  await site.advance(6 * day);
+  expect(await buyer.plans()).toMatchObject([{ lastPaymentFailed: true }]);
+  await site.advance(2 * day);
+  expect(await buyer.plans()).toEqual([]);
+  expect(site.failures).toEqual([]);
+});
+
+it("lets staff say that it was the wrong person after they gave half back", async () => {
+  const site = await openSchool();
+  const { id } = await askAsha(site);
+  await pay(site, id);
+  const { seen } = await site.staff("money.prepare_refund", { payment: id });
+  const half = { payment: id, amount: money(1500), keep: true, seen, once: "click" };
+  await site.staff("money.refund", half);
+  await site.settleDown();
+  expect(await site.staff("money.alerts", {})).toMatchObject([{ canTryAgain: false }]);
+  const { instead } = await mistake(site, id);
+  await site.settleDown();
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await lookAt(site, id)).toMatchObject({
+    standing: "mistaken",
+    refunds: [{ state: "done" }, { state: "done" }],
+  });
+  expect(await lookAt(site, instead ?? "")).toMatchObject({ amount: money(3000) });
+
+  // Money that staff really gave back was there before.
+  const other = await askAsha(site, "another");
+  await pay(site, other.id);
+  const again = await site.staff("money.prepare_refund", { payment: other.id });
+  await site.staff("money.refund", { ...half, payment: other.id, seen: again.seen });
+  await site.settleDown();
+  const [alert] = await site.staff("money.alerts", {});
+  await site.staff("money.refund_is_done", { refund: alert?.refund ?? "" });
+  await expect(mistake(site, other.id)).rejects.toMatchObject({ code: "condition" });
+});
+
+it("asks staff in India for the state of whoever paid by transfer", async () => {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  await saveIssuer(site, jaipur);
+  const { id } = await site.staff("money.ask", {
+    title: "A course",
+    amount: money(50_000, "INR"),
+    buyer: asha,
+    language: null,
+    sends: false,
+    once: "bill",
+  });
+  const { missing } = await site.staff("money.prepare_record", { payment: id });
+  expect(missing).toMatchObject({ country: "IN", region: true, address: false });
+  await expect(pay(site, id)).rejects.toMatchObject({ code: "invalid" });
+  const place = { ...jaipur.place, line1: "", city: "", postcode: "", region: "MH" };
+  await site.staff("money.record", {
+    payment: id,
+    way: "transfer",
+    day: "2027-03-10",
+    buyer: { name: "", place, withheld: false },
+  });
+  await site.settleDown();
+  expect(await documentsOf(site, id)).toMatchObject([{ taxes: [{ name: "IGST" }] }]);
+});
+
+it("leaves the page of the bank open if only the buyer can answer something", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "A gift", amount: 500, every: "month" });
+  // Nobody knows where to ask for the next month.
+  await expect(pay(site, id)).rejects.toMatchObject({ code: "condition" });
+  await guest.payAt(url, { answers: { email: "gift@home.example" } });
+  expect(await site.bank.payments()).toHaveLength(1);
+});
+
+it("changes a bill while its buyer is on the page of the bank", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { url } = await askAsha(site);
+  const checkout = guest.checkoutIn(await guest.agree(url));
+  const cheaper = await site.staff("money.ask", {
+    title: "Piano lesson",
+    amount: money(2500),
+    buyer: asha,
+    language: null,
+    sends: false,
+    once: "dialog",
+  });
+  expect(cheaper.url).toBe(url);
+  expect(await site.bank.pay(checkout ?? "")).toBe(false);
+  await guest.payAt(url);
+  expect(await site.bank.payments()).toMatchObject([{ minorUnits: 2500 }]);
+});
+
+it("tells staff after a restore that nobody else knows of their cash", async () => {
+  const site = await openSite();
+  await pay(site, (await askAsha(site)).id);
+  await site.advance(day);
+  const restore = await site.backUp();
+  await site.advance(day);
+  await restore();
+  await site.hourly();
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { words: expect.stringContaining("nobody but you knows which cash") },
+  ]);
+});

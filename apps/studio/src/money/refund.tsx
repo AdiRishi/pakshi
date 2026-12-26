@@ -11,7 +11,13 @@ import { Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 import type { Payment } from "./data.ts";
-import { amountBack, RefundAmount, useRefundWords, type TypedAmount } from "./refund-amount.tsx";
+import {
+  amountBack,
+  RefundAmount,
+  useRefundWords,
+  useWhoGivesBack,
+  type TypedAmount,
+} from "./refund-amount.tsx";
 import { SecondStep } from "./second-step.tsx";
 import { useBuyerName, useMoney, useNames } from "./words.ts";
 
@@ -50,9 +56,10 @@ function AskRefund({ payment, begins, onClose }: RefundProps) {
     onSuccess: async (_, { amount }) => {
       await client.invalidateQueries();
       const provider = prepared.data?.byHandAt;
+      const back = { amount: money(amount), name };
       const done = provider
-        ? t("refund.doneByHand", { amount: money(amount), provider })
-        : t("refund.done", { amount: money(amount), name });
+        ? t("refund.doneByHand", { ...back, provider })
+        : t(prepared.data?.wasByHand ? "refund.doneYourself" : "refund.done", back);
       toasts.add({ title: amount.$money[0] > 0 ? done : t("refund.cancelled") });
       onClose();
     },
@@ -116,7 +123,8 @@ function RefundForm({
   const { t, i18n } = useTranslation();
   const money = useMoney();
   const sayRefund = useRefundWords();
-  const { left, cancels, byHandAt, seen } = prepared;
+  const whoGivesBack = useWhoGivesBack();
+  const { left, cancels, seen } = prepared;
   const { titleOf, labelOf, opened } = useNames(cancels?.records ?? [], cancels?.opens ?? null);
   const [typed, setTyped] = useState<TypedAmount>(
     begins === "cancel" ? { amount: wireMoney(0, left.$money[1]) } : undefined,
@@ -183,8 +191,7 @@ function RefundForm({
                 ? t("refund.allWith", { amount: money(amount), name, others: list.format(others) })
                 : sayRefund(amount, most, name)}{" "}
             {ends && (keeps ? t("refund.keeps") : t("refund.ends", { what: list.format(ends) }))}{" "}
-            {byHandAt && !isNothing && t("refund.byHand", { provider: byHandAt })}{" "}
-            {isTest && t("payments.testHelp")}
+            {!isNothing && whoGivesBack(prepared)} {isTest && t("payments.testHelp")}
           </>
         )}
       </output>

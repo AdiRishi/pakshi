@@ -14,6 +14,7 @@ import { Providers, providersIn, providerTitle } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { takenByHand } from "../rules/by-hand.ts";
 import { settle } from "../settling/settle.ts";
 import { connectProvider } from "./webhooks.ts";
 
@@ -39,6 +40,7 @@ type Paid = History["paid"][number];
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
+  yield* rememberOwnMoney;
   const { sql, alertStaff, solved } = yield* Books;
   const { missing } = yield* Providers;
   for (const name of providersIn((yield* Call).release.definition)) {
@@ -67,6 +69,20 @@ export const compareAll = Effect.gen(function* () {
       );
   }
 });
+
+/** No provider knows of the money that staff took themselves, so they hear what to look for. */
+const rememberOwnMoney = Effect.gen(function* () {
+  const { sql, alertStaff } = yield* Books;
+  const [restore] = yield* readTime(sql`SELECT min(taken_at) AS at FROM pakshi_restores
+    WHERE restored_at > coalesce((SELECT until FROM payments_compared
+        WHERE provider = ${takenByHand}), 0)
+      AND EXISTS (SELECT 1 FROM payments_attempts WHERE provider = ${takenByHand})`);
+  if (restore?.at == null) return;
+  yield* alertStaff("compare:by_hand", {}, { _tag: "compare_own_money", since: restore.at });
+  yield* sql`INSERT INTO payments_compared (provider, account, until)
+    VALUES (${takenByHand}, '', ${yield* Clock.currentTimeMillis})
+    ON CONFLICT (provider, account) DO UPDATE SET until = excluded.until`;
+}).pipe(transaction);
 
 /**
  * For whoever is about to take money. A database that was put back doesn't know what was paid after

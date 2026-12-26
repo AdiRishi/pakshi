@@ -227,6 +227,20 @@ async function askForTheRest(bookingId: string) {
 
 `once` is the name of the bill within the record. For bills that can come again, such as repairs, give each its own name, such as the date or `crypto.randomUUID()`. `payments.list({ bookings: id })` shows what was paid for a record, and `payments.bills({ bookings: id })` what is still open. In `payment.paid`, `payment.for` and `payment.once` say which bill it was.
 
+## Cash, bank transfers and other bills
+
+Staff do these in Studio under Payments, and you write no code for them:
+
+- **They say that something is paid** if they have the money already, in cash or by bank transfer. It works for each open payment: a booking that somebody has started, a bill, or the next month of a membership. Your site gets the same `payment.paid`, and the buyer the same receipt.
+- **They ask somebody for a payment** for anything that the site doesn't sell. Pakshi emails the link, or staff send it themselves. Such a bill stays open until it is paid or staff take it back.
+- **They say that it was a mistake** if the money never came, for example because somebody else paid. The payment stays in the books with the same amount taken off, and staff choose what is true now:
+  - **They still have to pay.** A new bill for the same thing takes the place of the old one, and the old link leads to it. A booking keeps its place, and an order waits up to 30 days for its payment. What `opens` had opened is closed until they pay. A membership whose month is owed ends after seven days without payment.
+  - **Cancel what they bought too.** It goes as with a refund of all of the money.
+
+  Your site gets `payment.refunded` in both cases, and `removed` has the records only if they were cancelled. The buyer gets an email that says it was a mistake.
+
+The first payment of a membership can need an answer of the buyer, for example about an older one. Then Studio says so, and staff send the link.
+
 ## Give money back
 
 ```ts

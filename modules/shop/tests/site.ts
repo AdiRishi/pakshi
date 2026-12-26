@@ -20,6 +20,7 @@ import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import {
   inDatabase,
+  type PretendBank,
   pretendBank,
   pretendMigrations,
   pretendProvider,
@@ -82,6 +83,15 @@ const definition: SiteDefinition = {
     workflows: [],
   },
 };
+
+/** Every question begins with the mood of the bank, and a real one never answers at once. */
+const slow = (bank: PretendBank): PretendBank => ({
+  ...bank,
+  mood: Effect.andThen(
+    Effect.promise(() => scheduler.wait(0)),
+    bank.mood,
+  ),
+});
 
 /** Looks after the whole shop. */
 export const mira: Staff = {
@@ -146,7 +156,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       Providers.of({
         about: aboutWith(find),
         missing: () => Effect.succeed(missingKeys),
-        get: () => Effect.succeed(pretendProvider({ bank: pretendBank(store) })),
+        get: () => Effect.succeed(pretendProvider({ bank: slow(pretendBank(store)) })),
       }),
     ),
   );

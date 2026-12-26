@@ -75,13 +75,13 @@ export const OwnAlerts = ({
 }) =>
   alerts.length > 0 && (
     <div className="mb-6 grid gap-3">
-      {alerts.map(({ about, words, refund, wantsDecision, asksWhichRefund }) => (
+      {alerts.map(({ about, words, refund, canTryAgain, wantsDecision, asksWhichRefund }) => (
         <Notice
           key={about}
           tone="attention"
           action={
             refund !== null ? (
-              <SettleRefund refund={refund} />
+              <SettleRefund refund={refund} canTryAgain={canTryAgain} />
             ) : asksWhichRefund ? (
               <SayWhichRefund about={about} />
             ) : wantsDecision && payment ? (
@@ -142,7 +142,7 @@ const ways = {
 } as const;
 
 /** For money that should go back and didn't. */
-function SettleRefund({ refund }: { refund: string }) {
+function SettleRefund({ refund, canTryAgain }: { refund: string; canTryAgain: boolean }) {
   const can = useCan();
   const { t } = useTranslation();
   const [way, setWay] = useState<"isDone" | "again">();
@@ -150,9 +150,11 @@ function SettleRefund({ refund }: { refund: string }) {
   return (
     <>
       <Button onClick={() => setWay("isDone")}>{t("refund.isDone")}</Button>
-      <Button variant="quiet" onClick={() => setWay("again")}>
-        {t("refund.again")}
-      </Button>
+      {canTryAgain && (
+        <Button variant="quiet" onClick={() => setWay("again")}>
+          {t("refund.again")}
+        </Button>
+      )}
       {way && (
         <Confirm
           way={way}

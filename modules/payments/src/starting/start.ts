@@ -2,7 +2,7 @@ import { Access } from "@repo/access";
 import { inEnglish } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Call, rowsOf, transaction } from "@repo/module/runtime";
+import { Call, rowsOf, transaction, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -20,6 +20,7 @@ import { decide } from "../rules/taking-over.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
 import { closePages, prepareHold, releaseOthers, type SaveGoods } from "./hold.ts";
@@ -71,6 +72,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
     first: null,
     lines,
     goods,
+    bill: null,
     creates: [],
     opens: null,
     until: null,
@@ -84,6 +86,37 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
     save,
   );
 });
+
+/** What staff ask somebody to pay, for nothing that the site sells itself. */
+export interface Bill {
+  /** Names it, so that asking twice makes one. */
+  readonly bill: string;
+  readonly title: string;
+  readonly amount: Sale["amount"];
+  readonly buyer: { readonly name: string | null; readonly email: string | null };
+  readonly language: string;
+}
+
+export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
+  startSale(
+    { buyer: { ...buyer, place: null }, language, returnTo: "/", cameFrom: "/", metadata: {} },
+    {
+      title,
+      taxCode: null,
+      amount,
+      first: null,
+      lines: [],
+      goods: null,
+      bill,
+      creates: [],
+      opens: null,
+      until: null,
+      every: null,
+      for: null,
+      once: null,
+    },
+    null,
+  );
 
 interface Asked extends Pick<
   InputOf<typeof payments, "start">,
@@ -128,9 +161,11 @@ const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
   const provider = yield* Effect.orDie((yield* Providers).get(name));
   const least = provider.least(amount.currency);
   if (amount.minorUnits < least)
-    return yield* invalid(
-      `${provider.name} charges no less than ${moneyText({ ...amount, minorUnits: least }, "en")}.`,
-    );
+    return yield* new Refusal({
+      code: "invalid",
+      message: `${provider.name} charges no less than ${moneyText({ ...amount, minorUnits: least }, "en")}.`,
+      says: forStaff.said("ask.least", { amount: { ...amount, minorUnits: least } }),
+    });
 });
 
 /** They own what it opens, or have the same plan already. */
@@ -172,9 +207,9 @@ const open = Effect.fnUntraced(function* (
   const { payments, note } = yield* Books;
   const { extension } = yield* Call;
   yield* checkCurrency(sale);
-  const names = (sale.for || sale.goods !== null ? [null] : purchasersOf(buyer)).flatMap(
-    (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
-  );
+  const names = (
+    sale.for || sale.goods !== null || sale.bill !== null ? [null] : purchasersOf(buyer)
+  ).flatMap((purchaser) => purchaseName(sale, purchaser, extension) ?? []);
   const findKnown = knownPayments(names, sale, buyer);
   const known = yield* findKnown;
   const settled = known.find((payment) => answersAgain(payment, sale));
@@ -210,7 +245,13 @@ const open = Effect.fnUntraced(function* (
       } else {
         if (opened) yield* payments.close(opened.id, "other_buyer");
         yield* payments.insert(row);
-        yield* note({ payment: row.id }, { _tag: "started", title: row.title });
+        const { staff } = yield* Call;
+        yield* note(
+          { payment: row.id },
+          sale.bill !== null && staff
+            ? { _tag: "asked", staff: staff.name, title: row.title }
+            : { _tag: "started", title: row.title },
+        );
       }
       yield* hold;
       return true;
@@ -340,6 +381,7 @@ const newPayment = (
   refunded: 0,
   lines: sale.lines,
   goods: sale.goods,
+  bill: sale.bill,
   creates: sale.creates.map(({ collection, id }) => ({ collection, id })),
   heldUntil: null,
   opens: sale.opens,
@@ -360,6 +402,8 @@ const newPayment = (
   failedAt: null,
   closedBecause: null,
   cancelledAt: null,
+  mistaken: false,
+  instead: null,
   subscriptionId: null,
   renewal: false,
   deal: null,
