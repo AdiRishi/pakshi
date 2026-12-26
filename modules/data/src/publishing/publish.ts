@@ -12,10 +12,10 @@ import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { PublishedChanges } from "../published-changes.ts";
 import { Seo } from "../reading/pages.ts";
-import { orRefuse } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
 import { toStatement } from "../writing/steps.ts";
@@ -25,6 +25,7 @@ import {
   findContent,
   languagesWith,
   noEntry,
+  orSavedBefore,
   readEntries,
   unchanged,
   type Entry,
@@ -50,15 +51,19 @@ export interface ToPublish extends EntryName {
 export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
 
 /** An entry that has everything that it needs to be published. */
-interface Ready extends ToPublish {
-  readonly entry: Entry;
+export interface Ready extends ToPublish {
+  readonly entry: Pick<Entry, "draft" | "live">;
   readonly values: ReadonlyMap<string, Stored>;
+  /** The same batch makes the entry. */
+  readonly isNew?: boolean;
 }
 
 /** Without a revision, it is the draft that is there when this starts. */
 type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision">>;
 
 const queriesAtOnce = 6;
+/** D1 runs at most 1,000 statements for one request, and the lookups before these count too. */
+const mostStatements = 800;
 
 /** Makes sure that all of them are finished. */
 const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly AsItIsNow[]) {
@@ -125,8 +130,13 @@ class SlugTaken extends Schema.TaggedError<SlugTaken, { readonly brand: unique s
   ),
 }) {}
 
-const publishReady = (collection: Collection, ready: readonly Ready[]) =>
-  publishValues(collection, ready).pipe(
+/** Shows all of them or none. `first` runs before them in the same batch. */
+export const publishReady = (
+  collection: Collection,
+  ready: readonly Ready[],
+  first: readonly Statement<object>[] = [],
+) =>
+  publishValues(collection, ready, first).pipe(
     // Somebody took the slug that Pakshi was about to give, so it makes another.
     Effect.retry({ times: 3, while: (error) => error._tag === "SlugTaken" && error.isMade }),
   );
@@ -134,6 +144,7 @@ const publishReady = (collection: Collection, ready: readonly Ready[]) =>
 const publishValues = Effect.fnUntraced(function* (
   collection: Collection,
   ready: readonly Ready[],
+  first: readonly Statement<object>[],
 ) {
   const { sql, batch } = yield* Database;
   const toRun = yield* toStatement;
@@ -146,7 +157,10 @@ const publishValues = Effect.fnUntraced(function* (
   const addresses = yield* chooseAddresses(collection, ready);
   const shown = yield* Effect.forEach(ready, (one) => showEntry(collection, one, addresses, now));
   const statements: readonly Statement<object>[] = [
-    ...ready.map(({ id, revision }) => isUnchanged({ collection: name, id }, revision)),
+    ...first,
+    ...ready.flatMap(({ id, revision, isNew }) =>
+      isNew ? [] : [isUnchanged({ collection: name, id }, revision)],
+    ),
     ...capacitiesOf(collections, collection).map((capacity) =>
       sql.unsafe<object>(rememberPlace(capacity, "e.id IN (SELECT value FROM json_each(?))"), [
         ids,
@@ -164,8 +178,16 @@ const publishValues = Effect.fnUntraced(function* (
     sql`DELETE FROM pakshi_touched`,
     sql`DELETE FROM pakshi_places_before`,
   ];
+  if (statements.length > mostStatements)
+    return yield* new Refusal({
+      code: "too_many",
+      message: `${ready.length} entries of ${name} are too many for one batch.`,
+      fix: "Publish fewer at once.",
+      says: forStaff.said("publish.tooMany"),
+      collection: name,
+    });
   yield* batch(statements).pipe(
-    Effect.catchTag("RuleBroken", orRefuse),
+    Effect.catchTag("RuleBroken", orSavedBefore(collection)),
     Effect.catchTag("Refusal", (refusal): Effect.Effect<never, Refusal | SlugTaken> =>
       refusal.code === "duplicate"
         ? new SlugTaken({
@@ -181,7 +203,7 @@ const publishValues = Effect.fnUntraced(function* (
 /** What changes for one entry. */
 const showEntry = Effect.fnUntraced(function* (
   collection: Collection,
-  { id, imported, entry, values: finishedValues }: Ready,
+  { id, imported, isNew = false, entry, values: finishedValues }: Ready,
   addresses: readonly Address[],
   now: number,
 ): Effect.fn.Return<
@@ -230,7 +252,7 @@ const showEntry = Effect.fnUntraced(function* (
 
   return [
     ...shown,
-    ...shareValues(collection, values).map(({ text, bound }) =>
+    ...(isNew ? [] : shareValues(collection, values)).map(({ text, bound }) =>
       run(text, [...bound, id, JSON.stringify(languages)]),
     ),
     ...(yield* keepVersion(collection, id, draft, { at: now, publishedIn: languages })),
@@ -238,7 +260,7 @@ const showEntry = Effect.fnUntraced(function* (
       publish_languages = NULL, publish_problem = NULL, live = ${live}, changed = ${changed},
       rewritten = ${rewritten}
       WHERE collection = ${name} AND id = ${id}`,
-    ...(imported ? [] : yield* tellSite(collection, id, rows, now)),
+    ...(imported ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
   ];
 });
 

@@ -1,3 +1,4 @@
+import { isDay } from "@repo/definition/values";
 import { call } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -227,6 +228,46 @@ export const contentCalls = [
       field: Schema.String,
       language: Schema.NullOr(Schema.String),
       slug: Schema.String,
+    },
+    output: Schema.Null,
+    staff: editing,
+  }),
+  /**
+   * What to know before `content.repeat`. The copies take what visitors see, if the entry is online
+   * and this person may publish. Otherwise they take the draft.
+   */
+  call("content.before_repeat", {
+    input: entry,
+    output: Schema.Struct({
+      revision,
+      /** Where the copies go online. It is empty if they become drafts. */
+      online: Schema.Array(Schema.String),
+      /** Whether the draft says something that the copies don't get, because nobody published it. */
+      leavesOut: Schema.Boolean,
+      /** The dates that the copies start from, by field. */
+      dates: Values,
+    }),
+    staff: editing,
+  }),
+  /**
+   * Copies it to other days, all of them or none. `start` is the date that falls on `day` in a copy.
+   * The fields in `moving` move by as many days. `full` names the first day that
+   * has no place. A copy whose ID is there already stays as it is.
+   */
+  call("content.repeat", {
+    input: {
+      ...entry,
+      revision,
+      start: Schema.String,
+      moving: Schema.Array(Schema.String),
+      copies: Schema.Array(
+        Schema.Struct({
+          /** From `crypto.randomUUID()`. */
+          id: Schema.NonEmptyString,
+          /** Such as "2027-03-01". */
+          day: Schema.String.check(Schema.makeFilter(isDay)),
+        }),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(52)),
     },
     output: Schema.Null,
     staff: editing,

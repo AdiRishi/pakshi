@@ -16,9 +16,11 @@ import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry } from "./entries/open.ts";
 import {
+  beforeRepeat,
   freeAddressOfEntry,
   publishEntry,
   removeEntry,
+  repeatEntry,
   restoreEntry,
   saveEntry,
   scheduleEntry,
@@ -61,6 +63,8 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.versions": handle(versionsOfEntry),
       "content.restore_version": handle(restoreEntry),
       "content.free_address": handle(freeAddressOfEntry),
+      "content.before_repeat": handle(beforeRepeat),
+      "content.repeat": handle(repeatEntry),
       "content.delete": handle(removeEntry),
       "content.list_deleted": handle(listDeleted),
       "content.bring_back": handle(undeleteEntry),

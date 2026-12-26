@@ -19,7 +19,7 @@ const writeLive = Schema.encodeSync(Schema.fromJsonString(Live));
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /** The same text for the same values, in whatever order somebody saved them. */
-function canonical(value: Json): string {
+export function canonical(value: Json): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join()}]`;
   const object = Option.getOrUndefined(readObject(value));
   if (!object) return JSON.stringify(value);
