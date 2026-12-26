@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join, parse } from "node:path";
 
 export interface Sample {
   readonly code: string;
@@ -28,13 +28,13 @@ function readSamples(text: string): Sample[] {
   }));
 }
 
+export const readPage = async (file: string): Promise<Page> => ({
+  name: parse(file).name,
+  samples: readSamples(await readFile(file, "utf8")),
+});
+
 /** Every page of the docs, with the TypeScript in it. */
 export async function readPages(folder: string): Promise<readonly Page[]> {
   const files = (await readdir(folder)).filter((file) => file.endsWith(".mdx"));
-  return Promise.all(
-    files.map(async (file) => ({
-      name: basename(file, ".mdx"),
-      samples: readSamples(await readFile(join(folder, file), "utf8")),
-    })),
-  );
+  return Promise.all(files.map((file) => readPage(join(folder, file))));
 }
