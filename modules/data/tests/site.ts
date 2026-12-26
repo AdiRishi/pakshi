@@ -146,6 +146,7 @@ const accountsInMemory = Layer.effectContext(
             ),
           ),
         titles: (ids) => Effect.succeed(new Map(ids.map((one) => [one, `Name of ${one}`]))),
+        canSignIn: () => Effect.succeed(true),
         findByEmail: () => Effect.succeed(null),
         exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
       }),

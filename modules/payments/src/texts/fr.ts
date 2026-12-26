@@ -40,6 +40,8 @@ export const fr = translation<typeof en>()({
   tooLate: "Vous êtes remboursé",
   tooLateWhy:
     "Vous avez payé, mais ce n'était plus disponible à l'arrivée de l'argent. Tout vous est rendu, et vous recevrez un e-mail à ce sujet.",
+  ownerCannotSignIn:
+    "Pour payer, il faut vous connecter, et ce n'est pas encore possible. Demandez à {site} d'ajouter votre adresse e-mail et de vous inviter.",
   closed: "Ce paiement a été annulé",
   closedWhy: "Il n'y a plus rien à payer ici.",
   missing: "Ce paiement n'existe pas",

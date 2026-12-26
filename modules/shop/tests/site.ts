@@ -136,6 +136,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         Context.add(Accounts, {
           describe,
           titles: () => Effect.succeed(new Map()),
+          canSignIn: () => Effect.succeed(true),
           findByEmail: () => Effect.succeed(null),
           exists: () => sql<object>`SELECT 1`,
         }),
