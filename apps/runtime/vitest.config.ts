@@ -2,11 +2,16 @@ import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
 
+// Turbo builds this Worker before running tests. Direct Vitest runs need the current source.
+const simulatedWorker = process.env.TURBO_HASH ? "./dist/local-worker.js" : undefined;
+
 /** The Runtime Worker beside a site, with bindings of its own. */
 const besideASite = (own: { readonly [name: string]: string }, main = "./src/worker.ts") =>
   workerTests({
     main,
     miniflare: {
+      // Let workerd load the bundle directly so Vite doesn't transform it again.
+      modulesRules: [{ type: "ESModule", include: ["**/dist/local-worker.js"] }],
       durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
       r2Buckets: ["FILES"],
       images: { binding: "IMAGES" },
@@ -33,7 +38,7 @@ export default defineConfig({
     projects: [
       // What sites and commands of other versions ask, compared with what is written down of it.
       { test: { name: "promise", include: ["tests/promise/**/*.test.ts"] } },
-      mergeConfig(besideASite({ SIMULATED: "true" }), {
+      mergeConfig(besideASite({ SIMULATED: "true" }, simulatedWorker), {
         test: {
           name: "simulated",
           exclude: ["tests/versions/**", "tests/cut-off/**", "tests/following/**"],
