@@ -299,7 +299,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await makeSite(page, address, "hills", "The United Kingdom, and the rest of Western Europe");
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
-  expect((await pakshi("restore", copy)).answer).toContain(
+  expect((await pakshi("restore", copy, "--confirm", "walks")).answer).toContain(
     "https://hills.sites.example has the records and files",
   );
   expect(contentOf(databaseOf(1).sql)).toBe(records);
