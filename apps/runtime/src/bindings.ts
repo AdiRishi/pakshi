@@ -34,6 +34,8 @@ export interface Bound {
   readonly JOBS_A_MINUTE?: string;
   /** How long a site on Pakshi Cloud may let the AI listen to recordings. */
   readonly HOURS_HEARD_A_DAY?: string;
+  /** How many codes for signing in Pakshi Cloud sends for a site in a day. */
+  readonly CODES_A_DAY?: string;
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
   /** Each says `fromPakshi`, so that the site runs what the Runtime asks for. */

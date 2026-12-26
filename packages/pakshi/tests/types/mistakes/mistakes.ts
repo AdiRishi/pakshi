@@ -1606,6 +1606,24 @@ await gallery.data.reviews.all({ where: { accountId: "x" } });
 // 362. What waits, among what is approved
 // @ts-expect-error
 await gallery.data.reviews.all({ where: { moderation: "waiting" } });
+// 363. A review of a product, on a site that sells nothing
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    reviews: records({ fields: { productId: field.reference({ to: "shop/products" }) } }),
+  },
+});
+const stall = defineSite({
+  ...basics,
+  data: { reviews: records({ fields: { productId: field.reference({ to: "shop/products" }) } }) },
+  email: { from: "hello@stall.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"] },
+});
+// 364. Reviews of a product by its title
+// @ts-expect-error
+await stall.system.data.reviews.all({ where: { product: { title: "Mug" } } });
 // 368. A currency from a field that accounts don't have
 defineSite({
   ...basics,

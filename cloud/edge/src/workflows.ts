@@ -27,7 +27,7 @@ const idOf = (project: string, id: string) => `${project}_${id}`;
 async function countStarts(env: Counting, project: string, ids: readonly string[]) {
   const usage = usageOf(env, project);
   const limit = { most: workflowsAMinute, seconds: 60 };
-  if (!(await usage.take("workflows", ids.length, limit)))
+  if ((await usage.take("workflows", ids.length, limit)) !== null)
     throw new Error(`${project} has started its ${workflowsAMinute} runs for this minute.`);
   if (!(await usage.openRuns(ids)))
     throw new Error(`${project} has ${openWorkflows} runs of workflows that haven't ended.`);
