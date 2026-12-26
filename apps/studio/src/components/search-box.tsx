@@ -1,6 +1,7 @@
+import { useSettledChange } from "@repo/ui";
 import { useRouter } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface SearchBoxProps {
@@ -25,17 +26,14 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
     }
   }
 
-  const send = useEffectEvent((next: string) => {
+  useSettledChange(text, value, (typed) => {
+    const next = typed.trim();
+    if (next === value) return;
     // Somebody opened something meanwhile. Searching now would bring them back to the list.
     if (router.latestLocation.pathname !== router.state.resolvedLocation?.pathname) return;
     setSent(next);
     onChange(next);
   });
-  useEffect(() => {
-    if (text.trim() === value) return;
-    const timer = setTimeout(() => send(text.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [text, value]);
 
   return (
     <div className="relative min-w-40 flex-1 sm:max-w-72">
