@@ -3,9 +3,9 @@ import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { PublishedChanges } from "../published-changes.ts";
-import { orRefuse } from "../refusals.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
+import { saveAll } from "../writing/parts.ts";
 import { findContent, findEntry, languagesWith, type EntryName, unchanged } from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
@@ -21,7 +21,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
     readonly revision?: string | undefined;
   },
 ) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const files = yield* Files;
   const collection = yield* findContent(input.collection);
   const entry = yield* findEntry(input);
@@ -37,7 +37,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
   const others = sql`NOT IN (SELECT value FROM json_each(${languages}))`;
   const isUnchanged = yield* unchanged;
   const online = left.length ? [yield* readOnline(input, left)] : [];
-  yield* batch([
+  yield* saveAll([
     ...(input.revision === undefined ? [] : [isUnchanged(input, input.revision)]),
     sql.unsafe<object>(
       `DELETE FROM ${identifier(collection.table)}
@@ -66,5 +66,5 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
     ...(yield* (yield* PublishedChanges)(
       sql`SELECT ${collection.name} AS collection, ${input.id} AS id`,
     )),
-  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  ]);
 });
