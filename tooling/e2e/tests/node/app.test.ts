@@ -8,10 +8,16 @@ import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, startDev } from "./dev-server";
+import { copySite, siteEnv, startDev, workerName } from "./dev-server";
 
 it("adds Pakshi to an app that has a counter, a queue and a nightly job of its own", async () => {
   const app = await copySite("tooling/e2e/app", "tooling/e2e");
+  const name = workerName(app, "tidewater");
+  for (const file of ["pakshi.json", "wrangler.jsonc"]) {
+    const path = join(app, file);
+    const config = await readFile(path, "utf8");
+    await writeFile(path, config.replaceAll('"tidewater', `"${name}`));
+  }
   const { address, see } = await startDev(app);
   const read = async (path: string) => (await fetch(address + path)).text();
   const save = (path: string, code: string) => writeFile(join(app, path), code);

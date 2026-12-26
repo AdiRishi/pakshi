@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { hash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -8,6 +9,21 @@ import { expect, onTestFinished } from "vitest";
 export const siteEnv = { ...process.env, NODE_ENV: undefined, VITEST: "", NO_COLOR: "1" };
 
 export const workspace = resolve(import.meta.dirname, "../../../..");
+
+/** Cloudflare registers Workers by name across all checkouts on this computer. */
+export function workerName(app: string, name: string) {
+  return `${name}-${hash("sha256", app).slice(0, 12)}`;
+}
+
+export function wranglerConfig(name: string) {
+  return {
+    name,
+    main: "src/worker.ts",
+    compatibility_date: "2026-12-01",
+    compatibility_flags: ["nodejs_compat"],
+    services: [{ binding: "PAKSHI", service: `${name}-runtime`, props: { door: "site" } }],
+  };
+}
 
 /** The site in a folder of this workspace, somewhere else and without data, with these packages. */
 export async function copySite(source: string, packagesOf: string) {

@@ -5,5 +5,10 @@ import { pakshi } from "pakshi/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [pakshi(), cloudflare({ viteEnvironment: { name: "ssr" } }), tanstackStart(), react()],
+  plugins: [
+    pakshi(),
+    cloudflare({ inspectorPort: false, viteEnvironment: { name: "ssr" } }),
+    tanstackStart(),
+    react(),
+  ],
 });
