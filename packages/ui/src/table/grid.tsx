@@ -191,7 +191,14 @@ function Heading({
   const direction = isSorted ? (sort.isDescending ? "descending" : "ascending") : undefined;
   const Arrow = direction === "ascending" ? ArrowUp : ArrowDown;
   return (
-    <th scope="col" aria-sort={direction} data-number={isNumber || undefined} data-phone={onPhone}>
+    <th
+      scope="col"
+      // A phone doesn't show the button, whose text is the name otherwise.
+      aria-label={label}
+      aria-sort={direction}
+      data-number={isNumber || undefined}
+      data-phone={onPhone}
+    >
       {isSortable ? (
         <BaseButton
           type="button"
