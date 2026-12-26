@@ -62,6 +62,7 @@ export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
 export { type Cell, linesOf, startOfCsv, toCsv } from "./lists/csv.ts";
 export type { Order } from "./lists/cursor.ts";
+export { inSteps, quarterOf } from "./lists/over-time.ts";
 export { checkLimit, checkPage, type HowMuch, readPage } from "./lists/page.ts";
 export type { Module, Pages, ServicesOf } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";

@@ -72,6 +72,12 @@ export const words = inLanguages({
     notFor: "Not for products with these tags",
     notForHint:
       "With commas between them, such as: fuel, glass. An order with one of them can't have this delivery.",
+    tagged: (tag: string, count: number, written: string) => {
+      if (count === 0) return `No product has the tag “${tag}”.`;
+      return count === 1
+        ? `One product has the tag “${tag}”.`
+        : `${written} products have the tag “${tag}”.`;
+    },
     price: "Price",
     priceHint: "0 if it's free.",
     freeFromLabel: "Free from",
@@ -153,6 +159,12 @@ export const words = inLanguages({
     notFor: "Pas pour les articles avec ces étiquettes",
     notForHint:
       "Séparées par des virgules, par exemple : essence, verre. Une commande qui en contient un ne peut pas avoir cette livraison.",
+    tagged: (tag, count, written) => {
+      if (count === 0) return `Aucun article n'a l'étiquette « ${tag} ».`;
+      return count === 1
+        ? `Un article a l'étiquette « ${tag} ».`
+        : `${written} articles ont l'étiquette « ${tag} ».`;
+    },
     price: "Prix",
     priceHint: "0 si c'est gratuit.",
     freeFromLabel: "Gratuite dès",

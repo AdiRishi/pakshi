@@ -1,10 +1,10 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { createRoute } from "@tanstack/react-router";
 import { Boxes, PackageCheck, Tags, Shirt, TicketPercent } from "lucide-react";
-import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
 import { readAddress } from "../lists/address.ts";
+import { readTimeAddress } from "../reports/times.ts";
 import type { MenuItem } from "../shell/menu.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
@@ -101,7 +101,7 @@ const order = createRoute({
 const sales = createRoute({
   getParentRoute: () => root,
   path: "sales",
-  validateSearch: z.object({ time: z.catch(z.optional(z.string()), undefined) }),
+  validateSearch: readTimeAddress,
   component: lazyPage(() => import("./sales/sales-page.tsx"), "SalesPage"),
   staticData: { isHere: ({ can }) => can("payments.read") },
 });

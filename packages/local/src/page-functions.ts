@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import type { Plugin } from "vite";
 
+import { hasTanStack } from "./installed-plugins.ts";
 import {
   fileFor,
   isCode,
@@ -12,7 +13,6 @@ import {
   readPageFile,
   shortName,
 } from "./page-files.ts";
-import { registerSite } from "./register.ts";
 import { importsOf } from "./statements.ts";
 
 const methods = { query: "GET", action: "POST" } as const;
@@ -79,6 +79,7 @@ function adviceFor(names: readonly string[], all: readonly PageFunction[], file:
 export function pageFunctions(): Plugin[] {
   let root = process.cwd();
   let isBuild = false;
+  let isStart = false;
   /** The functions that some page really uses, by the path of their file. A build of the browser says so. */
   let used: Map<string, Set<string>> | undefined;
   /** What `vite dev` gave to the browser so far, to notice the first query of a file. */
@@ -91,7 +92,7 @@ export function pageFunctions(): Plugin[] {
       configResolved(config) {
         ({ root } = config);
         isBuild = config.command === "build";
-        registerSite(root);
+        isStart = hasTanStack(config);
       },
       transform: {
         filter: { id: { include: isCode, exclude: isInstalled }, code: mayHaveSome },
@@ -100,6 +101,10 @@ export function pageFunctions(): Plugin[] {
           const isBrowser = this.environment.name === "client";
           if (isBrowser) seen.set(pathOf(id), functions.length > 0);
           if (!functions.length) return undefined;
+          if (!isStart)
+            this.error(
+              `${shortName(root, id)} has ${functions[0]?.kind === "query" ? "a query" : "an action"}, and those only work with TanStack Start. Write a plain function that uses site, and call it on the server.`,
+            );
           if (isBrowser) return { code: forBrowser(functions), map: { mappings: "" } };
           // Anybody can call what has an address, so what no page uses gets none.
           const reach = (name: string) => !used || used.get(pathOf(id))?.has(name) === true;

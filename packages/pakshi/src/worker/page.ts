@@ -30,3 +30,12 @@ export const languagesReadBy = (
   languageInAddress(new URL(new URL(url).origin + page), languages) ??
   headers.get("Accept-Language") ??
   "";
+
+/** Neither search engines nor other sites get to know an address that opens something private. */
+export function keepPrivate(response: Response) {
+  const answer = new Response(response.body, response);
+  answer.headers.set("Cache-Control", "no-store");
+  answer.headers.set("Referrer-Policy", "same-origin");
+  answer.headers.set("X-Robots-Tag", "noindex");
+  return answer;
+}

@@ -31,6 +31,21 @@ const next: Readonly<Record<Next, SayNext>> = {
 
 export const words = inLanguages({
   en: {
+    payouts: {
+      title: "Payouts",
+      received: "Arrived in your bank account",
+      arrived: "Arrived",
+      fees: "Fees",
+      count: "Payouts",
+      each: "Each payout",
+      onlyLatest: (count: string) => `The latest ${count}. The file has all of them.`,
+      day: "Day",
+      payments: "Payments",
+      none: "Nothing was paid out in these days",
+      noneWhy:
+        "Pakshi asks Stripe and Razorpay once a day what they have sent to your bank account. mIPS doesn't say it.",
+      download: "Download the payouts",
+    },
     ...ofLists.en,
     search: "Search by name, email, title or amount",
     none: "Nobody has paid yet",
@@ -252,6 +267,21 @@ export const words = inLanguages({
     download: "Download",
   },
   fr: {
+    payouts: {
+      title: "Versements",
+      received: "Arrivé sur votre compte bancaire",
+      arrived: "Arrivé",
+      fees: "Frais",
+      count: "Versements",
+      each: "Chaque versement",
+      onlyLatest: (count: string) => `Les ${count} derniers. Le fichier les contient tous.`,
+      day: "Jour",
+      payments: "Paiements",
+      none: "Rien n'a été versé pendant ces jours",
+      noneWhy:
+        "Pakshi demande une fois par jour à Stripe et à Razorpay ce qu'ils ont envoyé sur votre compte bancaire. mIPS ne le dit pas.",
+      download: "Télécharger les versements",
+    },
     ...ofLists.fr,
     search: "Rechercher un nom, un e-mail, un titre ou un montant",
     none: "Personne n'a encore payé",

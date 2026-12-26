@@ -4,7 +4,13 @@ import { type Json, nameWithOwner, wireMoney } from "@repo/definition/wire";
 import type { Fields, Money, ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
-import { currentContext, isInCheck, runAsCheck, workflowsOf } from "../calling/context.ts";
+import {
+  currentContext,
+  isInCheck,
+  originOf,
+  runAsCheck,
+  workflowsOf,
+} from "../calling/context.ts";
 import { previewRedirect } from "../calling/redirect.ts";
 import { encodeFilter, encodeInput } from "../data/encode.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
@@ -260,7 +266,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
           const params = {
             workflow,
             input: encodeInput(name, fields, values, { fillIn: true }),
-            origin: context.origin,
+            origin: originOf(context),
             pressedBy: context.pressedBy,
           };
           // All workflows of a site share one list of IDs, and Cloudflare refuses some texts.
