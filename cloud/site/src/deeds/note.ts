@@ -15,26 +15,26 @@ interface Deed {
   readonly id?: string;
 }
 
-/** Writes down who did something, in one step with what they did. */
-export const noteIn = (
+/** Writes down who did something, in one step with what they did. The list of sites shows the last line. */
+export function noteIn(
   data: BatchOf<typeof site.system>,
   { accountId, email, deployKey }: Actor,
   { what, project, about, state, id = crypto.randomUUID() }: Deed,
-) =>
-  void data.deeds.create(
-    {
-      what,
-      person: accountId,
-      by: email,
-      deployKey,
-      project: project?.id ?? null,
-      projectName: project?.name ?? null,
-      team: project?.teamId ?? null,
-      about: about ?? null,
-      state: state ?? "done",
-    },
-    { id },
-  );
+) {
+  const line = {
+    what,
+    person: accountId,
+    by: email,
+    deployKey,
+    project: project?.id ?? null,
+    projectName: project?.name ?? null,
+    team: project?.teamId ?? null,
+    about: about ?? null,
+    state: state ?? "done",
+  } as const;
+  data.deeds.create(line, { id });
+  if (project) data.projects.update(project.id, { changedAt: site.now(), lastDeedId: id });
+}
 
 /** Says how something ended that began. */
 export async function endDeed(

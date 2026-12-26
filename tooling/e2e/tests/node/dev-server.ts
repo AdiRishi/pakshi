@@ -43,6 +43,7 @@ export async function startDev(cwd: string, ...options: readonly string[]) {
 
   // Vite takes a few seconds, or half a minute on a busy machine.
   await see(/Studio:.*\n/u, 60_000);
+  await see(/Local:.*\n/u);
   const addressOf = (name: string) =>
     new RegExp(String.raw`${name}:\s+(http:\S+?)/?\n`, "u").exec(terminal)?.[1] ?? "";
   return {

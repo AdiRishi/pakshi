@@ -13,7 +13,7 @@ import { checkVersion } from "./rows.ts";
 const readAddresses = rowsOf(Schema.Struct({ address: Schema.String }));
 
 /** Their address, and those that they had before. One of these can be somebody else's by now. */
-const findAddresses = Effect.fnUntraced(function* (id: string, email: string | null) {
+export const findAddresses = Effect.fnUntraced(function* (id: string, email: string | null) {
   const { sql } = yield* Database;
   const former = yield* readAddresses(sql`SELECT address FROM accounts_former_addresses
     WHERE account_id = ${id} AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = address)

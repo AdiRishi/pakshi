@@ -1,7 +1,7 @@
 {
   "name": "@repo/cloud-infra",
   "private": true,
-  "description": "The Alchemy stack: namespaces, edge, KV, bucket and routes.",
+  "description": "The Alchemy stack: namespaces, edge, engine, KV, bucket and routes.",
   "type": "module",
   "scripts": {
     "deploy": "alchemy deploy",
@@ -12,6 +12,7 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@repo/cloud-edge": "workspace:*",
+    "@repo/cloud-engine": "workspace:*",
     "@repo/definition": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"

@@ -1,11 +1,13 @@
 import { Accounts } from "@repo/accounts";
+import { isOfShop } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import type { Json } from "@repo/definition/wire";
 import { holdsMany, textOf } from "@repo/fields";
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, Refusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
+import { goods } from "../contract/goods.ts";
 import type { Row } from "../contract/index.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
@@ -18,10 +20,19 @@ import { asksForThemselves, type InLanguage, readableTo, seenIn } from "./scope.
 const showAll = Effect.fnUntraced(function* (
   target: Collection,
   rows: readonly SavedRow[],
-  currencies: readonly string[],
+  { language, currencies }: InLanguage & { readonly currencies: readonly string[] },
 ) {
   const shown = { withPrivate: false, whole: false, currencies };
   const all = yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
+  // The business writes things into a product that no page gets, and only the shop knows which.
+  if (isOfShop(target.name) && all.length) {
+    const answers = yield* tell(goods, "describes", {
+      collection: target.name,
+      rows: all,
+      language,
+    });
+    return answers.find((one) => one !== null) ?? [];
+  }
   return yield* withoutOwners(target, all);
 });
 
@@ -40,7 +51,6 @@ export const include = Effect.fnUntraced(function* (
 ) {
   if (!names.length || !rows.length) return rows;
   const { sql } = yield* Database;
-  const { currencies } = asked;
   const known = [...collection.fields.values()].flatMap(({ name, field }) => {
     const included = includedName(name, field);
     const target = field.kind === "reference" ? collections.get(field.to) : undefined;
@@ -80,7 +90,7 @@ export const include = Effect.fnUntraced(function* (
     return readSaved(sql.unsafe(text, [ids, ...values]));
   });
   const added = yield* Effect.forEach(wanted, ({ name, included, target, many }, index) =>
-    Effect.map(showAll(target, found[index] ?? [], currencies), (all) => {
+    Effect.map(showAll(target, found[index] ?? [], asked), (all) => {
       const byId = new Map(all.map((row) => [row.id, row]));
       return (row: Row): readonly [string, Json] => {
         const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);

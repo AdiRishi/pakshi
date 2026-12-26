@@ -45,6 +45,7 @@ const rowsFor = Effect.fnUntraced(function* (collection: Collection, change: Cha
     ...Object.fromEntries(columns),
     version: change.edit.version,
     updated_at: now,
+    ...(change.edit.accountId !== undefined && { account_id: change.edit.accountId }),
     more: JSON.stringify({ ...parseMore(row.more ?? "{}"), ...parseMore(more ?? "{}") }),
   };
   return { before: row, after };

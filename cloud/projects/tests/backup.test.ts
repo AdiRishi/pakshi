@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { expect, it, onTestFinished } from "vitest";
 
+import { scriptOf } from "./fake-cloud.ts";
 import { openOwnSite } from "./own-site.ts";
 import { buildOf, foundBy, openWalks, siteOf } from "./project.ts";
 import { dieEverywhere } from "./stopping.ts";
@@ -140,7 +141,7 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
     state: "online",
   });
   expect(await walks.page()).toMatchObject({ page: "hosted", trusted: true });
-  const hosted = databaseOf(account, "runtimes/walks");
+  const hosted = databaseOf(account, scriptOf.runtime("walks"));
   expect(contentOf(hosted)).toBe(contentOf(sql));
   expect(account.files.get("try-walks-id/files/a")).toEqual(new Uint8Array(Buffer.from("photo")));
 
@@ -180,7 +181,7 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
       await (isLive ? walks.converge() : restore(walks, folder, { cloud, fetch: account.fetch })),
       `stopped at ${at}`,
     ).toMatchObject({ status: "done" });
-    expect(contentOf(databaseOf(account, "runtimes/walks"))).toBe(contentOf(sql));
+    expect(contentOf(databaseOf(account, scriptOf.runtime("walks")))).toBe(contentOf(sql));
     expect(await walks.page()).toMatchObject({ page: "hosted", trusted: true });
     expect(account.files.size).toBe(2);
     return died;
@@ -198,7 +199,7 @@ it("never puts a backup into a project that has other data", async () => {
 
   const walks = await openWalks();
   await walks.deploy(buildOf("hosted"));
-  databaseOf(walks.account, "runtimes/walks").exec("CREATE TABLE people (id TEXT)");
+  databaseOf(walks.account, scriptOf.runtime("walks")).exec("CREATE TABLE people (id TEXT)");
   const { cloud, account } = walks;
   expect(await restore(walks, folder, { cloud, fetch: account.fetch })).toMatchObject({
     status: "refused",
@@ -255,7 +256,7 @@ it("goes on until today's records are back after a rewind that failed", async ()
   const walks = await openWalks();
   await walks.deploy(buildOf("hosted"));
   const { account, project } = walks;
-  const sql = databaseOf(account, "runtimes/walks");
+  const sql = databaseOf(account, scriptOf.runtime("walks"));
   const [database] = account.databases.values();
   fillShop(sql, account.files, 5, siteOf("shop").definition);
   const at = new Date("2026-12-25T09:00Z");

@@ -67,4 +67,6 @@ export const migrations: Migrations = [
       backed_up INTEGER NOT NULL, transports TEXT, created_at TEXT NOT NULL, aaguid TEXT) STRICT`,
     `CREATE INDEX accounts_passkeys_of ON accounts_passkeys (account_id)`,
   ],
+  /* An import asks for each row who had its address before. */
+  ["CREATE INDEX accounts_former_by_address ON accounts_former_addresses (address)"],
 ];

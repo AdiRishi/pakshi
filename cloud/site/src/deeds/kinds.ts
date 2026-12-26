@@ -46,6 +46,11 @@ export const deeds = [
   "team.made",
   "team.renamed",
   "team.deleted",
+  /** A version of Pakshi, here and below. */
+  "pakshi.tried",
+  "pakshi.given",
+  /** What the records of this website say was brought in line with Cloudflare. */
+  "records.repaired",
 ] as const;
 /** What began, and may never have ended, or was done, or didn't work. */
 export const deedStates = ["began", "done", "failed"] as const;

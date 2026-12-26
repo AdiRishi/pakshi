@@ -1,6 +1,7 @@
 import { storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
 import { isTranslated } from "../fields/own-words.ts";
 import { defaultsOf } from "../fields/translated.ts";
+import { productsCollection } from "../site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
 import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
 import { findTwice } from "./find.ts";
@@ -86,7 +87,9 @@ function checkField(
     case "reference":
       if (!Object.hasOwn(collections, field.to))
         problems.push(
-          `${place} points at "${field.to}", but there is no collection "${field.to}". The site has ${names.join(", ") || "none"}.`,
+          field.to === productsCollection
+            ? `${place} points at a product, and the site sells none. Add shop to defineSite.`
+            : `${place} points at "${field.to}", but there is no collection "${field.to}". The site has ${names.join(", ") || "none"}.`,
         );
       break;
     case "account":

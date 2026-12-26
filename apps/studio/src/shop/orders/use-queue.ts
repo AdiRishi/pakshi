@@ -7,9 +7,9 @@ import type { Order } from "../data.ts";
 /** What the address of an order ends with. Only one that nobody has paid has no number yet. */
 export const nameOf = ({ id, number }: Pick<Order, "id" | "number">) => number ?? id;
 
-/** Whether an order is still in the shop. */
+/** Whether an order, or a part of it, is still in the shop. */
 export const isStillHere = ({ status }: Pick<Order, "status">) =>
-  status === "to_send" || status === "to_collect" || status === "ready";
+  status === "to_send" || status === "part_sent" || status === "to_collect" || status === "ready";
 
 /** So many of those that wait are enough to go on with. */
 const some = 100;
@@ -19,7 +19,8 @@ const some = 100;
  * Whoever opened it in another way goes through the queue that it is in.
  */
 export function useQueue(order: Order) {
-  const show = order.status === "to_send" ? "to_send" : "to_collect";
+  const isSent = order.status === "to_send" || order.status === "part_sent";
+  const show = isSent ? "to_send" : "to_collect";
   const client = useQueryClient();
   const queue = ask("orders.list", { show, search: null, cursor: null, limit: some });
   const { data } = useQuery({ ...queue, enabled: isStillHere(order) });

@@ -4,7 +4,7 @@ import { type RecordOf, refused } from "pakshi";
 import { endKeysLeftIn, listKeys } from "../command/keys";
 import { asLongAsAllowed, noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
-import { findStanding, type Asked, onlyWith } from "../people/people";
+import { type Asked, findStanding, type listTeams, onlyWith } from "../people/people";
 import { limitTo } from "../platform";
 import { site } from "../site";
 import { dropPreview, previewIsOver } from "./previews";
@@ -18,7 +18,7 @@ import { emailMoved, emailOffer } from "./transfer-emails";
 export const noOffer = { offeredToId: null, offeredBy: null } as const;
 
 /** Where a lead of the other team takes a project over. */
-export const takeAddress = (name: string) => site.url(`/projects/${name}/take`);
+const takeAddress = (name: string) => site.url(`/sites/${name}/take`);
 
 /**
  * Gives the project to another team, if this person leads that one as well. Otherwise a lead there has
@@ -43,7 +43,7 @@ export async function transferProject(project: Asked, name: string) {
       data.projects.update(
         project.id,
         { offeredToId: team.id, offeredBy: actor.accountId },
-        { if: { teamId, suspended: false, dataGoesAt: null } },
+        { if: { teamId, takenOffline: false, dataGoesAt: null } },
       );
       noteIn(data, actor, { what: "site.offered", project, about: team.name });
     }),
@@ -72,13 +72,26 @@ type Offered = RecordOf<typeof site.system.data.projects>;
  * their deploy keys do. Otherwise a project could still leave with a friend of theirs.
  */
 export async function findOffer(project: Offered) {
-  const { offeredToId, offeredBy, suspended, dataGoesAt } = project;
-  if (offeredToId === null || offeredBy === null || suspended || dataGoesAt) return null;
+  const { offeredToId, offeredBy, takenOffline, dataGoesAt } = project;
+  if (offeredToId === null || offeredBy === null || takenOffline || dataGoesAt) return null;
   const [to, by] = await Promise.all([
     site.system.data.teams.get({ id: offeredToId }),
     findStanding(offeredBy, project.teamId),
   ]);
   return to && by && isAllowed(by.role, "lead") ? { to, by } : null;
+}
+
+/** What other teams want to give to those that somebody leads. */
+export async function listOffers(teams: Awaited<ReturnType<typeof listTeams>>) {
+  const led = teams.filter(({ role }) => role !== "developer").map(({ id }) => id);
+  const offered = await site.system.data.projects.all({ where: { offeredToId: { in: led } } });
+  const offers = await Promise.all(
+    offered.map(async (project) => {
+      const offer = await findOffer(project);
+      return offer && { name: project.name, team: offer.to.name, by: offer.by.actor.email };
+    }),
+  );
+  return offers.flatMap((offer) => offer ?? []);
 }
 
 /** The project with this name and its offer, for somebody who leads the team that it is offered to. */
