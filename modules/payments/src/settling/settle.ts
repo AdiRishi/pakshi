@@ -1,4 +1,4 @@
-import { log, tell, transaction } from "@repo/module/runtime";
+import { log, transaction } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
-import { payments as contract } from "../contract/index.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import {
   type Amount,
@@ -300,6 +299,8 @@ const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment 
       Refusal: (refusal) => {
         if (refusal.code === "full" || refusal.code === "duplicate")
           return refundAtOnce(payment, arrived, payment.goods === null ? "place_gone" : "sold_out");
+        if (payment.goods !== null && refusal.code === "not_found")
+          return refundAtOnce(payment, arrived, "cancelled");
         // The price of goods holds for as long as they are kept, and this money came later.
         if (payment.goods !== null && refusal.code === "condition")
           return refundAtOnce(payment, arrived, "terms_changed");
@@ -320,8 +321,6 @@ const onItsWay = Effect.fnUntraced(function* (payment: Payment) {
   // The clock asked for this charge, and that is written down already.
   if (payment.state !== "processing") {
     yield* payments.update(payment.id, { state: "processing" });
-    if (payment.goods !== null)
-      yield* tell(contract, "expected", { order: payment.goods, payment: payment.id });
     yield* note(about, { _tag: "on_its_way" });
   }
   const one = yield* subscriptions.one(payment.subscriptionId);

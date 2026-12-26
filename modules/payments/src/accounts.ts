@@ -7,6 +7,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Books } from "./books/books.ts";
 import { sweepJob } from "./jobs.ts";
 import { writingFor } from "./page/look.ts";
+import { tellOrder } from "./settling/order-changed.ts";
 import { manageUrl } from "./starting/addresses.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
@@ -112,6 +113,7 @@ export const closeBooks = Effect.fnUntraced(function* ({ account }: { readonly a
   const now = yield* Clock.currentTimeMillis;
   const running = sql`account_id = ${account} AND state IN ('active', 'waiting')`;
   const next = sql`SELECT next_payment FROM payments_subscriptions WHERE ${running}`;
+  const open = yield* payments.find(sql`account_id = ${account} AND state = 'open'`);
   yield* payments.closeAll(sql`account_id = ${account} AND state = 'open'`, "account_deleted");
   yield* payments.closeAll(
     sql`state IN ('waiting', 'processing') AND id IN (${next})`,
@@ -127,6 +129,7 @@ export const closeBooks = Effect.fnUntraced(function* ({ account }: { readonly a
     },
   );
   yield* subscriptions.endAll(running, "removed", now);
+  for (const order of new Set(open.map(({ goods }) => goods))) yield* tellOrder(order);
   yield* yield* (yield* Jobs).save(sweepJob, {}, { key: "soon" });
 });
 
