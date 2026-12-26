@@ -1,4 +1,4 @@
-import type { Migrations, Module } from "@repo/module/runtime";
+import { type Migrations, type Module, timeOfCopy } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
   [
@@ -37,7 +37,7 @@ export const jobsModule: Module = {
     without: ["pakshi_schedules"],
     afterwards: [
       // The site itself was doing these. What was planned for later still has to happen.
-      `DELETE FROM pakshi_jobs WHERE due_at <= $moment OR attempts > 0`,
+      `DELETE FROM pakshi_jobs WHERE due_at <= ${timeOfCopy} OR attempts > 0`,
       // Nobody tries these again, so staff have to look.
       `UPDATE pakshi_jobs_failed SET status = 'failed' WHERE status = 'retrying'`,
     ],

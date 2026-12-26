@@ -48,6 +48,7 @@ export {
 export { Events, type EventPayload } from "./events.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { Jobs } from "./jobs/jobs.ts";
+export { timeOfCopy } from "./backup.ts";
 export { nightly, type Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";

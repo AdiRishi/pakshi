@@ -17,6 +17,11 @@ export const migrations: Migrations = [
       joined_at INTEGER, invited_at INTEGER, unfinished_since INTEGER,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
       CHECK (may_sign_in = 0 OR email IS NOT NULL)) STRICT`,
+    /* The addresses that somebody had before. An email to one of them can still fail, and an erase has
+       to find it. */
+    `CREATE TABLE accounts_former_addresses (
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      address TEXT NOT NULL, PRIMARY KEY (account_id, address)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_newest ON accounts (created_at, id)`,
     `CREATE INDEX accounts_unfinished ON accounts (unfinished_since)
       WHERE unfinished_since IS NOT NULL`,

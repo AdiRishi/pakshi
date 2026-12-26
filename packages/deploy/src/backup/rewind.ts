@@ -97,11 +97,12 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
         params,
       })),
       ...rules.without.map((table) => ({ sql: `DELETE FROM ${quoted(table)}` })),
-      ...rules.afterwards.map((sql) => ({ sql: sql.replaceAll("$moment", String(at.getTime())) })),
+      // The rules read there which time the database shows.
       {
         sql: `INSERT INTO pakshi_restores VALUES (?, ?, ?)`,
         params: [randomUUID(), at.getTime(), yield* Clock.currentTimeMillis],
       },
+      ...rules.afterwards.map((sql) => ({ sql })),
       ...[restoredTable, rewindingTable].map((table) => ({ sql: `DROP TABLE IF EXISTS ${table}` })),
     ]);
   });

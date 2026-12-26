@@ -19,7 +19,7 @@ import { useWords } from "../i18n/words.ts";
 import { daysIn, toAddress, toView, withKnownColumns } from "../lists/address.ts";
 import { usePeriods } from "../lists/filters.ts";
 import { keepWay } from "../lists/way.ts";
-import { NewMoneyTabs } from "../money/tabs.tsx";
+import { MoneyTabs } from "../money/tabs.tsx";
 import { useClock } from "../shell/site.ts";
 import { downloadInvoices, invoicesQuery, type Listed, type Narrowed } from "./data.ts";
 import { wayName } from "./way.ts";
@@ -148,7 +148,7 @@ export function InvoicesPage() {
 
   return (
     <Page title={text.title}>
-      <NewMoneyTabs />
+      <MoneyTabs />
       <DataTable
         label={text.title}
         rows={data?.items}

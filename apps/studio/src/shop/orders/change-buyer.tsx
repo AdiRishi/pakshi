@@ -4,9 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../../api.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCountryName } from "../countries.ts";
-import { type Order, refreshShopAndMoney } from "../data.ts";
+import type { Order } from "../data.ts";
 
 interface ChangeBuyerProps {
   order: Order;

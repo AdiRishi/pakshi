@@ -20,6 +20,7 @@ import {
   Refusal,
   rowsOf,
   type Site,
+  timeOfCopy,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -188,7 +189,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       afterwards: [
         // Money can have arrived since, and the night can be far away.
         `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
-          VALUES ('${compareJob._tag}:soon', '${compareJob._tag}', '{}', $moment, 'afterwards')`,
+          VALUES ('${compareJob._tag}:soon', '${compareJob._tag}', '{}', ${timeOfCopy}, 'afterwards')`,
       ],
     },
     handlers: {

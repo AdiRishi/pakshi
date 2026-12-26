@@ -2,7 +2,7 @@ import { blockLabelOf, isGallery, type Fields, withOtherIds } from "@repo/defini
 import { type Json } from "@repo/definition/wire";
 import { ActionMenu, Button, Disclosure, GroupField, Mark, SortableList, toast } from "@repo/ui";
 import { CircleAlert, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
@@ -64,6 +64,7 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   const nameOf = (item: Item) =>
     [titleOf(item), field.kind === "blocks" && summaryOf(item)].filter(Boolean).join(", ");
 
+  const added = useRef<string>(undefined);
   const toggle = (id: string, isOpen: boolean) =>
     setOpen((now) => new Set(isOpen ? [...now, id] : [...now].filter((other) => other !== id)));
 
@@ -77,13 +78,7 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
       }),
     );
     toggle(id, true);
-    // Its first field is there once React has drawn it.
-    requestAnimationFrame(() =>
-      document
-        .querySelector(`[data-item="${id}"]`)
-        ?.querySelector<HTMLElement>("input, textarea, [contenteditable]")
-        ?.focus(),
-    );
+    added.current = id;
   }
 
   /** What is inside gets IDs of its own too, or a change in the copy would be one in the original. */
@@ -96,6 +91,13 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
         (name) => name,
       ),
     )[0] ?? item;
+
+  /** Goes on in the first field of a new one, once it is there. */
+  const goInto = (id: string) => (element: HTMLElement | null) => {
+    if (!element || added.current !== id) return;
+    added.current = undefined;
+    element.querySelector<HTMLElement>("input, textarea, [contenteditable]")?.focus();
+  };
 
   function remove(item: Item) {
     const at = items.indexOf(item);
@@ -129,7 +131,7 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
           {(item) => {
             const place = `${path}.${items.indexOf(item) + 1}`;
             return (
-              <div data-item={item.id}>
+              <div ref={goInto(item.id)}>
                 <Disclosure
                   title={titleOf(item)}
                   summary={

@@ -1,4 +1,4 @@
-import type { Fields } from "@repo/definition";
+import { labelOf, type Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
   askAndRun,
@@ -13,7 +13,7 @@ import {
 import { Trash2, Undo2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { nameOf, type Titles } from "../fields/describe.ts";
+import { type Titles } from "../fields/describe.ts";
 import { canBeEmpty, holdsMany } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { words as ofLists } from "../lists/words.ts";
@@ -149,7 +149,7 @@ function ChangeDialog({ fields, choice, onClose, ...options }: ChangeDialogProps
   const [isEmptied, setIsEmptied] = useState(false);
   const field = name === undefined ? undefined : fields[name];
   const shown: Fields = name !== undefined && field && !isEmptied ? { [name]: field } : {};
-  const label = name !== undefined && field ? nameOf(name, field) : "";
+  const label = name !== undefined && field ? labelOf(name, field) : "";
   const count = number(choice.count);
   const form = useRecordForm({
     fields: shown,
@@ -189,7 +189,7 @@ function ChangeDialog({ fields, choice, onClose, ...options }: ChangeDialogProps
         label={text.whichField}
         choices={Object.entries(fields).map(([value, one]) => ({
           value,
-          label: nameOf(value, one),
+          label: labelOf(value, one),
         }))}
         value={name ?? null}
         onChange={(next) => {
