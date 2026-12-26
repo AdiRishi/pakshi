@@ -80,6 +80,7 @@ export function MembershipsPage() {
           name: "buyer",
           label: text.who,
           textOf: ({ buyer }) => nameOf(buyer),
+          saysMore: ({ title, amount }) => [title, money(amount)].join(", "),
           linkTo: ({ id }) => <Link to="/payments/memberships/$id" params={{ id }} />,
         }}
         search={text.searchMemberships}

@@ -111,7 +111,7 @@ it("takes back every bill of staff that somebody has chosen, and none of the web
     const bill = { title, amount: { $money: [1000, "GBP"] } as const, buyer, language: null };
     return (await olga.call("money.ask", { ...bill, sends: false, once: title })).id;
   };
-  await ask("Hay");
+  const hay = await ask("Hay");
   await ask("Straw");
   await olga.call("accounts.create", {
     person: { name: "Ines", email: "ines@home.example" },
@@ -125,16 +125,19 @@ it("takes back every bill of staff that somebody has chosen, and none of the web
   });
   await startPlace({ every: null, title: "Shoes", for: { horses: "kestrel" }, once: "shoes" });
   const list = { search: null, show: "bills" };
-  const bills = await olga.call("money.payments", {
-    search: null,
-    show: "bills",
-    cursor: null,
-    total: true,
-  });
-  expect(bills.total).toBe(3);
-  const all = { list, total: 3, seen: bills.seen ?? "", except: [] };
+  const bills = { search: null, show: "bills", cursor: null, total: true } as const;
+  expect((await olga.call("money.payments", bills)).total).toBe(3);
+  // Somebody pays one in the moment when Olga has the question on her screen.
+  const cash = { payment: hay, way: "cash", day: "2026-12-01", buyer: null } as const;
+  const open = { list, ids: [hay] as const };
+  await olga.call("money.record", cash);
+  expect(
+    await olga.callMany("money.take_bill_back", {}, open, { id: crypto.randomUUID() }),
+  ).toMatchObject({ done: 0, refused: [{ message: expect.stringContaining("paid already") }] });
+  const { seen } = await olga.call("money.payments", bills);
+  const all = { list, total: 2, seen: seen ?? "", except: [] };
   const taken = await olga.callMany("money.take_bill_back", {}, all, { id: crypto.randomUUID() });
-  expect(taken).toMatchObject({ done: 2, refused: [{ name: "Shoes" }] });
+  expect(taken).toMatchObject({ done: 1, refused: [{ name: "Shoes" }] });
   const { items } = await olga.call("money.payments", { ...list, show: "bills", cursor: null });
   expect(items.map(({ title }) => title)).toEqual(["Shoes"]);
 });

@@ -134,6 +134,7 @@ export function PaymentsPage() {
           name: "buyer",
           label: text.who,
           textOf: ({ buyer }) => nameOf(buyer),
+          saysMore: ({ title, amount, at }) => [title, money(amount), moment(at)].join(", "),
           linkTo: ({ id }) => <Link to="/payments/$id" params={{ id }} />,
         }}
         search={text.search}

@@ -263,7 +263,7 @@ export const money = contract("money", {
       },
       output: Schema.Void,
       who: recording,
-      many: { list: "money.payments", takes: "payment" },
+      many: { list: "money.payments", takes: "payment", saysWhy: true },
       thing: "payment",
       waits: true,
     }),
@@ -423,7 +423,7 @@ export const money = contract("money", {
       input: { membership: Schema.String, now: Schema.Boolean },
       output: Schema.Void,
       who: recording,
-      many: { list: "money.memberships", takes: "membership" },
+      many: { list: "money.memberships", takes: "membership", saysWhy: true },
       thing: "subscription",
     }),
 

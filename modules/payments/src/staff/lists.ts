@@ -1,8 +1,16 @@
 import type { FieldDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { boundFilter, readTests } from "@repo/fields";
-import { Call, checkLimit, type Chosen, type Order, readPage } from "@repo/module/runtime";
+import {
+  Call,
+  checkLimit,
+  checkRows,
+  type Chosen,
+  type Order,
+  readPage,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { type ListAsked, standings } from "../contract/staff.ts";
@@ -95,13 +103,15 @@ export const chooseIn = Effect.fnUntraced(function* (
   } satisfies Chosen;
 });
 
+const checkIds = checkRows(Schema.Struct({ id: Schema.String }));
+
 /** One page of it, as the IDs. `asks` is the question, so that a cursor can't go on with another. */
 export const pageOfIds = Effect.fnUntraced(function* (
   chosen: Chosen,
   asks: readonly Json[],
   { limit, cursor, total }: Pick<ListAsked, "limit" | "cursor" | "total">,
 ) {
-  const page = yield* readPage<{ readonly id: string }>({
+  const page = yield* readPage({
     ...chosen,
     columns: "id",
     limit: yield* checkLimit(limit),
@@ -109,7 +119,7 @@ export const pageOfIds = Effect.fnUntraced(function* (
     total,
     list: [chosen.from, ...asks],
   });
-  return { ...page, ids: page.rows.map(({ id }) => id) };
+  return { ...page, ids: (yield* checkIds(page.rows)).map(({ id }) => id) };
 });
 
 /** The rows of a page, in its order. */
