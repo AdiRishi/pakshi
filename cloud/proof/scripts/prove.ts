@@ -8,6 +8,7 @@ import { changeWhilePeopleVisit } from "./scenarios/change.ts";
 import { moveData } from "./scenarios/data.ts";
 import { proveDomain } from "./scenarios/domain.ts";
 import { useTheEdge } from "./scenarios/edge.ts";
+import { upgradeAFleet } from "./scenarios/fleet.ts";
 import { runInAWorker } from "./scenarios/in-a-worker.ts";
 import { comeBack } from "./scenarios/offline.ts";
 import { useEverything } from "./scenarios/parity.ts";
@@ -21,6 +22,7 @@ const scenarios = {
   data: moveData,
   domain: proveDomain,
   edge: useTheEdge,
+  fleet: upgradeAFleet,
   offline: comeBack,
   parity: useEverything,
   preview: showPreview,
