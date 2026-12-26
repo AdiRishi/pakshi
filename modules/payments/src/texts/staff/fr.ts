@@ -8,6 +8,8 @@ export const fr = translation<typeof en>()({
   "did.money.pause": "A mis {thing} en pause",
   "did.money.go_on": "A mis fin à la pause de {thing}",
   "did.money.refund": "A remboursé {thing}",
+  "did.money.give_back":
+    "A remboursé de l'argent pour {thing} que Pakshi n'avait pas pu enregistrer",
   "did.money.refund_again": "A relancé un remboursement de {thing}",
   "did.money.refund_is_done": "A marqué un remboursement de {thing} comme fait à la main",
   "did.money.refund_was_marked": "A indiqué quel remboursement de {thing} avait été fait à la main",
@@ -133,6 +135,8 @@ export const fr = translation<typeof en>()({
     "Connectez-vous-y et remboursez {amount}. Indiquez-le ensuite sur la page du paiement.",
   "alert.payment_unclear":
     "Pakshi n'arrive pas à savoir si ceci est payé. Il continue de vérifier.",
+  "alert.uncounted":
+    "{amount} est arrivé pour ceci, et Pakshi n'a pas pu l'enregistrer. La faute est de notre côté. Pakshi réessaie toutes les quelques heures. Si l'acheteur ne peut pas attendre, remboursez-le.",
   "alert.wrong_amount":
     "{provider} a reçu {has} pour ceci, et Pakshi avait demandé {asked}. Rien n'a donc été livré. Remboursez {has} chez {provider}.",
   "alert.other_account":
@@ -156,6 +160,7 @@ export const fr = translation<typeof en>()({
   "job.advice":
     "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
   gone: "Cela n'existe plus.",
+  "refund.counted": "Cet argent est enregistré maintenant. Regardez le paiement à nouveau.",
   "refund.done": "Cet argent est déjà remboursé.",
   "refund.tooMuch": "C'est plus que ce qui reste.",
   "refund.askingFirst":

@@ -150,6 +150,7 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
     },
     payment_unclear: ({ said: words }) =>
       together(said("alert.payment_unclear"), inBrackets(words)),
+    uncounted: ({ amount }) => said("alert.uncounted", { amount }),
     wrong_amount: ({ provider, has, asked }) =>
       said("alert.wrong_amount", { provider, has, asked }),
     other_account: ({ account, current }) => {

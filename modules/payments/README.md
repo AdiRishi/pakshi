@@ -29,6 +29,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - An **agreement** is what a buyer allows their bank to pay later. A **deal** is what they said yes to for a plan: which time it pays for, and which older plans stop.
 - A **refund** is money that Pakshi gives back. What a provider reports, such as a dispute, was **taken back**.
 - A **note** goes into the story that staff read. **News** goes to the site's code and the buyer. An **alert** stays in front of staff until somebody solves it.
+- Money that arrived is counted or goes back, and never just stays. If something breaks while it is written down, staff get an alert, the clock tries again every few hours, and staff can give the money back (`money.give_back`).
 - The books keep a note, an alert, a cause and a reason as values, never as a sentence. `src/books/story.ts` lists them, and `src/sentences.ts` says each of them in English and French when somebody reads it. Only a bank's or a provider's own words stay as they came.
 - A **bill** is a payment that somebody owes: for a record that exists, or for the next period of a plan.
 

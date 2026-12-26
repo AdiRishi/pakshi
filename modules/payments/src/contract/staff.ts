@@ -97,6 +97,8 @@ const Alerts = Schema.Array(
     refund: Text,
     /** The provider can be asked again. It can't for money that staff took themselves. */
     canTryAgain: Schema.Boolean,
+    /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */
+    isUncounted: Schema.Boolean,
     /** Staff cancel what was bought, give back the rest or do neither. */
     wantsDecision: Schema.Boolean,
     /**
@@ -404,6 +406,14 @@ export const money = contract("money", {
         /** The same as before, so that two clicks give the money back once. */
         once: Schema.NonEmptyString,
       },
+      output: Schema.Void,
+      who: refunding,
+      thing: "payment",
+      waits: true,
+    }),
+    give_back: operation({
+      says: "Gives back money that arrived and that Pakshi couldn't count. Nobody can pay this any more, and a membership that it was for stops renewing.",
+      input: { payment: Schema.String },
       output: Schema.Void,
       who: refunding,
       thing: "payment",

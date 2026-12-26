@@ -4,6 +4,7 @@ export const en = {
   "did.money.pause": "Paused {thing}",
   "did.money.go_on": "Ended the pause of {thing}",
   "did.money.refund": "Gave money back for {thing}",
+  "did.money.give_back": "Gave back money for {thing} that Pakshi couldn't write down",
   "did.money.refund_again": "Tried a refund for {thing} again",
   "did.money.refund_is_done": "Marked a refund for {thing} as paid back by hand",
   "did.money.refund_was_marked": "Said which refund for {thing} had been paid back by hand",
@@ -125,6 +126,8 @@ export const en = {
   "alert.olderAccount": "This was paid to your older account at {provider}.",
   "alert.byHand": "Sign in there and give {amount} back. Then say at the payment that it's done.",
   "alert.payment_unclear": "Pakshi can't find out whether this was paid. It keeps looking.",
+  "alert.uncounted":
+    "{amount} for this has arrived, and Pakshi couldn't write it down. The fault is ours. Pakshi tries it again every few hours. If the buyer can't wait, give the money back.",
   "alert.wrong_amount":
     "{provider} has {has} for this, and Pakshi asked for {asked}, so nothing was delivered. Give the {has} back at {provider}.",
   "alert.other_account":
@@ -145,6 +148,7 @@ export const en = {
   "job.unfinished": "Something about a payment isn't finished",
   "job.advice": "No money is lost. If it stays here, check the keys of the payment provider.",
   gone: "This isn't here any more.",
+  "refund.counted": "This money is written down by now, so look at the payment again.",
   "refund.done": "This money went back already.",
   "refund.tooMuch": "This is more than is left.",
   "refund.askingFirst":
