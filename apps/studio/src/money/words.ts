@@ -32,7 +32,6 @@ const next: Readonly<Record<Next, SayNext>> = {
 export const words = inLanguages({
   en: {
     ...ofLists.en,
-    title: "Payments",
     search: "Search by name, email, title or amount",
     none: "Nobody has paid yet",
     noneWhy: "What people pay on your website shows up here.",
@@ -254,7 +253,6 @@ export const words = inLanguages({
   },
   fr: {
     ...ofLists.fr,
-    title: "Paiements",
     search: "Rechercher un nom, un e-mail, un titre ou un montant",
     none: "Personne n'a encore payé",
     noneWhy: "Ce que les gens paient sur votre site s'affiche ici.",

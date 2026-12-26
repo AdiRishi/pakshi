@@ -7,52 +7,59 @@ import { readView } from "../listing/view.ts";
 import type { MenuItem } from "../shell/menu.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { useWaiting } from "../shell/waiting.ts";
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/shop",
   staticData: {
     isHere: ({ site }) => site.shop !== null,
-    menu: ({ can, names }) => {
-      const content = (collection: string, label: string, icon: MenuItem["icon"]): MenuItem => ({
+    menu: ({ opens, names }) => {
+      const content = (
+        page: "products" | "categories",
+        collection: string,
+        icon: MenuItem["icon"],
+      ): MenuItem => ({
         part: "products",
-        label,
+        page,
+        label: names[page],
         icon,
         link: { to: "/content/$collection", params: { collection } },
       });
       return [
-        ...(can("orders.read")
+        ...(opens("orders")
           ? [
               {
                 part: "orders",
+                page: "orders",
                 label: names.orders,
                 icon: PackageCheck,
                 link: { to: "/shop/orders" },
-                useWaiting: () => useWaiting("orders") ?? 0,
+                waits: { place: "orders" },
               } as const,
             ]
           : []),
-        ...(can("products.read")
+        ...(opens("products")
           ? [
-              content(productsCollection, names.products, Shirt),
-              content(categoriesCollection, names.categories, Tags),
+              content("products", productsCollection, Shirt),
+              content("categories", categoriesCollection, Tags),
             ]
           : []),
-        ...(can("stock.edit")
+        ...(opens("stock")
           ? [
               {
                 part: "products",
+                page: "stock",
                 label: names.stock,
                 icon: Boxes,
                 link: { to: "/shop/stock" },
               } as const,
             ]
           : []),
-        ...(can("prices.edit")
+        ...(opens("codes")
           ? [
               {
                 part: "products",
+                page: "codes",
                 label: names.codes,
                 icon: TicketPercent,
                 link: { to: "/shop/codes" },
@@ -69,14 +76,14 @@ const orders = createRoute({
   path: "orders",
   validateSearch: readView,
   component: lazyPage(() => import("./orders/list-page.tsx"), "OrdersPage"),
-  staticData: { isHere: ({ can }) => can("orders.read") },
+  staticData: { isHere: ({ opens }) => opens("orders") },
 });
 
 const order = createRoute({
   getParentRoute: () => root,
   path: "orders/$id",
   component: lazyPage(() => import("./orders/order-page.tsx"), "OrderPage"),
-  staticData: { isHere: ({ can }) => can("orders.read") },
+  staticData: { isHere: ({ opens }) => opens("orders") },
 });
 
 const sales = createRoute({
@@ -92,7 +99,7 @@ const stock = createRoute({
   path: "stock",
   validateSearch: readView,
   component: lazyPage(() => import("./stock/stock-page.tsx"), "StockPage"),
-  staticData: { isHere: ({ can }) => can("stock.edit") },
+  staticData: { isHere: ({ opens }) => opens("stock") },
 });
 
 const codes = createRoute({
@@ -100,7 +107,7 @@ const codes = createRoute({
   path: "codes",
   validateSearch: readView,
   component: lazyPage(() => import("./prices/codes-page.tsx"), "CodesPage"),
-  staticData: { isHere: ({ can }) => can("prices.edit") },
+  staticData: { isHere: ({ opens }) => opens("codes") },
 });
 
 export const shopRoute = root.addChildren([orders, order, sales, stock, codes]);

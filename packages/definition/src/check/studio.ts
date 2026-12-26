@@ -1,0 +1,71 @@
+import { isOfShop } from "../site/shop.ts";
+import type { SiteDefinition, StudioMenuItem } from "../site/site.ts";
+import { missingFor, studioPages, type StudioPage } from "../site/studio-pages.ts";
+import { findTwice } from "./find.ts";
+
+type Checked = Pick<
+  SiteDefinition,
+  "studio" | "collections" | "accounts" | "payments" | "shop" | "menus"
+> &
+  Partial<Pick<SiteDefinition, "handlers">>;
+
+/** What an entry of the menu is, as whoever wrote it finds it there. */
+function said(item: StudioMenuItem) {
+  if (typeof item === "string") return `"${item}"`;
+  return "report" in item ? `the report "${item.report}"` : `the collection "${item.collection}"`;
+}
+
+/** The menu that a site writes for Studio, and its own names for the pages there. */
+export function checkStudio(site: Checked) {
+  const { names = {}, menu = [] } = site.studio ?? {};
+  const { collections, handlers } = site;
+  const seen = {
+    ...site,
+    collections: Object.values(collections).filter(({ staff }) => staff !== "hidden"),
+  };
+  const missing = (place: string, page: StudioPage) => {
+    const part = missingFor(page, seen);
+    return part === undefined
+      ? []
+      : [`${place} has "${page}", and this site has no ${part}. Leave it out.`];
+  };
+  const checkItem = (item: StudioMenuItem) => {
+    const place = "studio.menu";
+    if (typeof item === "string") return missing(place, item);
+    if ("report" in item)
+      return handlers && !handlers.reports.some(({ name }) => name === item.report)
+        ? [`${place} has ${said(item)}, and the files in src/handlers make no such report.`]
+        : [];
+    if (isOfShop(item.collection))
+      return [`${place} has ${said(item)}. Write "products" or "categories" instead.`];
+    const collection = Object.hasOwn(collections, item.collection)
+      ? collections[item.collection]
+      : undefined;
+    if (!collection)
+      return [`${place} has ${said(item)}. The site has ${Object.keys(collections).join(", ")}.`];
+    return collection.staff === "hidden"
+      ? [
+          `${place} has ${item.collection}, which is hidden from staff. Leave it out, or remove staff: "hidden".`,
+        ]
+      : [];
+  };
+  const items = menu.flatMap((entry) =>
+    typeof entry !== "string" && "group" in entry ? entry.items : [entry],
+  );
+  const twice = findTwice(items.map(said));
+  const named = studioPages.filter((page) => names[page] !== undefined);
+  const sameName = findTwice(Object.values(names));
+  return [
+    ...named.flatMap((page) => missing("studio.names", page)),
+    ...items.flatMap(checkItem),
+    ...menu.flatMap((entry) =>
+      typeof entry !== "string" && "group" in entry && !entry.items.length
+        ? [`The group "${entry.group}" of studio.menu has nothing in it. Add items, or remove it.`]
+        : [],
+    ),
+    ...(twice === undefined ? [] : [`studio.menu has ${twice} twice. Remove one of them.`]),
+    ...(sameName === undefined
+      ? []
+      : [`studio.names has "${sameName}" for two pages. Give one of them another name.`]),
+  ];
+}

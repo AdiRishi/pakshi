@@ -5,7 +5,6 @@ import * as z from "zod/mini";
 import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { useWaiting } from "../shell/waiting.ts";
 
 const Asks = z.object({ asks: z.catch(z.optional(z.literal(true)), undefined) });
 /** With `asks`, somebody writes a bill, so that they can begin it from anywhere. */
@@ -18,14 +17,15 @@ const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/payments",
   staticData: {
-    isHere: ({ site }) => site.payments,
+    isHere: ({ opens }) => opens("payments"),
     menu: ({ names }) => [
       {
         part: "payments",
+        page: "payments",
         label: names.payments,
         icon: Banknote,
         link: { to: "/payments" },
-        useWaiting: () => useWaiting("payments") ?? 0,
+        waits: { place: "payments" },
       },
     ],
     beginnings: ({ can, names }) =>

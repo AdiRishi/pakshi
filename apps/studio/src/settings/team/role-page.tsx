@@ -213,7 +213,7 @@ interface BoxesProps {
 
 function Boxes({ choices, can, onChange }: BoxesProps) {
   const text = useWords(words);
-  const { collections } = useSite();
+  const { collections, names } = useSite();
   const lists = new Set(
     collections.flatMap(({ name, made }) => (made === "records" || made === "form" ? [name] : [])),
   );
@@ -232,7 +232,11 @@ function Boxes({ choices, can, onChange }: BoxesProps) {
   return (
     <div className="gap-x-10 *:mb-8 *:break-inside-avoid md:columns-2">
       {groupsOf(choices, lists).map((group) => (
-        <Fields key={group.name} title={text.groups[group.name]} description={why[group.name]}>
+        <Fields
+          key={group.name}
+          title={names[group.name] ?? text.groups[group.name]}
+          description={why[group.name]}
+        >
           {group.choices.map(box)}
           {group.parts.length > 0 && <Parts>{group.parts.map(box)}</Parts>}
         </Fields>

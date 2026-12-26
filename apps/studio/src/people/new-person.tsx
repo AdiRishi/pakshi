@@ -9,6 +9,7 @@ import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { editable, startsOf, useRecordForm } from "../records/use-record-form.ts";
 import { useCan } from "../shell/me.ts";
+import { useNewOne, usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useSite } from "../shell/site.ts";
@@ -44,13 +45,15 @@ function NewPerson({ accounts }: { accounts: Accounts }) {
       await refreshPeople(client);
     },
   });
+  const newOne = useNewOne();
+  const names = usePageNames();
   /** Where the invitation goes, if there is one. */
   const email = (invites && readText(form.values["email"])?.trim()) || undefined;
   return (
     <Page
-      title={text.new}
+      title={newOne("people")}
       back={{
-        label: text.title,
+        label: names.people,
         link: <Link to="/people" search={wayOf("accounts")?.address ?? {}} />,
       }}
       saving={{
