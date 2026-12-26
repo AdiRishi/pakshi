@@ -35,6 +35,8 @@ export interface ProductBase {
   readonly images: readonly ImageValue[];
   /** Those that staff chose on its page. It is also in every category that one of them is inside of. */
   readonly categories: readonly CategoryName[];
+  /** What staff wrote, such as ["linen", "summer"]. */
+  readonly tags: readonly string[];
   /** The lowest price of its variants. */
   readonly from: Money;
   /** Such as [{ name: "Size", values: ["S", "M"] }]. Empty when there is one variant. */
@@ -128,6 +130,12 @@ interface Among {
    */
   category?: string;
   search?: string;
+  /** Capital letters make no difference. */
+  tag?: string;
+  /** Only products with a variant that has all of these, as in `{ Size: "M", Colour: "Moss" }`. */
+  options?: { readonly [name: string]: string };
+  /** Only products with something left. With `options`, that very variant has to be there. */
+  inStock?: boolean;
 }
 /** What `site.shop` and `site.system.shop` both have. */
 interface Goods<S extends SiteDefinition> {
@@ -227,13 +235,16 @@ export function shopClient(scope: Scope) {
     language: languageOf(scope, language),
   });
   const readProducts = async (
-    { category, search, language }: ProductQuery,
+    { category, search, tag, options, inStock, language }: ProductQuery,
     listing: ReturnType<typeof listingOf>,
   ) =>
     showPage<Answer<"shop.products.list">["items"][number], boolean>(
       await ask("shop.products.list", {
         category: category ?? null,
         search: search ?? null,
+        ...(tag !== undefined && { tag }),
+        ...(options && { options }),
+        ...(inStock && { inStock }),
         ...listing,
         language: languageOf(scope, language),
       }),

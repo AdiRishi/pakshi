@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { refreshNew } from "./catalogue/terms.ts";
 import { closeUnpaidAt } from "./orders/close-unpaid.ts";
 
 const day = 86_400_000;
@@ -24,6 +25,7 @@ interface Old {
  */
 export const tidy = Effect.fn("shop.tidy")(function* () {
   const { sql, batch } = yield* Database;
+  yield* refreshNew;
   const now = yield* Clock.currentTimeMillis;
   const before = now - keepCarts;
   yield* batch([

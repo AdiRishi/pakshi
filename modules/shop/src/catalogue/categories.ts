@@ -4,10 +4,12 @@ import { categoriesCollection } from "@repo/definition";
 import { WireImage } from "@repo/definition/schema";
 import { textOf } from "@repo/fields";
 import { ask, Call } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Category, CategoryName, ShopInput } from "../contract/index.ts";
+import { isSameTag, tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
 
 const mostAtOnce = 100;
@@ -25,6 +27,10 @@ const CategoryRow = Schema.Struct({
   description: Schema.NullOr(Schema.String),
   position: Schema.NullOr(Schema.Finite),
   firstIds: Schema.NullOr(Schema.Array(Schema.String)),
+  rule: Schema.NullOr(
+    Schema.Struct({ tags: Schema.NullOr(Schema.String), days: Schema.NullOr(Schema.Finite) }),
+  ),
+  onlyInStock: Schema.Boolean,
 });
 type CategoryRow = typeof CategoryRow.Type;
 /** Pakshi made the fields, so an answer that doesn't fit is a mistake of ours. */
@@ -67,28 +73,59 @@ export const listCategories = Effect.fn("shop.categories")(function* ({
   return (inside.get(null) ?? []).flatMap((one) => present(one, null));
 });
 
-/** The ID of a category, by its slug in a language. */
+/** A category by its slug in a language, as far as a list of its products needs it. */
 export const findCategory = Effect.fnUntraced(function* (slug: string, language: string) {
   const row = yield* ask(published, "find", {
     collection: categoriesCollection,
     by: { key: { slug } },
     language,
   });
-  return row && textOf(row["id"]);
+  return row && { id: textOf(row["id"]), onlyInStock: row["onlyInStock"] === true };
 });
 
-/** Which products some categories name themselves, to have them first. */
+const hasRule = ({ rule }: CategoryRow) =>
+  rule !== null && (tagsIn(rule.tags).length > 0 || rule.days !== null);
+
+/** Which products some categories name themselves, and whether any other can belong to them too. */
 export const namedByCategories = Effect.fnUntraced(function* (ids: readonly string[]) {
   const { languages } = (yield* Call).release.definition;
   const found = yield* Effect.forEach(languages, (language) =>
     ask(published, "read", { collection: categoriesCollection, ids, language }),
   );
   const rows = yield* Effect.orDie(readCategories(found.flatMap((some) => Object.values(some))));
-  return rows.flatMap(({ firstIds }) => firstIds ?? []);
+  return { named: rows.flatMap(({ firstIds }) => firstIds ?? []), findMore: rows.some(hasRule) };
+});
+
+const day = 86_400_000;
+
+/** What a category can find a product by. */
+interface Shelved {
+  readonly id: string;
+  readonly categoryIds: readonly string[];
+  readonly tags: readonly string[];
+  /** When it was published, in milliseconds since 1970. */
+  readonly time: number;
+}
+const fitsRule = (category: CategoryRow, { tags, time }: Shelved, now: number) => {
+  if (!category.rule || !hasRule(category)) return false;
+  const { days } = category.rule;
+  const wanted = tagsIn(category.rule.tags);
+  return (
+    (!wanted.length || wanted.some((one) => tags.some((tag) => isSameTag(one, tag)))) &&
+    (days === null || time > now - days * day)
+  );
+};
+
+/** The categories whose products are only new for a while. */
+export const categoriesOfNew = Effect.gen(function* () {
+  const { languages } = (yield* Call).release.definition;
+  const rows = (yield* Effect.forEach(languages, readAll)).flat();
+  return [...new Set(rows.flatMap(({ id, rule }) => (rule?.days ? [id] : [])))];
 });
 
 /** Says in which categories a product is, and at which place of each it stands first. */
 export const readShelves = Effect.gen(function* () {
+  const now = yield* Clock.currentTimeMillis;
   const { languages } = (yield* Call).release.definition;
   const rows = (yield* Effect.forEach(languages, readAll)).flat();
   const all = new Map(rows.map((row) => [row.id, row]));
@@ -99,11 +136,14 @@ export const readShelves = Effect.gen(function* () {
     const { parentId } = category;
     return [category, ...(parentId === null ? [] : upwards(parentId, [...passed, id]))];
   };
-  return (product: string, chosen: readonly string[]) => {
-    const naming = [...all.values()].filter(({ firstIds }) => firstIds?.includes(product));
-    const own = [...chosen, ...naming.map(({ id }) => id)].flatMap((id) => upwards(id));
+  return (product: Shelved) => {
+    const { id: name, categoryIds } = product;
+    const naming = [...all.values()].filter(
+      (category) => category.firstIds?.includes(name) || fitsRule(category, product, now),
+    );
+    const own = [...categoryIds, ...naming.map(({ id }) => id)].flatMap((id) => upwards(id));
     return [...new Set(own)].map(({ id, firstIds }) => {
-      const at = firstIds?.indexOf(product) ?? -1;
+      const at = firstIds?.indexOf(name) ?? -1;
       return { id, at: at < 0 ? null : at };
     });
   };

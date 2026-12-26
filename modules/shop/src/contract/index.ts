@@ -90,6 +90,7 @@ const Product = Schema.StructWithRest(
     description: WireText,
     images: Schema.Array(WireImage),
     categories: Schema.Array(CategoryName),
+    tags: Schema.Array(Schema.String),
     from: WireMoney,
     options: Schema.Array(
       Schema.Struct({ name: Schema.String, values: Schema.Array(Schema.String) }),
@@ -130,6 +131,10 @@ export const ShopCalls = calls(
       /** The slug of a category in this language. */
       category: Text,
       search: Text,
+      tag: Schema.optionalKey(Text),
+      /** One of its sizes has all of these, and can be bought if `inStock` asks for that. */
+      options: Schema.optionalKey(Options),
+      inStock: Schema.optionalKey(Schema.Boolean),
       ...siteListing,
       language,
     },

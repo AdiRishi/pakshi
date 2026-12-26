@@ -5,12 +5,12 @@ export const migrations: Migrations = [
   [
     /* Each variant that was ever published or counted. "stock" is how many can be sold, and empty
        for something that nobody counts. Until staff have said one of the two, "counted" is 0. Below zero
-       is how many buyers have paid for and aren't there. The last four are as the product was last
-       published. An empty "tax_class" is what most goods are. */
+       is how many buyers have paid for and aren't there. The last five are as the product was last
+       published. An empty "tax_class" is what most goods are, and "options" follows a moment later. */
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
       stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
-      barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT)
+      barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT, options TEXT)
       STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_variants_product ON shop_variants (product)`,
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
@@ -20,8 +20,8 @@ export const migrations: Migrations = [
       once TEXT NOT NULL, variant TEXT NOT NULL, from_stock INTEGER, to_stock INTEGER,
       at INTEGER NOT NULL, by TEXT, PRIMARY KEY (variant, once)) STRICT, WITHOUT ROWID`,
 
-    /* What a product is found by: the words of its short texts, and the IDs of its categories and of
-       those above them. "place" is when it was published, and the highest is first. One that staff put
+    /* What a product is found by: the words of its short texts, its tags, and the IDs of its categories
+       and of those above them. "place" is when it was published, and the highest is first. One that staff put
        first in a category has a higher place there than any time. */
     `CREATE TABLE shop_terms (
       language TEXT NOT NULL, term TEXT NOT NULL, place INTEGER NOT NULL,
