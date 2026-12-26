@@ -9,6 +9,7 @@ import {
   type Column,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 
@@ -43,8 +44,14 @@ export function TeamPage() {
   const query = useQuery(teamQuery);
   const refresh = useRefreshTeam();
   const [view, setView] = useState(() => openView(all));
-  const [open, setOpen] = useState<Open>();
-  const close = () => setOpen(undefined);
+  const navigate = useNavigate();
+  const { invites } = getRouteApi("/studio/settings/team").useSearch();
+  const [chosen, setOpen] = useState<Open>();
+  const open = chosen ?? (invites && ({ kind: "invite" } satisfies Open));
+  function close() {
+    setOpen(undefined);
+    if (invites) navigate({ to: "/settings/team", replace: true }).catch(reportError);
+  }
 
   const rows = query.data && [
     ...query.data.members.map((member): Row => ({ ...member, member })),
@@ -175,7 +182,7 @@ export function TeamPage() {
       mainAction={{
         label: text.invite,
         icon: <UserPlus aria-hidden />,
-        onAction: () => setOpen({ kind: "invite" }),
+        onAction: () => navigate({ to: "/settings/team", search: { invites: true } }),
       }}
     >
       <DataTable

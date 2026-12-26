@@ -1,5 +1,5 @@
 import { createRoute } from "@tanstack/react-router";
-import { ClipboardList, Table2 } from "lucide-react";
+import { ClipboardList, Plus, Table2 } from "lucide-react";
 import * as z from "zod/mini";
 
 import { lazyPage } from "../shell/part.ts";
@@ -21,6 +21,15 @@ const root = createRoute({
           icon: made === "form" ? ClipboardList : Table2,
           link: { to: "/records/$collection", params: { collection: name } },
           ...(todo && { useWaiting: () => useWaiting("collection", name) ?? 0 }),
+        })),
+    beginnings: ({ site, names }) =>
+      site.collections
+        .filter(({ made, can }) => made === "records" && can.create)
+        .map(({ name, label }) => ({
+          id: `in ${name}`,
+          label: names.newIn(label),
+          icon: Plus,
+          link: () => ({ to: "/records/$collection/new", params: { collection: name } }),
         })),
   },
 });
