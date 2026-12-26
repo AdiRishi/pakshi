@@ -79,6 +79,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "invoices.get": { id: "invoice" },
   "invoices.issuers": {},
   "invoices.list": { search: null, cursor: null, kind: null, issuer: null, days: null },
+  "menus.get": { name: "main", language: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
   "payments.get": { id: "1" },

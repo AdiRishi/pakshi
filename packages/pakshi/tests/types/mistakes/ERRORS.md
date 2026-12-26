@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 220 mistakes.
-- 127 answer with a sentence of Pakshi's in the first line.
+- 226 mistakes.
+- 132 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 85 are TypeScript's own message.
+- 86 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2269,4 +2269,64 @@ to: booking.account.email,
 
 ```text
 Type 'string | null' is not assignable to type 'string & Problem<"This person may have no email address. Write to them only if there is one.">'.
+```
+
+## 240. A menu that begins with a page that the site doesn't have
+
+```ts
+defineSite({ ...bilingual, menus: { main: { label: "Main", default: [{ page: "abuot" }] } } });
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"There is no page \"abuot\". Name a single() that has a path.">'.
+```
+
+## 241. A menu whose label isn't there in every language
+
+```ts
+menus: { main: { label: "Main", default: [{ path: "/news", label: { en: "News" } }] } },
+```
+
+```text
+Object literal may only specify known properties, and 'en' does not exist in type 'Problem<"This label has no text for fr. Add it.">'.
+```
+
+## 242. A menu that isn't there
+
+```ts
+await guided.menus.get("mian", { language: "fr" });
+```
+
+```text
+Argument of type '"mian"' is not assignable to parameter of type '"mian" & Problem<"There is no menu \"mian\". Add it to menus in defineSite.">'.
+```
+
+## 243. A menu of a site with several languages, without saying which one
+
+```ts
+await guided.menus.get("main");
+```
+
+```text
+Expected 2 arguments, but got 1.
+```
+
+## 244. Menus of a site that has none
+
+```ts
+await food.menus.get("main");
+```
+
+```text
+Property 'get' does not exist on type 'TurnedOff<"Add menus: { main: { label: \"Main menu\" } } to defineSite in src/site.ts.">'.
+```
+
+## 245. A third level in a menu
+
+```ts
+items: [{ page: "about" }],
+```
+
+```text
+Property '"A menu has two levels. Move these up."' is missing in type '{ page: string; }[]' but required in type 'Problem<"A menu has two levels. Move these up.">'.
 ```

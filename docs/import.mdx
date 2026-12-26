@@ -218,11 +218,13 @@ Tell the owner what a large archive costs. Cloudflare charges this beyond its pl
 
 ## Old addresses
 
-Once an entry is published, each of its `oldAddresses` leads to its page with a permanent redirect, so links and search engines find it. A slash at the end makes no difference, and neither does something like `?utm_source=...`. An address can have a query of its own, as in `/index.php?id=7`.
+Once an entry is published, each of its `oldAddresses` leads to its page with a permanent redirect, so links and search engines find it. A slash at the end makes no difference, and neither do capitals or something like `?utm_source=...`. An address can have a query of its own, as in `/index.php?id=7`.
 
 The domain of the old site must show the new one for this. [Connect it](./deploy.mdx#connect-a-domain) when the owner is ready to switch.
 
-A page of your site always wins. So the old home page can't be in the list, and neither can one such as `/?p=12`.
+Staff see them in Studio, under "Old addresses", where they add others, lead one to something else, or delete it. The next import leaves those as they are, imports the rest, and says which ones it left.
+
+A page of your site always wins. So the old home page can't be in the list, and neither can one such as `/?p=12`. Pakshi serves `/robots.txt` and `/sitemap.xml` itself, so those can't be in it either.
 
 ## Rules that cost people time
 
@@ -243,4 +245,5 @@ A page of your site always wins. So the old home page can't be in the list, and 
 | `authorIds names "maria", which isn't in authors` | Import the authors first, and use the name of the file. |
 | `Another entry has the address "storm"` | Choose another `slug`, because an entry of the site has this one or had it before. |
 | `The old address ... leads to another entry already` | Take it out of one of the two files. |
+| `... can't be an old address, because the site has it` | Take it out of the file. |
 | `The site doesn't run on this computer` | Start `npm run dev` in the same project, and leave it running. |

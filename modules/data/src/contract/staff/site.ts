@@ -103,6 +103,8 @@ export const siteCalls = [
       shop: Schema.NullOr(
         Schema.Struct({ currency: Schema.String, deliverTo: Schema.Array(Schema.String) }),
       ),
+      /** Those that staff arrange, if this person sees the website. */
+      menus: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
       /** Those that this person may see. */
       reports: Schema.Array(
         Schema.Struct({
