@@ -4,7 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-/** What `cloud/infra` made, and prints at its end. */
+/** The engine settings that `pakshi host` writes. */
 export const Installation = Schema.Struct({
   /** Starts the names of all data of the projects. */
   prefix: Schema.String,

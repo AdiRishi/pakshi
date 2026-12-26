@@ -161,7 +161,6 @@ it.each([
       account: "0123456789abcdef0123456789abcdef",
       directory: "0123456789abcdef0123456789abcdef",
       sitesDomain: `${prefix}-sites.example`,
-      studioDomain: `${prefix}-studio.example`,
       domainsZone: null,
     };
     const { prepareHosted } = await import(`${cli}/hosted.js`);
@@ -186,7 +185,6 @@ it.each([
       secrets: {
         ADMINISTRATOR: `ada@${prefix}.example`,
         SITES_DOMAIN: settings.sitesDomain,
-        STUDIO_DOMAIN: settings.studioDomain,
       },
     });
     expect(definition).toEqual(JSON.parse(await readFile(join(output, "definition.json"), "utf8")));

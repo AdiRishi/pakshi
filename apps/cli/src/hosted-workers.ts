@@ -15,20 +15,18 @@ interface Settings {
   readonly account: string;
   readonly directory: string;
   readonly sitesDomain: string;
-  readonly studioDomain: string;
   readonly domainsZone: string | null;
 }
 
 /** Public bindings only. Cloudflare takes the value of TOKEN separately. */
 export function hostedWorkers(
-  { prefix, account, directory, sitesDomain, studioDomain, domainsZone }: Settings,
+  { prefix, account, directory, sitesDomain, domainsZone }: Settings,
   { name, domains, email, look: { accent, background, text: ink } }: Organization,
 ) {
   const installation = {
     prefix,
     directory,
     sitesDomain,
-    studioDomain,
     domainsZone,
     edge: `${prefix}-edge`,
     sites: `${prefix}-sites`,
@@ -84,7 +82,6 @@ export function hostedWorkers(
         ...bindings,
         INSTALLATION: text(prefix),
         SITES_DOMAIN: text(sitesDomain),
-        STUDIO_DOMAIN: text(studioDomain),
         EMAIL_DOMAIN: text(email.slice(email.lastIndexOf("@") + 1)),
         EMAIL: { type: "send-email" },
         USAGE: { type: "durable-object", worker, exportName: "Usage" },
