@@ -46,7 +46,7 @@ const always = {
 };
 
 const answer = (
-  { url }: Visit,
+  { url, remembers }: Visit,
   body: string | null,
   status: number,
   headers: Readonly<Record<string, string>>,
@@ -55,6 +55,11 @@ const answer = (
   const all = new Headers({ ...always, ...headers });
   for (const cookie of cookies)
     all.append("Set-Cookie", Predicate.isString(cookie) ? cookie : writeCookie(cookie, url));
+  if (remembers !== null)
+    all.append(
+      "Set-Cookie",
+      writeCookie({ kept: "language", value: remembers, seconds: null }, url),
+    );
   return HttpServerResponse.raw(new Response(body, { status, headers: all }));
 };
 

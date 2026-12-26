@@ -8,6 +8,7 @@ import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { withoutOwners } from "./approved.ts";
+import { currenciesFor } from "./currencies.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
@@ -52,13 +53,14 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
           [...scope.values, ...by.values],
         ),
       );
-  const { withPrivate, currency } = input;
+  const { withPrivate } = input;
+  const currencies = yield* currenciesFor(input.currency);
   const shown = yield* present(collection, rows, {
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: true,
     needs,
-    currency,
+    currencies,
   });
   const collections = yield* (yield* Collections).all;
   const written = single
@@ -67,7 +69,8 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
         ...Object.fromEntries(single.gaps.map((name) => [name, null])),
       }))
     : shown;
-  const all = yield* include(collections, collection, written, input.include, input);
+  const asked = { ...input, currencies };
+  const all = yield* include(collections, collection, written, input.include, asked);
   const [one] = yield* withoutOwners(collection, all);
   return one ? pick(one) : null;
 });

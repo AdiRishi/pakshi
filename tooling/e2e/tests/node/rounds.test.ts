@@ -44,8 +44,17 @@ it("asks for a page in as few rounds as it needs, because each is a trip to the 
   const css = await readFile(join(workspace, "examples/singing-school/src/styles.css"), "utf8");
   // Git ignores the copy of the site, so Tailwind would look for sources in all of node_modules.
   const styles = css.replace('"tailwindcss";', '"tailwindcss" source(none);\n@source ".";');
+  const definition = await readFile(join(workspace, "examples/singing-school/src/site.ts"), "utf8");
+  // A page renders with the questions that staff added to a form, so it asks for them as well.
+  const withQuestions = definition
+    .replace("field, records", "field, form, records")
+    .replace(
+      "  data: {\n",
+      "  data: {\n    questions: form({ fields: { name: field.text() }, staffQuestions: true }),\n",
+    );
+  expect(withQuestions).toContain("staffQuestions");
   const { address, runtime } = await openBuiltSite(
-    await buildSite({ "src/styles.css": styles }, "singing-school"),
+    await buildSite({ "src/styles.css": styles, "src/site.ts": withQuestions }, "singing-school"),
     letThrough,
   );
   const staff = createStaffClient({ send: runtime.askAsStaff });
@@ -58,7 +67,7 @@ it("asks for a page in as few rounds as it needs, because each is a trip to the 
   const open = (path: string, headers: HeadersInit = {}) =>
     fetch(new URL(path, address), { headers });
 
-  expect(await roundsOf(() => open("/courses"))).toBe(1);
-  // Who it is, then the currency that staff have set for them, then the prices in it.
-  expect(await roundsOf(() => open("/courses", { Cookie }))).toBe(3);
+  const headers = { Accept: "text/html" };
+  expect(await roundsOf(() => open("/courses", headers))).toBe(1);
+  expect(await roundsOf(() => open("/courses", { ...headers, Cookie }))).toBe(1);
 });

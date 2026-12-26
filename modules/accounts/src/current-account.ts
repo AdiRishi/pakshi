@@ -21,5 +21,7 @@ export class CurrentAccount extends Context.Service<
      * query of its own. It finds nothing if nobody is signed in.
      */
     readonly query: Effect.Effect<Statement<object>, never, Call>;
+    /** The option that they have in this `field.select` of the site, or `null`. */
+    readonly chosenIn: (field: string) => Effect.Effect<string | null, SqlError, Call>;
   }
 >()("@repo/accounts/CurrentAccount") {}
