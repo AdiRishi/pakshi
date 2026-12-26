@@ -1,11 +1,15 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { NextStep, Notice, StepForm, TextField, toast, useForm } from "@repo/ui";
+import { NextStep, Notice, StepForm, toast, useForm } from "@repo/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
+import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
-import { chosenOf } from "./counts.tsx";
+import type { Order } from "../data.ts";
+import { chosenOf, type Items } from "./counts.tsx";
 import { Pieces, piecesOf, usePackTitle } from "./pieces.tsx";
+import { Tracking } from "./tracking.tsx";
 import { nameOf } from "./use-queue.ts";
 import { useScanOnButton } from "./use-scan-on-button.ts";
 import { type StepProps, useSend } from "./use-send.ts";
@@ -59,9 +63,8 @@ export function SendByHand({ otherWay, ...props }: SendByHandProps) {
           takesFocus
         >
           {/* First, because the number is on the parcel once it is packed. The scanner's field has the focus. */}
-          <TextField
-            label={text.tracking}
-            hint={`${text.trackingHint} ${text.sendWhy(buyer.name)}`}
+          <Tracking
+            buyer={buyer.name}
             isScanned
             {...form.field("tracking")}
             onChange={(typed) => {
@@ -79,8 +82,23 @@ export function SendByHand({ otherWay, ...props }: SendByHandProps) {
             error={form.field("counts").error}
             otherWay={otherWay}
           />
+          {order.payBy === "cash" && order.due && (
+            <AtDoor order={order} items={chosenOf(lines, counts)} />
+          )}
         </StepForm>
       </div>
     </NextStep>
   );
+}
+
+/** What this parcel has to bring, as its slip says it, so that nobody sends one with an old slip. */
+function AtDoor({ order: { id }, items }: { order: Order; items: Items }) {
+  const text = useWords(words);
+  const { data } = useQuery({
+    ...ask("orders.slips", { orders: [id], only: { items } }),
+    enabled: items.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  const collect = data?.[0]?.collect;
+  return collect && <p>{text.toCollect(collect)}</p>;
 }

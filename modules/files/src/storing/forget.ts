@@ -11,12 +11,22 @@ export const isUnused = (sql: Sql) =>
  * Takes files out of the database, with what they were before. The bucket follows, because its
  * names stay in `files_deleted` until they are gone from there.
  */
-export const forgetFiles = (sql: Sql, which: Fragment): readonly Statement<object>[] => {
+export const forgetFiles = (
+  sql: Sql,
+  which: Fragment,
+  removeAt: number,
+): readonly Statement<object>[] => {
   const gone = sql`(SELECT id FROM files WHERE ${which})`;
   return [
-    sql`INSERT INTO files_deleted SELECT object FROM files_former WHERE file_id IN ${gone}`,
+    ...(removeAt === 0
+      ? [
+          sql`INSERT OR IGNORE INTO files_erased SELECT object FROM files WHERE ${which}
+        UNION ALL SELECT object FROM files_former WHERE file_id IN ${gone}`,
+        ]
+      : []),
+    sql`INSERT INTO files_deleted SELECT object,${removeAt} FROM files_former WHERE file_id IN ${gone}`,
     sql`DELETE FROM files_former WHERE file_id IN ${gone}`,
-    sql`INSERT INTO files_deleted SELECT object FROM files WHERE ${which}`,
+    sql`INSERT INTO files_deleted SELECT object,${removeAt} FROM files WHERE ${which}`,
     sql`DELETE FROM files WHERE ${which}`,
   ];
 };

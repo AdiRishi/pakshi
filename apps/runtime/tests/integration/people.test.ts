@@ -117,15 +117,16 @@ it("shows people to the front desk, and leaves changing them to those who may", 
     code: "not_allowed",
   });
   await olga.call("accounts.delete", { id: accountId });
-  const { record } = await hana.call("records.open", { collection: "lessons", id: "first" });
-  expect(record.deletedAt).not.toBeNull();
+  await expect(
+    hana.call("records.open", { collection: "lessons", id: "first" }),
+  ).rejects.toMatchObject({ code: "not_found" });
   expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toHaveLength(1);
 });
 
 it("keeps a record and access for somebody who called and has no account", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
-  const phone = "+230 5123 4567";
+  const phone = "+23051234567";
   const { id: accountId } = await olga.call("accounts.create", {
     person: { phone },
     invite: false,

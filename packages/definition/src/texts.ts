@@ -9,6 +9,7 @@ export {
   pickLanguage,
   readerOf,
 } from "./texts/choose.ts";
+export { offline } from "./texts/offline.ts";
 export type { Reader, Said, Sentence, SiteTexts, Value } from "./texts/said.ts";
 export {
   isPlural,

@@ -9,6 +9,7 @@ import { useCan } from "../../shell/me.ts";
 import { SendStep } from "../couriers/send-step.tsx";
 import type { Order } from "../data.ts";
 import { whenTold } from "./parcel-list.tsx";
+import { packable } from "./pieces.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { type StepProps, useGoOn } from "./use-send.ts";
@@ -23,14 +24,15 @@ interface FirstProps extends StepProps {
 export function First({ payment, ...props }: FirstProps) {
   const { order } = props;
   const canSend = useCan()("orders.fulfil");
+  const blocked = order.missing + order.waiting > 0;
   switch (order.status) {
     case "to_send":
     case "part_sent":
-      return canSend && <SendStep {...props} />;
+      return canSend && order.lines.some((line) => packable(line) > 0) && <SendStep {...props} />;
     case "to_collect":
-      return canSend && <GetReady {...props} />;
+      return canSend && !blocked && <GetReady {...props} />;
     case "ready":
-      return canSend && <HandOver order={order} />;
+      return canSend && !blocked && <HandOver order={order} />;
     case "started":
     case "unpaid":
       return <Unpaid order={order} payment={payment} />;
@@ -56,7 +58,7 @@ function GetReady(props: StepProps) {
   const call = useOrderCall();
   const goOn = useGoOn(props);
   const collected = useCollected(order);
-  const { id, buyer, missing } = order;
+  const { id, buyer } = order;
   return (
     <NextStep
       title={text.getReady}
@@ -71,7 +73,6 @@ function GetReady(props: StepProps) {
       }}
     >
       <p>{text.readyWhy(buyer.name)}</p>
-      {missing > 0 && <p className="mt-2">{text.missingWhy(missing)}</p>}
       <div className="-ms-3 mt-1">
         <Button label={text.alreadyCollected} variant="quiet" onAction={collected} />
       </div>

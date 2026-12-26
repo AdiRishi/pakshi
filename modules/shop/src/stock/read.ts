@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 
 import type { stock } from "../contract/stock.ts";
 import { pageSize } from "../finding/pages.ts";
+import { available } from "./free.ts";
 import { stockReasons } from "./reasons.ts";
 import { findStanding, presentStanding } from "./standing.ts";
 import { stockSettings } from "./warnings.ts";
@@ -51,8 +52,9 @@ export const listStock = Effect.fn("stock.list")(function* ({
           ),
         ]);
   const isWanted = {
+    expected: sql`id IN (SELECT variant FROM shop_expected WHERE received IS NULL)`,
     all: sql`on_sale = 1`,
-    out: sql`on_sale = 1 AND stock IS NOT NULL AND (counted, stock) <= (1, 0)`,
+    out: sql`on_sale = 1 AND stock IS NOT NULL AND stock <= 0 AND ${yield* available} <= 0`,
     low: sql`on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
     warnings: sql`on_sale = 1 AND stock IS NOT NULL AND low_since IS NOT NULL`,
   }[show];
@@ -68,7 +70,7 @@ export const listStock = Effect.fn("stock.list")(function* ({
     cursor: asked.cursor,
     total: asked.total,
     columns: "id",
-    from: "shop_variants",
+    from: "shop_variants v",
     where: { text, values },
     order:
       show === "all"

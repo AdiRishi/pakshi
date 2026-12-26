@@ -39,7 +39,7 @@ export const rowsOfDraft = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis;
   return [...values].map(([language, stored]): PreviewRow => {
     const shown = withSlugs(id, stored, language, addresses);
-    const { columns, more } = divide(collection.fields.values(), shown);
+    const { columns, more, folded } = divide(collection.fields.values(), shown);
     return {
       ...Object.fromEntries(columns),
       id,
@@ -47,6 +47,7 @@ export const rowsOfDraft = Effect.fnUntraced(function* (
       published_at: live.find((one) => one.language === language)?.published_at ?? now,
       seo: writeSeo(draft.seo[language] ?? {}),
       more: more ?? "{}",
+      folded,
     };
   });
 });
@@ -72,6 +73,7 @@ export function withDraft(collection: Collection, browser: string): Collection {
     "published_at",
     "seo",
     "more",
+    "folded",
     ...[...collection.fields.values()].flatMap(({ key, place }) =>
       place === "column" ? [key] : [],
     ),

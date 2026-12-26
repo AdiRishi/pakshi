@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { heldByOthers } from "../orders/held.ts";
 import { soldOut } from "../refusals.ts";
+import { available } from "./free.ts";
 
 /** Stops a batch if a draft keeps more than there is, beside what these others keep. */
 export const checkHeldStock = Effect.fnUntraced(function* (order: string, others: "all" | "older") {
@@ -13,7 +14,7 @@ export const checkHeldStock = Effect.fnUntraced(function* (order: string, others
     soldOut,
     sql`SELECT 1 FROM shop_holds h LEFT JOIN shop_variants v ON v.id = h.key
       WHERE h.order_id = ${order} AND h.kind = 'stock'
-        AND (v.id IS NULL OR v.stock < h.amount + ${yield* heldByOthers("stock", "h.key", order, others)})`,
+        AND (v.id IS NULL OR ${yield* available} < h.amount + ${yield* heldByOthers("stock", "h.key", order, others)})`,
   );
 });
 
@@ -21,7 +22,7 @@ export const checkHeldStock = Effect.fnUntraced(function* (order: string, others
 export const dropLostStock = Effect.fnUntraced(function* (order: string) {
   const { sql } = yield* Database;
   return sql<object>`DELETE FROM shop_holds AS h WHERE order_id = ${order} AND kind = 'stock'
-    AND amount > (SELECT v.stock - ${yield* heldByOthers("stock", "v.id", order)}
+    AND amount > (SELECT ${yield* available} - ${yield* heldByOthers("stock", "v.id", order)}
       FROM shop_variants v WHERE v.id = h.key)`;
 });
 

@@ -1,7 +1,7 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import type { Column, Filter, ListView } from "@repo/ui";
-import { lazy, type ComponentType } from "react";
+import { lazy, type ComponentType, type ReactNode } from "react";
 
 import { api } from "../../api.ts";
 import type { EditorWords } from "../../content/editor-words.ts";
@@ -14,7 +14,7 @@ import { asTree } from "./category-tree.ts";
 import { useCountColumn } from "./count-column.ts";
 import { categoryWords, listWords, pageWords } from "./list-words.ts";
 import { useProductNumbers, type OwnNumbers } from "./numbers.tsx";
-import { usePriceColumn } from "./price-column.ts";
+import { usePriceColumn } from "./price-column.tsx";
 import { useStockColumn } from "./stock-column.ts";
 import { useStockFilter } from "./stock-filter.ts";
 
@@ -24,16 +24,16 @@ interface Additions {
   readonly fields: Readonly<
     Record<string, ComponentType<EditProps & { id: string; values: Values }>>
   >;
-  readonly useColumns: <Row extends { readonly id: string }>(
+  readonly useColumns: <Row extends { readonly id: string; readonly title: string }>(
     rows: readonly Row[],
-  ) => readonly Column<Row>[];
+  ) => { columns: readonly Column<Row>[]; choice?: ReactNode; footer?: ReactNode };
   readonly useFilters: () => OwnFilters;
   /** The order of the whole list while nobody looks for something in it. */
   readonly arrange?: typeof asTree;
   /** What the list and the page say here in place of their usual words. */
   readonly words?: Readonly<Record<Language, Partial<ListWords>>>;
   /** What stands on the page beside the draft, and counts as soon as somebody saves it. */
-  readonly useNumbers: (id: string, isOnline: boolean) => OwnNumbers;
+  readonly useNumbers: (id: string, isOnline: boolean, values: Values) => OwnNumbers;
   readonly editorWords?: Readonly<Record<Language, Partial<EditorWords>>>;
   /** Copies an entry with more than its fields, such as the stock of a product. */
   readonly copyEntry?: (id: string, copy: string) => Promise<null>;
@@ -56,7 +56,7 @@ const noNumbers: OwnNumbers = {
 };
 const nothing: Additions = {
   fields: {},
-  useColumns: () => [],
+  useColumns: () => ({ columns: [] }),
   useFilters: () => noFilters,
   useNumbers: () => noNumbers,
 };
@@ -66,7 +66,10 @@ const forProducts: Additions = {
       default: (await loadPart(() => import("./product-variants.tsx"))).ProductVariants,
     })),
   },
-  useColumns: (rows) => [...usePriceColumn(rows), ...useStockColumn(rows)],
+  useColumns: (rows) => {
+    const prices = usePriceColumn(rows);
+    return { ...prices, columns: [...prices.columns, ...useStockColumn(rows)] };
+  },
   useFilters: useStockFilter,
   useNumbers: useProductNumbers,
   words: listWords,
@@ -76,7 +79,7 @@ const forProducts: Additions = {
 
 const forCategories: Additions = {
   ...nothing,
-  useColumns: useCountColumn,
+  useColumns: (rows) => ({ columns: useCountColumn(rows) }),
   arrange: asTree,
   words: categoryWords,
 };

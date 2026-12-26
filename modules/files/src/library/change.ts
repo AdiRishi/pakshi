@@ -1,3 +1,4 @@
+import { keepObjects } from "@repo/definition/hosting";
 import type { InputOf } from "@repo/module/contract";
 import { Database, isOneOf, Jobs, rowsOf, staffRefusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -93,6 +94,12 @@ export const remove = Effect.fn("files.delete")(function* ({ ids, sight }: Input
     WHERE ${isOneOf(sql, "file_id", ids)} AND NOT is_weak LIMIT 1`);
   if (needed) return yield* staffRefusal("in_use", forStaff.said("media.used"));
   yield* sql`DELETE FROM files_used WHERE ${isOneOf(sql, "file_id", ids)}`;
-  yield* Effect.all(forgetFiles(sql, sql`${isOneOf(sql, "id", ids)} AND in_library`));
+  yield* Effect.all(
+    forgetFiles(
+      sql,
+      sql`${isOneOf(sql, "id", ids)} AND in_library`,
+      (yield* Clock.currentTimeMillis) + keepObjects,
+    ),
+  );
   yield* yield* (yield* Jobs).save(cleanUpJob, {}, { key: "soon" });
 });

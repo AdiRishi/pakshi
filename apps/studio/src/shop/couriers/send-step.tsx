@@ -19,7 +19,7 @@ import { words } from "./words.ts";
 export function SendStep(props: StepProps) {
   const { order } = props;
   const text = useWords(words);
-  const hasCourier = Boolean(useSite().shop?.hasCouriers);
+  const hasCourier = Boolean(useSite().shop?.hasCouriers) && order.paidAt !== null;
   const all = useQuery({ ...couriersQuery, enabled: hasCourier });
   const packing = useQuery({ ...packingQuery(order), enabled: hasCourier });
   const [isByHand, setIsByHand] = useState(false);

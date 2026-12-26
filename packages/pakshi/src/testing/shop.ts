@@ -3,12 +3,12 @@ import {
   productsCollection,
   type SiteDefinition as Definition,
 } from "@repo/definition";
-import { wireMoney, type Json } from "@repo/definition/wire";
+import { wireMoney } from "@repo/definition/wire";
 import type { New, Money, ValueObject } from "@repo/module/site";
-import type { createStaffClient } from "@repo/staff-client";
 
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import type { ProductFields } from "../features/shop.ts";
+import type { publishing, Studio } from "./publishing.ts";
 
 interface NewProduct {
   readonly title: string;
@@ -16,8 +16,8 @@ interface NewProduct {
     /** Such as { Size: "S" }. Leave it out for a product that comes in one kind. */
     readonly options?: { readonly [name: string]: string };
     readonly price: Money;
-    /** The price before a sale. */
-    readonly was?: Money;
+    /** What its maker prints on it or suggests. */
+    readonly recommended?: Money;
     /** How many there are. Without it, this never runs out. */
     readonly stock?: number;
     /** The picture of just this one. */
@@ -81,29 +81,9 @@ export interface TestShop<S extends SiteDefinition> {
 
 const wire = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
 
-/** Saves values in wire form, and publishes the entry. */
-export type PutOnline = (
-  entry: { readonly collection: string; readonly id: string },
-  language: string,
-  values: { readonly [name: string]: Json },
-  /** The one that is there now. */
-  revision: string | null,
-  files?: readonly File[],
-) => Promise<void>;
+type Publishing = ReturnType<typeof publishing>;
 
-interface Studio {
-  readonly definition: Definition;
-  /** Publishes an entry in the first language of the site. */
-  readonly publish: (collection: string, values: ValueObject) => Promise<{ readonly id: string }>;
-  readonly putOnline: PutOnline;
-  readonly staff: ReturnType<typeof createStaffClient>;
-  /** Waits until everything that follows from a change is done. */
-  readonly settle: () => Promise<void>;
-}
-
-/** Does in Studio what staff do with a shop. */
-export function shopAsStaff({ definition, publish, putOnline, staff, settle }: Studio) {
-  const [language] = definition.languages;
+function productsAsStaff({ staff, settle }: Studio, { prepare, publish }: Publishing) {
   /** The product of each variant that a test made. */
   const products = new Map<string, string>();
   const categories = new Map<string, string>();
@@ -145,6 +125,62 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     await settle();
   };
 
+  return {
+    async addProduct({
+      variants,
+      categories: titles = [],
+      images = [],
+      ...values
+    }: NewProduct & ValueObject) {
+      const categoryIds: string[] = [];
+      for (const title of titles) categoryIds.push(await categoryOf(title));
+      const made = variants.map(
+        ({ options = {}, price, recommended, stock = null, image, ...facts }) => ({
+          stock,
+          price,
+          recommended,
+          item: {
+            id: crypto.randomUUID(),
+            options: Object.entries(options).map(([name, value]) => ({ name, value })),
+            image: image ?? null,
+            ...facts,
+          },
+        }),
+      );
+      const draft = await prepare(productsCollection, {
+        ...values,
+        images: images.map((image) => ({ image })),
+        categoryIds,
+        variants: made.map(({ item }) => item),
+      });
+      await staff.call("shop.set_prices", {
+        changes: made.map(({ item, price, recommended }) => ({
+          product: draft.id,
+          variant: item.id,
+          price: { from: null, to: wire(price) },
+          ...(recommended && { recommended: { from: null, to: wire(recommended) } }),
+        })),
+      });
+      for (const { item } of made) products.set(item.id, draft.id);
+      await count(made.map(({ item, stock }) => [item.id, stock]));
+      await draft.publish();
+      return { id: draft.id, variantIds: made.map(({ item }) => item.id) };
+    },
+    async setPrice(variantId: string, price: Money) {
+      const product = productOf(variantId);
+      const known = await staff.call("shop.prices", { products: [product] });
+      const now = known.find(({ variant }) => variant === variantId)?.price?.$money;
+      const from = now ? wireMoney(...now) : null;
+      await staff.call("shop.set_prices", {
+        changes: [{ product, variant: variantId, price: { from, to: wire(price) } }],
+      });
+      await settle();
+    },
+    setStock: async (variantId: string, stock: number) => count([[variantId, stock]]),
+  };
+}
+
+function ordersAsStaff({ staff, settle }: Studio) {
   /** An order with the lines of these variants. */
   const linesOf = async (id: string, things: { readonly [variantId: string]: number }) => {
     const order = await staff.call("orders.get", { order: id });
@@ -157,47 +193,48 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
   };
 
   return {
-    async addProduct({
-      variants,
-      categories: titles = [],
-      images = [],
-      ...values
-    }: NewProduct & ValueObject) {
-      const categoryIds: string[] = [];
-      for (const title of titles) categoryIds.push(await categoryOf(title));
-      const made = variants.map(({ options = {}, price, was, stock = null, image, ...facts }) => ({
-        stock,
-        item: {
-          id: crypto.randomUUID(),
-          options: Object.entries(options).map(([name, value]) => ({ name, value })),
-          price,
-          was: was ?? null,
-          image: image ?? null,
-          ...facts,
-        },
-      }));
-      const { id } = await publish(productsCollection, {
-        ...values,
-        images: images.map((image) => ({ image })),
-        categoryIds,
-        variants: made.map(({ item }) => item),
+    async send(
+      id: string,
+      { tracking, items }: Parameters<TestShop<SiteDefinition>["send"]>[1] = {},
+    ) {
+      await staff.call("orders.send", {
+        id,
+        ...(items && { items: (await linesOf(id, items)).things }),
+        tracking: tracking ?? null,
       });
-      for (const { item } of made) products.set(item.id, id);
-      await count(made.map(({ item, stock }) => [item.id, stock]));
-      return { id, variantIds: made.map(({ item }) => item.id) };
+      await settle();
     },
-    async setPrice(variantId: string, price: Money) {
-      const entry = { collection: productsCollection, id: productOf(variantId) };
-      const { state, languages } = await staff.call("content.open", entry);
-      const values = languages.find((one) => one.language === language)?.values ?? {};
-      // SAFETY: Every product has this list, and Pakshi keeps the form of its items.
-      const variants = values["variants"] as readonly { readonly id: string }[];
-      const priced = variants.map((variant) =>
-        variant.id === variantId ? { ...variant, price: wire(price) } : variant,
+    async takeBack(id: string, things: { readonly [variantId: string]: number }) {
+      const { order, things: asked } = await linesOf(id, things);
+      // What hasn't left can only be left out.
+      const froms = Map.groupBy(asked, ({ line }) =>
+        order.lines.some(({ id: one, withBuyer }) => one === line && withBuyer > 0)
+          ? ("buyer" as const)
+          : ("shelf" as const),
       );
-      await putOnline(entry, language, { variants: priced }, state?.revision ?? null);
+      for (const [from, some] of froms) {
+        const restocked = some.map((thing) => ({ ...thing, restock: true }));
+        const amount = await staff.call("orders.price_of", { id, from, things: restocked });
+        const once = crypto.randomUUID();
+        const taken = { id, once, from, things: restocked, amount };
+        await staff.call("orders.take_back_and_refund", taken);
+      }
+      await settle();
     },
-    setStock: async (variantId: string, stock: number) => count([[variantId, stock]]),
+    async cancel(id: string) {
+      await staff.call("orders.cancel", { id });
+      await settle();
+    },
+  };
+}
+
+/** Does in Studio what staff do with a shop. */
+export function shopAsStaff(definition: Definition, studio: Studio, content: Publishing) {
+  const [language] = definition.languages;
+  const { staff } = studio;
+  return {
+    ...productsAsStaff(studio, content),
+    ...ordersAsStaff(studio),
     async addDelivery({
       name,
       price,
@@ -235,38 +272,6 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
         most: most ?? null,
         isNew: true,
       });
-    },
-    async send(
-      id: string,
-      { tracking, items }: Parameters<TestShop<SiteDefinition>["send"]>[1] = {},
-    ) {
-      await staff.call("orders.send", {
-        id,
-        ...(items && { items: (await linesOf(id, items)).things }),
-        tracking: tracking ?? null,
-      });
-      await settle();
-    },
-    async takeBack(id: string, things: { readonly [variantId: string]: number }) {
-      const { order, things: asked } = await linesOf(id, things);
-      // What hasn't left can only be left out.
-      const froms = Map.groupBy(asked, ({ line }) =>
-        order.lines.some(({ id: one, withBuyer }) => one === line && withBuyer > 0)
-          ? ("buyer" as const)
-          : ("shelf" as const),
-      );
-      for (const [from, some] of froms) {
-        const restocked = some.map((thing) => ({ ...thing, restock: true }));
-        const amount = await staff.call("orders.price_of", { id, things: restocked });
-        const once = crypto.randomUUID();
-        const taken = { id, once, from, things: restocked, amount };
-        await staff.call("orders.take_back_and_refund", taken);
-      }
-      await settle();
-    },
-    async cancel(id: string) {
-      await staff.call("orders.cancel", { id });
-      await settle();
     },
   };
 }

@@ -52,10 +52,12 @@ const Listed = Schema.Struct({
   status: Schema.Literals(orderStatuses),
   /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
   missing: Schema.Int,
+  waiting: Schema.Int,
+  comesOn: Text,
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
   label: Schema.NullOr(Schema.Literals(["asked", "booked"])),
-  buyer: Order.fields.buyer,
+  buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   /** What is still to be sent. If that is nothing, what the buyer has or waits for. */
   things: Schema.Array(Named),
   /** `null` if the buyer collects it. */
@@ -63,6 +65,8 @@ const Listed = Schema.Struct({
   /** What the way of delivery was called. */
   delivery: Schema.String,
   total: StaffMoney,
+  /** The buyer pays at the door, and the couriers haven't brought all of it. */
+  isDueAtDoor: Schema.Boolean,
   /** What Pakshi or the bank gave back, or is about to. */
   refunded: Schema.NullOr(StaffMoney),
   /** When it was placed, or else when the buyer went on to pay. */
@@ -88,6 +92,8 @@ const Things = Schema.Array(
     restock: Schema.Boolean,
   }),
 ).check(Schema.isMinLength(1));
+
+export const ReturnedThings = Schema.fromJsonString(Things);
 
 /** Some pieces of a line, for a parcel. */
 const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
@@ -172,6 +178,8 @@ export const orders = contract("orders", {
             toSend: Schema.Int,
             /** Of these, how many aren't there. */
             missing: Schema.Int,
+            waiting: Schema.Int,
+            comesOn: Text,
             /** How many are in parcels that are back or lost, until somebody decides. */
             stranded: Schema.Int,
             /** How many the buyer has, or are on their way. */
@@ -191,6 +199,10 @@ export const orders = contract("orders", {
         /** What `total` includes, or `null` if the site has no tax. */
         tax: Schema.NullOr(StaffMoney),
         paidAt: Schema.NullOr(Time),
+        /** What the buyer paid, before refunds. */
+        paid: StaffMoney,
+        /** Staff may pack it, because it is paid or because the buyer pays at the door. */
+        isReleased: Schema.Boolean,
         /** An unpaid one ends then. `null` while the bank has the money. */
         payUntil: Schema.NullOr(Time),
         /**
@@ -212,6 +224,8 @@ export const orders = contract("orders", {
                 unfit: Schema.Int,
               }),
             ),
+            /** What the courier asks for at the door, or `null` if the buyer has paid before. */
+            collect: Schema.NullOr(StaffMoney),
             reportedAt: Schema.NullOr(Time),
             /** Whether somebody still has to say what of one that is back can be sold. */
             isUnseen: Schema.Boolean,
@@ -229,12 +243,20 @@ export const orders = contract("orders", {
           }),
         ),
         cancelledAt: Schema.NullOr(Time),
-        /** The payment in `money.payment`, with its refunds. */
+        /** `cash`: the buyer pays at the door. */
+        payBy: Schema.Literals(["online", "cash"]),
+        /** For the way to pay, as a line of the order. */
+        fee: Schema.NullOr(Schema.Struct({ title: Schema.String, amount: StaffMoney })),
+        /** What they still have to pay there. `null` if they pay online, or if the order is cancelled. */
+        due: Schema.NullOr(StaffMoney),
+        /** The payment in `money.payment`, with its refunds. The last one if couriers brought several. */
         payment: Text,
         /** Whether all of `refunded` has arrived. */
         isBack: Schema.Boolean,
         /** Why some of it hasn't, such as a bank that refused it, in sentences for staff. */
         refundProblems: Schema.Array(Schema.String),
+        /** Whether the buyer paid for items left out or in a parcel that never arrived. */
+        canRefundUnsent: Schema.Boolean,
         /**
          * What staff can leave out before it is sent. `some` is all but the last piece, because an order
          * without anything is a cancelled one.
@@ -259,7 +281,7 @@ export const orders = contract("orders", {
       reads: true,
     }),
     slips: operation({
-      says: "What goes into some parcels, and to whom, in the order that you ask for them.",
+      says: "Prepare slips in the requested order. The next bulk send checks the quantities on the latest slip.",
       input: {
         orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
         /** Of a single order: the parcel that has left, or what somebody has chosen for the next one. */
@@ -278,7 +300,10 @@ export const orders = contract("orders", {
           delivery: Schema.String,
           /** The language that the buyer reads, such as "en-GB". */
           language: Schema.String,
+          /** When it was paid, or placed if the buyer pays at the door. */
           paidAt: Time,
+          /** What the courier has to ask for at the door, such as "₹1,876", or `null`. */
+          collect: Text,
           /** What goes in now, or everything that the buyer has if nothing waits. */
           things: Schema.Array(Slipped),
           /** What comes in another parcel, because it isn't there or stays here for now. */
@@ -286,7 +311,7 @@ export const orders = contract("orders", {
         }),
       ),
       who: reading,
-      reads: true,
+      log: "never",
     }),
     send: operation({
       says: "Says that a parcel of an order was sent, with everything that is there or with some of it. The buyer gets an email about it.",
@@ -324,14 +349,14 @@ export const orders = contract("orders", {
       says: "Says that a buyer can come for an order. They get an email that says where and when.",
       input: { id: Schema.String, canTakeBack: Schema.optionalKey(Schema.Boolean) },
       output: Schema.Struct({ parcel: Schema.String }),
-      who: sending,
+      who: { ...sending, business: true },
       ...ofOrder,
     }),
     collected: operation({
       says: "Says that the buyer came for an order. It doesn't have to be ready first.",
       input: { id: Schema.String },
       output: Schema.Void,
-      who: sending,
+      who: { ...sending, business: true },
       ...ofOrder,
     }),
     step_back: operation({
@@ -376,21 +401,21 @@ export const orders = contract("orders", {
       says: "What was in a parcel that is back or lost waits to be sent again. What can't be sold any more is taken from the stock anew.",
       input: { id: Schema.String, parcel: Schema.Int },
       output: Schema.Void,
-      who: sending,
+      who: { ...sending, business: true },
       ...ofOrder,
     }),
     cancel_parcel: operation({
       says: "What was in a parcel that is back or lost isn't sent again, and no money goes back. What can be sold goes back into the stock.",
       input: { id: Schema.String, once, parcel: Schema.Int },
       output: Schema.Void,
-      who: editing,
+      who: { ...editing, business: true },
       ...ofOrder,
     }),
     cancel_parcel_and_refund: operation({
       says: "The same, and this much money goes back. `invalid` if it is more than is left of the payment.",
       input: { id: Schema.String, once, parcel: Schema.Int, amount: WireMoney },
       output: Schema.Void,
-      who: refunding,
+      who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
     }),
@@ -415,26 +440,34 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     price_of: operation({
-      says: "What the buyer paid for some things of an order, to suggest it before a refund.",
-      input: { id: Schema.String, things: Things },
+      says: "What the buyer paid for some things of an order, to suggest it before a refund. Ask with `shelf` for things of a parcel that is back or lost.",
+      input: { id: Schema.String, from, things: Things },
       output: WireMoney,
-      who: editing,
+      who: { ...editing, business: true },
       reads: true,
     }),
     take_back: operation({
       says: "Things came back, or can't be sent after all, and no money goes back. Also for the parcel of an order that was cancelled after it was sent.",
       input: { id: Schema.String, once, from, things: Things },
       output: Schema.Void,
-      who: editing,
+      who: { ...editing, business: true },
       ...ofOrder,
     }),
     take_back_and_refund: operation({
       says: "The same, and this much money goes back. `invalid` if it is more than is left of the payment.",
       input: { id: Schema.String, once, from, things: Things, amount: WireMoney },
       output: Schema.Void,
-      who: refunding,
+      who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
+    }),
+    prepare_cancel: operation({
+      says: "How much goes back if staff cancel the order, and who gives it back.",
+      input: { id: Schema.String },
+      output: Schema.Struct({ left: WireMoney, byHandAt: Text, wasByHand: Schema.Boolean }),
+      who: refunding,
+      reads: true,
+      waits: true,
     }),
     cancel: operation({
       says: "Cancels a whole order and gives back all that is left of the money. What wasn't sent goes back into the stock. The site hears `order.cancelled`.",
@@ -443,6 +476,12 @@ export const orders = contract("orders", {
       who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
+    }),
+    one: operation({
+      says: "One order of the shop by its ID. A cart whose buyer never placed the order has none.",
+      input: { id: Schema.String },
+      output: Schema.NullOr(Order),
+      reads: true,
     }),
     all: operation({
       says: "The orders of the shop for the site's code, the latest first.",

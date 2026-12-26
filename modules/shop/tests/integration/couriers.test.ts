@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 
-import { Couriers, CourierUnclear } from "../../src/runtime.ts";
-import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
+import { Couriers, CourierUnclear, pretendCouriers } from "../../src/runtime.ts";
+import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
 import { quote, sending } from "../courier.ts";
 import { minute, mira, openShop, pounds } from "../site.ts";
 
@@ -320,4 +320,47 @@ it("blocks test postage even when the key changes after the quote", async () => 
   await expect(send()).rejects.toMatchObject({ code: "condition" });
   expect(post.charges).toBe(0);
   expect((await get()).status).toBe("to_send");
+});
+
+it("books only the pieces already on the shelf", async () => {
+  const shop = await openShop({ courier: pretendCouriers });
+  await shop.staff("couriers.save", sending);
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 1] } });
+  const variant = jumper.ids["S"] ?? "";
+  await shop.staff("stock.expect", {
+    id: "more",
+    variant,
+    units: 1,
+    sells: true,
+    day: "2027-03-17",
+  });
+  const asha = browserOf(shop, "asha");
+  await asha.add(variant, 2);
+  const order = await asha.buy({ delivery: "post" });
+  const offer = await quote(shop, order);
+  const line = (await shop.staff("orders.get", { order })).lines[0]!.id;
+  const book = (quantity: number) =>
+    shop.staff("couriers.book", { ...offer, items: [{ line, quantity }] });
+  await expect(book(2)).rejects.toMatchObject({ code: "condition" });
+  await book(1);
+  expect(await shop.staff("orders.slips", { orders: [order] })).toMatchObject([
+    { things: [{ quantity: 1 }], later: [{ quantity: 1 }] },
+  ]);
+});
+
+it("keeps cash collection with staff when the courier only ships prepaid orders", async () => {
+  const shop = await openShop({ courier: pretendCouriers });
+  await shop.staff("couriers.save", sending);
+  await addDeliveries(shop);
+  await allowCash(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 1] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.orderWithCash();
+  await expect(quote(shop, id)).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("orders.send", { id, tracking: "RM1" });
+  expect((await shop.staff("orders.get", { order: id })).parcels).toMatchObject([
+    { tracking: "RM1", collect: pounds(1300) },
+  ]);
 });

@@ -5,9 +5,9 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Connection, type couriers } from "../contract/couriers.ts";
-import { checkChosen } from "../orders/pieces.ts";
-import { linesOf, toSendOf } from "../orders/rows.ts";
-import { paidOrder } from "../staff/refuse.ts";
+import { checkChosen, packableFor } from "../orders/pieces.ts";
+import { itemsIn, linesOf } from "../orders/rows.ts";
+import { releasedOrder } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Offered } from "./answers.ts";
 import { askCourier } from "./ask.ts";
@@ -27,11 +27,14 @@ export const orderToBook = Effect.fnUntraced(function* (
   id: string,
   items?: InputOf<typeof couriers, "book">["items"],
 ) {
-  const order = yield* paidOrder(id);
+  const order = yield* releasedOrder(id);
+  if (order.paid_at === null) return yield* refused(forStaff.said("order.unpaid"));
   if (order.collects) return yield* refused(forStaff.said("order.isCollected"));
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  if (!toSendOf(order, lines).length) return yield* refused(forStaff.said("order.changed"));
-  if (items) yield* checkChosen(items, lines);
+  const packable = yield* packableFor(id);
+  if (order.status !== "placed" || !itemsIn(lines).some((line) => packable(line) > 0))
+    return yield* refused(forStaff.said("order.changed"));
+  if (items) yield* checkChosen(items, lines, packable);
   if ((yield* waitingLabels([id])).has(id)) return yield* refused(forStaff.said("courier.waits"));
   return order;
 });

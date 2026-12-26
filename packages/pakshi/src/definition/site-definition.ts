@@ -134,13 +134,19 @@ export interface SiteDefinition {
   /**
    * Visitors can search by meaning, in their own words. Name the collections and the fields to look in,
    * as in `{ talks: ["title", "transcript"], essays: ["title", "body"] }`. Adds `site.search`. A private
-   * field can be in it: the entry is then found, and its words stay hidden.
+   * field can match only for visitors who may open the entry. Its words stay hidden.
    */
   search?: { readonly [collection: string]: readonly string[] };
   /**
    * Menus that staff arrange in Studio, as in `{ main: { label: "Main menu" } }`. Adds `site.menus`.
    */
   menus?: { readonly [name: string]: Menu };
+  /**
+   * Extra public paths for the sitemap, as in ["/$language/visit/open-day"]. Pakshi already lists
+   * published entries and pages without parameters other than $language. A page that redirects a
+   * guest or says noindex stays out.
+   */
+  sitemap?: readonly `/${string}`[];
   /** How Studio looks to the staff of this business. */
   studio?: {
     /** What you call its pages, as in `{ people: "Students", payments: "Fees" }`. A collection has a `label` of its own. */
@@ -158,9 +164,8 @@ export interface SiteDefinition {
   /**
    * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
    * (/pakshi/account), paying, and the address and delivery of an order. To use a page of your own,
-   * give its path here and show the component on it: `<SignIn />`, `<Account />`, `<Payment />` or
-   * `<Checkout />`. With or without pages of your own, `look` gives them the colours and the font of
-   * your site.
+   * give its path here and show the component on it: `<SignIn />`, `<Account />` or `<Payment />`.
+   * With or without pages of your own, `look` gives them the colours and the font of your site.
    */
   pages?: {
     /** Without it, these pages are white with black buttons, in the font of the visitor's device. */
@@ -174,6 +179,10 @@ export interface SiteDefinition {
     afterSignIn?: `/${string}`;
     account?: `/${string}`;
     payment?: `/${string}`;
+    /**
+     * Where `site.shop.checkout.start` leads. The page shows what `site.shop.checkout.open` gives, and
+     * `npx pakshi add checkout` copies a finished one. Without it, Pakshi has a page for that.
+     */
     checkout?: `/${string}`;
     /**
      * Where buyers come after they have paid, and where every email about their order leads. It gets

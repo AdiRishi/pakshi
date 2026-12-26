@@ -69,8 +69,11 @@ export async function moveData({ editions, runtimes, open, say }: Tools) {
     });
     say("Ready for the backup", (await moved.measure()).outcome, (await moved.open()).status);
     const runtime = await moved.openRuntime("restore");
+    const source = await walks.openRuntime("backup");
     await onComputer(
-      Effect.flatMap(openBackup(folder), (backup) => fillSite(runtime, backup)),
+      Effect.flatMap(openBackup(folder), (backup) =>
+        Effect.flatMap(source.erased, (erased) => fillSite(runtime, backup, erased)),
+      ),
       moved.passOn,
     );
     moved.want(online(movedBuild, runtimes.first));

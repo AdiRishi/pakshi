@@ -1,9 +1,10 @@
 import { readGiven } from "@repo/fields";
-import { Call, Refusal, type Thing, transaction } from "@repo/module/runtime";
+import { Call, Refusal, tell, type Thing, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { hasCheck } from "../checks/ask-site.ts";
+import { goods } from "../contract/goods.ts";
 import type { ImportedEntry, ImportInput, Outcomes } from "../contract/importing.ts";
 import {
   emptyDraft,
@@ -14,6 +15,7 @@ import {
 } from "../publishing/draft.ts";
 import { publishTogether } from "../publishing/publish.ts";
 import { shorterIn, valuesIn } from "../publishing/values-in.ts";
+import { queriesAtOnce } from "../queries.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { wholeOf } from "../studio/thing.ts";
@@ -124,8 +126,6 @@ const findPointing = Effect.fnUntraced(function* (collection: Collection, toSave
     pointsAt.get(one.id)?.has(other.id) === true || pointsAt.get(other.id)?.has(one.id) === true;
 });
 
-const queriesAtOnce = 6;
-
 const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: ToSave) {
   const entries = toSave.map(({ entry }) => entry);
   const known = yield* findImported(
@@ -143,13 +143,22 @@ const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: 
       })),
     { concurrency: queriesAtOnce },
   );
-  yield* storeDrafts(collection, drafts, [
+  const also = [
     yield* rememberImported(
       collection,
       toSave.map(({ entry: { id }, source }) => ({ id, source })),
     ),
     ...(yield* keepOldPaths(collection.name, entries)),
-  ]);
+  ];
+  const prices = entries.flatMap(({ id, prices: written = [] }) =>
+    written.map((price) => ({ product: id, ...price })),
+  );
+  yield* transaction(
+    Effect.gen(function* () {
+      yield* storeDrafts(collection, drafts, also);
+      if (prices.length) yield* tell(goods, "priced", { prices });
+    }),
+  );
 });
 
 export const saveImported = Effect.fn("data.saveImported")(function* ({

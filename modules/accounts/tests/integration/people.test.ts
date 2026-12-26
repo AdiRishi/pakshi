@@ -22,13 +22,45 @@ const change = async (site: Site, id: string, values: Json) => {
 async function addCaller(site: Site) {
   const caller = { name: "Ines", phone: "+230 5123 4567" };
   const added = await site.ask("accounts.create", { person: caller, invite: false });
-  expect(added).toMatchObject({ ok: { ...caller, email: null, hasAccount: false } });
+  expect(added).toMatchObject({
+    ok: { name: "Ines", phone: "+23051234567", email: null, hasAccount: false },
+  });
   const { id } = accountIn(added);
   expect(await change(site, id, { email: " Ines@Home.example" })).toMatchObject({
     ok: { email: ines, hasAccount: false },
   });
   return id;
 }
+
+it("finds people by their name and their school after an edit", async () => {
+  const site = await openSite({ accounts: { fields: { school } } });
+  const { id } = accountIn(
+    await site.ask("accounts.add", {
+      person: { email: ines, name: "Ines", school: "Hill Road" },
+      invite: null,
+    }),
+  );
+  await change(site, id, { name: "İpek", school: "École du Nord" });
+  expect(await site.ask("accounts.list", { ...everybody, search: "ipek" })).toMatchObject({
+    ok: { items: [{ id, name: "İpek" }] },
+  });
+  expect(
+    await site.ask("accounts.page", { ...everybody, where: { school: { contains: "ECOLE" } } }),
+  ).toMatchObject({ ok: { items: [{ id, school: "École du Nord" }] } });
+});
+
+it("finds somebody by their local number after they gave an international one", async () => {
+  const site = await openSite();
+  const id = await site.findOrAdd({
+    email: ines,
+    name: "Ines",
+    phone: "+44 7700 900123",
+    language: "fr",
+  });
+  expect(
+    await site.ask("accounts.list", { search: "07700 900123", limit: 10, cursor: null }),
+  ).toMatchObject({ ok: { items: [{ id }] } });
+});
 
 it("keeps somebody without an account away from the site's code until they sign in", async () => {
   const site = await openSite({ accounts: { fields: { school } } });
@@ -50,7 +82,7 @@ it("keeps somebody without an account away from the site's code until they sign 
   const details = await signIn(site, browser, ines);
   await browser.submit(details, "/pakshi/sign-in/details", { "field.school": "Hill Road" });
   expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
-    ok: { id, name: "Ines", phone: "+230 5123 4567", language: "en-GB", school: "Hill Road" },
+    ok: { id, name: "Ines", phone: "+23051234567", language: "en-GB", school: "Hill Road" },
   });
   await signIn(site, site.browser(), ines);
   expect(await site.events()).toMatchObject([
@@ -92,7 +124,7 @@ it("gives an account to somebody whom the site's code adds, and keeps what staff
   const id = await addCaller(site);
   const add = (name: string) =>
     site.ask("accounts.add", { person: { email: ines, name, school: "Hill Road" }, invite: {} });
-  const account = { id, name: "Ines", phone: "+230 5123 4567", school: "Hill Road" };
+  const account = { id, name: "Ines", phone: "+23051234567", school: "Hill Road" };
   // Anybody can type the address of somebody else into a form of the site.
   expect(await add("Mallory")).toMatchObject({ ok: account });
   expect(await add("Somebody else")).toMatchObject({ ok: account });

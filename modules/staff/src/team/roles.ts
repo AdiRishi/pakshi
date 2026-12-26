@@ -130,6 +130,7 @@ const ours = [
   "website.publish",
   "people.read",
   "people.edit",
+  "people.export",
   "payments.read",
   "payments.record",
   "payments.refund",

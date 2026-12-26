@@ -86,25 +86,24 @@ export function browserOf(
     const next = await send(url, hiddenIn((await get(url)).html));
     return { next, bank: bankOn(next) };
   };
-  /** Chooses a delivery on the page, whose script then writes the total of it into the form. */
+  /** Chooses a delivery on the page, whose script then writes into the form what the buyer sees. */
   const choose = ({ html }: SeenPage, form: Form) => ({
     ...form,
-    total:
-      new RegExp(`value="${form["delivery"]}"[^>]* data-amount="(\\d+)"`, "u").exec(html)?.[1] ??
-      "",
+    seen:
+      new RegExp(
+        `value="${form["delivery"]}"[^>]* data-${form["payBy"] === "cash" ? "cash-" : ""}seen="(\\w+)"`,
+        "u",
+      ).exec(html)?.[1] ?? "",
   });
-  /** Presses the button of the checkout. There is no bank for an order that costs nothing. */
+  /**
+   * Presses the button of the checkout, and goes on to the bank. There is none for an order that costs
+   * nothing. `url` is where they come back from it.
+   */
   const pressPay = async (url: string, seen: SeenPage, form: Form) => {
-    const next = await fill(url, seen, form);
-    const bank = bankOn(next);
-    if (bank === null && next.location === null) throw new Error(`Nobody can pay: ${next.text}`);
-    const [payment] = await shop.rows(
-      `SELECT secret FROM payments WHERE id = (SELECT payment_id FROM payments_attempts WHERE id = ?)`,
-      bank,
-    );
-    // The bank knows where the buyer comes back to.
-    const path = payment ? `/pakshi/pay/${String(payment["secret"])}` : next.location;
-    return { bank, url: path?.replace(/\/back$/u, "") ?? "" };
+    const { location, text } = await fill(url, seen, form);
+    if (location === null) throw new Error(`Nobody can pay: ${text}`);
+    const payment = location.replace(/\/(?:go|back)$/u, "");
+    return { url: payment, bank: location.endsWith("/go") ? bankOn(await get(location)) : null };
   };
   const comeBack = async (url: string) => {
     const back = await get(`${new URL(url, "https://loom.example").pathname}/back`);
@@ -145,6 +144,15 @@ export function browserOf(
       const url = await checkout();
       const page = await get(url);
       return pressPay(url, page, choose(page, form));
+    },
+    /** Orders with cash on delivery. It gives the ID of the order, or fails with what the page says. */
+    orderWithCash: async (form: Form = { delivery: "post" }) => {
+      const url = await checkout();
+      const page = await get(url);
+      const next = await fill(url, page, choose(page, { ...form, payBy: "cash" }));
+      if (next.location === null) throw new Error(`Nobody can order: ${next.text}`);
+      await shop.settle();
+      return orderAt(next);
     },
     /** All the way to the page of the site for people who paid. It gives the ID of the order. */
     buy: async (form: Form) => {
@@ -266,3 +274,16 @@ export async function stockOf(shop: Shop, product: string) {
 
 export const aWhile = 41 * 60_000;
 export { day };
+
+/** Staff switch cash on delivery on. */
+export const allowCash = (
+  shop: Shop,
+  { fee = 0, most = null }: { readonly fee?: number; readonly most?: number | null } = {},
+) =>
+  shop.staff("ways_to_pay.save_cash", {
+    isOn: true,
+    fee: pounds(fee),
+    most: most === null ? null : pounds(most),
+    onlyWhole: true,
+    deliveries: null,
+  });

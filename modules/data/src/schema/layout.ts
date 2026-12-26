@@ -98,11 +98,14 @@ export interface StoredField {
 
 /** One collection of a release, with the place of each value in the database. */
 export interface Collection {
+  readonly mainLanguage: string;
   readonly name: string;
   readonly definition: CollectionDefinition;
   readonly table: string;
   /** What a read selects from, as SQL. It is the table, unless somebody looks at drafts. */
   readonly source: string;
+  /** For a lookup by row number. SQLite otherwise reads the whole language or collection in date order. */
+  readonly byRow?: string;
   /** The same with an entry in each of its languages, where `source` has it in only one. */
   readonly everyLanguage?: string;
   /** The language of the page that reads it. An entry can come in another one. */
@@ -158,6 +161,7 @@ export function openCollection(
   name: string,
   definition: CollectionDefinition,
   placeOf: (table: string, key: string) => StoredField["place"],
+  mainLanguage: string,
 ): Collection {
   const table = tableOf(name, definition);
   const fields = Object.entries(fieldsOf(definition)).map(([field, value]) => {
@@ -166,6 +170,7 @@ export function openCollection(
     return [field, { name: field, field: value, key, place }] as const;
   });
   const collection: Collection = {
+    mainLanguage,
     name,
     definition,
     table,
@@ -197,6 +202,7 @@ export const tableColumns = (definition: Pick<CollectionDefinition, "made">) =>
         // What staff wrote for search engines and social media.
         "seo TEXT NOT NULL DEFAULT '{}'",
         "more TEXT NOT NULL DEFAULT '{}'",
+        "folded TEXT NOT NULL DEFAULT '{}'",
       ]
     : [
         "id TEXT PRIMARY KEY",
@@ -211,6 +217,7 @@ export const tableColumns = (definition: Pick<CollectionDefinition, "made">) =>
         // Staff can still see it for 30 days.
         "deleted_at INTEGER",
         "more TEXT NOT NULL DEFAULT '{}'",
+        "folded TEXT NOT NULL DEFAULT '{}'",
       ];
 
 const pathOf = (key: string) => literal(`$."${key}"`);
@@ -223,19 +230,25 @@ export function storedValue({ key, place, field }: StoredField, alias: string) {
   return `(${alias}.more ${isJson ? "->" : "->>"} ${pathOf(key)})`;
 }
 
-/** One amount of a price as a number. */
-export const amountIn = ({ key }: StoredField, currency: string, alias: string) =>
-  `(SELECT value ->> 1 FROM json_each(${alias}.more, ${pathOf(key)})
-    WHERE value ->> 0 = ${literal(currency)})`;
+/** Prices saved before the site added a currency come last in either order. */
+export function priceOrder(
+  { key }: StoredField,
+  currency: string,
+  alias: string,
+  direction: "asc" | "desc",
+) {
+  const path = literal(`$."${key}"[0]."${currency}"`);
+  return `coalesce(${alias}.more ->> ${path}, ${direction === "asc" ? Number.MAX_SAFE_INTEGER : -1})`;
+}
 
 /** Takes the amounts in currencies that its field no longer has out of a price, as SQL. */
 export function withoutDroppedIn({ key, field }: StoredField, alias: string) {
   if (field.kind !== "price") return undefined;
-  const amounts = `json_each(${alias}.more, ${pathOf(key)})`;
-  const isOurs = `value ->> 0 IN (${field.currencies.map(literal).join(", ")})`;
+  const amounts = `json_each(${alias}.more, ${literal(`$."${key}"[0]`)})`;
+  const isOurs = `key IN (${field.currencies.map(literal).join(", ")})`;
   return {
     set: `more = json_set(more, ${pathOf(key)},
-      (SELECT json_group_array(json(value)) FROM ${amounts} WHERE ${isOurs}))`,
+      (SELECT json_array(json_group_object(key, value)) FROM ${amounts} WHERE ${isOurs}))`,
     when: `EXISTS (SELECT 1 FROM ${amounts} WHERE NOT ${isOurs})`,
   };
 }

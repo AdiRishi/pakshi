@@ -13,8 +13,9 @@ import {
   type SiteDefinition,
   siteFormat,
 } from "@repo/definition";
+import { WireMoney } from "@repo/definition/schema";
 import { inEnglish } from "@repo/definition/texts";
-import { type Json, type WireMoney } from "@repo/definition/wire";
+import type { Json } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
 import { invoices, type IssuerForm } from "@repo/invoices/contract";
@@ -55,12 +56,15 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import type { couriers } from "../src/contract/couriers.ts";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
+import type { waysToPay } from "../src/contract/staff/ways.ts";
 import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
 import {
@@ -94,7 +98,11 @@ const shop = {
   path: "/$language/products/$slug",
   fields: { maker: { kind: "text", optional: true } },
 } as const;
-const siteWith = (deliverTo: readonly string[], fields: Fields = shop.fields): SiteDefinition => ({
+const siteWith = (
+  deliverTo: readonly string[],
+  fields: Fields = shop.fields,
+  hear: readonly string[] = [],
+): SiteDefinition => ({
   format: siteFormat,
   name: "Moor & Loom",
   timeZone: "Europe/London",
@@ -103,11 +111,18 @@ const siteWith = (deliverTo: readonly string[], fields: Fields = shop.fields): S
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   payments: { currencies: { GBP: "pretend" } },
   shop: { ...shop, deliverTo, fields },
-  collections: shopCollections({ ...shop, deliverTo, fields }, "GBP"),
+  collections: shopCollections({ ...shop, deliverTo, fields }),
   pages: {},
   secrets: [],
   handlers: {
-    events: ["order.paid", "order.cancelled", "payment.paid", "payment.refunded"].map((event) => ({
+    events: [
+      "order.placed",
+      "order.paid",
+      "order.cancelled",
+      "payment.paid",
+      "payment.refunded",
+      ...hear,
+    ].map((event) => ({
       event,
       name: "Hear it",
     })),
@@ -150,6 +165,36 @@ export const mira: Staff = {
   language: "en",
 };
 
+export const pounds = (minorUnits: number): typeof WireMoney.Type => ({
+  $money: [minorUnits, "GBP"],
+});
+const readVariants = Schema.decodeUnknownOption(
+  Schema.Array(
+    Schema.StructWithRest(
+      Schema.Struct({
+        id: Schema.optionalKey(Schema.String),
+        price: Schema.optionalKey(WireMoney),
+      }),
+      [Schema.Record(Schema.String, Schema.Json)],
+    ),
+  ),
+);
+/** Tests write the price beside the size. It is saved apart from the product. */
+function readPriced(values: { readonly [field: string]: Json }) {
+  const variants = Option.getOrUndefined(readVariants(values["variants"]))?.map((variant) => ({
+    ...variant,
+    id: variant.id ?? crypto.randomUUID(),
+  }));
+  if (!variants) return { ...values, prices: [] };
+  return {
+    ...values,
+    variants: variants.map((variant) =>
+      Object.fromEntries(Object.entries(variant).filter(([name]) => name !== "price")),
+    ),
+    prices: variants.flatMap(({ id, price }) => (price ? [{ variant: id, price }] : [])),
+  };
+}
+
 /** In Britain, and registered for its VAT. */
 const kendal: IssuerForm = {
   legalName: "Moor & Loom Ltd",
@@ -178,9 +223,11 @@ const kendal: IssuerForm = {
   ],
 };
 
-export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits, "GBP"] });
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 interface ShopOptions {
+  readonly hear?: readonly string[];
+  /** What another service hears, which the site's own code doesn't. */
+  readonly tells?: readonly string[];
   readonly courier?: Layer.Layer<Couriers>;
   readonly missingKeys?: readonly string[];
   readonly deliverTo?: readonly string[];
@@ -192,6 +239,8 @@ interface ShopOptions {
   readonly also?: Module<never>;
 }
 export async function openShop({
+  hear = [],
+  tells = [],
   courier,
   missingKeys = [],
   deliverTo = ["GB", "IE"],
@@ -199,7 +248,10 @@ export async function openShop({
   collections,
   also,
 }: ShopOptions = {}) {
-  const plain = siteWith(deliverTo);
+  const plain: SiteDefinition = {
+    ...siteWith(deliverTo, shop.fields, hear),
+    webhooks: { feed: { events: tells } },
+  };
   const definition = {
     ...plain,
     ...(courier && {
@@ -325,6 +377,17 @@ export async function openShop({
     );
   if (seller) await saveSeller({});
 
+  const staff = site.asking<
+    | CallsOf<typeof ShopStaffCalls>
+    | OperationsOf<
+        | typeof money
+        | typeof orders
+        | typeof waysToPay
+        | typeof couriers
+        | typeof stock
+        | typeof taxes
+      >
+  >();
   return {
     saveSeller,
     now: () => clock.now,
@@ -334,7 +397,12 @@ export async function openShop({
       await work();
       return rowsRead - before;
     },
-    events: site.events,
+    /** What the site has heard of money and of what ended. */
+    get events() {
+      return site.events.filter(({ name }) => name !== "order.placed");
+    },
+    /** All that it has heard, also of orders before their money. */
+    heard: site.events,
     emails,
     during,
     settle,
@@ -358,10 +426,7 @@ export async function openShop({
       return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
-    staff: site.asking<
-      | CallsOf<typeof ShopStaffCalls>
-      | OperationsOf<typeof money | typeof orders | typeof stock | typeof taxes | typeof couriers>
-    >(),
+    staff,
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     data: site.asking<OperationsOf<typeof data>>(),
     fetchPage: site.serve(pages.handler),
@@ -393,8 +458,10 @@ export async function openShop({
     changeAddress: (account: string, before: string, now: string) =>
       during(tell(accounts, "readdressed", { account, before, now, proven: before })),
     /** Somebody deletes their account. */
-    erase: (account: string) =>
-      during(tell(accounts, "erased", { account, addresses: [`${account}@home.example`] })),
+    erase: (account: string, restoring = false) =>
+      during(
+        tell(accounts, "erased", { account, restoring, addresses: [`${account}@home.example`] }),
+      ),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(
@@ -404,7 +471,14 @@ export async function openShop({
     ) {
       const entry = { collection: productsCollection, id };
       const [language = "en-GB"] = languages;
-      const saved = await during(saveDraft({ ...entry, language, values, revision }));
+      const { prices, ...product } = readPriced(values);
+      const known = await staff("shop.prices", { products: [id] });
+      const changes = prices.map(({ variant, price }) => {
+        const now = known.find((one) => one.variant === variant)?.price?.$money;
+        return { product: id, variant, price: { from: now ? { $money: now } : null, to: price } };
+      });
+      if (changes.length) await staff("shop.set_prices", { changes });
+      const saved = await during(saveDraft({ ...entry, language, values: product, revision }));
       await during(publish({ ...entry, languages, revision: saved.revision }));
       const [row] = await rows(
         "SELECT revision FROM pakshi_entries WHERE collection = ? AND id = ?",
@@ -417,7 +491,7 @@ export async function openShop({
     },
     /** Puts a release online whose products have other fields of the site's own. */
     changeFields: async (fields: Fields) => {
-      const changed = siteWith(deliverTo, fields);
+      const changed = siteWith(deliverTo, fields, hear);
       await site.release(changed);
       await during(shopModule.whenLive?.(changed) ?? Effect.void);
       await settle();

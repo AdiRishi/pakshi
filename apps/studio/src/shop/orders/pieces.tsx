@@ -6,12 +6,12 @@ import type { Order } from "../data.ts";
 import { type Chosen, chosenOf, Counts } from "./counts.tsx";
 import { words } from "./words.ts";
 
+export const packable = (line: Order["lines"][number]) => line.toSend - line.missing - line.waiting;
+
 /** What still has to be sent, and how much of it is there. */
 export const piecesOf = ({ lines: all }: Order) => {
   const lines = all.filter(({ toSend }) => toSend > 0);
-  const counts: Chosen = Object.fromEntries(
-    lines.map(({ id, toSend, missing }) => [id, toSend - missing]),
-  );
+  const counts: Chosen = Object.fromEntries(lines.map((line) => [line.id, packable(line)]));
   return { lines, counts };
 };
 
@@ -40,19 +40,13 @@ export function Pieces({ order, counts, onChange, error, otherWay }: PiecesProps
   const text = useWords(words);
   const { lines } = piecesOf(order);
   // Whoever packs sends what is there, unless they choose something else.
-  const [isPart, setIsPart] = useState(order.missing > 0);
+  const [isPart, setIsPart] = useState(order.missing + order.waiting > 0);
   const items = sum(chosenOf(lines, counts).map(({ quantity }) => quantity));
   const all = sum(lines.map(({ toSend }) => toSend));
   return (
     <>
       {isPart && (
-        <Counts
-          lines={lines}
-          mostOf={({ toSend }) => toSend}
-          counts={counts}
-          onChange={onChange}
-          error={error}
-        />
+        <Counts lines={lines} mostOf={packable} counts={counts} onChange={onChange} error={error} />
       )}
       <div className="-ms-3 flex flex-wrap empty:hidden">
         {!isPart && all > 1 && (

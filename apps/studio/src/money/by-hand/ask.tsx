@@ -1,5 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import {
+  askToLeave,
   CheckField,
   FieldRow,
   FormDialog,
@@ -11,7 +12,7 @@ import {
   type Action,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useBlocker, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
@@ -38,6 +39,7 @@ export function useAskForMoney() {
     navigate({
       search: (now) => ({ ...now, asks: next ? true : undefined }),
       replace: !next,
+      ignoreBlocker: !next,
     }).catch(reportError);
   };
   const mayAsk = useCan()("payments.record");
@@ -110,8 +112,12 @@ function Bill({ currencies, onClose }: BillProps) {
         });
         toast.success(text.askDone);
         await refreshShopAndMoney(client);
-        await navigate({ to: "/payments/$id", params: { id } });
+        await navigate({ to: "/payments/$id", params: { id }, ignoreBlocker: true });
       }),
+  });
+  useBlocker({
+    disabled: !form.hasChanges,
+    shouldBlockFn: async () => form.isSaving || !(await askToLeave()),
   });
   const { currency, sends } = form.values;
   return (

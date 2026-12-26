@@ -16,6 +16,7 @@ import { useState } from "react";
 import { Anchor } from "../../components/anchor.tsx";
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
+import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import { type Booking, usePacking } from "../couriers/data.ts";
 import { usePrintLabel } from "../couriers/print-label.ts";
@@ -100,12 +101,14 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
   const now = useNow();
   const canSend = useCan()("orders.fulfil");
   const describe = useThings();
+  const money = useMoney();
   const call = useOrderCall();
   const printLabel = usePrintLabel();
   const cancelLabel = useCancelLabel(order);
   const [open, setOpen] = useState<"tracking" | "back">();
   const close = () => setOpen(undefined);
-  const { id, number, state, sentAt, tracking, trackingUrl, things, decided, isUnseen } = parcel;
+  const { id, number, state, sentAt, tracking, trackingUrl, things, decided, isUnseen, collect } =
+    parcel;
   if (sentAt === null) return null;
   const isTold = whenTold(parcel, sentAt) !== null;
   const contents = order.lines.flatMap((line) => {
@@ -143,6 +146,9 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
               {text.reportedAt[state](momentInside(parcel.reportedAt ?? sentAt))}
             </Mark>
           </p>
+        )}
+        {collect && order.status !== "cancelled" && (state === "sent" || state === "delivered") && (
+          <p>{(state === "sent" ? text.collectsCash : text.broughtCash)(money(collect))}</p>
         )}
         {booking && <WithCourier parcel={parcel} booking={booking} />}
         {state === "back" && !isUnseen && unfit > 0 && <p>{text.unfit(unfit)}</p>}
