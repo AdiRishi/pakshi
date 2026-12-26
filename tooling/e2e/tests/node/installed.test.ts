@@ -1,26 +1,28 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtempDisposable,
+  readdir,
+  readFile,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { workerCompatibility } from "@repo/definition/hosting";
 import { builtWorker } from "@repo/local";
 import { Miniflare } from "miniflare";
-import { afterAll, beforeAll, expect, it, onTestFinished } from "vitest";
+import { aroundAll, expect, it } from "vitest";
 import zod from "zod/package.json" with { type: "json" };
 
 import { openBuiltSite } from "./built-site";
-import { siteEnv as env, startDev } from "./dev-server";
+import { type OnCleanup, siteEnv as env, startDevWithCleanup, workspace } from "./dev-server";
 
 const run = promisify(execFile);
-const packages = {
-  pakshi: "packages/pakshi",
-  "@pakshi/module": "packages/pakshi-module",
-  "@pakshi/cli": "apps/cli",
-};
 const canary = "secret-that-must-stay-on-this-computer";
-const workspace = resolve(import.meta.dirname, "../../../..");
 
 const siteCode = `
 import { content, defineSite, field, single } from "pakshi";
@@ -59,47 +61,76 @@ import { site } from "../site";
 site.workflow("remind", { input: {}, run: async () => void z.string() });
 `;
 
-let folder: string;
-let site: string;
-const inSite = (file: string, ...args: readonly string[]) =>
-  run(process.execPath, [join(site, "node_modules", file), ...args], { cwd: site, env });
+let starter: string;
 
 /** Makes a site as `npm create pakshi` does, with the packages as npm would get them. */
-beforeAll(async () => {
+aroundAll(async (runSuite) => {
   // Beside pnpm's store, so that it links the files of the packages instead of copying them.
   const cache = join(homedir(), ".cache");
   await mkdir(cache, { recursive: true });
-  folder = await mkdtemp(join(cache, "pakshi-installed-"));
-  site = join(folder, "my-club");
+  await using folder = await mkdtempDisposable(join(cache, "pakshi-installed-"));
   const pack = async (source: string) => {
-    const { stdout, stderr } = await run("pnpm", ["pack", "--pack-destination", folder], {
-      cwd: join(workspace, source),
-      env: { ...env, CLOUDFLARE_API_TOKEN: canary },
-    });
+    const { stdout, stderr } = await run(
+      "pnpm",
+      ["pack", "--json", "--pack-destination", folder.path],
+      {
+        cwd: join(workspace, source),
+        env: { ...env, CLOUDFLARE_API_TOKEN: canary },
+      },
+    );
     expect(stdout + stderr).not.toContain(canary);
+    const { filename }: { filename: string } = JSON.parse(stdout);
+    return filename;
   };
-  await Promise.all([...Object.values(packages), "apps/create-pakshi"].map(pack));
-  const archives = await readdir(folder);
-  const archiveOf = (name: string) => {
-    const start = `${name.replace("@", "").replace("/", "-")}-0`;
-    return join(folder, archives.find((file) => file.startsWith(start)) ?? "");
-  };
-  await run("tar", ["-xf", archiveOf("create-pakshi")], { cwd: folder });
+  const [create, pakshi, cli, module] = await Promise.all([
+    pack("apps/create-pakshi"),
+    pack("packages/pakshi"),
+    pack("apps/cli"),
+    pack("packages/pakshi-module"),
+  ]);
+  await run("tar", ["-xf", create], { cwd: folder.path });
   await run(process.execPath, ["package/index.js", "my-club", "--no-install"], {
-    cwd: folder,
+    cwd: folder.path,
     env: { ...env, npm_config_user_agent: "pnpm" },
   });
-  const manifest = JSON.parse(await readFile(join(site, "package.json"), "utf8"));
-  for (const name of Object.keys(packages)) manifest.devDependencies[name] = archiveOf(name);
-  delete manifest.dependencies.pakshi;
+  starter = join(folder.path, "my-club");
+  const path = join(starter, "package.json");
+  const manifest: {
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+  } = JSON.parse(await readFile(path, "utf8"));
+  manifest.dependencies.pakshi = pakshi;
+  manifest.devDependencies["@pakshi/cli"] = cli;
+  manifest.devDependencies["@pakshi/module"] = module;
   manifest.dependencies.zod = zod.version;
-  await writeFile(join(site, "package.json"), JSON.stringify(manifest));
-  await run("pnpm", ["install", "--prefer-offline"], { cwd: site });
+  await writeFile(path, JSON.stringify(manifest));
+  await run("pnpm", ["install", "--prefer-offline"], { cwd: starter });
+  await runSuite();
 }, 120_000);
-afterAll(() => rm(folder, { recursive: true }));
 
-it("checks and builds a new site, and has the command", async () => {
-  const { stdout } = await inSite("@pakshi/cli/index.js", "--help");
+async function newSite(onCleanup: OnCleanup) {
+  const site = await mkdtempDisposable(join(dirname(starter), "site-"));
+  onCleanup(() => site.remove());
+  // Share pnpm's packages, but keep Vite's caches in each site's own node_modules.
+  const packages = join(starter, "node_modules/.pnpm");
+  await cp(starter, site.path, {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: (path) => path !== packages,
+  });
+  await symlink(packages, join(site.path, "node_modules/.pnpm"));
+  return site.path;
+}
+
+const command = (site: string, ...args: readonly string[]) =>
+  run(process.execPath, [join(site, "node_modules/@pakshi/cli/index.js"), ...args], {
+    cwd: site,
+    env,
+  });
+
+it("checks and builds a new site, and has the command", async ({ onTestFinished }) => {
+  const site = await newSite(onTestFinished);
+  const { stdout } = await command(site, "--help");
   expect(stdout).toContain("Build the site and put it online");
   await run("pnpm", ["run", "check"], { cwd: site, env });
   await run("pnpm", ["run", "build"], { cwd: site, env });
@@ -107,7 +138,10 @@ it("checks and builds a new site, and has the command", async () => {
   expect(JSON.parse(await readFile(output, "utf8"))).toMatchObject({ name: "My site" });
 }, 60_000);
 
-it("shows emails and missing secrets during development, and takes an import", async () => {
+it("shows emails and missing secrets during development, and takes an import", async ({
+  onTestFinished,
+}) => {
+  const site = await newSite(onTestFinished);
   await writeFile(join(site, "src/site.ts"), siteCode);
   await writeFile(join(site, "src/routes/weather.ts"), weatherRoute);
   await writeFile(join(site, ".dev.vars"), "WEATHER_KEY=sunny\n");
@@ -117,7 +151,7 @@ it("shows emails and missing secrets during development, and takes an import", a
   const entry = { fields: { title: "Storm", body: "<p>Rain.</p>" }, oldAddresses: ["/7.html"] };
   await writeFile(join(site, "old/storm.json"), JSON.stringify(entry));
 
-  const { address, see, printed } = await startDev(site);
+  const { address, see, printed } = await startDevWithCleanup(onTestFinished, site);
   await see(/SMS_KEY=\.\.\./u);
   expect(printed()).not.toContain("WEATHER_KEY=");
   expect(await (await fetch(`${address}/weather`)).text()).toBe("sunny");
@@ -130,13 +164,13 @@ it("shows emails and missing secrets during development, and takes an import", a
   });
   await see(/Email to asha@example\.com\n +Subject: \d{4} \d{4} is your code/u);
 
-  await inSite("@pakshi/cli/index.js", "import", "news", "old", "--local", "--publish");
+  await command(site, "import", "news", "old", "--local", "--publish");
   const old = await fetch(`${address}/7.html`, { redirect: "manual" });
   expect(old.status).toBe(301);
   expect(old.headers.get("Location")).toBe(`${address}/news/storm`);
 }, 60_000);
 
-it.each([
+it.for([
   {
     prefix: "acme",
     name: "Acme",
@@ -153,7 +187,9 @@ it.each([
   },
 ])(
   "starts the hosted Workers for $prefix from the installed command",
-  async (organization) => {
+  { timeout: 60_000 },
+  async (organization, { onTestFinished }) => {
+    const site = await newSite(onTestFinished);
     const cli = join(site, "node_modules/@pakshi/cli");
     const { prefix, name, domains, email, look } = organization;
     const settings = {
@@ -165,11 +201,11 @@ it.each([
     };
     const { prepareHosted } = await import(`${cli}/hosted.js`);
     const prepared: { site: string; engine: string; edge: string } = await prepareHosted(
-      join(folder, prefix),
+      join(site, prefix),
       { ...organization, administrator: canary },
       { ...settings, token: canary },
     );
-    const entries = await readdir(join(folder, prefix), {
+    const entries = await readdir(join(site, prefix), {
       recursive: true,
       withFileTypes: true,
     });
@@ -180,6 +216,7 @@ it.each([
     const output = prepared.site;
     const { definition, address, runtime } = await openBuiltSite({
       output,
+      onCleanup: onTestFinished,
       assets: join(output, "workers/default/assets"),
       worker: await readFile(join(cli, "local-worker.js"), "utf8"),
       secrets: {
@@ -271,5 +308,4 @@ it.each([
     const absent = await edge.fetch(`https://admin.${settings.sitesDomain}/`);
     expect(absent.status).toBe(404);
   },
-  60_000,
 );
