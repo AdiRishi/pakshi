@@ -71,7 +71,7 @@ async function isRunning(workersList: string, name: string) {
 }
 
 /** So long after a saved file the app can have another definition. Wrangler builds it first. */
-const patience = 10_000;
+const patience = 30_000;
 
 /**
  * Runs `wrangler dev` for an app without Vite, and Pakshi beside it. It is over when Wrangler ends,
@@ -164,9 +164,19 @@ export async function developWithWrangler(
     }
   }
   const following = follow();
+  let written = Promise.resolve();
+  let isWaiting = false;
   const watcher = watch(join(root, "src"), { recursive: true }, () => {
-    writeGenerated(root).catch((error: Error) => terminal.error(`Pakshi: ${error.message}`));
     askUntil = Math.max(askUntil, Date.now() + patience);
+    // One after the other, or what an earlier save looked like could be written last.
+    if (isWaiting) return;
+    isWaiting = true;
+    written = written.then(async () => {
+      isWaiting = false;
+      await writeGenerated(root).catch((error: Error) =>
+        terminal.error(`Pakshi: ${error.message}`),
+      );
+    });
   });
   const endClock = pakshi.keepClock();
 
