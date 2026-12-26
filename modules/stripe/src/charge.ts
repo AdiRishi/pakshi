@@ -60,6 +60,10 @@ export function charges(api: StripeApi) {
       const earlier = yield* look(charge);
       if (earlier) return earlier;
       const { customer, method } = partsOf(charge.method);
+      const { email } = charge.buyer;
+      // They can have another address by now, and Stripe sends its receipts to this one.
+      if (email !== null)
+        yield* Effect.ignore(api.post(`customers/${customer}`, Schema.Struct({}), { email }));
       return yield* api
         .post(
           "payment_intents",
