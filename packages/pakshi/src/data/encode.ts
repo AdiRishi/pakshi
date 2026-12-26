@@ -18,6 +18,7 @@ import type {
 } from "@repo/module/site";
 
 import { problemWith, RefusalError } from "../refusal.ts";
+import { isNow } from "../time.ts";
 
 /** A visitor can have made up the name, in a form that the site passes on. So the log keeps this out. */
 class UnknownName extends Error {
@@ -190,10 +191,17 @@ export const encodeRecord = (
 const isMoney = (value: ValueObject): value is ValueObject & Money =>
   "minorUnits" in value && "currency" in value;
 
+/** A filter relative to site.now() asks the same question on the next request. */
+export const relativeDates = new WeakSet<object>();
+
 function encodeTest(name: string, value: Value): Json {
   if (value === undefined)
     throw new UnknownName(`The filter ${name} is undefined. Leave it out to match all.`);
-  if (value instanceof Date) return encodeDate(value, name);
+  if (value instanceof Date) {
+    const date = encodeDate(value, name);
+    if (isNow(value) && /\.(?:gt|gte|lt|lte)$/u.test(name)) relativeDates.add(date);
+    return date;
+  }
   if (Array.isArray(value)) return value.map((one: Value) => encodeTest(name, one));
   if (!(value instanceof Object)) return value;
   // SAFETY: Dates and lists are gone, so this is an amount or a test such as `{ gte: 2 }`.

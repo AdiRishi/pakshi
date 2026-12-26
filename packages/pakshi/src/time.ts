@@ -6,8 +6,16 @@ export const moveClock = (milliseconds: number) => {
   ahead = milliseconds;
 };
 
+const readings = new WeakMap<Date, number>();
+
 /** The time that a site sees. */
-export const now = () => new Date(Date.now() + ahead);
+export function now() {
+  const date = new Date(Date.now() + ahead);
+  readings.set(date, date.getTime());
+  return date;
+}
+
+export const isNow = (date: Date) => readings.get(date) === date.getTime();
 
 const zoned = (timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(now().getTime()).toZonedDateTimeISO(timeZone);
