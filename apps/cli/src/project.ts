@@ -127,7 +127,7 @@ const askForCloudProject = Effect.gen(function* () {
   const projects = yield* talkingToCloud(cloud.account.projects());
   if (!projects.length)
     return yield* new ProjectIncomplete({
-      reason: `You have no project on Pakshi Cloud yet. Make one at ${new URL("/projects", site).href}.`,
+      reason: `You have no site on Pakshi Cloud yet. A lead of your team makes one at ${new URL("/sites/new", site).href}.`,
     });
   if (!(yield* canAsk))
     return yield* new ProjectIncomplete({

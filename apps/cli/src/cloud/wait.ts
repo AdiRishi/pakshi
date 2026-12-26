@@ -38,9 +38,9 @@ export const waitUntilDone = Effect.fnUntraced(
 /** The same for a build that has to be live then. */
 export const waitUntilLive = Effect.fnUntraced(function* (project: CloudProject, build: string) {
   const status = yield* waitUntilDone(project, build);
-  const { live, refused, suspended } = status;
+  const { live, refused, takenOffline } = status;
   if (refused?.build === build) return yield* new Refused(refused);
-  if (suspended || live?.build !== build)
+  if (takenOffline || live?.build !== build)
     return yield* new Refused({
       reason: `Something else was wanted for ${project.name} while this command waited. \`npx pakshi status\` shows what is live.`,
     });

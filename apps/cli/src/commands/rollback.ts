@@ -30,7 +30,7 @@ export const rollback = ({ release: wanted }: { readonly release: number | null 
       const live =
         release === earlier
           ? `Release ${release} is live.`
-          : `What was release ${earlier} is live again, now as release ${release} and instead of ${from}. The data is the same as before.`;
+          : `What was release ${earlier} is live again, now as release ${release} and instead of ${from}. The data is the same as before. ${isSpreading}`;
       const source = hasSource
         ? `This folder still has the newer source. \`npx pakshi pull ${name} ../${name}-${release} --release ${release}\` gets the one that is live now.`
         : `This folder still has the newer source, and Pakshi Cloud has none of the release that is live now.`;

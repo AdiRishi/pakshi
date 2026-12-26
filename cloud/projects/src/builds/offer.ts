@@ -51,16 +51,18 @@ export const filesMissing = (manifest: BuildManifest, known: ReadonlyMap<string,
 
 /**
  * Takes the manifest of a build, and says which of its files the platform doesn't have yet. The CLI
- * uploads those with `PUT` and asks again. The build can be deployed once nothing is missing.
+ * uploads those with `PUT` and asks again. The build can be deployed once nothing is missing. `needed`
+ * are the builds that have to stay, the most important first.
  */
 export const offerBuild = Effect.fn("offerBuild")(function* (
   project: Project,
   manifest: BuildManifest,
+  needed: readonly string[],
 ) {
   yield* checkLimits(manifest);
   // Before the look at what is there, so that another offer doesn't delete the files of this one.
   const build = yield* writeBuild(project, manifest);
-  const known = yield* tidyBuilds(project, { build, manifest });
+  const known = yield* tidyBuilds(project, { build, manifest }, needed);
   const missing = yield* Effect.forEach(
     filesMissing(manifest, known),
     ({ hash, size }) =>
