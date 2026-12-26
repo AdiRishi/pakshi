@@ -14,9 +14,9 @@ export type VisitorCookie =
   | "signing-in"
   | "language";
 
-/** Browsers only accept the `__Host-` prefix and `Secure` with HTTPS, which localhost doesn't have. */
+/** In local development the site uses localhost and Studio uses 127.0.0.1. */
 export const isPlainLocalhost = ({ protocol, hostname }: URL) =>
-  protocol === "http:" && hostname === "localhost";
+  protocol === "http:" && (hostname === "localhost" || hostname === "127.0.0.1");
 
 export const visitorCookieName = (cookie: VisitorCookie, address: URL) =>
   `${isPlainLocalhost(address) ? "" : "__Host-"}pakshi-${cookie}`;

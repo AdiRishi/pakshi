@@ -46,7 +46,7 @@ it("lets a developer deploy, a lead do everything in the team, and nobody else a
   await expect(ravi.ask((cloud) => cloud.deletion.start({ params }))).rejects.toThrow(LeadNeeded);
   await expect(statusFor(jon)).rejects.toThrow(NoProject);
   for (const one of [asha, administrator])
-    expect((await linkFor(one)).url).toMatch(/^https:\/\/asha-site\.studio\.example\//u);
+    expect((await linkFor(one)).url).toMatch(/^https:\/\/asha-site--studio\.sites\.example\//u);
   expect(id).not.toBe("");
   expect(await ravi.ask((cloud) => cloud.account.projects())).toEqual([{ name: "asha-site" }]);
 });
@@ -155,7 +155,7 @@ it("tries a project again that didn't answer, and says so until then", async () 
   const actor = await by();
   const works = globalThis.fetch;
   globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("henk-site.studio")
+    new Request(input).url.includes("henk-site--studio.sites.example")
       ? new Response("It is broken.", { status: 500 })
       : works(input, init);
   await visitor.run(() => removePerson(actor, iris.id));

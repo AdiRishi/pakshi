@@ -3,11 +3,13 @@ import { organization } from "@repo/cloud-contract/organization";
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
+import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
 
 export const longestName = 60;
 
 export const site = defineSite({
+  beforeRequest,
   name: `Pakshi at ${organization.name}`,
   timeZone: "UTC",
   languages: ["en", "fr"],
@@ -29,9 +31,8 @@ export const site = defineSite({
   secrets: [
     // The address of the first administrator. Another one makes that person an administrator too.
     "ADMINISTRATOR",
-    // Not secret. They are those of cloud/infra, and different in each installation.
+    // The domain of this installation.
     "SITES_DOMAIN",
-    "STUDIO_DOMAIN",
   ],
   data: {
     teams: records({

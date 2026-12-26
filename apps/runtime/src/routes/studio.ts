@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import * as Layer from "effect/Layer";
 
 import { Bindings, Versions } from "../bindings.ts";
 import { studioFile } from "../studio-files.ts";
@@ -25,9 +24,9 @@ const serveStudio = Effect.gen(function* () {
   );
 });
 
-export const studioRoutes = Layer.mergeAll(
-  HttpRouter.add("GET", "/studio", serveStudio),
-  HttpRouter.add("GET", "/studio/*", serveStudio),
+export const studioRoutes = [
+  HttpRouter.route("GET", "/studio", serveStudio),
+  HttpRouter.route("GET", "/studio/*", serveStudio),
   // What people type when they remember only the address.
-  HttpRouter.add("GET", "/", Effect.succeed(toStudio)),
-);
+  HttpRouter.route("GET", "/", Effect.succeed(toStudio)),
+];

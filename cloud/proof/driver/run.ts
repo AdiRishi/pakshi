@@ -31,7 +31,9 @@ export class Run extends WorkflowEntrypoint<
       runtime: () => Promise.reject(new Error("The proof has stored the versions already.")),
       fetch: (input, init) => {
         const request = new Request(input, init);
-        const isProject = new URL(request.url).hostname.endsWith(`.${installation.studioDomain}`);
+        const isProject = new URL(request.url).hostname.endsWith(
+          `--studio.${installation.sitesDomain}`,
+        );
         return isProject ? EDGE.fetch(request) : fetch(request);
       },
     });

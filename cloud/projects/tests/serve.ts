@@ -19,7 +19,6 @@ const outside = [
   "artifacts.cloudflare.net",
   "cloudflare-dns.com",
   installation.sitesDomain,
-  installation.studioDomain,
 ];
 
 const outsidePath = "/outside";
@@ -102,7 +101,6 @@ export async function serveFakeCloud() {
     secrets: {
       ADMINISTRATOR: "ada@acme.example",
       SITES_DOMAIN: installation.sitesDomain,
-      STUDIO_DOMAIN: installation.studioDomain,
     },
     stop: () => {
       server.stop();

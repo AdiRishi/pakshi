@@ -58,9 +58,11 @@ interface Opened {
   readonly draft: Draft | null;
 }
 
+const isForRuntime = (path: string) => path === "/pakshi/handle" || path === "/pakshi/definition";
+
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
 export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
-  const { definition, registry } = partsOfSite(site, texts, look);
+  const { definition, registry, beforeRequest } = partsOfSite(site, texts, look);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -135,6 +137,11 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
 
   return {
     definition,
+    /** The Runtime authenticates its binding separately, including on a developer's computer. */
+    beforeRequest(request: Request, pathname: string) {
+      if (isForRuntime(pathname)) return;
+      return beforeRequest?.(request);
+    },
     ask,
     openWithoutAsking,
     contextIn,
@@ -153,8 +160,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
         return runIn(contextFor(request, env, work), () =>
           receive(registry.webhooks, webhook, request, { scope: business, work }),
         );
-      if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
-        return release.ask(env, new Request(request), work);
+      if (!isForRuntime(pathname)) return release.ask(env, new Request(request), work);
       const isTrue = await isFromRuntime(request, env, work, caller);
       if (!isTrue)
         return new Response("Not found", {

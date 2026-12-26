@@ -1,3 +1,4 @@
+import { addressAt, studioAt } from "@repo/cloud-contract/project-name";
 import { embedding } from "@repo/definition/hosting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,7 +20,6 @@ export const Installation = Schema.Struct({
   /** The bucket with the builds of all projects. */
   builds: Schema.String,
   sitesDomain: Schema.String,
-  studioDomain: Schema.String,
   /**
    * The ID of the zone that takes the domains of customers. `null` without a zone of its own for
    * `sitesDomain`, because the edge then can't answer for every hostname that leads there.
@@ -66,11 +66,8 @@ export const namesOf = ({ id }: Project) =>
 export const nameInMark = (mark: string) =>
   mark.startsWith(markStart) ? mark.slice(markStart.length) : null;
 
-/** An encoded name can't end the host, so what is sent there never reaches somebody else. */
-export const addressAt = (name: string, domain: string) =>
-  `https://${encodeURIComponent(name)}.${domain}`;
 /** Where the edge always finds the site, also if it has a domain of its own. */
 export const siteAddress = ({ name }: Project) =>
   Effect.map(Platform, ({ sitesDomain }) => addressAt(name, sitesDomain));
 export const studioAddress = ({ name }: Project) =>
-  Effect.map(Platform, ({ studioDomain }) => addressAt(name, studioDomain));
+  Effect.map(Platform, ({ sitesDomain }) => studioAt(name, sitesDomain));

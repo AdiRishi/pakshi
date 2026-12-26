@@ -60,3 +60,12 @@ export function refuseProjectName(name: string) {
   if (reserved.has(name)) return `The name "${name}" is reserved. Choose another one.`;
   return null;
 }
+
+/** Project names can never contain the separator, nor can a preview end with this suffix. */
+export const studioSuffix = "--studio";
+
+/** An encoded name can't end the host, so a request never reaches somebody else. */
+export const addressAt = (name: string, domain: string) =>
+  `https://${encodeURIComponent(name)}.${domain}`;
+
+export const studioAt = (name: string, domain: string) => addressAt(name + studioSuffix, domain);

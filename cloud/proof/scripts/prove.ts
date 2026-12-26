@@ -47,7 +47,7 @@ const installation = await findInstallation();
 async function prove(name: string, scenario: (typeof scenarios)[keyof typeof scenarios]) {
   const say = (what: string, ...details: readonly unknown[]) =>
     console.log(`\n[${name}] ${what}`, ...details);
-  const front = await openFront(name, [installation.sitesDomain, installation.studioDomain]);
+  const front = await openFront(name, [installation.sitesDomain]);
   const opened: OpenProject[] = [];
   const open = (project: string) => {
     const place = { installation, passOn: front.passOn, runtime: bringAlong(runtimes.first) };
