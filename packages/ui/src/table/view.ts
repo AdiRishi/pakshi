@@ -4,8 +4,18 @@ import { isSame } from "../form/is-same.ts";
 import type { Found, SearchFound } from "../form/pick-field.tsx";
 
 /** What somebody can narrow a list by. */
-export type Filter = { readonly name: string; readonly label: string } & (
-  | { readonly kind: "choice"; readonly choices: readonly Choice[] }
+export type Filter = {
+  readonly name: string;
+  readonly label: string;
+  /** For a filter with choices whose list can only be asked for one of them. */
+  readonly takesOne?: boolean;
+} & (
+  | {
+      readonly kind: "choice";
+      readonly choices: readonly Choice[];
+      /** What can't be asked for together with a choice, such as "Nothing filled in". */
+      readonly alone?: Choice;
+    }
   | {
       readonly kind: "days";
       readonly presets?: readonly { readonly label: string; readonly days: Days }[];

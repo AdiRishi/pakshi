@@ -51,6 +51,7 @@ function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
               { value: "paid", label: "Paid" },
               { value: "sent", label: "Sent" },
             ],
+            alone: { value: "", label: "Nothing filled in" },
           },
         ]}
         view={view}
@@ -156,4 +157,16 @@ test("a view that is deleted gives way to another one, also if it was the first"
   await press("Delete this list");
   await press("Delete it");
   expect(askedFor().view.id).toBe("paid");
+});
+
+test("nothing filled in can't be asked for together with a choice", async () => {
+  show(<Orders />);
+  await press("Filter");
+  await press("Paid");
+  await press("Sent");
+  expect(askedFor().view.filters).toEqual({ state: { choices: ["paid", "sent"] } });
+  await press("Nothing filled in");
+  expect(askedFor().view.filters).toEqual({ state: { choices: [""] } });
+  await press("Sent");
+  expect(askedFor().view.filters).toEqual({ state: { choices: ["sent"] } });
 });
