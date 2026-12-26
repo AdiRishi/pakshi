@@ -7,10 +7,10 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { SqlError } from "effect/sql/SqlError";
+import type { Statement } from "effect/sql/Statement";
 
 import type { DataInput, Row } from "../contract/index.ts";
 import { collectionsToRead } from "../previews/previews.ts";
-import type { EntryNames } from "../published-changes.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
@@ -70,8 +70,8 @@ export class Published extends Context.Service<
       ids: readonly string[],
       asked: { readonly fields: readonly string[]; readonly languages: readonly string[] },
     ) => Effect.Effect<readonly EntryTexts[], SqlError, Call>;
-    /** All entries of a collection that are published in some language. */
-    readonly names: (collection: string) => Effect.Effect<EntryNames, SqlError, Call>;
+    /** Selects all entries of a collection that are published in some language, by `collection` and `id`. */
+    readonly names: (collection: string) => Effect.Effect<Statement<object>, SqlError, Call>;
   }
 >()("@repo/data/Published") {
   static readonly layer = Layer.effect(

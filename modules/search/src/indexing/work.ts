@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { learn } from "./learn.ts";
 import { howItIsMade, update } from "./update.ts";
-import { putOnList, Waiting } from "./waiting.ts";
+import { putOnList, selectNames, Waiting } from "./waiting.ts";
 
 /** Does a part of what is waiting, and leaves the rest to the next one. */
 export const workJob = call("search.work", { input: {}, output: Schema.Void });
@@ -61,12 +61,7 @@ const crossOff = Effect.fnUntraced(function* (some: readonly Waiting[], madeFor:
     RETURNING number`;
   // Another release can have gone live and been done with these before this one wrote them.
   const [made] = yield* readMade(sql`SELECT what FROM pakshi_search_made_for`);
-  if (made?.what !== madeFor)
-    yield* putOnList(
-      sql,
-      sql`SELECT value ->> 'collection' AS collection, value ->> 'id' AS id
-        FROM json_each(${JSON.stringify(some)})`,
-    );
+  if (made?.what !== madeFor) yield* putOnList(sql, selectNames(sql, some));
   return done.length;
 });
 

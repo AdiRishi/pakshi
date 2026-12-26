@@ -2,6 +2,7 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import { countries } from "@repo/addresses/world";
 import type { Collections, Published } from "@repo/data";
+import { published } from "@repo/data/contract";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
@@ -23,7 +24,7 @@ import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
 import { forgetCart, moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
-import { renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
+import { followProducts, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
@@ -96,6 +97,7 @@ export const shopModule: Module<PaymentsServices | Published | Collections | Fil
     answerTo(accounts, "readdressed", readdressOrders),
     answerTo(accounts, "erased", forgetCart),
     answerTo(accounts, "opens", whatTheyOrdered),
+    answerTo(published, "changed", followProducts),
     answerTo(payments, "kept", keepOrder),
     answerTo(payments, "expected", expectMoney),
     answerTo(payments, "paid", orderIsPaid),
@@ -204,5 +206,4 @@ const JobsLayer = ShopJobs.toLayer(
   })),
 );
 
-/** Give `followProducts` to the data module as well. */
 export const shopLayer = Layer.mergeAll(CallsLayer, StaffLayer, JobsLayer);

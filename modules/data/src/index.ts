@@ -1,4 +1,3 @@
-export { type EntryNames, PublishedChanges, shownItems } from "./published-changes.ts";
 export { copyEntry } from "./publishing/copy-entry.ts";
 export { deleteEntry } from "./publishing/delete-entry.ts";
 export { saveDraft } from "./publishing/draft.ts";

@@ -42,6 +42,7 @@ import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
 import { findMoved } from "./reading/moved.ts";
+import { publishedModule } from "./reading/published-module.ts";
 import { Published } from "./reading/published.ts";
 import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
@@ -88,7 +89,7 @@ export const dataModule: Module<Services> = {
   backup: { without: ["pakshi_previews"] },
   calls: DataCalls,
   staff: DataStaffCalls,
-  operations: recordsModule.operations,
+  operations: [...recordsModule.operations, ...publishedModule.operations],
   jobs: DataJobs,
   answers: [
     answerTo(accounts, "erased", eraseRecords),

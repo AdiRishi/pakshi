@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 
 import { Question } from "./staff/records.ts";
 
+export { type EntryName, published } from "./published.ts";
 export { type ReadyRecord, type RecordName, records } from "./records.ts";
 
 /** An entry or a record with its values in wire form, and what `include` added. */
