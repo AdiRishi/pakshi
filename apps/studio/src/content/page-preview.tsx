@@ -1,6 +1,6 @@
 import { Button } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Monitor, Smartphone } from "lucide-react";
+import { Maximize2, Minimize2, Monitor, Smartphone } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import * as z from "zod/mini";
 
@@ -43,6 +43,13 @@ export function PagePreview({
   const frame = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<keyof typeof widths>("computer");
   const { ref: room, width: available } = useWidth();
+  const whole = useRef<HTMLElement>(null);
+  const [isLarge, setIsLarge] = useState(false);
+  useEffect(() => {
+    const change = () => setIsLarge(document.fullscreenElement === whole.current);
+    document.addEventListener("fullscreenchange", change);
+    return () => document.removeEventListener("fullscreenchange", change);
+  }, []);
   const preview = useQuery({
     queryKey: ["content.preview", entry, language],
     queryFn: () => api.call("content.preview", { ...entry, language }),
@@ -64,7 +71,10 @@ export function PagePreview({
   const hear = useEffectEvent(({ source, data }: MessageEvent) => {
     if (source !== frame.current?.contentWindow) return;
     const pressed = z.safeParse(Pressed, data);
-    if (pressed.success) onPress(pressed.data);
+    if (!pressed.success) return;
+    // The field that somebody wants to change stands beside the small one.
+    if (document.fullscreenElement) document.exitFullscreen().catch(reportError);
+    onPress(pressed.data);
   });
   useEffect(() => {
     const listen = (event: MessageEvent) => hear(event);
@@ -79,7 +89,13 @@ export function PagePreview({
   const width = widths[size];
   const scale = Math.min(1, (available || width) / width);
   return (
-    <section aria-label={text.page} className="grid gap-2">
+    <section
+      ref={whole}
+      aria-label={text.page}
+      className={
+        isLarge ? "bg-background grid grid-rows-[auto_minmax(0,1fr)] gap-2 p-4" : "grid gap-2"
+      }
+    >
       <div className="flex items-center justify-between gap-2">
         <p className="text-muted-foreground">
           {page === undefined
@@ -105,17 +121,28 @@ export function PagePreview({
             icon={<Monitor aria-hidden />}
             onAction={() => setSize("computer")}
           />
+          <Button
+            variant="quiet"
+            isIconOnly
+            label={isLarge ? text.showSmall : text.showLarge}
+            icon={isLarge ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+            onAction={() =>
+              isLarge ? document.exitFullscreen() : whole.current?.requestFullscreen()
+            }
+          />
         </div>
       </div>
       <div
         ref={room}
-        className="bg-muted flex h-[calc(100dvh-9rem)] justify-center overflow-hidden"
+        className={`bg-muted flex justify-center overflow-hidden ${isLarge ? "" : "h-[calc(100dvh-9rem)]"}`}
       >
         {page !== undefined ? (
           <iframe
             ref={frame}
             src={page}
             title={text.page}
+            // Without the right to lead this tab to another address.
+            sandbox="allow-scripts allow-same-origin allow-forms"
             className="shrink-0 origin-top bg-white"
             style={{ width, height: `${100 / scale}%`, scale: String(scale) }}
           />

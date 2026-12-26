@@ -43,12 +43,16 @@ export function Versions({ onClose, ...props }: VersionsProps) {
         {(versions) =>
           versions.length ? (
             <ul className="divide-border border-border divide-y border-y">
-              {versions.map(({ number, at, by, isPublished, languages: online }) => (
+              {versions.map(({ number, at, by, isPublished, wasPlanned, languages: online }) => (
                 <li key={number} className="py-1.5">
                   <Disclosure
                     title={(isPublished ? text.wentOnline : text.wasDraft)(moment(at))}
                     summary={[
-                      by ?? (isPublished ? text.byItself : text.colleague),
+                      wasPlanned
+                        ? by === null
+                          ? text.byItself
+                          : text.plannedBy(by)
+                        : (by ?? text.colleague),
                       ...(languages.length > 1 ? online.map(languageName) : []),
                     ].join(", ")}
                     isOpen={open === number}

@@ -24,8 +24,10 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
 
   async function run(step: Step) {
     if (!(await draft.save({ isForced: true }))) throw new NotSaved();
-    const { state } = draft.read();
-    if (!state) throw new NotSaved();
+    const { state, news } = draft.read();
+    // A colleague's text goes online only after this person has looked at it.
+    const goesOut = step.kind === "publish" || step.kind === "schedule";
+    if (!state || (goesOut && news)) throw new NotSaved();
     const { revision } = state;
     switch (step.kind) {
       case "publish":
@@ -52,7 +54,8 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
   return async (step: Step) => {
     try {
       const state = await run(step);
-      if (step.kind === "restore") draft.receive(await api.call("content.open", entry));
+      if (step.kind === "restore")
+        draft.receive(await api.call("content.open", entry), { isMine: true });
       draft.moveOn(state);
       await client.invalidateQueries({ queryKey: versionsQuery(entry).queryKey });
     } catch (error) {

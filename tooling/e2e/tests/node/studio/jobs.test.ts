@@ -490,6 +490,45 @@ it("lets a writer ask for a review, and puts it online after it came back once",
   expect(state).toMatchObject({ review: null, changed: [] });
 });
 
+it("publishes a colleague's change only after somebody has looked at it", async () => {
+  const id = await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "News");
+  await page.locator(`a[href$="${id}"]`).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Summer fair");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  // The words stay the same, and the link leads somewhere else.
+  const entry = { collection: "articles", id };
+  const { state, languages } = await staff.call("content.open", entry);
+  const link = { type: "link", attrs: { href: "https://elsewhere.example" } };
+  const text = { type: "text", text: "Pay for your stall here.", marks: [link] };
+  const document = { type: "doc", content: [{ type: "paragraph", content: [text] }] };
+  await staff.call("content.save_draft", {
+    ...entry,
+    language: "en-GB",
+    values: { body: { $text: { document, plain: "" } } },
+    seo: null,
+    revision: state?.revision ?? null,
+  });
+  expect(languages[0]?.values).toMatchObject({ title: "Summer fair" });
+
+  const publish = page.getByRole("button", { name: "Publish", exact: true });
+  const question = page.getByRole("dialog", { name: /^Publish “Summer fair”/u });
+  await publish.click();
+  await question.getByRole("button", { name: "Publish" }).click();
+  await expect(question).toBeHidden();
+  await expect(page.getByText("has changed this since you opened it")).toBeVisible();
+  await publish.click();
+  const changes = page.getByRole("dialog", { name: /^What .+ changed$/u });
+  await expect(changes).toContainText("(https://elsewhere.example)");
+  await expect(changes).not.toContainText("Summer fair");
+  await changes.getByRole("button", { name: "Close" }).click();
+  await publish.click();
+  await question.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("It's online")).toBeVisible();
+});
+
 it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");

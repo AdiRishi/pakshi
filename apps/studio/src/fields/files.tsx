@@ -161,8 +161,7 @@ export function Picture({
       {image && (
         <TextField
           label={t("files.alt")}
-          tag={image.alt ? undefined : t("files.altMissing")}
-          help={t("files.altHelp")}
+          help={t(image.alt ? "files.altHelp" : "files.altLater")}
           value={image.alt}
           readOnly={readOnly}
           onChange={({ target }) => onChange((now) => (now ? { ...now, alt: target.value } : null))}

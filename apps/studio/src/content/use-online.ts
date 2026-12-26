@@ -1,7 +1,7 @@
 import type { Fields } from "@repo/definition";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 
-import { ask } from "../api.ts";
+import { api, ask } from "../api.ts";
 import type { Values } from "../fields/values.ts";
 import { flatten, partsOf, shared, type EntryState } from "./draft.ts";
 
@@ -20,7 +20,10 @@ export const versionQuery = (entry: EntryName, number: number) => ({
 export function useOnline(entry: EntryName, fields: Fields, state: EntryState | null) {
   const published = state?.published.map(({ language }) => language) ?? [];
   const { data: versions = [] } = useQuery({
-    ...versionsQuery(entry),
+    // A colleague can have published it.
+    queryKey: ["content.versions", entry, state?.revision],
+    queryFn: () => api.call("content.versions", entry),
+    placeholderData: keepPreviousData,
     enabled: published.length > 0,
   });
   const newest = versions.find(({ isPublished }) => isPublished);

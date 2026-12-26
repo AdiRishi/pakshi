@@ -22,6 +22,7 @@ import { api } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
 import { LeaveGuard } from "../components/leave-guard.tsx";
 import { usePreviewRoom } from "../components/use-width.ts";
+import { useExplain } from "../errors.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import type { Values } from "../fields/values.ts";
@@ -36,7 +37,16 @@ import { useCollection, useSite, useSiteLanguageName, type Collection } from "..
 import { Addresses } from "./addresses.tsx";
 import { entryQuery } from "./data.ts";
 import { changedKeys, Differences, useKeyName, useSharingFields } from "./differences.tsx";
-import { keyFor, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
+import {
+  isGone,
+  keyFor,
+  partsOf,
+  seoKey,
+  shared,
+  type EntryState,
+  type Opened,
+  type Seo,
+} from "./draft.ts";
 import { words } from "./editor-words.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
 import { Languages } from "./languages.tsx";
@@ -69,10 +79,13 @@ export const EntryPage = (props: EntryPageProps) => (
 
 function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
   const collection = useCollection(name);
-  // A colleague can have changed it since somebody last had it open.
+  // A colleague can change it, plan it, send it back or delete it while it is open.
   const query = useQuery({
     ...entryQuery(name, id),
     staleTime: 0,
+    // It opens as it is now, and not as this person saw it an hour ago.
+    gcTime: 0,
+    refetchInterval: 20_000,
     enabled: collection !== undefined,
   });
   const isMissing = query.error instanceof StaffRefusal && query.error.code === "not_found";
@@ -82,7 +95,15 @@ function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
   if (!collection || (collection.made !== "content" && collection.made !== "single"))
     return <NotFound />;
   if (query.data || isEmpty)
-    return <Entry collection={collection} id={id} opened={query.data} isNew={isNew} />;
+    return (
+      <Entry
+        collection={collection}
+        id={id}
+        opened={query.data}
+        isNew={isNew}
+        isDeleted={isMissing}
+      />
+    );
   if (isMissing && !isNew) return <NotFound />;
   return (
     <Page title={collection.label}>
@@ -105,6 +126,8 @@ interface EntryProps {
   id: string;
   opened: Opened | undefined;
   isNew: boolean;
+  /** The server doesn't have it any more. */
+  isDeleted: boolean;
 }
 
 type Asked =
@@ -114,16 +137,18 @@ type Asked =
   | "send_back"
   | "versions"
   | "repeat"
+  | "news"
   | "changes";
 
 const noSeo: Seo = { title: null, description: null, image: null };
 
-function Entry({ collection, id, opened, isNew }: EntryProps) {
+function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const { languages } = useSite();
   const client = useQueryClient();
   const describe = useDescribe();
+  const explain = useExplain();
   const languageName = useSiteLanguageName();
   const hasPreviewRoom = usePreviewRoom();
   const formId = useId();
@@ -132,8 +157,6 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   const [language, setLanguage] = useState<string>(languages[0]);
   const [otherLanguage, setOtherLanguage] = useState<string>();
   const [asked, setAsked] = useState<Asked>();
-  /** Hears whether it went online, once somebody has answered the question of the button. */
-  const [answer, setAnswer] = useState<{ readonly give: (isDone: boolean) => void }>();
   const [reached, setReached] = useState<Editing["reached"]>();
   const [tries, setTries] = useState(0);
   /** Why it couldn't go online, and what it said then. */
@@ -141,7 +164,8 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   const [isSending, setIsSending] = useState(false);
 
   const editing = useDraft({ collection, id, opened, isNew });
-  const { draft, saved, edits, state, error, clash, isSaving } = editing;
+  const { draft, saved, edits, state, error, clash, news, isSaving } = editing;
+  const isLost = state !== null && (isDeleted || isGone(error));
   const runStep = useSteps(draft, entry);
   const now = { ...saved, ...edits };
   const problems = problemsOf(refused?.why, ({ field, language: where }) => {
@@ -191,6 +215,10 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
     (written ?? field?.querySelector("button"))?.focus({ preventScroll: true });
   }, [reached]);
 
+  /** What a colleague changed is looked at first, before it goes online. */
+  const askTo = (next: Asked) =>
+    setAsked(news && (next === "publish" || next === "schedule") ? "news" : next);
+
   /** Runs a step, and shows on the page what is in its way. Anything else is for whoever asked. */
   async function run(step: Step) {
     setIsSending(true);
@@ -200,6 +228,11 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
       return true;
     } catch (problem) {
       if (problem instanceof NotSaved) return false;
+      if (problem instanceof StaffRefusal && problem.code === "condition") {
+        // The page has what a colleague did now, and says what to look at.
+        if (!draft.read().news) toast.error(explain(problem));
+        return false;
+      }
       if (!(problem instanceof StaffRefusal) || !problem.problems.length) throw problem;
       setRefused({ why: problem, values: now });
       setTries((count) => count + 1);
@@ -220,6 +253,13 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
     toast.success(text.isBack);
     setAsked(undefined);
   }
+  async function bringBack() {
+    await api.call("content.bring_back", entry);
+    draft.receive(await api.call("content.open", entry), { isMine: true });
+    await draft.save();
+    await client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey });
+    toast.success(text.isBack);
+  }
   async function discard() {
     if (!online) return;
     await runStep({ kind: "restore", number: online.number });
@@ -236,10 +276,9 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
     ...(can.publish
       ? {
           submit: text.publish,
-          done: text.isOnline,
           needsPerson: { kind: "publish", consequence: text.keptWhy },
         }
-      : { submit: text.askReview, done: text.isAsked, note: text.askReviewWhy }),
+      : { submit: text.askReview, note: text.askReviewWhy }),
     kept: {
       discard:
         online && changed.length
@@ -264,7 +303,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
     state,
     canRepeat: made === "content" && can.create && datesIn(fields, values).length > 0,
     runStep,
-    onOpen: setAsked,
+    onOpen: askTo,
   });
   const review = state?.review;
   const usual = asksLanguage ? languagesToOffer(collection, languages, language) : languages;
@@ -344,7 +383,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             ]
           : []),
       ]}
-      more={more}
+      more={isLost ? [] : more}
       saving={saving}
       {...(path !== null && {
         preview: hasPreviewRoom ? (
@@ -368,26 +407,20 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             </Notice>
           )}
           {state?.scheduled && (
-            <Notice
-              actions={
-                can.publish
-                  ? [
-                      {
-                        label: text.dontPublish,
-                        onAction: async () => {
-                          await runStep({ kind: "unschedule" });
-                          toast.success(text.staysDraft);
-                        },
-                      },
-                    ]
-                  : []
-              }
-            >
-              {text.goesOnline(
-                momentInside(state.scheduled.at),
-                asksLanguage ? state.scheduled.languages.map(languageName) : [],
-              )}
-            </Notice>
+            <Plan
+              plan={state.scheduled}
+              asksLanguages={asksLanguage}
+              canPublish={can.publish}
+              onTakeAlong={async ({ at, languages: chosen }) => {
+                if (news) setAsked("news");
+                else if (await run({ kind: "schedule", languages: chosen, at }))
+                  toast.success(text.isTakenAlong);
+              }}
+              onDrop={async () => {
+                await runStep({ kind: "unschedule" });
+                toast.success(text.staysDraft);
+              }}
+            />
           )}
           {review?.kind === "asked" && can.publish && (
             <Notice
@@ -402,7 +435,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             <Notice
               title={text.waits}
               actions={
-                can.change
+                review.isYours
                   ? [
                       {
                         label: text.withdraw,
@@ -423,7 +456,25 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
               <span className="whitespace-pre-line">{review.note}</span>
             </Notice>
           )}
-          {error && (
+          {isLost && (
+            <Notice
+              tone="bad"
+              title={text.isDeleted}
+              actions={can.delete ? [{ label: text.bringItBack, onAction: bringBack }] : []}
+            >
+              {can.delete ? text.isDeletedWhy : text.isDeletedCopy}
+            </Notice>
+          )}
+          {news && !isLost && (
+            <Notice
+              tone="waiting"
+              title={text.news(news.by ?? text.colleague)}
+              actions={[{ label: text.seeNews, onAction: () => setAsked("news") }]}
+            >
+              {can.publish ? text.newsWhy : null}
+            </Notice>
+          )}
+          {error && !isLost && (
             <Notice
               tone="bad"
               title={text.failed}
@@ -476,16 +527,19 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           form={{
             id: formId,
             hasChanges:
-              isEdited && isWritten && (can.publish || (can.change && review?.kind !== "asked")),
+              !isLost &&
+              isEdited &&
+              isWritten &&
+              (can.publish || (can.change && review?.kind !== "asked")),
             isSaving: isSending,
             problem: undefined,
             refusals: tries,
             check: () => true,
-            send: () =>
-              new Promise((resolve) => {
-                setAnswer({ give: resolve });
-                setAsked(can.publish ? "publish" : "ask_review");
-              }),
+            send: async () => {
+              askTo(can.publish ? "publish" : "ask_review");
+              // The question says how it went.
+              return false;
+            },
             discard: () => {},
             reset: () => {},
           }}
@@ -564,16 +618,11 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           standingOf={standing}
           changed={changed.map(nameOfKey)}
           onStep={async (step) => {
-            const isDone = await run(step);
-            if (isDone && step.kind === "schedule")
-              toast.success(text.isPlanned(momentInside(step.at)));
-            return isDone;
+            if (!(await run(step))) return;
+            if (step.kind === "schedule") toast.success(text.isPlanned(momentInside(step.at)));
+            else toast.success(step.kind === "publish" ? text.isOnline : text.isAsked);
           }}
-          onClose={(isDone) => {
-            setAsked(undefined);
-            answer?.give(isDone);
-            setAnswer(undefined);
-          }}
+          onClose={() => setAsked(undefined)}
         />
       )}
       {asked === "repeat" && (
@@ -594,6 +643,28 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           onRestore={restore}
           onClose={() => setAsked(undefined)}
         />
+      )}
+      {asked === "news" && news && (
+        <SidePanel
+          isOpen
+          isWide
+          onOpenChange={() => {
+            draft.look();
+            setAsked(undefined);
+          }}
+          title={text.newsTitle(news.by ?? text.colleague)}
+          description={text.newsLook}
+        >
+          <Differences
+            fields={fields}
+            before={news.before}
+            now={now}
+            titles={titles}
+            beforeName={text.before}
+            canPutBack={can.change}
+            onPutBack={(key) => putBack({ [key]: news.before[key] ?? null })}
+          />
+        </SidePanel>
       )}
       {asked === "changes" && online && (
         <SidePanel
@@ -616,6 +687,42 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
       )}
       <LeaveGuard isUnsaved={async () => !(await draft.save())} warns={draft.isUnsaved} />
     </Page>
+  );
+}
+
+type Planned = NonNullable<EntryState["scheduled"]>;
+
+interface PlanProps {
+  plan: Planned;
+  asksLanguages: boolean;
+  canPublish: boolean;
+  /** Plans the draft of now for the same time. */
+  onTakeAlong: (plan: Planned) => Promise<void>;
+  onDrop: () => Promise<void>;
+}
+
+/** What goes online by itself, and whether the latest changes are in it. */
+function Plan({ plan, asksLanguages, canPublish, onTakeAlong, onDrop }: PlanProps) {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const languageName = useSiteLanguageName();
+  const languages = asksLanguages ? plan.languages.map(languageName) : [];
+  const moment = momentInside(plan.at);
+  return (
+    <Notice
+      {...(plan.isOld && { tone: "waiting" })}
+      title={(plan.isOld ? text.goesOnlineOld : text.goesOnline)(moment, languages)}
+      actions={
+        canPublish
+          ? [
+              ...(plan.isOld ? [{ label: text.takeAlong, onAction: () => onTakeAlong(plan) }] : []),
+              { label: text.dontPublish, onAction: onDrop },
+            ]
+          : []
+      }
+    >
+      {plan.isOld && text.oldPlanWhy}
+    </Notice>
   );
 }
 

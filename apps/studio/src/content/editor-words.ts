@@ -9,6 +9,15 @@ export const words = inLanguages({
     notSaved: "Not saved yet",
     saved: "Saved",
     keptWhy: "Your team sees what you change here. Visitors see it once you publish it.",
+    isDeleted: "Somebody has deleted this",
+    isDeletedWhy: "What you wrote is still here. Bring it back to save that, or copy it.",
+    isDeletedCopy: "What you wrote is still here, so you can copy it.",
+    bringItBack: "Bring it back",
+    news: (name: string) => `${name} has changed this since you opened it`,
+    newsWhy: "Look at it before you publish.",
+    seeNews: "See what changed",
+    newsTitle: (name: string) => `What ${name} changed`,
+    newsLook: "It is in the draft already. Put back what shouldn't stay.",
     failed: "This couldn't be saved",
     failedWhy: "What you wrote is still here.",
     retry: "Try again",
@@ -24,7 +33,7 @@ export const words = inLanguages({
     isOnline: "It's online",
     later: "Publish later…",
     laterTitle: (title: string) => `Publish “${title}” later`,
-    laterWhy: "It goes online by itself, as it is then.",
+    laterWhy: "It goes online by itself, as it is now. What changes after that isn't in it.",
     when: "Day and time",
     whenPast: "Choose a time that is still to come.",
     publishAt: (moment: string) => `Publish: ${moment}`,
@@ -39,6 +48,13 @@ export const words = inLanguages({
       languages.length
         ? `This goes online in ${new Intl.ListFormat("en").format(languages)}: ${moment}`
         : `This goes online: ${moment}`,
+    goesOnlineOld: (moment: string, languages: readonly string[]) =>
+      languages.length
+        ? `This goes online in ${new Intl.ListFormat("en").format(languages)} without the latest changes: ${moment}`
+        : `This goes online without the latest changes: ${moment}`,
+    oldPlanWhy: "It goes online as it was when it was planned.",
+    takeAlong: "Take them along",
+    isTakenAlong: "The latest changes go online too",
     dontPublish: "Don't publish",
     staysDraft: "It stays a draft",
     wasStopped: "This couldn't go online at the planned time",
@@ -111,6 +127,7 @@ export const words = inLanguages({
     wentOnline: (moment: string) => `Online: ${moment}`,
     wasDraft: (moment: string) => `Draft from: ${moment}`,
     byItself: "as planned",
+    plannedBy: (name: string) => `planned by ${name}`,
     colleague: "a colleague",
     before: "Then",
     isTheSame: "This is what the page says today.",
@@ -131,6 +148,8 @@ export const words = inLanguages({
     pressToChange: "Press a text or a picture on the page to change it.",
     onPhone: "As on a phone",
     onComputer: "As on a computer",
+    showLarge: "Show it large",
+    showSmall: "Back to writing",
     pageEmpty: "The page shows here as soon as nothing is missing.",
     leavesOut: "The page leaves out what isn't finished.",
     isOlder: "The page shows an earlier draft until nothing is missing.",
@@ -155,6 +174,16 @@ export const words = inLanguages({
     saved: "Enregistré",
     keptWhy:
       "Votre équipe voit ce que vous changez ici. Les visiteurs le voient quand vous le publiez.",
+    isDeleted: "Quelqu'un a supprimé ceci",
+    isDeletedWhy:
+      "Ce que vous avez écrit est toujours là. Rétablissez la page pour l'enregistrer, ou copiez-le.",
+    isDeletedCopy: "Ce que vous avez écrit est toujours là, vous pouvez donc le copier.",
+    bringItBack: "Rétablir",
+    news: (name) => `${name} a modifié ceci depuis que vous l'avez ouvert`,
+    newsWhy: "Regardez-le avant de publier.",
+    seeNews: "Voir les changements",
+    newsTitle: (name) => `Ce que ${name} a changé`,
+    newsLook: "C'est déjà dans le brouillon. Rétablissez ce qui ne doit pas rester.",
     failed: "L'enregistrement a échoué",
     failedWhy: "Ce que vous avez écrit est toujours là.",
     retry: "Réessayer",
@@ -170,7 +199,8 @@ export const words = inLanguages({
     isOnline: "C'est en ligne",
     later: "Publier plus tard…",
     laterTitle: (title) => `Publier « ${title} » plus tard`,
-    laterWhy: "La mise en ligne se fait seule, avec le contenu de ce moment-là.",
+    laterWhy:
+      "La mise en ligne se fait seule, avec le contenu de maintenant. Ce qui change ensuite n'y est pas.",
     when: "Jour et heure",
     whenPast: "Choisissez un moment à venir.",
     publishAt: (moment) => `Publier : ${moment}`,
@@ -185,6 +215,13 @@ export const words = inLanguages({
       languages.length
         ? `Mise en ligne en ${new Intl.ListFormat("fr").format(languages.map(inside))} : ${moment}`
         : `Mise en ligne : ${moment}`,
+    goesOnlineOld: (moment, languages) =>
+      languages.length
+        ? `Mise en ligne en ${new Intl.ListFormat("fr").format(languages.map(inside))} sans les derniers changements : ${moment}`
+        : `Mise en ligne sans les derniers changements : ${moment}`,
+    oldPlanWhy: "La mise en ligne se fait avec le contenu du moment où elle a été prévue.",
+    takeAlong: "Les inclure",
+    isTakenAlong: "Les derniers changements seront aussi mis en ligne",
     dontPublish: "Ne pas publier",
     staysDraft: "Cela reste un brouillon",
     wasStopped: "La mise en ligne prévue a échoué",
@@ -260,6 +297,7 @@ export const words = inLanguages({
     wentOnline: (moment) => `En ligne : ${moment}`,
     wasDraft: (moment) => `Brouillon du : ${moment}`,
     byItself: "comme prévu",
+    plannedBy: (name) => `prévu par ${name}`,
     colleague: "un collègue",
     before: "Avant",
     isTheSame: "C'est ce que dit la page aujourd'hui.",
@@ -280,6 +318,8 @@ export const words = inLanguages({
     pressToChange: "Appuyez sur un texte ou une image de la page pour le modifier.",
     onPhone: "Comme sur un téléphone",
     onComputer: "Comme sur un ordinateur",
+    showLarge: "Afficher en grand",
+    showSmall: "Revenir au texte",
     pageEmpty: "La page s'affiche ici dès qu'il ne manque plus rien.",
     leavesOut: "La page laisse de côté ce qui n'est pas terminé.",
     isOlder: "La page montre un brouillon plus ancien tant qu'il manque quelque chose.",

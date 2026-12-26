@@ -38,9 +38,9 @@ export const pages: typeof english = {
     removePicture: "Retirer l'image",
     dropPicture: "Ou déposez-en une ici.",
     alt: "Ce que montre l'image",
-    altMissing: "Manque encore",
-    altHelp:
-      "Lu aux personnes qui ne la voient pas. Par exemple : des enfants plantent des haricots dans le jardin de l'école.",
+    altHelp: "Les personnes qui ne voient pas l'image l'entendent.",
+    altLater:
+      "Les personnes qui ne voient pas l'image l'entendent. Vous pouvez l'ajouter plus tard.",
     chooseFile: "Choisir un fichier",
     otherFile: "En choisir un autre",
     dropFile: "Ou déposez-en un ici.",

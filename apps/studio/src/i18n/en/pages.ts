@@ -36,9 +36,8 @@ export const pages = {
     removePicture: "Remove the picture",
     dropPicture: "Or drop one here.",
     alt: "What the picture shows",
-    altMissing: "Still missing",
-    altHelp:
-      "Read out to people who can't see it. For example: children planting beans in the school garden.",
+    altHelp: "People who can't see the picture hear this.",
+    altLater: "People who can't see the picture hear this. You can add it later.",
     chooseFile: "Choose a file",
     otherFile: "Choose another",
     dropFile: "Or drop one here.",

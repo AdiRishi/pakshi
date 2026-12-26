@@ -21,9 +21,9 @@ interface PublishDialogProps {
   standingOf: (language: string) => Standing;
   /** The names of what visitors don't see yet, for an entry that is online. */
   changed: readonly string[];
-  /** Says whether it worked. If not, the page shows what is in the way. */
-  onStep: (step: Step) => Promise<boolean>;
-  onClose: (isDone: boolean) => void;
+  /** The page says how it went. */
+  onStep: (step: Step) => Promise<void>;
+  onClose: () => void;
 }
 
 /** Asks once before something goes online, or before a colleague is asked: which languages, and when. */
@@ -65,7 +65,8 @@ export function PublishDialog({
         isLater && at !== undefined
           ? { kind: "schedule", languages: chosen, at }
           : { kind: isAsking ? "ask_review" : "publish", languages: chosen };
-      onClose(await onStep(step));
+      await onStep(step);
+      onClose();
     },
   });
   const at = timeOf(form.values.when);
@@ -82,7 +83,7 @@ export function PublishDialog({
     <FormDialog
       isOpen
       onOpenChange={(isOpen) => {
-        if (!isOpen) onClose(false);
+        if (!isOpen) onClose();
       }}
       form={form}
       title={says.title(title)}

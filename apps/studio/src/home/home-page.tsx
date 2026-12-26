@@ -38,7 +38,7 @@ export function HomePage() {
 function Overview({ items }: { items: readonly Item[] }) {
   const { shop } = useSite();
   const mayOpen = useMayOpen();
-  const hasProducts = useCollection(productsCollection) !== undefined;
+  const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasOrders = mayOpen("/shop/orders");
   const orders = useQuery({
     ...ask("shop.count_orders", {}),
@@ -78,6 +78,7 @@ function Overview({ items }: { items: readonly Item[] }) {
               <ShopParts />
             </Suspense>
           )}
+          <Asked items={items.filter(({ section }) => section === "asked")} />
           <Next items={items.filter(({ section }) => section === "next")} />
           <Lately items={lately} />
         </div>
@@ -127,6 +128,21 @@ function Waiting({ items }: { items: readonly Item[] }) {
   return (
     <Section title={text.waiting}>
       <LinkList label={text.waiting} rows={rows} />
+    </Section>
+  );
+}
+
+/** What this person asked a colleague to look at. */
+function Asked({ items }: { items: readonly Item[] }) {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const rows = useRows()(items, ({ detail, at }) => ({
+    detail: [detail, at !== null && text.askedAt(momentInside(at))].filter(Boolean).join(" "),
+  }));
+  if (!rows.length) return null;
+  return (
+    <Section title={text.asked}>
+      <LinkList label={text.asked} rows={rows} />
     </Section>
   );
 }
