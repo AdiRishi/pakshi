@@ -40,8 +40,8 @@ export function useSlips() {
     },
     printout: slips && (
       <Printout onDone={done}>
-        {slips.map((slip) => (
-          <SlipSheet key={slip.number} slip={slip} />
+        {slips.map((slip, index) => (
+          <SlipSheet key={index} slip={slip} />
         ))}
       </Printout>
     ),

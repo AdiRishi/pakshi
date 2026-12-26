@@ -17,7 +17,7 @@ import { hereOf, type LineRow, type OrderRow, poolHere } from "./rows.ts";
 type Units = (line: LineRow) => number;
 
 /** A parcel that is with the courier, who will ask for money that nobody has yet. */
-const bringsCash = (parcel: ParcelRow) =>
+export const bringsCash = (parcel: ParcelRow) =>
   parcel.collect !== null && parcel.cash_payment === null && isOut(parcel);
 
 /**

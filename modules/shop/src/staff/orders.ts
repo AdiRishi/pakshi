@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
-import { cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
+import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
 import {
   costOf,
@@ -17,8 +17,9 @@ import {
   isReleased,
   itemsIn,
   type LineRow,
-  linesOf,
   type OrderRow,
+  linesOf,
+  type ReleasedOrder,
   presentAddress,
   stillTheirs,
   toSendOf,
@@ -143,61 +144,54 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
   const parcels = yield* parcelsOf(ids);
-  /** What goes in now, and what comes later because it isn't there or somebody left it here. */
-  const packed = (order: OrderRow) => {
+  const forOrder = (order: ReleasedOrder) => {
     const all = lines.get(order.id) ?? [];
+    const own = parcels.get(order.id) ?? [];
     const waits = toSendOf(order, all);
+    const { locale } = readerOf(order.language, {});
+    const slip = (
+      things: readonly LineRow[],
+      later: readonly LineRow[],
+      collect: number | null,
+    ) => ({
+      number: String(order.number),
+      name: order.name ?? "",
+      address: presentAddress(order.address, order.name, locale),
+      delivery: costOf(all).delivery.title,
+      language: order.language,
+      paidAt: order.released_at,
+      collect: collect ? moneyText(collect, order.currency, locale) : null,
+      things: things.map(slipped),
+      later: later.map(slipped),
+    });
     if (only && "parcel" in only) {
-      const parcel = parcels.get(order.id)?.find(({ id }) => id === only.parcel);
-      return { things: parcel ? linesIn(parcel, all) : [], later: waits };
+      const parcel = own.find(({ id }) => id === only.parcel);
+      return parcel ? [slip(linesIn(parcel, all), waits, parcel.collect)] : [];
     }
-    if (!waits.length) return { things: stillTheirs(order, all), later: [] };
-    const chosen = only && "items" in only ? only.items : null;
+    if (!waits.length) {
+      const out = own.filter(bringsCash);
+      if (out.length) return out.map((parcel) => slip(linesIn(parcel, all), [], parcel.collect));
+      return [slip(stillTheirs(order, all), [], null)];
+    }
+    const chosen = only?.items;
     const now = (line: LineRow) =>
       chosen
         ? Math.min(line.quantity, chosen.find((one) => one.line === line.id)?.quantity ?? 0)
         : line.quantity - missing(line);
     const some = (of: (line: LineRow) => number) =>
       waits.map((line) => ({ ...line, quantity: of(line) })).filter(({ quantity }) => quantity > 0);
-    return {
-      things: some(now),
-      later: some((line) => line.quantity - now(line)),
-    };
-  };
-  /** What stands on the parcel for whoever brings it. The buyer reads it, so it is in their language. */
-  const collectOf = (order: OrderRow) => {
-    const all = lines.get(order.id) ?? [];
-    const own = parcels.get(order.id) ?? [];
-    const known = only && "parcel" in only ? own.find(({ id }) => id === only.parcel) : null;
-    const { things } = packed(order);
-    const collect = known
-      ? known.collect
-      : order.paid_at === null && toSendOf(order, all).length > 0
+    const things = some(now);
+    const later = some((line) => line.quantity - now(line));
+    const collect =
+      order.paid_at === null
         ? cashFor(order, all, own, (line) =>
             ridesAlong(line)
               ? line.quantity
               : (things.find(({ id }) => id === line.id)?.quantity ?? 0),
           )
         : null;
-    const { locale } = readerOf(order.language, {});
-    return collect ? moneyText(collect, order.currency, locale) : null;
+    return [slip(things, later, collect)];
   };
-  const slips = new Map(
-    found.map((order) => [
-      order.id,
-      {
-        number: String(order.number),
-        name: order.name ?? "",
-        // It goes to the buyer.
-        address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
-        delivery: costOf(lines.get(order.id) ?? []).delivery.title,
-        language: order.language,
-        paidAt: order.released_at,
-        collect: collectOf(order),
-        things: packed(order).things.map(slipped),
-        later: packed(order).later.map(slipped),
-      },
-    ]),
-  );
+  const slips = new Map(found.map((order) => [order.id, forOrder(order)]));
   return orders.flatMap((id) => slips.get(id) ?? []);
 });

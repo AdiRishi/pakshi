@@ -176,3 +176,16 @@ it("keeps the original payment date and the sale of two jumpers after a refund f
     things: [{ quantity: 2 }],
   });
 });
+
+it("reprints a slip for each parcel that still has cash to collect", async () => {
+  const { shop, id, send, report } = await orderThree();
+  await send(1);
+  await send(2);
+  const print = () => shop.staff("orders.slips", { orders: [id] });
+  expect(await print()).toMatchObject([
+    { collect: "£15.00", things: [{ quantity: 1 }] },
+    { collect: "£21.00", things: [{ quantity: 2 }] },
+  ]);
+  await report(1, "delivered");
+  expect(await print()).toMatchObject([{ collect: "£21.00", things: [{ quantity: 2 }] }]);
+});
