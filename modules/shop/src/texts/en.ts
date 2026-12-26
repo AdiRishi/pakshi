@@ -30,6 +30,12 @@ export const en = {
   placeFirst: "Write your address to see how your order can reach you.",
   showDeliveries: "Show the deliveries",
   pay: "Pay {amount}",
+  orderFor: "Order for {amount}",
+  howToPay: "How do you want to pay?",
+  payNow: "Pay now",
+  payNowHelp: "You pay on the next page.",
+  cash: "Cash on delivery",
+  cashHelp: "You pay whoever brings it.",
   placeOrder: "Place the order",
   totalNow: "With {delivery}, your order is {amount} in total. Please press the button once more.",
   back: "Go back to your cart",
@@ -57,6 +63,11 @@ export const en = {
   "code.over": "This code has ended.",
   "code.usedUp": "This code has been used up.",
   "code.tooLittle": "This code is for orders of {amount} or more.",
+  "mail.placed": "Your order {number}",
+  "mail.placedHeading": "We have your order",
+  "mail.placedText":
+    "Hello {name}, thank you for your order {number}. We write to you again when it is on its way.",
+  "mail.toPay": "To pay at the door",
   "mail.sent": "Your order {number} is on its way",
   "mail.sentText": "Hello {name}, we have sent your order {number}.",
   "mail.ready": "Your order {number} is ready",
@@ -77,6 +88,8 @@ export const en = {
   "mail.later": "This comes in another parcel:",
   "mail.track": "See where it is",
   "page.thanks": "Thank you, {name}",
+  "page.placedWhy":
+    "We have your order {number}. You pay when it arrives, and we write to you when it is on its way.",
   "page.thanksWhy":
     "We have your order {number} and your payment. We'll write to you when it is on its way.",
   "page.thanksCollect":

@@ -13,6 +13,7 @@ import { holdThings } from "../orders/holds.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
 import { shopOfSite } from "../site.ts";
+import { cashSettings } from "./cash.ts";
 
 /** The page for the address and the delivery, as a path. It can be on a page of the site's own. */
 export const checkoutPath = Effect.fnUntraced(function* ({ secret }: Pick<OrderRow, "secret">) {
@@ -46,7 +47,8 @@ const open = Effect.fnUntraced(function* (
       message: "The cart is empty, so there is nothing to check out.",
       fix: "Show the button only if cart.count is above 0.",
     });
-  yield* checkKeys(currency);
+  // Without a provider, people can still pay at the door.
+  if (!(yield* cashSettings(currency)).is_on) yield* checkKeys(currency);
   const { accountId, guest } = yield* currentBuyer;
   const now = yield* Clock.currentTimeMillis;
   const known = cart.order === null ? null : yield* orderById(cart.order);

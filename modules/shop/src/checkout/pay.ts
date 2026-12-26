@@ -1,6 +1,7 @@
 import type { Place } from "@repo/addresses";
-import { ask, Database, readerFor, transaction } from "@repo/module/runtime";
-import { holdFor } from "@repo/payments";
+import { shares } from "@repo/invoices/rules";
+import { ask, Database, readerFor, Refusal, transaction } from "@repo/module/runtime";
+import { closeUnpaid, holdFor, isSettled } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,13 +9,21 @@ import * as Effect from "effect/Effect";
 import { writeOptions } from "../catalogue/options.ts";
 import { carryOut } from "../orders/carry-out.ts";
 import { holdOrder } from "../orders/holds.ts";
+import { describe } from "../orders/paying.ts";
 import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/rows.ts";
+import { placeOrder } from "../orders/steps.ts";
+import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/tax.ts";
 import { forVisitors } from "../texts/index.ts";
 import { type Quote, totalWith } from "./quote.ts";
 import { currentRate } from "./rates.ts";
 import { checkoutPath } from "./start.ts";
+
+const tryAgain = new Refusal({
+  code: "condition",
+  message: "The provider doesn't say whether this order is paid. Try again in a minute.",
+});
 
 /** What the buyer typed, once nothing is missing. */
 export interface Answers {
@@ -24,14 +33,19 @@ export interface Answers {
   /** `null` if they collect the order. */
   readonly address: Place | null;
   readonly delivery: Quote["deliveries"][number];
+  readonly payBy: "online" | "cash";
 }
 
-/** The lines of an order, with the delivery as the last one. Each has its tax by itself. */
+/** The lines of an order, with the delivery and a fee as the last ones. Each has its tax by itself. */
 const linesFor = Effect.fnUntraced(function* (
-  order: string,
+  { id: order, language }: Pick<OrderRow, "id" | "language">,
   { things, lines }: Quote,
-  delivery: Answers["delivery"],
+  { delivery, payBy }: Pick<Answers, "delivery" | "payBy">,
 ) {
+  const cash = payBy === "cash" ? delivery.cash : null;
+  const say = forVisitors.in(yield* readerFor(language));
+  // A courier doesn't take the odd part, so everybody's things cost a little less.
+  const off = cash ? shares(cash.odd, lines) : [];
   const rate = yield* currentRate;
   const nothing = writeTaxes(taxIn(0, rate));
   const line = (position: number, value: number) => {
@@ -48,11 +62,24 @@ const linesFor = Effect.fnUntraced(function* (
       sent_taxes: nothing,
     };
   };
-  const { name: title, price } = delivery;
+  const extra = (kind: "delivery" | "fee", position: number, title: string, price: number) => ({
+    ...line(position, price),
+    kind,
+    product: null,
+    variant: null,
+    title,
+    options: writeOptions({}),
+    sku: null,
+    note: "",
+    quantity: 1,
+    price,
+    amount: price,
+    discount: 0,
+  });
   return [
     ...things.map(({ product, variant, title, options, sku, note, quantity, price }, position) => {
       const amount = price * quantity;
-      const value = lines[position] ?? 0;
+      const value = (lines[position] ?? 0) - (off[position] ?? 0);
       return {
         ...line(position, value),
         kind: "item",
@@ -68,20 +95,40 @@ const linesFor = Effect.fnUntraced(function* (
         discount: amount - value,
       };
     }),
-    {
-      ...line(things.length, price),
-      kind: "delivery",
-      product: null,
-      variant: null,
-      title,
-      options: writeOptions({}),
-      sku: null,
-      note: "",
-      quantity: 1,
-      price,
-      amount: price,
-      discount: 0,
-    },
+    extra("delivery", things.length, delivery.name, delivery.price),
+    ...(cash && cash.fee > 0 ? [extra("fee", things.length + 1, say("cash"), cash.fee)] : []),
+  ];
+});
+
+/** What saves a draft as the buyer has filled it in, and keeps its things for them. */
+const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answers: Answers) {
+  const { sql } = yield* Database;
+  const { email, name, phone, address, delivery, payBy } = answers;
+  const { currency, code, country } = quote;
+  const { id, language } = order;
+  const lines = yield* linesFor(order, quote, answers);
+  const now = yield* Clock.currentTimeMillis;
+  return [
+    sql<object>`UPDATE shop_orders SET ${sql.update({
+      language,
+      email,
+      name,
+      phone,
+      address: address && writeAddress(address),
+      country,
+      delivery_id: delivery.id,
+      collects: Number(delivery.collects),
+      currency,
+      code: code.takes ? code.name : null,
+      pay_by: payBy,
+      cash_unit: (payBy === "cash" && delivery.cash?.unit) || 1,
+      updated_at: now,
+    })} WHERE id = ${id}`,
+    sql<object>`DELETE FROM shop_order_lines WHERE order_id = ${id}`,
+    ...lines.map((line) => sql<object>`INSERT INTO shop_order_lines ${sql.insert(line)}`),
+    // Staff find it by its buyer, who may ask why it isn't there.
+    ...writeOrderTerms(sql, { id, number: null, email, name, phone, language }),
+    ...(yield* holdOrder(id, now + holdFor)),
   ];
 });
 
@@ -92,53 +139,60 @@ const linesFor = Effect.fnUntraced(function* (
 export const askForMoney = Effect.fn("shop.askForMoney")(function* (
   order: OrderRow,
   quote: Quote,
-  { email, name, phone, address, delivery }: Answers,
+  answers: Answers,
 ) {
-  const { sql } = yield* Database;
-  const { currency, code, country } = quote;
+  const { email, name, delivery, payBy } = answers;
   // Every email about the order is in it.
   const { language } = order;
   const say = forVisitors.in(yield* readerFor(language));
-
   const payment = {
     order: order.id,
     once: null,
     // The number comes with the money, and so does a title that has it.
     title: say("yourOrder"),
-    amount: totalWith(quote, delivery),
-    currency,
+    amount: totalWith(quote, delivery, payBy),
+    currency: quote.currency,
     buyer: { accountId: order.account_id, guest: order.guest, name, email },
     language,
     returnTo: order.return_to,
     cameFrom: yield* checkoutPath(order),
   };
   yield* ask(orderMoney, "prepare", payment);
-  const lines = yield* linesFor(order.id, quote, delivery);
   return yield* transaction(
     Effect.gen(function* () {
       if ((yield* orderById(order.id))?.status !== "draft") return null;
-      const now = yield* Clock.currentTimeMillis;
-      yield* carryOut([
-        sql`UPDATE shop_orders SET ${sql.update({
-          language,
-          email,
-          name,
-          phone,
-          address: address && writeAddress(address),
-          country,
-          delivery_id: delivery.id,
-          collects: Number(delivery.collects),
-          currency,
-          code: code.takes ? code.name : null,
-          updated_at: now,
-        })} WHERE id = ${order.id}`,
-        sql`DELETE FROM shop_order_lines WHERE order_id = ${order.id}`,
-        ...lines.map((line) => sql`INSERT INTO shop_order_lines ${sql.insert(line)}`),
-        // Staff find it by its buyer, who may ask why it isn't there.
-        ...writeOrderTerms(sql, { id: order.id, number: null, email, name, phone, language }),
-        ...(yield* holdOrder(order.id, now + holdFor)),
-      ]);
+      yield* carryOut(yield* draftOf(order, quote, answers));
       return yield* ask(orderMoney, "start", payment);
+    }),
+  );
+});
+
+/**
+ * Places an order that is paid at the door. `false` if the buyer has paid it in another way before, on a
+ * page of the provider that is closed now.
+ */
+export const placeWithCash = Effect.fn("shop.placeWithCash")(function* (
+  order: OrderRow,
+  quote: Quote,
+  answers: Answers,
+) {
+  const { id, payment_id: open } = order;
+  // While the provider is silent, somebody can still be paying there.
+  if (open !== null && !(yield* isSettled(open))) return yield* tryAgain;
+  return yield* transaction(
+    Effect.gen(function* () {
+      if ((yield* orderById(id))?.status !== "draft") return false;
+      if (open !== null) yield* closeUnpaid(open);
+      const { sql } = yield* Database;
+      yield* carryOut([
+        ...(yield* draftOf(order, quote, answers)),
+        sql`UPDATE shop_orders SET payment_id = NULL WHERE id = ${id}`,
+      ]);
+      const found = yield* describe(id);
+      if (!found) return false;
+      yield* placeOrder(found);
+      yield* carryOut([yield* emailBuyer(id, { about: "placed", parcel: null })]);
+      return true;
     }),
   );
 });

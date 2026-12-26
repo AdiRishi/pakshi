@@ -75,16 +75,34 @@ const rules = {
     WHERE o.status = 'draft' AND (m.there > 0 OR m.processing > 0)`,
   "a cancelled order has money, or can be paid": `SELECT o.id FROM shop_orders o
     JOIN ${money} m ON m.order_id = o.id
-    WHERE o.status = 'cancelled' AND (m.there > 0 OR m.open > 0)`,
+    WHERE o.status = 'cancelled' AND (m.open > 0 OR (m.there > 0 AND NOT EXISTS (
+      SELECT 1 FROM shop_parcels p WHERE p.order_id = o.id AND cash_payment IS NOT NULL)))`,
   "an order that is paid counts as unpaid": `SELECT o.id FROM shop_orders o
     JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
-      AND m.there >= (SELECT sum(value) FROM shop_order_lines l WHERE l.order_id = o.id)`,
+      AND m.there > 0 AND m.there >= (SELECT iif(o.pay_by = 'cash',
+        sum(unbilled_value + sent_value), sum(value)) FROM shop_order_lines l WHERE l.order_id = o.id)`,
   "an order is to be packed, and nobody has paid it": `SELECT o.id FROM shop_orders o
-    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NOT NULL
+    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed'
+      AND o.released_at IS NOT NULL AND o.pay_by = 'online'
       AND o.fulfilment_state IN ('unsent', 'packed', 'part_sent') AND coalesce(m.paid, 0) = 0`,
   "an order waits for nothing": `SELECT o.id FROM shop_orders o
     LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
-      AND coalesce(m.open + m.processing + m.paid, 0) = 0`,
+      AND o.pay_by = 'online' AND coalesce(m.open + m.processing + m.paid, 0) = 0`,
+  "a parcel doesn't say what to collect, or one that is paid does": `SELECT p.id FROM shop_parcels p
+    JOIN shop_orders o ON o.id = p.order_id
+    WHERE p.state <> 'packed' AND (p.collect IS NOT NULL) <> (o.pay_by = 'cash')`,
+  "a parcel was delivered without its cash, or has some although it wasn't": `SELECT p.id
+    FROM shop_parcels p WHERE iif(cash_payment IS NULL, state = 'delivered' AND collect > 0,
+      state <> 'delivered' AND decided IS NULL)`,
+  "the books have other cash than the couriers brought": `SELECT o.id FROM shop_orders o
+    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.pay_by = 'cash' AND o.status = 'placed'
+      AND coalesce(m.paid, 0) <> (SELECT count(cash_payment) FROM shop_parcels WHERE order_id = o.id)`,
+  "the couriers bring other money than the order costs": `SELECT o.id FROM shop_orders o
+    WHERE o.pay_by = 'cash' AND o.status = 'placed' AND o.fulfilment_state IN ('sent', 'delivered')
+      AND NOT EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND cancelled > 0)
+      AND (SELECT sum(value) FROM shop_order_lines l WHERE l.order_id = o.id) <>
+        (SELECT sum(collect) FROM shop_parcels p WHERE p.order_id = o.id
+          AND state IN ('sent', 'refused', 'delivered'))`,
   "an order is late, and the clock has forgotten it": `SELECT o.id FROM shop_orders o
     WHERE o.status = 'placed' AND o.paid_at IS NULL AND o.pay_until <= $now
       AND o.fulfilment_state = 'unsent'`,

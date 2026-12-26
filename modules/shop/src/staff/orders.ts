@@ -1,4 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
+import { moneyText } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { checkRows, Database, staffReader } from "@repo/module/runtime";
@@ -8,12 +9,13 @@ import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
+import { cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
 import {
   costOf,
   findOrders,
   hereOf,
-  isPaid,
+  isReleased,
   itemsIn,
   type LineRow,
   linesOf,
@@ -69,7 +71,8 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       WHERE order_id = ${id} ORDER BY at`,
   );
   const money = (minorUnits: number) => wireMoney(minorUnits, order.currency);
-  const { discount, delivery, tax } = costOf(lines);
+  const { discount, delivery, fee, tax } = costOf(lines);
+  const due = dueAtDoor(order, lines, parcels);
   return {
     ...orderLine(order, lines, refunded(order), missing, isNoted(id)),
     language: order.language,
@@ -100,6 +103,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     deliveryPrice: money(delivery.price),
     tax: tax === null ? null : money(tax),
     paidAt: order.paid_at,
+    isReleased: isReleased(order),
     payUntil: order.status === "placed" ? order.pay_until : null,
     parcels: parcels.map((parcel) => ({
       id: parcel.id,
@@ -111,6 +115,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       packedAt: parcel.packed_at,
       sentAt: parcel.sent_at,
       toldAt: parcel.told_at,
+      collect: parcel.collect === null ? null : money(parcel.collect),
       reportedAt: parcel.state === "sent" ? null : parcel.reported_at,
       isUnseen: parcel.state === "back" && parcel.looked_at === null,
       arrivedAt: parcel.arrived_at,
@@ -118,6 +123,9 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     })),
     cancelledAt: order.cancelled_at,
     payment: order.payment_id,
+    payBy: order.pay_by,
+    fee: fee && { title: fee.title, amount: money(fee.price) },
+    due: due === null ? null : money(due),
     isBack,
     refundProblems: problems,
     canLeaveOut: canLeaveOut(order, lines),
@@ -146,16 +154,16 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
 }: InputOf<typeof contract, "slips">) {
   const { sql } = yield* Database;
   const wanted = sql`SELECT value FROM json_each(${JSON.stringify(orders)})`;
-  const found = (yield* findOrders(sql`id IN (${wanted})`)).filter(isPaid);
+  const found = (yield* findOrders(sql`id IN (${wanted})`)).filter(isReleased);
   const ids = found.map(({ id }) => id);
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
-  const parcels = only && "parcel" in only ? yield* parcelsOf(ids) : null;
+  const parcels = yield* parcelsOf(ids);
   /** What goes in now, and what comes later because it isn't there or somebody left it here. */
   const packed = (order: OrderRow) => {
     const all = lines.get(order.id) ?? [];
     const waits = toSendOf(order, all);
-    if (parcels && only && "parcel" in only) {
+    if (only && "parcel" in only) {
       const parcel = parcels.get(order.id)?.find(({ id }) => id === only.parcel);
       return { things: parcel ? linesIn(parcel, all) : [], later: waits };
     }
@@ -172,6 +180,24 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       later: some((line) => line.quantity - now(line)),
     };
   };
+  /** What stands on the parcel for whoever brings it. The buyer reads it, so it is in their language. */
+  const collectOf = (order: OrderRow) => {
+    const all = lines.get(order.id) ?? [];
+    const own = parcels.get(order.id) ?? [];
+    const known = only && "parcel" in only ? own.find(({ id }) => id === only.parcel) : null;
+    const { things } = packed(order);
+    const collect = known
+      ? known.collect
+      : order.paid_at === null && toSendOf(order, all).length > 0
+        ? cashFor(order, all, own, (line) =>
+            ridesAlong(line)
+              ? line.quantity
+              : (things.find(({ id }) => id === line.id)?.quantity ?? 0),
+          )
+        : null;
+    const { locale } = readerOf(order.language, {});
+    return collect ? moneyText(collect, order.currency, locale) : null;
+  };
   const slips = new Map(
     found.map((order) => [
       order.id,
@@ -182,7 +208,8 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
         address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
         delivery: costOf(lines.get(order.id) ?? []).delivery.title,
         language: order.language,
-        paidAt: order.paid_at,
+        paidAt: order.released_at,
+        collect: collectOf(order),
         things: packed(order).things.map(slipped),
         later: packed(order).later.map(slipped),
       },

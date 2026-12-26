@@ -95,6 +95,18 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
   ]);
   const say = forVisitors.in(yield* readerFor(language));
   yield* ask(orderMoney, "name", { order: id, title: say("order", { number: String(number) }) });
+  const placed = {
+    ...order,
+    status: "placed",
+    number,
+    placed_at: now,
+    ...(order.pay_by === "cash" && { released_at: now }),
+  } as const;
+  const { save } = yield* Events;
+  yield* carryOut([
+    sql`UPDATE shop_orders SET released_at = ${placed.released_at} WHERE id = ${id}`,
+    ...(yield* save("order.placed", { order: yield* presentOrder(placed, lines, []) })),
+  ]);
 });
 
 /** The money covers all of it. */
@@ -104,9 +116,10 @@ export const payOrder = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
-  const paid = { ...order, paid_at: paidAt };
+  const paid = { ...order, paid_at: paidAt, released_at: order.released_at ?? paidAt };
   yield* carryOut([
-    sql`UPDATE shop_orders SET paid_at = ${paidAt}, pay_until = NULL WHERE id = ${order.id}`,
+    sql`UPDATE shop_orders SET paid_at = ${paidAt}, released_at = coalesce(released_at, ${paidAt}),
+      pay_until = NULL WHERE id = ${order.id}`,
     ...(yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
   ]);
 });
@@ -119,7 +132,7 @@ export const awaitMoney = Effect.fnUntraced(function* ({ id }: OrderRow, until: 
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
-    sql`UPDATE shop_orders SET paid_at = NULL, pay_until = ${until}, updated_at = ${now}
+    sql`UPDATE shop_orders SET paid_at = NULL, released_at = NULL, pay_until = ${until}, updated_at = ${now}
       WHERE id = ${id}`,
     ...(until === null ? [] : [yield* closeUnpaidAt(id, until)]),
   ]);

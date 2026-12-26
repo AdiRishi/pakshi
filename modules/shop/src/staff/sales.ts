@@ -20,7 +20,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 
 import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { costOf, findOrders, isPaid, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
+import { costOf, findOrders, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { refundedOf } from "./lines.ts";
@@ -58,7 +58,7 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
   const lines = yield* linesOf(orders.map(({ id }) => id));
   const refunded = yield* refundedOf(orders);
   return orders
-    .filter(isPaid)
+    .flatMap(({ paid_at, ...order }) => (paid_at === null ? [] : [{ ...order, paid_at }]))
     .map((order) => ({ order, lines: lines.get(order.id) ?? [], refunded: refunded(order) }));
 });
 

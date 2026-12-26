@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
+import { cashNeverCame, takeCash } from "../orders/cash.ts";
 import {
   countParcels,
   hasLeft,
@@ -84,12 +85,13 @@ const isOld = ({ state, reported_at: last }: ParcelRow, said: Report["state"], a
  */
 const arriveLate = Effect.fnUntraced(function* (
   parcel: ParcelRow,
-  { status }: OrderRow,
+  order: OrderRow,
   lines: readonly LineRow[],
   at: number,
 ) {
   const { sql } = yield* Database;
-  const { id, order_id: order, things, decided } = parcel;
+  const { things, decided } = parcel;
+  const { id, status } = order;
   const lineOf = (id: string) => lines.find((line) => line.id === id);
   const isStillHere = things.every(({ line, quantity }) => {
     const found = lineOf(line);
@@ -98,7 +100,8 @@ const arriveLate = Effect.fnUntraced(function* (
   const undoes = decided === "again" && status === "placed" && isStillHere;
   yield* saveOnce([
     yield* ifStill(parcel),
-    sql`UPDATE shop_parcels SET arrived_at = ${at}, reported_at = ${at} WHERE id = ${id}`,
+    sql`UPDATE shop_parcels SET arrived_at = ${at}, reported_at = ${at}
+      WHERE id = ${parcel.id}`,
     ...(undoes
       ? [
           ...(yield* giveBack(
@@ -107,13 +110,15 @@ const arriveLate = Effect.fnUntraced(function* (
               units: unfit,
             })),
           )),
-          sql`UPDATE shop_parcel_lines SET unfit = 0 WHERE parcel_id = ${id}`,
-          sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${id}`,
+          sql`UPDATE shop_parcel_lines SET unfit = 0 WHERE parcel_id = ${parcel.id}`,
+          sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL
+            WHERE id = ${parcel.id}`,
           ...(yield* moveValues(parcel, lines, moves.outAgain)),
         ]
       : []),
-    ...countParcels(sql, order),
+    ...countParcels(sql, id),
   ]);
+  yield* takeCash(order, parcel, at);
 });
 
 /** A cancelled order wants nothing more, so what comes back of it is decided at once. */
@@ -194,6 +199,9 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
     ...(endsNow ? [yield* endPieces(parcel)] : []),
     ...countParcels(sql, id),
   ]);
+  // The courier has the money of what is delivered, and of nothing else.
+  if (state === "delivered" && parcel.cash_payment === null) yield* takeCash(order, parcel, at);
+  else if (state !== "delivered") yield* cashNeverCame(parcel);
 }, transaction);
 
 /** Somebody has read that a parcel arrived after all. */

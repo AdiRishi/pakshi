@@ -1,23 +1,25 @@
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, staffRefusal, transaction } from "@repo/module/runtime";
 import { startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import type { orders, OrderShown } from "../contract/orders.ts";
-import { countParcels, type ParcelRow } from "../orders/parcels.ts";
+import { refuseWhileOut } from "../orders/cash.ts";
+import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
+import { followMoney } from "../orders/paying.ts";
 import {
   hereOf,
-  isPaid,
+  isReleased,
   itemsIn,
   type LineRow,
   linesOf,
   type OrderRow,
   poolHere,
   poolOut,
-  type PaidOrder,
+  type ReleasedOrder,
   withBuyer,
   writeHere,
   writeOut,
@@ -25,7 +27,7 @@ import {
 import { drop } from "../rules/books.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { paidOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
 import { checkUndecided, ifStill, parcelToReport } from "./report.ts";
 
 type Things = InputOf<typeof orders, "take_back">["things"];
@@ -47,7 +49,7 @@ export const priceThings = Effect.fnUntraced(function* ({
   from,
   things,
 }: InputOf<typeof orders, "price_of">) {
-  const { currency } = yield* paidOrder(id);
+  const { currency } = yield* releasedOrder(id);
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const minorUnits = lines.reduce((sum, line) => {
     const pool = from === "buyer" ? poolOut(line) : poolHere(line);
@@ -62,7 +64,7 @@ export const canLeaveOut = (
   lines: readonly LineRow[],
 ): OrderShown["canLeaveOut"] => {
   const items = itemsIn(lines);
-  if (!isPaid(order) || order.status === "cancelled" || !items.some((line) => hereOf(line) > 0))
+  if (!isReleased(order) || order.status === "cancelled" || !items.some((line) => hereOf(line) > 0))
     return "none";
   return items.some(({ sent }) => sent > 0) ? "all" : "some";
 };
@@ -83,7 +85,7 @@ const isTakenIn = Effect.fnUntraced(function* (once: string, taken: Taken, amoun
 
 /** Everything that changes in the shop when things come back or are left out, for one batch. */
 const takeIn = Effect.fnUntraced(function* (
-  { id, status }: PaidOrder,
+  { id, status, pay_by: pays }: ReleasedOrder,
   once: string,
   taken: Taken,
   amount: number | null,
@@ -96,6 +98,8 @@ const takeIn = Effect.fnUntraced(function* (
   if (status === "cancelled" && from === "shelf")
     return yield* staffRefusal("condition", forStaff.said("return.stockBack"));
   if (parcel) yield* checkUndecided(parcel);
+  const parcels = pays === "cash" ? ((yield* parcelsOf([id])).get(id) ?? []) : [];
+  if (isReturned(taken)) yield* refuseWhileOut(parcels);
   const lines = new Map(((yield* linesOf([id])).get(id) ?? []).map((line) => [line.id, line]));
   const counter = sql(isReturned(taken) ? "returned" : "cancelled");
   const mostOf = (line: LineRow) =>
@@ -124,6 +128,18 @@ const takeIn = Effect.fnUntraced(function* (
       ...(yield* giveBack([{ variant: found.variant, units: restocked }])),
     );
   }
+  // Nobody brings the delivery and the fee any more if none of the things is left to be sent.
+  const all = [...lines.values()];
+  const waits = itemsIn(all).reduce((sum, line) => sum + hereOf(line) + line.stranded, 0);
+  const isLast = !isReturned(taken) && waits === things.reduce((sum, one) => sum + one.quantity, 0);
+  if (pays === "cash" && isLast)
+    for (const line of all.filter(({ kind, sent }) => kind !== "item" && sent === 0)) {
+      const here = poolHere(line);
+      statements.push(
+        sql<object>`UPDATE shop_order_lines SET ${sql.update(writeHere(drop(here, here.units).left))},
+          cancelled = cancelled + ${here.units} WHERE id = ${line.id}`,
+      );
+    }
   return [
     sql<object>`INSERT INTO shop_returns ${sql.insert({
       id: once,
@@ -154,8 +170,10 @@ const takeIn = Effect.fnUntraced(function* (
 
 const takeBackOnly = Effect.fnUntraced(function* (id: string, once: string, taken: Taken) {
   if (yield* isTakenIn(once, taken, null)) return;
-  yield* saveOnce(yield* takeIn(yield* paidOrder(id), once, taken, null), "shop_returns.");
-});
+  yield* saveOnce(yield* takeIn(yield* releasedOrder(id), once, taken, null), "shop_returns.");
+  // It costs less now, so what has come at the door can be all of it.
+  yield* followMoney({ order: id });
+}, transaction);
 
 const refundToo = Effect.fnUntraced(function* (
   id: string,
@@ -163,7 +181,7 @@ const refundToo = Effect.fnUntraced(function* (
   taken: Taken,
   { $money: [minorUnits, currency] }: WireMoney,
 ) {
-  const order = yield* paidOrder(id);
+  const order = yield* releasedOrder(id);
   if (minorUnits <= 0 || currency !== order.currency || order.payment_id === null)
     return yield* staffRefusal(
       "invalid",

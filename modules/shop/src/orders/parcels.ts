@@ -30,6 +30,12 @@ const ParcelRow = Schema.Struct({
   sent_at: Time,
   /** What the call that sent it is named, if it has a name. */
   once: Text,
+  /** What the courier asks for at the door. `null` if the buyer has paid before. */
+  collect: Schema.NullOr(Schema.Int),
+  /** The payment in the books, once the courier has the money. */
+  cash_payment: Text,
+  /** What everything in it was worth when it left, with the delivery if it carries it. */
+  value: Schema.Int,
   /** When the buyer got an email about it. */
   told_at: Time,
   /** When staff or the courier said what became of it. */
@@ -52,9 +58,10 @@ export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[])
   const { sql } = yield* Database;
   const rows =
     yield* sql<object>`SELECT p.*, (SELECT json_group_array(json_object('line', x.line_id,
-      'quantity', x.units, 'unfit', x.unfit)) FROM shop_parcel_lines x
+      'quantity', x.units, 'unfit', x.unfit) ORDER BY l.position) FROM shop_parcel_lines x
         JOIN shop_order_lines l ON l.id = x.line_id AND l.kind = 'item'
-      WHERE x.parcel_id = p.id) AS things
+      WHERE x.parcel_id = p.id) AS things,
+      (SELECT coalesce(sum(value), 0) FROM shop_parcel_lines WHERE parcel_id = p.id) AS value
     FROM json_each(${JSON.stringify(orders)}) wanted
       JOIN shop_parcels p ON p.order_id = wanted.value ORDER BY p.order_id, p.number`;
   return Map.groupBy(yield* checkParcels(rows), (parcel) => parcel.order_id);

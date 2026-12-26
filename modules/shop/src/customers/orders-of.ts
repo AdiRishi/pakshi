@@ -60,7 +60,7 @@ export const eraseOrders = Effect.fnUntraced(function* ({
     });
   yield* forgetBegun(
     yield* readBegun(sql`SELECT id, payment_id FROM shop_orders
-      WHERE person_id IS NULL AND paid_at IS NULL AND status <> 'placed' AND (account_id = ${account}
+      WHERE person_id IS NULL AND paid_at IS NULL AND released_at IS NULL AND status <> 'placed' AND (account_id = ${account}
         OR (account_id IS NULL AND lower(email) IN
           (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))))`),
   );

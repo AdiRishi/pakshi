@@ -229,4 +229,21 @@ export const migrations: Migrations = [
     `UPDATE shop_parcel_lines SET (value, taxes) = (SELECT sent_value, sent_taxes
       FROM shop_order_lines WHERE id = line_id)`,
   ],
+  [
+    /* An order that is paid at the door has "pay_by" "cash". "released_at" is when staff may pack an order:
+       when it was paid, or placed with cash. What a parcel is to bring is "collect", in whole "cash_unit"s
+       of the order, and "cash_payment" is in the books once the courier has it. */
+    `ALTER TABLE shop_orders ADD COLUMN pay_by TEXT NOT NULL DEFAULT 'online'`,
+    `ALTER TABLE shop_orders ADD COLUMN cash_unit INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE shop_orders ADD COLUMN released_at INTEGER`,
+    `UPDATE shop_orders SET released_at = paid_at`,
+    `ALTER TABLE shop_parcels ADD COLUMN collect INTEGER`,
+    `ALTER TABLE shop_parcels ADD COLUMN cash_payment TEXT`,
+    /* How buyers can pay beside the provider's page. "deliveries" are the only ways of delivery that it goes
+       with, and "most" the largest order. */
+    `CREATE TABLE shop_ways (
+      way TEXT NOT NULL, currency TEXT NOT NULL, is_on INTEGER NOT NULL, fee INTEGER NOT NULL,
+      most INTEGER, unit INTEGER NOT NULL, deliveries TEXT,
+      PRIMARY KEY (way, currency)) STRICT, WITHOUT ROWID`,
+  ],
 ];
