@@ -11,6 +11,7 @@ import { classifySqliteError, SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { Pending } from "../activity/alongside.ts";
+import { rowsOf } from "./rows.ts";
 
 /** A rule of the database stopped a write. Nothing of its batch was saved. */
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>(
@@ -118,6 +119,8 @@ export const InTransaction = Context.Reference<boolean>("@repo/module/InTransact
   defaultValue: () => false,
 });
 
+const readTotal = rowsOf(Schema.Struct({ total: Schema.Int }));
+
 /**
  * The outermost transaction saves the line of the activity log too, as its last step, if it changed
  * something. One inside another can be undone alone, and must not take the line with it.
@@ -128,8 +131,8 @@ const withTheLine = <A, E, R>(database: Database["Service"], work: Effect.Effect
     const inside = Effect.provideService(work, InTransaction, true);
     if (!line || (yield* InTransaction)) return yield* inside;
     const changes = Effect.map(
-      Effect.orDie(database.sql<{ readonly n: number }>`SELECT total_changes() AS n`),
-      ([row]) => row?.n,
+      Effect.orDie(readTotal(database.sql`SELECT total_changes() AS total`)),
+      ([row]) => row?.total,
     );
     const before = yield* changes;
     const done = yield* Effect.provideService(inside, Pending, null);

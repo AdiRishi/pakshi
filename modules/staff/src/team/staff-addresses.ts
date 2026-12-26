@@ -1,5 +1,5 @@
 import { StaffAddresses } from "@repo/email";
-import { Database } from "@repo/module/runtime";
+import { Database, isOneOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -21,7 +21,7 @@ export const staffAddressesServiceLayer = Layer.effect(
       Request: Schema.Array(Schema.String),
       Result: Reader,
       execute: (roles) => sql`SELECT email, language FROM staff_users WHERE getsEmails = 1
-        AND role IN (SELECT value FROM json_each(${JSON.stringify(roles)})) ORDER BY email`,
+        AND ${isOneOf(sql, "role", roles)} ORDER BY email`,
     });
     const readAll = SqlSchema.findAll({
       Request: Schema.Void,

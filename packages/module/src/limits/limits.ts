@@ -3,9 +3,11 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { Database } from "../database/database.ts";
+import { isOneOf, rowsOf } from "../database/rows.ts";
 import { deriveKey, sign } from "../secrets.ts";
 
 export interface Limit {
@@ -15,6 +17,8 @@ export interface Limit {
   readonly minutes: number;
 }
 
+const readCount = rowsOf(Schema.Struct({ count: Schema.Int }));
+
 /** Counts what somebody does, to stop them when it's too often. */
 export class Limits extends Context.Service<
   Limits,
@@ -22,8 +26,10 @@ export class Limits extends Context.Service<
     /**
      * Counts one more for each limit in turn, and says whether all of them allow it. It stops at the
      * first that doesn't, so whoever is over a limit of their own doesn't use up the next one, which
-     * they share with others. It counts first, so that many requests at the same moment can't all
-     * pass.
+     * they share with others.
+     *
+     * Don't take it inside a transaction that can still be refused, because that takes the count back
+     * too. An operation that does this says `waits: true` and opens its transaction afterwards.
      */
     readonly take: (limits: readonly Limit[]) => Effect.Effect<boolean, SqlError>;
     /** Takes one off each count again, where only what fails should count. */
@@ -34,35 +40,25 @@ export class Limits extends Context.Service<
     Layer.effect(
       Limits,
       Effect.gen(function* () {
-        const { sql, batch } = yield* Database;
-        const key = deriveKey(secret, "limits");
-        const keysOf = (limits: readonly Limit[]) =>
-          limits.map(({ name }) => sign(key, JSON.stringify(name)));
+        const { sql, transaction } = yield* Database;
+        const secretOfThese = deriveKey(secret, "limits");
+        const keyOf = (name: Limit["name"]) => sign(secretOfThese, JSON.stringify(name));
         return Limits.of({
           take: Effect.fn("Limits.take")(function* (limits) {
             const now = yield* Clock.currentTimeMillis;
-            const keys = keysOf(limits);
-            const earlier = (index: number) =>
-              JSON.stringify(limits.slice(0, index).map(({ most }, place) => [keys[place], most]));
-            const [, ...counted] = yield* batch([
-              sql`DELETE FROM pakshi_limits WHERE until <= ${now}`,
-              ...limits.map(
-                ({ minutes }, index) => sql<{ count: number }>`INSERT INTO pakshi_limits
-                  (key, count, until) SELECT ${keys[index]}, 1, ${now + minutes * 60_000}
-                  WHERE NOT EXISTS (SELECT 1 FROM json_each(${earlier(index)}) AS earlier
-                    JOIN pakshi_limits AS taken ON taken.key = earlier.value ->> 0
-                    WHERE taken.count > earlier.value ->> 1)
-                  ON CONFLICT (key) DO UPDATE SET count = count + 1 RETURNING count`,
-              ),
-            ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
-            return limits.every(({ most }, index) => {
-              const [row] = counted[index] ?? [];
-              return row !== undefined && row.count <= most;
-            });
-          }),
+            yield* sql`DELETE FROM pakshi_limits WHERE until <= ${now}`;
+            for (const { name, most, minutes } of limits) {
+              const [counted] = yield* readCount(sql`INSERT INTO pakshi_limits (key, count, until)
+                VALUES (${keyOf(name)}, 1, ${now + minutes * 60_000})
+                ON CONFLICT (key) DO UPDATE SET count = count + 1 RETURNING count`);
+              if (!counted || counted.count > most) return false;
+            }
+            return true;
+          }, transaction),
           giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
+            const keys = limits.map(({ name }) => keyOf(name));
             yield* sql`UPDATE pakshi_limits SET count = count - 1
-              WHERE ${sql.in("key", keysOf(limits))}`;
+              WHERE ${isOneOf(sql, "key", keys)}`;
           }),
         });
       }),

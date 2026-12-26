@@ -1,12 +1,15 @@
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+const readAhead = rowsOf(Schema.Struct({ ahead: Schema.Finite }));
 
 /** Runs something at the simulated time, which a test can choose and move. */
 export const atSimulatedTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const { sql } = yield* Database;
-    const [row] = yield* sql<{ ahead: number }>`SELECT ahead FROM simulated_clock`;
+    const [row] = yield* readAhead(sql`SELECT ahead FROM simulated_clock`);
     const ahead = row?.ahead ?? 0;
     if (!ahead) return yield* work;
     // From the computer's clock, so that work inside other work doesn't move ahead twice.

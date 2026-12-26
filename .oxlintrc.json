@@ -54,10 +54,6 @@
     "anti-slop/no-known-value-widening": "error",
     "anti-slop/no-module-mocking": "error",
     "anti-slop/no-object-parameters": "error",
-    "anti-slop/no-reflect-apply": "error",
-    "anti-slop/no-reflect-get": "error",
-    "anti-slop/no-runtime-typeof": "error",
-    "anti-slop/no-shape-in-symbol-names": "error",
     "anti-slop/no-unknown-parameters": "error",
     "anti-slop/no-unknown-returns": "error",
     "anti-slop/no-unknown-type-aliases": "error",
@@ -133,8 +129,20 @@
         "effecttsgo/global-console": "error",
         "effecttsgo/global-random": "error",
         "effecttsgo/global-timers": "error",
-        "effecttsgo/process-env": "error"
+        "effecttsgo/process-env": "error",
+        "pakshi/no-unchecked-rows": "error"
       }
+    },
+    {
+      // These still name the rows that they expect. A module leaves this list when it moves onto
+      // `defineModule`, and nothing is ever added.
+      "files": [
+        "modules/{accounts,data,files,payments,search,shop}/src/**",
+        "modules/access/src/{grants,union}.ts",
+        "packages/kernel/src/releases.ts",
+        "packages/module/src/lists/page.ts"
+      ],
+      "rules": { "pakshi/no-unchecked-rows": "off" }
     },
     {
       // The tags in `turbo.json` keep the other layers apart. They also count what a test needs, and

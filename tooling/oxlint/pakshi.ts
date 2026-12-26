@@ -26,7 +26,42 @@ const noSqlInInsert = defineRule({
   }),
 });
 
+/** `sql` or `sql.unsafe` of any database. */
+const isSql = (node: ESTree.Node) =>
+  (node.type === "Identifier" && node.name === "sql") ||
+  (node.type === "MemberExpression" &&
+    node.object.type === "Identifier" &&
+    node.object.name === "sql" &&
+    node.property.type === "Identifier" &&
+    node.property.name === "unsafe");
+
+/** A type for rows is only a claim. If a column gets another name, it says nothing. */
+const noUncheckedRows = defineRule({
+  meta: {
+    type: "problem",
+    messages: {
+      claimed:
+        "Nothing checks that the rows look like this. Read them with `rowsOf` of `@repo/module/runtime`.",
+    },
+  },
+  create: (context) => {
+    const check = (
+      node: ESTree.Node,
+      asked: ESTree.Node,
+      types: ESTree.TSTypeParameterInstantiation | null | undefined,
+    ) => {
+      const [type] = types?.params ?? [];
+      if (type && type.type !== "TSObjectKeyword" && isSql(asked))
+        context.report({ node, messageId: "claimed" });
+    };
+    return {
+      TaggedTemplateExpression: (node) => check(node, node.tag, node.typeArguments),
+      CallExpression: (node) => check(node, node.callee, node.typeArguments),
+    };
+  },
+});
+
 export default eslintCompatPlugin({
   meta: { name: "pakshi" },
-  rules: { "no-sql-in-insert": noSqlInInsert },
+  rules: { "no-sql-in-insert": noSqlInInsert, "no-unchecked-rows": noUncheckedRows },
 });
