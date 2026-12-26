@@ -60,6 +60,7 @@ export {
 export { StepForm } from "./form/step-form.tsx";
 export type { SavingOptions } from "./form/saving.tsx";
 export { LongTextField, PasswordField, TextField } from "./form/text-field.tsx";
+export { TimeZoneField } from "./form/time-zone-field.tsx";
 export { useForm, type FormField, type Mistakes, type Refused } from "./form/use-form.ts";
 
 export type { Column, TitleColumn } from "./table/column.ts";

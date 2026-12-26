@@ -3,8 +3,6 @@ import {
   SelectContent,
   SelectEmpty,
   SelectInput,
-  SelectItem,
-  SelectItemIndicator,
   SelectList,
   SelectTrigger,
   SelectValue,
@@ -25,6 +23,17 @@ interface SearchSelectProps {
   className?: string | undefined;
 }
 
+/** Without accents and capitals, as people type names in a hurry. */
+const simple = (text: string) => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
+
+/** "India" is India first, and then British Indian Ocean Territory. */
+function rank({ label = "" }: { readonly label?: string }, query: string) {
+  const [name, typed] = [simple(label), simple(query.trim())];
+  if (name.startsWith(typed)) return 3;
+  if (name.includes(` ${typed}`)) return 2;
+  return name.includes(typed) ? 1 : 0;
+}
+
 /** One of many that somebody knows by name, such as a country. The list opens with a search. */
 export function SearchSelect({
   label,
@@ -39,6 +48,7 @@ export function SearchSelect({
   return (
     <Select
       items={[...choices]}
+      filter={rank}
       value={value}
       onValueChange={(chosen) => chosen && onChange(chosen)}
       placeholder={texts.form.choose}
@@ -51,14 +61,7 @@ export function SearchSelect({
       <SelectContent className="max-h-[min(var(--available-height),20rem)] min-w-[max(var(--anchor-width),16rem)]">
         <SelectInput aria-label={texts.pick.search} placeholder={texts.pick.search} />
         <SelectEmpty>{texts.pick.nothing}</SelectEmpty>
-        <SelectList>
-          {choices.map((choice) => (
-            <SelectItem key={choice.value} value={choice.value} label={choice.label}>
-              {choice.label}
-              <SelectItemIndicator />
-            </SelectItem>
-          ))}
-        </SelectList>
+        <SelectList />
       </SelectContent>
     </Select>
   );
