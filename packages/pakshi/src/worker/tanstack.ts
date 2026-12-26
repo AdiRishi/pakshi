@@ -76,7 +76,7 @@ export const withHeads =
     const { dehydrate } = router.options;
     router.options.dehydrate = async () => {
       const seo = find(pathOfPage(router.state.matches));
-      return { ...(await dehydrate?.()), pakshi: { seo } } satisfies HandedOver;
+      return { ...(await dehydrate?.call(router.options)), pakshi: { seo } } satisfies HandedOver;
     };
     return router;
   };

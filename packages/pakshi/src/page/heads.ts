@@ -6,6 +6,8 @@ interface Match {
   readonly pathname: string;
   /** Another one than "success" if the page isn't there or broke. */
   readonly status: string;
+  /** Marks the layout that says so for an address without a route. Its status stays "success". */
+  readonly _notFound?: boolean | undefined;
 }
 interface Loaded {
   readonly match: Match;
@@ -40,7 +42,7 @@ export function pathOf(address: string) {
 /** The path of the page around which the layouts stand. One that isn't there or broke has no entry. */
 export function pathOfPage(matches: Loaded["matches"]) {
   const page = matches.at(-1);
-  return page?.status === "success" ? pathOf(page.pathname) : undefined;
+  return page?.status === "success" && !page._notFound ? pathOf(page.pathname) : undefined;
 }
 
 const nameOf = ({ title, name, property }: RouteHead["meta"][number]) =>

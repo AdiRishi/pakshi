@@ -51,13 +51,32 @@ export const openArticle = query({
   },
 });
 `,
+  "src/routes/__root.tsx": `
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { openHome } from "../news";
+
+export const Route = createRootRoute({
+  loader: () => openHome(),
+  component: () => (
+    <html lang="en">
+      <head><HeadContent /></head>
+      <body>
+        <Outlet />
+        <footer>{Route.useLoaderData()}</footer>
+        <Scripts />
+      </body>
+    </html>
+  ),
+  notFoundComponent: () => <h1>No such address</h1>,
+});
+`,
   "src/routes/index.tsx": `
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { openHome } from "../news";
 
 export const Route = createFileRoute("/")({
   loader: () => openHome(),
-  component: () => <main><h1>{Route.useLoaderData()}</h1><Link to="/news">News</Link></main>,
+  component: () => <main><h1>{Route.useLoaderData()}</h1><Link to="/news">News</Link><Link to="/nowhere">Lost</Link></main>,
 });
 `,
   "src/routes/news.tsx": `
@@ -147,6 +166,11 @@ it("gives a page the title and the description that staff wrote for it, and lets
 
   await page.getByRole("link", { name: "Home" }).click();
   await expect(page).toHaveTitle("Welcome");
+  // The layout of an unknown address has read the entry of the first page.
+  await page.getByRole("link", { name: "Lost" }).click();
+  await expect(page.getByRole("heading")).toHaveText("No such address");
+  await expect(tag('link[rel="canonical"]')).toHaveCount(0);
+  await page.goBack();
   await page.getByRole("link", { name: "News" }).click();
   await expect(page).toHaveTitle("All news");
   await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", "/all-news");
@@ -173,10 +197,12 @@ it("gives a page the title and the description that staff wrote for it, and lets
   await expect(page).not.toHaveTitle("Storm for Google");
   await expect(tag('meta[name="description"]')).toHaveCount(0);
 
-  for (const path of ["old", "moved"]) {
-    const gone = await fetch(`${address}/news/${path}`);
+  for (const path of ["/news/old", "/news/moved", "/nowhere"]) {
+    const gone = await fetch(address + path);
     expect(gone.status).toBe(404);
-    expect(await gone.text()).not.toContain("for Google");
+    const text = await gone.text();
+    expect(text).not.toContain("for Google");
+    expect(text).not.toContain(`rel="canonical" href="${address}`);
   }
 }, 60_000);
 

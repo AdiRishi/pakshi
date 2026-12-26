@@ -28,7 +28,7 @@ export const withHeads =
     router.options.hydrate = async (data: HandedOver | undefined) => {
       const seo = data?.pakshi?.seo;
       if (seo) keepHeads([seo]);
-      await hydrate?.(data);
+      await hydrate?.call(router.options, data);
     };
     fillHeads(router, (path) => heads.get(path));
     return router;
