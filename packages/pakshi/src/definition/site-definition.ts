@@ -131,6 +131,12 @@ export interface SiteDefinition {
    * Menus that staff arrange in Studio, as in `{ main: { label: "Main menu" } }`. Adds `site.menus`.
    */
   menus?: { readonly [name: string]: Menu };
+  /**
+   * Extra public paths for the sitemap, as in ["/$language/visit/open-day"]. Pakshi already lists
+   * published entries and pages without parameters other than $language. A page that redirects a
+   * guest or says noindex stays out.
+   */
+  sitemap?: readonly `/${string}`[];
   /** How Studio looks to the staff of this business. */
   studio?: {
     /** What you call its pages, as in `{ people: "Students", payments: "Fees" }`. A collection has a `label` of its own. */

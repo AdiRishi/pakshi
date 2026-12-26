@@ -53,12 +53,48 @@ const File = Schema.Struct({
   file: Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThan(0)),
 });
 
-const sitemap = Effect.gen(function* () {
+const Routes = Schema.Array(
+  Schema.Struct({
+    route: Schema.String,
+    path: Schema.String,
+    language: Schema.String,
+    visible: Schema.Boolean,
+  }),
+);
+
+/** Put the site's pages in the first file. A matching entry in that file keeps its date. */
+function withRoutes(file: number, entries: readonly SitePage[], routes: typeof Routes.Type) {
+  const known = new Map(routes.map((page) => [page.path, page]));
+  const listed = new Map<string, SitePage>();
+  if (file === 1) {
+    const groups = Map.groupBy(
+      routes.filter((page) => page.visible),
+      (page) => page.route,
+    );
+    for (const languages of groups.values())
+      for (const { path } of languages) listed.set(path, { path, languages, changedAt: null });
+  }
+  for (const entry of entries) {
+    const page = known.get(entry.path);
+    if (page && (!page.visible || file !== 1)) continue;
+    listed.set(entry.path, {
+      ...entry,
+      languages: entry.languages.filter(({ path }) => known.get(path)?.visible !== false),
+    });
+  }
+  return [...listed.values()];
+}
+
+const sitemap = Effect.fnUntraced(function* (routes: typeof Routes.Type) {
   const { address } = yield* Site;
   const asked = yield* Effect.option(HttpServerRequest.schemaSearchParams(File));
-  if (Option.isSome(asked)) return xml(listPages(yield* pagesInFile(asked.value.file), address));
-  const files = yield* countFiles;
-  return xml(files > 1 ? listFiles(files, address) : listPages(yield* pagesInFile(1), address));
+  if (Option.isNone(asked)) {
+    const files = yield* countFiles;
+    if (files > 1) return xml(listFiles(files, address));
+  }
+  const file = Option.isSome(asked) ? asked.value.file : 1;
+  const pages = withRoutes(file, yield* pagesInFile(file), routes);
+  return xml(listPages(pages, address));
 });
 
 const robots = Effect.map(Site, ({ address }) =>
@@ -73,10 +109,20 @@ export const sitemapRoutes = HttpRouter.use(
       work: Effect.Effect<
         HttpServerResponse.HttpServerResponse,
         E,
-        Collections | Database | Site | Call | HttpServerRequest.ParsedSearchParams
+        | Collections
+        | Database
+        | Site
+        | Call
+        | HttpServerRequest.ParsedSearchParams
+        | HttpServerRequest.HttpServerRequest
       >,
     ) => work.pipe(Effect.orDie, Effect.provideContext(services));
-    yield* router.add("GET", "/sitemap.xml", answer(sitemap));
+    yield* router.add("GET", "/sitemap.xml", answer(sitemap([])));
+    yield* router.add(
+      "POST",
+      "/sitemap.xml",
+      answer(Effect.flatMap(HttpServerRequest.schemaBodyJson(Routes), sitemap)),
+    );
     yield* router.add("GET", "/robots.txt", answer(robots));
   }),
 );
