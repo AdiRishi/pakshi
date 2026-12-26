@@ -96,7 +96,14 @@ export const fr = translation<typeof en>()({
   "alert.won_back":
     "La banque vous a donné raison, et vous avez de nouveau {amount}. L'achat a été annulé entre-temps. Décidez de rembourser cette somme ou de la garder.",
   "alert.unknown_money":
-    "{who} a payé {amount} avec {provider}, et Pakshi ne sait pas pourquoi. Cela peut arriver après le retour d'une sauvegarde. Cherchez {reference} chez {provider}. Remboursez-y ensuite l'argent, ou donnez ce qui a été payé.",
+    "{who} a payé {amount} avec {provider}, et Pakshi ne sait pas pourquoi. Cela peut arriver après le retour d'une sauvegarde.",
+  "alert.lost_sale":
+    "{buyer} a payé {amount} avec {provider}. La facture {number} le montre, mais les données sont revenues à un moment avant cette vente, et Pakshi ne la connaît plus.",
+  "alert.backAlready": "{amount} ont déjà été remboursés.",
+  "alert.settleUnknown":
+    "Cherchez {reference} chez {provider}. Remboursez-y ensuite l'argent, ou donnez ce qui a été payé.",
+  "alert.settleRest":
+    "Cherchez {reference} chez {provider}. Remboursez-y ensuite le reste, ou donnez ce qui a été payé.",
   somebody: "Quelqu'un",
   "alert.refund_failed": "Le remboursement de {amount} a échoué.",
   "alert.triesAgain": "Pakshi réessaie.",

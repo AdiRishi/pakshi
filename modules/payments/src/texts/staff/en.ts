@@ -90,7 +90,14 @@ export const en = {
   "alert.won_back":
     "The bank decided for you, and you have {amount} again. What they bought was cancelled in the meantime. Decide whether to give this money back or keep it.",
   "alert.unknown_money":
-    "{who} paid {amount} with {provider}, and Pakshi doesn't know what for. That can happen after a backup was put back. Look for {reference} at {provider}. Then give the money back there, or give them what they paid for.",
+    "{who} paid {amount} with {provider}, and Pakshi doesn't know what for. That can happen after a backup was put back.",
+  "alert.lost_sale":
+    "{buyer} paid {amount} with {provider}. It is on invoice {number}, but the data has gone back to before this sale, so Pakshi doesn't know of it any more.",
+  "alert.backAlready": "{amount} of it went back already.",
+  "alert.settleUnknown":
+    "Look for {reference} at {provider}. Then give the money back there, or give them what they paid for.",
+  "alert.settleRest":
+    "Look for {reference} at {provider}. Then give the rest back there, or give them what they paid for.",
   somebody: "Somebody",
   "alert.refund_failed": "{amount} couldn't go back.",
   "alert.triesAgain": "Pakshi tries again.",

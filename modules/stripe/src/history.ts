@@ -24,16 +24,17 @@ export const history = (api: StripeApi) =>
     const paid: History["paid"] = [
       ...sessions.flatMap((session) => {
         const { id, status, metadata, amount_total, currency, customer_details: buyer } = session;
+        const { payment_intent: payment } = session;
         const name = metadata?.["pakshi_checkout"];
         if (name === undefined || status !== "complete") return [];
         const amount = ours(amount_total ?? 0, (currency ?? "").toUpperCase());
-        return [{ id: name, reference: id, amount, email: buyer?.email ?? null }];
+        return [{ id: name, reference: id, amount, email: buyer?.email ?? null, payment }];
       }),
-      ...payments.flatMap(({ status, metadata, amount, currency }) => {
+      ...payments.flatMap(({ id: payment, status, metadata, amount, currency }) => {
         const name = metadata?.["pakshi_charge"];
         if (name === undefined || !arrives.has(status)) return [];
         const sum = ours(amount, currency.toUpperCase());
-        return [{ id: name, reference: null, amount: sum, email: null }];
+        return [{ id: name, reference: null, amount: sum, email: null, payment }];
       }),
     ];
     const takenBack = [...refunds, ...disputes].flatMap(({ payment_intent: id }) => id ?? []);

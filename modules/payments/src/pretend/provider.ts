@@ -199,12 +199,14 @@ export function pretendProvider({
       const paid: History["paid"] = [
         ...checkouts.flatMap(({ id, minorUnits, currency, email, madeAt, paidAt }) => {
           const amount = { minorUnits, currency };
-          return paidAt !== null && madeAt >= from ? [{ id, reference: null, amount, email }] : [];
+          return paidAt !== null && madeAt >= from
+            ? [{ id, reference: null, amount, email, payment: `checkout/${id}` }]
+            : [];
         }),
         ...charges.flatMap(({ id, minorUnits, currency, madeAt, outcome }) => {
           const amount = { minorUnits, currency };
           return outcome === "paid" && madeAt >= from
-            ? [{ id, reference: null, amount, email: null }]
+            ? [{ id, reference: null, amount, email: null, payment: `charge/${id}` }]
             : [];
         }),
       ];

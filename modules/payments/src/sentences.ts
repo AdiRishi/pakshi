@@ -81,8 +81,15 @@ export const sayNote = Note.match({
   over: ({ because }) => said(`ended.${because}`),
 });
 
+/** A sale that the books lost when the data went back, as its invoice tells it. */
+export interface LostSale {
+  readonly number: string;
+  readonly title: string;
+  readonly buyer: string;
+}
+
 /** What only a person can decide or do, and what that is. */
-export const sayAlert = (alert: Alert | null, timeZone: string): Said => {
+export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale): Said => {
   if (!alert) return said("alert.unreadable");
   return Alert.match(alert, {
     taken_back: ({ cause, pauses, beyond }): Said =>
@@ -103,13 +110,14 @@ export const sayAlert = (alert: Alert | null, timeZone: string): Said => {
         said("alert.whichOne", { provider }),
       ),
     won_back: ({ amount }) => said("alert.won_back", { amount }),
-    unknown_money: ({ amount, provider, email, reference }) =>
-      said("alert.unknown_money", {
-        who: email ?? said("somebody"),
-        amount,
-        provider,
-        reference,
-      }),
+    unknown_money: ({ amount, back, provider, email, reference }) =>
+      together(
+        sale
+          ? said("alert.lost_sale", { ...sale, amount, provider })
+          : said("alert.unknown_money", { who: email ?? said("somebody"), amount, provider }),
+        back ? said("alert.backAlready", { amount: back }) : null,
+        said(back ? "alert.settleRest" : "alert.settleUnknown", { reference, provider }),
+      ),
     refund_failed: ({ amount, reason, triesAgain }) =>
       together(
         said("alert.refund_failed", { amount }),

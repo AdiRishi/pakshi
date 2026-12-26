@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { browserOf, checkBooks, listOf } from "../people.ts";
+import { openSchool } from "../school.ts";
 import { day, minute, money, openSite } from "../site.ts";
 
 const at = (text: string) => Date.parse(`${text}Z`);
@@ -160,6 +161,35 @@ it("leaves a plan to staff if its money was taken back since the backup", async 
     { paused: 1, next_at: null },
   ]);
   expect(await site.bank.payments()).toHaveLength(1);
+});
+
+it("says whose sale it lost and what went back of it, and is silent if all of it did", async () => {
+  const site = await openSchool();
+  const restore = await site.backUp();
+  const asha = browserOf(site, "asha");
+  const kept = await asha.buy({ title: "A course", amount: 2500 });
+  const undone = await asha.buy({ title: "A workshop", amount: 1200 });
+  const refund = { record: null, keep: true, once: "nice" };
+  await site.call("payments.refund", { ...refund, payment: kept, amount: money(1000) });
+  await site.call("payments.refund", { ...refund, payment: undone, amount: null });
+  await site.settleDown();
+  await restore();
+  await site.hourly();
+  const words = async () => {
+    const alerts = await site.staff("money.alerts", {});
+    return alerts.map(({ title, words }) => ({ title, words }));
+  };
+  expect(await words()).toMatchObject([
+    { title: null, words: expect.stringMatching(/asha@home.example paid £25.00.*£10.00 of it/u) },
+  ]);
+
+  // The invoices come back from the bucket a little later, because the buyer has them.
+  await site.job("invoices.catch_up", {});
+  expect(await words()).toMatchObject([
+    { title: "A course, asha@home.example", words: expect.stringContaining("on invoice INV-0001") },
+  ]);
+  await site.hourly();
+  expect(await words()).toHaveLength(1);
 });
 
 it("compares its books in steps, however many payments are open", async () => {

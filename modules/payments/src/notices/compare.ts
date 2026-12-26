@@ -15,14 +15,13 @@ import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { takenByHand } from "../rules/by-hand.ts";
+import { goneIn } from "../rules/taken-back.ts";
 import { settle } from "../settling/settle.ts";
 import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
 /** Something that began before the last comparison can have been paid after it. */
 const overlap = 24 * hour;
-/** No payment needs more tries than this at one provider. */
-const mostTries = 12;
 /**
  * Money that Pakshi didn't know is settled like a new payment, with up to eighty statements. A run
  * settles this many, so that it ends soon, and the next one goes on with the rest.
@@ -133,7 +132,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
       FROM payments_attempts WHERE provider = ${name} AND account = ${account}`);
     const since = last?.until ?? restore?.at ?? first?.at ?? now;
     const { paid, takenBack } = yield* provider.history(new Date(since - overlap));
-    if (!(yield* findPaid(name, provider, paid))) {
+    if (!(yield* findPaid(name, provider, paid, takenBack))) {
       yield* compareSoon;
       return false;
     }
@@ -163,6 +162,7 @@ const findPaid = Effect.fnUntraced(function* (
   name: string,
   provider: PaymentProvider,
   paid: readonly Paid[],
+  takenBack: History["takenBack"],
 ) {
   const { sql, attempts } = yield* Books;
   const { isOurs } = yield* names;
@@ -192,7 +192,7 @@ const findPaid = Effect.fnUntraced(function* (
     left = lost.filter(({ id }) => !meanings.has(id));
     if (!found.length) break;
   }
-  return yield* reportUnknown(provider, left, room);
+  return yield* reportUnknown(provider, left, takenBack, room);
 });
 
 /**
@@ -245,13 +245,8 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
   ];
   const meanings = new Map<string, Meaning>();
   for (const candidate of candidates)
-    for (const about of ["checkout", "charge"] as const)
-      for (let number = 0; number < mostTries; number += 1)
-        meanings.set(yield* all.nameFor(about, candidate.payment, number), {
-          ...candidate,
-          about,
-          number,
-        });
+    for (const { name, ...one } of yield* all.triesOf(candidate.payment))
+      meanings.set(name, { ...candidate, ...one });
   return meanings;
 });
 
@@ -341,6 +336,7 @@ const readAbout = rowsOf(Schema.Struct({ about: Schema.String }));
 const reportUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   paid: readonly Paid[],
+  takenBack: History["takenBack"],
   room: number,
 ) {
   const { sql } = yield* Books;
@@ -350,7 +346,14 @@ const reportUnknown = Effect.fnUntraced(function* (
     )).map(({ about }) => about),
   );
   const news = paid.filter((one) => !told.has(aboutUnknown(one)));
-  for (const one of news.slice(0, room)) yield* tellOfUnknown(provider, one);
+  for (const one of news.slice(0, room)) {
+    const { payment } = one;
+    const back =
+      payment !== null && takenBack.includes(payment)
+        ? goneIn(yield* provider.takenBack(payment))
+        : 0;
+    yield* tellOfUnknown(provider, one, back);
+  }
   return news.length <= room;
 });
 
@@ -359,8 +362,9 @@ const aboutUnknown = ({ id }: Pick<Paid, "id">) => `unknown:${id}`;
 const tellOfUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   { id, amount, email }: Paid,
+  back: number,
 ) {
-  const { sql, subscriptions, alertStaff, note } = yield* Books;
+  const { sql, subscriptions, alertStaff, solved, note } = yield* Books;
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND renews = 1
     AND needs_buyer = 0 AND lower(buyer_email) = ${email?.toLowerCase() ?? null}`);
   for (const one of plans) {
@@ -370,6 +374,15 @@ const tellOfUnknown = Effect.fnUntraced(function* (
   yield* alertStaff(
     aboutUnknown({ id }),
     {},
-    { _tag: "unknown_money", amount, provider: provider.name, email, reference: id },
+    {
+      _tag: "unknown_money",
+      amount,
+      ...(back > 0 && { back: { ...amount, minorUnits: back } }),
+      provider: provider.name,
+      email,
+      reference: id,
+    },
   );
+  // Nobody has to do anything about it, and the next comparison mustn't ask again.
+  if (back >= amount.minorUnits) yield* solved(aboutUnknown({ id }));
 }, transaction);

@@ -19,6 +19,7 @@ import { changeAccess } from "../renewing/access.ts";
 import { periodWhileCharging } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isExpected, isWatched } from "../rules/attempts.ts";
+import { goneIn } from "../rules/taken-back.ts";
 import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
@@ -133,8 +134,7 @@ const check = Effect.fnUntraced(function* (
   if (has.minorUnits === attempt.amount && has.currency === attempt.currency) return answer;
   const taken = yield* provider.takenBack(reference).pipe(Effect.result);
   if (taken._tag === "Failure") return unclear(attempt, taken.failure);
-  const back = taken.success.filter(({ decided }) => decided !== "won");
-  return back.reduce((sum, one) => sum + one.amount.minorUnits, 0) >= has.minorUnits
+  return goneIn(taken.success) >= has.minorUnits
     ? nobodyPaid
     : ({ state: "wrong", has, provider: provider.name } as const satisfies Heard);
 });

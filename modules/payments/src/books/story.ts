@@ -89,9 +89,10 @@ export const Alert = Schema.TaggedUnion({
   which_refund: { taken: Text, amount: Amount, provider: Text, marked: OfTwo, owed: OfTwo },
   /** A dispute brought money back to a sale that somebody had cancelled. */
   won_back: { amount: Amount },
-  /** The provider has money that this database knows nothing about. */
+  /** The provider has money that this database knows nothing about. `back` is what went back of it. */
   unknown_money: {
     amount: Amount,
+    back: Schema.optionalKey(Amount),
     provider: Text,
     email: Schema.NullOr(Text),
     reference: Text,
