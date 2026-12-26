@@ -1,5 +1,5 @@
-import { Records, type RecordName } from "@repo/data";
-import { isOneOf, rowsOf } from "@repo/module/runtime";
+import { type RecordName, records } from "@repo/data/contract";
+import { ask, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -20,8 +20,8 @@ export interface ReadFacts extends ReturnFacts {
   };
 }
 
-const listed = (records: readonly RecordName[]) =>
-  JSON.stringify(records.map(({ collection, id }) => [collection, id]));
+const listed = (names: readonly RecordName[]) =>
+  JSON.stringify(names.map(({ collection, id }) => [collection, id]));
 
 /**
  * Reads everything that is paid for a payment or a record, and for what goes with them. A payment
@@ -30,7 +30,6 @@ const listed = (records: readonly RecordName[]) =>
 export const readFacts = Effect.fnUntraced(function* (
   target: { readonly payment: Payment } | { readonly record: RecordName },
 ) {
-  const records = yield* Records;
   const { sql, payments: allPayments, subscriptions, holdings: allHoldings } = yield* Books;
 
   const runningFor = Effect.fnUntraced(function* (found: readonly Subscription[]) {
@@ -75,7 +74,7 @@ export const readFacts = Effect.fnUntraced(function* (
           arrived(target.payment, [], yield* createdBy([target.payment.id])),
           yield* runningFor(yield* subscriptionsAbout([])),
         );
-  const goes = first.length ? yield* records.goingWith(first) : [];
+  const goes = first.length ? yield* ask(records, "going_with", { records: first }) : [];
   const about = yield* subscriptionsAbout(goes);
   const running = yield* runningFor(about);
   const lasts = running.flatMap(({ lastPayments }) => lastPayments);
