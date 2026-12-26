@@ -60,7 +60,7 @@ interface Opened {
 
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
 export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
-  const { definition, registry } = partsOfSite(site, texts, look);
+  const { definition, registry, sitemap } = partsOfSite(site, texts, look);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -131,6 +131,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
 
   return {
     definition,
+    sitemap,
     ask,
     openWithoutAsking,
     contextIn,
