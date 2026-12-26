@@ -1,10 +1,10 @@
 import { createRoute } from "@tanstack/react-router";
 import { ClipboardList, Table2 } from "lucide-react";
 
+import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { useWaitingIn } from "./data.ts";
-import { readAddress } from "./view.ts";
 
 /** Records and forms. Visitors fill in a form, and staff only read what they sent. */
 const root = createRoute({

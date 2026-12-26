@@ -22,6 +22,7 @@ import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
 import { useWords } from "../i18n/words.ts";
 import { BackLink } from "../layout/page.tsx";
+import { wayOf } from "../lists/way.ts";
 import { words } from "../records/words.ts";
 import { useSite, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
@@ -115,7 +116,11 @@ export function EntryHeader({
           <div className="min-w-0 max-lg:px-5 max-lg:pt-3 max-lg:sm:px-8">
             {made === "content" && (
               <BackLink
-                to={{ to: "/content/$collection", params: { collection: name } }}
+                to={{
+                  to: "/content/$collection",
+                  params: { collection: name },
+                  search: wayOf(name)?.address ?? {},
+                }}
                 label={label}
               />
             )}

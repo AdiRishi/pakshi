@@ -102,6 +102,7 @@ function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json
 
 const system = new Map<string, FieldDefinition>([
   ["createdAt", { kind: "datetime" }],
+  ["updatedAt", { kind: "datetime" }],
   ["accountId", { kind: "reference", to: "accounts" }],
 ]);
 

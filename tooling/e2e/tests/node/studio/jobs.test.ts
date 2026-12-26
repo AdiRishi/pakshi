@@ -131,7 +131,7 @@ it("corrects a line of the subtitles of a film", async () => {
 it("plans an article with a picture for tomorrow at six, on a phone", async () => {
   const page = await openStudio(phone);
   await openPage(page, "Website", "News");
-  await page.getByRole("link", { name: "New", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).first().click();
   await page.getByLabel("Title", { exact: true }).fill("The pond has frogs again");
 
   const openPlan = async () => {

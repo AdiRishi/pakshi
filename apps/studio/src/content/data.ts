@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, type QueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { api, ask, type Question } from "../api.ts";
 import { listingOf, pageSize, type ListView } from "../listing/view.ts";
@@ -26,16 +26,15 @@ export function entriesQuery(collection: string, language: string, show: Show, v
   });
 }
 
-export function deletedQuery(collection: string, language: string) {
-  return infiniteQueryOptions({
-    queryKey: ["content.list_deleted", collection, language],
-    queryFn: ({ pageParam }) =>
-      api.call("content.list_deleted", { collection, language, cursor: pageParam }),
-    initialPageParam: start,
-    getNextPageParam: ({ nextCursor }) => nextCursor,
-    select: ({ pages }) => pages.flatMap(({ items }) => items),
+/** One page of a list. A new question ends the one before. */
+export const entriesPage = (input: Question<"content.list">) =>
+  queryOptions({
+    queryKey: ["content.list", input],
+    queryFn: ({ signal }) => api.call("content.list", input, { signal }),
   });
-}
+
+export const deletedQuery = (input: Question<"content.list_deleted">) =>
+  ask("content.list_deleted", input);
 
 const lists = ["content.list", "content.list_deleted", "attention.list"];
 
