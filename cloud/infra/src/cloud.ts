@@ -29,8 +29,6 @@ const settings = Config.all({
   ),
   /** Projects are at `<name>.<domain>`. */
   sitesDomain: Config.String("SITES_DOMAIN"),
-  /** Another registrable domain. A site must never be "the same site" as Studio for a browser. */
-  studioDomain: Config.String("STUDIO_DOMAIN"),
   /**
    * Lets the engine change what the projects have, and can delete all of them. In Cloudflare's
    * dashboard, it needs these permissions for the account, each to edit: Workers Scripts, Workers R2
@@ -40,9 +38,8 @@ const settings = Config.all({
   token: Config.Redacted("ENGINE_TOKEN"),
   /** Projects send from `<name>@<domain>`. Cloudflare Email Service has to know it. */
   emailDomain: Config.String("EMAIL_DOMAIN"),
-  /** The zones of the two domains, if these are subdomains of a zone. */
+  /** The zone if the domain is a subdomain of one, as in a trial. */
   sitesZone: Config.option(Config.String("SITES_ZONE")),
-  studioZone: Config.option(Config.String("STUDIO_ZONE")),
 });
 
 /** What holds the projects. Without it they are gone, and their databases go with `runtimes`. */
@@ -77,26 +74,6 @@ const route = Effect.fnUntraced(function* (id: string, domain: string, zoneName:
   return { pattern: `*.${domain}/*`, zoneName };
 });
 
-const isWithin = (domain: string, other: string) => `.${domain}`.endsWith(`.${other}`);
-
-/** A browser tells sites apart by their registrable domain, which is a zone. */
-const checkDomains = Effect.fnUntraced(function* (zones: {
-  readonly sitesDomain: string;
-  readonly studioDomain: string;
-  readonly sitesZone: string;
-  readonly studioZone: string;
-}) {
-  const { sitesDomain, studioDomain, sitesZone, studioZone } = zones;
-  if (isWithin(sitesDomain, studioDomain) || isWithin(studioDomain, sitesDomain))
-    return yield* Effect.die(new Error("SITES_DOMAIN and STUDIO_DOMAIN can't be in each other."));
-  if (sitesZone === studioZone && (yield* isProduction))
-    return yield* Effect.die(
-      new Error(
-        `In production, SITES_DOMAIN and STUDIO_DOMAIN can't both be in ${sitesZone}. A site could then send requests as the staff of another one.`,
-      ),
-    );
-});
-
 /**
  * Lets the edge answer for the domains of customers, with Cloudflare for SaaS. Its route takes every
  * hostname that leads into the zone, so the zone can't have anything else.
@@ -122,11 +99,8 @@ const compatibility = {
 
 /** What all projects of one Pakshi Cloud share. The projects themselves come from `converge`. */
 export const cloud = Effect.gen(function* () {
-  const { account, prefix, token, emailDomain, ...domains } = yield* settings;
-  const { sitesDomain, studioDomain } = domains;
-  const sitesZone = Option.getOrElse(domains.sitesZone, () => sitesDomain);
-  const studioZone = Option.getOrElse(domains.studioZone, () => studioDomain);
-  yield* checkDomains({ sitesDomain, studioDomain, sitesZone, studioZone });
+  const { account, prefix, token, emailDomain, sitesDomain, sitesZone: zone } = yield* settings;
+  const sitesZone = Option.getOrElse(zone, () => sitesDomain);
   const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
   if (accountId !== account)
     return yield* Effect.die(
@@ -137,17 +111,18 @@ export const cloud = Effect.gen(function* () {
     prefix,
   ).pipe(Alchemy.RemovalPolicy.protect(isProduction));
   const ofCustomers = sitesZone === sitesDomain ? yield* takeDomains(sitesZone) : null;
+  // The wildcard would otherwise take precedence over the website's custom domain.
+  yield* Cloudflare.WorkerRoute("Website", {
+    zoneId: Cloudflare.Zone.Zone.lookup({ name: sitesZone }).zoneId,
+    pattern: `pakshi.${sitesDomain}/*`,
+  });
   const edge = yield* Cloudflare.Worker("Edge", {
     name: `${prefix}-edge`,
     main: fileURLToPath(new URL("../../edge/src/worker.ts", import.meta.url)),
     compatibility,
     observability: { enabled: true },
     workersDev: false,
-    routes: [
-      yield* route("SitesAddress", sitesDomain, sitesZone),
-      yield* route("StudioAddress", studioDomain, studioZone),
-      ...(ofCustomers?.routes ?? []),
-    ],
+    routes: [yield* route("SitesAddress", sitesDomain, sitesZone), ...(ofCustomers?.routes ?? [])],
     env: {
       INSTALLATION: prefix,
       SITES: sites,
@@ -160,7 +135,6 @@ export const cloud = Effect.gen(function* () {
       EMAIL: Cloudflare.Email.SendEmail("EMAIL"),
       USAGE: Cloudflare.DurableObject("Usage"),
       SITES_DOMAIN: sitesDomain,
-      STUDIO_DOMAIN: studioDomain,
       EMAIL_DOMAIN: emailDomain,
     },
   });
@@ -175,7 +149,6 @@ export const cloud = Effect.gen(function* () {
     directory: directory.namespaceId,
     builds: builds.bucketName,
     sitesDomain,
-    studioDomain,
     domainsZone: ofCustomers?.zoneId ?? null,
   };
   yield* Cloudflare.Worker("Engine", {

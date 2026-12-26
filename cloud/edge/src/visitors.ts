@@ -1,4 +1,4 @@
-import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import { refuseProjectName, studioSuffix } from "@repo/cloud-contract/project-name";
 
 import type { Bindings } from "./bindings.ts";
 import { isMissing } from "./errors.ts";
@@ -7,13 +7,7 @@ import { runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
   Bindings,
-  | "INSTALLATION"
-  | "SITES"
-  | "PREVIEWS"
-  | "RUNTIMES"
-  | "DIRECTORY"
-  | "SITES_DOMAIN"
-  | "STUDIO_DOMAIN"
+  "INSTALLATION" | "SITES" | "PREVIEWS" | "RUNTIMES" | "DIRECTORY" | "SITES_DOMAIN"
 >;
 
 /** Only Cloudflare writes this part of a request. */
@@ -27,13 +21,6 @@ const changesNothing = new Set(["GET", "HEAD", "OPTIONS"]);
  */
 const isFromAnotherProject = ({ method, headers }: Request) =>
   !changesNothing.has(method) && headers.get("Sec-Fetch-Site") === "same-site";
-
-const nameIn = (domain: string, hostname: string) => hostname.slice(0, -domain.length - 1);
-
-function projectIn(domain: string, hostname: string) {
-  const name = nameIn(domain, hostname);
-  return refuseProjectName(name) === null ? name : null;
-}
 
 async function askSite(
   request: Request,
@@ -68,16 +55,17 @@ async function showPreview(request: Request, env: Addresses, name: string) {
 async function answer(request: Request, env: Addresses) {
   const { hostname } = new URL(request.url);
   if (hostname.endsWith(`.${env.SITES_DOMAIN}`)) {
+    const name = hostname.slice(0, -env.SITES_DOMAIN.length - 1);
+    if (name.endsWith(studioSuffix)) {
+      const project = name.slice(0, -studioSuffix.length);
+      if (refuseProjectName(project)) return null;
+      return runtimeOf(env, project).fetch(request);
+    }
     if (isFromAnotherProject(request))
       return new Response("Another site can't send this.", { status: 403 });
-    const name = nameIn(env.SITES_DOMAIN, hostname);
     if (isPreviewName(name)) return showPreview(request, env, name);
-    return askSite(request, env, "SITES", projectIn(env.SITES_DOMAIN, hostname));
-  }
-  if (hostname.endsWith(`.${env.STUDIO_DOMAIN}`)) {
-    const project = projectIn(env.STUDIO_DOMAIN, hostname);
-    if (project === null) return null;
-    return runtimeOf(env, project).fetch(request);
+    if (refuseProjectName(name)) return null;
+    return askSite(request, env, "SITES", name);
   }
   return askSite(request, env, "SITES", await env.DIRECTORY.get(directory.domain(hostname)));
 }

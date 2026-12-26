@@ -9,7 +9,6 @@ const says = (text: string) => ({ walks: () => new Response(text) });
 const edge = {
   ...env,
   SITES_DOMAIN: "sites.example",
-  STUDIO_DOMAIN: "studio.example",
   SITES: fakeNamespace(says("site")),
   PREVIEWS: fakeNamespace({}),
   RUNTIMES: fakeNamespace(says("Studio")),
@@ -22,7 +21,7 @@ it("finds the Worker for an address", async () => {
   await env.DIRECTORY.put("domain:www.walks.example", "walks");
   expect(await open("https://walks.sites.example/")).toBe("site");
   expect(await open("https://www.walks.example/")).toBe("site");
-  expect(await open("https://walks.studio.example/")).toBe("Studio");
+  expect(await open("https://walks--studio.sites.example/")).toBe("Studio");
   expect(edge.RUNTIMES.asked.at(-1)?.door).toBe("none");
 });
 
@@ -40,7 +39,7 @@ it("answers for a site that stops, without a failure of its own", async () => {
 it.each([
   "https://nobody.sites.example/",
   "https://a.walks.sites.example/",
-  "https://walks--next.studio.example/",
+  "https://walks--next--studio.sites.example/",
   "https://sites.example/",
   "https://unknown.example/",
 ])("says that nothing is at %s", async (url) => {

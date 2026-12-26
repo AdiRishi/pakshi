@@ -30,9 +30,8 @@ export const site = defineSite({
   secrets: [
     // The address of the first administrator. Another one makes that person an administrator too.
     "ADMINISTRATOR",
-    // Not secret. They are those of cloud/infra, and different in each installation.
+    // The domain of this installation.
     "SITES_DOMAIN",
-    "STUDIO_DOMAIN",
   ],
   data: {
     teams: records({

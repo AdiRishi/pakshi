@@ -182,7 +182,6 @@ export async function findInstallation() {
     directory: directory.id,
     builds: `${prefix}-builds`,
     sitesDomain: `${prefix}-sites.arishi.dev`,
-    studioDomain: `${prefix}-studio.arishi.dev`,
     // The zone has other sites, so the edge can't have all of it.
     domainsZone: null,
   };

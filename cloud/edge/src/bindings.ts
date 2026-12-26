@@ -22,10 +22,8 @@ export interface Bindings {
   readonly WORKFLOWS: Workflow<ProjectRun>;
   readonly EMAIL: SendEmail;
   readonly USAGE: DurableObjectNamespace<Usage>;
-  /** Projects are at `<name>.<domain>`. */
+  /** Projects are at `<name>.<domain>` and Studio at `<name>--studio.<domain>`. */
   readonly SITES_DOMAIN: string;
-  /** Their staff are at `<name>.<domain>`, on another domain than any site. */
-  readonly STUDIO_DOMAIN: string;
   /** Every project sends from `<name>@<domain>`. Cloudflare Email Service has to know the domain. */
   readonly EMAIL_DOMAIN: string;
 }

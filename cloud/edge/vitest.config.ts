@@ -41,7 +41,7 @@ export default workerTests({
         images: { binding: "IMAGES" },
         bindings: {
           SITE_ADDRESS: "https://walks.sites.example",
-          STUDIO_ADDRESS: "https://walks.studio.example",
+          STUDIO_ADDRESS: "https://walks--studio.sites.example",
         },
       },
     ],

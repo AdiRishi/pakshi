@@ -180,7 +180,7 @@ it("gives an address to nobody else while the earlier account can still open a S
   await lead.setStaff("info@example.com", "owner@example.com");
   const works = globalThis.fetch;
   globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("silent-site.studio")
+    new Request(input).url.includes("silent-site--studio.sites.example")
       ? new Response("no", { status: 500 })
       : works(input, init);
   await remove(max.id);
@@ -293,7 +293,7 @@ it("names what a removal can't end", async () => {
   const works = globalThis.fetch;
   const staying = [{ email: "u@home.example", of: "una@example.com", why: "invited" }];
   globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("knows-site.studio.example/deploy/staff/remove")
+    new Request(input).url.includes("knows-site--studio.sites.example/deploy/staff/remove")
       ? Response.json({ removed: ["una@example.com"], hasOwner: true, staying })
       : works(input, init);
   await remove(una.id);

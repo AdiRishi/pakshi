@@ -89,7 +89,7 @@ async function openDeployer() {
   await env.FILES.put(file, "");
   return async <Answer = { readonly url?: string }>(order: string, body: string) => {
     const runtime = env.RUNTIMES.get(scriptNames.runtime(env.INSTALLATION, "walks"));
-    const answer = await runtime.fetch(`https://walks.studio.example/deploy/${order}`, {
+    const answer = await runtime.fetch(`https://walks--studio.sites.example/deploy/${order}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body,
@@ -256,7 +256,6 @@ export async function openWalks() {
   const edge = {
     ...env,
     SITES_DOMAIN: "sites.example",
-    STUDIO_DOMAIN: "studio.example",
     SITES: fakeNamespace({
       walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live }),
     }),

@@ -82,7 +82,7 @@ export function openProject({ installation, passOn, runtime }: Place, name: stri
       await bindings.builds.put(`projects/${project.id}/${file}`, new Uint8Array());
       const { askDatabase } = databaseCalls({
         who: "The Runtime",
-        url: `https://${name}.${installation.studioDomain}`,
+        url: `https://${name}--studio.${installation.sitesDomain}`,
         headers: Effect.succeed({ Authorization: `Bearer ${key}` }),
       });
       const [rows = []] = await onComputer(askDatabase([{ sql }]), passOn);
@@ -121,7 +121,7 @@ export function openProject({ installation, passOn, runtime }: Place, name: stri
     runtime,
     open: (path = "/", init?: RequestInit) => passOn(at(path), init),
     openStudio: (path: string, init?: RequestInit) =>
-      passOn(`https://${name}.${installation.studioDomain}${path}`, init),
+      passOn(`https://${name}--studio.${installation.sitesDomain}${path}`, init),
     post: (what: "book" | "email" | "workflow" | "long workflow", booking: string) =>
       passOn(at(`/try?do=${encodeURIComponent(what)}&name=${encodeURIComponent(booking)}`), {
         method: "POST",
