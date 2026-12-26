@@ -186,7 +186,7 @@ async function lookAtMain(project: Project, main: Domain) {
     await site.system.email.send({
       to,
       subject: `${main.hostname} doesn't show ${project.name} any more`,
-      text: `Visitors don't reach ${project.name} at ${main.hostname} any more. Its emails and payments now lead to ${address}, where the site works.\n\nThe records that the domain needs, and what Cloudflare says, are here:\n\n${site.url(`/sites/${project.name}/domains`)}\n\nOnce they are right, look again there and make it the main address.`,
+      text: `Visitors don't reach ${project.name} at ${main.hostname} any more. Its emails and payments now lead to ${address}, where the site works.\n\nThe records that the domain needs, and what Cloudflare says, are here:\n\n${site.url(`/sites/${project.name}/settings`)}\n\nOnce they are right, look again there and make it the main address.`,
     });
 }
 
