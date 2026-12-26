@@ -81,7 +81,9 @@ function Choice(props: ConsentProps) {
     return (
       <div data-block="consent" className="grid justify-items-start gap-3">
         <button type="button" className={quiet} onClick={() => choose(allowed ? "no" : "yes")}>
-          {allowed ? text.hide : text.load} <bdi>{props.name}</bdi>
+          <span>
+            {allowed ? text.hide : text.load} <bdi>{props.name}</bdi>
+          </span>
         </button>
         {allowed && props.children}
       </div>
