@@ -101,3 +101,4 @@ export const words = inLanguages({
     byCode: "le code du site",
   },
 });
+export type ListWords = (typeof words)["en"];

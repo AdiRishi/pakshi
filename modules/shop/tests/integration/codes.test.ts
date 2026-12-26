@@ -16,7 +16,7 @@ async function twoWantOneCode() {
     await buyer.add(jumper.ids["S"] ?? "");
     await buyer.useCode("half");
   }
-  const { bank } = await asha.agree(await asha.goToPay(post));
+  const { bank } = await asha.goToPay(post);
   expect(await ben.cart()).toMatchObject({ codeProblem: "This code has been used up." });
   const codes = async () => (await shop.staff("shop.codes", { search: "ha", cursor: null })).items;
   expect(await codes()).toMatchObject([{ standing: "used_up", used: 1 }]);
@@ -36,8 +36,7 @@ it("keeps the price that a buyer saw if their money comes late, also when others
 
 it("keeps a code for whoever is paying with it, also when the first buyer starts again", async () => {
   const { shop, asha, ben, codes } = await twoWantOneCode();
-  const paying = await ben.goToPay(post);
-  const { bank } = await ben.agree(paying);
+  const { url: paying, bank } = await ben.goToPay(post);
   const page = await asha.get(await asha.checkout());
   expect(page.text).toContain("This code has been used up.");
   await shop.pay(bank ?? "");

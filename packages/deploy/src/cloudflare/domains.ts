@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { call, orNull } from "./client.ts";
+import { at, call, orNull } from "./client.ts";
 import { CloudflareError } from "./errors.ts";
 
 const permission = "Workers Scripts: Edit";
@@ -21,7 +21,7 @@ export const listDomains = Effect.fn("listDomains")(function* (worker: string) {
     doing: "list the domains",
     permission,
     method: "GET",
-    path: `/accounts/${id}/workers/domains`,
+    path: at`/accounts/${id}/workers/domains`,
     query: { service: worker },
     answer: Schema.Array(Domain),
   });
@@ -39,7 +39,7 @@ export const connectDomain = Effect.fn("connectDomain")(function* (
     doing: `connect ${hostname}`,
     permission,
     method: "PUT",
-    path: `/accounts/${id}/workers/domains`,
+    path: at`/accounts/${id}/workers/domains`,
     body: { hostname, service: worker, environment: "production" },
     answer: Domain,
   }).pipe(
@@ -64,7 +64,7 @@ export const disconnectDomain = Effect.fn("disconnectDomain")(function* (domain:
       doing: `disconnect ${domain.hostname}`,
       permission,
       method: "DELETE",
-      path: `/accounts/${id}/workers/domains/${domain.id}`,
+      path: at`/accounts/${id}/workers/domains/${domain.id}`,
       answer: Schema.Unknown,
     }),
   );
@@ -76,7 +76,7 @@ export const findNameServers = Effect.fn("findNameServers")(function* (zone: str
     doing: `look up the zone ${zone}`,
     permission: "Zone: Read",
     method: "GET",
-    path: "/zones",
+    path: at`/zones`,
     query: { name: zone, "account.id": id },
     answer: Schema.Array(
       Schema.Struct({ name_servers: Schema.optionalKey(Schema.Array(Schema.String)) }),

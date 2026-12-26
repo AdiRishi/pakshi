@@ -60,6 +60,18 @@ export const quoteFor = Effect.fnUntraced(function* (
 });
 export type Quote = Effect.Success<ReturnType<typeof quoteFor>>;
 
+/**
+ * How the order goes to the buyer: as they said, or else with the cheapest way that brings it. So the
+ * page has the whole price from the start. `undefined` if nothing goes there.
+ */
+export const deliveryOf = ({ deliveries }: Quote, chosen: string) =>
+  deliveries.find(({ id }) => id === chosen) ??
+  deliveries.find(({ collects }) => !collects) ??
+  deliveries[0];
+
+export const totalWith = ({ subtotal, discount }: Quote, { price }: Quote["deliveries"][number]) =>
+  subtotal - discount + price;
+
 /** Two quotes with the same text are the same for the buyer. */
 export const textOf = ({ things, lines, deliveries }: Quote) =>
   JSON.stringify([

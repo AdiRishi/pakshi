@@ -18,6 +18,7 @@ export const en = {
   "check.noAnswer":
     "The website's own check doesn't answer, so nothing was saved. Try again in a moment. If it stays like this, tell whoever looks after the website.",
   collectionGone: "This part of the site isn't there any more.",
+  filterGone: "Nothing can be found by this any more. Take the filter away.",
   "deleted.justNow": "Somebody has just deleted this.",
   "deleted.over": "This was deleted more than 30 days ago, or it is back already.",
   "did.content.ask_review": "Asked for a review of {thing}",

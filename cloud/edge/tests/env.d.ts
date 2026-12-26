@@ -1,5 +1,6 @@
 declare namespace Cloudflare {
   interface Env {
+    readonly INSTALLATION: string;
     readonly DIRECTORY: KVNamespace;
     readonly USAGE: DurableObjectNamespace<import("../src/usage.ts").Usage>;
     /** One project with the real Runtime, see `runtimes.js`. */
