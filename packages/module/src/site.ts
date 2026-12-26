@@ -45,6 +45,7 @@ export type {
   Filled,
   New,
   Changes,
+  DraftValues,
   Filter,
   Where,
   Without,

@@ -14,7 +14,7 @@ school.system.data.courses.create({ title: "Raag Yaman" });
 ```
 
 ```text
-Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Only staff write content, in Studio. If your code writes this, make the collection with records().">'.
+Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Only staff publish content, in Studio. Your code prepares a draft with site.system.data.<name>.drafts.create({ ... }). For entries that your code owns, make the collection with records().">'.
 ```
 
 ## 2. Code changes content
@@ -24,7 +24,7 @@ school.system.data.courses.update("id", { title: "Raag Yaman" });
 ```
 
 ```text
-Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change content. Keep what your code changes in a collection made with records().">'.
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change what is online. Your code prepares a draft with site.system.data.<name>.drafts.update(id, { ... }). Keep what your code owns in a collection made with records().">'.
 ```
 
 ## 3. A private field without asking for it
@@ -395,7 +395,7 @@ data.classes.update("id", { places: { add: -1 } });
 ```
 
 ```text
-Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change content. Keep what your code changes in a collection made with records().">'.
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change what is online. Your code prepares a draft with site.system.data.<name>.drafts.update(id, { ... }). Keep what your code owns in a collection made with records().">'.
 ```
 
 ## 41. `left` without a capacity

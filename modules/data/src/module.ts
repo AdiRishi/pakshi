@@ -24,7 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { left } from "./capacity/left.ts";
-import { data, events, forms, menus } from "./contract/index.ts";
+import { data, drafts, events, forms, menus } from "./contract/index.ts";
 import { DeletedAsked, EntriesAsked } from "./contract/staff/content.ts";
 import { RecordsAsked } from "./contract/staff/records.ts";
 import { emit } from "./emit.ts";
@@ -41,6 +41,7 @@ import { menuRemarks } from "./menus/remarks.ts";
 import { menuThing } from "./menus/staff.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
+import { deleteDraft, getDraft, listDrafts, saveFromCode } from "./publishing/from-code.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { unpublishDue, unpublishJob } from "./publishing/take-offline-at.ts";
 import { get } from "./reading/get.ts";
@@ -108,6 +109,10 @@ const siteModules = [
       read_input: readInput,
       say_why: sayWhy,
     },
+  }),
+  defineModule(drafts, {
+    migrations: [],
+    handlers: { save: saveFromCode, get: getDraft, list: listDrafts, delete: deleteDraft },
   }),
   defineModule(menus, { migrations: [], handlers: { get: reading(getMenu) } }),
   defineModule(events, { migrations: [], handlers: { emit } }),

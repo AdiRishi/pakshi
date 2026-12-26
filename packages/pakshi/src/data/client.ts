@@ -4,6 +4,7 @@ import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/mod
 import { isInQuery, noteHeadOf } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
+import { draftOf, draftsOf } from "./drafts.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
 import { addressAsked, leaveOldAddress, onlyChosen, withPage } from "./old-address.ts";
 import { everything, listingOf, type PageOptions, showPage } from "./pages.ts";
@@ -61,7 +62,13 @@ export function collectionClient(scope: Scope, name: string) {
   const { made } = collectionOf(scope, name);
   if (made === "single") return singleClient(scope, name);
   const reads = readsOf(scope, name);
-  if (made === "content") return { ...reads, left: leftOf(scope, name), ...contentWrites };
+  if (made === "content")
+    return {
+      ...reads,
+      left: leftOf(scope, name),
+      drafts: draftsOf(scope, name),
+      ...contentWrites,
+    };
   return { ...reads, ...writesOf(scope, name), left: leftOf(scope, name) };
 }
 
@@ -90,6 +97,9 @@ const shaping = ({ include = {}, withPrivate = false, select = {}, currency }: R
   };
 };
 
+export const orderFrom = ({ orderBy = {} }: Pick<FindOptions, "orderBy">) =>
+  Object.entries(orderBy).flatMap(([field, order]) => (order ? [[field, order] as const] : []));
+
 function readsOf(scope: Scope, name: string) {
   const { fields, path } = collectionOf(scope, name);
 
@@ -99,9 +109,7 @@ function readsOf(scope: Scope, name: string) {
         ...reading(scope, name, options),
         ...shaping(options),
         where: encodeFilter(name, options.where ?? {}),
-        orderBy: Object.entries(options.orderBy ?? {}).flatMap(([field, order]) =>
-          order ? [[field, order] as const] : [],
-        ),
+        orderBy: orderFrom(options),
         ...listing,
       }),
     );
@@ -177,6 +185,7 @@ function singleClient(scope: Scope, name: string) {
       if (path !== undefined) noteHeadOf(entry);
       return entry && asked !== options ? onlyChosen(entry, options) : entry;
     },
+    drafts: draftOf(scope, name),
   };
 }
 

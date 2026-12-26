@@ -527,7 +527,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           {news && !isLost && (
             <Notice
               tone="waiting"
-              title={text.news(news.by ?? text.colleague)}
+              title={text.news(news.by ?? text.byCode)}
               actions={[{ label: text.seeNews, onAction: () => setAsked("news") }]}
             >
               {can.publish ? text.newsWhy : null}
@@ -739,7 +739,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             draft.look();
             setAsked(undefined);
           }}
-          title={text.newsTitle(news.by ?? text.colleague)}
+          title={text.newsTitle(news.by ?? text.byCode)}
           description={text.newsLook}
         >
           <Differences

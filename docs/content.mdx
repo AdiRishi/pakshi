@@ -3,7 +3,7 @@ title: "Content that staff write"
 description: "Articles, team pages, recipes and the homepage, with drafts, references, page sections and languages."
 ---
 
-Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it. To bring in the articles of an old website, or the first texts of a new one, [import them](./import.mdx).
+Staff write content in Studio. Your code reads what is published, and can [prepare a draft](#prepare-a-draft-with-your-code). Only staff publish. To bring in the articles of an old website, or the first texts of a new one, [import them](./import.mdx).
 
 - `content()` is for many entries of one kind: articles, courses, events.
 - `single()` is for something that exists once: the homepage, the opening hours, the prices.
@@ -391,6 +391,32 @@ A read leaves out what isn't published in the language of the page. With `fallba
 - **Search engines learn that the original is elsewhere.** For a page that shows more than the entry, such as an author with a list of articles, say that it is no copy: `head: ({ loaderData }) => ({ links: [{ rel: "canonical", href: loaderData?.url }] })`. A `single()` does that by itself.
 - **Menus, products of the shop and [search](./search.mdx#in-several-languages) have no `fallback`.** A menu leaves out a page that isn't online in the language. Search takes several languages, as in `{ language: ["en", "fr"] }`.
 
+## Prepare a draft with your code
+
+A press release arrives by email, or an agent writes the first version of an article. Your code puts it into a draft, and staff publish it.
+
+```ts title="src/handlers/press.ts"
+import { site } from "../site";
+
+site.job("fetch-press", {
+  cron: "0 * * * *",
+  async run() {
+    const response = await fetch("https://press.example/releases.json");
+    const releases: { id: string; headline: string }[] = await response.json();
+    for (const { id, headline } of releases) {
+      await site.system.data.articles.drafts.create({ title: headline }, { key: `press:${id}` });
+    }
+  },
+});
+```
+
+- **`site.system.data.<name>.drafts` is what staff see in Studio:** every entry as somebody last wrote it, whether it is online or not. It has `create`, `update`, `get`, `list`, `all` and `delete`. A `single()` has `get` and `update`.
+- **A draft may be unfinished.** Leave out what you don't know. When you read a draft, a field that nobody has filled in is `null`.
+- **With a `key`, the same call again changes the same draft.** So a job can run twice, and a second call with another `language` adds that language. Once staff have changed or deleted the draft, `create` with its key is refused as `condition`, and their text stays. After 30 days a deleted draft is gone, and the key makes a new one.
+- **`update(id, { ... })` also changes what staff wrote.** Studio keeps theirs as an earlier version, and says that your website's code changed it.
+- **There is no `publish`.** Somebody reads a text before it stands on the website. If your code owns the entries and nobody has to look at them, use [`records()`](./records.mdx).
+- What is online stays as it is until staff publish the draft, and `delete` refuses an entry that is online or planned.
+
 ## Limit what staff can plan
 
 `content()` takes the same [`capacity`](./records.mdx#limits) as records. Studio refuses to publish what doesn't fit, and names what is in the way. This hall shows one film at a time, and films online don't need it:
@@ -411,10 +437,10 @@ content({
 
 ```ts
 await site.data.articles.create({ title: "Storm" });
-// Error: Only staff write content, in Studio.
+// Error: Only staff publish content, in Studio.
 ```
 
-If your code or a visitor writes it, use [`records()`](./records.mdx) or [`form()`](./forms.mdx).
+Your code can [prepare a draft](#prepare-a-draft-with-your-code). If it owns the entries, or a visitor writes them, use [`records()`](./records.mdx) or [`form()`](./forms.mdx).
 
 | Message | What to do |
 | --- | --- |

@@ -1,6 +1,7 @@
 import { FieldsSchema, SaidSchema } from "@repo/definition/schema";
 import {
   contract,
+  type InputOf,
   operation,
   type OperationsOf,
   siteListing,
@@ -18,11 +19,14 @@ export { type ReadyRecord, type RecordName, records } from "./records.ts";
 const Filter = Schema.Record(Schema.String, Schema.Json);
 const Values = Schema.Record(Schema.String, Schema.Json);
 
-const reading = {
+const inLanguage = {
   /** Its name in the definition. */
   collection: Schema.String,
   /** `null` on a site with one language. */
   language: Schema.NullOr(Schema.String),
+};
+const reading = {
+  ...inLanguage,
   /** Whether an entry that isn't published in this language may come in another one. */
   fallback: Schema.optionalKey(Schema.Boolean),
 };
@@ -80,6 +84,61 @@ const OwnEvent = {
   once: Schema.NullOr(Schema.NonEmptyString),
 };
 export type OwnEvent = Schema.Struct<typeof OwnEvent>["Type"];
+/** What `site.system.data.<content>.drafts` asks for. Only the business reaches what isn't online. */
+const draft = {
+  /** The one with this ID, or that some code made with this key. */
+  by: Schema.Union([
+    Schema.Struct({ id: Schema.String }),
+    Schema.Struct({ key: Schema.NonEmptyString }),
+  ]),
+  withPrivate: Schema.Boolean,
+};
+export const drafts = contract("drafts", {
+  operations: {
+    save: operation({
+      says: "Writes a draft of content in one language, for staff to publish. It says nothing about what isn't in `values`.",
+      input: {
+        ...inLanguage,
+        ...draft,
+        /** `null` for a new one. With a key, it is new or the one that the key made before. */
+        by: Schema.NullOr(draft.by),
+        values: Values,
+      },
+      output: Row,
+      thing: "entry",
+      waits: true,
+    }),
+    get: operation({
+      says: "A draft as staff see it, whether it is online or not.",
+      input: { ...inLanguage, ...draft },
+      output: Schema.NullOr(Row),
+      reads: true,
+    }),
+    list: operation({
+      says: "A page of the drafts that fit.",
+      input: {
+        ...inLanguage,
+        where: Filter,
+        orderBy: order,
+        withPrivate: Schema.Boolean,
+        ...siteListing,
+      },
+      output: Schema.Struct(sitePageOf(Row)),
+      reads: true,
+    }),
+    delete: operation({
+      says: "Deletes a draft that isn't online. Staff can bring it back for 30 days.",
+      input: { collection: Schema.String, id: Schema.String },
+      output: Schema.Void,
+      thing: "entry",
+    }),
+  },
+});
+/** What one of them brings, as in `DraftsInput<"save">`. */
+export type DraftsInput<Name extends keyof (typeof drafts)["operations"]> = InputOf<
+  typeof drafts,
+  Name
+>;
 
 /** What `site.data` asks the Runtime for. */
 /**
@@ -296,7 +355,9 @@ export const forms = contract("forms", {
   },
 });
 
-export type DataCall = OperationsOf<typeof data | typeof menus | typeof events | typeof forms>;
+export type DataCall = OperationsOf<
+  typeof data | typeof drafts | typeof menus | typeof events | typeof forms
+>;
 /** What one of them brings, as in `DataInput<"data.list">`. */
 export type DataInput<Name extends DataCall["_tag"]> = Extract<
   DataCall,

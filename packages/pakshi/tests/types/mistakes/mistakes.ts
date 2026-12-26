@@ -1568,3 +1568,9 @@ defineSite({
   // @ts-expect-error
   events: { "Workshop.moved": { id: field.text() } },
 });
+// 356. Code publishes its draft
+// @ts-expect-error
+await school.system.data.courses.drafts.publish("id");
+// 357. A visitor's page writes a draft
+// @ts-expect-error
+await school.data.courses.drafts.create({ title: "Raag Yaman" });

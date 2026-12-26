@@ -108,6 +108,8 @@ type HowMany<Many> = {
   /** How many at most, up to 100. For all of them use `all()`. */
   limit?: Many;
 } & ([Many] extends [never] ? Problem<Say<"noLimit">> : unknown);
+/** What to find, and in which order. */
+export type Find<C, Allowed, W> = Filtered<Allowed, W> & Sorted<C>;
 /** How much of a list. Every list in Pakshi takes these. */
 export type Paged<T extends boolean = boolean, Many extends number = number> = HowMany<Many> & {
   /** For "Show more": the `nextCursor` of the page before. An unknown one starts from the top. */

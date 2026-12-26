@@ -53,6 +53,8 @@ export const fr = translation<typeof en>()({
   "did.media.delete": "A supprimé {thing}",
   "did.media.replace": "A remplacé {thing} partout",
   "did.data.write": "A modifié {thing}",
+  "did.drafts.save": "A écrit sur {thing}",
+  "did.drafts.delete": "A supprimé {thing}",
   "did.import.run": "A importé dans {thing}",
   "did.records.bring_back": "A rétabli {thing}",
   "did.records.change": "A modifié {thing}",

@@ -61,6 +61,8 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
   const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
   const before = entry?.draft ?? emptyDraft;
   const draft = yield* writeInto(collection, before, input);
+  // Code that brings the same again every night leaves no trace.
+  if (entry && writeDraft(draft) === writeDraft(before)) return { revision: entry.revision };
   yield* refuseKeptFiles(collection, id, before, draft);
   const kept = entry ? yield* keepBefore(collection, entry) : [];
   return yield* storeDrafts(collection, [{ id, draft, before: entry }], kept);
