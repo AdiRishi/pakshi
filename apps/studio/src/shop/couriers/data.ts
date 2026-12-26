@@ -15,7 +15,15 @@ export type Courier = Couriers["couriers"][number];
 /** What was booked for an order, and what its next parcel probably is. */
 export const packingQuery = (order: Order) =>
   queryOptions({
-    queryKey: ["couriers.of_order", order.id, order.lines],
+    queryKey: [
+      "couriers.of_order",
+      order.id,
+      order.lines,
+      order.label,
+      order.address,
+      order.buyer.name,
+      order.phone,
+    ],
     queryFn: () => api.call("couriers.of_order", { order: order.id }),
     // It changes at the courier, and nobody here hears of it.
     refetchInterval: ({ state: { data } }) =>
@@ -34,7 +42,8 @@ export const waitingOf = ({ bookings }: Packing) =>
   );
 
 /** Staff can't ask for a price without a key and an address. */
-export const canBookWith = ({ state }: Courier) => state !== "missing" && state !== "refused";
+export const canBookWith = ({ state }: Courier) =>
+  state !== "missing" && state !== "refused" && state !== "test";
 export const isSetUp = ({ couriers, sender }: Couriers) =>
   sender !== null && couriers.some(canBookWith);
 

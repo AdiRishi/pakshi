@@ -90,6 +90,7 @@ function NotSetUp({ couriers: [courier], sender }: Couriers) {
           : []
       }
     >
+      {courier?.state === "test" && text.isTest(courier.title)}{" "}
       {courier?.missing.length ? text.noKey : ""} {!sender && text.noSender}{" "}
       {!canFinish && text.ownerDoes}
     </Notice>

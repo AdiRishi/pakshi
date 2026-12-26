@@ -4,7 +4,7 @@ import { Database, log, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { couriers } from "../contract/couriers.ts";
+import { Connection, type couriers } from "../contract/couriers.ts";
 import { checkChosen } from "../orders/pieces.ts";
 import { linesOf, toSendOf } from "../orders/rows.ts";
 import { paidOrder } from "../staff/refuse.ts";
@@ -36,6 +36,20 @@ export const orderToBook = Effect.fnUntraced(function* (
   return order;
 });
 
+export const checkPostage = Effect.fnUntraced(function* (courier: string) {
+  const { title, isThere } = yield* aboutCourier(courier);
+  if (!isThere) return yield* staffRefusal("not_found", forStaff.said("courier.gone"));
+  const state = yield* askCourier(courier, { ask: "check", about: null }, Connection).pipe(
+    Effect.catchTag("CourierUnclear", () =>
+      Effect.fail(refused(forStaff.said("courier.silent", { title }))),
+    ),
+  );
+  if (state === "test") return yield* refused(forStaff.said("courier.test", { title }));
+  if (state !== "ready" && state !== "pretend")
+    return yield* refused(forStaff.said("courier.silent", { title }));
+  return title;
+});
+
 export const showOffers = Effect.fn("couriers.offers")(function* ({
   id,
   order: orderId,
@@ -44,13 +58,12 @@ export const showOffers = Effect.fn("couriers.offers")(function* ({
   box,
 }: InputOf<typeof couriers, "offers">) {
   const { sql } = yield* Database;
-  const { title, isThere } = yield* aboutCourier(courier);
-  if (!isThere) return yield* staffRefusal("not_found", forStaff.said("courier.gone"));
   const before = yield* bookingById(id);
   if (before && before.state !== "offered") return yield* refused(forStaff.said("courier.waits"));
   const { name, phone, email, address } = yield* orderToBook(orderId);
   const { sender } = yield* findSender;
   if (!sender || !address) return yield* refused(forStaff.said("courier.sender"));
+  const title = yield* checkPostage(courier);
   const question = {
     ask: "offers",
     about: {

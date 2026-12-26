@@ -17,7 +17,7 @@ import { BoxFields, boxOf, firstBox, type Values } from "./box-fields.tsx";
 import type { Couriers, Packing } from "./data.ts";
 import { PriceField } from "./price-field.tsx";
 import { type Offer, usePrices } from "./prices.ts";
-import { loadLabel } from "./print-label.ts";
+import { printLabel } from "./print-label.ts";
 import { words } from "./words.ts";
 
 interface BookProps extends StepProps {
@@ -90,14 +90,6 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
     <NextStep title={usePackTitle(order, values.counts)}>
       <div ref={around} className="text-foreground mt-3 grid gap-4">
         {order.missing > 0 && <Notice tone="waiting">{ofOrder.missingWhy(order.missing)}</Notice>}
-        {couriers.couriers.map(
-          ({ id, title, state }) =>
-            state === "test" && (
-              <Notice key={id} tone="waiting">
-                {text.isTest(title)}
-              </Notice>
-            ),
-        )}
         {last?.state === "failed" && (
           <Notice tone="bad">
             {last.because ? text.notBooked(last.because) : text.notBookedBefore(last.courier)}
@@ -119,6 +111,14 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
             isKnown={weightOf(values) !== null}
             onType={onType}
           />
+          {couriers.couriers.map(
+            ({ id, title, state }) =>
+              state === "test" && (
+                <Notice key={id} tone="waiting">
+                  {text.isTest(title)}
+                </Notice>
+              ),
+          )}
           <PriceField
             order={order}
             prices={prices}
@@ -158,11 +158,8 @@ function useBook(props: StepProps) {
       });
       if (state !== "booked") return state;
       try {
-        const print = await loadLabel(id, nameOf(order));
-        await send({ items, once: id, tracking: trackingUrl ?? tracking }, () => {
-          print();
-          return { label: id };
-        });
+        if (await printLabel(id, nameOf(order)))
+          await send({ items, once: id, tracking: trackingUrl ?? tracking }, () => ({ label: id }));
       } catch (error) {
         // The label waits now, and the page shows that instead of this form.
         if (error instanceof Error) toast.error(explain(error));

@@ -4,11 +4,12 @@ import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 
 import type { couriers } from "../contract/couriers.ts";
+import { orderById } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Cancelled } from "./answers.ts";
 import { askCourier } from "./ask.ts";
 import { lookAt, lookLater } from "./book.ts";
-import { bookingById, refused } from "./rows.ts";
+import { bookingById, markOf, refused } from "./rows.ts";
 import { Couriers } from "./service.ts";
 import { aboutCourier } from "./show.ts";
 
@@ -19,13 +20,21 @@ const bookedOne = Effect.fnUntraced(function* (id: string) {
   return { row, ...(yield* aboutCourier(row.courier)) };
 });
 
+const printable = Effect.fnUntraced(function* (id: string) {
+  const found = yield* bookedOne(id);
+  const order = yield* orderById(found.row.order_id);
+  if (!order || found.row.address !== (yield* markOf(order)))
+    return yield* refused(forStaff.said("courier.old"));
+  return found;
+});
+
 const silent = (title: string) => refused(forStaff.said("courier.silent", { title }));
 
 /** Pakshi keeps no copy, because the address of the buyer is on it. The courier has it for as long as it wants. */
 export const openLabel = Effect.fn("couriers.label")(function* ({
   id,
 }: InputOf<typeof couriers, "label">) {
-  const { row, title } = yield* bookedOne(id);
+  const { row, title } = yield* printable(id);
   const pdf = yield* Effect.gen(function* () {
     const now = yield* lookAt(row);
     if (now?.state !== "booked") return null;
@@ -36,7 +45,19 @@ export const openLabel = Effect.fn("couriers.label")(function* ({
     ),
   );
   if (!pdf) return yield* staffRefusal("not_found", forStaff.said("courier.noLabel"));
+  // The destination can change while the courier sends the PDF.
+  yield* printable(id);
   return { pdf: Base64.encode(pdf) };
+});
+
+/** A late answer to the refund request must never put a destroyed label back in use. */
+export const discardLabel = Effect.fn("couriers.discard")(function* ({
+  id,
+}: InputOf<typeof couriers, "discard">) {
+  const { sql } = yield* Database;
+  const [changed] = yield* sql`UPDATE shop_bookings SET state = 'discarded'
+    WHERE id = ${id} AND state = 'cancelling' RETURNING id`;
+  if (!changed) return yield* refused(forStaff.said("order.changed"));
 });
 
 export const cancelBooking = Effect.fn("couriers.cancel")(function* ({

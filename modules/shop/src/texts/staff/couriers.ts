@@ -11,6 +11,9 @@ const en = {
   "courier.sender":
     "Say first from where you send your parcels, with a name, a street, a town and a country.",
   "courier.silent": "{title} doesn't answer at the moment. Try again in a minute.",
+  "courier.test": "{title} has a test key. Set a live key before booking a parcel.",
+  "log.discarded": "Label destroyed",
+  "did.couriers.discard": "Discarded the label for order {thing} before the refund arrived",
   "courier.used": "The parcel has left with this label already.",
   "courier.waits":
     "This order has a label that waits already. Send the parcel with it, or cancel it first.",
@@ -36,6 +39,10 @@ const fr = translation<typeof en>()({
   "courier.sender":
     "Indiquez d'abord d'où vous envoyez vos colis, avec un nom, une rue, une ville et un pays.",
   "courier.silent": "{title} ne répond pas pour le moment. Réessayez dans une minute.",
+  "courier.test":
+    "{title} utilise une clé de test. Ajoutez une clé de production avant de réserver un colis.",
+  "log.discarded": "Étiquette détruite",
+  "did.couriers.discard": "A détruit l'étiquette de la commande {thing} avant le remboursement",
   "courier.used": "Le colis est déjà parti avec cette étiquette.",
   "courier.waits":
     "Cette commande a déjà une étiquette en attente. Envoyez le colis avec elle, ou annulez-la d'abord.",

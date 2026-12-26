@@ -8,8 +8,9 @@ import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
-import { waitingLabels } from "../couriers/rows.ts";
+import { findBookings, waitingLabels } from "../couriers/rows.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
+import { unitsOf } from "../orders/pieces.ts";
 import {
   costOf,
   findOrders,
@@ -153,6 +154,11 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
   const parcels = only && "parcel" in only ? yield* parcelsOf(ids) : null;
+  const booked = new Map(
+    (yield* findBookings(
+      sql`b.order_id IN (${wanted}) AND b.parcel IS NULL AND b.state = 'booked'`,
+    )).map(({ order_id, items }) => [order_id, items]),
+  );
   /** What goes in now, and what comes later because it isn't there or somebody left it here. */
   const packed = (order: OrderRow) => {
     const all = lines.get(order.id) ?? [];
@@ -162,11 +168,9 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       return { things: parcel ? linesIn(parcel, all) : [], later: waits };
     }
     if (!waits.length) return { things: stillTheirs(order, all), later: [] };
-    const chosen = only && "items" in only ? only.items : null;
+    const chosen = booked.get(order.id) ?? (only && "items" in only ? only.items : null);
     const now = (line: LineRow) =>
-      chosen
-        ? Math.min(line.quantity, chosen.find((one) => one.line === line.id)?.quantity ?? 0)
-        : line.quantity - missing(line);
+      chosen ? Math.min(line.quantity, unitsOf(chosen, line.id)) : line.quantity - missing(line);
     const some = (of: (line: LineRow) => number) =>
       waits.map((line) => ({ ...line, quantity: of(line) })).filter(({ quantity }) => quantity > 0);
     return {

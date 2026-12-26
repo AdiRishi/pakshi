@@ -56,6 +56,11 @@ export const words = inLanguages({
     cancelConfirm: "Cancel the label",
     cancelling: (courier: string) => `Waiting for ${courier} to cancel the label`,
     cancelWait: "Leave this label off the parcel. This page will update when the courier replies.",
+    discard: "Send without waiting for the refund…",
+    discardQuestion: "Have you destroyed the old label?",
+    discardRisk: (courier: string) =>
+      `If ${courier} refuses the refund, you may pay for both labels. You can book another label or send the parcel yourself.`,
+    destroyed: "I destroyed the label",
     isCancelled: "Cancellation requested",
     cancelThere: (courier: string) => `Pakshi can't cancel it. Do that at ${courier}.`,
 
@@ -77,7 +82,7 @@ export const words = inLanguages({
     ownerDoes: "Somebody who may change the settings has to finish it.",
     openSettings: "Finish it",
     isTest: (courier: string) =>
-      `${courier} has a test key. Its labels take no parcel anywhere, so don't stick them on.`,
+      `${courier} has a test key. Set a live key to see prices and book a parcel.`,
 
     waits: { booked: "Label waits", asked: "Waits for the courier" },
   },
@@ -135,6 +140,11 @@ export const words = inLanguages({
     cancelling: (courier) => `En attente de l'annulation de l'étiquette par ${courier}`,
     cancelWait:
       "Ne collez pas cette étiquette sur le colis. Cette page se mettra à jour dès que le transporteur répondra.",
+    discard: "Expédier sans attendre le remboursement…",
+    discardQuestion: "Avez-vous détruit l'ancienne étiquette ?",
+    discardRisk: (courier) =>
+      `Si ${courier} refuse le remboursement, vous risquez de payer les deux étiquettes. Vous pourrez réserver une autre étiquette ou expédier le colis vous-même.`,
+    destroyed: "J'ai détruit l'étiquette",
     isCancelled: "Annulation demandée",
     cancelThere: (courier) => `Pakshi ne peut pas l'annuler. Faites-le chez ${courier}.`,
 
@@ -156,7 +166,7 @@ export const words = inLanguages({
     ownerDoes: "Une personne qui peut modifier les réglages doit terminer.",
     openSettings: "Terminer",
     isTest: (courier) =>
-      `${courier} a une clé d'essai. Ses étiquettes n'emmènent aucun colis, donc ne les collez pas.`,
+      `${courier} utilise une clé de test. Ajoutez une clé de production pour voir les tarifs et réserver un colis.`,
 
     waits: { booked: "Étiquette en attente", asked: "Attend le transporteur" },
   },

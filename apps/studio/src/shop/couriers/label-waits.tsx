@@ -1,3 +1,4 @@
+import { nameOfThing } from "@repo/definition/values";
 import { Button, NextStep, StepForm, useForm } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
@@ -46,6 +47,18 @@ export function LabelWaits({ booking, ...props }: StepProps & { booking: Booking
       <p>
         {describe(booking)} {consequence}
       </p>
+      <ul className="mt-2">
+        {items.map(({ line, quantity }) => {
+          const piece = order.lines.find(({ id }) => id === line);
+          return (
+            piece && (
+              <li key={line}>
+                {quantity} × {nameOfThing(piece)}
+              </li>
+            )
+          );
+        })}
+      </ul>
       <div className="text-foreground -ms-3 mt-1 mb-3 flex flex-wrap">
         <Button {...printLabel.first(id, nameOf(order))} variant="quiet" />
         {canCancel && <Button {...cancelLabel(booking)} variant="quiet" />}

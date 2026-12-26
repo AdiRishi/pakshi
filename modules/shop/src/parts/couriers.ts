@@ -6,7 +6,7 @@ import type { PaymentsServices } from "@repo/payments";
 
 import { couriers as contract } from "../contract/couriers.ts";
 import { bookParcel } from "../couriers/book.ts";
-import { cancelBooking, openLabel } from "../couriers/label.ts";
+import { cancelBooking, discardLabel, openLabel } from "../couriers/label.ts";
 import { showOffers } from "../couriers/offers.ts";
 import type { Couriers } from "../couriers/service.ts";
 import { bookingThing, saveSender, showBookings, showCouriers } from "../couriers/show.ts";
@@ -21,6 +21,7 @@ const { operations } = defineModule(contract, {
     book: bookParcel,
     label: openLabel,
     cancel: cancelBooking,
+    discard: discardLabel,
   },
 });
 

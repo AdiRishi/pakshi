@@ -33,6 +33,8 @@ export const bookingStates = [
   "asked",
   "booked",
   "cancelling",
+  /** Staff destroyed the label before the courier decided on the refund. */
+  "discarded",
   /** The courier took nothing, so nobody pays. */
   "failed",
   /** Staff gave the label back before anybody used it. */
@@ -149,6 +151,13 @@ export const couriers = contract("couriers", {
       who: sending,
       waits: true,
       log: "never",
+    }),
+    discard: operation({
+      says: "Confirms that staff destroyed this label and accept the risk of paying for both labels if the refund fails.",
+      input: { id },
+      output: Schema.Void,
+      who: sending,
+      ...ofBooking,
     }),
     cancel: operation({
       says: "Asks the courier to take an unused label back. A pending refund keeps the label out of use.",

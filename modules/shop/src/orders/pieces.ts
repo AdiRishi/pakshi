@@ -8,7 +8,7 @@ import { hereOf, itemsIn, type LineRow } from "./rows.ts";
 
 type Pieces = typeof ParcelItems.Type;
 
-const unitsOf = (all: Pieces, line: string) =>
+export const unitsOf = (all: Pieces, line: string) =>
   all.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
 /** Whether both have the same pieces, however they are written down. */
 export const samePieces = (some: Pieces, others: Pieces) =>

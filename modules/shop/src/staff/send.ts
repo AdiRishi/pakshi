@@ -177,7 +177,7 @@ export const correctSent = Effect.fn("orders.correctTracking")(function* ({
 const stateBefore = { ready: "packed", sent: "sent", collected: "delivered" } as const;
 
 /**
- * What was typed for tracking stays, for whoever only wants to correct something and send it again. If
+ * Tracking that staff typed stays for corrections. A courier number belongs to the label. If
  * staff have found out meanwhile that nobody paid, the order waits for its money, because it is here again.
  */
 export const stepBack = Effect.fn("orders.stepBack")(function* ({
@@ -218,7 +218,9 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
     sql`DELETE FROM shop_parcel_lines WHERE parcel_id = ${parcel}`,
     staysPacked
       ? // Its name goes too, because whoever sends it again means it.
-        sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, once = NULL WHERE id = ${parcel}`
+        sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, once = NULL,
+          tracking = ${booking ? null : found.tracking}, tracking_url = ${booking ? null : found.tracking_url}
+          WHERE id = ${parcel}`
       : sql`DELETE FROM shop_parcels WHERE id = ${parcel}`,
     ...countParcels(sql, id),
   ]);

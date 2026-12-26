@@ -11,6 +11,8 @@ import { defineCourier } from "../definition/courier.ts";
 
 // https://docs.goshippo.com/spec/shippoapi/public-api.yaml
 const api = "https://api.goshippo.com";
+const isTest = (token: string) => token.trim().startsWith("shippo_test_");
+const testKey = { refused: "Shippo needs a live key to book a parcel." };
 
 interface Message {
   readonly text?: string;
@@ -162,15 +164,16 @@ export const shippo = () =>
     id: "shippo",
     title: "Shippo",
     secrets: {
-      SHIPPO_TOKEN:
-        "In Shippo, open Settings, then API. A test token makes labels that take no parcel anywhere.",
+      SHIPPO_TOKEN: "In Shippo, open Settings, then API. Use a live token to book parcels.",
     },
     check: async ({ SHIPPO_TOKEN }) => {
+      if (isTest(SHIPPO_TOKEN)) return "test";
       const result = await orRefused(ask<object>(SHIPPO_TOKEN, "/carrier_accounts/?results=1"));
       if ("refused" in result) return "refused";
-      return SHIPPO_TOKEN.trim().startsWith("shippo_test_") ? "test" : "ready";
+      return "ready";
     },
     offers: async ({ from, to, grams, box }, { SHIPPO_TOKEN }) => {
+      if (isTest(SHIPPO_TOKEN)) return testKey;
       if (needsCustoms(from.country, to.country))
         return {
           refused:
@@ -194,15 +197,11 @@ export const shippo = () =>
         }).then(({ rates, messages }) => {
           if (!rates.length)
             return { refused: saidIn(messages) || "No courier of this account takes the parcel." };
-          return rates.map((rate): CourierOffer => ({
+          const live = rates.filter((rate) => !rate.test);
+          if (!live.length) return testKey;
+          return live.map((rate): CourierOffer => ({
             id: rate.object_id,
-            service: [
-              rate.provider,
-              rate.servicelevel.name,
-              ...(rate.test ? ["(test, not a real label)"] : []),
-            ]
-              .filter(Boolean)
-              .join(" "),
+            service: [rate.provider, rate.servicelevel.name].filter(Boolean).join(" "),
             price: {
               minorUnits: Math.round(Number(rate.amount) * 10 ** decimalsOf(rate.currency)),
               currency: rate.currency,
@@ -212,15 +211,17 @@ export const shippo = () =>
         }),
       );
     },
-    book: ({ id, offer }, { SHIPPO_TOKEN }) =>
-      orRefused(
+    book: async ({ id, offer }, { SHIPPO_TOKEN }) => {
+      if (isTest(SHIPPO_TOKEN)) return testKey;
+      return orRefused(
         ask<Transaction>(SHIPPO_TOKEN, "/transactions/", {
           rate: offer,
           label_file_type: "PDF_4x6",
           metadata: `Pakshi ${id}`,
           async: false,
         }).then(bookingOf),
-      ),
+      );
+    },
     look: async ({ offer, reference }, { SHIPPO_TOKEN }) => {
       if (reference !== null)
         return bookingOf(await ask<Transaction>(SHIPPO_TOKEN, `/transactions/${reference}`));

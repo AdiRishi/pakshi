@@ -27,7 +27,7 @@ const parcel = {
 const booking = { id: "parcel-1", offer: "rate-1", reference: null };
 const bought = { ...booking, reference: "tx-1" };
 const label = "https://labels.example/tx-1.pdf";
-const token = "shippo_test_sample";
+const token = "shippo_live_sample";
 
 // https://docs.goshippo.com/spec/shippoapi/public-api.yaml, version 2018-02-08
 function openPost() {
@@ -56,7 +56,7 @@ function openPost() {
     const { origin, pathname, search } = new URL(url);
     expect(origin).toBe("https://api.goshippo.com");
     expect(request.headers.get("Shippo-API-Version")).toBe("2018-02-08");
-    if (request.headers.get("Authorization") !== "ShippoToken shippo_test_sample")
+    if (request.headers.get("Authorization") !== "ShippoToken shippo_live_sample")
       return Response.json({ detail: "Invalid token" }, { status: 401 });
     switch (`${request.method} ${pathname}${search}`) {
       case "GET /carrier_accounts/?results=1":
@@ -92,7 +92,15 @@ function openPost() {
                 provider: "Royal Mail",
                 servicelevel: { name: "Tracked 48" },
                 estimated_days: 2,
+                test: false,
+              },
+              {
+                object_id: "test",
                 test: true,
+                amount: "0.00",
+                currency: "GBP",
+                provider: "Trial",
+                servicelevel: { name: "Trial" },
               },
             ],
           },
@@ -141,9 +149,20 @@ function openPost() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("refuses a test key before requesting prices or buying a label", async () => {
+  const { ask } = openPost();
+  const key = "shippo_test_sample";
+  expect(await ask({ ask: "check", about: null }, key)).toEqual({ ok: "test" });
+  for (const answer of [
+    await ask({ ask: "offers", about: parcel }, key),
+    await ask({ ask: "book", about: booking }, key),
+  ])
+    expect(answer).toMatchObject({ ok: { refused: expect.stringContaining("live key") } });
+});
+
 it("quotes a packed box, buys a 4 by 6 PDF and finds the transaction even without its reference", async () => {
   const { ask } = openPost();
-  expect(await ask({ ask: "check", about: null })).toEqual({ ok: "test" });
+  expect(await ask({ ask: "check", about: null })).toEqual({ ok: "ready" });
   expect(await ask({ ask: "check", about: null }, "wrong")).toEqual({ ok: "refused" });
   expect(await ask({ ask: "offers", about: parcel })).toMatchObject({
     ok: [{ id: "rate-1", price: { minorUnits: 420, currency: "GBP" }, days: 2 }],

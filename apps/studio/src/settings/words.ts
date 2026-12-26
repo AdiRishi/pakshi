@@ -62,7 +62,7 @@ export const words = inLanguages({
       ready: (courier: string) =>
         `Your team can book parcels at ${courier} and print their labels.`,
       test: (courier: string) =>
-        `Your team can try it, and nobody pays. No parcel goes anywhere with these labels. For real ones, ask whoever looks after your website to put in the live key from ${courier}.`,
+        `${courier} has a test key. Ask whoever manages the site to set a live key before booking parcels.`,
       missing: (courier: string) =>
         `Nobody can book a parcel yet. Pakshi still needs this from your account at ${courier}:`,
       refused: (courier: string) =>
@@ -198,7 +198,7 @@ export const words = inLanguages({
       ready: (courier) =>
         `Votre équipe peut réserver des colis chez ${courier} et imprimer leurs étiquettes.`,
       test: (courier) =>
-        `Votre équipe peut essayer, et personne ne paie. Aucun colis ne part avec ces étiquettes. Pour de vraies étiquettes, demandez à la personne qui s'occupe de votre site de mettre la clé réelle de ${courier}.`,
+        `Le site utilise une clé de test pour ${courier}. Demandez à la personne qui gère le site de renseigner une clé de production avant de réserver des colis.`,
       missing: (courier) =>
         `Personne ne peut encore réserver de colis. Il manque ceci, à trouver dans votre compte ${courier} :`,
       refused: (courier) =>

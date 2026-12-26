@@ -153,6 +153,7 @@ export const bookingThing: ReadThing<Database> = Effect.fnUntraced(function* (in
         value: isMade ? wireMoney(row.price ?? 0, row.currency ?? "") : null,
       },
       tracking: { label: forStaff.said("log.tracking"), value: row.tracking },
+      discarded: { label: forStaff.said("log.discarded"), value: row.state === "discarded" },
       cancelled: { label: forStaff.said("log.cancelled"), value: row.state === "cancelled" },
     },
   };

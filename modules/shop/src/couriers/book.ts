@@ -11,7 +11,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { Booked, Known } from "./answers.ts";
 import { askCourier } from "./ask.ts";
 import { followAt } from "./follow.ts";
-import { orderToBook } from "./offers.ts";
+import { checkPostage, orderToBook } from "./offers.ts";
 import { bookingById, type BookingRow, markOf, refused, writeItems, writeOffers } from "./rows.ts";
 import { presentBooking } from "./show.ts";
 
@@ -68,6 +68,8 @@ export const bookParcel = Effect.fn("couriers.book")(function* ({
   items,
 }: InputOf<typeof couriers, "book">) {
   const { sql, batch } = yield* Database;
+  const quote = yield* bookingById(id);
+  if (quote?.state === "offered") yield* checkPostage(quote.courier);
   const begun = yield* transaction(
     Effect.gen(function* () {
       const row = yield* bookingById(id);
@@ -77,6 +79,7 @@ export const bookParcel = Effect.fn("couriers.book")(function* ({
           return yield* refused(forStaff.said("order.changed"));
         return null;
       }
+      if (row.courier !== quote?.courier) return yield* refused(forStaff.said("courier.askAgain"));
       const chosen = row.offers.find((one) => one.id === offer);
       if (!chosen) return yield* staffRefusal("not_found", forStaff.said("courier.askAgain"));
       const order = yield* orderToBook(row.order_id, items);
