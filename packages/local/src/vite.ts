@@ -10,10 +10,12 @@ import { runtimeWorker } from "./bundled-runtime.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
+import { readLook } from "./look.ts";
 import { readSecrets } from "./secrets.ts";
 
 const entry = "virtual:pakshi/worker";
 const loadedSite = "virtual:pakshi/site";
+const lookOfSite = "virtual:pakshi/look";
 
 const loadOnce = `
 import { worker } from "${loadedSite}";
@@ -59,11 +61,12 @@ const siteCode = `
 import { createSiteWorker } from "pakshi/worker";
 import handler from "virtual:tanstack-start-server-entry";
 import { site } from "/src/site.ts";
+import look from "${lookOfSite}";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 
-export const worker = createSiteWorker({ site, handler, texts });
+export const worker = createSiteWorker({ site, handler, texts, look });
 `;
 
 /** Vite leaves a linked package as it is. If it bundled this one, `pakshi` would be there twice. */
@@ -113,10 +116,15 @@ export function pakshi(): PluginOption {
         ? // Otherwise Vite finds each package while the site loads, and starts that again.
           { optimizeDeps: { entries: ["src/**/*.{ts,tsx}"], include: bundledByVite } }
         : undefined,
-    resolveId: (id) => (id === entry || id === loadedSite ? `\0${id}` : undefined),
-    load(id) {
+    resolveId: (id) =>
+      id === entry || id === loadedSite || id === lookOfSite ? `\0${id}` : undefined,
+    async load(id) {
       if (id === `\0${entry}`) return entryCode(isBuild);
-      return id === `\0${loadedSite}` ? siteCode : undefined;
+      if (id === `\0${loadedSite}`) return siteCode;
+      if (id !== `\0${lookOfSite}`) return undefined;
+      const { look, paths } = await readLook(root);
+      for (const path of paths) this.addWatchFile(path);
+      return `export default ${JSON.stringify(look)};`;
     },
     transform: {
       // TanStack Start lists each route's full path here, and Vite names the file after its contents.

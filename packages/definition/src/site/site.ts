@@ -72,6 +72,23 @@ export interface Handlers {
   readonly workflows: readonly { readonly name: string; readonly input: Fields }[];
 }
 
+/** Each is there if the stylesheet has its name. */
+export interface SiteLook {
+  /** Colours are as in "#1d4ed8". */
+  readonly background?: string;
+  readonly foreground?: string;
+  readonly muted?: string;
+  readonly mutedForeground?: string;
+  readonly primary?: string;
+  readonly primaryForeground?: string;
+  readonly border?: string;
+  /** Such as "8px". */
+  readonly radius?: string;
+  /** Names as CSS has them. */
+  readonly font?: string;
+  readonly headingFont?: string;
+}
+
 /** Everything that Pakshi needs to know about a site, as data. A release is one of these. */
 export interface SiteDefinition {
   /** `siteFormat` of the version of Pakshi that built it. */
@@ -128,6 +145,11 @@ export interface SiteDefinition {
       };
     };
   };
+  /**
+   * What the site's stylesheet says about its colours, letters and corners, in values that a mail
+   * program knows. The build reads them.
+   */
+  readonly look?: SiteLook;
   readonly secrets: readonly string[];
   /** The site's own sentences in place of Pakshi's, from `src/texts`. The build puts them here. */
   readonly texts?: SiteTexts;

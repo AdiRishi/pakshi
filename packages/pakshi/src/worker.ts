@@ -1,3 +1,4 @@
+import type { SiteLook } from "@repo/definition";
 import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
 import { type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
@@ -39,6 +40,8 @@ interface SiteWorker {
   readonly handler: { readonly fetch: (request: Request) => Promise<Response> | Response };
   /** What `src/texts` holds. */
   readonly texts?: FilesOfTexts;
+  /** What its stylesheet says, for emails. */
+  readonly look?: SiteLook;
 }
 
 /** For work without a visitor. */
@@ -59,8 +62,8 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
 });
 
 /** Joins a site with its pages and with the Runtime. */
-export function createSiteWorker({ site, handler, texts }: SiteWorker) {
-  const { definition, registry } = partsOfSite(site, texts);
+export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
+  const { definition, registry } = partsOfSite(site, texts, look);
   const ask = callerOf({
     extension: null,
     actor: "visitor",

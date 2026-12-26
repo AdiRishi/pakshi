@@ -1,3 +1,4 @@
+import type { SiteLook } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
 import { writeMoneyIn, type ValueObject } from "@repo/module/site";
@@ -99,7 +100,7 @@ export interface FilesOfTexts {
 const languageOf = (path: string) => path.replace(/^.*\/|\.json$/gu, "");
 
 /** The definition of a site with its texts and the names of its handlers, and those handlers. */
-export function partsOfSite(site: AnySite, files: FilesOfTexts = {}) {
+export function partsOfSite(site: AnySite, files: FilesOfTexts = {}, look: SiteLook = {}) {
   const parts = defined.get(site);
   if (!parts) throw new Error("src/site.ts must export the site that defineSite returns.");
   const { definition, registry } = parts;
@@ -108,7 +109,12 @@ export function partsOfSite(site: AnySite, files: FilesOfTexts = {}) {
   );
   const isChanged = Object.keys(texts).length > 0;
   return {
-    definition: { ...definition, handlers: registry.listed, ...(isChanged && { texts }) },
+    definition: {
+      ...definition,
+      handlers: registry.listed,
+      ...(isChanged && { texts }),
+      ...(Object.keys(look).length > 0 && { look }),
+    },
     registry,
   };
 }
