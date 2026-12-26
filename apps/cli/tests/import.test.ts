@@ -398,7 +398,20 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
   const before = await listStock();
   await folder.write(
     "wrong/supplies.csv",
-    "name,left,colour,writerId\nPlums,many,,\nPears,-1,,\nFigs,2,,nobody\nPlums,3,,\n",
+    [
+      "name,left,colour,writerId,abroad",
+      "Plums,many,,,",
+      "Pears,-1,,,",
+      "Figs,2,,nobody,",
+      "Plums,3,,,",
+      // A cell is a price only if all of it is one, or a part of it would be lost.
+      'Dates,1,,,"-50 EUR, 90 MUR"',
+      "Limes,1,,,EUR 50 MUR 90",
+      'Kiwis,1,,,"50 EUR, 60 EUR, 90 MUR"',
+      'Leeks,1,,,"50 EUR, 90 MUR, free"',
+      'Beets,1,,,"1,250 EUR, 90 MUR"',
+      "",
+    ].join("\n"),
   );
   const { stderr } = await folder.pakshi("import", "supplies", "wrong", "--local");
   for (const mistake of [
@@ -407,6 +420,10 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
     "supplies.csv line 3: left can't be below 0",
     'supplies.csv line 4: writerId names "nobody", which isn\'t in authors',
     'supplies.csv line 5: has the same name as line 2: "Plums"',
+    ...[6, 7, 8, 9, 10].map(
+      (line) => `supplies.csv line ${line}: abroad needs an amount for each of EUR and MUR`,
+    ),
+    "or 25 EUR, 25 MUR in a spreadsheet",
   ])
     expect(stderr).toContain(mistake);
   expect(await listStock()).toEqual(before);

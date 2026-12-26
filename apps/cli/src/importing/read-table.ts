@@ -50,14 +50,23 @@ function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean
       return numberIn(cell);
     case "money":
       return numberIn(cell.replace(field.currency, ""));
-    // Such as "4999 INR, 60 GBP".
+    // Such as "4999 INR, 60 GBP". All of the cell has to be that, or a part of it would be lost.
     case "amount":
     case "price": {
-      const amounts = [...cell.matchAll(/([\d.,\s]+)([A-Z]{3})/gu)].map(
-        ([, digits = "", currency = ""]) =>
-          [currency, numberIn(digits.replace(/^[\s,]+/u, ""))] as const,
-      );
-      return amounts.length ? Object.fromEntries(amounts) : cell;
+      const written = hasDecimalComma
+        ? /^(\d+(?:,\d+)?) ?([A-Z]{3})$/u
+        : /^(\d+(?:\.\d+)?) ?([A-Z]{3})$/u;
+      const amounts = cell.split(/[,;]\s+/u).map((one) => {
+        const [, digits, currency] = written.exec(one.trim()) ?? [];
+        return digits === undefined || currency === undefined
+          ? undefined
+          : ([currency, numberIn(digits)] as const);
+      });
+      const known = amounts.filter((amount) => amount !== undefined);
+      const currencies = new Set(known.map(([currency]) => currency));
+      return known.length === amounts.length && currencies.size === known.length
+        ? Object.fromEntries(known)
+        : cell;
     }
     case "boolean":
       return ticks.get(cell.toLowerCase()) ?? cell;

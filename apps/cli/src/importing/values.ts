@@ -18,7 +18,9 @@ const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 function readAmount(currency: string, value: Json) {
   const unit = 10 ** decimalsOf(currency);
   const minor = Predicate.isNumber(value) ? Math.round(value * unit) : -1;
-  return minor >= 0 && minor / unit === value ? { $money: [minor, currency] } : undefined;
+  return minor >= 0 && Number.isSafeInteger(minor) && minor / unit === value
+    ? { $money: [minor, currency] }
+    : undefined;
 }
 const readFileName = Schema.decodeUnknownOption(
   Schema.Struct({ file: Schema.String, alt: Schema.optionalKey(Schema.String) }),
@@ -143,7 +145,7 @@ function convertValue(
       return (
         (isKnown ? readAmount(...one) : undefined) ??
         needs(
-          `an amount under one of ${field.currencies.join(" and ")}, such as { "${field.currencies[0] ?? ""}": 25 }`,
+          `an amount under one of ${field.currencies.join(" and ")}, such as { "${field.currencies[0] ?? ""}": 25 }, or 25 ${field.currencies[0] ?? ""} in a spreadsheet`,
         )
       );
     }
@@ -161,7 +163,9 @@ function convertValue(
         : needs(
             `an amount for each of ${field.currencies.join(" and ")}, such as { ${field.currencies
               .map((currency) => `"${currency}": 25`)
-              .join(", ")} }`,
+              .join(", ")} }, or ${field.currencies
+              .map((currency) => `25 ${currency}`)
+              .join(", ")} in a spreadsheet`,
           );
     }
     case "select": {
