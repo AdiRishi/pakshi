@@ -21,6 +21,7 @@ const studio = siteOf({
     helper: { label: "Helper", can: ["people.edit"] },
     teacher: { label: "Teacher", can: ["lessons.edit"] },
     clerk: { label: "Clerk", can: ["people.edit", "fees.read"] },
+    planner: { label: "Planner", can: ["people.read", "visits.edit"] },
   },
   accounts: {
     join: "anyone",
@@ -47,6 +48,15 @@ const studio = siteOf({
       fields: { topic: text, stop: { kind: "privateLink", path: "/letters/$token" } },
     },
     fees: { made: "records", owned: true, fields: { due: { kind: "money", currency: "GBP" } } },
+    visits: {
+      made: "records",
+      readers: ["nurseId"],
+      fields: {
+        topic: text,
+        nurseId: { kind: "account", optional: true },
+        inside: { ...text, optional: true, private: true, staff: "hidden" },
+      },
+    },
   },
 });
 
@@ -139,6 +149,31 @@ it("keeps a record and access for somebody who called and has no account", async
       }),
     ]),
   );
+});
+
+it("lets only staff who see all of a record choose who reads it on the site", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const ed = await openAsColleague(olga, "Ed", "planner");
+  const nurseId = await addPerson({ email: "ed@home.example", name: "Ed", level: 1 });
+  const visit = { collection: "visits", id: "first" };
+  await ed.call("records.create", { ...visit, values: { topic: "Knee" } });
+  const change = async (staff: typeof ed, values: Record<string, Json>) => {
+    const { record } = await staff.call("records.open", visit);
+    return staff.call("records.change", { ...visit, version: record.version, values });
+  };
+
+  // The site shows a reader what Studio hides from him, and he could choose himself.
+  await expect(change(ed, { nurseId })).rejects.toMatchObject({
+    code: "not_allowed",
+    fields: ["nurseId"],
+  });
+  const { collections } = await ed.call("studio.open", {});
+  expect(collections.find(({ name }) => name === "visits")?.fields["nurseId"]).toMatchObject({
+    staff: "read",
+  });
+  await change(olga, { nurseId });
+  await change(ed, { topic: "Hip", nurseId });
 });
 
 it("lets nobody set the address of a person who has more than their own role shows", async () => {

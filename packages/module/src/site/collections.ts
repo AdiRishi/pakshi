@@ -24,6 +24,8 @@ export interface Collection<
   HasPage extends boolean = boolean,
   /** True when the records stay after their account is deleted, so that `accountId` can be `null`. */
   Kept extends boolean = boolean,
+  /** True when `readers` names people beside the owner. */
+  Shared extends boolean = boolean,
 > {
   readonly made: Made;
   readonly fields: F;
@@ -33,6 +35,7 @@ export interface Collection<
   readonly staff: Staff;
   readonly hasPage: HasPage;
   readonly kept: Kept;
+  readonly shared: Shared;
 }
 type Made = "content" | "single" | "records" | "form";
 
@@ -58,6 +61,7 @@ export interface CollectionOptions {
   readonly indexes?: readonly Rule[];
   readonly owned?: boolean;
   readonly whenAccountDeleted?: WhenAccountDeleted;
+  readonly readers?: readonly string[];
   readonly staff?: "edit" | "read" | "hidden";
   readonly todo?: ValueObject;
   readonly views?: readonly RecordsView[];
@@ -86,6 +90,11 @@ type ShowIf<F extends Fields> = {
 };
 export type NumberName<F extends Fields> = {
   [K in keyof F]: F[K] extends { kind: "number"; optional: false; whole: true } ? K : never;
+}[keyof F] &
+  string;
+/** The fields that name a person. */
+type AccountName<F extends Fields> = {
+  [K in keyof F]: F[K] extends { kind: "account" } ? K : never;
 }[keyof F] &
   string;
 /** One value that can be compared: no lists, and no money. */
@@ -309,6 +318,7 @@ export function records<
   const Q extends CapacityRule | readonly [CapacityRule, ...CapacityRule[]] = {},
   const V extends "edit" | "read" | "hidden" = "edit",
   const A extends WhenAccountDeleted = never,
+  const R extends readonly AccountName<F>[] = [],
 >(options: {
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
@@ -339,6 +349,12 @@ export function records<
     ([O] extends [true]
       ? unknown
       : Problem<"These records belong to no account. Add owned: true.">);
+  /**
+   * People beside the owner who read a record: the names of `field.account()` fields, as in
+   * `readers: ["cookId"]`. In a page, `site.data` then has the record for each of them too, with its
+   * private fields and files, but `null` for a `field.privateLink`. Only the owner writes it.
+   */
+  readers?: R;
   /** What no two records may share, as in `["email", ["roomId", "day"]]`. `get` and `upsert` can find a record by it. */
   unique?: U;
   /**
@@ -414,7 +430,17 @@ export function records<
             ];
       }
   )[];
-}): Collection<"records", F, U, O, Q, V, boolean, [A] extends ["keep"] ? true : false>;
+}): Collection<
+  "records",
+  F,
+  U,
+  O,
+  Q,
+  V,
+  boolean,
+  [A] extends ["keep"] ? true : false,
+  R extends readonly [] ? false : true
+>;
 export function records(options: Written) {
   return keep("records", options);
 }
@@ -437,7 +463,17 @@ export function form<
    * it for good, with its files, in the night. Use it for what you promised to forget.
    */
   retain?: Retain;
-}): Collection<"form", Q extends true ? F & { readonly answers: AnswersField } : F, [], false> & {
+}): Collection<
+  "form",
+  Q extends true ? F & { readonly answers: AnswersField } : F,
+  [],
+  false,
+  {},
+  string,
+  boolean,
+  boolean,
+  false
+> & {
   readonly notifies: [T] extends [never] ? false : true;
 };
 export function form(options: Written) {

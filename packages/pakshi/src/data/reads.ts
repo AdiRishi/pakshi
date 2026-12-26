@@ -8,6 +8,7 @@ import type {
   KeyOf,
   OrderOf,
   OtherNames,
+  PrivateLink,
   Problem,
   ReadOne,
   Say,
@@ -107,13 +108,19 @@ export type With<
   L,
   Whole extends boolean = true,
 > = P extends true
-  ? | Added<{ readonly opened: true } & ReadOne<C, true, L, Whole>, All, I>
+  ? | Added<{ readonly opened: true } & OwnersLink<ReadOne<C, true, L, Whole>, A, C>, All, I>
     | (A extends "visitor"
         ? Added<{ readonly opened: false } & ReadOne<C, false, L, Whole>, All, I>
         : never)
   : [I] extends [never]
     ? ReadOne<C, false, L, Whole>
     : Added<ReadOne<C, false, L, Whole>, All, I>;
+/** Somebody whom `readers` names gets `null` for a private link, which is only for the owner. */
+type OwnersLink<One, A, C> = A extends "visitor"
+  ? C extends { readonly shared: true }
+    ? { [K in keyof One]: [One[K]] extends [PrivateLink] ? One[K] | null : One[K] }
+    : One
+  : One;
 type Added<One, All, I extends keyof All> = Simplify<One & Pick<All, I>>;
 
 /** Whether something in these fields is another in each language, also inside a list or a group. */
