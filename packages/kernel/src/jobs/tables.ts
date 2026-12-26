@@ -15,6 +15,8 @@ export const jobMigrations: Migrations = [
       was_cut_off INTEGER NOT NULL DEFAULT 0, release INTEGER, saved_at INTEGER) STRICT`,
     `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at)`,
     `CREATE INDEX pakshi_jobs_running ON pakshi_jobs (is_running) WHERE is_running = 1`,
+    `CREATE INDEX pakshi_jobs_to_services
+      ON pakshi_jobs (payload ->> 'webhook', is_running DESC, due_at) WHERE name = 'webhooks.send'`,
     /* A job that failed at least once and hasn't succeeded since. `says` tells staff why, if the
        job knows, and `request` finds its lines in the log. Without `can_run_again`, staff can only
        dismiss it. Once somebody is erased, `is_forgotten` says that nothing is known of it any more. */
