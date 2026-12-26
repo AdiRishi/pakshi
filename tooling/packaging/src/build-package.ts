@@ -26,6 +26,15 @@ const { bin = {}, imports = {}, exports = {}, dependencies = {}, peerDependencie
 
 const sourcesOf = (files: Files) =>
   Object.values(files).map((file) => `src/${basename(file, ".js")}.ts`);
+const all = new Set(
+  [bin, exports, ...Object.values(imports)].flatMap((files) => Object.values(files)),
+);
+const byName = Map.groupBy(all, (file) => basename(file));
+for (const [name, files] of byName)
+  if (files.length > 1)
+    throw new Error(
+      `${files.join(" and ")} would both become dist/${name}. Give one of them another name.`,
+    );
 const installed = Object.keys({ ...dependencies, ...peerDependencies });
 
 await build({

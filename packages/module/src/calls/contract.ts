@@ -70,6 +70,13 @@ export const manyOf = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrUndefined(Context.getOption(annotations, Manys));
 
 /**
+ * The types of a contract reach the site's own. With this name they don't lead to the entry for code
+ * of the Runtime, and to all of Effect behind it.
+ */
+export interface RefusalSchema extends Schema.Codec<Refusal, typeof Refusal.Encoded> {}
+const error: RefusalSchema = Refusal;
+
+/**
  * One thing that the site, a member of staff or the queue can ask a module for. A call for staff
  * says in `staff` what it needs. One of the site says it too if a button in Studio may only do it for
  * some of them. One of the site that changes nothing says `reads`.
@@ -105,7 +112,7 @@ export const call = <
     readonly many?: Many;
   },
 ) => {
-  const described = Rpc.make(tag, { payload: input, success: output, error: Refusal })
+  const described = Rpc.make(tag, { payload: input, success: output, error })
     .annotate(Reads, reads)
     .annotate(WorksInPreview, inPreview)
     .annotate(Logs, { log, ...(thing !== undefined && { thing }) });

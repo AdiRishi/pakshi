@@ -72,19 +72,19 @@ export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
   const { staff } = yield* Call;
   const source = { accountId, kind: "gift", id: staff ? "staff" : "site" } as const;
   const change = yield* insertGrants(source, items, { until }, "replace");
-  yield* (yield* Database).batch(yield* withNews(accountId, change));
+  yield* Effect.all(yield* withNews(accountId, change));
 });
 
 export const end = Effect.fnUntraced(function* ({ accountId, opens }: Input<"end">) {
   const items = yield* itemsOf(opens);
   yield* checkAccount(accountId);
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const change = sql`UPDATE access_grants
     SET closes_at = ${yield* Clock.currentTimeMillis}, closes_because = 'removed', ended = 1
     WHERE account_id = ${accountId} AND kind = 'gift' AND ended = 0 AND EXISTS (
       SELECT 1 FROM json_each(${JSON.stringify(items)})
       WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
-  yield* batch(yield* withNews(accountId, change));
+  yield* Effect.all(yield* withNews(accountId, change));
 });
 
 export const list = Effect.fnUntraced(function* ({ accountId }: Input<"list">) {

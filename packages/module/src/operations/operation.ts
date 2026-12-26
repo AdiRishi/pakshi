@@ -30,8 +30,10 @@ export interface AboutOperation {
   /** A sentence for whoever looks for it, such as a coding agent. */
   readonly says: string;
   readonly who: Who;
-  /** It changes nothing, so it also works while somebody looks at a preview. */
+  /** It changes nothing. */
   readonly reads: boolean;
+  /** It also works while somebody looks at a preview, as all do that only read. */
+  readonly inPreview: boolean;
   /**
    * It has to wait for something other than the database: it asks a bank, sends something or asks the
    * site's own code. It opens its transactions itself. Any other one that changes something runs in one
@@ -60,6 +62,11 @@ interface Parts<Input extends Schema.Struct.Fields, Output extends Schema.Top> {
   readonly input: Input;
   readonly output: Output;
   readonly reads?: boolean;
+  /**
+   * It changes something, and a page has to open in a preview all the same. The handler sees to it
+   * that nothing changes there.
+   */
+  readonly inPreview?: boolean;
   readonly waits?: boolean;
   /** Without it, "change", and "never" for what only reads. */
   readonly log?: Logging["log"];
@@ -88,6 +95,7 @@ export function operation<Input extends Schema.Struct.Fields, Output extends Sch
   output,
   who = {},
   reads = false,
+  inPreview = reads,
   waits = false,
   log = reads ? "never" : "change",
   thing,
@@ -99,6 +107,7 @@ export function operation<Input extends Schema.Struct.Fields, Output extends Sch
     output,
     who,
     reads,
+    inPreview,
     waits,
     logging: { log, ...(thing !== undefined && { thing }) },
     ...(many && { many }),
