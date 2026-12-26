@@ -8,7 +8,7 @@ import { deleteWorker } from "./cloudflare/workers.ts";
 import { deleteWorkflow } from "./cloudflare/workflows.ts";
 import { report } from "./progress.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
-import { type FoundSite, lookAtSite } from "./site/finding/look.ts";
+import { type FoundSite, lookAtSite, refuseOwnTool } from "./site/finding/look.ts";
 import { addressBinding } from "./site/versions/bindings.ts";
 import { readText } from "./site/versions/runtime-version.ts";
 
@@ -24,6 +24,7 @@ export class NothingToDestroy extends Schema.TaggedError<
 /** What `destroySite` would delete, in words. Without a Worker that has Pakshi's tag, nothing is. */
 export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const state = yield* lookAtSite(name);
+  yield* refuseOwnTool(state);
   const ours = (worker: FoundSite["site"]) => (worker?.ours ? worker : null);
   const site = ours(state.site);
   const runtime = ours(state.runtime);

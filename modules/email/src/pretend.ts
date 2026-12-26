@@ -34,6 +34,7 @@ export const pretendEmail = (keep: (email: Written) => void) =>
       Effect.sync(() => {
         const reader = readerOf("en", {});
         const facts = factsFor({ email: to, language: "en", permissions: null });
+        if (facts === null) return;
         const { subject, parts } = writeEmail(kind, kind.write(facts, reader), reader);
         keep({ to, subject, text: plainText(parts), once, attached: namesOf(attachments) });
       }),

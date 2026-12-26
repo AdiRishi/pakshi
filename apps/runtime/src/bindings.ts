@@ -38,10 +38,12 @@ export interface Bound {
   readonly EMAIL?: SendEmail;
   /** Each says `fromPakshi`, so that the site runs what the Runtime asks for. */
   readonly SITE: Fetcher;
+  /** "true" if the owner deploys the site by themselves, so that nobody says which release is live. */
+  readonly FOLLOWS_SITE?: string;
   /** On Pakshi Cloud, the site that a deployment tests before visitors get it. */
   readonly CANDIDATE?: Fetcher;
   /** Studio's files. The simulation in `pakshi/testing` has none. */
-  readonly STUDIO?: Fetcher;
+  readonly ASSETS?: Fetcher;
   /** Where the owner wanted the site's object. Only the shell reads it. */
   readonly LOCATION_HINT?: DurableObjectLocationHint;
   /** The version of this Worker, with its settings. A local Runtime has none. */

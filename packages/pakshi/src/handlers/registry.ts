@@ -20,6 +20,9 @@ export type RunWorkflow = (call: {
 
 type Lists = { -readonly [Kind in keyof Handlers]-?: NonNullable<Handlers[Kind]>[number][] };
 
+/** Another version of the site can have it, while two of them share the visitors. */
+export class UnknownHandler extends Error {}
+
 /** Everything that the Runtime can ask the site's code to do, for the site and its extensions. */
 export class HandlerRegistry {
   /** For the definition, which has the names and never the code. */
@@ -75,7 +78,7 @@ export class HandlerRegistry {
 
   async run(handler: string, input: ValueObject) {
     const run = this.#runs.get(handler);
-    if (!run) throw new Error(`This version of the site has no handler "${handler}".`);
+    if (!run) throw new UnknownHandler(`This version of the site has no handler "${handler}".`);
     return run(input);
   }
 }

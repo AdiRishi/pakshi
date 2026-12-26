@@ -1,7 +1,10 @@
 import { accountPages } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import {
+  answerUnknownRelease,
   deployPath,
+  releaseHeaderName,
+  releasePath,
   restoredTable,
   restoringTable,
   rewindingTable,
@@ -9,7 +12,7 @@ import {
 import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
-import { asStaff, Call, CurrentWork } from "@repo/module/runtime";
+import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
 import { sayClosed } from "@repo/pages";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
@@ -27,6 +30,7 @@ import { openWork } from "./background.ts";
 import { type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
+import { followSite } from "./follow-site.ts";
 import { pages as modulePages, pagesInPreview } from "./modules.ts";
 import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
 import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
@@ -214,6 +218,29 @@ export function open(host: ObjectHost<Bound>) {
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
 
+  const follower = bound.FOLLOWS_SITE
+    ? followSite({
+        site: bound.SITE,
+        storage,
+        worker: bound.VERSION?.id ?? null,
+        run: (one) => run(one, hostFor(null)),
+        waitUntil: state.waitUntil,
+        wakeAt: host.wakeAt,
+      })
+    : null;
+
+  /** What the site sends about itself. It can have been deployed a moment ago. */
+  async function introduce(site: ReturnType<typeof followSite>, request: Request) {
+    try {
+      await site.introduce(await request.text());
+      return new Response(null, { status: 204 });
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      const refused = [error.message, error.fix ?? ""].join(" ").trim();
+      return Response.json({ refused }, { status: 422 });
+    }
+  }
+
   let knowsItself = false;
   async function findOut() {
     if (knowsItself) return true;
@@ -227,6 +254,10 @@ export function open(host: ObjectHost<Bound>) {
     const { pathname } = new URL(request.url);
     const ours = hostFor(work);
     if (!(await findOut())) return answerWhileClosed(request, door, "soon", await findDefinition());
+    if (follower && !isClosed) {
+      await follower.ready();
+      if (door.door === undefined) await follower.lookForStaff();
+    }
     if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
       try {
         return await own.handler(request, ours);
@@ -236,8 +267,12 @@ export function open(host: ObjectHost<Bound>) {
       }
     if (isClosed) return answerWhileClosed(request, door, "closed", await findDefinition());
     if (door.door === "site" || door.door === "preview") {
+      if (follower && pathname === releasePath) return introduce(follower, request);
+      const name = request.headers.get(releaseHeaderName);
+      const found = follower && name !== null ? await follower.numberOf(name) : undefined;
+      if (found === null) return answerUnknownRelease();
       const onlyReads = door.door === "preview";
-      const host = hostFor(work, door.release, onlyReads);
+      const host = hostFor(work, door.release ?? found, onlyReads);
       if (pathname === "/call") return calls.handler(request, host);
       const page = showPage(request, host, onlyReads ? previewed : pages);
       return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
@@ -261,6 +296,15 @@ export function open(host: ObjectHost<Bound>) {
       }
     },
     /** The object calls it at the time that `wakeAt` said. */
-    wake: () => jobs.wake(),
+    async wake() {
+      if (!follower || isClosed) return jobs.wake();
+      await follower.ready();
+      // The jobs don't wait for the site. They can fail for want of a live release that this Runtime
+      // can read, and a look can bring one.
+      const [next, nextLook] = await Promise.allSettled([jobs.wake(), follower.wake()]);
+      jobs.plan();
+      if (next.status === "rejected") throw next.reason;
+      return Math.min(next.value, nextLook.status === "fulfilled" ? nextLook.value : Infinity);
+    },
   };
 }

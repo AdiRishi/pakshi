@@ -29,14 +29,17 @@ import { withAddresses } from "./writing/addresses.ts";
 
 const readEmail = Schema.decodeUnknownSync(ShownEmail);
 
+/** An email about an email could fail for the same reason, and most of these are a wrong address. */
 const explainJob: ExplainJob = (_, payload) => {
   const { to, subject } = readEmail(payload);
   if (subject !== undefined)
     return {
+      isQuiet: true,
       needs: "people.edit",
       title: forStaff.said("job.one", { to, subject }),
     };
   return {
+    isQuiet: true,
     needs: "people.edit",
     title: forStaff.said("job.secret", { to }),
     advice: forStaff.said("job.secretAdvice"),

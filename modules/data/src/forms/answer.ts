@@ -28,7 +28,7 @@ export function senderOf(
   const from = headers.get("Referer");
   const page = from ? URL.parse(from) : null;
   const isOwn = page?.origin === url.origin;
-  const language = languageOfPage(page?.pathname ?? "/", headers.get("Accept-Language"), site);
+  const language = languageOfPage(isOwn ? page : url, headers.get("Accept-Language"), site);
   return {
     visit: { url, params: {}, headers, language, framed: false },
     wantsJson: headers.get("Accept")?.includes("application/json") === true,

@@ -1,4 +1,4 @@
-import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
+import { Database, isOneOf, Jobs, rowsOf, tellSoon } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,6 +17,8 @@ const writeAlert = Schema.encodeSync(Schema.fromJsonString(Alert));
 const readHoldings = rowsOf(
   Schema.Struct({ payment: Schema.String, source: Schema.String, amount: Schema.Int }),
 );
+
+const readAt = rowsOf(Schema.Struct({ at: Schema.Int }));
 
 /** `every` is in the column `span`, and the older one has the nearest that it can hold. */
 const spans = {
@@ -39,7 +41,13 @@ export interface About {
  */
 export class Books extends Context.Service<Books>()("@repo/payments/Books", {
   make: Effect.gen(function* () {
-    const { sql } = yield* Database;
+    const database = yield* Database;
+    const { sql } = database;
+    const jobs = yield* Jobs;
+    const soon = tellSoon.pipe(
+      Effect.provideService(Database, database),
+      Effect.provideService(Jobs, jobs),
+    );
 
     const payments = tableOf(
       sql,
@@ -182,23 +190,26 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
         ),
       /** Puts something in front of staff until it is solved. `about` names it, so it is there once. */
       alertStaff: (about: string, { payment = null, subscription = null }: About, alert: Alert) =>
-        Effect.flatMap(
-          Clock.currentTimeMillis,
-          (now) => sql`INSERT INTO payments_attention
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const [written] = yield* readAt(sql`INSERT INTO payments_attention
               (about, payment_id, subscription_id, alert, at, solved_at)
             VALUES (${about}, ${payment}, ${subscription}, ${writeAlert(alert)}, ${now}, NULL)
             ON CONFLICT (about) DO UPDATE SET alert = excluded.alert, solved_at = NULL,
-              at = CASE WHEN solved_at IS NULL THEN at ELSE excluded.at END`,
-        ),
+              at = CASE WHEN solved_at IS NULL THEN at ELSE excluded.at END
+            RETURNING at`);
+          if (written?.at === now) yield* soon;
+        }),
       /** The same for something that goes on. It stays off the list once staff have dealt with it. */
       alertOnce: (about: string, { payment = null, subscription = null }: About, alert: Alert) =>
-        Effect.flatMap(
-          Clock.currentTimeMillis,
-          (now) => sql`INSERT INTO payments_attention
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const written = yield* sql`INSERT INTO payments_attention
               (about, payment_id, subscription_id, alert, at)
             VALUES (${about}, ${payment}, ${subscription}, ${writeAlert(alert)}, ${now})
-            ON CONFLICT (about) DO NOTHING`,
-        ),
+            ON CONFLICT (about) DO NOTHING RETURNING at`;
+          if (written.length) yield* soon;
+        }),
       solved,
     };
   }),
