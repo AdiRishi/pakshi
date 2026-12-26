@@ -1,3 +1,4 @@
+import type { StudioPage } from "@repo/definition";
 import type { Collections, Fields, Currency } from "@repo/module/site";
 
 import type { AddedModules } from "./added-module.ts";
@@ -73,18 +74,6 @@ export interface Look {
   dark?: { background: `#${string}`; accent?: `#${string}`; text?: `#${string}` };
 }
 
-/** The pages of Studio that aren't about one collection. */
-type StudioPage =
-  | "orders"
-  | "products"
-  | "categories"
-  | "stock"
-  | "codes"
-  | "people"
-  | "payments"
-  | "media"
-  | "menus"
-  | "oldAddresses";
 type StudioItem = StudioPage | { readonly collection: string } | { readonly report: string };
 
 export interface SiteDefinition {
@@ -135,13 +124,19 @@ export interface SiteDefinition {
   /**
    * Visitors can search by meaning, in their own words. Name the collections and the fields to look in,
    * as in `{ talks: ["title", "transcript"], essays: ["title", "body"] }`. Adds `site.search`. A private
-   * field can be in it: the entry is then found, and its words stay hidden.
+   * field can match only for visitors who may open the entry. Its words stay hidden.
    */
   search?: { readonly [collection: string]: readonly string[] };
   /**
    * Menus that staff arrange in Studio, as in `{ main: { label: "Main menu" } }`. Adds `site.menus`.
    */
   menus?: { readonly [name: string]: Menu };
+  /**
+   * Extra public paths for the sitemap, as in ["/$language/visit/open-day"]. Pakshi already lists
+   * published entries and pages without parameters other than $language. A page that redirects a
+   * guest or says noindex stays out.
+   */
+  sitemap?: readonly `/${string}`[];
   /** How Studio looks to the staff of this business. */
   studio?: {
     /** What you call its pages, as in `{ people: "Students", payments: "Fees" }`. A collection has a `label` of its own. */
@@ -205,6 +200,20 @@ export interface SiteDefinition {
    * `{ "workshop.confirmed": { requestId: field.text() } }`. `site.emit` sends one, and `site.on` hears it.
    */
   events?: { readonly [name: string]: Fields };
+  /**
+   * Other services that hear about what happens here, as in
+   * `{ crm: { secret: "CRM_KEY", events: ["payment.paid"] } }`. `secret` is a name from `secrets`, and
+   * signs what is sent as Standard Webhooks says. Write its value as that asks: `whsec_`, and then 24
+   * to 64 random bytes in Base64. Without `whsec_` the libraries of the standard read it as another
+   * key than Pakshi, and the service refuses every message. While you change it, name two. An owner
+   * says in Studio where the service is. Adds `site.system.webhooks`.
+   */
+  webhooks?: {
+    readonly [name: string]: {
+      readonly secret: string | readonly string[];
+      readonly events?: readonly string[];
+    };
+  };
   /** Names of keys for other services, such as ["SMS_KEY"]. `pakshi secret set SMS_KEY` stores the value. */
   secrets?: readonly string[];
   /**

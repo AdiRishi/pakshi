@@ -36,6 +36,12 @@ export const fr = translation<typeof en>()({
   placeFirst: "Indiquez votre adresse pour voir comment votre commande peut vous parvenir.",
   showDeliveries: "Afficher les livraisons",
   pay: "Payer {amount}",
+  orderFor: "Commander pour {amount}",
+  howToPay: "Comment voulez-vous payer ?",
+  payNow: "Payer maintenant",
+  payNowHelp: "Vous payez à la page suivante.",
+  cash: "Paiement à la livraison",
+  cashHelp: "Vous payez la personne qui vous livre.",
   placeOrder: "Passer la commande",
   totalNow:
     "Avec {delivery}, votre commande s'élève à {amount} au total. Appuyez encore une fois sur le bouton.",
@@ -67,6 +73,11 @@ export const fr = translation<typeof en>()({
   "code.over": "Ce code n'est plus valable.",
   "code.usedUp": "Ce code a déjà été entièrement utilisé.",
   "code.tooLittle": "Ce code vaut pour les commandes de {amount} ou plus.",
+  "mail.placed": "Votre commande {number}",
+  "mail.placedHeading": "Nous avons votre commande",
+  "mail.placedText":
+    "Bonjour {name}, merci pour votre commande {number}. Nous vous écrirons quand elle sera en route.",
+  "mail.toPay": "À payer à la livraison",
   "mail.sent": "Votre commande {number} est en route",
   "mail.sentText": "Bonjour {name}, nous avons envoyé votre commande {number}.",
   "mail.ready": "Votre commande {number} est prête",
@@ -90,6 +101,8 @@ export const fr = translation<typeof en>()({
   "mail.tax": "{amount} de {name} ({percent})",
   "mail.taxes": "Le total comprend {taxes}.",
   "page.thanks": "Merci, {name}",
+  "page.placedWhy":
+    "Nous avons votre commande {number}. Vous payez à la livraison, et nous vous écrirons quand elle sera en route.",
   "page.thanksWhy":
     "Nous avons reçu votre commande {number} et votre paiement. Nous vous écrirons quand elle sera en route.",
   "page.thanksCollect":

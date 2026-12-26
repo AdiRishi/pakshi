@@ -1,7 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import type { WorkflowStep } from "cloudflare:workers";
 
-import type { offlineAnswer } from "./names.ts";
+import type { ProjectProps, offlineAnswer } from "./names.ts";
 import type { Usage } from "./usage.ts";
 import type { ProjectRun } from "./workflows.ts";
 
@@ -19,6 +19,7 @@ export interface Bindings {
   readonly DIRECTORY: KVNamespace;
   /** The bucket with all builds. The edge only looks for the files of keys there. */
   readonly BUILDS: R2Bucket;
+  readonly BACKUPS: Workflow<ProjectProps>;
   readonly WORKFLOWS: Workflow<ProjectRun>;
   readonly EMAIL: SendEmail;
   readonly USAGE: DurableObjectNamespace<Usage>;
@@ -26,10 +27,8 @@ export interface Bindings {
   readonly SITES_DOMAIN: string;
   /** Their staff are at `<name>.<domain>`, on another domain than any site. */
   readonly STUDIO_DOMAIN: string;
-  /** Every project sends from it, under its own name. */
-  readonly EMAIL_ADDRESS: string;
-  /** Receipts and other notices of one project. It may send twice as many letters. */
-  readonly EMAILS_A_DAY: number;
+  /** Every project sends from `<name>@<domain>`. Cloudflare Email Service has to know the domain. */
+  readonly EMAIL_DOMAIN: string;
 }
 
 /**

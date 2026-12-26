@@ -13,7 +13,7 @@ import {
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { AtSign, Ban, Mail, Trash2, Undo2 } from "lucide-react";
+import { AtSign, Ban, Download, Mail, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
@@ -36,6 +36,7 @@ import { useSite, useSiteLanguageName, type Collection } from "../shell/site.ts"
 import { OrdersOf } from "../shop/orders/of-person.tsx";
 import { Access } from "./access.tsx";
 import { ChangeAddress } from "./change-address.tsx";
+import { downloadCopy } from "./copy.ts";
 import { nameOfPerson, personQuery, refreshPeople, valuesOf, type Person } from "./data.ts";
 import {
   languageField,
@@ -84,7 +85,8 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
   const { collections } = useSite();
   const languageName = useSiteLanguageName();
   const hasLanguages = useHasLanguages();
-  const canEdit = useCan()("people.edit");
+  const can = useCan();
+  const canEdit = can("people.edit");
   const name = nameOfPerson(person);
   const back = useBack();
   const saved = valuesOf(person);
@@ -116,6 +118,11 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
 
   const { invite, block, remove, held } = useActions(person);
   const [isReaddressing, setIsReaddressing] = useState(false);
+  const copy: Action = {
+    label: text.copy,
+    icon: <Download aria-hidden />,
+    onAction: () => downloadCopy(person, text.fileUnavailable),
+  };
   const address: Action = {
     label: text.address,
     icon: <AtSign aria-hidden />,
@@ -173,7 +180,11 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           ...(canEdit && hasSignedIn ? [address] : []),
         ],
         history,
-        ...(canEdit ? [[...(block ? [block] : []), remove]] : []),
+        [
+          ...(canEdit && block ? [block] : []),
+          ...(can("people.export") ? [copy] : []),
+          ...(canEdit ? [remove] : []),
+        ],
       ]}
       beside={{
         previous: beside(text.previous, ids[at - 1]),

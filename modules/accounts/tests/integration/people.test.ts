@@ -32,6 +32,23 @@ async function addCaller(site: Site) {
   return id;
 }
 
+it("finds people by their name and their school after an edit", async () => {
+  const site = await openSite({ accounts: { fields: { school } } });
+  const { id } = accountIn(
+    await site.ask("accounts.add", {
+      person: { email: ines, name: "Ines", school: "Hill Road" },
+      invite: null,
+    }),
+  );
+  await change(site, id, { name: "İpek", school: "École du Nord" });
+  expect(await site.ask("accounts.list", { ...everybody, search: "ipek" })).toMatchObject({
+    ok: { items: [{ id, name: "İpek" }] },
+  });
+  expect(
+    await site.ask("accounts.page", { ...everybody, where: { school: { contains: "ECOLE" } } }),
+  ).toMatchObject({ ok: { items: [{ id, school: "École du Nord" }] } });
+});
+
 it("finds somebody by their local number after they gave an international one", async () => {
   const site = await openSite();
   const id = await site.findOrAdd({

@@ -4,7 +4,7 @@ import { textIn } from "@repo/pages";
 
 import type { SayToBuyers } from "../texts/index.ts";
 import type { Answers } from "./pay.ts";
-import { deliveryOf, type Quote } from "./quote.ts";
+import { deliveryOf, payByOf, type Quote } from "./quote.ts";
 
 const fields = [
   "email",
@@ -12,6 +12,7 @@ const fields = [
   "phone",
   "country",
   "delivery",
+  "payBy",
   "line1",
   "line2",
   "city",
@@ -34,6 +35,7 @@ export const readTyped = (form: FormData, known: Partial<Typed> = {}): Typed => 
     phone: read("phone"),
     country: read("country"),
     delivery: read("delivery"),
+    payBy: read("payBy"),
     line1: read("line1"),
     line2: read("line2"),
     city: read("city"),
@@ -74,6 +76,13 @@ export function check(
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
   const { email, name, phone } = typed;
   return {
-    answers: { email, name, phone: phone || null, address: isDelivered ? place : null, delivery },
+    answers: {
+      email,
+      name,
+      phone: phone || null,
+      address: isDelivered ? place : null,
+      delivery,
+      payBy: payByOf(quote, delivery, typed.payBy),
+    },
   };
 }

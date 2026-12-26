@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { type Facts, kindsOf, problemOf, writeLine } from "@repo/module/log";
+import { type Facts, keepSummary, kindsOf, problemOf, writeLine } from "@repo/module/log";
 
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
@@ -158,6 +158,7 @@ export async function tellRequest(
   // as Pakshi is while the records are being restored.
   const isClosed = status === 503 && response.headers.has("Retry-After");
   const level = status >= 500 && !isClosed && !work.hasFailed ? "error" : "info";
-  writeLine(level, { what: "Request", request: work.request, door, method, status, ms });
+  if (keepSummary(work, { status }))
+    writeLine(level, { what: "Request", request: work.request, door, method, status, ms });
   return response;
 }

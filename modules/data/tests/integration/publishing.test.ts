@@ -342,7 +342,7 @@ it("shows the same fields in a page as in a filter, also for letters with an acc
   }
   const shown = (await studio.list("schools")).items.filter(({ head }) => head !== null);
   const found = (await studio.list("schools", { where: { head: "Asha" } })).items;
-  expect(found).toMatchObject([{ name: "éCOLE de l'Est" }]);
+  expect(new Set(found.map(({ name }) => name))).toEqual(new Set(names));
   expect(shown).toEqual(found);
 });
 

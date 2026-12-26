@@ -45,6 +45,7 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
     phone: null,
     address: delivery.collects ? null : place,
     delivery,
+    payBy: "online",
   });
   return payment && payment.url;
 });

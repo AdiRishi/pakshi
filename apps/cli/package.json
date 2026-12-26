@@ -21,11 +21,13 @@
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
+    "@cloudflare/config": "catalog:",
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "cf": "catalog:",
     "lightningcss": "catalog:",
     "miniflare": "catalog:",
+    "oxc-resolver": "catalog:",
     "postcss": "catalog:"
   },
   "devDependencies": {
@@ -41,6 +43,7 @@
     "@repo/module": "workspace:*",
     "@repo/packaging": "workspace:*",
     "@repo/runtime-bundle": "workspace:*",
+    "@repo/shop": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

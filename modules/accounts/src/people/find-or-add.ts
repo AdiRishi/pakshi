@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import type { accounts } from "../contract/index.ts";
 import { checkFindable, newPerson } from "./create.ts";
-import { cleanEmail, findPersonByEmail } from "./rows.ts";
+import { cleanEmail, findPersonByEmail, foldedPerson } from "./rows.ts";
 
 /**
  * Anybody can order with the address of somebody else, so a person who is there already stays as they
@@ -20,7 +20,7 @@ export const findOrAdd = Effect.fnUntraced(function* ({
   const { sql, batch } = yield* Database;
   if (known) {
     // They only began to sign in, and are somebody whom the site knows from now on.
-    yield* sql`UPDATE accounts SET unfinished_since = NULL WHERE id = ${known.id}`;
+    yield* sql`UPDATE accounts SET unfinished_since = NULL, folded = ${foldedPerson(known)} WHERE id = ${known.id} AND unfinished_since IS NOT NULL`;
     return { id: known.id };
   }
   yield* checkFindable({ email, ...about });

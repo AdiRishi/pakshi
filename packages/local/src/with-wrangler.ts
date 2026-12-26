@@ -1,30 +1,18 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, statSync, watch } from "node:fs";
-import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { runBeside, type Terminal } from "./beside.ts";
+import { handlersOfApp, sayLeftOut } from "./existing-app/find-files.ts";
+import { findWrangler } from "./existing-app/read-app.ts";
 import { freePort } from "./free-port.ts";
 import { readLook } from "./look.ts";
 import { registerApp } from "./register.ts";
-
-/** What Pakshi needs to know of an app's Worker. Wrangler reads it from any of its files. */
-interface WorkerConfig {
-  readonly name?: string | undefined;
-  readonly dev: { readonly port?: number | undefined };
-  readonly services?: readonly { readonly binding: string; readonly service: string }[];
-}
-interface Wrangler {
-  readonly unstable_readConfig: (options: {
-    readonly config?: string;
-    readonly env?: string;
-  }) => WorkerConfig;
-}
 
 /** As Wrangler numbers it, if it is free. */
 const usualPort = 8787;
@@ -37,21 +25,6 @@ const noBinding = (name: string) =>
   `The Worker ${name} has no binding PAKSHI, so the app can't reach Pakshi. Add this to its Wrangler configuration: "services": [{ "binding": "PAKSHI", "service": "${name}-runtime", "props": { "door": "site" } }].`;
 const notJoined =
   'The app doesn\'t answer for Pakshi yet. Export withPakshi({ fetch }) from the file of its Worker, with withPakshi of "./pakshi.gen".';
-
-/** The app's own Wrangler, and the program that it brings. */
-async function findWrangler(root: string) {
-  const { resolve } = createRequire(join(root, "package.json"));
-  try {
-    const [code, manifest] = [resolve("wrangler"), resolve("wrangler/package.json")];
-    // SAFETY: Wrangler exports this, and a version without it fails with its own name here.
-    const { unstable_readConfig: readConfig } = (await import(
-      /* @vite-ignore */ pathToFileURL(code).href
-    )) as Wrangler;
-    return { readConfig, program: join(dirname(manifest), "bin/wrangler.js") };
-  } catch (cause) {
-    throw new Error(noWrangler, { cause });
-  }
-}
 
 /**
  * Where Wrangler lists the Workers of this computer, as other apps of the owner find them. Vite's
@@ -71,13 +44,16 @@ function workersListOf(env: NodeJS.ProcessEnv) {
 /** Writes `src/pakshi.gen.ts` of an app. */
 export async function writeGenerated(root: string) {
   const { look, problems } = await readLook(root);
-  // Only TanStack Start has some, and that needs Vite.
-  await registerApp(root, { look, hasServerFunctions: false });
-  return problems;
+  // Vite's plugin sees TanStack Start itself, and here nobody has loaded it.
+  const manifest = await readFile(join(root, "package.json"), "utf8").catch(() => "");
+  const hasServerFunctions = manifest.includes('"@tanstack/react-start"');
+  await registerApp(root, { look, hasServerFunctions });
+  const notLoaded = sayLeftOut((await handlersOfApp(root)).leftOut);
+  return notLoaded === null ? problems : [...problems, notLoaded];
 }
 
 /** So long after a saved file the app can have another definition. Wrangler builds it first. */
-const patience = 10_000;
+const patience = 30_000;
 
 /**
  * Runs `wrangler dev` for an app without Vite, and Pakshi beside it. It is over when Wrangler ends,
@@ -89,7 +65,9 @@ export async function developWithWrangler(
   terminal: Terminal,
 ) {
   if (!existsSync(join(root, "src/site.ts"))) throw new Error(noSite);
-  const { readConfig, program } = await findWrangler(root);
+  const wranglerOfApp = await findWrangler(root);
+  if (!wranglerOfApp) throw new Error(noWrangler);
+  const { readConfig, program } = wranglerOfApp;
   const { values } = parseArgs({
     args: [...args],
     strict: false,
@@ -167,9 +145,19 @@ export async function developWithWrangler(
     }
   }
   const following = follow();
+  let written = Promise.resolve();
+  let isWaiting = false;
   const watcher = watch(join(root, "src"), { recursive: true }, () => {
-    writeGenerated(root).catch((error: Error) => terminal.error(`Pakshi: ${error.message}`));
     askUntil = Math.max(askUntil, Date.now() + patience);
+    // One after the other, or what an earlier save looked like could be written last.
+    if (isWaiting) return;
+    isWaiting = true;
+    written = written.then(async () => {
+      isWaiting = false;
+      await writeGenerated(root).catch((error: Error) =>
+        terminal.error(`Pakshi: ${error.message}`),
+      );
+    });
   });
   const endClock = pakshi.keepClock();
 

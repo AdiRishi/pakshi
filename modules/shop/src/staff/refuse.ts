@@ -4,7 +4,7 @@ import { Database, RuleBroken, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { findOrders, isPaid, orderById } from "../orders/rows.ts";
+import { findOrders, isReleased, orderById } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 const noOrder = staffRefusal("not_found", forStaff.said("order.none"));
@@ -15,10 +15,10 @@ export const placedOrder = Effect.fnUntraced(function* (id: string) {
   return order && order.status !== "draft" ? order : yield* noOrder;
 });
 
-/** An order that somebody paid, for a step that needs one. */
-export const paidOrder = Effect.fnUntraced(function* (id: string) {
+/** An order that staff may pack, for a step that needs one. */
+export const releasedOrder = Effect.fnUntraced(function* (id: string) {
   const order = yield* placedOrder(id);
-  if (isPaid(order)) return order;
+  if (isReleased(order)) return order;
   return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
 });
 

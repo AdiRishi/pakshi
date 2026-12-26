@@ -79,7 +79,11 @@ const add = Command.make(
     ),
   },
   answerWith(() => import("./commands/add.ts").then(({ add }) => add)),
-).pipe(Command.withDescription("Copy a finished part of a page into the site, such as its header"));
+).pipe(
+  Command.withDescription(
+    "Copy a finished part of a page into the site, such as its header. In an app without Pakshi, add Pakshi to it",
+  ),
+);
 
 const update = Command.make(
   "update",
@@ -125,6 +129,18 @@ const generate = Command.make(
     "Write src/pakshi.gen.ts again, before Wrangler builds an app without Vite",
   ),
 );
+
+const check = Command.make(
+  "check",
+  {},
+  answerWith(() =>
+    import("./commands/check.ts").then(
+      ({ check }) =>
+        () =>
+          check,
+    ),
+  ),
+).pipe(Command.withDescription("Say what an app that has its own Worker still lacks for Pakshi"));
 
 const doctor = Command.make(
   "doctor",
@@ -342,7 +358,9 @@ const importEntries = Command.make(
       ),
     ),
     folder: Argument.String("folder").pipe(
-      Argument.withDescription("Has a .json file for each entry, and its pictures"),
+      Argument.withDescription(
+        "Has a .json file for each entry, and its pictures. Products can also be in products.csv, with a row for each size",
+      ),
     ),
     local: Flag.Boolean("local").pipe(
       Flag.withDefault(false),
@@ -367,7 +385,14 @@ const folder = Argument.String("folder").pipe(
 );
 const backup = Command.make(
   "backup",
-  { folder },
+  {
+    folder,
+    night: Flag.String("night").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("Download a nightly backup by UTC date, such as 2026-12-26"),
+    ),
+  },
   answerWith(() => import("./commands/backup.ts").then(({ backup }) => backup)),
 ).pipe(
   Command.withDescription(
@@ -377,7 +402,7 @@ const backup = Command.make(
 
 const restore = Command.make(
   "restore",
-  { folder },
+  { folder, confirm },
   answerWith(() => import("./commands/restore.ts").then(({ restore }) => restore)),
 ).pipe(Command.withDescription("Put the site online as a new one, with the data of a backup"));
 
@@ -434,6 +459,7 @@ Command.make("pakshi").pipe(
     add,
     update,
     doctor,
+    check,
     dev,
     generate,
     deploy,

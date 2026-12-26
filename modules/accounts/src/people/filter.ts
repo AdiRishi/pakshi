@@ -1,7 +1,10 @@
-import type { FieldDefinition, Where } from "@repo/definition";
+import { foldText, type FieldDefinition, type Where } from "@repo/definition";
 import {
   boundFilter,
   fallbackOf,
+  foldedIn,
+  identifier,
+  searchPhrase,
   holdsMany,
   isComparable,
   isOptional,
@@ -63,9 +66,26 @@ export const filterAccounts = Effect.fnUntraced(function* (where: Where, asks: "
   const tests = yield* Effect.fromResult(
     readTests({ name: "accounts", language: definition.languages[0], names, fieldOf }, where),
   );
-  const { text, values } = boundFilter(tests, (name, bind) => {
-    const field = own.get(name);
-    return field ? valueOf(name, field, bind) : (sqlNames.get(name) ?? name);
-  });
+  const { text, values } = boundFilter(
+    tests,
+    (name, bind) => {
+      const field = own.get(name);
+      return field ? valueOf(name, field, bind) : (sqlNames.get(name) ?? name);
+    },
+    (name, text, starts, bind) => {
+      const word = foldText(text);
+      const field = own.get(name);
+      const fallback = field && !isOptional(field) ? fallbackOf(field) : undefined;
+      const other = typeof fallback === "string" ? foldText(fallback) : undefined;
+      const phrase = searchPhrase(word);
+      const narrow =
+        phrase && !other?.includes(word)
+          ? `rowid IN (SELECT rowid FROM ${identifier(foldedIn("accounts"))} WHERE folded MATCH ${bind(phrase)})`
+          : "1";
+      const value = `folded ->> ${bind(`$."${field ? keyOf(name, field) : name}"`)}`;
+      const read = other === undefined ? value : `coalesce(${value},${bind(other)})`;
+      return `(${narrow} AND instr(${read},${bind(word)}) ${starts ? "= 1" : "> 0"})`;
+    },
+  );
   return sql.unsafe<object>(text, values);
 });

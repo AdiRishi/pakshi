@@ -10,12 +10,16 @@ const taken = [
   "invoice",
   "order",
   "payment",
+  "product",
   "record",
   "return",
   "stock",
   "subscription",
 ] as const;
 export type FirstWordOfPakshi = (typeof taken)[number];
+
+const wordOf = (event: string) => taken.find((word) => event.startsWith(`${word}.`));
+export const isOfPakshi = (event: string) => wordOf(event) !== undefined;
 
 /** The events of a site and its extensions. Those of an extension have its key in front. */
 export function checkEvents({ events = {} }: Pick<SiteDefinition, "events">) {
@@ -28,7 +32,7 @@ export function checkEvents({ events = {} }: Pick<SiteDefinition, "events">) {
       return [
         `"${name}" can't be the name of an event. Write what it is about, a dot and what happened, as in "workshop.confirmed". Each part starts with a small letter and has only letters, digits, _ and -.`,
       ];
-    const first = taken.find((word) => name.startsWith(`${word}.`));
+    const first = wordOf(name);
     return first
       ? [
           `Pakshi sends events that start with "${first}." itself. Choose another first word than in "${name}".`,

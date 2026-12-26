@@ -100,7 +100,7 @@ function OneOrder({ order: saved }: { order: Order }) {
   const [open, setOpen] = useState<Dialog>();
   const [chosen, setChosen] = useState<Chosen>();
   const close = () => setOpen(undefined);
-  const { id, number, status, buyer, address, at, paidAt, canLeaveOut, parcels } = order;
+  const { id, number, status, buyer, address, at, isReleased, canLeaveOut, parcels } = order;
   const payment = useQuery({
     ...ask("money.payment", { id: order.payment ?? "" }),
     enabled: order.payment !== null && can("payments.read"),
@@ -144,12 +144,12 @@ function OneOrder({ order: saved }: { order: Order }) {
         next: beside(queue.next, text.after),
       }}
       actions={[
-        ...when(paidAt !== null && can("orders.fulfil"), {
+        ...when(isReleased && can("orders.fulfil"), {
           label: text.printSlip,
           icon: <Printer aria-hidden />,
           onAction: () => slips.print([id], here && chosen ? { items: chosen } : undefined),
         }),
-        ...when(canRefund && paidAt !== null && payment.left.$money[0] > 0, {
+        ...when(canRefund && isReleased && payment.left.$money[0] > 0, {
           label: text.refund,
           icon: <Undo2 aria-hidden />,
           onAction: () => setOpen("refund"),
@@ -172,7 +172,7 @@ function OneOrder({ order: saved }: { order: Order }) {
             icon: <PackageMinus aria-hidden />,
             onAction: () => setOpen("leave out"),
           }),
-          ...when(paidAt !== null && isWithBuyer && can("orders.edit"), {
+          ...when(isReleased && isWithBuyer && can("orders.edit"), {
             label: text.return,
             icon: <PackageOpen aria-hidden />,
             onAction: () => setOpen("return"),

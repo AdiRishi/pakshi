@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 
+import { bringAlong } from "@repo/cloud-projects/testing/bindings";
+
 import { findInstallation } from "./account.ts";
 import { breakStart, buildRuntime, buildSite } from "./builds.ts";
 import { openFront } from "./front.ts";
@@ -48,7 +50,7 @@ async function prove(name: string, scenario: (typeof scenarios)[keyof typeof sce
   const front = await openFront(name, [installation.sitesDomain, installation.studioDomain]);
   const opened: OpenProject[] = [];
   const open = (project: string) => {
-    const place = { installation, passOn: front.passOn };
+    const place = { installation, passOn: front.passOn, runtime: bringAlong(runtimes.first) };
     // As on Pakshi Cloud, nobody gets a name that a deleted project had.
     const number = randomBytes(2).toString("hex");
     opened.push(openProject(place, `${name}-${project}-${number}`));
@@ -71,8 +73,12 @@ async function prove(name: string, scenario: (typeof scenarios)[keyof typeof sce
 
 const runtimes = { first: await buildRuntime("first"), second: await buildRuntime("second") };
 const front = await openFront("runtimes", []);
-const anyone = openProject({ installation, passOn: front.passOn }, "nobody");
-for (const runtime of Object.values(runtimes)) await anyone.cloud.publishRuntime(runtime);
+const withRuntime = (runtime: (typeof runtimes)["first"]) =>
+  openProject({ installation, passOn: front.passOn, runtime: bringAlong(runtime) }, "nobody");
+const anyone = withRuntime(runtimes.first);
+// Each one stores its own.
+await anyone.cloud.listRuntimes();
+await withRuntime(runtimes.second).cloud.listRuntimes();
 
 const chosen = process.argv.slice(2);
 await Promise.all(

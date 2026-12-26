@@ -1,4 +1,5 @@
 import { siteFormat } from "@repo/definition";
+import { env } from "cloudflare:workers";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { giveRuntime, tryRuntime } from "../src/installation/upgrades";
@@ -50,6 +51,29 @@ const findRuntime = async ({ visitor, projectId: id, params }: Invited) => {
   const found = await visitor.run(() => openPlatform().findLive({ id, name: params.project }));
   return found.status === "done" ? found.live?.runtime : null;
 };
+
+it("resumes a Runtime upgrade if the engine stops before answering", async () => {
+  const livia = await invite("livia");
+  await livia.deploy("one");
+  await publish(livia, "2.1.0-good");
+  await local.advance("1 minute");
+  const { id } = await openRuntime(livia, "2.1.0-good");
+  const { ENGINE } = env;
+  onTestFinished(() => void Object.assign(env, { ENGINE }));
+  const converge: typeof ENGINE.converge = async () => {
+    Object.assign(env, { ENGINE });
+    throw new Error("The engine stopped.");
+  };
+  Object.assign(env, { ENGINE: { ...ENGINE, converge } });
+  await tryOn(id, livia);
+  await local.advance("2 minutes");
+  expect(await livia.record()).toMatchObject({
+    liveRuntime: "2.1.0-good",
+    refusedRuntime: null,
+    run: null,
+  });
+  expect(await livia.page()).toBe("one");
+});
 
 it("leaves a project as it was if a Runtime doesn't work, and stops after some failures", async () => {
   const people = await Promise.all(["luca", "kofi", "jana", "ines", "hiro"].map(invite));

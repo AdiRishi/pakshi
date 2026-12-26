@@ -149,6 +149,7 @@ it("carries an account from its first code to its last event", async () => {
     if (everything.includes(account.id) || everything.includes(asha)) holding.push(name);
   }
   // Staff still see that somebody made a link and deleted an account, and no longer whose.
-  expect(holding).toEqual(["pakshi_activity"]);
+  // A backup from before must not bring the person back, so their ID stays.
+  expect(holding).toEqual(["pakshi_activity", "accounts_erased"]);
   expect(JSON.stringify(await rows("SELECT * FROM pakshi_activity"))).not.toContain(asha);
 }, 40_000);

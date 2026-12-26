@@ -15,12 +15,14 @@
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
+    "@cloudflare/config": "catalog:",
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/definition": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "lightningcss": "catalog:",
     "miniflare": "catalog:",
+    "oxc-resolver": "catalog:",
     "postcss": "catalog:"
   },
   "devDependencies": {

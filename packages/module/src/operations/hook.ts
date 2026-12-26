@@ -77,6 +77,11 @@ export function checkNames<Services>(
   answers: readonly Joined<Services>[],
   ids: ReadonlySet<string>,
 ) {
+  for (const [module, own] of Map.groupBy(answers, (answer) => answer.module)) {
+    const hooks = new Set(own.map(({ hook }) => hook));
+    if (hooks.has("accounts.erased") !== hooks.has("accounts.copied"))
+      throw new Error(`${module} must answer accounts.copied and accounts.erased together.`);
+  }
   for (const { module, hook, after } of answers)
     for (const one of after)
       if (!ids.has(one))

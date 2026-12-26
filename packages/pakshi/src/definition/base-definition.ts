@@ -31,6 +31,7 @@ export function baseDefinition(
     roles,
     studio,
     events,
+    webhooks,
   } = site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const payments = site.payments && paymentsDefinition(site.payments);
@@ -44,7 +45,7 @@ export function baseDefinition(
       Object.assign(
         collectionDefinitions(data, null),
         ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
-        shop && currency !== undefined ? shopCollections(shop, currency, studio?.names) : {},
+        shop && currency !== undefined ? shopCollections(shop, studio?.names) : {},
       ),
     ),
     pages: { ...site.pages },
@@ -62,6 +63,14 @@ export function baseDefinition(
           ]),
         ),
       ]),
+    }),
+    ...(webhooks && {
+      webhooks: Object.fromEntries(
+        Object.entries(webhooks).map(([name, { events: heard = [] }]) => [
+          name,
+          { events: [...heard] },
+        ]),
+      ),
     }),
     ...(email && {
       email: { from: email.from, ...(email.provider && { provider: "site" }) },

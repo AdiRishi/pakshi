@@ -8,6 +8,7 @@ import { foundIn, limitTo, openPlatform } from "../platform";
 import { previewIsOver } from "../projects/previews";
 import { wantedOf } from "../projects/record";
 import { site } from "../site";
+import { tellLimits } from "./limits";
 import { olderThanCloudflare, writeDown } from "./write-down";
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */
@@ -89,7 +90,10 @@ export async function findDifferences(): Promise<readonly Difference[]> {
  * preview that its record doesn't know ends, because nobody could end it, and it reads live data.
  */
 export async function markDifferences() {
-  const { missing, behind, otherPreviews, records } = await compare();
+  const [{ missing, behind, otherPreviews, records }] = await Promise.all([
+    compare(),
+    tellLimits(),
+  ]);
   const troubles = new Map([
     ...behind.map(({ id }) => [id, olderThanCloudflare] as const),
     ...missing.map(
