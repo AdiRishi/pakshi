@@ -27,6 +27,7 @@ export const en = {
   "person.noAccount": "This person has no account yet.",
   "person.opensMore":
     "This person has something in {things} that your role doesn't show. Ask somebody who may see it.",
+  "person.noAmounts": "Your role doesn't show amounts, so you can't look for people by one.",
   "person.noEmail": "Add an email address first. Nobody can sign in without one.",
   "email.code": "Code for signing in",
   "email.codeWhen": "When somebody signs in with their email address.",

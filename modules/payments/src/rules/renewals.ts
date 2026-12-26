@@ -22,6 +22,8 @@ export interface RenewalState {
   readonly reminders: number;
   /** Staff have to decide about its money first. */
   readonly isPaused: boolean;
+  /** The buyer has a week from then on to pay the running period, by the link in their email. */
+  readonly owedSince: number | null;
   /** Another plan pays for the same thing from now on, so this one only runs out. */
   readonly isReplaced: boolean;
   /** When a plan starts that waits for older ones to end. `null` once it has started. */
@@ -47,7 +49,9 @@ export function nextStep(state: RenewalState): RenewalStep | null {
 }
 
 function nextPayment(state: RenewalState): RenewalStep {
-  const { paidUntil, renews, takesHours, failedAt, failures, reminders } = state;
+  const { paidUntil, renews, takesHours, failedAt, failures, reminders, owedSince } = state;
+  if (owedSince !== null)
+    return { at: Math.max(owedSince, paidUntil) + graceDays * day, what: "end" };
   const end = { at: paidUntil + graceDays * day, what: "end" } as const;
   if (!renews) return { at: paidUntil, what: "end" };
   if (takesHours === null) {

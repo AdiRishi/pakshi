@@ -21,6 +21,7 @@ import { api, type Question } from "../api.ts";
 import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
+import { useWhileHere } from "../lists/use-while-here.ts";
 import { useClock } from "../shell/site.ts";
 import { inGroups, mediaQuery, refreshMedia, shown, uploadFile, type Medium } from "./data.ts";
 import { useMayChangeMedia } from "./may-change.ts";
@@ -46,6 +47,7 @@ export function LibraryPage() {
   const { number } = useFormat();
   const { locale } = useClock();
   const navigate = useNavigate();
+  const whileHere = useWhileHere();
   const client = useQueryClient();
   const canChange = useMayChangeMedia();
   const [isAdding, setIsAdding] = useState(false);
@@ -123,7 +125,7 @@ export function LibraryPage() {
         search={text.search}
         view={view}
         onView={(next) => {
-          navigate({ to: "/media", search: toAddress(next), replace: true }).catch(reportError);
+          whileHere(() => navigate({ to: "/media", search: toAddress(next), replace: true }));
         }}
         views={lists}
         pages={pages(nextCursor)}

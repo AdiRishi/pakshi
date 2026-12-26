@@ -9,6 +9,7 @@ const sale = (change: Partial<Sale>): Sale => ({
   lines: [],
   goods: null,
   taxCode: null,
+  bill: null,
   creates: [],
   opens: null,
   until: null,

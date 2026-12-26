@@ -268,11 +268,15 @@ export const keepLinesOf = Effect.fnUntraced(function* (accountId: string, addre
  * that it belongs to.
  * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
  * their own lines. `ids` and `addresses` are queries, and an address counts for lines about somebody
- * who has no account.
+ * who has no account. Those of an account are all that it has had, for the work that failed.
  */
 export const forgetNames = Effect.fnUntraced(function* (
   gone:
-    | { readonly accountId: string; readonly address: string | null }
+    | {
+        readonly accountId: string;
+        readonly address: string | null;
+        readonly addresses: Statement<object>;
+      }
     | {
         readonly collection: string;
         readonly ids: Statement<object>;
@@ -301,10 +305,9 @@ export const forgetNames = Effect.fnUntraced(function* (
     // What stayed as it was when somebody did something to many.
     sql<object>`UPDATE pakshi_work_items SET name = NULL, message = NULL
       WHERE ${items} AND message IS NOT NULL`,
-    ...(yield* forgetFailures(
-      "accountId" in gone
-        ? { addresses: sql`SELECT ${gone.address?.toLowerCase() ?? null}` }
-        : { addresses: gone.addresses, records: gone },
-    )),
+    ...(yield* forgetFailures({
+      addresses: gone.addresses,
+      ...("ids" in gone && { records: gone }),
+    })),
   ];
 });

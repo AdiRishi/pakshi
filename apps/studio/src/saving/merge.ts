@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition/wire";
+import { StaffRefusal } from "@repo/staff-client";
 
 import {
   isBlank,
@@ -51,3 +52,29 @@ export const clashesOf = (before: Values, edits: Values, theirs: Values): readon
   Object.keys(edits).filter(
     (key) => !isSame(theirs[key], before[key]) && !isSame(theirs[key], edits[key]),
   );
+
+interface Sending {
+  /** What was saved when somebody began. */
+  readonly saved: Values;
+  readonly changes: Values;
+  readonly version: string;
+  readonly send: (version: string) => Promise<object>;
+  /** Asks again, after somebody else saved in between. */
+  readonly readAgain: () => Promise<{ readonly values: Values; readonly version: string }>;
+}
+
+/**
+ * Saves changes, also over those of a colleague that they don't contradict. `false` if both changed
+ * the same, and then nothing is saved.
+ */
+export async function saveOver({ saved, changes, version, send, readAgain }: Sending) {
+  try {
+    await send(version);
+  } catch (error) {
+    if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
+    const theirs = await readAgain();
+    if (clashesOf(saved, changes, theirs.values).length) return false;
+    await send(theirs.version);
+  }
+  return true;
+}

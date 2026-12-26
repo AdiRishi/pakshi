@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition/wire";
+import { ProgressBar } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Upload } from "lucide-react";
 import { useState } from "react";
@@ -123,12 +124,9 @@ function FromRecording({ recording, value, onUse }: FromRecordingProps) {
       <Notice {...(why !== null && { action: button(t("common.retry")) })}>
         <p>{why === null ? t("files.listening") : `${why} ${t("files.listenRetries")}`}</p>
         <div className="mt-2 flex items-center gap-3">
-          <progress
-            value={share}
-            max={1}
-            aria-label={t("files.listening")}
-            className="[&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:bg-accent h-1.5 min-w-0 flex-1 appearance-none overflow-hidden rounded-full"
-          />
+          <div className="min-w-0 flex-1">
+            <ProgressBar label={t("files.listening")} done={share} of={1} />
+          </div>
           <span className="w-11 text-right">
             {share.toLocaleString(i18n.language, { style: "percent" })}
           </span>

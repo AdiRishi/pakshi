@@ -13,11 +13,15 @@ export class StaffRefusal extends Error {
   /** One for each mistake in what they filled in, to show beside the input. */
   readonly problems: NonNullable<WireRefusal["problems"]>;
 
-  constructor({ code, message, fields = [], problems = [] }: WireRefusal) {
+  /** What it is about, such as the records that keep a person from being deleted. */
+  readonly collection: string | undefined;
+
+  constructor({ code, message, fields = [], problems = [], collection }: WireRefusal) {
     super(message);
     this.code = code;
     this.fields = fields;
     this.problems = problems;
+    this.collection = collection;
   }
 }
 

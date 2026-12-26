@@ -131,6 +131,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     reminders: 0,
     needsBuyer: false,
     paused: false,
+    owedSince: null,
     replacedBy: null,
     changing: null,
     endedBecause: null,

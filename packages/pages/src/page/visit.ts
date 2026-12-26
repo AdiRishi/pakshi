@@ -1,11 +1,14 @@
 import { chooseLanguage, type Reader } from "@repo/definition/texts";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 /** What every page wants to know about the request for it. */
 export interface Visit {
   readonly url: URL;
+  /** The parts of the path that the route has a name for, such as `:secret`. */
+  readonly params: HttpRouter.RouteContext["Service"]["params"];
   readonly headers: Headers;
   readonly language: Reader;
   /** Whether it is shown inside a page of the site, as `<SignIn />` does. */
@@ -20,6 +23,7 @@ export const readVisit = Effect.gen(function* () {
   const { headers, url } = request;
   const visit: Visit = {
     url: new URL(url),
+    params: yield* HttpRouter.params,
     headers,
     language: chooseLanguage(headers.get("Accept-Language") ?? "", release.definition),
     framed: headers.get("Sec-Fetch-Dest") === "iframe",

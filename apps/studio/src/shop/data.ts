@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, useQuery } from "@tanstack/react-query";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
 
@@ -49,9 +49,3 @@ export function codesQuery(search: string) {
 /** How many orders there are in each state. */
 export const useOrderCounts = () =>
   useQuery({ ...ask("shop.count_orders", {}), refetchInterval: 60_000 }).data;
-
-/** After a change, everything that could show the old state is read again. */
-export const refreshShopAndMoney = (client: QueryClient) =>
-  client.invalidateQueries({
-    predicate: ({ queryKey: [name] }) => /^(?:shop|money|attention)\./u.test(String(name)),
-  });

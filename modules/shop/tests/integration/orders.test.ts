@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
-import { openShop, pounds, type Shop } from "../site.ts";
+import { day, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -189,15 +189,18 @@ it("treats the payment of an order as any other, for staff and for the site", as
     (await shop.staff("money.payments", { search: "asha", show: "all", cursor: null })).items,
   ).toMatchObject([{ id: payment, title: "Order 1001", standing: "paid" }]);
   expect(await shop.staff("money.payment", { id: payment })).toMatchObject({ order: id });
-  const prepare = () => shop.staff("money.prepare_refund", { payment });
-  const give = async (minorUnits: number, keep: boolean) =>
-    shop.staff("money.refund", {
+  const prepare = () => shop.staff("money.prepare_refund", { payment, left: null });
+  const give = async (minorUnits: number, keep: boolean) => {
+    const { left, seen } = await prepare();
+    return shop.staff("money.refund", {
       payment,
       amount: pounds(minorUnits),
       keep,
-      seen: (await prepare()).seen,
+      left,
+      seen,
       once: `${minorUnits}`,
     });
+  };
 
   expect(await prepare()).toMatchObject({
     left: pounds(5445),
@@ -254,4 +257,66 @@ it("lets staff find an order and take all of them away in a file", async () => {
   expect(csv.split("\r\n")[1]).toBe(
     '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.50,0.00,3.95,54.45,9.08,0.00,GBP',
   );
+});
+
+it("lets an order wait for its payment again if the cash never came", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.goToPay(post);
+  const only = async (query: string) => String((await shop.rows(query))[0]?.["id"]);
+  const id = await only("SELECT id FROM shop_orders");
+  const payment = await only("SELECT id FROM payments");
+  const record = (one: string) =>
+    shop.staff("money.record", { payment: one, way: "cash", day: "2027-03-10", buyer: null });
+  const undo = async (one: string) => {
+    const { left } = await shop.staff("money.payment", { id: one });
+    const wrong = { payment: one, left, reason: "Another Asha paid", outcome: "owed" } as const;
+    const { instead } = await shop.staff("money.was_a_mistake", wrong);
+    await shop.settle();
+    return shop.staff("money.payment", { id: instead ?? "" });
+  };
+  await record(payment);
+  const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
+
+  const owed = await undo(payment);
+  expect(await stock()).toEqual({ stock: 9, held: 3, toSend: 0 });
+  await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
+    code: "condition",
+  });
+  // A week later the price still holds, and the things are still there.
+  await shop.advance(7 * day);
+  const { bank } = await asha.agree(owed.link ?? "");
+  await shop.pay(bank ?? "");
+  await asha.comeBack(owed.link ?? "");
+  expect(await asha.order(id)).toMatchObject({ status: "paid" });
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
+});
+
+it("asks only for the money of an order that is on its way already", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.goToPay(post);
+  const [order] = await shop.rows("SELECT id, payment_id FROM shop_orders");
+  const [id, payment] = [String(order?.["id"]), String(order?.["payment_id"])];
+  await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  const { instead } = await shop.staff("money.was_a_mistake", {
+    payment,
+    left: pounds(3395),
+    reason: "Another Asha paid",
+    outcome: "owed",
+  });
+  expect(await asha.order(id)).toMatchObject({ status: "sent" });
+  expect(await shop.staff("money.payment", { id: instead ?? "" })).toMatchObject({
+    standing: "open",
+    amount: pounds(3395),
+    order: null,
+  });
 });

@@ -42,11 +42,15 @@ const ListedPerson = Schema.Struct({
   hasAccount: Schema.Boolean,
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
+  /** The site's own fields that a list can be narrowed by. */
+  values: Values,
 });
 const OpenedPerson = Schema.Struct({
   ...ListedPerson.fields,
   /** When they first signed in, in milliseconds since 1970. `null` if they never did. */
   joinedAt: Schema.NullOr(Schema.Int),
+  /** When the last invitation went to them, in milliseconds since 1970. */
+  invitedAt: Schema.NullOr(Schema.Int),
   /** Then only `change_address` gives them another address. */
   hasSignedIn: Schema.Boolean,
   /** Goes back with a change. If the account has changed since, that is refused with `condition`. */
@@ -54,6 +58,23 @@ const OpenedPerson = Schema.Struct({
   /** The site's own fields, also the private ones. */
   values: Values,
 });
+
+/** What the list for staff takes. */
+export const PeopleAsked = Schema.Struct({
+  /** Finds words in names and email addresses, and three digits or more of a phone number. */
+  ...listing,
+  /** The site's own fields, `language`, `hasAccount` and `createdAt`, as in `{ hasAccount: true }`. */
+  where: Schema.optionalKey(Values),
+  /** By "name" or "createdAt". Without it, whoever came last is first. */
+  orderBy: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.String, Schema.Literals(["asc", "desc"])])),
+  ),
+});
+
+/** All that `accounts.list` finds can be chosen. */
+const many = { list: "accounts.list", version: "version" } as const;
+/** From `accounts.open`. If the account has changed since, that is refused with `condition`. */
+const versionSeen = { version: Schema.optionalKey(Schema.String) };
 
 /** `site.accounts` asks for these in a page as well, where its own code checks who is there. */
 const site = { visitor: true } as const;
@@ -135,8 +156,7 @@ export const accounts = contract("accounts", {
 
     list: operation({
       says: "Everybody whom the site knows, whoever came last first.",
-      /** `search` finds words in names and email addresses, and three digits or more of a phone number. */
-      input: listing,
+      input: PeopleAsked.fields,
       output: Schema.Struct(pageOf(ListedPerson)),
       who: reading,
       reads: true,
@@ -183,17 +203,19 @@ export const accounts = contract("accounts", {
     }),
     invite: operation({
       says: "Sends the email from `create`, also a second time, and gives them an account if they had none.",
-      input: id,
+      input: { ...id, ...versionSeen },
       output: Schema.Void,
       who: changing,
+      many,
       waits: true,
       thing: "account",
     }),
     delete: operation({
       says: "Deletes a person with everything that belongs to them.",
-      input: id,
+      input: { ...id, ...versionSeen },
       output: Schema.Void,
       who: changing,
+      many,
       thing: "account",
     }),
 

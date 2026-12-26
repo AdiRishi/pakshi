@@ -1,7 +1,7 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
 import { Button } from "@repo/ui";
 
-import { nameOf, type Titles, useDescribe } from "../fields/describe.ts";
+import { useDescribe, type Titles } from "../fields/describe.ts";
 import { readObject, type Values } from "../fields/values.ts";
 import { words as ofFields } from "../fields/words.ts";
 import { useWords } from "../i18n/words.ts";
@@ -51,7 +51,7 @@ export function useKeyName(fields: Fields) {
       field?.kind === "slug"
         ? (field.label ?? address)
         : field
-          ? nameOf(name, field)
+          ? labelOf(name, field)
           : text.sharing;
     return language === shared || languages.length === 1
       ? what

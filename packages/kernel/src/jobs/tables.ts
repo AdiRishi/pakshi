@@ -1,4 +1,4 @@
-import { sweepAfter } from "@repo/module/host";
+import { sweepAfter, timeOfCopy } from "@repo/module/host";
 import type { Migrations, Module } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
@@ -31,7 +31,7 @@ export const jobsModule: Module = {
     without: ["pakshi_schedules"],
     afterwards: [
       // The site itself was doing these. What was planned for later still has to happen.
-      `DELETE FROM pakshi_jobs_saved WHERE due_at <= $moment + ${sweepAfter}`,
+      `DELETE FROM pakshi_jobs_saved WHERE due_at <= ${timeOfCopy} + ${sweepAfter}`,
       // The queue isn't in the copy, so nobody brings them again, and staff have to look.
       `UPDATE pakshi_jobs_failed SET status = 'failed' WHERE status = 'retrying'`,
     ],

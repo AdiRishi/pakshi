@@ -62,7 +62,10 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       };
       // Whoever opens the payment in Studio sees what the provider gave back until now.
       await site
-        .staff("money.prepare_refund", { payment: String((await read())["source"]) })
+        .staff("money.prepare_refund", {
+          payment: String((await read())["source"]),
+          left: null,
+        })
         .catch(() => null);
       const owed = await read();
       if (owed["state"] === "done") return null;

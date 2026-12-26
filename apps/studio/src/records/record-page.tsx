@@ -1,3 +1,4 @@
+import { labelOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,
@@ -17,7 +18,6 @@ import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { api, type Answer } from "../api.ts";
-import { nameOf } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
@@ -25,7 +25,7 @@ import { searchPeople } from "../lists/filters.ts";
 import { wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { nameOfPerson } from "../people/data.ts";
-import { clashesOf } from "../saving/merge.ts";
+import { saveOver } from "../saving/merge.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
@@ -87,24 +87,16 @@ function Record({ collection, opened }: RecordProps) {
     fields: editable(fields),
     saved: record.values,
     send: async (_, changes) => {
-      const change = async (version: string) => {
-        await api.call("records.change", {
-          collection: name,
-          id: record.id,
-          values: changes,
-          version,
-        });
-      };
-      try {
-        await change(record.version);
-      } catch (error) {
-        if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
-        const theirs = await client.query({ ...recordQuery(name, record.id), staleTime: 0 });
-        if (clashesOf(record.values, changes, theirs.record.values).length) {
-          return { problem: text.changedMeanwhile };
-        }
-        await change(theirs.record.version);
-      }
+      const change = { collection: name, id: record.id, values: changes };
+      const isSaved = await saveOver({
+        saved: record.values,
+        changes,
+        version: record.version,
+        send: (version) => api.call("records.change", { ...change, version }),
+        readAgain: async () =>
+          (await client.query({ ...recordQuery(name, record.id), staleTime: 0 })).record,
+      });
+      if (!isSaved) return { problem: text.changedMeanwhile };
       await refreshRecords(client);
       return undefined;
     },
@@ -190,7 +182,7 @@ function Record({ collection, opened }: RecordProps) {
           <Section title={isOpen ? text.bySite : text.details}>
             <Facts
               items={read.map(([field, one]) => [
-                nameOf(field, one),
+                labelOf(field, one),
                 <Show key={field} field={one} value={record.values[field]} titles={titles} />,
               ])}
             />

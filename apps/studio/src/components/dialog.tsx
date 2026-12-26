@@ -1,6 +1,7 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { useEnter } from "@repo/ui";
 import clsx from "clsx";
-import { useEffect, useRef, type ReactNode, type SubmitEvent } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -112,9 +113,18 @@ export function FormDialog({
   const { t } = useTranslation();
   const form = useRef<HTMLFormElement>(null);
 
+  const { watch, leadsToButton } = useEnter();
+  const hold = useCallback(
+    (element: HTMLFormElement | null) => {
+      form.current = element;
+      return watch(element);
+    },
+    [watch],
+  );
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || (danger && leadsToButton(event.nativeEvent))) return;
     flushSync(onSubmit);
     focusProblem(form.current);
   }
@@ -128,7 +138,7 @@ export function FormDialog({
       description={description}
       finalFocus={finalFocus}
     >
-      <form ref={form} noValidate onSubmit={submit} className="mt-5 grid grid-cols-1 gap-5">
+      <form ref={hold} noValidate onSubmit={submit} className="mt-5 grid grid-cols-1 gap-5">
         {problem && <Alert>{problem}</Alert>}
         {children}
         <DialogActions>

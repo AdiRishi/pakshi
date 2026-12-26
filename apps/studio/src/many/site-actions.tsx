@@ -8,11 +8,12 @@ import { SecondStep } from "../money/second-step.tsx";
 import { RecordFields } from "../records/record-fields.tsx";
 import { startsOf, useRecordForm } from "../records/use-record-form.ts";
 import { useHasSecondStep } from "../shell/me.ts";
-import { useSite, type Action as SiteAction } from "../shell/site.ts";
+import { useSite, type Action as SiteAction, type Collection } from "../shell/site.ts";
 import { useSend, type Choice, type ListNow } from "./use-send.ts";
 import { words } from "./words.ts";
 
-interface Options extends Pick<ListNow, "collection" | "area"> {
+interface Options extends Pick<ListNow, "area"> {
+  readonly collection: Collection;
   readonly titles: Titles;
 }
 

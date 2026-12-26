@@ -18,6 +18,7 @@ import { ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { boundsOf, toAddress, toView } from "../lists/address.ts";
 import { usePeriods } from "../lists/filters.ts";
+import { useWhileHere } from "../lists/use-while-here.ts";
 import { words as ofLists } from "../lists/words.ts";
 import { words as ofSettings } from "../settings/words.ts";
 import { linkToThing } from "../shell/places.ts";
@@ -91,6 +92,7 @@ export function ActivityPage() {
   const { moment, number } = useFormat();
   const { past } = usePeriods();
   const navigate = useNavigate();
+  const whileHere = useWhileHere();
   const site = useSite();
   const address = route.useSearch();
   const { thing, together, open } = address;
@@ -112,7 +114,7 @@ export function ActivityPage() {
   });
   const line = onPage ?? alone?.items.find(({ id }) => id === open);
   const show = (next: ActivityAddress) => {
-    navigate({ to: "/settings/activity", search: next, replace: true }).catch(reportError);
+    whileHere(() => navigate({ to: "/settings/activity", search: next, replace: true }));
   };
   const filters: readonly Filter[] = [
     {

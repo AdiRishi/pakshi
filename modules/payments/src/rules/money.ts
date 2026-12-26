@@ -17,3 +17,14 @@ export function take(holdings: readonly Holding[], amount: number): readonly Hol
     return part > 0 ? [{ source, amount: part }] : [];
   });
 }
+
+/** Whether all of a payment went back. For one of nothing, whether somebody cancelled it. */
+export const isGivenBack = ({
+  amount,
+  refunded,
+  cancelledAt,
+}: {
+  readonly amount: number;
+  readonly refunded: number;
+  readonly cancelledAt: number | null;
+}) => (amount > 0 ? refunded >= amount : cancelledAt !== null);
