@@ -12,6 +12,7 @@ import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
+import { queriesAtOnce } from "../queries.ts";
 import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
@@ -83,7 +84,6 @@ export interface Ready extends ToPublish {
 /** Without a revision, it is the draft that is there when this starts. */
 type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision">>;
 
-const queriesAtOnce = 6;
 /** Nobody else gets an answer from the site's object while a batch runs. */
 const mostStatements = 800;
 
