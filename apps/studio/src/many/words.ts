@@ -97,6 +97,9 @@ export const words = inLanguages({
     publishWhy: "Visitors see them at once, as their drafts are now. What isn't finished stays.",
     publishConfirm: (count: string) => `Publish ${count}`,
     languages: "In these languages",
+    leftOut: "Pages in other languages may lack something",
+    leftOutWhy:
+      "A new section or item isn't on a page until its words in that language are online. Afterwards, the filter “Missing in…” finds those entries.",
     takeOffline: "Take offline",
     offlineTitle: (count: string) => `Take ${count} offline?`,
     offlineWhy: "Visitors don't see them any more, in any language. The texts stay here as drafts.",
@@ -164,6 +167,9 @@ export const words = inLanguages({
       "Les visiteurs les voient aussitôt, avec le brouillon de maintenant. Ce qui n'est pas terminé reste.",
     publishConfirm: (count) => `En publier ${count}`,
     languages: "Dans ces langues",
+    leftOut: "Il peut manquer quelque chose sur les pages dans d'autres langues",
+    leftOutWhy:
+      "Une nouvelle section ou un nouvel élément n'est pas sur une page tant que ses textes dans cette langue ne sont pas en ligne. Le filtre « Manque en… » trouve ensuite ces contenus.",
     takeOffline: "Mettre hors ligne",
     offlineTitle: (count) => `En mettre ${count} hors ligne ?`,
     offlineWhy:

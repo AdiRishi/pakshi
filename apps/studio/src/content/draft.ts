@@ -1,10 +1,18 @@
-import { isTranslated, type Fields } from "@repo/definition";
+import {
+  divideWords,
+  type Fields,
+  hasOwnWords,
+  isTranslated,
+  valueIn,
+  wordsKeyOf,
+} from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 
 import type { api, Answer, Question } from "../api.ts";
 import { applyChange, type Change } from "../fields/change.ts";
-import type { Values } from "../fields/values.ts";
+import { type Item, readItems, type Values } from "../fields/values.ts";
+import { joinItems } from "../saving/join-items.ts";
 import { clashesOf, isSame, unsaved } from "../saving/merge.ts";
 
 export type Opened = Answer<"content.open">;
@@ -13,7 +21,9 @@ export type Seo = Opened["languages"][number]["seo"];
 
 /**
  * All languages of an entry in one flat list. `fr/title` is a text of one language, `shared/photo`
- * what all of them share, and `fr/` what search engines get in one language.
+ * what all of them share, and `fr/` what search engines get in one language. Of sections that the
+ * languages share, each with words of its own, `shared/sections` has the items, and `fr/sections`
+ * only what is French in them.
  */
 export const shared = "shared";
 export const keyFor = (fields: Fields, name: string, language: string) => {
@@ -26,13 +36,41 @@ export const partsOf = (key: string) => {
   return { language: key.slice(0, at), name: key.slice(at + 1) };
 };
 
+const byName = (name: string) => name;
+
+/** The parts of a value that one language has in a field, by `keyFor`. `before` has all of them. */
+export function partsIn(
+  fields: Fields,
+  name: string,
+  language: string,
+  value: Json,
+  before: Values = {},
+): Values {
+  const field = fields[name];
+  if (!field || !hasOwnWords(field)) return { [keyFor(fields, name, language)]: value };
+  const key = `${language}/${name}`;
+  const { shared: items, own } = divideWords(field, value, byName, before[key]);
+  return { [`${shared}/${name}`]: items, [key]: own };
+}
+
+/** What one language says in a field, as its editor and the site's pages read it. */
+export function readIn(fields: Fields, all: Values, name: string, language: string): Json {
+  const field = fields[name];
+  const value = all[keyFor(fields, name, language)] ?? null;
+  if (!field || !hasOwnWords(field)) return value;
+  const kept = {
+    shared: { [name]: value },
+    own: { [wordsKeyOf(name)]: all[`${language}/${name}`] ?? [] },
+  };
+  return valueIn(field, name, kept, byName) ?? null;
+}
+
 export function flatten(fields: Fields, { languages }: Pick<Opened, "languages">): Values {
   return Object.fromEntries(
     languages.flatMap(({ language, values, seo }): [string, Json][] => [
-      ...Object.keys(fields).map((name): [string, Json] => [
-        keyFor(fields, name, language),
-        values[name] ?? null,
-      ]),
+      ...Object.keys(fields).flatMap((name) =>
+        Object.entries(partsIn(fields, name, language, values[name] ?? null)),
+      ),
       [seoKey(language), seo],
     ]),
   );
@@ -130,6 +168,38 @@ export class Draft {
     this.#saveIn(pause);
   };
 
+  /** Changes a field as one language has it. */
+  readonly write = (name: string, language: string, change: Change) => {
+    const { saved, edits } = this.#now;
+    const { fields } = this.#options;
+    const all = { ...saved, ...edits };
+    const value = applyChange(change, readIn(fields, all, name, language));
+    for (const [key, part] of Object.entries(partsIn(fields, name, language, value, all)))
+      if (!isSame(part, all[key]) || key === keyFor(fields, name, language)) this.change(key, part);
+  };
+
+  /**
+   * Takes over what an earlier text had under a key. An item that comes back with it brings the words
+   * of every language.
+   */
+  readonly putBack = (key: string, from: Values) => {
+    const { saved, edits } = this.#now;
+    const { language, name } = partsOf(key);
+    const field = this.#options.fields[name];
+    const all = { ...saved, ...edits };
+    this.change(key, from[key] ?? null);
+    if (language !== shared || !field || !hasOwnWords(field)) return;
+    const missing = readItems(from[key]).filter(({ id }) => !itemIn(all[key], id));
+    for (const other of Object.keys(from)) {
+      if (other === key || partsOf(other).name !== name) continue;
+      const words = readItems(from[other]).filter(({ id }) =>
+        missing.some((item) => item.id === id),
+      );
+      const kept = readItems(all[other]).filter(({ id }) => !words.some((one) => one.id === id));
+      if (words.length) this.change(other, [...kept, ...words]);
+    }
+  };
+
   #saveIn(milliseconds: number) {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
@@ -190,6 +260,7 @@ export class Draft {
       const at = language === shared ? "" : language;
       byLanguage.set(at, [...(byLanguage.get(at) ?? []), [key, value]]);
     }
+    const now = { ...this.#now.saved, ...this.#now.edits };
     const common = byLanguage.get("") ?? [];
     byLanguage.delete("");
     if (!byLanguage.size) byLanguage.set(this.#options.firstLanguage, []);
@@ -204,7 +275,12 @@ export class Draft {
         edits: Object.fromEntries(all),
         question: {
           language,
-          values: Object.fromEntries(values.map(([key, value]) => [partsOf(key).name, value])),
+          values: Object.fromEntries(
+            values.map(([key]) => {
+              const { name } = partsOf(key);
+              return [name, readIn(this.#options.fields, now, name, language)];
+            }),
+          ),
           seo,
         },
       };
@@ -257,7 +333,13 @@ export class Draft {
     if (state && (!opened.state || opened.state.updatedAt < state.updatedAt)) return;
     const isOwn = (key: string) => this.#inDoubt.some((sent) => isSame(sent[key], theirs[key]));
     const open = (clash?.keys ?? []).filter((key) => !isSame(theirs[key], edits[key]));
-    const found = clashesOf(saved, unsaved(edits, saved), theirs).filter((key) => !isOwn(key));
+    const contradicted = clashesOf(saved, unsaved(edits, saved), theirs).filter(
+      (key) => !isOwn(key),
+    );
+    const joined = this.#join(contradicted, theirs);
+    const lost = this.#lostWords(theirs);
+    const found = [...contradicted.filter((key) => !(key in joined)), ...Object.keys(lost)];
+    const mine = { ...edits, ...joined, ...lost };
     const keys = [...new Set([...open, ...found])];
     const before = Object.entries({ ...saved, ...news?.before }).filter(
       ([key, value]) => !isOwn(key) && !keys.includes(key) && !isSame(value, theirs[key]),
@@ -266,13 +348,67 @@ export class Draft {
     this.#inDoubt = [];
     this.#set({
       saved: theirs,
-      edits: unsaved(edits, theirs),
+      edits: unsaved(mine, theirs),
       state: opened.state,
       clash: keys.length ? { by, keys } : null,
       news: before.length && !isMine ? { by, before: Object.fromEntries(before) } : null,
       error: isGone(error) ? null : error,
       step,
     });
+  }
+
+  /** Lists that both changed, and that can be kept from both. */
+  #join(keys: readonly string[], theirs: Values): Values {
+    const { saved, edits } = this.#now;
+    const { fields } = this.#options;
+    return Object.fromEntries(
+      keys.flatMap((key) => {
+        const { language, name } = partsOf(key);
+        const kind = fields[name]?.kind;
+        if (kind !== "list" && kind !== "blocks") return [];
+        // Whether an item stays is a question of what all languages share. Its words wait for that.
+        const items = `${shared}/${name}`;
+        const [own, other] = [readItems({ ...saved, ...edits }[items]), readItems(theirs[items])];
+        const isGone = ({ id }: Item) =>
+          language !== shared && !(itemIn(own, id) && itemIn(other, id));
+        const left = (value: Json | undefined) => readItems(value).filter((one) => !isGone(one));
+        const joined = joinItems({
+          before: left(saved[key]),
+          mine: left(edits[key]),
+          theirs: left(theirs[key]),
+        });
+        return joined ? [[key, [...joined, ...readItems(edits[key]).filter(isGone)]]] : [];
+      }),
+    );
+  }
+
+  /**
+   * The lists in which one of the two took an item out while the other wrote its words, which are
+   * kept apart from it. They are as this person has them.
+   */
+  #lostWords(theirs: Values): Values {
+    const { saved, edits } = this.#now;
+    const now = { ...saved, ...edits };
+    return Object.fromEntries(
+      Object.entries(this.#options.fields).flatMap(([name, field]): [string, Json][] => {
+        if (!hasOwnWords(field)) return [];
+        const key = `${shared}/${name}`;
+        const has = (all: Values, id: string) => readItems(all[key]).some((one) => one.id === id);
+        const isWritten = (all: Values, id: string) =>
+          Object.keys(saved).some(
+            (one) =>
+              partsOf(one).name === name &&
+              one !== key &&
+              !isSame(itemIn(all[one], id), itemIn(saved[one], id)),
+          );
+        const isLost = readItems(saved[key]).some(
+          ({ id }) =>
+            (!has(theirs, id) && has(now, id) && isWritten(now, id)) ||
+            (has(theirs, id) && !has(now, id) && isWritten(theirs, id)),
+        );
+        return isLost ? [[key, now[key] ?? null]] : [];
+      }),
+    );
   }
 
   /** This person has looked at what their colleague changed. */
@@ -300,6 +436,9 @@ export class Draft {
 
   readonly stop = () => clearTimeout(this.#timer);
 }
+
+const itemIn = (value: Json | undefined, id: string) =>
+  readItems(value).find((one) => one.id === id) ?? null;
 
 const withoutStart = (edits: Values, start: Values): Values =>
   Object.fromEntries(Object.entries(edits).filter(([key, value]) => !isSame(value, start[key])));

@@ -1,6 +1,6 @@
 import { blockLabelOf, isGallery, type Fields } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
-import { ActionMenu, Button, Disclosure, GroupField, SortableList, toast } from "@repo/ui";
+import { ActionMenu, Button, Disclosure, GroupField, Mark, SortableList, toast } from "@repo/ui";
 import { CircleAlert, Plus } from "lucide-react";
 import { useState } from "react";
 
@@ -27,7 +27,7 @@ const changeItems = (change: (items: readonly Item[]) => readonly Item[]) => (no
 export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "blocks">) {
   const { field, path } = props;
   const text = useWords(words);
-  const { problems, tries, titles, reached } = useEditing();
+  const { problems, missing = [], names, tries, titles, reached } = useEditing();
   const describe = useDescribe();
   const own = useOwn(props);
   const items = readItems(value);
@@ -48,6 +48,8 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   const fieldsOf = (item: Item): Fields =>
     field.kind === "list" ? field.fields : (field.types[typeOf(item)] ?? {});
   const summaryOf = (item: Item) => {
+    const name = names?.get(item.id);
+    if (name !== undefined) return name;
     for (const [name, inside] of Object.entries(fieldsOf(item))) {
       const said = describe(inside, item[name], titles);
       if (said) return said;
@@ -122,11 +124,17 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                     <>
                       {isGallery(field) && <Thumbnail item={item} />}
                       {field.kind === "blocks" && summaryOf(item)}
-                      {problemsBelow(problems, place) && (
+                      {problemsBelow(problems, place) ? (
                         <CircleAlert
                           aria-label={text.needsAttention}
                           className="text-destructive ms-2 inline size-4"
                         />
+                      ) : (
+                        missing.some((path) => path.startsWith(`${place}.`)) && (
+                          <span className="ms-2">
+                            <Mark tone="waiting">{text.isUnfinished}</Mark>
+                          </span>
+                        )
                       )}
                     </>
                   }
