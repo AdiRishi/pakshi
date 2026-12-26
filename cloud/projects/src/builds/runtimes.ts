@@ -11,7 +11,6 @@ const About = Schema.fromJsonString(
   Schema.Struct({
     accepts: Schema.Struct({ oldest: Schema.Int, newest: Schema.Int }),
     compatibility: Schema.Struct({ date: Schema.String, flags: Schema.Array(Schema.String) }),
-    main: Schema.String,
     studio: Schema.Array(Asset),
   }),
 );
@@ -21,13 +20,8 @@ const About = Schema.fromJsonString(
  */
 const Files = Schema.fromJsonString(
   Schema.Struct({
-    modules: Schema.Array(
-      Schema.Struct({
-        name: Schema.String,
-        type: Schema.String,
-        bytes: Schema.Uint8ArrayFromBase64,
-      }),
-    ),
+    /** The one file that is this version of the Runtime. */
+    code: Schema.Uint8ArrayFromBase64,
     studio: Schema.Array(Schema.Struct({ ...Asset.fields, bytes: Schema.Uint8ArrayFromBase64 })),
   }),
 );
@@ -59,21 +53,16 @@ const read = Effect.fnUntraced(function* <A>(key: string, schema: Schema.Codec<A
 export const publishRuntime = Effect.fn("publishRuntime")(function* ({
   version,
   accepts,
-  main,
-  modules,
+  module,
   studio,
 }: RuntimeBuild) {
   const keys = keysOf(version);
   yield* write(keys.files, Files, {
-    modules: modules.map(({ name, content_type: type, content_base64 }) => ({
-      name,
-      type,
-      bytes: Buffer.from(content_base64, "base64"),
-    })),
+    code: Buffer.from(module.content_base64, "base64"),
     studio,
   });
   // Last, because it says that the version is there.
-  yield* write(keys.about, About, { accepts, compatibility: runtimeCompatibility, main, studio });
+  yield* write(keys.about, About, { accepts, compatibility: runtimeCompatibility, studio });
 });
 
 /** All versions that `publishRuntime` has stored, in no order. */
@@ -86,11 +75,11 @@ export const listRuntimes = Effect.fn("listRuntimes")(function* () {
   );
 });
 
-export const readRuntime = Effect.fn("readRuntime")(function* (version: string) {
+/** A version that `publishRuntime` has stored, or `null`. */
+export const findRuntime = Effect.fn("findRuntime")(function* (version: string) {
   const keys = keysOf(version);
   const about = yield* read(keys.about, About);
-  // The operator chooses the version, so this is a mistake of ours.
-  if (!about) return yield* Effect.die(new Error(`There is no Runtime ${version}.`));
+  if (!about) return null;
   return {
     version,
     ...about,
@@ -100,14 +89,17 @@ export const readRuntime = Effect.fn("readRuntime")(function* (version: string) 
     ),
   };
 });
-export type StoredRuntime = Effect.Success<ReturnType<typeof readRuntime>>;
+export type StoredRuntime = NonNullable<Effect.Success<ReturnType<typeof findRuntime>>>;
+
+export const readRuntime = Effect.fn("readRuntime")(function* (version: string) {
+  const found = yield* findRuntime(version);
+  // The operator chooses the version, so this is a mistake of ours.
+  if (!found) return yield* Effect.die(new Error(`There is no Runtime ${version}.`));
+  return found;
+});
 
 /** The formats of a build with which a version works. */
 export const findFormats = Effect.fn("findFormats")(function* (version: string) {
   const { accepts } = yield* readRuntime(version);
   return accepts;
 });
-
-/** The files of Studio that a version has, or none if nobody knows that version any more. */
-export const listStudio = (version: string) =>
-  Effect.map(read(keysOf(version).about, About), (about) => about?.studio ?? []);

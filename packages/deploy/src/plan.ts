@@ -1,4 +1,5 @@
 import { type LeftBehind, refuseFormat } from "@repo/definition";
+import { nameOfPlace, type Place } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
@@ -7,9 +8,15 @@ import { hasVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
-import { describeNoPayments, LiveReleaseRefused, SecretsMissing } from "./site/errors.ts";
+import {
+  describeNoPayments,
+  LiveReleaseRefused,
+  OldDatabase,
+  SecretsMissing,
+} from "./site/errors.ts";
 import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/finding/look.ts";
 import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
+import { hasSiteObject, readPlace } from "./site/versions/bindings.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
 import { runtimeFingerprint } from "./site/versions/runtime-version.ts";
 
@@ -18,6 +25,8 @@ export const everyMinute = "* * * * *";
 
 export interface Deployment {
   readonly name: string;
+  /** Where most of its visitors are, or `null` if pakshi.json doesn't say. */
+  readonly visitors: Place | null;
   readonly build: SiteBuild;
   readonly runtime: RuntimeBuild;
 }
@@ -25,6 +34,10 @@ export interface Deployment {
 /** What a deployment would change. Nothing has been changed when it exists. */
 export interface Plan extends Deployment {
   readonly found: FoundSite;
+  /** Where the site's object is made, or was made. Nothing moves it later. */
+  readonly place: Place | null;
+  /** Whether this deployment makes the site's object, with its database. */
+  readonly isNew: boolean;
   /** What the account doesn't have yet, in words. */
   readonly missing: readonly string[];
   readonly uploadRuntime: boolean;
@@ -48,23 +61,20 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, workflows } =
-    found;
+  const { names, site, runtime, bucket, jobs, deadJobs, workflows } = found;
   const { search } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.
   const hasSearchIndex = search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
 
   const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
-  const isSearchBound =
-    searchDatabase !== null &&
-    bound("SEARCH")?.id === searchDatabase &&
-    hasSearchIndex &&
-    bound("VECTORS")?.index_name === names.searchIndex;
+  const isSearchBound = hasSearchIndex && bound("VECTORS")?.index_name === names.searchIndex;
+  const isNew = !runtime?.live || !hasSiteObject(runtime.live);
+  // Without a label, a first deployment stopped before the Runtime was there.
+  if (isNew && runtime?.label) return yield* new OldDatabase({ site: name });
   const uploadRuntime =
     !isPaired(found) ||
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||
-    database === null ||
-    bound("DB")?.id !== database ||
+    isNew ||
     (search !== undefined && !isSearchBound);
 
   // The live release runs with the new Runtime until visitors get the next one.
@@ -75,24 +85,23 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const release = site?.label?.release;
   // A new Runtime can need new tables, and it only makes them for a new release.
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
-  const client =
-    runtime?.live && database !== null
-      ? (yield* openRuntime(runtime, database))(runtime.live)
-      : null;
+  const client = runtime?.label && bucket !== null ? (yield* openRuntime(runtime, bucket))() : null;
   const status = same && client ? yield* client.status : null;
+  // A deployment that stopped before the switch left the version before in charge.
+  const isInCharge = status?.runtimes.live === deployment.runtime.version;
 
   const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
   const plan: Plan = {
     ...deployment,
     found,
+    isNew,
+    place: isNew ? deployment.visitors : readPlace(runtime.live),
     missing: [
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
-      ...(database === null ? [`the database ${names.database}`] : []),
       ...(bucket === null ? [`the bucket ${names.bucket}`] : []),
       ...(jobs ? [] : [`the queue ${names.jobs}`]),
       ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
-      ...(search && searchDatabase === null ? [`the database ${names.searchDatabase}`] : []),
       ...(search && !hasSearchIndex ? [`the search index ${names.searchIndex}`] : []),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
@@ -101,14 +110,16 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     setSchedule: !runtime || !(yield* readSchedule(names.runtime)).includes(everyMinute),
     createWorkflow,
     unchanged:
-      status && release !== undefined ? { release, activate: status.live !== release } : null,
+      status && isInCharge && release !== undefined
+        ? { release, activate: status.live !== release }
+        : null,
     secrets: findMissingSecrets(build.definition, {
       site: namesIn(site),
       runtime: namesIn(runtime),
     }),
     // Before the first release is live, the Runtime is only a placeholder.
     leftBehind:
-      client && site?.label && !status
+      client && site?.label && !isInCharge
         ? yield* client.leftBehind(build.definition)
         : { values: [], keptUntil: 0 },
   };
@@ -119,6 +130,8 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
 export function describePlan({
   name,
   found,
+  isNew,
+  place,
   missing,
   runtime,
   uploadRuntime,
@@ -127,6 +140,12 @@ export function describePlan({
   unchanged,
 }: Plan) {
   const steps = missing.map((what) => `Create ${what}`);
+  if (isNew)
+    steps.push(
+      place === null
+        ? "Make the database near this computer"
+        : `Make the database near visitors in ${nameOfPlace(place)}`,
+    );
   if (uploadRuntime) steps.push(`Upload Pakshi's Runtime, version ${runtime.version}`);
   if (!unchanged) steps.push("Make the database fit the site's definition");
   if (connectQueues) steps.push("Connect the queues to the Runtime");
@@ -155,11 +174,21 @@ export const secretWarnings = ({
   ...payments.map(({ title, keys }) => describeNoPayments(title, keys)),
 ];
 
+/** What is only asked before a site's first deployment. `null` if the database is where it should be. */
+function describePlace({ name, visitors, place, isNew }: Plan) {
+  if (visitors === null)
+    return isNew
+      ? `pakshi.json doesn't say where most visitors of ${name} are, so its database is made near this computer. If they are somewhere else, set "visitors" there before the first deployment, such as "visitors": "western-europe". Later, only a move into a new site changes it.`
+      : null;
+  if (visitors === place) return null;
+  return `The database of ${name} stays ${place === null ? "where it was made" : `near visitors in ${nameOfPlace(place)}`}, although pakshi.json says "visitors": "${visitors}" now. To move it, make a backup and restore it into a site with a new name.`;
+}
+
 /**
  * What the owner still has to do, one text for each thing. A site goes online without all of it,
  * except for the secrets that its own code or its sign-in reads.
  */
-export const findWarnings = Effect.fn("findWarnings")(function* ({ secrets, build }: Plan) {
-  const sender = yield* checkSender(build.definition);
-  return [...secretWarnings(secrets), ...(sender === null ? [] : [sender])];
+export const findWarnings = Effect.fn("findWarnings")(function* (plan: Plan) {
+  const about = [describePlace(plan), yield* checkSender(plan.build.definition)];
+  return [...secretWarnings(plan.secrets), ...about.filter((text) => text !== null)];
 });

@@ -1,7 +1,6 @@
 import { createHmac } from "node:crypto";
 
 import { embedding } from "@repo/definition/hosting";
-import { listDatabases } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -17,7 +16,6 @@ export const Installation = Schema.Struct({
   sites: Schema.String,
   runtimes: Schema.String,
   siteCandidates: Schema.String,
-  runtimeCandidates: Schema.String,
   previews: Schema.String,
   /** The ID of the KV namespace. */
   directory: Schema.String,
@@ -44,7 +42,7 @@ export class Platform extends Context.Service<
 
 export interface Project {
   /**
-   * Never changes, and nobody else ever gets it. The data has this name. It must be random, such as
+   * Never changes, and nobody else ever gets it. The bucket has this name. It must be random, such as
    * from `crypto.randomUUID()`: a counter would repeat itself after the Cloud site was restored from
    * a backup, and a new project would then find the data of an earlier one.
    */
@@ -64,37 +62,25 @@ export const deriveSecret = (
     ),
   );
 
-export const searchEnding = "-search";
 const markStart = "pakshi:";
 
-/** The names of the project's data. */
+/**
+ * The names of what a project has beside its scripts. Its database has no name: it is in the object
+ * of its Runtime's script, and goes with that script.
+ */
 export const namesOf = ({ id }: Project) =>
   Effect.map(Platform, ({ prefix }) => {
     const data = `${prefix}-${id}`;
     return {
-      database: data,
       bucket: data,
-      /** Only a project that has had a search has these two. */
-      searchDatabase: data + searchEnding,
+      /** Only a project that has had a search has it. */
       searchIndex: `${data}-${embedding.index}`,
       /** The description of its search indexes, also of those for models that were used before. */
       mark: markStart + data,
     };
   });
-/** The IDs of the project's databases. One request finds both, because their names start alike. */
-export const findDatabases = Effect.fn("findDatabases")(function* (project: Project) {
-  const names = yield* namesOf(project);
-  const found = yield* listDatabases(names.database);
-  const idOf = (name: string) => found.find((database) => database.name === name)?.uuid ?? null;
-  return { database: idOf(names.database), searchDatabase: idOf(names.searchDatabase) };
-});
 
-/** The databases of projects that were found before, by the ID of the project. */
-export class DatabaseIds extends Context.Service<DatabaseIds, Map<string, string>>()(
-  "@repo/cloud-projects/DatabaseIds",
-) {}
-
-/** The start of `database` and `bucket` in a mark. */
+/** The start of `bucket` in a mark. */
 export const nameInMark = (mark: string) =>
   mark.startsWith(markStart) ? mark.slice(markStart.length) : null;
 

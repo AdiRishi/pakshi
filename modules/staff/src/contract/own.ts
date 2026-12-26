@@ -7,6 +7,8 @@ import { RoleName } from "./role.ts";
 const Language = Schema.Literals(["en", "fr"]);
 const who = { staff: { can: "any staff" } } as const;
 
+// Better Auth keeps the sessions, passwords and authenticator apps of staff, and it works with
+// promises. So whatever asks it says `waits: true`.
 /** What staff ask about themselves. */
 export const own = contract("staff", {
   operations: {
@@ -39,6 +41,7 @@ export const own = contract("staff", {
       output: Schema.Void,
       who,
       log: "never",
+      waits: true,
     }),
     save_settings: operation({
       says: "Changes one's own name, and whether one gets emails from the site.",
@@ -60,6 +63,7 @@ export const own = contract("staff", {
       output: Schema.Void,
       who,
       thing: "member",
+      waits: true,
     }),
     connect_authenticator: operation({
       says: "Begins to connect an authenticator app. `confirm_authenticator` finishes it.",
@@ -71,6 +75,7 @@ export const own = contract("staff", {
       }),
       who,
       log: "never",
+      waits: true,
     }),
     confirm_authenticator: operation({
       says: "Connects the authenticator app, with the first code that it shows.",
@@ -78,6 +83,7 @@ export const own = contract("staff", {
       output: Schema.Void,
       who,
       thing: "member",
+      waits: true,
     }),
     disconnect_authenticator: operation({
       says: "Disconnects the authenticator app.",
@@ -85,6 +91,7 @@ export const own = contract("staff", {
       output: Schema.Void,
       who: { staff: { can: "any staff" } },
       thing: "member",
+      waits: true,
     }),
     renew_recovery_codes: operation({
       says: "Makes new recovery codes. The old ones stop working.",
@@ -92,6 +99,7 @@ export const own = contract("staff", {
       output: Schema.Struct({ recoveryCodes: Schema.Array(Schema.String) }),
       who: { staff: { can: "any staff" } },
       thing: "member",
+      waits: true,
     }),
   },
 });

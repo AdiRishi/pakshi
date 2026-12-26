@@ -16,8 +16,8 @@ export interface Connection {
   /** Reaches the Runtime at its own address, where staff work and a deployment asks. */
   readonly send: (request: Request) => Promise<Response>;
   readonly address: string;
-  /** Runs statements in the Runtime's database. */
-  readonly write: (statements: readonly string[]) => Promise<object>;
+  /** Puts an empty file into the Runtime's bucket. */
+  readonly leave: (file: string) => Promise<object | null>;
 }
 
 /** Asks a Runtime on this computer what only a deployment, a test or a developer may ask. */
@@ -57,13 +57,13 @@ export interface RuntimeClient {
 /** Opens Studio as an owner, without a password. It works on this computer only. */
 export const studioOf = (address: string) => new URL(studioPath, address).href;
 
-export function connectToRuntime({ send, address, write }: Connection): RuntimeClient {
+export function connectToRuntime({ send, address, leave }: Connection): RuntimeClient {
   let known = { key: "", until: 0 };
-  /** The Runtime takes orders from whoever can write into its database, as when it is deployed. */
+  /** The Runtime takes orders from whoever can write into its bucket, as when it is deployed. */
   const deployerKey = async () => {
     if (known.until > Date.now()) return known.key;
-    const { key, statements } = await newDeployerKey();
-    await write(statements);
+    const { key, file } = await newDeployerKey(Date.now());
+    await leave(file);
     known = { key, until: Date.now() + deployerKeyMinutes * 60_000 };
     return key;
   };

@@ -28,9 +28,14 @@ export const writeSiteLabel = (label: SiteLabel) => writePairs(Schema.encodeSync
 
 const RuntimeLabel = Schema.Struct({
   project: Schema.String,
+  /** The newest version that the script has. The site's object says which one visitors get. */
   runtime: Schema.String,
   /** A hash of what the Runtime is bound to. */
   settings: Schema.String,
+  /** The other versions that the script has, with commas between them. */
+  keeps: Schema.optionalKey(Schema.String),
+  /** Whether it is bound to a search index. A project keeps that, because an earlier build can come back. */
+  search: Schema.optionalKey(Schema.Literal("yes")),
 });
 export type RuntimeLabel = typeof RuntimeLabel.Type;
 export const readRuntimeLabel = decode(RuntimeLabel);

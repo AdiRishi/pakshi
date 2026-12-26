@@ -1,6 +1,7 @@
+import { nameOfPlace } from "@repo/definition/hosting";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
-import { Code, Command } from "../components";
+import { Code, Command, Notices } from "../components";
 
 export const Route = createFileRoute("/projects/$name/data")({ component: Data });
 
@@ -25,14 +26,16 @@ const commandsFor = (name: string) => [
   },
   {
     what: "Take the records back to an earlier time",
-    detail: "Up to 30 days. Everything saved since then goes away. Only an admin can do it.",
+    detail:
+      "Up to 30 days. Everything saved since then goes away, and you can undo it. Only an admin can do it.",
     command: "npx pakshi rewind <time>",
   },
 ];
 
 /** What people do with a project's data, in the folder of its code. */
 function Data() {
-  const { name, live, rewind } = project.useLoaderData();
+  const { name, live, restoring, notices, rewind, visitors } = project.useLoaderData();
+  if (restoring) return <Notices notices={notices} />;
   if (!live) return <Restore name={name} />;
   return (
     <>
@@ -45,6 +48,15 @@ function Data() {
             from before.
           </p>
           <Command>{rewind.undo}</Command>
+        </section>
+      )}
+      {visitors && (
+        <section className="mt-10 max-w-xl">
+          <h2>Where the data is</h2>
+          <p className="mt-2">
+            Near visitors in {nameOfPlace(visitors)}. It can’t move while the site goes on. To move
+            it, make another project for the new place and restore a backup there.
+          </p>
         </section>
       )}
     </>

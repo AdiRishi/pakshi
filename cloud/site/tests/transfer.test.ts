@@ -100,11 +100,11 @@ it("moves a project at once, and leaves nobody of the earlier organization in it
   // Its code is Carl's, and it would read the live data for whoever has the link.
   expect((await fetch(preview.address)).status).toBe(404);
   expect(await carl.page()).toBe("one");
-  await carl.visitor.run(() => addProject(carl.organizationId, "carl-next"));
+  await carl.visitor.run(() => addProject(carl.organizationId, "carl-next", "asia"));
 
   const homes = await emma.run(() => listOrganizations(emma.accountId ?? ""));
   expect(homes).toMatchObject([{ role: "admin", projectLimit: 1 }]);
-  await expect(emma.run(() => addProject(homes[0]?.id ?? "", "emma-two"))).rejects.toThrow(
+  await expect(emma.run(() => addProject(homes[0]?.id ?? "", "emma-two", "asia"))).rejects.toThrow(
     "as many projects",
   );
   const told = (await local.emails()).findLast(({ to }) => to === "carl@example.com");

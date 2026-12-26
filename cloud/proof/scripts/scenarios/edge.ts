@@ -1,4 +1,4 @@
-import { openHostname, prefix, query, withDomain } from "../account.ts";
+import { openHostname, prefix, withDomain } from "../account.ts";
 import { online, type Tools, until } from "./scenario.ts";
 
 /** A project's job, its emails and its workflow, and a form from another project's page. */
@@ -29,14 +29,13 @@ export async function useTheEdge({ installation, editions, runtimes, open, say }
     await until(project.bookings, (names) => expected.every((name) => names.includes(name))),
   );
 
-  const database = `${installation.prefix}-${project.project.id}`;
   say(
     "Of three emails, the third is above the limit of two",
     await until(
-      () => query(database, "SELECT name, status, attempts, error FROM pakshi_jobs_failed"),
+      () => project.query("SELECT error, name, status, attempts FROM pakshi_jobs_failed"),
       (failed) =>
         failed.some(
-          ({ error }) => error === "Cloudflare could not send the email (E_DAILY_LIMIT_EXCEEDED).",
+          ([error]) => error === "Cloudflare could not send the email (E_DAILY_LIMIT_EXCEEDED).",
         ),
     ),
   );

@@ -8,7 +8,7 @@ const isInsert = (node: ESTree.Node) =>
   node.callee.property.type === "Identifier" &&
   node.callee.property.name === "insert";
 
-/** `sql.insert` of Effect binds each value, so D1 gets NULL where an expression was meant. */
+/** `sql.insert` of Effect binds each value, so the database gets NULL where an expression was meant. */
 const noSqlInInsert = defineRule({
   meta: {
     type: "problem",

@@ -29,7 +29,7 @@ it("deploys only what was uploaded for the same project", async () => {
 it("gives a name once, and an organization only as many projects as the operator says", async () => {
   const [paul, rita] = [await invite("paul"), await invite("rita")];
   const make = ({ visitor }: typeof paul, organizationId: string, name: string) =>
-    visitor.run(() => addProject(organizationId, name));
+    visitor.run(() => addProject(organizationId, name, "asia"));
   await expect(make(rita, rita.organizationId, "paul-site")).rejects.toThrow("is taken");
   await expect(make(rita, rita.organizationId, "admin")).rejects.toThrow(Refused);
 

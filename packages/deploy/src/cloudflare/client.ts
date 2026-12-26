@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type { HttpClientError } from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type { HttpMethod } from "effect/http/HttpMethod";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
@@ -25,7 +26,6 @@ const origin = "https://api.cloudflare.com/client/v4";
 export type Permission =
   | "Account Settings: Read"
   | "Artifacts: Edit"
-  | "D1: Edit"
   | "Email Sending: Read"
   | "Queues: Edit"
   | "SSL and Certificates: Edit"
@@ -128,6 +128,10 @@ export class Cloudflare extends Context.Service<
     readonly list: <A>(request: ApiCall<readonly A[]>) => Effect.Effect<A[], CloudflareFailure>;
     /** Reads something that isn't JSON. */
     readonly download: (request: ApiRequest) => Effect.Effect<Uint8Array, CloudflareFailure>;
+    /** The same for something that may not fit into memory: the answer, with its body still to read. */
+    readonly open: (
+      request: ApiRequest,
+    ) => Effect.Effect<HttpClientResponse.HttpClientResponse, CloudflareFailure>;
   }
 >()("@repo/deploy/Cloudflare") {
   static readonly layer = Layer.effect(
@@ -216,10 +220,21 @@ export class Cloudflare extends Context.Service<
         },
         (effect, request) => orUnanswered(request)(effect),
       );
+      const open = Effect.fn("Cloudflare.open")(
+        function* (request: ApiRequest) {
+          const response = yield* send(request);
+          const { status } = response;
+          if (status < 400) return response;
+          const { errors } = yield* readEnvelope(request.doing, status, yield* response.text);
+          return yield* failureOf(request, status, errors ?? []);
+        },
+        (effect, request) => orUnanswered(request)(effect),
+      );
       return Cloudflare.of({
         call: (request) => Effect.map(ask(request), ({ found }) => found),
         list,
         download,
+        open,
       });
     }),
   );

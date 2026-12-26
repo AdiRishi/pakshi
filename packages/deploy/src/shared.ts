@@ -4,11 +4,15 @@
  */
 export { RestoreRefused } from "./backup/errors.ts";
 export { readProgress } from "./backup/progress.ts";
-export { exportNow, listFiles, WantedFile } from "./backup/read-database.ts";
 export { rewindDatabase } from "./backup/rewind.ts";
 export { BuildId, BuildManifest, filesOf } from "./build/manifest.ts";
 export { fingerprint } from "./build/fingerprint.ts";
-export { type RuntimeBuild, runtimeCompatibility } from "./build/runtime-build.ts";
+export {
+  type RuntimeBuild,
+  runtimeCompatibility,
+  runtimeModule,
+  runtimeScript,
+} from "./build/runtime-build.ts";
 export { Account } from "./cloudflare/account.ts";
 export { uploadAssets } from "./cloudflare/assets.ts";
 export {
@@ -21,13 +25,10 @@ export {
   RequestsForOthers,
 } from "./cloudflare/client.ts";
 export {
-  askDatabase,
-  currentBookmark,
+  backupCalls,
+  databaseCalls,
   type DatabaseStatement,
-  findState,
-  readDatabaseSize,
-  travelTo,
-} from "./cloudflare/database.ts";
+} from "./site/asking/runtime-client.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 // Cloud's own functions can fail with all of these, so TypeScript has to find them by name.
 export {
@@ -37,18 +38,10 @@ export {
   PermissionMissing,
   SignInNeeded,
 } from "./cloudflare/errors.ts";
-export {
-  createBucket,
-  createDatabase,
-  deleteBucket,
-  deleteDatabase,
-  deleteFiles,
-  findBucket,
-  findDatabase,
-  listDatabases,
-} from "./cloudflare/storage.ts";
+export { exportObject } from "./cloudflare/objects.ts";
+export { createBucket, deleteBucket, deleteFiles, findBucket } from "./cloudflare/storage.ts";
 export { createVectors, deleteVectors, findVectors, listVectors } from "./cloudflare/vectors.ts";
-export type { NewBinding } from "./cloudflare/workers.ts";
+export { codeUpdate, type NewBinding } from "./cloudflare/workers.ts";
 export { Progress } from "./progress.ts";
 export {
   aboutRuntime,
@@ -62,6 +55,7 @@ export {
   runtimeBindings,
   SecretName,
   siteBindings,
+  siteObjectClass,
 } from "./site/versions/bindings.ts";
 export {
   DefinitionRefused,

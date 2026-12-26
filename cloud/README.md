@@ -11,7 +11,7 @@ Pakshi Cloud hosts sites for people without a Cloudflare account of their own. P
 | `cloud/infra`    | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                  |
 | `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
 
-A project has the same two Workers as a site in its owner's account, with its own database and bucket, and with its own search database and index once its site has a search. What the Workers are bound to comes from `packages/deploy/src/site/versions/bindings.ts` for both kinds of hosting. A binding that the two make in different ways has to be given for both, or neither compiles. Its scripts have the project's name in four dispatch namespaces: the live site and Runtime, and a candidate of each that nobody visits. The data and the stored builds have the project's ID. An ID is random, so nobody gets it twice. A deleted project leaves its name behind as used, because jobs and runs of workflows that carry it can arrive for months.
+A project has the same two Workers as a site in its owner's account, with its own bucket, and with an index once its site has a search. Its database is in the object of its Runtime's script, as [for every site](../README.md#how-a-site-runs). What the Workers are bound to comes from `packages/deploy/src/site/versions/bindings.ts` for both kinds of hosting. A binding that the two make in different ways has to be given for both, or neither compiles. Its three scripts have the project's name, each in a dispatch namespace of its own: the live site, a candidate of the site that nobody visits, and the Runtime. A new version of the Runtime is tested inside the Runtime's own script, because no other script can open the database. The bucket and the stored builds have the project's ID. An ID is random, so nobody gets it twice. A deleted project leaves its name behind as used, because jobs and runs of workflows that carry it can arrive for months.
 
 ## How the Cloud site works
 
@@ -52,9 +52,11 @@ Only records change. Everything in Cloudflare has the project's ID or name, so a
 
 **The data of a project.** An import, a backup and a restore go between the command and the project's Runtime. The Cloud site opens a door to it: an address and a key, which works for 15 minutes and only for that purpose. The platform signs the key with a secret of the project, and the Runtime checks only the signature. A row in the database would prove nothing, because an admin writes into it during a restore. So somebody who may import can't make themselves an owner of Studio.
 
-Only the Cloud site reaches the database, with the platform's token: it exports it, takes the rows of a restore, and rewinds it. An export is the whole database, with the sign-ins of staff, so only admins get one. During a restore, an admin can write anything into the project's own database, also a trigger that stays there. That gives them nothing that they don't have: they can become an owner of Studio, and deploy code that reads and changes all of the data. It never reaches another project.
+Nobody reaches the database but the project's Runtime. The platform's token can delete it, with the script, and ask Cloudflare for a copy of it. A backup takes that copy through the Cloud site, because the command has no token. The copy has the sign-ins of staff, so only admins get one. The key for a restore runs any SQL, so the Cloud site gives it only while the project is being restored. An admin can then write anything into the project's own database, also a trigger that stays there, and the key still works for some minutes after the end. That gives them nothing that they don't have: they can become an owner of Studio, and deploy code that reads and changes all of the data. It never reaches another project.
 
-While `restoring` is set, the project has a Runtime that nobody else reaches. A deployment ends that. If some of the backup is in the database by then, the Runtime refuses to prepare the release, because the site would go online with half of the data. The restore can still go on afterwards.
+While `restoring` is set, the project has a Runtime and no site. From the first row of the backup until the last one, that Runtime answers only the restore, and nobody can sign in to Studio. A deployment ends `restoring`. If some of the backup is in the database by then, the Runtime refuses to prepare the release, because the site would go online with half of the data. The restore can still go on afterwards.
+
+**Where the data is.** Whoever makes a project says where most of its visitors are, and the page suggests the place where they are themselves. `converge` gives the place to the Runtime, and Cloudflare makes the object near there. Only the first request to an object counts, so `visitors` in the project's record never changes. To move a project, somebody makes another one for the new place and restores a backup there.
 
 A rewind is a record in `rewinds`, and the project's record names the open one. The run does it before anything else. If it fails after it began, today's records have to come back first. Until they are back, the rewind stays open, and the page doesn't say how it ended.
 
@@ -102,12 +104,13 @@ The project's record says what is wanted, and `converge` makes Cloudflare match 
 const outcome = await cloud.converge(project, { wanted, noteRelease, report });
 ```
 
-- `wanted()` reads the record. It gives `{ state: "online", build, runtime, domain }`, `{ state: "restoring", build, runtime, backup }`, `{ state: "offline", goesAt }` or `{ state: "deleted", goesAt }`, or `null` when the record names another run. Each also has `known`, the highest release that the record knows. `converge` calls it before each step.
+- `wanted()` reads the record. It gives `{ state: "online", build, runtime, domain, visitors }`, `{ state: "restoring", build, runtime, backup, visitors }`, `{ state: "offline", goesAt }` or `{ state: "deleted", goesAt }`, or `null` when the record names another run. Each also has `known`, the highest release that the record knows. `converge` calls it before each step.
 - `noteRelease(release)` writes the next `known` into the record. `converge` calls it before visitors get the release, and it has to work, or the next run takes the record for an old one.
 - An earlier `build` is a rollback, and a newer `runtime` is an upgrade. Both go through the same tests as a deployment.
 - `domain` is one of the project's own domains, once visitors reach the site there, or `null`. Links in emails then lead to it. A domain that isn't connected to the project is `refused`.
 - A build is `refused` until the secrets that its site needs are there. The reason names them. A site goes online without payment keys. After `setSecret` or `deleteSecret` for the `runtime`, call `converge` again. It tells the payment companies about the change, also about a new value of the same key.
-- `restoring` makes the storage and a Runtime that visitors and staff don't reach, for a project that has no data yet. Then `fillDatabase` and the files can come, and `online` after them. `backup` is the ID of the backup. A project with other data is `refused`.
+- `visitors` is where most of them are, or `null`. It only counts when the project's database is made, so it has to stay the same.
+- `restoring` makes the bucket and a Runtime with an empty database, for a project that has no data yet. Then the command can fill both through the door `restore`, and `online` comes after that. `backup` is the ID of the backup. A project with other data is `refused`.
 - `offline` keeps the data, the secrets and Studio. `deleted` deletes everything at once, also the webhooks at payment providers, so the record waits for its date before it asks for that. The project was `offline` with the same `goesAt` before.
 - `report(step)` hears what happens next, in words for a person.
 
@@ -188,8 +191,8 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `findLive` gives `live`: the `build` with its `format`, the `runtime` and the `release` that visitors get now, or `null` for a site that isn't online. `known` and `goesAt` are what the record should have. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
 - `openDoor` gives the address of the project's Runtime, and the headers with which it takes orders for one purpose: `import`, `backup` or `restore`.
-- `planBackup`, `listBackupFiles` and `exportDatabase` are the parts of a backup that need the project's D1 database, and `fillDatabase` is that part of a restore. `apps/cli/src/cloud` puts them together with the code that also works in an owner's account.
-- `findMoment` finds the state of the database at a time. D1 notes the time of a state only every two minutes, so `at` says from when the state really is. `rewind` takes the project back there. Right before it begins, it tells `note` the state from before, for whoever wants to undo it. It is `done` once the records fit the site, and `problem` says why they are today's again. With the `id` of a rewind that is over, it changes nothing.
+- `planBackup` says what a command has to know before it copies a project: the live release and the names of the secrets. `exportDatabase` gives Cloudflare's own copy of the database at one moment, as a ZIP, and answers `later` until Cloudflare has that moment. The files of a backup and all of a restore go through the doors, with the same code as in an owner's account.
+- `findMoment` gives the bookmark of the database's state at a time in the last 30 days, and refuses a time that has none. `rewind` takes the project back there. Right before it begins, it tells `note` the state from before, for whoever wants to undo it. It is `done` once the records fit the site, and `problem` says why they are today's again. With the `id` of a rewind that is over, it changes nothing.
 - `planDeployment` says what a deployment would do.
 - `listRuntimes` gives the versions that `publishRuntime` has stored, and `findFormats` the formats of a build with which one works. `refuseUpgrade` says why a live release can't get it.
 - `noteTime` and `lastTime` keep a time in the bucket. The Cloud site writes the same time into its records first, and finds out that it was restored if those have an earlier one.
@@ -239,39 +242,35 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | Links to sign in on the site  | 10 a minute, and 60 an hour  |
 | Backups                       | 3 a minute, and 10 an hour   |
 | Restores                      | 3 a minute, and 20 an hour   |
-| Steps of a restore, with 2 MB | 40 a minute                  |
 | Rewinds                       | 2 a minute, and 10 an hour   |
 
 A run that the platform keeps failing at waits longer each time, up to four minutes.
 
 | Call                                               | Requests                             |
 | -------------------------------------------------- | ------------------------------------ |
-| `converge` for a first deployment                  | 32, or 38 with search                |
-| `converge` for another build                       | 23                                   |
-| `converge` for another Runtime, or after a new key | about 30                             |
-| `converge` with nothing to do                      | 9                                    |
-| `converge` to make a project ready for a restore   | 15                                   |
-| `converge` to take a site offline                  | 6                                    |
-| `converge` to delete a project                     | about 20                             |
-| `putPreview`                                       | 10                                   |
+| `converge` for a first deployment                  | 24, or 29 with search                |
+| `converge` for another build                       | 18                                   |
+| `converge` for another Runtime, or after a new key | about 20                             |
+| `converge` with nothing to do                      | 6                                    |
+| `converge` to make a project ready for a restore   | 11                                   |
+| `converge` to take a site offline                  | 5                                    |
+| `converge` to delete a project                     | about 15                             |
+| `putPreview`                                       | 6                                    |
 | `endPreview`                                       | 1, or 0 without a preview            |
-| `setSecret`, `deleteSecret`                        | 8                                    |
+| `setSecret`, `deleteSecret`                        | 5, 6                                 |
 | `setDomain`                                        | 4 to 7                               |
 | `removeDomain`                                     | 3                                    |
-| `openDoor`, `linkForOwner`, `linkForAccount`       | 6                                    |
-| `planBackup`, `planDeployment`                     | 8, 7                                 |
-| `listBackupFiles`                                  | 7                                    |
-| `exportDatabase`                                   | 7, and 1 a second until it is ready  |
-| `fillDatabase`                                     | 1, and 1 more the first time         |
-| `findMoment`                                       | about 14                             |
-| `rewind`                                           | 22                                   |
-| `isNameTaken`, `findLive`                          | 4                                    |
+| `openDoor`, `linkForOwner`, `linkForAccount`       | 3                                    |
+| `planBackup`, `planDeployment`                     | 5                                    |
+| `exportDatabase`                                   | 5 each time that it is asked         |
+| `findMoment`, `rewind`                             | 3                                    |
+| `isNameTaken`, `findLive`                          | 3                                    |
 | `listSecrets`                                      | 2                                    |
 | `offerBuild`                                       | 0, or 4 to tidy up                   |
-| `reconcile`                                        | 11, and more pages for many projects |
+| `reconcile`                                        | 10, and more pages for many projects |
 | `domainRecords`, `publishRuntime`                  | 0                                    |
 
-Requests to R2's S3 API and to Artifacts don't count. So a new Runtime reaches about 35 projects in five minutes.
+Requests to R2's S3 API, to Artifacts and to a project's Runtime don't count. So a new Runtime reaches about 50 projects in five minutes. The numbers are from the pretend Cloudflare of the tests, where nothing has to be asked twice.
 
 ## What a site knows about its visitor
 
@@ -283,7 +282,7 @@ Requests to R2's S3 API and to Artifacts don't count. So a new Runtime reaches a
 
 ## How many projects fit
 
-Cloudflare's limits for a paid account in December 2026 are 1,000,000 D1 databases, 1,000,000 buckets and 50,000 Vectorize indexes. A project has at most two databases, a bucket and an index, and all its Workers are in dispatch namespaces, which have no limit. The databases above 100,000 and the indexes above 50,000 cost $0.10 a month each. So every project has an index of its own, and no Worker is bound to another project's passages.
+Cloudflare's limits for a paid account in December 2026 are 1,000,000 buckets and 50,000 Vectorize indexes. A project has a bucket and at most one index, and all its Workers are in dispatch namespaces, which have no limit. Each project's database is in an object of its own, and one can have 10 GB. An account can have 500 classes of objects, but the classes of scripts in a dispatch namespace don't count: on 26 December 2026, a trial with 520 projects had no trouble. The indexes above 50,000 cost $0.10 a month each. So every project has an index of its own, and no Worker is bound to another project's passages.
 
 The clock costs money for every project, also for one that nobody visits. It sends one message for each project every minute, and Cloudflare bills three operations for a message. That is about $50 a month for 1,000 projects.
 
@@ -297,6 +296,8 @@ If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. F
 
 The source of the projects needs nothing in the stack. Its namespace isn't in the stack either, so `destroy` leaves it. Delete it with `DELETE /accounts/<account>/artifacts/namespaces/<CLOUD_NAME>` once its repositories are gone. Cloudflare doesn't make a namespace again by itself if one with its name was deleted: `openSource` then fails with "Namespace is not active". Make it with `POST /accounts/<account>/artifacts/namespaces` and `{ "namespace": "<CLOUD_NAME>" }`.
 
+Two installations in one account can't have a project with the same name. Cloudflare names the place of a project's database after its Runtime's script, and that name can only be there once in an account, also across dispatch namespaces. The first deployment of the second project then fails with "Durable Object namespace name ... already in use". So give each installation an account of its own if their teams choose names.
+
 A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
 
 ## Put the Cloud site online
@@ -304,14 +305,14 @@ A new installation starts its clock up to 15 minutes later, because Cloudflare t
 It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
 1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
-2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed. It prints a JavaScript object, so write it as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, D1, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts.
+2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed. It prints a JavaScript object, so write it as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts. If customers can bring their own domains, it also needs SSL and Certificates for the zone of `SITES_DOMAIN`. Give it nothing else. It can delete every project, so keep it only in this secret.
 
-| Secret                                   | Value                                                                                               |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                                  |
-| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV, Vectorize and Artifacts |
-| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change                 |
-| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                             |
+| Secret                                   | Value                                                                               |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                  |
+| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and the token for it                                   |
+| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change |
+| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                             |
 
 3. Run `pnpm --filter @repo/cloud-site publish-runtime` with the same names as variables. It stores Pakshi's Runtime for the projects. The site gives the first version to everybody by itself.
 4. Run `npx pakshi deploy`, and `npx pakshi domain add` for its domain. The command looks for it at `https://cloud.arishi.dev`, or where `PAKSHI_CLOUD` says.
@@ -320,7 +321,7 @@ It is a site like any other, in its operator's own account. Its secrets have wha
 
 1. Run `publish-runtime` again. A minute later, the version is in Studio under "Versions of the Runtime". No project has it yet.
 2. Press "Try it on a project" for some projects. Each says under "Live version of the Runtime" that it worked, or under "Why it didn't work" why it kept the one before. Until step 3, it keeps the version that it tries.
-3. Press "Give it to all projects". From then on, four projects at a time get it, and each new deployment brings it. That takes about 120 of Cloudflare's requests a minute, of the 240 that all projects share.
+3. Press "Give it to all projects". From then on, four projects at a time get it, and each new deployment brings it. That takes about 80 of Cloudflare's requests a minute, of the 240 that all projects share.
 
 The page of the version says how many projects have it, how many wait, how many can't get it yet, and for which it didn't work.
 
@@ -332,9 +333,9 @@ To go back, press "Go back to it" on an earlier version.
 
 ## Backups
 
-**The projects.** The platform makes no backups of its own. D1 keeps each change of a project's database for 30 days, and `pakshi rewind` goes back to any minute of them. That is closer to a mistake than a nightly copy, costs nothing, and doesn't stop a site, which each export does. It doesn't help with three things:
+**The projects.** The platform makes no backups of its own. Cloudflare keeps every state of a project's database for 30 days, and `pakshi rewind` goes back to any time in them, or up to a few minutes before it. That is closer to a mistake than a nightly copy, and costs nothing. It doesn't help with three things:
 
-- **A database that is deleted.** Its history goes with it. So a project must stay for some days after somebody deletes it.
+- **A database that is deleted.** It goes with the script of the project's Runtime, and so does its history. So a project must stay for some days after somebody deletes it.
 - **Files.** R2 keeps no earlier versions. Pakshi never changes a file, and deletes one only a day after its last record is gone for good.
 - **The loss of the whole Cloudflare account.** Then only copies outside of it help. Its customers can make them with `pakshi backup`, and should for what they can't lose.
 
@@ -373,7 +374,7 @@ To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names i
 
 1. Deploy a stage of your own with `CLOUD_NAME=pakshi-try-cloud`, `EMAILS_A_DAY=2`, and domains in `arishi.dev`.
 2. Set `BUCKET_KEY_ID` and `BUCKET_KEY_SECRET` to keys for the bucket `pakshi-try-cloud-builds`. Without them, a Worker answers in place of R2's S3 API, and the scenario `uploads` says that it proves nothing about R2. With the keys it proves that a signed address takes one content only, and that the lease of a project and the claim on a domain have one winner.
-3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `domain`, `edge`, `offline`, `parity`, `preview`, `stop`, `uploads` or `worker`.
+3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `data`, `domain`, `edge`, `offline`, `parity`, `preview`, `stop`, `uploads` or `worker`.
 4. Delete the stage with `pnpm --filter @repo/cloud-infra run destroy --stage <name>`.
 
 If the script stops halfway, `node cloud/proof/scripts/clean.ts` deletes its projects.

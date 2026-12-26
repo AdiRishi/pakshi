@@ -104,7 +104,7 @@ export const countOrders = Effect.fnUntraced(function* () {
     ${count(hasStatus(sql, "paid"))} AS paid, ${count(hasStatus(sql, "ready"))} AS ready,
     ${count(hasStatus(sql, "sent"))} AS sent, ${count(hasStatus(sql, "collected"))} AS collected,
     ${count(hasStatus(sql, "cancelled"))} AS cancelled`;
-  return counts ?? (yield* Effect.die(new Error("D1 counted nothing.")));
+  return counts ?? (yield* Effect.die(new Error("The database counted nothing.")));
 });
 
 export const listAwaited = Effect.fnUntraced(function* () {

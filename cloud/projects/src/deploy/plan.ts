@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { filesMissing, checkLimits } from "../builds/offer.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { encodeBuild, listFiles } from "../builds/store.ts";
-import { findDatabases, type Project } from "../platform.ts";
+import type { Project } from "../platform.ts";
 import { listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { lookAt, refuseUsedName } from "./look.ts";
@@ -23,8 +23,8 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
   const { build } = yield* encodeBuild(manifest);
   const { site, runtime: liveRuntime, tags } = yield* lookAt(project);
   yield* refuseUsedName(project, tags);
-  const [runtime, secrets, databases, files] = yield* Effect.all(
-    [readRuntime(version), listSecrets(project), findDatabases(project), listFiles(project)],
+  const [runtime, secrets, files] = yield* Effect.all(
+    [readRuntime(version), listSecrets(project), listFiles(project)],
     { concurrency: "unbounded" },
   );
   yield* checkBuild(manifest, runtime, site, []);
@@ -33,9 +33,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
   const isLive = site?.build === build && site.runtime === version;
   const leftBehind =
     liveRuntime && !isLive
-      ? yield* (yield* openRuntime(project))(liveRuntime, { live: true }).leftBehind(
-          manifest.definition,
-        )
+      ? yield* (yield* openRuntime(project))().leftBehind(manifest.definition)
       : { values: [], keptUntil: 0 };
   return {
     /** The release that visitors get now, or `null`. */
@@ -43,8 +41,8 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
     steps: isLive
       ? []
       : [
-          ...(databases.database === null ? ["Create the database and the bucket"] : []),
-          ...(manifest.definition.search && databases.searchDatabase === null
+          ...(liveRuntime === null ? ["Create the database and the bucket"] : []),
+          ...(manifest.definition.search && liveRuntime?.search !== "yes"
             ? ["Create the search"]
             : []),
           ...(missing ? [`Upload ${missing === 1 ? "1 file" : `${missing} files`}`] : []),

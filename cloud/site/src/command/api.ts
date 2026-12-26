@@ -33,15 +33,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
-import {
-  exportDatabase,
-  fillDatabase,
-  finishRestore,
-  listFiles,
-  openDoor,
-  planBackup,
-  startRestore,
-} from "../data/data";
+import { exportDatabase, finishRestore, openDoor, planBackup, startRestore } from "../data/data";
 import { openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { endPreview, putPreview } from "../projects/previews";
@@ -278,8 +270,15 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
     .handle("openBackupDoor", () =>
       forProject((project) => openDoor(project, "backup"), Refused, NotNow),
     )
-    .handle("listFiles", () => forProject(listFiles, Refused, NotNow))
-    .handle("exportDatabase", () => forProject(exportDatabase, Refused, NotNow))
+    .handle("exportDatabase", ({ payload }) =>
+      Effect.map(
+        forProject((project) => exportDatabase(project, payload.bookmark), Refused, NotNow),
+        (body) =>
+          HttpServerResponse.raw(
+            new Response(body, { headers: { "Content-Type": "application/zip" } }),
+          ),
+      ),
+    )
     .handle("startRestore", ({ payload }) =>
       forProject(
         (project, caller) => startRestore(project, payload, accountIdOf(caller)),
@@ -289,9 +288,6 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
     )
     .handle("openRestoreDoor", () =>
       forProject((project) => openDoor(project, "restore"), Refused, NotNow),
-    )
-    .handle("fillDatabase", ({ payload }) =>
-      forProject((project) => fillDatabase(project, payload.statements), Refused, NotNow),
     )
     .handle("finishRestore", () => forProject(finishRestore, Refused, NotNow))
     .handle("rewind", ({ payload }) =>

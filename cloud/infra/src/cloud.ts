@@ -30,7 +30,7 @@ const settings = Config.all({
   emailsADay: Config.Int("EMAILS_A_DAY").pipe(Config.withDefault(200)),
 });
 
-/** What holds the projects. Without it they are gone. */
+/** What holds the projects. Without it they are gone, and their databases go with `runtimes`. */
 const createHolders = (prefix: string) =>
   Effect.gen(function* () {
     const namespace = (id: string, name: string) =>
@@ -39,7 +39,6 @@ const createHolders = (prefix: string) =>
       sites: yield* namespace("Sites", "sites"),
       runtimes: yield* namespace("Runtimes", "runtimes"),
       siteCandidates: yield* namespace("SiteCandidates", "site-candidates"),
-      runtimeCandidates: yield* namespace("RuntimeCandidates", "runtime-candidates"),
       previews: yield* namespace("Previews", "previews"),
       directory: yield* Cloudflare.KV.Namespace("Directory", { title: `${prefix}-directory` }),
       builds: yield* Cloudflare.R2.Bucket("Builds", {
@@ -114,8 +113,9 @@ export const cloud = Effect.gen(function* () {
       new Error(`You are signed in to the account ${accountId}, and not to ${account}.`),
     );
 
-  const { sites, runtimes, siteCandidates, runtimeCandidates, previews, directory, builds } =
-    yield* createHolders(prefix).pipe(Alchemy.RemovalPolicy.protect(isProduction));
+  const { sites, runtimes, siteCandidates, previews, directory, builds } = yield* createHolders(
+    prefix,
+  ).pipe(Alchemy.RemovalPolicy.protect(isProduction));
   const ofCustomers = sitesZone === sitesDomain ? yield* takeDomains(sitesZone) : null;
   const jobs = yield* Cloudflare.Queues.Queue("Jobs", { name: `${prefix}-jobs` });
   const deadJobs = yield* Cloudflare.Queues.Queue("DeadJobs", {
@@ -140,7 +140,6 @@ export const cloud = Effect.gen(function* () {
       SITES: sites,
       RUNTIMES: runtimes,
       SITE_CANDIDATES: siteCandidates,
-      RUNTIME_CANDIDATES: runtimeCandidates,
       PREVIEWS: previews,
       DIRECTORY: directory,
       JOBS: jobs,
@@ -173,7 +172,6 @@ export const cloud = Effect.gen(function* () {
     sites: sites.name,
     runtimes: runtimes.name,
     siteCandidates: siteCandidates.name,
-    runtimeCandidates: runtimeCandidates.name,
     previews: previews.name,
     directory: directory.namespaceId,
     builds: builds.bucketName,

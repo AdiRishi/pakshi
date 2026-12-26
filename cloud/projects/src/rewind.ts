@@ -1,4 +1,4 @@
-import { currentBookmark, findState, rewindDatabase, travelTo } from "@repo/deploy/shared";
+import { NoHistory, rewindDatabase } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -10,12 +10,16 @@ import { isRefusal, Later } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 
 /**
- * Finds what D1 still knows of a project's database at a time, before anybody wants it back. `at` is
- * the moment that it is from, up to some minutes earlier.
+ * Finds what Cloudflare still knows of a project's database at a time, before anybody wants it back.
+ * Cloudflare keeps the history of the site's object for 30 days, and notes the time of a state only
+ * every few minutes. So the state that it finds can be some minutes older than `at`, and nothing
+ * says by how much (measured on 26 Dec 2026: one known moment in 150 seconds of writes).
  */
 export const findMoment = Effect.fn("findMoment")(function* (project: Project, at: Date) {
-  const { database } = yield* openLive(project);
-  return yield* findState(database, at);
+  const { runtime } = yield* openLive(project);
+  const bookmark = yield* runtime.momentAt(at);
+  if (bookmark === null) return yield* new NoHistory({ at });
+  return { bookmark, at };
 });
 
 /**
@@ -24,7 +28,7 @@ export const findMoment = Effect.fn("findMoment")(function* (project: Project, a
  */
 const Written = Schema.fromJsonString(
   Schema.Struct({
-    /** What D1 calls the state from before. */
+    /** What the site's object calls the state from before. */
     wayBack: Schema.String,
     /** Why it failed. Today's records have to come back then. */
     problem: Schema.NullOr(Schema.String),
@@ -52,8 +56,8 @@ const openProgress = (project: Project, id: string) => {
 /**
  * Takes the records of a project back. It gives why that failed, or `null`, and in both cases the
  * site has records that fit it. It can stop anywhere, and the same call goes on. Once it is over, the
- * same `id` changes nothing any more. Right before anything is touched, `note` hears what D1 calls
- * the state from before.
+ * same `id` changes nothing any more. Right before anything is touched, `note` hears what the site's
+ * object calls the state from before.
  */
 export const rewind = Effect.fn("rewind")(function* (
   project: Project,
@@ -77,24 +81,18 @@ export const rewind = Effect.fn("rewind")(function* (
       yield* note(before.wayBack);
       return { problem: before.problem };
     }
-    const { database } = yield* openLive(project);
-    const wayBack = before?.wayBack ?? (yield* currentBookmark(database));
+    const { runtime, open } = yield* openLive(project);
+    const wayBack = before?.wayBack ?? (yield* runtime.momentNow).bookmark;
     if (!before) yield* progress.write({ wayBack, problem: null, isOver: false });
     yield* note(wayBack);
-    if (before) yield* travelTo(database, wayBack);
+    if (before) yield* runtime.goTo(wayBack);
 
     const end = Effect.fnUntraced(function* (problem: string | null) {
       yield* progress.write({ wayBack, problem, isOver: true });
       return { problem };
     });
     if (before && before.problem !== null) return yield* end(before.problem);
-    const problem = yield* rewindDatabase(database, {
-      at,
-      bookmark,
-      wayBack,
-      // With a new key each time.
-      openRuntime: Effect.map(openLive(project), ({ runtime }) => runtime),
-    }).pipe(
+    const problem = yield* rewindDatabase(open, { at, bookmark, wayBack }).pipe(
       Effect.as(null),
       Effect.catch(
         Effect.fnUntraced(function* (error) {

@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import { asText, type Stored } from "@repo/fields";
-import { staffRefusal } from "@repo/module/runtime";
+import { letOthersIn, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -47,6 +47,7 @@ export const exportRecords = Effect.fn("records.export")(function* (
       return yield* staffRefusal("too_many", forStaff.said("rowsAtMost", { most: mostRows }), {
         collection: collection.name,
       });
+    yield* letOthersIn;
   } while (cursor !== null);
 
   const fields = fieldsOf(definition);

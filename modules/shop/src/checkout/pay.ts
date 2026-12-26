@@ -40,7 +40,9 @@ const numberOf = Effect.fnUntraced(function* (order: OrderRow) {
       WHERE id = ${order.id} AND number IS NULL`,
     sql<{ number: number }>`SELECT number FROM shop_orders WHERE id = ${order.id}`,
   ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  return rows[0]?.number ?? (yield* Effect.die(new Error("D1 didn't return the number.")));
+  return (
+    rows[0]?.number ?? (yield* Effect.die(new Error("The database didn't return the number.")))
+  );
 });
 
 /**

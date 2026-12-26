@@ -47,7 +47,7 @@ const askAt = Effect.fnUntraced(function* (hostname: string, servers: readonly s
  * tells the payment providers.
  */
 const setMainAddress = Effect.fnUntraced(function* (
-  { runtime, database }: LiveSite,
+  { runtime, bucket }: LiveSite,
   address: string,
 ) {
   if (readText(runtime.live, addressBinding) === address) return;
@@ -59,7 +59,9 @@ const setMainAddress = Effect.fnUntraced(function* (
     tag: writeLabel(runtime.label),
   });
   yield* replaceLive(runtime, version);
-  yield* (yield* openRuntime(runtime, database))(version).activateAgain;
+  const live = (yield* openRuntime(runtime, bucket))();
+  yield* live.runs(version);
+  yield* live.activateAgain;
 });
 
 const mainOf = ({ site, runtime }: LiveSite) => readText(runtime.live, addressBinding) ?? site.url;

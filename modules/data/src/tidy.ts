@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Database, forgetOldReleases } from "@repo/module/runtime";
+import { Database, forgetOldReleases, letOthersIn } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -42,6 +42,7 @@ const forgetRecords = Effect.fnUntraced(function* (table: string, now: number) {
       ]),
     ]);
     if (old.length < atOnce) return;
+    yield* letOthersIn;
   }
 });
 
@@ -61,6 +62,7 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
         sql`DELETE FROM pakshi_entries WHERE collection = ${collection} AND id = ${id}`,
       ]);
     if (old.length < atOnce) return;
+    yield* letOthersIn;
   }
 });
 

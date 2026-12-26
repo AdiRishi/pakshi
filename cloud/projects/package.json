@@ -6,6 +6,8 @@
   "exports": {
     ".": "./dist/index.js",
     "./testing": "./tests/serve.ts",
+    "./testing/listen": "./tests/listen.ts",
+    "./testing/own-site": "./tests/own-site.ts",
     "./testing/pass-on": "./tests/pass-on.ts"
   },
   "scripts": {

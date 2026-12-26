@@ -25,7 +25,6 @@ import {
 declare global {
   namespace Cloudflare {
     interface Env {
-      SEARCH: D1Database;
       FILES: R2Bucket;
       IMAGES: ImagesBinding;
     }
@@ -104,7 +103,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     layer: searchLayer.pipe(
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(Layer.mergeAll(followChanges, nobody)),
-      Layer.provideMerge(SearchIndex.layer(env.SEARCH, meaning)),
+      Layer.provideMerge(SearchIndex.layer(meaning)),
       Layer.provideMerge(
         filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
       ),
@@ -169,7 +168,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     /** What the clock starts every night to forget old releases. */
     tidy: () => site.runJob("data.tidy", {}),
     /** What the word index holds, whether somebody can find it or not. */
-    passages: async () => (await env.SEARCH.prepare("SELECT text FROM passages").all()).results,
+    passages: () => site.rows("SELECT text FROM passages"),
     find: (words: string, asked: Asked = {}) =>
       ask("search.find", { words, languages: asked.languages ?? null }, asked),
     like: (collection: string, id: string, asked: Asked = {}) =>

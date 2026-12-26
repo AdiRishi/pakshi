@@ -1,5 +1,12 @@
 import { isPreviewName } from "@repo/cloud-edge/names";
-import { accountId, fakeAccount, type FakeVersion, fakeRuntime } from "@repo/testing/cloudflare";
+import {
+  accountId,
+  fakeAccount,
+  type FakeVersion,
+  fakeRuntime,
+  namespaceOf,
+  newDatabase,
+} from "@repo/testing/cloudflare";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -20,7 +27,7 @@ const Metadata = Schema.fromJsonString(
         name: Schema.String,
         type: Schema.String,
         text: Schema.optionalKey(Schema.String),
-        id: Schema.optionalKey(Schema.String),
+        class_name: Schema.optionalKey(Schema.String),
         json: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
         bucket_name: Schema.optionalKey(Schema.String),
         index_name: Schema.optionalKey(Schema.String),
@@ -35,6 +42,13 @@ const Metadata = Schema.fromJsonString(
       Schema.Struct({
         jwt: Schema.String,
         config: Schema.Struct({ run_worker_first: Schema.Boolean }),
+      }),
+    ),
+    migrations: Schema.optionalKey(
+      Schema.Struct({
+        new_tag: Schema.String,
+        old_tag: Schema.optionalKey(Schema.String),
+        new_sqlite_classes: Schema.Array(Schema.String),
       }),
     ),
   }),
@@ -53,8 +67,13 @@ const Written = Schema.Array(
 );
 const NewHostname = Schema.Struct({ hostname: Schema.String });
 
-interface FakeScript extends Metadata {
+interface FakeScript extends Omit<Metadata, "migrations"> {
   readonly code: string;
+  readonly modules: FakeVersion["modules"];
+  /** What Cloudflare calls the state of the script's classes. */
+  readonly migrationTag: string | null;
+  /** The classes of objects that it has. Each object keeps its data until the script goes. */
+  readonly classes: readonly string[];
   /** The hash of each file by its path. */
   readonly files: ReadonlyMap<string, string>;
 }
@@ -68,7 +87,7 @@ const refuse = (status: number, code: number, message: string) =>
 
 /**
  * An account with an installation of Pakshi Cloud, and the edge in front of its projects. The rules
- * are those that a real account showed on 25 Dec 2026.
+ * are those that a real account showed on 25 and 26 Dec 2026.
  */
 export function fakeCloud() {
   const account = fakeAccount();
@@ -108,26 +127,49 @@ export function fakeCloud() {
     const files = session?.files ?? new Map<string, string>();
     if ([...files.values()].some((hash) => !uploaded.has(`${key} ${hash}`)))
       return refuse(400, 10021, "The files are not complete.");
-    const isGone = ({ type, id = "", index_name = "" }: Metadata["bindings"][number]) =>
-      (type === "d1" && !account.databases.has(id)) ||
-      (type === "vectorize" && !account.indexes.has(index_name));
+    const isGone = ({ type, index_name = "" }: Metadata["bindings"][number]) =>
+      type === "vectorize" && !account.indexes.has(index_name);
     if (metadata.bindings.some(isGone)) return refuse(400, 10021, "It is bound to nothing.");
+    const before = scripts.get(key);
+    const { migrations, ...settings } = metadata;
+    if (migrations && (migrations.old_tag ?? null) !== (before?.migrationTag ?? null))
+      return refuse(412, 10079, "The migration starts from another tag than the script has.");
+    const classes = [...(before?.classes ?? []), ...(migrations?.new_sqlite_classes ?? [])];
+    const isUnknown = ({ type, class_name = "" }: Metadata["bindings"][number]) =>
+      type === "durable_object_namespace" && !classes.includes(class_name);
+    if (metadata.bindings.some(isUnknown))
+      return refuse(400, 10061, "The script has no such class of Durable Objects.");
+    const modules = await Promise.all(
+      [...form].flatMap(([name, file]) =>
+        name === "metadata" || !(file instanceof File)
+          ? []
+          : [
+              file.arrayBuffer().then((bytes) => ({
+                name,
+                content_type: file.type,
+                content_base64: Buffer.from(bytes).toString("base64"),
+              })),
+            ],
+      ),
+    );
     const code = await new Response(form.get(metadata.main_module)).text();
     if (code === "foo()")
       return refuse(400, 10021, "Uncaught ReferenceError: foo is not defined\n  at index.js:1:1\n");
     const given = new Set(metadata.bindings.map(({ name }) => name));
-    const kept = scripts
-      .get(key)
-      ?.bindings.filter(
-        ({ type, name }) => metadata.keep_bindings.includes(type) && !given.has(name),
-      );
+    const kept = before?.bindings.filter(
+      ({ type, name }) => metadata.keep_bindings.includes(type) && !given.has(name),
+    );
     const script: FakeScript = {
-      ...metadata,
+      ...settings,
       bindings: [...metadata.bindings, ...(kept ?? [])],
       code,
+      modules,
       files,
+      migrationTag: migrations?.new_tag ?? before?.migrationTag ?? null,
+      classes,
     };
     scripts.set(key, script);
+    if (classes.length && !account.databases.has(key)) account.databases.set(key, newDatabase(key));
     const version = `${key} ${bindingOf(script, "VERSION")?.json?.id}`;
     if (!behind.has(version)) behind.set(version, script);
     return answer({});
@@ -156,8 +198,18 @@ export function fakeCloud() {
     }
     if (request.method === "PUT" && part === undefined) return putScript(key, request);
     if (request.method === "GET" && part === undefined)
-      return answer({ script: script ? { id: name, tags: script.tags } : null });
+      return answer({
+        script: script ? { id: name, tags: script.tags, migration_tag: script.migrationTag } : null,
+      });
     if (!script) return refuse(404, 10007, "This Worker does not exist on your account.");
+    if (part === "bindings")
+      return answer(
+        script.bindings.map(({ name, type, class_name }) => ({
+          name,
+          type,
+          ...(class_name !== undefined && { class_name, namespace_id: namespaceOf(key) }),
+        })),
+      );
     if (part === "secrets") {
       const secrets = script.bindings.filter(({ type }) => type === "secret_text");
       if (request.method === "GET") return answer(secrets.map(({ name }) => ({ name })));
@@ -172,6 +224,8 @@ export function fakeCloud() {
       return answer({});
     }
     scripts.delete(key);
+    // Cloudflare deletes the objects of a script with it.
+    account.databases.delete(key);
     return answer(null);
   }
 
@@ -339,17 +393,16 @@ export function fakeCloud() {
 
   async function askRuntime(name: string, request: Request, url: URL) {
     if (areRuntimesSilent) return new Response("<html>Cloudflare has a problem.", { status: 503 });
-    const isCandidate = request.headers.has("Pakshi-Candidate");
-    const key = `${isCandidate ? installation.runtimeCandidates : installation.runtimes}/${name}`;
+    const key = `${installation.runtimes}/${name}`;
+    const newest = scripts.get(key);
     const script =
-      behind.get(`${key} ${request.headers.get("Pakshi-Version")}`) ?? scripts.get(key);
-    const database = account.databases.get((script && bindingOf(script, "DB")?.id) ?? "");
+      (newest && behind.get(`${key} ${bindingOf(newest, "VERSION")?.json?.id}`)) ?? newest;
+    const database = account.databases.get(key);
     if (!script || !database) return new Response("Nothing here", { status: 404 });
     const version: FakeVersion = {
       ...script,
       id: bindingOf(script, "VERSION")?.json?.id ?? "",
       workerFirst: script.assets?.config.run_worker_first === true,
-      modules: [],
       annotations: { "workers/tag": "" },
       bindings: script.bindings.map(({ name, type, text, bucket_name }) => ({
         name,
@@ -400,7 +453,6 @@ export function fakeCloud() {
     if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
     if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
     if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) return bucketApi(request, url);
-    if (url.hostname === "exports.example") return account.fetch(request);
     if (url.hostname === `${accountId}.artifacts.cloudflare.net`)
       return artifacts.git(request, url);
     if (url.hostname === "cloudflare-dns.com") {

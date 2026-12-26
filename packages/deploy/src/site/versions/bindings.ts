@@ -1,8 +1,8 @@
 import { type SiteDefinition } from "@repo/definition";
-import { ownBindings } from "@repo/definition/hosting";
+import { ownBindings, type Place, placeNames, places } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
-import type { NewBinding } from "../../cloudflare/workers.ts";
+import type { NewBinding, Version } from "../../cloudflare/workers.ts";
 import { studioBinding } from "./assets-record.ts";
 
 // What the two Workers of a site are bound to. A site in its owner's account and a project on Pakshi
@@ -13,6 +13,9 @@ export const sharedSecret = "PAKSHI_SECRET";
 export const addressBinding = "SITE_ADDRESS";
 /** The Runtime's own address, for links to Studio in emails to staff. */
 const studioAddressBinding = "STUDIO_ADDRESS";
+
+/** Where Cloudflare makes the site's object, which has the database. */
+const placeBinding = "LOCATION_HINT";
 
 const ownNames: ReadonlySet<string> = new Set(ownBindings);
 /** A secret that Pakshi made, and that nobody has to know. */
@@ -36,24 +39,25 @@ const named = (bindings: {
 }): readonly NewBinding[] =>
   Object.entries(bindings).flatMap(([name, binding]) => (binding ? [{ ...binding, name }] : []));
 
+/** The class of the site's object, as the Runtime's code exports it. */
+export const siteObjectClass = "SiteObject";
+
 export const runtimeBindings = ({
-  database,
+  place,
   bucket,
-  search,
+  searchIndex,
   address,
   studioAddress,
-  version,
   ...host
 }: {
-  readonly database: string;
+  /** `null` to let Cloudflare choose one near whoever asks first. */
+  readonly place: Place | null;
   readonly bucket: string;
   /** `null` for a site that never had a search. */
-  readonly search: { readonly database: string; readonly index: string } | null;
+  readonly searchIndex: string | null;
   readonly address: string;
   /** Where staff open Studio. */
   readonly studioAddress: string;
-  /** Pakshi's version, with a hash of the Runtime's files. */
-  readonly version: string;
   readonly JOBS: HostBinding;
   readonly EMAIL: HostBinding;
   readonly SITE: HostBinding;
@@ -61,7 +65,7 @@ export const runtimeBindings = ({
   readonly CANDIDATE: HostBinding | null;
   /** `null` where the owner pays for Workers AI. */
   readonly HOURS_HEARD_A_DAY: HostBinding | null;
-  /** Names this version when a deployment asks who answers. */
+  /** Names the version of the Worker, so that a command knows when new settings are in use. */
   readonly VERSION: HostBinding;
   readonly PAKSHI_SECRET: HostBinding;
   /**
@@ -71,20 +75,27 @@ export const runtimeBindings = ({
   readonly PAKSHI_KEY: HostBinding;
 }) =>
   named({
-    DB: { type: "d1", id: database },
+    OBJECT: { type: "durable_object_namespace", class_name: siteObjectClass },
+    ...(place !== null && { [placeBinding]: { type: "plain_text", text: places[place].hint } }),
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
     AI: { type: "ai" },
     [studioBinding]: { type: "assets" },
-    ...(search && {
-      SEARCH: { type: "d1", id: search.database },
-      VECTORS: { type: "vectorize", index_name: search.index },
-    }),
+    ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },
     [studioAddressBinding]: { type: "plain_text", text: studioAddress },
-    PAKSHI_VERSION: { type: "plain_text", text: version },
     ...host,
   });
+
+/** Whether a version of the Runtime Worker has the class. */
+export const hasSiteObject = ({ bindings = [] }: Pick<Version, "bindings">) =>
+  bindings.some(({ class_name }) => class_name === siteObjectClass);
+
+/** The place for which a Runtime's object was made, or `null` if nobody chose one. */
+export const readPlace = ({ bindings = [] }: Pick<Version, "bindings">) => {
+  const hint = bindings.find(({ name }) => name === placeBinding)?.text;
+  return placeNames.find((name) => places[name].hint === hint) ?? null;
+};
 
 /** The secrets in the definition come on top, from where the owner has put them. */
 export const siteBindings = (

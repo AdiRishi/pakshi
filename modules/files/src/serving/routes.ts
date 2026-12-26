@@ -1,5 +1,5 @@
 import { imageWidths } from "@repo/definition/wire";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, storedBody } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -82,9 +82,10 @@ export const fileRoutes = HttpRouter.use(
       const { width } = asked.value;
 
       const lasting = isPublic ? "public, max-age=31536000, immutable" : "private, no-cache";
-      const respond = (body: ReadableStream | null, status: number, more: Record<string, string>) =>
+      /** The Worker in front of the site's object sends the bytes that `more` names. */
+      const respond = (status: number, more: Record<string, string>) =>
         HttpServerResponse.raw(
-          new Response(body, {
+          new Response(null, {
             status,
             headers: { ...harmless, ...presentation(file), "Cache-Control": lasting, ...more },
           }),
@@ -94,35 +95,35 @@ export const fileRoutes = HttpRouter.use(
       const smaller = width !== undefined && width < file.width && file.type !== "image/gif";
       // The bytes of a file never change, so its ID and the width say everything.
       const tag = `"${file.id}${smaller ? `-${width}` : ""}"`;
-      if (headers["if-none-match"]?.includes(tag)) return respond(null, 304, { ETag: tag });
+      if (headers["if-none-match"]?.includes(tag)) return respond(304, { ETag: tag });
 
+      const original = storage.keyOf(file.id);
       if (smaller) {
-        const copy = yield* storage.readCopy(file.id, width);
+        const copy = yield* storage.findCopy(file.id, width);
         if (copy)
-          return respond(copy.body, 200, {
+          return respond(200, {
+            ...storedBody({ key: copy.key }),
             "Content-Type": "image/webp",
             "Content-Length": String(copy.size),
             ETag: tag,
           });
-      }
-
-      const fresh = headers["if-range"] === undefined || headers["if-range"] === tag;
-      const part = smaller || !fresh ? null : readRange(headers["range"], file.bytes);
-      if (part === "outside")
-        return respond(null, 416, {
-          "Cache-Control": "no-store",
-          "Content-Range": `bytes */${file.bytes}`,
-        });
-      const object = yield* storage.read(file.id, part ?? undefined);
-      if (!object)
-        return yield* Effect.die(new Error(`The bucket doesn't have the file ${file.id}.`));
-      // The copy failed. The next visitor may get one, so nobody may keep this answer.
-      if (smaller)
-        return respond(object.body, 200, {
+        // The copy failed. The next visitor may get one, so nobody may keep this answer.
+        return respond(200, {
+          ...storedBody({ key: original }),
           "Cache-Control": "no-store",
           "Content-Length": String(file.bytes),
         });
-      return respond(object.body, part ? 206 : 200, {
+      }
+
+      const fresh = headers["if-range"] === undefined || headers["if-range"] === tag;
+      const part = fresh ? readRange(headers["range"], file.bytes) : null;
+      if (part === "outside")
+        return respond(416, {
+          "Cache-Control": "no-store",
+          "Content-Range": `bytes */${file.bytes}`,
+        });
+      return respond(part ? 206 : 200, {
+        ...storedBody({ key: original, ...(part && { range: part }) }),
         "Accept-Ranges": "bytes",
         "Content-Length": String(part?.length ?? file.bytes),
         ETag: tag,

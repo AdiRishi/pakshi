@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { learn } from "./learn.ts";
-import { openIndex, SearchIndex } from "./search-index.ts";
+import { SearchIndex } from "./search-index.ts";
 import { howItIsMade, update } from "./update.ts";
 import { putOnList, selectNames, type Waiting } from "./waiting.ts";
 
@@ -20,7 +20,7 @@ const madeForThis = Effect.fnUntraced(function* ({
   languages,
   collections,
 }: SiteDefinition) {
-  const { sql } = (yield* openIndex).passages;
+  const { sql } = (yield* SearchIndex).passages;
   const [index] = yield* sql<{ id: string }>`SELECT id FROM this_index`;
   const searched = Object.entries(search).map(([name, fields]) => [
     name,
@@ -38,7 +38,7 @@ const listEverything = Effect.fnUntraced(function* (searched: readonly string[],
   const { sql, batch } = yield* Database;
   const { names } = yield* Published;
   const published = yield* Effect.forEach(searched, names);
-  const known = yield* (yield* openIndex).passages.sql<{ collection: string; id: string }>`
+  const known = yield* (yield* SearchIndex).passages.sql<{ collection: string; id: string }>`
     SELECT DISTINCT collection, entry AS id FROM passages`;
   yield* batch([
     ...published.map((entries) => putOnList(sql, entries)),
@@ -101,7 +101,7 @@ const doNextPart = Effect.fnUntraced(function* (searched: readonly string[], mad
 const isLeftBehind = Effect.gen(function* () {
   const { sql } = yield* Database;
   const [made] = yield* sql`SELECT 1 FROM pakshi_search_made_for`;
-  if (!made || (yield* SearchIndex) === null) return false;
+  if (!made) return false;
   return !(yield* storedDefinitions).some(({ search }) => search);
 });
 

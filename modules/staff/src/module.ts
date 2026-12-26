@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { defineModule, doing } from "@repo/module/runtime";
+import { defineModule, doing, type SiteStorage } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
@@ -67,15 +67,15 @@ export const staffModule = defineModule(team, {
 });
 
 export interface StaffOptions {
-  readonly db: D1Database;
+  readonly storage: SiteStorage;
   /** Signs what browsers keep and locks the secrets of authenticator apps. It must never change. */
   readonly secret: Redacted.Redacted;
 }
 
 /** What the two doors of Studio need to know a browser. */
-export const staffLayer = ({ db, secret: shared }: StaffOptions) => {
+export const staffLayer = ({ storage, secret: shared }: StaffOptions) => {
   // The files module has the same key. Another text makes another key, so nothing signed there is
   // valid here.
   const secret = `pakshi staff ${Redacted.value(shared)}`;
-  return Layer.mergeAll(Browsers.layer({ db, secret }), Signatures.layer(secret));
+  return Layer.mergeAll(Browsers.layer({ storage, secret }), Signatures.layer(secret));
 };

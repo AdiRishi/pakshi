@@ -1,6 +1,6 @@
 import { codeFrom } from "@repo/testing/authenticator";
+import { inObject } from "@repo/testing/site-object";
 import { getMigrations } from "better-auth/db/migration";
-import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { openAuth } from "../../src/sign-in/better-auth.ts";
@@ -103,8 +103,11 @@ it("gives a new password once by email, and ends what the old one had opened", a
 
 it("has the tables that this version of Better Auth expects", async () => {
   await openStudio();
-  const { options } = openAuth({ db: env.DB, secret: "x".repeat(32), origin: "https://a.example" });
-  const plan = await getMigrations(options);
+  const plan = await inObject((storage) =>
+    getMigrations(
+      openAuth({ storage, secret: "x".repeat(32), origin: "https://a.example" }).options,
+    ),
+  );
   expect(plan.toBeCreated).toEqual([]);
   expect(plan.toBeAdded).toEqual([]);
   expect(plan.toBeAddedIndexes).toEqual([]);

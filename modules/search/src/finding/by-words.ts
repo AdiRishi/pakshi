@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import { passageColumns, type Passage } from "../indexing/passages.ts";
-import { openIndex } from "../indexing/search-index.ts";
+import { SearchIndex } from "../indexing/search-index.ts";
 import { wordsOf } from "../text/words.ts";
 import type { Among } from "./among.ts";
 
@@ -15,7 +15,7 @@ const mostEntries = 50;
 
 /** How much each word says. One that most passages have says little, in any language. */
 const weigh = Effect.fnUntraced(function* (words: readonly string[]) {
-  const { sql } = (yield* openIndex).passages;
+  const { sql } = (yield* SearchIndex).passages;
   // Close enough to how many there are, and it reads one row instead of all.
   const [last] = yield* sql<{ number: number | null }>`SELECT max(number) AS number FROM passages`;
   const counts = yield* sql<{ term: string; doc: number }>`SELECT term, doc
@@ -36,7 +36,7 @@ export const matchWords = Effect.fnUntraced(function* (
   leastShare: number,
   { collections, besides }: Among,
 ) {
-  const { sql } = (yield* openIndex).passages;
+  const { sql } = (yield* SearchIndex).passages;
   const weights = [...(yield* weigh([...new Set(wordsOf(text, language))]))].toSorted(
     ([, a], [, b]) => b - a,
   );

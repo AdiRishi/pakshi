@@ -73,7 +73,7 @@ const dropFrom = Effect.fnUntraced(function* (
   const keys = fields.map(({ key }) => key);
   const inMore = keysIn("more");
   yield* batch([
-    // D1 refuses to drop a column that an index or a trigger uses.
+    // SQLite refuses to drop a column that an index or a trigger uses.
     ...indexes.map((name) => sql.unsafe<object>(`DROP INDEX IF EXISTS ${identifier(name)}`)),
     ...keys.map((key) =>
       sql.unsafe<object>(`DROP TRIGGER IF EXISTS ${identifier(`${table} ${key}`)}`),

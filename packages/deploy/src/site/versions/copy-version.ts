@@ -58,6 +58,10 @@ export const copyVersion = Effect.fn("copyVersion")(function* (
       flags: version.compatibility_flags ?? [],
     },
     bindings: [...bindings.values()].flatMap((binding) => binding ?? []),
+    // Cloudflare refuses to deploy a version that leaves out a class which the Worker has.
+    objects: (version.bindings ?? []).flatMap(({ type, class_name }) =>
+      type === "durable_object_namespace" && class_name !== undefined ? [class_name] : [],
+    ),
     assets: uploaded && {
       proof: uploaded.proof,
       workerFirst: bindings.has(studioBinding),

@@ -18,7 +18,9 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { quickClock } from "./clock.ts";
-import { readPage, runtimeOf } from "./project.ts";
+import { readPage, runtimeOf, siteOf } from "./project.ts";
+
+export { siteOf };
 
 /** A site in its owner's Cloudflare account, and what the `pakshi` command does with it. */
 export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) {
@@ -37,7 +39,12 @@ export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) 
   );
   const run = <A, E>(work: Effect.Effect<A, E, Layer.Success<typeof layers>>) =>
     Effect.runPromise(Effect.provide(work, layers));
-  const deploymentOf = (build: SiteBuild) => ({ name, build, runtime: runtimeOf("first") });
+  const deploymentOf = (build: SiteBuild) => ({
+    name,
+    visitors: null,
+    build,
+    runtime: runtimeOf("first"),
+  });
   return {
     account,
     deploy: (build: SiteBuild) =>

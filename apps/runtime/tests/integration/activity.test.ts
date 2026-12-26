@@ -1,9 +1,9 @@
 import type { SiteDefinition } from "@repo/definition";
 import type { activity } from "@repo/kernel/contract";
 import type { InputOf } from "@repo/module/contract";
-import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { inDatabase } from "../support/database.ts";
 import {
   advanceTo,
   openAsColleague,
@@ -93,12 +93,12 @@ it("writes down who changed what, and what was there before", async () => {
 
 it("saves no change without its line", async () => {
   const { olga, version } = await openDesk();
-  await env.DB.exec("ALTER TABLE pakshi_activity RENAME TO gone");
+  await inDatabase((sql) => sql.exec("ALTER TABLE pakshi_activity RENAME TO gone"));
   const values = { name: "Mallory" };
   await expect(olga.call("records.change", { ...booking, version, values })).rejects.toThrow(
     "Pakshi could not do this",
   );
-  await env.DB.exec("ALTER TABLE gone RENAME TO pakshi_activity");
+  await inDatabase((sql) => sql.exec("ALTER TABLE gone RENAME TO pakshi_activity"));
   expect((await olga.call("records.open", booking)).record.values).toMatchObject({ name: "Asha" });
 });
 

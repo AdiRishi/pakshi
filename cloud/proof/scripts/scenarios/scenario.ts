@@ -26,7 +26,7 @@ export const online = (
   build: string,
   { version }: { readonly version: string },
   domain: string | null = null,
-): Wish => ({ state: "online", build, runtime: version, domain });
+): Wish => ({ state: "online", build, runtime: version, domain, visitors: "asia" });
 
 const patience = 240_000;
 /** Asks again until the answer is right, and gives up after four minutes. */

@@ -31,7 +31,7 @@ export const stopDeploymentEverywhere = (when: {
     expect(await walks.converge(), `stopped at request ${at}`).toMatchObject({ status: "done" });
     expect(await walks.page()).toMatchObject({ page: "new", trusted: true });
     expect((await walks.page())?.release).toBe(walks.activated());
-    expect([walks.account.databases.size, walks.account.buckets.size]).toEqual([2, 2]);
+    expect([walks.account.databases.size, walks.account.buckets.size]).toEqual([1, 2]);
     expect([...walks.account.indexes]).toEqual([
       [
         "try-walks-id-search-1",

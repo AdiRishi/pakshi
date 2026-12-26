@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { openCloud, type Installation, type Project, type Wish } from "@repo/cloud-projects";
-import type { packBuild } from "@repo/deploy";
+import { backupCalls, databaseCalls, type packBuild } from "@repo/deploy";
+import * as Effect from "effect/Effect";
 
 import { account, bucketKeys, token } from "./account.ts";
+import { onComputer } from "./on-computer.ts";
 
 export type Packed = ReturnType<typeof packBuild>;
 
@@ -47,10 +49,26 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     return { outcome, seconds, calls: calls - before };
   };
 
+  /** What a command asks the project's Runtime, with a key for one purpose. */
+  const openRuntime = async (purpose: "backup" | "restore") => {
+    const outcome = await cloud.openDoor(project, purpose);
+    if (outcome.status !== "done") throw new Error(outcome.reason);
+    const { url, headers } = outcome;
+    const door = { who: "The Runtime", url, headers: Effect.succeed(headers) };
+    return { ...backupCalls(door), ...databaseCalls(door) };
+  };
+
   return {
     project,
     cloud,
     converge,
+    openRuntime,
+    /** Reads the project's database, which only its Runtime can open. Gives a list for each row. */
+    async query(sql: string) {
+      const { askDatabase } = await openRuntime("restore");
+      const [rows = []] = await onComputer(askDatabase([{ sql }]), passOn);
+      return rows;
+    },
     count,
     want: (next: Wish) => {
       wanted = next;

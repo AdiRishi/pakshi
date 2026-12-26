@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import { findPassages, type Passage } from "../indexing/passages.ts";
-import { openIndex } from "../indexing/search-index.ts";
+import { SearchIndex } from "../indexing/search-index.ts";
 import { closestAtOnce, type MeaningFailed, type Vector } from "../meaning/meaning.ts";
 import type { Among } from "./among.ts";
 
@@ -22,7 +22,7 @@ const orWordsOnly = (error: MeaningFailed) =>
 /** What a text means, or `null` if nobody can say now. */
 export const readMeaning = Effect.fnUntraced(
   function* (text: string, as: "question" | "passage") {
-    const vector: Vector | null = yield* (yield* openIndex).meaning.vectorOf(text, as);
+    const vector: Vector | null = yield* (yield* SearchIndex).meaning.vectorOf(text, as);
     return vector;
   },
   Effect.catchTag("MeaningFailed", (error) => Effect.as(orWordsOnly(error), null)),
@@ -36,7 +36,7 @@ export const readMeaning = Effect.fnUntraced(
 export const matchMeaning = Effect.fnUntraced(
   function* (vector: Vector | null, language: string, entries: number, among: Among) {
     if (!vector) return noMatches;
-    const { meaning } = yield* openIndex;
+    const { meaning } = yield* SearchIndex;
     const matches: MeaningMatch[] = [];
     const seen = new Set<string>();
     for (let round = 0; round < mostRounds && seen.size < entries; round += 1) {

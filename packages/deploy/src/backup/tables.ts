@@ -31,11 +31,16 @@ export const readSchema = (database: DatabaseSync): readonly SchemaItem[] =>
   Schema.decodeUnknownSync(Items)(database.prepare(readSchemaSql).all());
 
 const isTable = ({ type }: SchemaItem) => type === "table";
-/** The command itself has made one of them, to prove who it is. */
-export const tableStatements = (schema: readonly SchemaItem[]) =>
-  schema
+const isVirtual = ({ sql }: SchemaItem) => sql.startsWith("CREATE VIRTUAL TABLE");
+
+/** A virtual table, such as a word index, makes the tables that hold its rows itself. */
+export const tableStatements = (schema: readonly SchemaItem[]) => {
+  const virtual = schema.filter(isVirtual);
+  return schema
     .filter(isTable)
+    .filter(({ name }) => !virtual.some((owner) => name.startsWith(`${owner.name}_`)))
     .map(({ sql }) => sql.replace(/^CREATE TABLE /u, "CREATE TABLE IF NOT EXISTS "));
+};
 export const otherStatements = (schema: readonly SchemaItem[], type: "index" | "trigger") =>
   schema.flatMap((item) => (item.type === type ? [item.sql] : []));
 

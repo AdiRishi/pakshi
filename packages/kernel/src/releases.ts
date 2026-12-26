@@ -1,4 +1,3 @@
-import { createDeployers } from "@repo/definition/hosting";
 import { StoredDefinition } from "@repo/module/host";
 import {
   type Release,
@@ -29,14 +28,11 @@ export const releaseMigrations: Migrations = [
     `CREATE TABLE pakshi_restores (
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT`,
   ],
-  // On Pakshi Cloud nothing else makes it, and the rule for a backup names it.
-  [createDeployers],
 ];
 
 export const releasesModule: Module = {
   id: "releases",
   migrations: releaseMigrations,
-  backup: { without: ["pakshi_deployers"] },
 };
 
 const Stored = Schema.Struct({ number: Schema.Int, definition: StoredDefinition });
@@ -76,7 +72,8 @@ export const addRelease = Effect.fn("addRelease")(function* (definition: Release
   const [added] = yield* sql<{ number: number }>`INSERT INTO pakshi_releases
     (number, definition, prepared_at)
     SELECT coalesce(max(number), 0) + 1, ${text}, ${now} FROM pakshi_releases RETURNING number`;
-  if (!added) return yield* Effect.die(new Error("D1 didn't return the number of the release."));
+  if (!added)
+    return yield* Effect.die(new Error("The database didn't return the number of the release."));
   return added.number;
 });
 
