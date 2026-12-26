@@ -71,6 +71,10 @@ export const ar = translation<typeof en>()({
   "mail.sentText": "مرحبًا {name}، لقد أرسلنا طلبك {number}.",
   "mail.ready": "طلبك {number} جاهز",
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
+  "mail.link": "الرابط الجديد لطلبك {number}",
+  "mail.linkHeading": "الرابط الجديد لطلبك",
+  "mail.linkText":
+    "مرحبًا {name}، هذا هو الرابط الجديد لطلبك {number}. لم يعد الرابط في رسائلنا السابقة يعمل.",
   "mail.unpaid": "أُلغي طلبك {number}",
   "mail.unpaidHeading": "أُلغي طلبك",
   "mail.unpaidText":
@@ -97,6 +101,14 @@ export const ar = translation<typeof en>()({
     other: "أُعيدت {count} قطعة.",
   },
   "page.sent": "أرسلنا طلبك في {day}",
+  "page.arrived": "وصل طلبك",
+  "page.partArrived": "وصل جزء من طلبك",
+  "page.arrivedOn": "وصل في {day}.",
+  "page.notArrived": "لم يصلك الطرد",
+  "page.notArrivedWhy": "نحن على علم بذلك وسنتواصل معك.",
+  "page.parcelNotArrived": "لم يصلك هذا الطرد.",
+  "page.again": "نعيد إرسال طلبك",
+  "page.againWhy": "لم يصلك الطرد الأول. سنكتب إليك عندما يُشحن الجديد.",
   "page.partSent": "جزء من طلبك في الطريق",
   "page.parcel": "الطرد {number}",
   "page.cancelled": {

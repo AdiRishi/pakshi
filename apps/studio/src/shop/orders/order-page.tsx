@@ -1,9 +1,10 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { Loaded, Notice, useFormat, type Action, type LinkAction } from "@repo/ui";
+import { Loaded, Notice, toast, useFormat, type Action, type LinkAction } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import {
+  Link2,
   MapPin,
   PackageMinus,
   PackageOpen,
@@ -12,7 +13,7 @@ import {
   Undo2,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useHistoryOf } from "../../activity/use-history.tsx";
 import { ask } from "../../api.ts";
@@ -32,12 +33,14 @@ import type { Items as Chosen } from "./counts.tsx";
 import { Happened } from "./happened.tsx";
 import { Items } from "./items.tsx";
 import { JustDoneNotice } from "./just-done.tsx";
+import { NewLink } from "./new-link.tsx";
 import { First } from "./next-step.tsx";
 import { OrderMark } from "./order-mark.tsx";
 import { ParcelList } from "./parcel-list.tsx";
 import { Return } from "./return.tsx";
 import { useSlips } from "./slips.tsx";
-import { useOrderCall } from "./use-order-call.ts";
+import { Stranded } from "./stranded.tsx";
+import { isOurs, useOrderCall } from "./use-order-call.ts";
 import { isStillHere, nameOf, useQueue } from "./use-queue.ts";
 import { words } from "./words.ts";
 
@@ -81,7 +84,7 @@ export function OrderPage() {
   return <OneOrder key={order.id} order={order} />;
 }
 
-type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer";
+type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer" | "new link";
 
 function OneOrder({ order: saved }: { order: Order }) {
   const text = useWords(words);
@@ -110,6 +113,15 @@ function OneOrder({ order: saved }: { order: Order }) {
   });
 
   const here = isStillHere(order);
+  const name = nameOf(order);
+  const wasHere = useRef(here);
+  const isTyping = useRef(false);
+  useEffect(() => {
+    // What somebody was typing is gone with the field.
+    if (wasHere.current && !here && isTyping.current && !isOurs(id))
+      toast.warning(text.isGoneMeanwhile(name));
+    wasHere.current = here;
+  }, [here, id, name, text]);
   const isWithBuyer = order.lines.some(({ withBuyer }) => withBuyer > 0);
   const isPlaced = status !== "started" && status !== "cancelled";
   const canRefund = can("payments.refund") && payment !== undefined;
@@ -150,6 +162,11 @@ function OneOrder({ order: saved }: { order: Order }) {
             icon: <MapPin aria-hidden />,
             onAction: () => setOpen("buyer"),
           }),
+          ...when(status !== "started" && can("orders.edit"), {
+            label: text.newLink,
+            icon: <Link2 aria-hidden />,
+            onAction: () => setOpen("new link"),
+          }),
           ...when(canLeaveOut !== "none" && can("orders.edit"), {
             label: text.leaveOut,
             icon: <PackageMinus aria-hidden />,
@@ -188,8 +205,17 @@ function OneOrder({ order: saved }: { order: Order }) {
         <NewestNote about={{ kind: "order", collection: null, id }} />
       </div>
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
-        <First order={order} findNext={queue.findNext} onChoose={setChosen} payment={payment} />
+        <First
+          order={order}
+          findNext={queue.findNext}
+          onChoose={setChosen}
+          onType={(isIt) => {
+            isTyping.current = isIt;
+          }}
+          payment={payment}
+        />
       </div>
+      <Stranded order={order} />
       <JustDoneNotice />
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
         <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
@@ -207,6 +233,7 @@ function OneOrder({ order: saved }: { order: Order }) {
         isOpen={open === "buyer"}
         onOpenChange={(isOpen) => setOpen(isOpen ? "buyer" : undefined)}
       />
+      {open === "new link" && <NewLink order={order} onClose={close} />}
       {open === "leave out" && <Return order={order} from="shelf" onClose={close} />}
       {open === "return" && <Return order={order} from="buyer" onClose={close} />}
       {open === "cancel" && <Cancel order={order} onClose={close} />}

@@ -1,6 +1,7 @@
 import { refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
+import { partsOfVersion } from "./build/runtime-build.ts";
 import { listLiveVersions, listVersions } from "./cloudflare/workers.ts";
 import { report } from "./progress.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
@@ -12,14 +13,18 @@ import { switchTo } from "./site/versions/switch.ts";
 
 /**
  * Goes back to an earlier release, or to the one before the live one. Data stays as it is, because
- * a release only ever adds to the database.
+ * a release only ever adds to the database. The release gets the version of the Runtime again that it
+ * had, with its modules by other authors, or the live one if that isn't there any more:
+ * `hasOtherModules` says that this one has modules.
  */
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
   const { site, runtime, bucket, release: live } = yield* lookAtLiveSite(name);
-  const client = (yield* openRuntime(runtime, bucket))();
+  const open = yield* openRuntime(runtime, bucket);
+  const { releases, runtimes } = yield* open().status;
+  const versionOf = (release: number) => releases.find((one) => one.release === release)?.version;
   if (wanted === live) {
-    yield* client.activate(live);
-    return { release: live, from: live };
+    yield* open().activate(live);
+    return { release: live, from: live, hasOtherModules: false };
   }
 
   const [all, wereLive] = yield* Effect.all([listVersions(name), listLiveVersions(name)], {
@@ -42,7 +47,9 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   if (!target) return yield* new NoSuchRelease({ release: wanted, available });
 
   const { release, format, label } = target;
-  const refused = refuseFormat(format, (yield* client.status).accepts);
+  const own = versionOf(release);
+  const { accepts } = yield* open(own ?? undefined).status;
+  const refused = refuseFormat(format, accepts);
   if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
   const sameSecrets = label.secrets === site.label.secrets;
   if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);
@@ -53,6 +60,7 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
         change: new Map(),
         tag: writeLabel({ ...label, secrets: site.label.secrets }),
       });
-  yield* switchTo(site, { version, release }, client);
-  return { release, from: live };
+  yield* switchTo(site, { version, release }, open());
+  const hasOtherModules = !own && partsOfVersion(runtimes.live).added !== null;
+  return { release, from: live, hasOtherModules };
 });

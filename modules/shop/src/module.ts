@@ -30,7 +30,7 @@ import { buyers, eraseOrders } from "./customers/orders-of.ts";
 import { getOrder } from "./order-page/open.ts";
 import { orderRoutes } from "./order-page/page.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
-import { orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
+import { orderLink, orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
 import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
@@ -89,7 +89,7 @@ export const shopModule: Module<PaymentsServices | Collections | Couriers | File
   finds: findOrders,
   waits: findWaiting,
   attention: findAttention,
-  emails: [orderSent, orderReady, orderUnpaid],
+  emails: [orderSent, orderReady, orderUnpaid, orderLink],
   prepare: ({ shop }) => {
     const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
     return unknown.length

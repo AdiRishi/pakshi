@@ -1,5 +1,8 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import type { SiteDefinition } from "@repo/definition";
 import { fromPakshi, noAddedModules } from "@repo/definition/hosting";
@@ -51,14 +54,19 @@ const readIds = (module: { readonly default: { readonly modules: readonly { id: 
  * whoever deploys it would only hear that something went wrong.
  */
 async function checkStart(code: string, added: readonly One[]) {
-  const file = `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
-  const ids = await import(/* @vite-ignore */ file).then(readIds, (cause: unknown) => {
-    const why = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(
-      `The modules that src/site.ts adds can't start: ${added.map(({ id }) => id).join(", ")}. ${why}`,
-      { cause },
-    );
-  });
+  // Each line of a stack trace names the file, so the code itself can't be the name.
+  const folder = await mkdtemp(join(tmpdir(), "pakshi-modules-"));
+  const file = join(folder, "added-modules.mjs");
+  await writeFile(file, code);
+  const ids = await import(/* @vite-ignore */ pathToFileURL(file).href)
+    .then(readIds, (cause: unknown) => {
+      const why = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(
+        `The modules that src/site.ts adds can't start: ${added.map(({ id }) => id).join(", ")}. ${why}`,
+        { cause },
+      );
+    })
+    .finally(() => rm(folder, { recursive: true }));
   for (const { id, package: name } of added)
     if (!ids.includes(id))
       throw new Error(

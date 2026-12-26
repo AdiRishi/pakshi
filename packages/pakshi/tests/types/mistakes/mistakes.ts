@@ -1646,3 +1646,21 @@ await school.system.data.courses.drafts.publish("id");
 // 371. A visitor's page writes a draft
 // @ts-expect-error
 await school.data.courses.drafts.create({ title: "Raag Yaman" });
+const hall = defineSite({ ...basics, data: {}, secrets: ["DOOR_KEY"] });
+hall.webhook("door", {
+  signedWith: { secret: "DOOR_KEY", as: "standard" },
+  input: { person: field.text(), at: field.datetime() },
+  run: ({ input }) => look([input.person.length, input.at.getTime()]),
+});
+// 372. A webhook signed with a secret that the site doesn't have
+hall.webhook("printer", {
+  // @ts-expect-error
+  signedWith: { secret: "PRINTER_KEY", as: "standard" },
+  run: () => {},
+});
+// 373. A sender that Pakshi doesn't know, without its name for a message
+// @ts-expect-error
+hall.webhook("scale", {
+  signedWith: { secret: "DOOR_KEY", as: { header: "X-Signature", hmac: "sha256" } },
+  run: () => {},
+});

@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import {
+  activatePath,
   addedModulesFile,
   createRewinding,
   type DeployerPurpose,
@@ -51,6 +52,8 @@ export interface FakeDatabase {
   isResting: boolean;
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
+  /** The version of the Runtime that each release has. */
+  readonly versionsOf: Map<number, string>;
 }
 
 /** Keeps the state of now under a time, as Cloudflare does for 30 days, and gives its place. */
@@ -154,6 +157,16 @@ function runBatch({ sql }: FakeDatabase, { batch }: typeof Batch.Type) {
   }
 }
 
+/** The object gives a release its own version when somebody makes it live, if the script has that one. */
+async function versionToActivate(request: Request, script: Script, { versionsOf }: FakeDatabase) {
+  if (new URL(request.url).pathname !== activatePath) return null;
+  const { release } = await Schema.decodeUnknownPromise(Schema.Struct({ release: Schema.Int }))(
+    await request.clone().json(),
+  );
+  const its = versionsOf.get(release);
+  return its !== undefined && runtimesIn(script).includes(its) ? its : null;
+}
+
 /** The deployment API of the Runtime Worker, with one rule of a payments module. */
 export async function fakeRuntime(
   version: FakeVersion,
@@ -175,7 +188,10 @@ export async function fakeRuntime(
   if (codeOf(entrance).includes("broken shell"))
     return new Response("<html>Worker threw exception</html>", { status: 500 });
   // Only a deployment names a version, and it is the shell that looks for it.
-  const own = request.headers.get(versionHeaderName) ?? liveRuntimeOf(version, database);
+  const own =
+    request.headers.get(versionHeaderName) ??
+    (await versionToActivate(request, version, database)) ??
+    liveRuntimeOf(version, database);
   if (!runtimesIn(version).includes(own))
     return new Response("This Runtime has no such version.", { status: 404 });
   if (!(await isAllowed(request, hasKey))) return new Response("Not found", { status: 404 });
@@ -211,6 +227,10 @@ export async function fakeRuntime(
         accepts: acceptedFormats,
         live: database.live,
         runtimes: { live: liveRuntimeOf(version, database), all: runtimesIn(version) },
+        releases: [...database.versionsOf].map(([release, its]) => ({
+          release,
+          version: runtimesIn(version).includes(its) ? its : null,
+        })),
       });
     case "/deploy/problems":
       return Response.json({ problems: [] });
@@ -281,7 +301,9 @@ export async function fakeRuntime(
           'payments.currencies names "strype", and Pakshi can\'t collect money with that.',
         );
       database.preparedBy = own;
-      return Response.json({ release: database.releases.push(definition) });
+      const release = database.releases.push(definition);
+      database.versionsOf.set(release, own);
+      return Response.json({ release });
     }
     case "/deploy/activate": {
       const { release } = await Schema.decodeUnknownPromise(Schema.Struct({ release: Schema.Int }))(
@@ -295,6 +317,8 @@ export async function fakeRuntime(
       database.isResting = false;
       database.sql.exec(`DROP TABLE IF EXISTS ${restoredTable}`);
       database.live = release;
+      database.liveRuntime = own;
+      database.versionsOf.set(release, own);
       database.activatedBy = version.id;
       return Response.json({ live: release });
     }

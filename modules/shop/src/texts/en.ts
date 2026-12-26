@@ -61,6 +61,10 @@ export const en = {
   "mail.sentText": "Hello {name}, we have sent your order {number}.",
   "mail.ready": "Your order {number} is ready",
   "mail.readyText": "Hello {name}, your order {number} is ready. You can come for it.",
+  "mail.link": "The new link to your order {number}",
+  "mail.linkHeading": "The new link to your order",
+  "mail.linkText":
+    "Hello {name}, here is the new link to your order {number}. The link in our earlier emails doesn't work any more.",
   "mail.unpaid": "Your order {number} is cancelled",
   "mail.unpaidHeading": "Your order is cancelled",
   "mail.unpaidText":
@@ -83,6 +87,15 @@ export const en = {
   "page.collected": "You have collected your order",
   "page.returned": { one: "One of them came back.", other: "{count} of them came back." },
   "page.sent": "We sent your order on {day}",
+  "page.arrived": "Your order has arrived",
+  "page.partArrived": "A part of your order has arrived",
+  "page.arrivedOn": "It arrived on {day}.",
+  "page.notArrived": "Your parcel didn't reach you",
+  "page.notArrivedWhy": "We know about it and will get in touch with you.",
+  "page.parcelNotArrived": "This parcel didn't reach you.",
+  "page.again": "We're sending your order again",
+  "page.againWhy":
+    "The first parcel didn't reach you. We'll write to you when the new one is on its way.",
   "page.partSent": "A part of your order is on its way",
   "page.parcel": "Parcel {number}",
   "page.cancelled": { one: "One of them was left out.", other: "{count} of them were left out." },

@@ -43,6 +43,12 @@ interface JobsOptions {
   readonly begin: (() => void) | null;
 }
 
+/**
+ * When a job is due that waits for the release that saved it: never, in milliseconds, until that one or
+ * a later one is live. It goes when its release is forgotten.
+ */
+export const never = Number.MAX_SAFE_INTEGER;
+
 /** Work that happens after the answer. The site's object does it, from a table of its database. */
 export class Jobs extends Context.Service<
   Jobs,
