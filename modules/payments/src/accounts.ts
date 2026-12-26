@@ -11,28 +11,30 @@ import { manageUrl } from "./starting/addresses.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
 interface Moved {
-  readonly guest: string;
+  /** `null` in a browser that has bought nothing yet. */
+  readonly guest: string | null;
   readonly account: string;
   readonly email: string;
 }
 /**
  * What a browser bought before somebody signed in belongs to their account from then on. A computer
- * can have several users, so what somebody bought with another address stays theirs.
+ * can have several users, so what somebody bought with another address stays theirs. A bill that the
+ * business wrote to this address is theirs in any browser.
  */
 export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }: Moved) {
   const { sql, payments, subscriptions } = yield* Books;
   const isMine = (address: Statement<object>) => sql`lower(${address}) = lower(${email})`;
   const moved = { accountId: account, guest: null };
   const ofGuest = sql`payer ->> 'guest' = ${guest}`;
-  const paid = sql`SELECT payment_id FROM payments_attempts
-    WHERE ${ofGuest} AND state IN ('processing', 'paid')`;
   // Until the money is there, only the attempt has the address that they typed.
   const typed = sql`(SELECT payer ->> 'email' FROM payments_attempts a
     WHERE a.payment_id = payments.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1)`;
+  // Whoever starts or pays something with an address that they typed has a browser. Without one, the
+  // business wrote it.
   yield* payments.updateAll(
     sql`account_id IS NULL AND ((guest = ${guest}
         AND ${isMine(sql`coalesce(buyer_email, ${typed}, ${email})`)})
-      OR (id IN (${paid}) AND ${isMine(sql`buyer_email`)}))`,
+      OR (guest IS NULL AND ${isMine(sql`buyer_email`)}))`,
     moved,
   );
   yield* subscriptions.updateAll(

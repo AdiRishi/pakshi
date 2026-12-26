@@ -120,15 +120,18 @@ it("lets a browser without a cookie find what it paid, and nobody from before", 
   for (const who of [anna, fresh]) expect(await who.payment(id)).toBeNull();
 });
 
-it("gives a bill that a guest paid to the account with its address", async () => {
+it("gives an account the bills that the business wrote to its address", async () => {
   const { site, id, url, anna } = await openBill(typed("asha"));
   await anna.payAt(url);
-  const signIn = (account: string) =>
-    site.during(tell(accounts, "moved", { guest: "guest-a", account, ...typed(account) }));
-  await signIn("ben");
+  // Somebody else typed her address, which can be a slip or a lie.
+  const other = await anna.start({ title: "A gift", ...typed("asha") });
+  const signIn = (account: string, guest: string | null) =>
+    site.during(tell(accounts, "moved", { guest, account, ...typed(account) }));
+  await signIn("ben", "guest-a");
+  await signIn("asha", null);
   expect(await browserOf(site, "ben", "guest-a").payment(id)).toBeNull();
-  await signIn("asha");
   const asha = browserOf(site, "asha");
   expect(await asha.payment(id)).toMatchObject({ status: "paid", accountId: "asha" });
+  expect(await asha.payment(other.id)).toBeNull();
   await asha.refund(id);
 });

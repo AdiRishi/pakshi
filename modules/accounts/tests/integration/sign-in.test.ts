@@ -42,8 +42,12 @@ it("signs somebody in with a code, and brings them and their cart back", async (
     { name: "account.joined", event: { account: { email: asha } } },
   ]);
 
+  // What waits for an address moves in a browser without a cookie too.
+  await site.rows("INSERT INTO carts VALUES ('tom&asha@home.xn--p1ai')");
   const other = site.browser();
   await signIn(site, other, "tom&asha@home.xn--p1ai");
+  const tom = accountIn(await site.ask("accounts.current", {}, { visitor: visitorOf(other) }));
+  expect(await site.rows("SELECT owner FROM carts")).toContainEqual({ owner: tom.id });
   expect(visitorOf(other).session).not.toBeNull();
   const third = site.browser();
   for (const email of ["josé@home.example", "aſha@home.example"]) {

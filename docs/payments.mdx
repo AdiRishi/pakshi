@@ -229,7 +229,7 @@ async function askForTheRest(bookingId: string) {
 
 **Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer. Who that is depends on what you pass:
 
-- **With an email in `buyer`, or an account, the bill is theirs,** whoever pays. The receipt and the invoice go to them, and the grandmother can't give the money back.
+- **With an email in `buyer`, or an account, the bill is theirs,** whoever pays. The receipt and the invoice go to them, and the grandmother can't give the money back. Once they sign in with that email, `site.payments` has it for them.
 - **With neither, the buyer is whoever pays it.** The page asks them for an email. If several people open the `url`, the one whose money arrived counts.
 - **A new plan belongs to whoever pays the first time,** unless an account started it. It's their card, so they have to be able to stop it.
 
