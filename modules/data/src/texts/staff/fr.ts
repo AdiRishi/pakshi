@@ -9,6 +9,8 @@ export const fr = translation<typeof en>()({
   "address.inUse": "Cette page a cette adresse en ce moment. Donnez-lui-en d'abord une autre.",
   "address.itself":
     "Une page ne peut pas être sous elle-même, ni sous une page qui est déjà sous elle.",
+  "address.met":
+    "« {title} » dans {collection} a l'adresse {path}, ou l'a eue avant. Choisissez-en une autre pour cette page.",
   "address.taken":
     "Une autre page a l'adresse « {slug} », ou l'a eue avant. Choisissez-en une autre.",
   "address.takenBelow":
@@ -182,6 +184,12 @@ export const fr = translation<typeof en>()({
   "elsewhere.waits":
     "« {item} » n'est pas encore sur la page en {languages}. Publiez aussi cette langue pour l'y mettre.",
   "elsewhere.gone": "« {item} » disparaît aussi de la page en {languages}.",
+  "move.languages":
+    "La page se déplace aussi en {languages}, car toutes les langues partagent la page au-dessus.",
+  "move.below": {
+    one: "{count} page en dessous suit. Son ancienne adresse mène à la nouvelle.",
+    other: "{count} pages en dessous suivent. Leurs anciennes adresses mènent aux nouvelles.",
+  },
   "elsewhere.empty":
     "« {field} » n'aurait pas assez à montrer en {languages}. Publiez aussi cette langue.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",

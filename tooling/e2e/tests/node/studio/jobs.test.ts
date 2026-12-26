@@ -551,6 +551,7 @@ it("moves the pages below a page along with it", async () => {
   await openPage(page, "Website", "Guides for families");
   await page.getByRole("link", { name: "Starting school" }).click();
   await page.getByRole("textbox", { name: "Web address" }).fill("first-day");
+  await expect(page.getByText("1 page below this one moves along.")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
   await expect(messagesOn(page).getByText("It's online")).toBeVisible();

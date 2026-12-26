@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { inDatabase, rows } from "../support/database.ts";
 import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const translated = true;
@@ -15,6 +16,13 @@ const lePhare = siteOf({
         slug: { kind: "slug", from: "title", under: "parentId", translated },
       },
     },
+    articles: {
+      made: "content",
+      label: "Reports",
+      path: "/$language/news/$slug",
+      fields: { title: { kind: "text" }, slug: { kind: "slug", from: "title" } },
+    },
+    contact: { made: "single", label: "Contact us", path: "/$language/contact", fields: {} },
   },
 });
 const languages = ["en", "fr"];
@@ -50,7 +58,7 @@ async function openPages() {
     const offline = await olga.call("content.unpublish", { collection: "pages", id, languages });
     revisions.set(id, offline.revision);
   };
-  return { save, publish, write, takeOffline };
+  return { olga, save, publish, write, takeOffline };
 }
 
 /** The page that a visitor gets at a slug, with its address. */
@@ -89,6 +97,74 @@ it("puts pages below others, and takes them along to another address", async () 
   expect(await pageAt("team/board")).toEqual(["board", "/en/team/board"]);
   const sitemap = await onSite("/sitemap.xml");
   expect(await sitemap.text()).toContain("/en/team/board<");
+});
+
+it("moves a page in every language in which it is online, and says so before", async () => {
+  const { olga, save, publish, write } = await openPages();
+  await write("about", ["About", "À propos"]);
+  await write("who", ["Who", "Qui"]);
+  await write("team", ["Team", "Équipe"], "about");
+  await write("board", ["Board", "Bureau"], "team");
+  await save("team", "en", { parentId: "who" });
+  await save("team", "fr", { slug: "groupe" });
+  const team = { collection: "pages", id: "team" };
+  expect(await olga.call("content.left_out", { ...team, languages: ["en"] })).toEqual([
+    "The page moves in French too, because all languages share the page above.",
+    "1 page below this one moves along. Its old address leads to the new one.",
+  ]);
+  await publish("team", ["en"]);
+  expect(await pageAt("who/team/board")).toEqual(["board", "/en/who/team/board"]);
+  // The new French address that somebody wrote waits until French is published.
+  expect(await pageAt("a-propos/equipe", "fr")).toEqual(["team", "/fr/qui/equipe"]);
+  expect(await pageAt("qui/equipe/bureau", "fr")).toEqual(["board", "/fr/qui/equipe/bureau"]);
+  expect((await olga.call("content.open", team)).tree).toEqual({ above: "who", below: 1 });
+});
+
+it("refuses an address that a page of another collection has", async () => {
+  const { olga, save, publish, write } = await openPages();
+  const report = { collection: "articles", id: "storm" };
+  const { revision } = await olga.call("content.save_draft", {
+    ...report,
+    language: "en",
+    values: { title: "Storm" },
+    seo: null,
+    revision: null,
+  });
+  await olga.call("content.publish", { ...report, languages, revision });
+  await write("news", ["Older news", "Anciennes"]);
+  await write("storm", ["Storm", "Tempête"], "news");
+  await save("news", "en", { slug: "news" });
+  await expect(publish("news")).rejects.toThrow(
+    '"Storm" in Reports has the address /en/news/storm, or had it before.',
+  );
+  expect(await pageAt("older-news/storm")).toEqual(["storm", "/en/older-news/storm"]);
+  await save("contact", "en", { title: "Contact" });
+  await expect(publish("contact", ["en"])).rejects.toThrow('"Contact us"');
+});
+
+it("moves thousands of pages without holding up the site", async () => {
+  const { save, publish, write } = await openPages();
+  await write("about", ["About", "À propos"]);
+  await write("team", ["Team", "Équipe"], "about");
+  const many = 3000;
+  const numbers = `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${many})`;
+  await inDatabase((sql) => {
+    sql.exec(`${numbers} INSERT INTO pakshi_addresses (collection, key, language, slug, entry, since)
+      SELECT collection, key, language, slug || '/' || i, 'below-' || i, since
+      FROM pakshi_addresses, n WHERE entry = 'team'`);
+    sql.exec(`${numbers} INSERT INTO content_pages (id, language, published_at, "slug:slug")
+      SELECT 'below-' || i, language, published_at, "slug:slug" || '/' || i
+      FROM content_pages, n WHERE id = 'team'`);
+  });
+  await save("about", "en", { slug: "who-we-are" });
+  const start = performance.now();
+  await publish("about");
+  // It took five seconds when each row looked through the whole list of the others.
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(
+    await rows(`SELECT count(*) AS moved FROM content_pages
+    WHERE "slug:slug" LIKE 'who-we-are/team/%'`),
+  ).toEqual([{ moved: many }]);
 });
 
 it("refuses a page below itself, and one below a page without an address", async () => {

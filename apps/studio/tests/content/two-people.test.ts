@@ -82,6 +82,7 @@ function openPage(start: readonly Item[]) {
       seoFromEntry: seo,
     })),
     addresses: [],
+    tree: null,
     actions: [],
     described: {},
     titles: [],

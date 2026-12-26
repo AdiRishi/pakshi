@@ -206,8 +206,10 @@ function listAbove(slug: string) {
 ```
 
 - **The slug has every page above in it,** such as `about/team/board`. The route that takes all of it is `src/routes/$.tsx`, and TanStack Router gives it as `params._splat`. In Studio and in an import, staff write only the last part.
-- **When a page gets another address, or goes below another page, those below it move along.** The addresses until then lead to the new ones.
+- **When a page gets another address, or goes below another page, those below it move along.** The addresses until then lead to the new ones. All languages share the page above, so a page moves in every language in which it is online, also if staff publish only one. Studio says so before.
 - **A page needs one above it that has been published.** Studio says so. With several languages, that is so in each. If the page above goes offline later, the ones below stay online at their addresses.
+- **No two pages have one address,** also not in two collections. With `/$slug` here and `/news/$slug` for articles, a page "Storm" below a page "News" is refused if an article has that address.
+- **A [menu](#menus) has two levels,** and staff arrange it themselves. For a menu that follows the tree, however deep it is, list the pages with their `parentId`.
 
 ## An address
 

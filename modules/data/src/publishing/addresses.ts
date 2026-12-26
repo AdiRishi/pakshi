@@ -38,7 +38,7 @@ export interface ChosenAddress extends Address {
   readonly wrong?: { readonly why: "itself" | "none"; readonly above: string };
 }
 
-interface ToAddress {
+export interface ToAddress {
   readonly id: string;
   readonly values: ReadonlyMap<string, Stored>;
 }
@@ -176,6 +176,25 @@ const chooseNext = Effect.fnUntraced(function* (
   }
   return chosen;
 });
+
+/**
+ * An entry with the languages in which it is online as well. All of them share the page above, so if
+ * one goes below another page, the others go along, and nothing else of theirs changes.
+ */
+export function withOthersOnline(
+  { definition }: Collection,
+  { id, values }: ToAddress,
+  online: readonly string[],
+): ToAddress {
+  const [first] = values.values();
+  const unders = slugFields(fieldsOf(definition)).flatMap(({ under, translated }) =>
+    under !== undefined && translated ? [under] : [],
+  );
+  if (!first || !unders.length) return { id, values };
+  const place = Object.fromEntries(unders.map((under) => [under, first[under] ?? null]));
+  const others = online.filter((language) => !values.has(language));
+  return { id, values: new Map([...values, ...others.map((one) => [one, place] as const)]) };
+}
 
 const slugFields = (fields: Fields) =>
   Object.entries(fields).flatMap(([field, options]) => {

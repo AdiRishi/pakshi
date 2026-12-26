@@ -35,7 +35,6 @@ import { ReferenceField } from "./reference.tsx";
 import { Show } from "./show.tsx";
 import { TranscriptField } from "./transcript.tsx";
 import {
-  isBlank,
   isNeeded,
   readAddress,
   readBoolean,
@@ -133,7 +132,7 @@ function Input({ beside, ...props }: EditPropsBeside) {
     case "text":
       return <TextEdit {...props} field={field} />;
     case "slug":
-      return <SlugEdit {...props} field={field} beside={beside} />;
+      return <SlugEdit {...props} field={field} />;
     case "number":
       return <NumberEdit {...props} field={field} />;
     case "amount":
@@ -287,26 +286,22 @@ function TextEdit({ value, onChange, ...props }: EditProps<"text">) {
   );
 }
 
-function SlugEdit({ value, onChange, beside, ...props }: EditPropsBeside<"slug">) {
+function SlugEdit({ value, onChange, ...props }: EditProps<"slug">) {
   const text = useWords(words);
-  const { collection, language } = useEditing();
+  const { collection, language, addressAbove = "" } = useEditing();
   const { address } = useSite();
   const path = useCollection(collection)?.path;
   const own = useOwn(props);
   const slug = readText(value) ?? "";
   const { host } = new URL(address);
-  const { under } = props.field;
-  const above = under !== undefined && !isBlank(beside[under]) ? "…/" : "";
-  const page = path?.replace("$language", language).replace(/\$[^/]+/u, above + (slug || "…"));
+  const page = path
+    ?.replace("$language", language)
+    .replace(/\$[^/]+/u, addressAbove + (slug || "…"));
   return (
     <TextField
       {...own}
       label={props.field.label ?? text.address}
-      {...(page !== undefined && {
-        hint: [text.addressHint(host + page), under !== undefined && text.addressesBelow]
-          .filter(Boolean)
-          .join(" "),
-      })}
+      {...(page !== undefined && { hint: text.addressHint(host + page) })}
       isRequired={false}
       type="url"
       placeholder={text.addressFollows}
