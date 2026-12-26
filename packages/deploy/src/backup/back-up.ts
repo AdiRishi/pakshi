@@ -16,7 +16,8 @@ import {
   type DatabaseCalls,
   openRuntime,
 } from "../site/asking/runtime-client.ts";
-import { lookAtLiveSite } from "../site/finding/look.ts";
+import { NotDeployed } from "../site/errors.ts";
+import { findRuntime } from "../site/finding/look.ts";
 import { siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
@@ -175,9 +176,11 @@ const takeExport = Effect.fnUntraced(function* <
 });
 
 export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
-  const { site, runtime, bucket, release } = yield* lookAtLiveSite(name);
+  const { site, runtime, bucket, release: known } = yield* findRuntime(name);
   const { id: account } = yield* Account;
   const live = (yield* openRuntime(runtime, bucket))();
+  const release = known ?? (yield* live.status).live;
+  if (release === null) return yield* new NotDeployed({ site: name });
   const namespace = runtime.live.bindings?.find(
     ({ class_name }) => class_name === siteObjectClass,
   )?.namespace_id;

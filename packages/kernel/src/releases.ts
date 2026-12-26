@@ -15,10 +15,11 @@ import type { Statement } from "effect/sql/Statement";
 export const releaseMigrations: Migrations = [
   [
     /* A forgotten release never gives its number to another one, because the object remembers what it
-       has read of a release by that number. */
+       has read of a release by that number. `name` and `asked_at` are only there for one that the
+       Runtime found by itself: see `releaseHeaderName`. */
     `CREATE TABLE pakshi_releases (
       number INTEGER PRIMARY KEY AUTOINCREMENT, definition TEXT NOT NULL,
-      prepared_at INTEGER NOT NULL, live_at INTEGER) STRICT`,
+      prepared_at INTEGER NOT NULL, live_at INTEGER, name TEXT UNIQUE, asked_at INTEGER) STRICT`,
     /* Database.guard writes here to undo a batch, and nothing is ever stored. */
     `CREATE TABLE pakshi_guard (rule TEXT NOT NULL) STRICT`,
     `CREATE TRIGGER pakshi_guard_stops BEFORE INSERT ON pakshi_guard
@@ -38,6 +39,7 @@ export const releasesModule: Module = {
 };
 
 const readNames = rowsOf(Schema.Struct({ number: Schema.Int, prepared_at: Schema.Int }));
+const readNumber = rowsOf(Schema.Struct({ number: Schema.Int }));
 const readStored = rowsOf(Schema.Struct({ number: Schema.Int, definition: StoredDefinition }));
 
 /**
@@ -56,7 +58,9 @@ export const nameRelease = Effect.fnUntraced(function* (number: number | "live")
   return yield* new Refusal({
     code: "not_found",
     message:
-      number === "live" ? "This site has no live release yet." : `There is no release ${number}.`,
+      number === "live"
+        ? "No release of this site is live yet. Deploy the website with Pakshi in it, and open this again."
+        : `There is no release ${number}.`,
   });
 });
 
@@ -70,13 +74,30 @@ export const findRelease = Effect.fn("findRelease")(function* (asked: number | "
   return release ?? (yield* Effect.die(new Error(`Release ${number} went away.`)));
 });
 
+/** The number of the release that calls itself so, or `null`. */
+export const findNamedRelease = Effect.fnUntraced(function* (name: string) {
+  const { sql } = yield* Database;
+  const [found] = yield* readNumber(sql`SELECT number FROM pakshi_releases WHERE name = ${name}`);
+  return found?.number ?? null;
+});
+
+/** Keeps the release as long as somebody asks as it, also if another one is live. */
+export const rememberAsked = Effect.fnUntraced(function* (number: number) {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  yield* sql`UPDATE pakshi_releases SET asked_at = ${now} WHERE number = ${number}`;
+});
+
 /** Stores a definition as the next release. It answers from now on, but isn't live yet. */
-export const addRelease = Effect.fn("addRelease")(function* (definition: Release["definition"]) {
+export const addRelease = Effect.fn("addRelease")(function* (
+  definition: Release["definition"],
+  name: string | null = null,
+) {
   const { sql } = yield* Database;
   const text = yield* Schema.encodeEffect(StoredDefinition)(definition).pipe(Effect.orDie);
   const now = yield* Clock.currentTimeMillis;
-  const [added] = yield* readNames(sql`INSERT INTO pakshi_releases (definition, prepared_at)
-    VALUES (${text}, ${now}) RETURNING number, prepared_at`);
+  const [added] = yield* readNames(sql`INSERT INTO pakshi_releases (definition, prepared_at, name)
+    VALUES (${text}, ${now}, ${name}) RETURNING number, prepared_at`);
   return added?.number ?? (yield* Effect.die(new Error("The new release has no number.")));
 });
 

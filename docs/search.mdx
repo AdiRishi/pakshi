@@ -113,7 +113,7 @@ Each result is one entry with its best `passage`. From a transcript, `passage.at
 
 ## In several languages
 
-On a site with several languages, say in which ones to look. With a list, you get one list of results, and the best comes first, whatever its language. An entry is in it once, in the language that answers best:
+On a site with several languages, `find` looks in [the language of the page](./content.mdx#several-languages). Name several to look in all of them. You then get one list of results, and the best comes first, whatever its language. An entry is in it once, in the language that answers best:
 
 ```ts
 const newspaper = defineSite({
@@ -141,7 +141,7 @@ async function searchStories(question: string) {
 
 Don't ask once for each language and join the results. Nothing then says which of two results fits better.
 
-A question also finds answers in another language, such as a French story for an English question. For a reader who should only see one language, pass that one, as in `{ language: "en" }`.
+A question also finds answers in another language, such as a French story for an English question. That only happens if you name several.
 
 ## Rules that cost people time
 
@@ -160,4 +160,3 @@ A question also finds answers in another language, such as a French story for an
 | --- | --- |
 | `Search looks in what staff publish` | Only `content()`, and `single()` with a `path`, can be searched. |
 | `Search needs words, and "photo" has none` | Name text, formatted text, transcripts, lists or blocks. |
-| `Property 'language' is missing` | On a site with several languages, pass `{ language }`. |

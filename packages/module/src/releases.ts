@@ -38,6 +38,7 @@ export const forgetOldReleases = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   const before = now - keepReleases;
   yield* sql`DELETE FROM pakshi_releases AS r WHERE prepared_at < ${before}
+    AND coalesce(asked_at, 0) < ${before}
     AND (live_at IS NULL OR ${before} > coalesce(
       (SELECT min(n.live_at) FROM pakshi_releases n WHERE n.live_at > r.live_at), ${now}))`;
 });

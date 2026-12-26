@@ -145,6 +145,7 @@ export const en = {
   "publish.dateTooOld": "This day is too long ago. Look at the year again.",
   "publish.dateToCome": "This date is still to come. To publish it then, use “Publish later”.",
   "publish.notOnline": "This isn't online, so it has no date yet.",
+  "job.goneForm": 'The website has no form "{form}" any more, so nobody heard of this answer.',
   "publish.timePassed": "This time has passed. Choose a later one, or publish it now.",
   "questions.changed": "Somebody else has changed the questions in the meantime. Open them again.",
   "review.asked": "{name} asks for a review.",

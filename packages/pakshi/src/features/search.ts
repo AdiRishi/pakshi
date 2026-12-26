@@ -1,9 +1,8 @@
 import type { Collection, ReadOne, ValueObject } from "@repo/module/site";
 
-import type { InCurrency, PricedIn } from "../data/reads.ts";
+import type { InCurrency, InLanguage, PricedIn } from "../data/reads.ts";
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
 import { languageOf, collectionOf, withFullNames, type Scope } from "../scope.ts";
-import type { LanguageArgs } from "./shop.ts";
 
 type SearchNames<S extends SiteDefinition> = keyof S["search"] & keyof S["data"] & string;
 type OneEntry<Names extends string> = {
@@ -20,16 +19,14 @@ export interface Search<S extends SiteDefinition> {
    */
   find<const N extends SearchNames<S> = SearchNames<S>>(
     words: string,
-    ...options: LanguageArgs<
-      S,
-      SearchOptions<N> & InCurrency<PricedIn<S["data"]>>,
-      Language<S> | OneOrMore<Language<S>>
-    >
+    options?: InLanguage<Language<S> | OneOrMore<Language<S>>> &
+      SearchOptions<N> &
+      InCurrency<PricedIn<S["data"]>>,
   ): Promise<readonly FoundIn<S, N>[]>;
   /** What is most like this entry, for "More like this", as in `like({ talks: talk.id })`. */
   like<const N extends SearchNames<S> = SearchNames<S>>(
     entry: OneEntry<SearchNames<S>>,
-    ...options: LanguageArgs<S, SearchOptions<N> & InCurrency<PricedIn<S["data"]>>>
+    options?: InLanguage<Language<S>> & SearchOptions<N> & InCurrency<PricedIn<S["data"]>>,
   ): Promise<readonly FoundIn<S, N>[]>;
 }
 type OneOrMore<Item> = readonly [Item, ...Item[]];
@@ -92,7 +89,7 @@ export function searchClient(scope: Scope) {
       words: string,
       search: WrittenSearch & { readonly language?: string | readonly string[] } = {},
     ): Promise<readonly FoundAnywhere[]> => {
-      const [first, ...others] = [search.language ?? []].flat();
+      const [first, ...others] = [search.language ?? languageOf(scope) ?? []].flat();
       return ask("search.find", {
         words,
         ...where(search),

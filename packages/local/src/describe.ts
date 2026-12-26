@@ -10,6 +10,7 @@ import { Miniflare, Response as WorkerResponse } from "miniflare";
 import { buildAddedModules } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
+import { nameWorker } from "./name-worker.ts";
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build, with
@@ -68,6 +69,7 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     await writeFile(join(output, "definition.json"), `${answer}\n`);
     const added = await buildAddedModules(root, definition.modules);
     await writeFile(join(output, addedModulesFile), added.code);
+    await nameWorker(root, output, definition);
   } finally {
     await miniflare.dispose();
   }

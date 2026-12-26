@@ -1,4 +1,3 @@
-import { getRequestHeader } from "@tanstack/react-start/server";
 import { action, field, query } from "pakshi";
 
 import { readInvitation, saveAnswers } from "./invitation";
@@ -8,9 +7,8 @@ import { site } from "./site";
 import { languages, mains } from "./wedding";
 import { problems, words } from "./words";
 
-export const prefersPolish = query(() =>
-  (getRequestHeader("accept-language") ?? "").toLowerCase().startsWith("pl"),
-);
+/** The start has no language in its address, so this is the one of the browser. */
+export const readLanguage = query(() => site.language);
 
 const language = field.select({ options: languages });
 export const openFront = query({

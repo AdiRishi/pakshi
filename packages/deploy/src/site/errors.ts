@@ -17,6 +17,15 @@ export class NotDeployed extends Schema.TaggedError<NotDeployed, { readonly bran
   }
 }
 
+/** Its owner uploads both Workers with a tool of their own, which does this as well. */
+export class OwnTool extends Schema.TaggedError<OwnTool, { readonly brand: unique symbol }>(
+  "@repo/deploy/OwnTool",
+)("OwnTool", { site: Schema.String }) {
+  override get message() {
+    return `${this.site} is deployed with a tool of your own, such as \`cf\` or Wrangler. Deploy it, go back, set its secrets, connect its domains and delete it with that. Nothing was changed.`;
+  }
+}
+
 /** Another command was faster. */
 export class SiteChanged extends Schema.TaggedError<SiteChanged, { readonly brand: unique symbol }>(
   "@repo/deploy/SiteChanged",
