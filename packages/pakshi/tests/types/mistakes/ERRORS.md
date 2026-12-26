@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 297 mistakes.
+- 299 mistakes.
 - 176 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
-- 112 are TypeScript's own message.
+- 114 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -3032,4 +3032,24 @@ await school.data.courses.drafts.create({ title: "Raag Yaman" });
 
 ```text
 Property 'create' does not exist on type 'Unavailable<"Drafts aren't for visitors. Use site.system.data.<name>.drafts, in a handler or for somebody whom your code has checked.">'.
+```
+
+## 372. A webhook signed with a secret that the site doesn't have
+
+```ts
+signedWith: { secret: "PRINTER_KEY", as: "standard" },
+```
+
+```text
+Type '"PRINTER_KEY"' is not assignable to type '"DOOR_KEY" | readonly "DOOR_KEY"[]'.
+```
+
+## 373. A sender that Pakshi doesn't know, without its name for a message
+
+```ts
+hall.webhook("scale", {
+```
+
+```text
+Argument of type '{ signedWith: { secret: "DOOR_KEY"; as: { header: "X-Signature"; hmac: "sha256"; }; }; run: () => void; }' is not assignable to parameter of type '{ signedWith: { readonly secret: "DOOR_KEY" | readonly "DOOR_KEY"[]; readonly as: { readonly header: "X-Signature"; readonly hmac: "sha256"; }; }; input?: {} | …'.
 ```
