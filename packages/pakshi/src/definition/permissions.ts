@@ -1,13 +1,14 @@
-import type { Collection, Problem } from "@repo/module/site";
+import type { Problem } from "@repo/module/site";
 
 import type { SiteDefinition } from "./site-definition.ts";
 
-type ContentIn<D> = {
-  [N in keyof D]: D[N] extends Collection<"content" | "single", any, any, any, any, any, any>
-    ? N
-    : never;
+type NamesOf<D, Shape> = {
+  [N in keyof D]: D[N] extends Shape ? N : never;
 }[keyof D] &
   string;
+
+type ContentIn<D> = NamesOf<D, { made: "content" | "single" }>;
+type VisibleIn<D> = Exclude<keyof D & string, NamesOf<D, { staff: "hidden" }>>;
 
 /**
  * What staff can be allowed to do, always as `<collection or part>.<verb>`. "website" is all content
@@ -17,8 +18,8 @@ type ContentIn<D> = {
  * "staff.edit".
  */
 export type PermissionOf<S extends SiteDefinition> =
-  | `${keyof S["data"] & string}.${"read" | "edit"}`
-  | `${ContentIn<S["data"]>}.publish`
+  | `${VisibleIn<S["data"]>}.${"read" | "edit"}`
+  | `${ContentIn<S["data"]> | NamesOf<S["data"], { moderated: true }>}.publish`
   | ([ContentIn<S["data"]>] extends [never]
       ? never
       : "website.read" | "website.edit" | "website.publish")

@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 301 mistakes.
-- 177 answer with a sentence of Pakshi's in the first line.
+- 305 mistakes.
+- 178 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 114 are TypeScript's own message.
+- 117 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -1156,7 +1156,7 @@ Object literal may only specify known properties, and 'currencies' does not exis
 ## 120. An email from a site that sends none
 
 ```ts
-await quiet.system.email.send({ to: "staff", subject: "x", text: "x" });
+await quiet.system.email.send({ to: { staff: "people.read" }, subject: "x", text: "x" });
 ```
 
 ```text
@@ -2598,7 +2598,7 @@ Type '{ gte: "A"; lt: string | undefined; }' is not assignable to type '{ readon
 ## 255. An email in the name of the visitor
 
 ```ts
-await food.email.send({ to: "staff", subject: "x", text: "x" });
+await food.email.send({ to: { staff: "people.read" }, subject: "x", text: "x" });
 ```
 
 ```text
@@ -3073,4 +3073,44 @@ hall.webhook("scale", {
 
 ```text
 Argument of type '{ signedWith: { secret: "DOOR_KEY"; as: { header: "X-Signature"; hmac: "sha256"; }; }; run: () => void; }' is not assignable to parameter of type '{ signedWith: { readonly secret: "DOOR_KEY" | readonly "DOOR_KEY"[]; readonly as: { readonly header: "X-Signature"; readonly hmac: "sha256"; }; }; input?: {} | …'.
+```
+
+## 374. An email about payments on a site without payments
+
+```ts
+await food.system.email.send({ to: { staff: "payments.read" }, subject: "Report", text: "Paid" });
+```
+
+```text
+Type '"payments.read"' is not assignable to type 'PermissionOf<{ name: "Eastgate Food Bank"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "office@eastgate.example"; }; data:…'.
+```
+
+## 375. An email to everybody on staff
+
+```ts
+await food.system.email.send({ to: "staff", subject: "Report", text: "Paid" });
+```
+
+```text
+Type '"staff"' is not assignable to type '"staff" & Problem<"Name a permission, as in to: { staff: \"people.read\" }.">'.
+```
+
+## 376. Two different versions of an email
+
+```ts
+await food.system.email.send({
+```
+
+```text
+Argument of type '{ to: "a@home.example"; subject: string; text: string; parts: { text: string; }[]; }' is not assignable to parameter of type 'Message & { to: "a@home.example"; }'.
+```
+
+## 377. A permission for a hidden collection
+
+```ts
+await office.system.email.send({ to: { staff: "notes.read" }, subject: "News", text: "Hello" });
+```
+
+```text
+Type '"notes.read"' is not assignable to type 'PermissionOf<{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; email: { readonly from: "x@example.com"; }; permissions: { readonly "reports.re…'.
 ```

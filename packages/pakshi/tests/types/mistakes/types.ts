@@ -156,7 +156,16 @@ await hall.system.payments.start({
   for: { hires: hire.id },
   once: `rest:${hire.id}`,
 });
-await hall.system.email.send({ to: "staff", subject: "x", text: "x" });
+await hall.system.email.send({
+  to: { staff: "hires.read" },
+  subject: "A new booking",
+  parts: [
+    { heading: "The room is booked" },
+    { text: hire.day },
+    { picture: { url: "https://hall.example/room.jpg", alt: "The main room" } },
+    { button: { label: "View bookings", url: hall.url("/bookings") } },
+  ],
+});
 await cookery.data.bookings.get({ classId: "x" });
 await cookery.batch((data) => {
   data.bookings.delete("x");
