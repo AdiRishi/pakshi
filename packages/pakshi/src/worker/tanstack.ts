@@ -2,6 +2,7 @@ import type { AnyRouter } from "@tanstack/react-router";
 
 import { currentContext, currentWork } from "../calling/context.ts";
 import { type Compare, fillHeads, pathOf, pathOfPage } from "../page/heads.ts";
+import { onlyLanguages } from "../page/only-languages.ts";
 import type { HandedOver } from "../page/router-in-browser.ts";
 import { seoHead } from "../react/seo-head.ts";
 import { isRefusal } from "../refusal.ts";
@@ -76,9 +77,10 @@ export const prepareRouter =
       return seo && seoHead(seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
+    const { languages } = currentContext().site.definition;
+    if (languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
     router.options.dehydrate = async () => {
-      const { languages } = currentContext().site.definition;
       const seo = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),

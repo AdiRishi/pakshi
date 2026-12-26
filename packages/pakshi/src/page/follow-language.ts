@@ -9,9 +9,8 @@ import { readAgain } from "./on-this-page.ts";
  * page where the visitor is or goes to.
  */
 export function followLanguage(router: AnyRouter, languages: readonly string[]) {
-  if (languages.length === 1) return;
-  const languageOf = ({ pathname, searchStr }: AnyRouter["latestLocation"]) =>
-    languageInAddress({ pathname, search: searchStr }, languages);
+  const languageOf = ({ publicHref }: AnyRouter["latestLocation"]) =>
+    languageInAddress(new URL(publicHref, location.href), languages);
   let current = languageOf(router.latestLocation);
   router.subscribe("onBeforeNavigate", ({ toLocation }) => {
     const next = languageOf(toLocation);

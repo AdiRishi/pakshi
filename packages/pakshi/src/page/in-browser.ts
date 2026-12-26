@@ -21,6 +21,7 @@ interface ServerFunction {
   (options: {
     readonly data: ValueObject | FormData;
     readonly headers?: HeadersInit;
+    readonly fetch?: typeof fetch;
   }): Promise<Returned>;
   readonly url: string;
 }
@@ -41,6 +42,12 @@ function pageBefore({ state: { resolvedLocation } }: AnyRouter) {
   return before === undefined || before === href ? {} : { [cameFromHeader]: before };
 }
 
+/**
+ * Chromium keeps a request back while another one asks at the same address, in case the answer can be
+ * kept. That one can be for a page in the language that the visitor has just left.
+ */
+const fetchAtOnce: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store" });
+
 /** A query, as the browser has it. */
 export function query(serverFunction: ServerFunction, findRouter: FindRouter) {
   followRedirects(findRouter);
@@ -49,7 +56,7 @@ export function query(serverFunction: ServerFunction, findRouter: FindRouter) {
     if (data instanceof FormData) throw new Error("A query takes no file. Use an action.");
     const router = await findRouter();
     const headers = { ...pageOf(router), ...pageBefore(router) };
-    const sent = await serverFunction({ data, headers });
+    const sent = await serverFunction({ data, headers, fetch: fetchAtOnce });
     if (sent instanceof Response) return saveFile(sent);
     // SAFETY: `serve` answers a query in no other form.
     const { answer, heads } = sent as Shown;

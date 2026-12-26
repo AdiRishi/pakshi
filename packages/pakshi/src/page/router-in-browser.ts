@@ -4,6 +4,7 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { followLanguage } from "./follow-language.ts";
 import { headOf, keepHeads } from "./heads-in-browser.ts";
 import { fillHeads } from "./heads.ts";
+import { onlyLanguages } from "./only-languages.ts";
 
 /** What the router of the server hands over to the one of the browser. */
 export interface HandedOver {
@@ -24,7 +25,10 @@ export const prepareRouter =
       if (data?.pakshi) {
         const { languages, seo } = data.pakshi;
         if (seo) keepHeads([seo]);
-        followLanguage(router, languages);
+        if (languages.length > 1) {
+          onlyLanguages(router, languages);
+          followLanguage(router, languages);
+        }
       }
       await hydrate?.call(router.options, data);
     };

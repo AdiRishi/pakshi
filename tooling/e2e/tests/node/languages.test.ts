@@ -38,6 +38,11 @@ export const openCourse = query({
   input: { slug: field.text() },
   run: async ({ input }) => (await site.data.courses.get(input))?.title ?? notFound(),
 });
+/** Whoever changes to Hindi must not wait for the English one. */
+export const readSlowly = query(async () => {
+  if (site.language === "en") await new Promise((resolve) => setTimeout(resolve, 10_000));
+  return "Slow in " + site.language;
+});
 export const say = action(async () => (await site.data.home.get()).title + " " + site.language);
 `,
   "src/routes/index.tsx": `
@@ -63,6 +68,8 @@ export const Route = createFileRoute("/_school")({
       <Link to="/$language/courses/$slug" params={{ language: "en", slug: "raga" }} preload="intent">
         Raga in English
       </Link>
+      <Link to="/$language/slow" params={{ language: "en" }}>Slow in English</Link>
+      <Link to="/$language/slow" params={{ language: "hi" }}>Slow in Hindi</Link>
       <Outlet />
     </main>
   ),
@@ -97,6 +104,28 @@ export const Route = createFileRoute("/_school/$language/courses/$slug")({
     return openCourse({ slug: params.slug });
   },
   component: () => <h1>{Route.useLoaderData()}</h1>,
+});
+`,
+  "src/routes/_school.$language.slow.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { readSlowly } from "../school";
+
+export const Route = createFileRoute("/_school/$language/slow")({
+  loader: () => readSlowly(),
+  component: () => <h1>{Route.useLoaderData()}</h1>,
+});
+`,
+  "src/routes/$language.tsx": `
+import { createFileRoute, Outlet } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/$language")({ component: Outlet });
+`,
+  "src/routes/$language.feed.ts": `
+import { createFileRoute } from "@tanstack/react-router";
+import { site } from "../site";
+
+export const Route = createFileRoute("/$language/feed")({
+  server: { handlers: { GET: () => new Response("Feed in " + site.language) } },
 });
 `,
 };
@@ -177,5 +206,20 @@ it("shows everything on a page in the language of its address, also while anothe
   await link("Raga in English").click();
   await expect(title).toHaveText("Raga");
   await expect(courses).toHaveText("Raga");
+
+  const isAsked = page.waitForRequest("**/_serverFn/**");
+  await link("Slow in English").click();
+  await isAsked;
+  await link("Slow in Hindi").click();
+  await expect(title).toHaveText("Slow in hi");
   expect(problems).toEqual([]);
+
+  // Only a language of the site can stand there.
+  const open = async (path: string) => {
+    const answer = await fetch(address + path, { headers: { Accept: "text/html" } });
+    return [answer.status, await answer.text()] as const;
+  };
+  expect(await open("/hi/feed")).toEqual([200, "Feed in hi"]);
+  for (const path of ["/old-story", "/fr/courses/raga", "/fr/feed"])
+    expect([path, (await open(path))[0]]).toEqual([path, 404]);
 }, 60_000);

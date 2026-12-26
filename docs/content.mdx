@@ -315,7 +315,7 @@ List them in `languages`, put `$language` in each `path`, and mark the fields th
 - **`site.language` says which one it is,** in a query or an action. Use it for words of your own, as in `words[site.language]`, and for dates, as in `new Intl.DateTimeFormat(site.language, { timeZone: site.timeZone })`.
 - **Pass `language` only to read another one** than that of the page, as in `get({ slug }, { language: "en" })`.
 - **A handler has no page,** so it reads in the first of `languages`. In an email to somebody, name theirs: `{ language: account.language ?? "en" }`. If you forget it, they get the first language, and nothing says so.
-- **An address like `/xx/news` has no language of yours.** Its page is in the language of the browser. Return `notFound()` for it in the route of `$language`.
+- **Only your languages can stand for `$language` at the start of an address.** `/xx/news` isn't there, so an [old address](./import.mdx#old-addresses) such as `/our-story` still leads on.
 
 A field without `translated` has one value for all languages. When staff change it in one language, it changes in all of them.
 
