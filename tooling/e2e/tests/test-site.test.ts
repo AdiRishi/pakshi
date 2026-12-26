@@ -31,6 +31,12 @@ const site = defineSite({
       whenAccountDeleted: "delete",
       fields: { paper: field.text() },
     }),
+    notes: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      moderated: true,
+      fields: { words: field.text() },
+    }),
     tips: form({
       fields: {
         message: field.text(),
@@ -133,4 +139,14 @@ it("keeps staff signed in when the clock moves past the end of their session", a
   await local.publish("hours", { opens: "11:00" });
   const visitor = await local.visitor();
   expect(await visitor.run(() => site.data.hours.get())).toMatchObject({ opens: "11:00" });
+});
+
+it("approves a record, which everybody reads from then on", async () => {
+  const asha = await local.visitor({ email: "asha@example.com" });
+  const stranger = await local.visitor();
+  const { id } = await asha.run(() => site.data.notes.create({ words: "Good paper" }));
+  const readAll = () => stranger.run(async () => site.data.notes.all());
+  expect(await readAll()).toEqual([]);
+  await local.approve("notes", id);
+  expect(await readAll()).toMatchObject([{ words: "Good paper", accountId: null }]);
 });

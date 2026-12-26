@@ -114,6 +114,7 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 | `visitor.fetch("/courses/raag-yaman")` | Opens a page, and returns its `Response` |
 | `local.publish(collection, values)` | Publishes an entry as staff would, and returns its `id`. A site with several languages needs `{ language }` as well. |
 | `local.publish(collection, changes, { id, language })` | Changes an entry that is there and publishes it, such as its translation |
+| `local.approve(collection, id)` | Approves a record in a collection with [`moderated`](./records.mdx#records-that-staff-approve), as staff do |
 | `local.submit(form, values)` | Sends a form as a visitor would. A mistake in it throws a refusal `"invalid"`, and `error.fields` has what the visitor reads. |
 | `local.press(collection, action, recordId, input)` | Presses a button in Studio as an owner, and returns what it says |
 | `local.report(name)` | The rows of a report |
