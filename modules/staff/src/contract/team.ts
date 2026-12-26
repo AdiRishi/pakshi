@@ -51,8 +51,6 @@ export const team = contract("staff", {
       output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
       who: owners,
       thing: "member",
-      // The email with the link goes straight into the queue, so that no table keeps the link.
-      waits: true,
     }),
     require_app: operation({
       says: "Asks everybody on the team to use an authenticator app, or no longer. Whoever has none connects one before they go on. It asks for a code from the owner's app.",

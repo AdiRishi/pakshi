@@ -62,6 +62,11 @@ const deployment = HttpApiGroup.make("deployment")
       success: Schema.Struct({ live: Schema.Int }),
     }),
     /**
+     * Leaves the site's jobs and schedules alone until a release goes live again. Nothing gets lost,
+     * and payment companies can still tell what happened.
+     */
+    HttpApiEndpoint.post("rest", "/rest"),
+    /**
      * Takes away what Pakshi made at other companies for this site, before the site is deleted.
      * Another activation makes it again. Answers with what stays.
      */
@@ -72,7 +77,10 @@ const deployment = HttpApiGroup.make("deployment")
      * Gives the site another key for what it signs. Everybody has to sign in again, and staff
      * connect their authenticator app again.
      */
-    HttpApiEndpoint.post("renewKey", "/key"),
+    HttpApiEndpoint.post("renewKey", "/key", {
+      /** Only the rewind itself renews it while the records are from an earlier time. */
+      payload: Schema.Struct({ duringRewind: Schema.Boolean }),
+    }),
     /** A link with which somebody becomes the first owner, or gets back into their account. */
     HttpApiEndpoint.post("linkForOwner", "/owner", {
       payload: Schema.Struct({ email: Schema.String }),
@@ -181,8 +189,16 @@ const database = HttpApiGroup.make("database")
       query: { at: Schema.FiniteFromString },
       success: Moment,
     }),
-    /** Takes the whole database to a moment. The object starts again with it. */
-    HttpApiEndpoint.post("goTo", "/database/go", { payload: Moment }),
+    /**
+     * Takes the whole database to a moment. The object starts again with it. `wayBack` is the state
+     * of today, if the other one is earlier. The site is then closed until a command opens it.
+     */
+    HttpApiEndpoint.post("goTo", "/database/go", {
+      payload: Schema.Struct({
+        ...Moment.fields,
+        wayBack: Schema.NullOr(Schema.Struct({ ...Moment.fields, at: Schema.Int })),
+      }),
+    }),
   )
   .prefix(deployPath)
   .middleware(OnlyDeployer);

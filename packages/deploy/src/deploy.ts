@@ -1,21 +1,18 @@
-import { jobRetries } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import type { AssetWithBytes } from "./build/files.ts";
 import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
-import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
 import {
   deployVersion,
   type NewBinding,
   readVersion,
-  setSchedule,
   uploadVersion,
 } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
-import { everyMinute, type Plan } from "./plan.ts";
+import type { Plan } from "./plan.ts";
 import { report } from "./progress.ts";
 import { type OpenRuntime, openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import { SecretsMissing } from "./site/errors.ts";
@@ -45,13 +42,11 @@ const createSearch = Effect.fnUntraced(function* ({ build, found, uploadRuntime 
 });
 
 const createStorage = (plan: Plan) => {
-  const { names, bucket, jobs, deadJobs } = plan.found;
+  const { names, bucket } = plan.found;
   return Effect.all(
     {
       searchIndex: createSearch(plan),
       bucket: bucket === null ? createBucket(names.bucket) : Effect.void,
-      jobs: jobs ? Effect.succeed(jobs) : createQueue(names.jobs),
-      deadJobs: deadJobs ? Effect.succeed(deadJobs) : createQueue(names.deadJobs),
     },
     { concurrency: "unbounded" },
   );
@@ -187,21 +182,6 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   return { client, release };
 });
 
-/** Cloudflare only connects a queue to a Worker that can read it, so the Runtime is live by now. */
-const connectRuntime = Effect.fn("connectRuntime")(function* (
-  { found: { names, runtime }, connectQueues, setSchedule: needsSchedule }: Plan,
-  { jobs, deadJobs }: Storage,
-) {
-  const consumes = (queue: string) => runtime?.consumes.includes(queue);
-  if (connectQueues) {
-    if (!consumes(names.jobs))
-      yield* consumeQueue(jobs, names.runtime, { retries: jobRetries, deadQueue: names.deadJobs });
-    if (!consumes(names.deadJobs))
-      yield* consumeQueue(deadJobs, names.runtime, { retries: jobRetries });
-  }
-  if (needsSchedule) yield* setSchedule(names.runtime, everyMinute);
-});
-
 /** The class that Vite adds to the site's Worker for all of its workflows. */
 const workflowClass = "Workflows";
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
@@ -226,7 +206,6 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   const address = readText(runtime.live, addressBinding) ?? site.url;
 
   if (unchanged) {
-    yield* connectRuntime(plan, storage);
     yield* connectWorkflows(plan);
     if (unchanged.activate)
       yield* (yield* openRuntime(runtime, names.bucket))().activate(unchanged.release);
@@ -234,12 +213,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   }
 
   const [{ client, release }, { proof, kept }] = yield* Effect.all(
-    [
-      prepareRelease(plan, workers, storage, fill).pipe(
-        Effect.tap(() => connectRuntime(plan, storage)),
-      ),
-      uploadFiles(site, build.assets),
-    ],
+    [prepareRelease(plan, workers, storage, fill), uploadFiles(site, build.assets)],
     { concurrency: "unbounded" },
   );
 

@@ -11,7 +11,6 @@ export default workerTests({
   miniflare: {
     kvNamespaces: ["DIRECTORY"],
     durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
-    queueProducers: { JOBS: "jobs" },
     workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },
     r2Buckets: ["FILES", "BUILDS"],
     serviceBindings: { RUNTIMES: "runtimes" },
@@ -30,7 +29,6 @@ export default workerTests({
         durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
         r2Buckets: ["FILES"],
         images: { binding: "IMAGES" },
-        queueProducers: { JOBS: "jobs-of-walks" },
         bindings: {
           SITE_ADDRESS: "https://walks.sites.example",
           STUDIO_ADDRESS: "https://walks.studio.example",

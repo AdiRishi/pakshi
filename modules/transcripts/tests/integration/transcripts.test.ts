@@ -20,7 +20,7 @@ const wordsIn = (lines: readonly { readonly text: string }[]) =>
 /** How far a line is from the time of a word. */
 const lateness = ({ at }: { readonly at: number }) => Math.abs(at - Math.round(at / 2.5) * 2.5);
 
-// The queue brings each job twice in these tests.
+// Each job runs twice in these tests.
 it.each([
   ["a film", film],
   ["an MP3", talk],

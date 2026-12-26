@@ -34,14 +34,14 @@ async function run(
 
 it("waits while a site is offline, and goes on when it comes back", async () => {
   const comesBack = async (sleeps: number) => {
-    if (sleeps === 3) await DIRECTORY.put("project:walks", "1");
+    if (sleeps === 3) await DIRECTORY.put("online:walks", "1");
   };
   expect(await run("walks", comesBack)).toEqual({ ran: 1, sleeps: 3 });
 });
 
 it("goes on with a run that woke up just as its site went offline", async () => {
   // For a minute, the directory still says that the site is online.
-  await DIRECTORY.put("project:walks", "1");
+  await DIRECTORY.put("online:walks", "1");
   expect(await run("walks", async () => {}, ["offline"])).toEqual({ ran: 2, sleeps: 1 });
 });
 

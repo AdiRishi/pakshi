@@ -84,7 +84,7 @@ type Running = Pick<Bindings, "SITES" | "DIRECTORY" | "USAGE">;
 type Sleeper = Pick<WorkflowStep, "sleep">;
 
 async function stateOf({ DIRECTORY }: Running, project: string) {
-  if ((await DIRECTORY.get(directory.project(project))) !== null) return "online";
+  if ((await DIRECTORY.get(directory.online(project))) !== null) return "online";
   return (await DIRECTORY.get(directory.gone(project))) === null ? "offline" : "deleted";
 }
 
@@ -114,7 +114,7 @@ export async function runForProject(
       }
     }
     const now = Date.now();
-    // The clock of a new project starts a moment after its site. A run can have 10,000 steps, and a
+    // A new project counts as online a moment after its site is there. A run can have 10,000 steps, and a
     // site can be offline for months.
     const isNew = now - timestamp.getTime() < 60 * 60_000;
     // Cloudflare runs this from the top after each sleep. A new name keeps it from counting an

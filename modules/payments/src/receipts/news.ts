@@ -127,7 +127,7 @@ const findDocument = Effect.fnUntraced(function* (news: News, payment: Payment |
   );
 });
 
-/** Tries again to issue a document that failed. The queue brings this until it works. */
+/** Tries again to issue a document that failed. This job is tried until it works. */
 export const issueAgain = Effect.fnUntraced(function* (id: string) {
   const { sql, payments } = yield* Books;
   const [news] = yield* readNews(sql`SELECT * FROM payments_news WHERE id = ${id}`);

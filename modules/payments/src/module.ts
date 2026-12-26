@@ -7,6 +7,7 @@ import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import {
+  nightly,
   answerTo,
   choosing,
   Database,
@@ -32,6 +33,7 @@ import { payments } from "./contract/index.ts";
 import { MembershipsAsked, money, PaymentsAsked } from "./contract/staff.ts";
 import {
   compareJob,
+  compareSoon,
   documentJob,
   lateDocumentJob,
   newsJob,
@@ -117,6 +119,8 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
 
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
   const { missing } = yield* Providers;
+  // Somebody may have changed a key, and then an alert about the old one is over.
+  if (site.payments) yield* Effect.orDie(compareSoon);
   for (const name of providersIn(site)) {
     // The site is online before its owner has these keys, and saving the last one runs this again.
     if ((yield* missing(name)).length) continue;
@@ -192,7 +196,14 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
   const own = defineModule(payments, {
     migrations,
     // Pakshi makes these secrets again when a release goes live.
-    backup: { without: ["payments_webhooks"] },
+    backup: {
+      without: ["payments_webhooks"],
+      afterwards: [
+        // Money can have arrived since, and the night can be far away.
+        `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+          VALUES ('${compareJob._tag}:soon', '${compareJob._tag}', '{}', 0, 'afterwards')`,
+      ],
+    },
     handlers: {
       start,
       get: getPayment,
@@ -214,7 +225,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       doing(documentJob, ({ id }) => issueAgain(id)),
       doing(lateDocumentJob, ({ id }) => sendLateDocument(id)),
       doing(sweepJob, () => sweep),
-      doing(compareJob, () => compareAll),
+      doing(compareJob, ({ tries = 0 }) => compareAll(tries)),
     ],
     answers: [
       answerTo(accounts, "moved", moveBooks),
@@ -249,19 +260,8 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       title: forStaff.said("job.unfinished"),
       advice: forStaff.said("job.advice"),
     }),
-    schedules: ({ payments: taken }) =>
-      taken
-        ? [
-            { job: sweepJob._tag, minute: 17 },
-            { job: compareJob._tag, minute: 37 },
-          ].map(({ job, minute }) => ({
-            name: job,
-            job,
-            payload: {},
-            cron: `${minute} * * * *`,
-            timeZone: "UTC",
-          }))
-        : [],
+    schedules: (site) =>
+      site.payments ? [nightly(sweepJob, site), nightly(compareJob, site)] : [],
   });
   const { operations, chooses } = forStudio;
   return { ...own, operations: [...own.operations, ...operations], ...(chooses && { chooses }) };

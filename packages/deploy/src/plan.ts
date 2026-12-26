@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import type { SiteBuild } from "./build/read-build.ts";
 import type { RuntimeBuild } from "./build/runtime-build.ts";
 import { hasVectors } from "./cloudflare/vectors.ts";
-import { readSchedule } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import {
@@ -19,9 +18,6 @@ import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-
 import { hasSiteObject, readPlace } from "./site/versions/bindings.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
 import { runtimeFingerprint } from "./site/versions/runtime-version.ts";
-
-/** Pakshi sends mail, retries jobs and publishes by the clock. */
-export const everyMinute = "* * * * *";
 
 export interface Deployment {
   readonly name: string;
@@ -41,8 +37,6 @@ export interface Plan extends Deployment {
   /** What the account doesn't have yet, in words. */
   readonly missing: readonly string[];
   readonly uploadRuntime: boolean;
-  readonly connectQueues: boolean;
-  readonly setSchedule: boolean;
   readonly createWorkflow: boolean;
   /** `null` to upload the site, or its live release if nothing changed. */
   readonly unchanged: { readonly release: number; readonly activate: boolean } | null;
@@ -57,7 +51,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, bucket, jobs, deadJobs, workflows } = found;
+  const { names, site, runtime, bucket, workflows } = found;
   const { search } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.
   const hasSearchIndex = search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
@@ -95,14 +89,10 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
       ...(bucket === null ? [`the bucket ${names.bucket}`] : []),
-      ...(jobs ? [] : [`the queue ${names.jobs}`]),
-      ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
       ...(search && !hasSearchIndex ? [`the search index ${names.searchIndex}`] : []),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
     uploadRuntime,
-    connectQueues: [names.jobs, names.deadJobs].some((queue) => !runtime?.consumes.includes(queue)),
-    setSchedule: !runtime || !(yield* readSchedule(names.runtime)).includes(everyMinute),
     createWorkflow,
     unchanged:
       status && isInCharge && release !== undefined
@@ -130,8 +120,6 @@ export function describePlan({
   missing,
   runtime,
   uploadRuntime,
-  connectQueues,
-  setSchedule,
   unchanged,
 }: Plan) {
   const steps = missing.map((what) => `Create ${what}`);
@@ -143,8 +131,6 @@ export function describePlan({
     );
   if (uploadRuntime) steps.push(`Upload Pakshi's Runtime, version ${runtime.version}`);
   if (!unchanged) steps.push("Make the database fit the site's definition");
-  if (connectQueues) steps.push("Connect the queues to the Runtime");
-  if (setSchedule) steps.push("Let the Runtime work every minute");
   if (!unchanged)
     steps.push(
       "Upload the site, and test it while no visitor gets it",
