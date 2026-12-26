@@ -1,5 +1,10 @@
 import type { Change } from "@repo/data/contract";
-import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
+import {
+  callBody,
+  type CallAnswer,
+  type CallMessage,
+  rememberGuestHeader,
+} from "@repo/definition/wire";
 import type { webhooks, workflows } from "@repo/kernel/contract";
 import type { Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
 import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
@@ -89,7 +94,8 @@ function onSystem(call: string, input: Parameters<Ask>[1], extension: string | n
 async function send(context: Context, message: CallMessage, files: readonly File[]) {
   const request = new Request("https://runtime/call", {
     method: "POST",
-    ...bodyOf(message, files),
+    body: callBody(JSON.stringify(message), files),
+    ...(!files.length && { headers: { "Content-Type": "application/json" } }),
   });
   const response = await context.askRuntime(request).catch((cause: unknown) => {
     const why = cause instanceof Error ? cause.message : String(cause);
@@ -102,13 +108,4 @@ async function send(context: Context, message: CallMessage, files: readonly File
   if (response.headers.get(rememberGuestHeader) === "1") context.guestIsUsed = true;
   // SAFETY: The Runtime answers every call that it accepts in this form.
   return (await response.json()) as CallAnswer;
-}
-
-function bodyOf(message: CallMessage, files: readonly File[]) {
-  const call = JSON.stringify(message);
-  if (!files.length) return { body: call, headers: { "Content-Type": "application/json" } };
-  const body = new FormData();
-  body.set("call", call);
-  for (const [place, file] of files.entries()) body.set(String(place), file);
-  return { body };
 }

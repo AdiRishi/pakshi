@@ -1,10 +1,10 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isOptional } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
 import { insideOf, itemsIn, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
-import { isNothing, isOptional } from "../stored/scalars.ts";
+import { isNothing } from "../stored/scalars.ts";
 import type { Stored, Values } from "../stored/values.ts";
 
 const isObject = (value: Json | undefined): value is Values =>

@@ -1,5 +1,4 @@
-import { labelOf } from "@repo/definition";
-import { isOptional } from "@repo/fields";
+import { labelOf, isOptional } from "@repo/definition";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

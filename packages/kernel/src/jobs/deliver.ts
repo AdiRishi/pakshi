@@ -85,25 +85,24 @@ export const deliver = Effect.fn("deliver")(
     ) {
       const says = reason && JSON.stringify(reason);
       const now = yield* Clock.currentTimeMillis;
+      const failure = sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at, release, saved_at)
+        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now}, ${release}, ${savedAt})
+        ON CONFLICT (id) DO UPDATE SET status = excluded.status, failed_at = excluded.failed_at`;
+      if (dead) return yield* failure;
       // A job with a key can be saved again with newer data, so only a first attempt replaces it.
       const isNew = Number(attempts === 1);
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at, release, saved_at)
-        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now}, ${release}, ${savedAt})
-        ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
+      yield* sql`${failure}, attempts = excluded.attempts,
           error = iif(${isNew} OR NOT is_forgotten, excluded.error, ''),
           says = iif(${isNew} OR NOT is_forgotten, excluded.says, NULL),
-          request = excluded.request, failed_at = excluded.failed_at,
+          request = excluded.request,
           payload = iif(${isNew}, excluded.payload, payload),
           release = excluded.release, saved_at = excluded.saved_at,
           can_run_again = min(excluded.can_run_again, iif(${isNew}, 1, can_run_again)),
           is_forgotten = iif(${isNew}, 0, is_forgotten)`;
     });
     if (dead) {
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at, release, saved_at)
-        VALUES (${id}, ${name}, ${kept}, ${canRunAgain(shown)}, 'failed', ${attempts},
-          ${deadBecause[dead].error}, ${JSON.stringify(deadBecause[dead].says)}, ${request},
-          ${yield* Clock.currentTimeMillis}, ${release}, ${savedAt})
-        ON CONFLICT (id) DO UPDATE SET status = excluded.status, failed_at = excluded.failed_at`;
+      const { error, says } = deadBecause[dead];
+      yield* record("failed", error, says, canRunAgain(shown));
       yield* note({ outcome: "given_up" });
       return true;
     }

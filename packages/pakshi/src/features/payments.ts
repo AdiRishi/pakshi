@@ -11,10 +11,10 @@ import type {
   ValueObject,
 } from "@repo/module/site";
 
-import type { Answer } from "../calling/calls.ts";
 import { currentContext } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
 import { encodeRecord } from "../data/encode.ts";
+import { followPages } from "../data/pages.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
@@ -555,19 +555,16 @@ export function paymentsClient(scope: Scope) {
       });
       return payments.map((payment) => forWhoeverAsks(scope, payment));
     },
-    async *all({ from, until, accountId }: WrittenTime = {}) {
-      let cursor: string | null = null;
-      do {
-        const page: Answer<"payments.all"> = await ask("payments.all", {
+    all: ({ from, until, accountId }: WrittenTime = {}) =>
+      followPages(async (cursor) => {
+        const { items, nextCursor } = await ask("payments.all", {
           from: from ? wireDate(from) : null,
           until: until ? wireDate(until) : null,
           accountId: accountId ?? null,
           cursor,
         });
-        yield* page.items.map((payment) => paymentForOwner(scope, payment));
-        cursor = page.nextCursor;
-      } while (cursor !== null);
-    },
+        return { items: items.map((payment) => paymentForOwner(scope, payment)), nextCursor };
+      }),
     bills: async (record: WrittenRecord): Promise<readonly OpenBill<Currency>[]> =>
       ask("payments.bills", {
         record: withFullNames(scope, record),

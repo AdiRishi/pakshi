@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "./fields-schema.ts";
+import { isOptional, type FieldDefinition, type Fields } from "./fields.ts";
 
 /** What an input of a form takes over from its field. A browser gets it, and nothing else of the field. */
 export interface InputOfField {
@@ -37,7 +37,7 @@ const address: InputsOfForm = {
 const typeOf = { email: "email", url: "url", phone: "tel" } as const;
 
 function inputOf(field: FieldDefinition): InputOfField {
-  const required = !("optional" in field && field.optional);
+  const required = !isOptional(field);
   switch (field.kind) {
     case "text": {
       const { format, maxLength, multiline, default: start } = field;
@@ -106,14 +106,14 @@ export const inputsOf = (fields: Fields, prefix = ""): InputsOfForm =>
       const input = prefix + name;
       // It has as many inputs as somebody adds, so no single one is for it.
       if (field.kind === "list") return [];
-      const isOptional = "optional" in field && field.optional === true;
       if (field.kind === "group" || field.kind === "address") {
         const inside =
           field.kind === "group"
             ? Object.entries(inputsOf(field.fields, `${input}.`))
             : Object.entries(address).map(([part, one]) => [`${input}.${part}`, one] as const);
         // Nobody has to begin with it, and then the server asks for the rest.
-        return inside.map(([part, one]) => [part, isOptional ? { ...one, required: false } : one]);
+        const optional = isOptional(field);
+        return inside.map(([part, one]) => [part, optional ? { ...one, required: false } : one]);
       }
       return [[input, inputOf(field)] as const];
     }),

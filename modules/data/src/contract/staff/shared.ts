@@ -12,10 +12,10 @@ export const Time = Schema.Int;
  * again, except for a private link, `{ $link }`. That one belongs to Pakshi, and its `url` is a path
  * on the site.
  */
-export const Values = Schema.Record(Schema.String, Schema.Json);
+export const Values = Schema.JsonObject;
 
 /** As in `site.data`, such as `{ status: "waiting", evening: { gte: "2027-03-01" } }`. */
-export const Filter = Schema.Record(Schema.String, Schema.Json);
+export const Filter = Schema.JsonObject;
 
 /** What a list of entries takes. */
 export const listing = {

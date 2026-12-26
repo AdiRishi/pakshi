@@ -15,7 +15,14 @@ export {
   StudioMenuEntry,
 } from "./site/site-schema.ts";
 export { describeIssue, strictly } from "./strictly.ts";
-export { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
+export {
+  StaffMoney,
+  TranscriptLines,
+  WireDate,
+  WireImage,
+  WireMoney,
+  WireText,
+} from "./wire/wire-schema.ts";
 
 const optional = Schema.optionalKey;
 

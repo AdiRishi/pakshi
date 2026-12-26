@@ -1,4 +1,5 @@
 import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
+import { TranscriptLines } from "@repo/definition/schema";
 import { isSafeLink, wireMoney, wordsIn, type Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
@@ -44,19 +45,18 @@ const readImage = Schema.decodeUnknownOption(
 const readFile = Schema.decodeUnknownOption(
   Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) }),
 );
-const Line = Schema.Struct({ at: Schema.Finite, end: Schema.Finite, text: Schema.String });
 const readTranscript = Schema.decodeUnknownOption(
   Schema.Struct({
     $transcript: Schema.Struct({
       id: Schema.String,
-      lines: Schema.Array(Line),
+      lines: TranscriptLines,
       plain: Schema.String,
     }),
   }),
 );
 const readLines = Schema.decodeUnknownOption(
   Schema.Struct({
-    $lines: Schema.Array(Line),
+    $lines: TranscriptLines,
   }),
 );
 const readText = Schema.decodeUnknownOption(
