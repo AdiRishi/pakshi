@@ -52,6 +52,8 @@ export const categoryWords = inLanguages<Partial<ListWords>>({
 export const words = inLanguages({
   en: {
     price: "Price",
+    products: "Products",
+    inShop: (count: number, shown: string) => `${shown} ${count === 1 ? "product" : "products"}`,
     fromTo: (from: string, to: string) => `${from} to ${to}`,
     stock: "Stock",
     left: (count: string) => `${count} left`,
@@ -67,6 +69,8 @@ export const words = inLanguages({
   },
   fr: {
     price: "Prix",
+    products: "Articles",
+    inShop: (count, shown) => `${shown} ${count > 1 ? "articles" : "article"}`,
     fromTo: (from, to) => `De ${from} à ${to}`,
     stock: "Stock",
     left: (count) => `${count} en stock`,

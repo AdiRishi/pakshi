@@ -211,25 +211,26 @@ it("puts categories inside of each other, with the products that staff want firs
   expect(await menu()).toEqual([
     ["home", null],
     ["clothes", null],
-    ["clothes/knits", "clothes"],
+    ["knits", "clothes"],
   ]);
   const clothes = ["New scarf", "Shirt", "Old scarf"];
   expect(await listOf(shop, { category: "clothes" }, 1)).toEqual(clothes);
-  expect(await listOf(shop, { category: "clothes/knits" })).toEqual(["New scarf", "Old scarf"]);
+  expect(await listOf(shop, { category: "knits" })).toEqual(["New scarf", "Old scarf"]);
 
   await saveCategory(shop, "knits", "Knits", { parentId: "home", firstIds: [mug] });
   expect(await menu()).toEqual([
     ["home", null],
-    ["home/knits", "home"],
+    ["knits", "home"],
     ["clothes", null],
   ]);
   expect(await listOf(shop, { category: "clothes" })).toEqual(["Shirt"]);
-  expect(await listOf(shop, { category: "home/knits" }, 1)).toEqual([
-    "Mug",
-    "New scarf",
-    "Old scarf",
-  ]);
+  expect(await listOf(shop, { category: "knits" }, 1)).toEqual(["Mug", "New scarf", "Old scarf"]);
   expect(await listOf(shop, { category: "home" })).toEqual(["New scarf", "Mug", "Old scarf"]);
+
+  await saveCategory(shop, "home", "Home", { position: 1, parentId: "knits" });
+  const slugs = (await menu()).map(([slug]) => slug);
+  expect(new Set(slugs)).toEqual(new Set(["clothes", "home", "knits"]));
+  expect(slugs).toHaveLength(3);
 });
 
 it("fills a category by its rule, and takes out what isn't new any more", async () => {
