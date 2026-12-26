@@ -65,5 +65,6 @@ export const fr = translation<typeof en>()({
   "mail.readyHeading": "Votre commande est prête",
   "mail.to": "Adresse de livraison",
   "mail.at": "À retirer ici",
+  "mail.tracking": "Numéro de suivi",
   "mail.track": "Suivre le colis",
 });

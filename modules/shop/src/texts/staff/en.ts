@@ -49,7 +49,7 @@ export const en = {
   "log.returned": "Things that came back",
   "log.sent": "Sent",
   "log.starts": "Starts",
-  "log.tracking": "Tracking link",
+  "log.tracking": "Tracking",
   "order.address": "Say where this order goes.",
   "order.name": "Write the name of whoever gets it.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
@@ -62,7 +62,8 @@ export const en = {
   "order.isSent": "This order is sent to the buyer, so nobody collects it.",
   "order.unpaid": "Nobody has paid this order yet.",
   "order.none": "There is no such order.",
-  "order.tracking": "Paste the whole address, such as https://www.royalmail.com/track/AB123.",
+  "order.tracking":
+    "Scan or type the number of the parcel, or paste the whole link, such as https://www.royalmail.com/track/AB123.",
   "price.wrong": "Write an amount in {currency}, and none below zero.",
   "return.all":
     "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
