@@ -15,44 +15,44 @@ async function sellOne(shop: Shop) {
   await shop.advance(1);
   await asha.add(jumper.ids["M"] ?? "");
   const id = await asha.buy(post);
-  const { lines, payment } = await shop.staff("shop.order", { id });
+  const { lines, payment } = await shop.staff("orders.get", { order: id });
   const [small = "", medium = ""] = lines.map((line) => line.id);
-  return { asha, jumper, id, payment, small, medium };
+  return { asha, jumper, id, payment: payment ?? "", small, medium };
 }
 
 it("takes a part of an order back, with the money or without", async () => {
   const shop = await openShop();
   const { asha, jumper, id, small, medium } = await sellOne(shop);
-  const order = () => shop.staff("shop.order", { id });
+  const order = () => shop.staff("orders.get", { order: id });
   // Without anything to send, an order would be cancelled.
   expect(await order()).toMatchObject({ canComeBack: "some" });
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   const things = [{ line: small, quantity: 2, restock: true }];
-  const amount = await shop.staff("shop.price_things", { id, things });
+  const amount = await shop.staff("orders.price_of", { id, things });
   expect(amount).toEqual(pounds(2000));
   const wanted = { id, once: "a-parcel", things, amount };
   await Promise.all([
-    shop.staff("shop.take_back_and_refund", wanted),
-    shop.staff("shop.take_back_and_refund", wanted),
+    shop.staff("orders.take_back_and_refund", wanted),
+    shop.staff("orders.take_back_and_refund", wanted),
   ]);
   await shop.settle();
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 2000 }]);
 
   // The other one is broken, so it isn't sold again.
-  await shop.staff("shop.take_back", {
+  await shop.staff("orders.take_back", {
     id,
     once: "another",
     things: [{ line: small, quantity: 1, restock: false }],
   });
   await expect(
-    shop.staff("shop.take_back", {
+    shop.staff("orders.take_back", {
       id,
       once: "too-many",
       things: [{ line: small, quantity: 1, restock: true }],
     }),
   ).rejects.toMatchObject({ code: "condition" });
   await expect(
-    shop.staff("shop.take_back_and_refund", {
+    shop.staff("orders.take_back_and_refund", {
       id,
       once: "too-much",
       things: [{ line: medium, quantity: 1, restock: true }],
@@ -90,13 +90,13 @@ it("never takes other things for the ones of a first try whose answer got lost",
     amount: pounds(1000),
   };
   const others = [{ line: medium, quantity: 1, restock: true }];
-  await shop.staff("shop.take_back_and_refund", first);
-  await shop.staff("shop.take_back_and_refund", first);
+  await shop.staff("orders.take_back_and_refund", first);
+  await shop.staff("orders.take_back_and_refund", first);
   await expect(
-    shop.staff("shop.take_back_and_refund", { ...first, things: others }),
+    shop.staff("orders.take_back_and_refund", { ...first, things: others }),
   ).rejects.toThrow("Your first try worked");
   await expect(
-    shop.staff("shop.take_back", { id, once: first.once, things: others }),
+    shop.staff("orders.take_back", { id, once: first.once, things: others }),
   ).rejects.toThrow("Your first try worked");
   const stock = await stockOf(shop, jumper.id);
   expect(stock(jumper.ids["S"])).toMatchObject({ stock: 7 });
@@ -107,7 +107,7 @@ it("cancels an order, gives everything back and sells the things again", async (
   const shop = await openShop();
   const { asha, jumper, id, small, medium } = await sellOne(shop);
   await expect(
-    shop.staff("shop.take_back", {
+    shop.staff("orders.take_back", {
       id,
       once: "all",
       things: [
@@ -116,14 +116,14 @@ it("cancels an order, gives everything back and sells the things again", async (
       ],
     }),
   ).rejects.toThrow("Cancel it instead");
-  await shop.staff("shop.take_back_and_refund", {
+  await shop.staff("orders.take_back_and_refund", {
     id,
     once: "one-is-missing",
     things: [{ line: small, quantity: 1, restock: false }],
     amount: pounds(1000),
   });
-  await shop.staff("shop.cancel_order", { id });
-  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("orders.cancel", { id });
+  await shop.staff("orders.cancel", { id });
   await shop.settle();
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }, { minorUnits: 4445 }]);
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
@@ -134,7 +134,7 @@ it("cancels an order, gives everything back and sells the things again", async (
   const stock = await stockOf(shop, jumper.id);
   expect(stock(jumper.ids["S"])).toEqual({ stock: 8, held: 0, toSend: 0 });
   expect(stock(jumper.ids["M"])).toEqual({ stock: 9, held: 0, toSend: 0 });
-  await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
+  await expect(shop.staff("orders.send", { id, trackingUrl: null })).rejects.toMatchObject({
     code: "condition",
   });
 });
@@ -150,18 +150,20 @@ it("takes the parcel of a cancelled order back into the stock", async () => {
       { line: medium, quantity: 1, restock: false },
     ],
   };
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
-  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.cancel", { id });
   const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 0 });
-  await shop.staff("shop.take_back", parcel);
+  await shop.staff("orders.take_back", parcel);
   expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
 
   const other = await sellOne(shop);
-  await shop.staff("shop.cancel_order", { id: other.id });
-  expect(await shop.staff("shop.order", { id: other.id })).toMatchObject({ canComeBack: "none" });
+  await shop.staff("orders.cancel", { id: other.id });
+  expect(await shop.staff("orders.get", { order: other.id })).toMatchObject({
+    canComeBack: "none",
+  });
   await expect(
-    shop.staff("shop.take_back", {
+    shop.staff("orders.take_back", {
       ...parcel,
       id: other.id,
       once: "never-sent",
@@ -175,7 +177,7 @@ it("keeps an order whose money the buyer's bank took back, until staff cancel it
   const { asha, jumper, id } = await sellOne(shop);
   await shop.takeBack(5445);
   expect(await asha.order(id)).toMatchObject({ status: "paid" });
-  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("orders.cancel", { id });
   await shop.settle();
   expect(await shop.staff("money.alerts", {})).toEqual([]);
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
@@ -237,7 +239,7 @@ it("lets staff find an order and take all of them away in a file", async () => {
   await shop.advance(1000);
   await sellOne(shop);
   const find = async (search: string) =>
-    (await shop.staff("shop.orders", { status: "paid", search, cursor: null })).items.map(
+    (await shop.staff("orders.list", { show: "to_send", search, cursor: null })).items.map(
       ({ number }) => number,
     );
   // Whoever has waited longest is next.
@@ -248,7 +250,7 @@ it("lets staff find an order and take all of them away in a file", async () => {
   expect(await find("ASHA@home.example")).toHaveLength(2);
   expect(await find("ben")).toEqual([]);
 
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   expect(await find("")).toEqual(["1002"]);
   const { name, csv } = await shop.staff("shop.export_orders", {
     from: Date.parse("2027-03-10T00:00:00Z"),
@@ -291,7 +293,7 @@ it("lets an order wait for its payment again if the cash never came", async () =
 
   const owed = await undo(payment, "2027-03-20");
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
-  await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
+  await expect(shop.staff("orders.send", { id, trackingUrl: null })).rejects.toMatchObject({
     code: "condition",
   });
   // A week later the price still holds, and the things are still there.
@@ -373,7 +375,7 @@ it("asks staff about an unpaid order that is packed already", async () => {
   const [order] = await shop.rows("SELECT id, payment_id FROM shop_orders");
   const [id, payment] = [String(order?.["id"]), String(order?.["payment_id"])];
   await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
-  await shop.staff("shop.mark_ready", { id });
+  await shop.staff("orders.ready", { id });
   const wrong = { payment, left: pounds(3000), reason: "Another Asha paid" } as const;
   await shop.staff("money.was_a_mistake", { ...wrong, outcome: "owed", due: "2027-03-13" });
   await shop.advance(5 * day);
@@ -394,7 +396,7 @@ it("keeps the tax of an order when a later release has another rate", async () =
   const first = await buy();
   await shop.changeTax(5);
   const second = await buy();
-  const taxOf = async (id: string) => (await shop.staff("shop.order", { id })).tax;
+  const taxOf = async (id: string) => (await shop.staff("orders.get", { order: id })).tax;
   expect(await taxOf(first)).toEqual(pounds(200));
   expect(await taxOf(second)).toEqual(pounds(57));
 });
@@ -417,7 +419,7 @@ it("asks only for the money of an order that is on its way already", async () =>
   const [order] = await shop.rows("SELECT id, payment_id FROM shop_orders");
   const [id, payment] = [String(order?.["id"]), String(order?.["payment_id"])];
   await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   const { instead } = await shop.staff("money.was_a_mistake", {
     payment,
     left: pounds(3395),

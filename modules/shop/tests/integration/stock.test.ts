@@ -35,7 +35,7 @@ it("sells the last one once, and says so to the other buyer before they pay", as
     toSend: 2,
   });
   expect(await shop.attention()).toMatchObject([{ title: "Things that are missing", count: 1 }]);
-  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("orders.cancel", { id });
   await shop.settle();
   expect(await shop.attention()).toEqual([]);
 });

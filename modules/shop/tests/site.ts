@@ -44,6 +44,7 @@ import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 
 import type { ShopCalls } from "../src/contract/index.ts";
+import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
 import { checkoutRoutes, shopLayer, shopModule } from "../src/runtime.ts";
 
@@ -232,7 +233,9 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
-    staff: site.asking<CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money>>(),
+    staff: site.asking<
+      CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders>
+    >(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     fetchPage: site.serve(pages.handler),
     pay: (checkout: string, how?: { days?: number; bounces?: boolean }) =>

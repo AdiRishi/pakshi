@@ -109,7 +109,7 @@ it("takes one of two things back with its money, and cancels the rest", async ()
   // Until the price of another choice is there, nobody can give back the one before.
   const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
   await page.route("**/staff/call", async (route) => {
-    if (route.request().postData()?.includes("shop.price_things")) await answered;
+    if (route.request().postData()?.includes("orders.price_of")) await answered;
     await route.continue();
   });
   await dialog.getByRole("button", { name: "One more: Rain coat, M" }).click();

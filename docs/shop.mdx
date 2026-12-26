@@ -285,6 +285,30 @@ site.on("order.paid", {
 
 `order.paid` can come twice for one order: staff write down cash, say later that it never came, and then the buyer pays. If your handler orders a courier or fills a list, remember `order.id`, so that the second one changes nothing.
 
+## Work through orders with your own code
+
+`site.system.shop.orders` does what staff do, for example when a warehouse sends the parcels:
+
+```ts title="src/handlers/warehouse.ts"
+import { site } from "../site";
+
+/** Asks the warehouse every hour which of the orders that wait have left. */
+site.job("parcels", {
+  cron: "0 * * * *",
+  async run() {
+    for await (const order of site.system.shop.orders.all({ status: "paid" })) {
+      const answer = await fetch(`https://warehouse.example/parcels/${order.number}`);
+      if (!answer.ok) continue;
+      const trackingUrl = await answer.text();
+      await site.system.shop.orders.send({ id: order.id }, { trackingUrl });
+    }
+  },
+});
+```
+
+- **`list({ status: "paid", limit: 50 })`** gives the orders that wait, and `all({ status })` every one, the newest first. One whose money isn't there yet has the status `"unpaid"`.
+- **`send`** writes to the buyer. **`cancel`** gives all of the money back.
+
 ## Rules that cost people time
 
 - **Products aren't in `data`.** They are in `site.shop.products`, and `fields` adds details of your own to each.

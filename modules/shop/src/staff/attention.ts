@@ -12,7 +12,7 @@ import * as Effect from "effect/Effect";
 
 import { findOrders } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { hasStatus } from "./orders.ts";
+import { hasStatus } from "./list.ts";
 
 /** Orders to pack, and what nobody can buy yet because staff haven't counted it. */
 export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
@@ -22,7 +22,7 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
   const [orders] = mayDo(staff, "orders.fulfil")
     ? yield* sql<{ count: number; oldest: number | null }>`
         SELECT count(*) AS count, min(paid_at) AS oldest FROM (SELECT paid_at FROM shop_orders
-          WHERE ${hasStatus(sql, "paid")} ORDER BY paid_at LIMIT ${mostCounted})`
+          WHERE ${hasStatus(sql, "to_send", "to_collect")} ORDER BY paid_at LIMIT ${mostCounted})`
     : [];
   const [uncounted] = mayDo(staff, "stock.edit")
     ? yield* sql<{ count: number }>`SELECT count(*) AS count FROM (SELECT 1 FROM shop_variants

@@ -1,5 +1,6 @@
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
 /** Something that a product or an order is found by. */
@@ -7,6 +8,8 @@ export interface Term {
   readonly text: string;
   /** Longer terms that begin with it count too, because somebody may still be typing. */
   readonly isStart: boolean;
+  /** Another one that is as good, such as digits that can be a number or a part of a phone number. */
+  readonly or?: Term;
 }
 
 /** Where the terms are, and whose they are. */
@@ -18,6 +21,9 @@ interface Terms {
   /** The same ID in the query around it. */
   readonly of: Statement<object>;
 }
+
+const isLike = (sql: SqlClient, { text, isStart }: Term) =>
+  isStart ? sql`(term >= ${text} AND term <= ${`${text}\u{10FFFF}`})` : sql`term = ${text}`;
 
 const few = 1000;
 /** More words than this find nothing else, and each costs a look. */
@@ -36,8 +42,8 @@ export const havingAll = Effect.fnUntraced(function* (
   const wanted = terms
     .toSorted((one, other) => other.text.length - one.text.length)
     .slice(0, mostTerms)
-    .map(({ text, isStart }) =>
-      isStart ? sql`term >= ${text} AND term <= ${`${text}\u{10FFFF}`}` : sql`term = ${text}`,
+    .map(({ or, ...term }) =>
+      or ? sql`(${isLike(sql, term)} OR ${isLike(sql, or)})` : isLike(sql, term),
     );
   if (!wanted.length) return { where: sql`1`, isShort: false };
   const counted = yield* batch(

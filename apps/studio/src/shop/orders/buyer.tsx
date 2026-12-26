@@ -53,13 +53,14 @@ export function Buyer({ order }: { order: Order }) {
           {t("orders.allOf", { name: buyer.name })}
         </Link>
       </p>
-      {can("orders.edit") && (status === "paid" || status === "ready") && (
-        <div>
-          <Button icon={<Pencil aria-hidden />} onClick={() => setIsChanging(true)}>
-            {t(address ? "orders.changeAddress" : "orders.changeBuyer")}
-          </Button>
-        </div>
-      )}
+      {can("orders.edit") &&
+        (status === "to_send" || status === "to_collect" || status === "ready") && (
+          <div>
+            <Button icon={<Pencil aria-hidden />} onClick={() => setIsChanging(true)}>
+              {t(address ? "orders.changeAddress" : "orders.changeBuyer")}
+            </Button>
+          </div>
+        )}
       <ChangeBuyer order={order} isOpen={isChanging} onOpenChange={setIsChanging} />
     </section>
   );

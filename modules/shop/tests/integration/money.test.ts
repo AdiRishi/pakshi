@@ -37,13 +37,11 @@ it("waits again for the money of an order that lost a piece before its cash turn
   const { shop, variant, left } = await openWith(9);
   const { id, payment } = await order(shop, variant, "asha", 2);
   await payInCash(shop, payment);
-  const [line] = (await shop.staff("shop.order", { id })).lines;
+  const [line] = (await shop.staff("orders.get", { order: id })).lines;
   const things = [{ line: line?.id ?? "", quantity: 1, restock: true }];
-  await shop.staff("shop.take_back", { id, once: "one", things });
+  await shop.staff("orders.take_back", { id, once: "one", things });
   await neverCame(shop, payment, "2027-03-13");
-  expect(
-    (await shop.staff("shop.orders", { status: "paid", search: "", cursor: null })).items,
-  ).toEqual([]);
+  expect(await shop.staff("orders.waiting", {})).toEqual({ toSend: 0, toCollect: 0 });
   await shop.advance(4 * day);
   expect(await stateOf(shop, id)).toBe("cancelled");
   expect(await left()).toEqual({ stock: 9, held: 0, toSend: 0 });
@@ -53,10 +51,10 @@ it("doesn't pack an order that comes back from the post before anybody has paid 
   const { shop, variant, left } = await openWith(9);
   const { buyer, id, payment } = await order(shop, variant, "asha", 2);
   await payInCash(shop, payment);
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   await neverCame(shop, payment, "2027-03-13");
   expect(await buyer.order(id)).toMatchObject({ status: "sent" });
-  await shop.staff("shop.step_back", { id, from: "sent" });
+  await shop.staff("orders.step_back", { id, from: "sent" });
   expect(await buyer.order(id)).toMatchObject({ status: "unpaid" });
   expect(await left()).toEqual({ stock: 7, held: 0, toSend: 2 });
   await shop.advance(4 * day);
@@ -200,7 +198,7 @@ it("counts a sent order as sold until nobody can pay it any more", async () => {
   const { shop, variant } = await openWith(9);
   const { payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   const instead = await neverCame(shop, payment);
   const sales = async () => shop.staff("shop.sales", { from: 0, until: shop.now() + day });
   expect(await sales()).toMatchObject({ refunded: pounds(0) });
@@ -213,7 +211,7 @@ it("tells the site when the bill of an order that was sent is paid", async () =>
   const { shop, variant } = await openWith(9);
   const { buyer, payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   await payInCash(shop, await neverCame(shop, payment));
   await shop.settle();
   expect(shop.events.map(({ name }) => name)).toEqual(["order.paid", "payment.paid"]);
@@ -224,7 +222,7 @@ it("asks nobody to pay for an order that is cancelled", async () => {
   const { shop, variant } = await openWith(9);
   const { payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
-  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("orders.cancel", { id });
   await expect(neverCame(shop, payment)).rejects.toMatchObject({ code: "not_found" });
   expect(await stateOf(shop, id)).toBe("cancelled");
 });

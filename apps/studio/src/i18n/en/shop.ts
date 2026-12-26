@@ -50,8 +50,19 @@ export const shop = {
     things: "What",
     delivery: "Delivery",
     total: "Total",
+    withoutNumber: "An order without a number",
+    show: {
+      to_send: "To send",
+      to_collect: "To collect",
+      unpaid: "Unpaid",
+      sent: "Sent",
+      all: "All",
+    },
     status: {
-      paid: "To pack",
+      started: "Went on to pay",
+      unpaid: "Unpaid",
+      to_send: "To send",
+      to_collect: "To get ready",
       ready: "Ready to collect",
       sent: "Sent",
       collected: "Collected",
@@ -60,10 +71,6 @@ export const shop = {
     none: "No orders here",
     nothingToPack: "Nothing to pack",
     nothingToPackHelp: "New orders show up here as soon as they are paid.",
-    onTheirWay_one:
-      "The bank takes its time with the money for one order. Don't pack it yet. It goes to the list by itself:",
-    onTheirWay_other:
-      "The bank takes its time with the money for {{count}} orders. Don't pack them yet. They go to the list by themselves:",
     printSlips_one: "Print the packing slip",
     printSlips_other: "Print {{count}} packing slips",
     position: "{{at}} of {{count}}",
