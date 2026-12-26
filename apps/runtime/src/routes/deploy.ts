@@ -27,6 +27,7 @@ const status = Effect.gen(function* () {
     accepts: acceptedFormats,
     live: live && live.number,
     runtimes: { live: versions.live(), all: versions.all },
+    newer: versions.prepared().filter(({ release }) => release > (live?.number ?? 0)),
   };
 }).pipe(orRefuse);
 
@@ -95,14 +96,14 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("prepare", ({ payload }) =>
       Effect.gen(function* () {
         const release = yield* prepareRelease(payload);
-        (yield* Versions).prepared(release);
+        (yield* Versions).prepare(release);
         return { release };
       }).pipe(orRefuse),
     )
     .handle("activate", ({ payload: { release } }) =>
       Effect.gen(function* () {
         yield* goLive(release);
-        (yield* Versions).activated(release);
+        (yield* Versions).activate(release);
         return { live: release };
       }).pipe(orRefuse),
     )

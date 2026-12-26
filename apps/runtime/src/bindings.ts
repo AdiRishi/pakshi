@@ -66,10 +66,12 @@ export class Versions extends Context.Service<
     /** The one that visitors get. */
     readonly live: () => string;
     readonly switchTo: (version: string) => void;
+    /** The latest releases, and which one has prepared each. */
+    readonly prepared: () => readonly { readonly release: number; readonly version: string }[];
     /** Gives this one to a release that it has prepared. */
-    readonly prepared: (release: number) => void;
+    readonly prepare: (release: number) => void;
     /** Gives this one to everybody, and to those who still have the release from before a bit later. */
-    readonly activated: (release: number) => void;
+    readonly activate: (release: number) => void;
   }
 >()("@repo/runtime/Versions") {}
 

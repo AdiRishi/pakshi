@@ -17,7 +17,7 @@ export const rollback = ({ release: wanted }: { readonly release: number | null 
                   `Release ${release} is live again, instead of ${from}. The data is the same as before. ${isSpreading}`,
                   ...(keepsModules
                     ? [
-                        `The modules by other authors are still those of release ${from}, because they work in Pakshi's Runtime. If one of them is broken, deploy the site with an earlier version of it.`,
+                        "The modules by other authors stay as they are, because they work in Pakshi's Runtime. If one of them is broken, deploy the site with an earlier version of it.",
                       ]
                     : []),
                 ].join("\n\n"),

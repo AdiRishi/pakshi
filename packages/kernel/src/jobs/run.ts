@@ -125,6 +125,14 @@ export const releaseOf = Effect.fnUntraced(function* ({
   return stored.length ? release : null;
 });
 
+/** Leaves a job that was taken for later, as if nobody had taken it. */
+export const putBack = Effect.fnUntraced(function* ({ id, revision }: Taken, later: number) {
+  const { sql } = yield* Database;
+  const at = (yield* Clock.currentTimeMillis) + later;
+  yield* sql`UPDATE pakshi_jobs SET is_running = 0, attempts = attempts - 1, due_at = ${at}
+    WHERE id = ${id} AND revision = ${revision}`;
+});
+
 /** Longer work belongs into a workflow. */
 const longest = "10 minutes";
 

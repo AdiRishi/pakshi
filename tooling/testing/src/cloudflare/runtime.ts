@@ -51,6 +51,8 @@ export interface FakeDatabase {
   isResting: boolean;
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
+  /** The version of the Runtime that each release came with. */
+  readonly preparedWith: Map<number, string>;
 }
 
 /** Keeps the state of now under a time, as Cloudflare does for 30 days, and gives its place. */
@@ -211,6 +213,9 @@ export async function fakeRuntime(
         accepts: acceptedFormats,
         live: database.live,
         runtimes: { live: liveRuntimeOf(version, database), all: runtimesIn(version) },
+        newer: [...database.preparedWith].flatMap(([release, prepared]) =>
+          release > (database.live ?? 0) ? [{ release, version: prepared }] : [],
+        ),
       });
     case "/deploy/problems":
       return Response.json({ problems: [] });
@@ -281,7 +286,9 @@ export async function fakeRuntime(
           'payments.currencies names "strype", and Pakshi can\'t collect money with that.',
         );
       database.preparedBy = own;
-      return Response.json({ release: database.releases.push(definition) });
+      const release = database.releases.push(definition);
+      database.preparedWith.set(release, own);
+      return Response.json({ release });
     }
     case "/deploy/activate": {
       const { release } = await Schema.decodeUnknownPromise(Schema.Struct({ release: Schema.Int }))(

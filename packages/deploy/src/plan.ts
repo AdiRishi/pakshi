@@ -112,8 +112,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
   const client = runtime?.label && bucket !== null ? (yield* openRuntime(runtime, bucket))() : null;
   const status = same && client ? yield* client.status : null;
-  // A deployment that stopped before the switch left the version before in charge.
   const isInCharge = status?.runtimes.live === deployment.runtime.version;
+  // A deployment stopped after visitors got its release, and before the Runtime knew.
+  const isAlmostLive = status?.newer.some(
+    (one) => one.release === release && one.version === deployment.runtime.version,
+  );
 
   const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
   const plan: Plan = {
@@ -131,7 +134,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
     uploadRuntime,
     createWorkflow,
     unchanged:
-      status && isInCharge && release !== undefined
+      status && (isInCharge || isAlmostLive) && release !== undefined
         ? { release, activate: status.live !== release }
         : null,
     secrets: findMissingSecrets(build.definition, {

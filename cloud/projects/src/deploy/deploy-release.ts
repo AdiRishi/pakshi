@@ -24,6 +24,27 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
 
 /** How long a Runtime may take to say which of its versions visitors get. */
 const patienceWithLive = "20 seconds";
+/** What the live Runtime says, or `null` if it doesn't. */
+const askLive = ({ open }: Deployment) =>
+  open().status.pipe(
+    Effect.timeout(patienceWithLive),
+    Effect.orElseSucceed(() => null),
+  );
+
+/**
+ * Makes the release live that visitors have, if a run stopped right before that. A site whose release
+ * can't become live has to be replaced all the same.
+ */
+const finishLast = Effect.fn("finishLast")(function* (deployment: Deployment, { site }: Found) {
+  const theirs = (yield* askLive(deployment))?.newer.find(
+    ({ release }) => release === site?.release,
+  );
+  if (!theirs) return;
+  yield* deployment
+    .open(theirs.version)
+    .activate(theirs.release)
+    .pipe(Effect.timeout(patienceWithLive), Effect.ignore);
+});
 
 /**
  * Uploads the script of the project's Runtime with the wanted version beside the one that visitors
@@ -43,17 +64,13 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
       reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
     });
   yield* claimStorage(deployment);
-  const inCharge = found.runtime
-    ? yield* open().status.pipe(
-        Effect.map(({ runtimes }) => runtimes.live),
-        Effect.timeout(patienceWithLive),
-        Effect.orElseSucceed(() => null),
-      )
-    : null;
+  const status = found.runtime ? yield* askLive(deployment) : null;
+  const inCharge = status?.runtimes.live ?? null;
+  // Visitors have a release that nobody could make live, and it needs the version that prepared it.
+  const forVisitors = status?.newer.find(({ release }) => release === found.site?.release)?.version;
   const there = found.runtime ? [...keptBy(found.runtime), found.runtime.runtime] : [];
-  const names = (inCharge === null ? there : [inCharge]).filter(
-    (version) => version !== runtime.version,
-  );
+  const needed = inCharge === null ? there : [inCharge, ...(forVisitors ? [forVisitors] : [])];
+  const names = [...new Set(needed)].filter((version) => version !== runtime.version);
   const kept = (yield* Effect.forEach(names, (name) => findRuntimeOf(project, name))).flatMap(
     (stored) => stored ?? [],
   );
@@ -95,6 +112,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   found: Found,
 ) {
   const { manifest, runtime, runtimeSettings, open, step } = deployment;
+  if (found.runtime && found.site) yield* finishLast(deployment, found);
   if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
   const next = open(runtime.version);
   return yield* step("Preparing the database", next.prepare(manifest.definition));
@@ -129,7 +147,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, want, manifest, siteSettings, open, step } = deployment;
+  const { project, want, manifest, runtime, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
   const before = yield* findBuildBefore(deployment, found);
   const [release, candidateFiles] = yield* Effect.all(
@@ -163,7 +181,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     Effect.all(
       [
         uploadFiles(project, scripts.site, manifest, before),
-        testCandidate(open(), scripts.siteCandidate, label),
+        testCandidate(open(runtime.version), scripts.siteCandidate, label),
       ],
       { concurrency: "unbounded" },
     ),
