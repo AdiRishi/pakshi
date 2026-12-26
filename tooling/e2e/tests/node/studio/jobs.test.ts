@@ -743,3 +743,20 @@ it("keeps a list with its number for the whole team", async () => {
   await list.click();
   await expect(colleague.getByRole("link", { name: /^Harbour school/u })).toHaveCount(2);
 });
+
+it("leads an address of the old website to the page that is there now", async () => {
+  await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Old addresses");
+  await page.getByRole("button", { name: "Add an address" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Old address").fill("https://old-school.example/fairs/2027.html");
+  await dialog.getByRole("combobox", { name: "Page" }).fill("fair");
+  await page
+    .getByRole("option", { name: /Spring fair/u })
+    .first()
+    .click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("/fairs/2027.html")).toBeVisible();
+  expect(await visit("/fairs/2027.html")).toContain("Come and see us.");
+});
