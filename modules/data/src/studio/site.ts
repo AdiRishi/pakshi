@@ -191,7 +191,8 @@ export const openStudioPage = Effect.fn("studio.page")(function* ({ name }: { na
   if (!page || !staff) return yield* staffRefusal("not_found", forStaff.said("page.gone"));
   yield* checkRights(staff, page.needs);
   const code = (yield* Site).studioPages?.[name];
-  if (typeof code !== "string") return yield* staffRefusal("not_found", forStaff.said("page.gone"));
+  if (typeof code !== "string")
+    return yield* staffRefusal("not_found", forStaff.said("page.missing"));
   return code;
 });
 

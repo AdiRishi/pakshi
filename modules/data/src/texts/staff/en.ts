@@ -167,6 +167,8 @@ export const en = {
   "review.toApprove": "Waiting for approval",
   "record.changed": "Somebody else has changed this in the meantime. Open it again to see how.",
   "record.chooseOwner": "Choose who it belongs to.",
+  "page.missing":
+    "To include the missing page code, ask your developer to run `npx pakshi runtime` and upload the new Runtime.",
   "page.gone": "This page isn't here. It was deleted, or your role doesn't include it.",
   "tile.gone": "The site doesn't have this number any more.",
   "tile.slow": "The site took too long to work this number out.",
