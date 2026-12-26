@@ -13,6 +13,7 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useClock, useSite } from "../shell/site.ts";
@@ -54,6 +55,7 @@ export function MembershipPage() {
 
 function OneMembership({ membership }: { membership: Membership }) {
   const { id, title, buyer, amount, every, state, card, record, parts, replacedBy } = membership;
+  const names = usePageNames();
   const text = useWords(words);
   const { language } = useUi();
   const money = useMoney();
@@ -114,9 +116,9 @@ function OneMembership({ membership }: { membership: Membership }) {
       }
     >
       <OwnAlerts alerts={membership.alerts} />
-      <Section title={text.title}>
+      <Section title={names.payments}>
         {membership.payments.length ? (
-          <PaymentLines label={text.title} payments={membership.payments} />
+          <PaymentLines label={names.payments} payments={membership.payments} />
         ) : (
           <p className="text-muted-foreground">{text.noPayments}</p>
         )}

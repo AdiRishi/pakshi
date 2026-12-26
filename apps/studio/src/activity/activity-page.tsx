@@ -130,7 +130,7 @@ export function ActivityPage() {
       kind: "choice",
       choices: aboutNames
         .filter((name) => abouts[name].isHere(site))
-        .map((value) => ({ value, label: text.abouts[value] })),
+        .map((value) => ({ value, label: site.names[value] ?? text.abouts[value] })),
     },
     { name: "when", label: text.when, kind: "days", presets: past },
   ];

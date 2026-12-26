@@ -3,6 +3,7 @@ import { useFormat, type Action } from "@repo/ui";
 import { useWords } from "../i18n/words.ts";
 import { choiceIn, mostAtOnce, useSend, type ListNow } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { words as ofBills } from "./by-hand/words.ts";
 import { words } from "./words.ts";
 
@@ -11,10 +12,10 @@ type Now = Pick<ListNow, "asked" | "total" | "seen">;
 /** What staff can do to many bills that wait. */
 export function useManyBills(now: Now) {
   const text = useWords(ofBills);
-  const { title } = useWords(words);
+  const { payments } = usePageNames();
   const { number } = useFormat();
   const list: ListNow = {
-    collection: { name: "payments", label: title },
+    collection: { name: "payments", label: payments },
     area: "payments",
     ...now,
   };

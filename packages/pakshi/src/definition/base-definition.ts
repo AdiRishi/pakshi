@@ -29,6 +29,7 @@ export function baseDefinition(
     modules,
     permissions,
     roles,
+    studio,
   } = site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const payments = site.payments && paymentsDefinition(site.payments);
@@ -42,7 +43,7 @@ export function baseDefinition(
       Object.assign(
         collectionDefinitions(data, null),
         ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
-        shop && currency !== undefined ? shopCollections(shop, currency) : {},
+        shop && currency !== undefined ? shopCollections(shop, currency, studio?.names) : {},
       ),
     ),
     pages: { ...site.pages },
@@ -72,6 +73,7 @@ export function baseDefinition(
     ...(search && { search }),
     ...(menus && { menus }),
     ...(modules && { modules: modulesDefinition(modules) }),
+    ...(studio && { studio }),
     ...(permissions && { permissions }),
     // SAFETY: `checkDefinition` refuses a name that is no permission.
     ...(roles && { roles: roles as NonNullable<Definition["roles"]> }),

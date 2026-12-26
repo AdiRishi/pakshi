@@ -2,7 +2,7 @@ import { permissionOn, type Permission } from "@repo/definition";
 import { Section } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
-import { useMenuFor } from "../../shell/menu.tsx";
+import { contextFor, useMenuFor } from "../../shell/menu.tsx";
 import { useSite, type Site } from "../../shell/site.ts";
 import { words } from "./words.ts";
 
@@ -26,7 +26,7 @@ export function RolePreview({ name, can, isOwner }: RolePreviewProps) {
   const text = useWords(words);
   const site = useSite();
   const has = (one: Permission) => isOwner || can.includes(one);
-  const places = useMenuFor({ site: siteFor(site, has), can: has });
+  const places = useMenuFor(contextFor(siteFor(site, has), has));
   const never = [
     [site.payments && !has("payments.read"), text.anyAmount],
     [site.accounts !== null && !has("people.read"), text.thePeople],

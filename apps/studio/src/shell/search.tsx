@@ -7,16 +7,24 @@ import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useSettingsPages } from "../settings/pages.ts";
 import { useCan } from "./me.ts";
-import { linkTo, linkToBegin, useBeginnings, useMenuItems, type MenuItem } from "./menu.tsx";
+import {
+  linkTo,
+  linkToBegin,
+  useBeginnings,
+  useMenuItems,
+  useNewOne,
+  type MenuItem,
+} from "./menu.tsx";
 import { linkToPlace } from "./places.ts";
 import { useSite } from "./site.ts";
 import { words } from "./words.ts";
 
 /** Finds a page, a person, an order, a payment, or an entry of any collection, from everywhere. */
 export function Search() {
-  const { goTo, begin, newPersonNamed, untitled, menu } = useWords(words);
+  const { goTo, begin, named, untitled, menu } = useWords(words);
   const { day } = useFormat();
   const items = useMenuItems();
+  const newOne = useNewOne();
   const beginnings = useBeginnings();
   const settings = useSettingsPages();
   const site = useSite();
@@ -61,7 +69,7 @@ export function Search() {
               items: [
                 {
                   id: "new-person",
-                  label: newPersonNamed(name),
+                  label: named(newOne("people"), name),
                   icon: <UserPlus aria-hidden />,
                   onAction: () => go({ to: "/people/new", search: { name } }),
                 },

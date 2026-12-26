@@ -2,9 +2,8 @@ import { isSameEverywhere } from "@repo/definition";
 import type { LinkProps } from "@tanstack/react-router";
 
 import { useWords } from "../i18n/words.ts";
-import { useCan } from "../shell/me.ts";
-import type { PageContext } from "../shell/menu.tsx";
-import { useSite, type Site } from "../shell/site.ts";
+import { usePageContext, type PageContext } from "../shell/menu.tsx";
+import type { Site } from "../shell/site.ts";
 import { words } from "./words.ts";
 
 /** The content that says something else in each language. */
@@ -56,9 +55,8 @@ export const hasSettings = (context: PageContext) => all.some((page) => isPageHe
 /** Those that this person may open. */
 export function useSettingsPages() {
   const { pages } = useWords(words);
-  const site = useSite();
-  const can = useCan();
+  const context = usePageContext();
   return all
-    .filter((page) => isPageHere[page]({ site, can }))
+    .filter((page) => isPageHere[page](context))
     .map((page) => ({ page, label: pages[page], link: links[page] }));
 }

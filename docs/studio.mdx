@@ -263,6 +263,39 @@ site.tile("came", {
 - **What somebody has to do is no tile.** Give the collection a [`todo`](./records.mdx), and Studio counts it under **Waiting for you** and in the menu.
 - If your code throws, the tile says that the number can't be worked out. After 10 seconds without an answer, it says that this took too long. The others still show.
 
+## Give Studio the menu and the words of the business
+
+Without a word from you, the menu has everything that the site has and that somebody may use. `studio` puts it into your order and your groups, and calls Pakshi's pages what staff call them:
+
+```ts
+const riding = defineSite({
+  name: "Hill Farm Riding School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@hillfarm.example" },
+  accounts: { join: "anyone" },
+  data: {
+    lessons: records({ label: "Lessons", fields: { title: field.text() } }),
+    ponies: content({ label: "Ponies", fields: { name: field.text() } }),
+    news: content({ label: "News", fields: { title: field.text() } }),
+  },
+  studio: {
+    names: { people: "Riders" },
+    menu: [
+      { collection: "lessons" },
+      "people",
+      { group: "Website", items: [{ collection: "ponies" }, { collection: "news" }, "media"] },
+    ],
+  },
+});
+```
+
+- **The pages of Pakshi** are `"orders"`, `"products"`, `"categories"`, `"stock"`, `"codes"`, `"people"`, `"payments"`, `"media"`, `"menus"` and `"oldAddresses"`. Home stands first and Settings last, so they aren't in the list. A report is `{ report: "next-classes" }`.
+- **A name in `names`** is in the menu, in the search and wherever else Studio names that page. "New person" then becomes "New in Riders". Two pages can't have the same name. A collection has a `label` for that, and a role or an extension has its own.
+- **What somebody may not see leaves no gap,** and Studio doesn't send them its name. A group with one entry left becomes that entry. While a group is closed, it shows how much waits in it.
+- **What you leave out is still there.** Staff find it with "Find", and links lead to it. To take a collection out of Studio, give it `staff: "hidden"`.
+- If the menu has a collection, a report or a page that the site doesn't have, `pakshi deploy` refuses the release and names it.
+
 ## Rules that cost people time
 
 - **Write `label` and `help` for people who never see the code.** Without a `label`, Studio makes one out of the name.
