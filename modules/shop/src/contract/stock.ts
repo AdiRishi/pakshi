@@ -50,7 +50,7 @@ const things = Schema.Array(Schema.Struct({ variant: Schema.String, units: Count
   Schema.isMaxLength(100),
 );
 
-const editing = { staff: { can: "stock.edit" } } as const;
+const editing = { business: true, staff: { can: "stock.edit" } } as const;
 const ofStock = { thing: "stock" } as const;
 
 /**

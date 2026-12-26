@@ -34,6 +34,7 @@ export type SiteCall =
       | typeof payments
       | typeof search
       | typeof visits
+      | typeof stock
     >
   | CallsOf<typeof ShopCalls>;
 

@@ -101,6 +101,7 @@ export const presentProducts = Effect.fnUntraced(function* (
         options: choicesOf(sold),
         variants: sold.map((variant) => ({
           id: variant.id,
+          sku: variant.sku,
           options: optionsOf(variant),
           price: money(variant.price),
           was: variant.was === null ? null : money(variant.was),

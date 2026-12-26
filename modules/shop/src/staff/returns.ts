@@ -1,12 +1,14 @@
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, Events, rowsOf, staffRefusal } from "@repo/module/runtime";
 import { startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import type { orders, OrderShown } from "../contract/orders.ts";
+import { type orders, type OrderShown, ReturnedThings } from "../contract/orders.ts";
 import { countParcels, type ParcelRow } from "../orders/parcels.ts";
 import {
   hereOf,
@@ -64,17 +66,39 @@ export const canLeaveOut = (
   return items.some(({ sent }) => sent > 0) ? "all" : "some";
 };
 
+const readReturn = rowsOf(
+  Schema.Struct({
+    order_id: Schema.String,
+    things: ReturnedThings,
+    amount: Schema.NullOr(Schema.Int),
+    never_left: Schema.BooleanFromBit,
+    parcel: Schema.NullOr(Schema.Int),
+  }),
+);
+const writeThings = Schema.encodeSync(ReturnedThings);
+
 /**
  * Whether these things came back already, because the answer to the same click got lost. Whoever
  * chose something else since then hears that the first try worked.
  */
-const isTakenIn = Effect.fnUntraced(function* (once: string, taken: Taken, amount: number | null) {
+const isTakenIn = Effect.fnUntraced(function* (
+  id: string,
+  once: string,
+  taken: Taken,
+  amount: number | null,
+) {
   const { sql } = yield* Database;
-  const [same] = yield* sql<{ same: number }>`SELECT (things = ${JSON.stringify(taken.things)}
-      AND amount IS ${amount} AND never_left = ${taken.from === "shelf" ? 1 : 0}) AS same
-    FROM shop_returns WHERE id = ${once}`;
-  if (!same) return false;
-  if (same.same) return true;
+  const [previous] = yield* readReturn(sql`SELECT order_id, things, amount, never_left, parcel
+    FROM shop_returns WHERE id = ${once}`);
+  if (!previous) return false;
+  if (
+    previous.order_id === id &&
+    previous.amount === amount &&
+    previous.never_left === (taken.from === "shelf") &&
+    previous.parcel === (typeof taken.from === "string" ? null : taken.from.number) &&
+    Equal.equals(previous.things, taken.things)
+  )
+    return true;
   return yield* staffRefusal("condition", forStaff.said("return.doneBefore"));
 });
 
@@ -126,7 +150,7 @@ const takeIn = Effect.fnUntraced(function* (
     sql<object>`INSERT INTO shop_returns ${sql.insert({
       id: once,
       order_id: id,
-      things: JSON.stringify(things),
+      things: writeThings(things),
       amount,
       at: yield* Clock.currentTimeMillis,
       by: staff?.name ?? null,
@@ -141,6 +165,12 @@ const takeIn = Effect.fnUntraced(function* (
       : []),
     ...statements,
     ...countParcels(sql, id),
+    ...(yield* (yield* Events).save("order.returned", {
+      orderId: id,
+      from: typeof from === "string" ? from : "parcel",
+      parcel: parcel?.number ?? null,
+      things,
+    })),
     refuse(
       forStaff.said("return.all"),
       sql`SELECT 1 FROM shop_orders o WHERE o.id = ${id} AND o.status = 'placed'
@@ -151,7 +181,7 @@ const takeIn = Effect.fnUntraced(function* (
 });
 
 const takeBackOnly = Effect.fnUntraced(function* (id: string, once: string, taken: Taken) {
-  if (yield* isTakenIn(once, taken, null)) return;
+  if (yield* isTakenIn(id, once, taken, null)) return;
   yield* saveOnce(yield* takeIn(yield* paidOrder(id), once, taken, null), "shop_returns.");
 });
 
@@ -167,14 +197,14 @@ const refundToo = Effect.fnUntraced(function* (
       "invalid",
       forStaff.said("return.amount", { currency: order.currency }),
     );
-  if (yield* isTakenIn(once, taken, minorUnits)) return;
+  if (yield* isTakenIn(id, once, taken, minorUnits)) return;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },
     amount: { minorUnits, currency },
     keep: true,
     once: `shop:${once}`,
-    cause: { _tag: "staff", name: staff?.name ?? "" },
+    cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
     also: yield* takeIn(order, once, taken, minorUnits),
   });
 });

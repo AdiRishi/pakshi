@@ -75,6 +75,11 @@ const inputs = (booking: string, account: string) => ({
   "forms.questions": { forms: ["questions"] },
   "forms.thanks": { form: "questions", language: "en" },
   "orders.all": { status: null, limit: 10, cursor: null },
+  "orders.one": { id: "order" },
+  "orders.price_of": {
+    id: "order",
+    things: [{ line: "maps", quantity: 1, restock: true }],
+  },
   "menus.get": { name: "main", language: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
@@ -89,6 +94,9 @@ const inputs = (booking: string, account: string) => ({
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, ...firstPage, language: null },
+  "stock.history": { variant: "1", cursor: null },
+  "stock.list": { show: "all", search: null, ...firstPage },
+  "stock.of": { products: ["1"] },
 });
 
 it.each(["live", "preview"] as const)(
@@ -101,6 +109,7 @@ it.each(["live", "preview"] as const)(
     await walks.signIn("asha@walks.example");
     await walks.addInvoice();
     await walks.addMembership();
+    await walks.addOrder();
     const before = await walks.readAll();
     const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
     const asked = inputs(id("records_bookings"), id("accounts"));
