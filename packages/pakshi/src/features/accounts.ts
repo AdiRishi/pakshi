@@ -158,10 +158,14 @@ export interface AccountsSystem<S extends SiteDefinition> {
   update(id: string, changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
   /**
    * Keeps somebody out, also if the site is open to their address, and signs them out everywhere.
-   * What is theirs stays. `get` and `list` don't give them any more, and `add` refuses them. It
-   * answers with every address that they have had, for lists of your own.
+   * What is theirs stays. `get` and `list` don't give them any more, and `add` refuses them. It holds
+   * for their mailbox, so `ann+2@` can't come in either. For lists of your own, it answers with every
+   * address that they have had, and with the ID of each account that has one of them.
    */
-  block(id: string): Promise<{ readonly addresses: readonly string[] }>;
+  block(id: string): Promise<{
+    readonly accounts: readonly string[];
+    readonly addresses: readonly string[];
+  }>;
   /** Lets them sign in again. */
   unblock(id: string): Promise<void>;
 }

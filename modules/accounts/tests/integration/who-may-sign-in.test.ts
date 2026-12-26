@@ -82,6 +82,45 @@ it("keeps somebody out who was blocked, whatever the site is open to, until they
   expect(accountIn(await site.ask("accounts.get", { by: { email: ann } })).id).toBe(id);
 });
 
+it("blocks a mailbox and not one spelling of its address, also for whoever has two accounts", async () => {
+  const site = await openSite({ accounts: { join: "anyone" } });
+  const browser = site.browser();
+  await signIn(site, browser, "ann+shop@school.example");
+  expect(await comesIn(site, ann)).toBe(true);
+  expect(await comesIn(site, "j.doe@gmail.com")).toBe(true);
+  const idOf = async (email: string) =>
+    accountIn(await site.ask("accounts.get", { by: { email } })).id;
+  const [id, second, google] = [
+    await idOf(ann),
+    await idOf("ann+shop@school.example"),
+    await idOf("j.doe@gmail.com"),
+  ];
+
+  expect(await site.ask("accounts.block", { id })).toEqual({
+    ok: { accounts: [id, second], addresses: [ann, "ann+shop@school.example"] },
+  });
+  await site.ask("accounts.block", { id: google });
+  expect(await site.currentId(visitorOf(browser))).toBeNull();
+  for (const email of [
+    ann,
+    "ann+shop@school.example",
+    "Ann+2@school.example",
+    "jdoe@googlemail.com",
+  ])
+    expect(await comesIn(site, email)).toBe(false);
+  for (const email of ["anna@school.example", "a.nn@school.example"])
+    expect(await comesIn(site, email)).toBe(true);
+  const again = { person: { email: "ann+3@school.example" }, invite: null };
+  expect(await site.ask("accounts.add", again)).toMatchObject({ refused: { code: "not_allowed" } });
+
+  // Staff can open either of the two.
+  await site.ask("accounts.unblock", { id: second });
+  expect([await comesIn(site, ann), await comesIn(site, "ann+4@school.example")]).toEqual([
+    true,
+    true,
+  ]);
+});
+
 it("lets nobody change their own address to one that couldn't sign in", async () => {
   const site = await openSite({ accounts: school });
   const browser = site.browser();

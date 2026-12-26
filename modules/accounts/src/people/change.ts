@@ -29,10 +29,11 @@ import {
   checkFindable,
   encodeFields,
   problemWithEmail,
+  refuseBlocked,
   tellCreated,
   useFiles,
 } from "./create.ts";
-import { needsInvitation } from "./may-sign-in.ts";
+import { isBlocked, needsInvitation } from "./may-sign-in.ts";
 import { checkOpens } from "./opens.ts";
 import {
   changedTo,
@@ -91,6 +92,8 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       yield* checkFindable(next);
       const isTheirsNow = email !== null && email !== before.email;
       if (isNew || isTheirsNow) yield* checkOpens(before);
+      if ((isNew || isTheirsNow) && email !== null && (yield* isBlocked(email)))
+        return yield* refuseBlocked;
       if (isNew) yield* checkRequired(next);
       if (isTheirsNow && before.email !== null)
         yield* tell(accounts, "readdressed", {
@@ -212,8 +215,7 @@ export const updatePerson = Effect.fnUntraced(function* (
       yield* checkVersion(before, version);
       if (letIn) {
         yield* asAccount(before);
-        if (before.blocked_at !== null)
-          return yield* staffRefusal("not_allowed", forStaff.said("person.blocked"));
+        if (before.blocked_at !== null) return yield* refuseBlocked;
       }
       const hasAccount = before.may_sign_in || letIn;
       yield* refuseProblems(

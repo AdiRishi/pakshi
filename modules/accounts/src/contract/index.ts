@@ -320,7 +320,9 @@ export const accounts = contract("accounts", {
       says: "Keeps a person out, also on a site that is open to their address. It signs them out everywhere, and everything that is theirs stays.",
       input: { ...id, ...versionSeen },
       output: Schema.Struct({
-        /** Their address, and those that they had before. */
+        /** Theirs, and others with an address of the same mailbox. */
+        accounts: Schema.Array(Schema.String),
+        /** All addresses that these have, and those that they had before. */
         addresses: Schema.Array(Schema.String),
       }),
       who: { ...changing, business: true },

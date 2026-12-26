@@ -147,12 +147,14 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
   /** What Google says about whoever comes from there now. */
   let google: FromGoogle | null = null;
   const refuseOthers = async (userId: string, ctx: GenericEndpointContext | null) => {
-    // They can have left the organization since they came through Google for the first time.
-    if (domainsIn(join) && google?.isCertain === false)
-      throw new APIError("FORBIDDEN", { code: "NOT_CERTAIN" });
     const found = readKnown(await ctx?.context.internalAdapter.findUserById(userId));
-    if (Option.isSome(found) && maySignIn(join, found.value)) return;
-    throw new APIError("FORBIDDEN", { code: "NOT_INVITED" });
+    if (Option.isNone(found) || !maySignIn(join, found.value))
+      throw new APIError("FORBIDDEN", { code: "NOT_INVITED" });
+    if (!google || !domainsIn(join)) return;
+    // They can have left the organization since they came through Google for the first time.
+    const isStillThere = found.value.is_exception || isAtDomain(join, google.email.toLowerCase());
+    if (!google.isCertain || !isStillThere)
+      throw new APIError("FORBIDDEN", { code: "NOT_CERTAIN" });
   };
   return betterAuth({
     database: forBetterAuth(storage),

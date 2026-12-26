@@ -25,7 +25,7 @@ import { aboutFields, accountFields, splitAbout } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { needsInvitation } from "./may-sign-in.ts";
+import { isBlocked, needsInvitation } from "./may-sign-in.ts";
 import {
   cleanEmail,
   describeRow,
@@ -46,6 +46,8 @@ export const tellCreated = Effect.fnUntraced(function* (account: AccountRow) {
   return yield* (yield* Events).save("account.created", { account: yield* describeRow(account) });
 });
 
+export const refuseBlocked = staffRefusal("not_allowed", forStaff.said("person.blocked"));
+
 /** The person and what saves them. The batch breaks the rule `accounts.email` if there is one. */
 export const newPerson = Effect.fnUntraced(function* (
   person: Omit<
@@ -60,6 +62,8 @@ export const newPerson = Effect.fnUntraced(function* (
     | "unfinished_since"
   >,
 ) {
+  if (person.may_sign_in && person.email !== null && (yield* isBlocked(person.email)))
+    return yield* refuseBlocked;
   const { sql } = yield* Database;
   const now = timeText(yield* Clock.currentTimeMillis);
   const row: PersonRow = {

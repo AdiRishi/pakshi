@@ -381,7 +381,7 @@ export const site = defineSite({
 
 - **Pakshi asks at each sign-in and on each page.** Take a domain out and deploy, and its people are signed out. Whoever came with an address elsewhere, because staff or your code added them, can still sign in.
 - **Only the exact domain counts.** `mail.hillschool.example` is another one, so name it as well if people have addresses there.
-- **With Google, the text of an address isn't enough.** Google has to say that the account belongs to the organization at this domain. If it doesn't, the person gets a code by email.
+- **With Google, the text of an address isn't enough.** Google has to say at each sign-in that the account belongs to the organization at this domain. If it doesn't, the person gets a code by email.
 - **People can't change their address to one that couldn't sign in.** Staff can, and then it counts as an invitation.
 
 ## Keep somebody out
@@ -393,6 +393,8 @@ async function leaveSchool(id: string) {
   await site.system.accounts.block(id);
 }
 ```
+
+A block holds for the whole mailbox. With `ann@school.example`, it also keeps out `ann+2@school.example`, and at Gmail the same letters with other dots. `block` answers with all accounts and addresses of that mailbox. It ends with the account: if staff delete a blocked person, their address can come back.
 
 `site.system.accounts.get` and `list` don't give a blocked person, and `add` refuses them with `not_allowed`. `site.system.accounts.unblock(id)` lets them in again.
 

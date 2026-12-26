@@ -1,4 +1,5 @@
 import { domainsIn, isOpenTo, type Join } from "@repo/definition";
+import { inboxOf } from "@repo/definition/values";
 import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -22,7 +23,23 @@ export function maySignIn(join: Join, { email, may_sign_in, is_exception, blocke
   return may_sign_in && (join === "invited" || is_exception);
 }
 
-export const canSignIn = (person: Known) => Effect.map(joinOf, (join) => maySignIn(join, person));
+/** Whether this is another address of somebody who is blocked. */
+export const isBlocked = Effect.fnUntraced(function* (email: string) {
+  const { sql } = yield* Database;
+  const [found] = yield* sql`SELECT 1 FROM accounts_blocked_inboxes
+    WHERE inbox = ${inboxOf(email)}`;
+  return found !== undefined;
+});
+
+export const canSignIn = Effect.fnUntraced(function* (person: Known) {
+  if (!maySignIn(yield* joinOf, person)) return false;
+  return person.email !== null && !(yield* isBlocked(person.email));
+});
+
+/** Whether somebody whom the site doesn't know yet can come with this address. */
+export const canCome = Effect.fnUntraced(function* (email: string) {
+  return isOpenTo(yield* joinOf, email) && !(yield* isBlocked(email));
+});
 
 /** The same for everybody in `accounts` who has an account. */
 export const isAccount = Effect.gen(function* () {

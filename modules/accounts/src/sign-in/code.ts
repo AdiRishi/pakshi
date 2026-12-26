@@ -6,7 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { codeEmail, strangerEmail } from "../emails.ts";
-import { canSignIn, needsInvitation } from "../people/may-sign-in.ts";
+import { canCome, canSignIn } from "../people/may-sign-in.ts";
 import { cleanEmail, findPersonByEmail } from "../people/rows.ts";
 import { forVisitors } from "../texts/index.ts";
 import { Auth } from "./auth.ts";
@@ -17,7 +17,7 @@ import { guessing, takeEmail } from "./limits.ts";
 /** Whether somebody with this address can sign in here at all, once they have proven it. */
 export const mayComeIn = Effect.fnUntraced(function* (email: string) {
   const person = yield* findPersonByEmail(email);
-  return person ? yield* canSignIn(person) : !(yield* needsInvitation(email));
+  return person ? yield* canSignIn(person) : yield* canCome(email);
 });
 
 /** A code for an address, and until when it works. `null` if nobody can sign in with it. */

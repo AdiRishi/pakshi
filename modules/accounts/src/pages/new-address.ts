@@ -121,7 +121,7 @@ export const newAddressRoutes = [
           error: say("emailWrong"),
         });
       if (email === account.email) return yield* goOn(visit, accountPath);
-      if (!(yield* canSignIn({ ...account, email })))
+      if (!(yield* Effect.orDie(canSignIn({ ...account, email }))))
         return yield* askForAddress(visit, {
           status: 422,
           value: email,
