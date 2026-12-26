@@ -169,4 +169,14 @@ export const migrations: Migrations = [
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
     `DROP INDEX shop_orders_here`,
   ],
+  [
+    /* Places that staff named once, for several ways of delivery. "regions" are codes of the only country,
+       and "postcodes" its postcodes as "rules/postcodes.ts" reads them. */
+    `CREATE TABLE shop_zones (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, countries TEXT NOT NULL,
+      regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    /* Both have countries and IDs of zones. */
+    `ALTER TABLE shop_deliveries RENAME COLUMN countries TO goes_to`,
+    `ALTER TABLE shop_deliveries ADD COLUMN not_to TEXT NOT NULL DEFAULT '[]'`,
+  ],
 ];

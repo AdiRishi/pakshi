@@ -1,0 +1,104 @@
+import { expect, it } from "vitest";
+
+import type { StaffInput } from "../../src/contract/staff.ts";
+import { addProduct, browserOf } from "../buyer.ts";
+import { openShop, pounds, type Shop } from "../site.ts";
+
+const way = {
+  help: {},
+  notTo: [],
+  collects: false,
+  freeFrom: null,
+};
+const highlands = {
+  id: "highlands",
+  name: "Highlands",
+  countries: ["GB"],
+  regions: [],
+  postcodes: ["iv1 to iv63", "KW"],
+};
+
+async function openCheckout(shop: Shop) {
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "");
+  const url = await asha.checkout();
+  return { asha, url, page: await asha.get(url) };
+}
+
+it("asks a buyer in a zone for its price before they pay, and takes no other", async () => {
+  const shop = await openShop();
+  await shop.staff("shop.save_zone", highlands);
+  const save = (
+    id: string,
+    name: string,
+    price: number,
+    places: Partial<StaffInput<"shop.save_delivery">>,
+  ) =>
+    shop.staff("shop.save_delivery", {
+      ...way,
+      goesTo: ["GB"],
+      id,
+      name: { "en-GB": name },
+      price: pounds(price),
+      ...places,
+    });
+  await save("post", "Royal Mail", 395, { notTo: ["highlands"] });
+  await save("north", "Northern Carrier", 1200, { goesTo: ["highlands"] });
+
+  const { asha, url, page } = await openCheckout(shop);
+  expect(page.text).toContain("Pay £21.95");
+  expect(page.text).not.toContain("Northern Carrier");
+  const north = { postcode: "iv23aa", city: "Inverness" };
+  const seen = await asha.fill(url, page, { ...north, delivery: "post" });
+  expect(seen.location).toBeNull();
+  expect(seen.text).toContain("Northern Carrier, £12.00");
+  expect(seen.text).not.toContain("Royal Mail");
+  expect(seen.text).toContain("Pay £30.00");
+  const { bank, url: payment } = await asha.pressPay(url, seen, { ...north, delivery: "north" });
+  await shop.pay(bank ?? "");
+  const back = await asha.comeBack(payment);
+  const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
+  expect(await asha.order(id)).toMatchObject({ delivery: pounds(1200), total: pounds(3000) });
+
+  await expect(shop.staff("shop.delete_zone", { id: "highlands" })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("asks where somebody is if nothing goes to all of their country, and says if nothing goes there", async () => {
+  const shop = await openShop();
+  await shop.staff("shop.save_zone", highlands);
+  await shop.staff("shop.save_delivery", {
+    ...way,
+    id: "north",
+    goesTo: ["highlands"],
+    name: { "en-GB": "Northern Carrier" },
+    price: pounds(1200),
+  });
+  const { asha, url, page } = await openCheckout(shop);
+  expect(page.text).toContain("Write your address to see how your order can reach you.");
+  const north = { postcode: "KW1 4AA", city: "Wick" };
+  const inWick = await asha.fill(url, page, { ...north, looks: "yes" });
+  expect(inWick.text).toContain("Northern Carrier, £12.00");
+  expect(inWick.html).toContain('value="KW1 4AA"');
+
+  const inLeeds = await asha.fill(url, inWick, { delivery: "north" });
+  expect(inLeeds.location).toBeNull();
+  expect(inLeeds.text).toContain("We don't deliver to this address at the moment.");
+  // They can write another one on the same page.
+  expect(inLeeds.html).toContain('name="postcode"');
+});
+
+it("tidies the postcodes of a zone, and says which one it can't read", async () => {
+  const shop = await openShop();
+  await shop.staff("shop.save_zone", highlands);
+  expect(await shop.staff("shop.zones", {})).toMatchObject([{ postcodes: ["IV1 - IV63", "KW"] }]);
+  const save = (change: Partial<typeof highlands>) =>
+    shop.staff("shop.save_zone", { ...highlands, ...change });
+  await expect(save({ postcodes: ["KW", "Wick!"] })).rejects.toMatchObject({
+    message: expect.stringContaining("Wick!"),
+    fields: ["postcodes"],
+  });
+  await expect(save({ countries: ["GB", "IE"] })).rejects.toMatchObject({ fields: ["countries"] });
+});

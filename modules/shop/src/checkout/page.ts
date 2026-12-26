@@ -1,4 +1,5 @@
 import { CurrentAccount, Accounts } from "@repo/accounts";
+import { readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
 import { Database, readerFor, Site } from "@repo/module/runtime";
@@ -90,13 +91,19 @@ const knownAbout = Effect.fnUntraced(function* (order: OrderRow) {
   };
 });
 
-const look = Effect.fnUntraced(function* (order: OrderRow, owner: string, form: FormData) {
+const look = Effect.fnUntraced(function* (
+  order: OrderRow,
+  owner: string,
+  form: FormData,
+  reader: Reader,
+) {
   const { deliverTo } = yield* shopOfSite;
-  const typed = readTyped(form, yield* knownAbout(order));
-  const country = deliverTo.includes(typed.country) ? typed.country : (deliverTo[0] ?? "");
+  const all = readTyped(form, yield* knownAbout(order));
+  const country = deliverTo.includes(all.country) ? all.country : (deliverTo[0] ?? "");
   const from = form.get(fieldsOf) ?? order.address?.country ?? country;
-  const quote = yield* quoteFor(owner, order, country);
-  return { countries: deliverTo, typed: typedFor(country, from, typed), quote };
+  const typed = typedFor(country, from, all);
+  const { place } = readPlace(placeOf(country, reader), typed);
+  return { countries: deliverTo, typed, quote: yield* quoteFor(owner, order, place) };
 });
 
 /** Every country that a site can name has one. */
@@ -135,14 +142,14 @@ const showForm = Effect.fnUntraced(function* (
 export const showCheckout = Effect.fnUntraced(function* (asked: Visit) {
   const { visit, order, owner } = yield* findOrder(asked);
   if (order?.status !== "draft" || owner === null) return yield* instead(visit, order);
-  return yield* showForm(visit, order, yield* look(order, owner, new FormData()));
+  return yield* showForm(visit, order, yield* look(order, owner, new FormData(), visit.language));
 });
 
 export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: FormData) {
   const { visit, order, owner } = yield* findOrder(asked);
   if (order?.status !== "draft" || owner === null) return yield* instead(visit, order);
   const say = forVisitors.in(visit.language);
-  const seen = yield* look(order, owner, form);
+  const seen = yield* look(order, owner, form, visit.language);
   if (form.get("looks") === "yes" || !seen.quote.things.length)
     return yield* showForm(visit, order, seen);
   const place = placeOf(seen.quote.country, visit.language);
@@ -163,7 +170,9 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
     });
 
   const showAgain = Effect.fnUntraced(function* (trouble: string) {
-    return yield* showForm(visit, order, yield* look(order, owner, form), { trouble });
+    return yield* showForm(visit, order, yield* look(order, owner, form, visit.language), {
+      trouble,
+    });
   });
   const payment = yield* askForMoney(order, seen.quote, checked.answers).pipe(
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
