@@ -26,6 +26,7 @@ export const words = inLanguages({
 
     onlineSince: (release: number, moment: string) =>
       `Release ${release} has been online since ${moment}`,
+    spreading: "For up to a minute, some visitors still get what was there before",
     offlineNow: (by: string | null) =>
       by ? `${by} has taken this site offline` : "This site was taken offline",
     offlineWhy: "Visitors find no site. Its data and its Studio are as they were.",
@@ -160,6 +161,7 @@ export const words = inLanguages({
     nobody: "Quelqu'un qui n'est plus ici",
 
     onlineSince: (release, moment) => `La version ${release} est en ligne depuis ${moment}`,
+    spreading: "Pendant une minute au plus, certains visiteurs ont encore ce qui était là avant",
     offlineNow: (by) => (by ? `${by} a mis ce site hors ligne` : "Ce site a été mis hors ligne"),
     offlineWhy: "Les visiteurs ne trouvent aucun site. Ses données et son Studio n'ont pas changé.",
     putOnline: "Remettre en ligne",

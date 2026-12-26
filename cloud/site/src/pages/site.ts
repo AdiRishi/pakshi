@@ -44,6 +44,11 @@ export const openSite = query({
       project.deletedBy === null ? null : await site.system.accounts.get({ id: project.deletedBy });
     return {
       ...status,
+      /** Cloudflare gives some visitors the release before for a while. */
+      isSpreading:
+        status.live !== null &&
+        status.live.release > 1 &&
+        site.now().getTime() - status.live.since.getTime() < 60_000,
       /** The address that every site has, also with a domain of its own. */
       ownAddress: addressesOf(project.name).address,
       state: stateOf(project),

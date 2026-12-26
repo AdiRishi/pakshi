@@ -48,7 +48,7 @@ function useFreshSite(isWorking: boolean) {
 /** What stands above every part of a site. */
 export function SiteFrame() {
   const site = useSite();
-  const { name, state, live, address, studio, isLead, working, team } = site;
+  const { name, state, live, isSpreading, address, studio, isLead, working, team } = site;
   const { hasTeams } = useMe();
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
@@ -105,6 +105,7 @@ export function SiteFrame() {
           {isOpen && (
             <span>{text.onlineSince(live.release, momentInside(live.since.getTime()))}</span>
           )}
+          {isOpen && isSpreading && <span>{text.spreading}</span>}
           {hasTeams && <span>{team.name}</span>}
         </span>
       }
