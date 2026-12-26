@@ -21,13 +21,12 @@ import { listImported } from "./standing.ts";
 type Checked = ImportOutput<"import.check">[number];
 type Problem = Checked["problems"][number];
 
-/** One for each line that the author reads. A refusal of fields has a line for each of its problems. */
-const linesOf = ({ message, problems = [] }: Refusal) =>
-  message
-    .split("\n")
-    .map((text, index): Problem => ({ field: problems[index]?.field ?? null, text }));
 /** What no field is to blame for. */
 const alone = (text: string): Problem => ({ field: null, text });
+const problemsOf = ({ message, problems = [] }: Refusal) =>
+  problems.length
+    ? problems.map(({ field, wrong = message }): Problem => ({ field, text: wrong }))
+    : [alone(message)];
 
 const nothingFound: Checked = { problems: [], remarks: [], missing: [] };
 
@@ -57,7 +56,7 @@ const lookAt = Effect.fnUntraced(function* (
   return yield* finished(collection, draft, languages).pipe(
     Effect.map((values): Looked => ({ ...found, values })),
     Effect.catchTag("Refusal", (refusal) =>
-      Effect.succeed<Looked>({ ...found, problems: linesOf(refusal) }),
+      Effect.succeed<Looked>({ ...found, problems: problemsOf(refusal) }),
     ),
   );
 });
@@ -77,7 +76,7 @@ const checkEntries = Effect.fnUntraced(function* (
           Effect.succeed<Looked>({
             references: [],
             values: new Map(),
-            problems: linesOf(refusal),
+            problems: problemsOf(refusal),
           }),
         ),
         Effect.map((found) => ({ entry, ...found })),
@@ -118,7 +117,7 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
     : checkRecord(collection, entry, known !== undefined);
   const problems = yield* check.pipe(
     Effect.as<readonly Problem[]>([]),
-    Effect.catchTag("Refusal", (refusal) => Effect.succeed(linesOf(refusal))),
+    Effect.catchTag("Refusal", (refusal) => Effect.succeed(problemsOf(refusal))),
   );
   return { ...nothingFound, problems, missing };
 });
@@ -180,7 +179,7 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
         (entry) =>
           checkRow(collection, entry).pipe(
             Effect.catchTag("Refusal", (refusal) =>
-              Effect.succeed({ ...nothingFound, problems: linesOf(refusal) }),
+              Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
             ),
           ),
         { concurrency: queriesAtOnce },
