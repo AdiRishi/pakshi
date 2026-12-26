@@ -77,6 +77,7 @@ export const site = defineSite({
             quote: { words: field.text({ multiline: true }), who: field.text() },
           },
         }),
+        next: field.link({ optional: true, label: "Read next" }),
       },
       showIf: { eventDate: { kind: "Event" } },
       indexes: ["kind"],

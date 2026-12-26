@@ -187,6 +187,23 @@ const branches = content({
 - What nobody filled in is an empty text. `name` and `phone` are for whoever is there, and never required.
 - Nothing filters by an address. Put a town that you filter by into a field of its own.
 
+## A link
+
+`field.link()` holds where something leads, such as a button. Staff search for a page of the site by its title, or type another address. They have the same choice for a link in a formatted text.
+
+```ts
+const notices = content({
+  fields: { title: field.text(), more: field.link({ optional: true }) },
+});
+```
+
+A page shows it with `{notice.more && <a href={notice.more}>Read more</a>}`.
+
+- **Your code reads a whole address,** such as `https://lephare.example/news/storm`. With several languages, it is that of the page in the language of the read.
+- **A link follows its page.** When the page gets another address, the link leads there. If somebody typed or pasted the address of a page of the site, it becomes such a link when they publish.
+- **It is `null` while the page isn't online,** also in a field that staff must fill in, so check it before you show a button. A formatted text keeps the words and leaves out the link. This also holds for a `single()` that staff haven't published yet.
+- Nothing filters by a link, and neither a form nor an account has one. There, use `field.text({ format: "url" })`.
+
 ## Menus
 
 Staff arrange the menus that you name in `menus`. `default` says what is in one until they change it for the first time. They can go back to that at any time.

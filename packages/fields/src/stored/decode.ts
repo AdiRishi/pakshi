@@ -60,6 +60,10 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
         return [{ id: textOf(value), private: hidden, accepts: acceptsOf(field) }];
       case "image":
         return pictureUse(value, hidden);
+      case "link": {
+        const file = linkedFile(textOf(value));
+        return file ? [{ id: file.id, private: false, accepts: anyFile }] : [];
+      }
       case "transcript":
         return [{ id: readTranscript(value)?.[0] ?? "", private: hidden, accepts: anyFile }];
       case "richText":
@@ -176,6 +180,8 @@ interface Decoding {
    * kept, as staff edit them, also one in a currency that the site has dropped.
    */
   readonly currency?: string;
+  /** Where a link leads now, for a page. Without it, each is as staff chose it. */
+  readonly leadsTo?: (link: string) => Json | undefined;
   /** In whose language an address names its country. */
   readonly locale?: string;
 }
@@ -187,7 +193,7 @@ export function decode(
   options: Decoding,
   isPrivate = false,
 ): Values {
-  const { withPrivate, whole, languages, fileOf, locale = "en" } = options;
+  const { withPrivate, whole, languages, fileOf, leadsTo, locale = "en" } = options;
 
   const decodeImage = (value: Json, hidden: boolean): Json => {
     const [id = "", alt = ""] = readImage(value) ?? [];
@@ -201,11 +207,12 @@ export function decode(
     return { $stored: { id, url, name, type, bytes } };
   };
   /** A file that is gone leaves the words of its link. */
-  const addressOf = (link: string) => {
+  const addressOf = (link: string): Json | undefined => {
     const linked = linkedFile(link);
-    if (!linked) return link;
+    if (!linked) return leadsTo ? leadsTo(link) : link;
     const file = fileOf({ id: linked.id, private: false });
-    return file && `${file.url}${linked.ending}`;
+    const address = file && `${file.url}${linked.ending}`;
+    return address && leadsTo ? { $path: address } : address;
   };
   const decodeInside = (fields: Fields, values: Stored, hidden: boolean) =>
     decode(fields, values, { ...options, whole: true }, hidden);
@@ -229,6 +236,8 @@ export function decode(
         return decodeImage(value, hidden);
       case "file":
         return decodeFile(textOf(value), hidden);
+      case "link":
+        return addressOf(textOf(value)) ?? null;
       case "transcript": {
         const [id = "", lines = [], plain = ""] = readTranscript(value) ?? [];
         const url = fileOf({ id, private: hidden })?.url ?? "";

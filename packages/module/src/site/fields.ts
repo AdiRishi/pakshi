@@ -424,6 +424,16 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
   ): Field<"file", FileValue, File | FileValue, O, false, P, S, V>;
 
   /**
+   * Where something leads, such as a button. Staff choose a page of the site or type another address.
+   * Your code reads the whole address, and gives one: that of another website, or the `url` of an
+   * entry. A page that gets another address keeps its links. A link is `null` while its page isn't
+   * online, also in a field that staff must fill in.
+   */
+  link<O extends boolean = false, P extends boolean = false, S extends May = "edit">(
+    options?: Omit<Common<O, P, S, "edit">, "visitor">,
+  ): Field<"link", string | null, string, O, false, P, S>;
+
+  /**
    * What is said in a video or a recording, with times. Staff upload a subtitle file (.srt or .vtt) here.
    * If `from` names the `file` field beside it with the recording, they can also press a button, and
    * Pakshi listens and writes it. They read and correct it before they publish. Only `get` brings a
@@ -631,6 +641,7 @@ export const field: FieldFunctions = {
   select: kind("select"),
   image: kind("image"),
   file: kind("file"),
+  link: kind("link"),
   transcript: kind("transcript"),
   reference: kind("reference"),
   account: kind("account"),
