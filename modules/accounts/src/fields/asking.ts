@@ -1,12 +1,12 @@
 import { labelOf } from "@repo/definition";
 import { type Reader, write } from "@repo/definition/texts";
 import { decimalsOf } from "@repo/definition/values";
-import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
+import type { Json } from "@repo/definition/wire";
 import {
   clockTimeOf,
+  fromText,
   isOptional,
   keyOf,
-  momentOf,
   storedOr,
   sayTo,
   type Reason,
@@ -47,12 +47,6 @@ function writeStored(field: AccountField, value: Json, timeZone: string): Writte
   }
 }
 
-/** Reads a number that somebody wrote with a point or, as in French, with a comma. */
-const readNumber = (written: string) => {
-  const number = Number(written.replaceAll(/\s/gu, "").replace(",", "."));
-  return Number.isFinite(number) ? number : undefined;
-};
-
 /** Turns what a visitor wrote into a value of the wire, so that one place checks them all. */
 function toWire(field: AccountField, written: Written, timeZone: string): Json {
   const [first = ""] = written;
@@ -60,19 +54,9 @@ function toWire(field: AccountField, written: Written, timeZone: string): Json {
     case "boolean":
       return first === "true";
     case "number":
-      return first.trim() ? (readNumber(first) ?? first) : null;
-    case "money": {
-      if (!first.trim()) return null;
-      const amount = (readNumber(first) ?? -1) * 10 ** decimalsOf(field.currency);
-      const minor = Math.round(amount);
-      // Somebody who writes 12.345 means something else than 12.35.
-      return Math.abs(minor - amount) < 1e-6 ? wireMoney(minor, field.currency) : first;
-    }
-    case "datetime": {
-      const moment = momentOf(first, timeZone);
-      // A time that no clock shows goes on as it is, and is refused with the other mistakes.
-      return moment === undefined ? first || null : wireDate(new Date(moment));
-    }
+    case "money":
+    case "datetime":
+      return fromText(field, first, timeZone);
     case "select":
       return field.many ? written : first || null;
     default:

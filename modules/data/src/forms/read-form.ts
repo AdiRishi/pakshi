@@ -1,7 +1,6 @@
 import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
-import { decimalsOf, readDecimal } from "@repo/definition/values";
-import { formInputs, wireDate, wireMoney, type Json } from "@repo/definition/wire";
-import { inside, momentOf, partsOfAddress, problemAt } from "@repo/fields";
+import { formInputs, type Json } from "@repo/definition/wire";
+import { fromText, inside, partsOfAddress, problemAt } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
 export const answerPrefix = "answers.";
@@ -12,21 +11,6 @@ const single = (form: FormData, name: string) => {
 };
 const several = (form: FormData, name: string) =>
   form.getAll(name).flatMap((value) => (Predicate.isString(value) && value ? [value] : []));
-
-const readAmount = (text: string, currency: string): Json => {
-  const amount = readDecimal(text, decimalsOf(currency));
-  return amount ? wireMoney(amount.units, currency) : text;
-};
-
-/** A number with too many decimals goes on, so that the visitor hears how many there can be. */
-const readNumber = (text: string, decimals = 0): Json =>
-  readDecimal(text, decimals)?.value ?? (Number.isFinite(Number(text)) ? Number(text) : text);
-
-/** What a time input sends is a clock's time where the business is, such as "2027-03-01T09:00". */
-function readTime(text: string, timeZone: string): Json {
-  const moment = momentOf(text, timeZone);
-  return moment === undefined ? text : wireDate(new Date(moment));
-}
 
 /**
  * Turns the texts of a form into values of the wire. A text that doesn't fit goes on as it is, so
@@ -44,11 +28,9 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
       case "boolean":
         return text !== "" && text !== "false";
       case "number":
-        return text === "" ? null : readNumber(text, field.decimals);
       case "money":
-        return text === "" ? null : readAmount(text, field.currency);
       case "datetime":
-        return text === "" ? null : readTime(text, timeZone);
+        return fromText(field, text, timeZone);
       case "select":
       case "reference":
         return field.many ? several(form, name) : text || null;
