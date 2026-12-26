@@ -19,9 +19,10 @@ const readingCalls = all.flatMap((one) => {
   if (one instanceof Object && "operations" in one)
     return onlyForStudio.includes(one.id)
       ? []
-      : Object.entries(one.operations).flatMap(([name, { reads, who }]) =>
-          // The site has no way to one that is only for other modules.
-          reads && !who.modules ? [`${one.id}.${name}`] : [],
+      : Object.entries(one.operations).flatMap(([name, { reads, who, waits }]) =>
+          // The site has no way to one that is only for other modules. One that waits asks a bank, and
+          // there is none here.
+          reads && !who.modules && !waits ? [`${one.id}.${name}`] : [],
         );
   if (one instanceof Object && "requests" in one)
     return [...one.requests].flatMap(([name, call]) =>
@@ -79,6 +80,13 @@ const inputs = (booking: string, account: string, file: string) => ({
   "invoices.get": { id: "invoice" },
   "invoices.issuers": {},
   "invoices.list": { search: null, cursor: null, kind: null, issuer: null, days: null },
+  "money.about": { about: { accountId: account } },
+  "money.alerts": {},
+  "money.export": { from: 0, until: 1 },
+  "money.membership": { id: "membership" },
+  "money.memberships": { search: "", cursor: null, show: "running" },
+  "money.payment": { id: "payment" },
+  "money.payments": { search: "", cursor: null, show: "all" },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
   "payments.get": { id: "1" },
@@ -104,6 +112,7 @@ it.each(["live", "preview"] as const)(
     await walks.open(live, "/book", { method: "POST", body });
     await walks.signIn("asha@walks.example");
     await walks.addInvoice();
+    await walks.addMembership();
     const before = await walks.readAll();
     const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
     const asked = inputs(id("records_bookings"), id("accounts"), id("files"));

@@ -6,7 +6,7 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Subscription } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, settleJob } from "../jobs.ts";
 import type { Checkout } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -80,7 +80,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     together(
       subscriptions.unchanged(one),
       attempts.insert(attempt),
-      yield* actAt("attempt", id, attempt.lookAt),
+      yield* doAt(settleJob, id, attempt.lookAt),
     ),
   );
   return yield* enter(provider, attempt);

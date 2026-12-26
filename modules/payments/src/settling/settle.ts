@@ -9,7 +9,7 @@ import { together } from "../books/change.ts";
 import { dealOf, type Attempt, type Payment, type UnusableReason } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import { Goods, soldBy } from "../goods.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, settleJob } from "../jobs.ts";
 import {
   type ChargeStanding,
   type PaymentProvider,
@@ -101,7 +101,7 @@ const lookLater = Effect.fnUntraced(function* (
   const lookAt = Math.min(now + lookAfter(attempt.looks), latest);
   return together(
     attempts.change(attempt, { ...changes, looks: attempt.looks + 1, lookAt }),
-    yield* actAt("attempt", attempt.id, lookAt),
+    yield* doAt(settleJob, attempt.id, lookAt),
   );
 });
 

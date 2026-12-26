@@ -16,7 +16,7 @@ import {
   type UnusableReason,
 } from "../books/rows.ts";
 import { Goods, soldBy } from "../goods.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, sendRefundJob } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
@@ -233,7 +233,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
           createdAt: now,
         }),
       ),
-      yield* actAt("refund", id),
+      yield* doAt(sendRefundJob, id),
       yield* announce("came_too_late", [attempt.id], about, { amount }),
     ],
     yield* note(about, { _tag: "unusable", because }),

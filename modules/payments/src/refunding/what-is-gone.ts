@@ -5,7 +5,7 @@ import { Books } from "../books/books.ts";
 import { together, type Change } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { newRefund, type Payment, type Refund } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, sendRefundJob } from "../jobs.ts";
 import { planTaken } from "../rules/returns.ts";
 
 const sumOf = (parts: readonly { readonly amount: number }[]) =>
@@ -70,7 +70,7 @@ export const putBack = Effect.fnUntraced(function* (payment: Payment, { took, at
     again.push(
       together(
         refunds.insert(row),
-        yield* actAt("refund", row.id),
+        yield* doAt(sendRefundJob, row.id),
         yield* note({ payment: payment.id }, owed),
       ),
     );

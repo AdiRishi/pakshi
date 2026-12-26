@@ -9,7 +9,7 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { Goods, soldBy } from "../goods.ts";
-import { actAt } from "../jobs.ts";
+import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
@@ -103,7 +103,7 @@ const findDocument = Effect.fnUntraced(function* (news: News, payment: Payment |
     Effect.catchCause(
       Effect.fnUntraced(function* (cause) {
         yield* log.error("A document couldn't be issued", cause);
-        yield* yield* actAt("document", news.id);
+        yield* yield* doAt(documentJob, news.id);
         return null;
       }),
     ),

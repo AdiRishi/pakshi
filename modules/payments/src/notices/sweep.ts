@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, newsJob, noticeJob, renewJob, sendRefundJob, settleJob } from "../jobs.ts";
 import { Method } from "../provider/values.ts";
 import { Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -30,17 +30,28 @@ interface Named {
 export const sweep = Effect.gen(function* () {
   const { sql, save } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  const due = {
-    attempt: sql<Named>`SELECT id FROM payments_attempts WHERE look_at <= ${now} LIMIT ${atOnce}`,
-    subscription: sql<Named>`SELECT id FROM payments_subscriptions WHERE next_at <= ${now}
-      LIMIT ${atOnce}`,
-    refund: sql<Named>`SELECT id FROM payments_refunds WHERE look_at <= ${now} LIMIT ${atOnce}`,
-    news: sql<Named>`SELECT id FROM payments_news WHERE told_at IS NULL LIMIT ${atOnce}`,
-    notice: sql<Named>`SELECT id FROM payments_notices WHERE arrived_at < ${now - day} LIMIT ${atOnce}`,
-  } as const;
-  for (const what of ["attempt", "subscription", "refund", "news", "notice"] as const) {
-    const rows = yield* due[what];
-    yield* save(together(yield* Effect.forEach(rows, ({ id }) => actAt(what, id))));
+  const due = [
+    [
+      settleJob,
+      sql<Named>`SELECT id FROM payments_attempts WHERE look_at <= ${now} LIMIT ${atOnce}`,
+    ],
+    [
+      renewJob,
+      sql<Named>`SELECT id FROM payments_subscriptions WHERE next_at <= ${now} LIMIT ${atOnce}`,
+    ],
+    [
+      sendRefundJob,
+      sql<Named>`SELECT id FROM payments_refunds WHERE look_at <= ${now} LIMIT ${atOnce}`,
+    ],
+    [newsJob, sql<Named>`SELECT id FROM payments_news WHERE told_at IS NULL LIMIT ${atOnce}`],
+    [
+      noticeJob,
+      sql<Named>`SELECT id FROM payments_notices WHERE arrived_at < ${now - day} LIMIT ${atOnce}`,
+    ],
+  ] as const;
+  for (const [what, found] of due) {
+    const rows = yield* found;
+    yield* save(together(yield* Effect.forEach(rows, ({ id }) => doAt(what, id))));
   }
   yield* closeForgotten;
   yield* lookAtMoved;

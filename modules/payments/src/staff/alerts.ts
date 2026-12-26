@@ -1,4 +1,5 @@
 import { write } from "@repo/definition/texts";
+import type { InputOf } from "@repo/module/contract";
 import {
   Call,
   Database,
@@ -18,7 +19,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { Alert } from "../books/story.ts";
-import type { Alerts, StaffInput } from "../contract/staff.ts";
+import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
 import { sayAlert } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
@@ -67,6 +68,8 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     asksWhichRefund: alert?._tag === "which_refund",
   })) satisfies Alerts;
 });
+
+export const listAlerts = () => alertsAbout();
 
 /** How the refunds of a payment stand, for the order that it pays for. */
 export const refundsOf = Effect.fnUntraced(function* (payment: string) {
@@ -123,11 +126,10 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   }));
 });
 
-export const markSolved = Effect.fnUntraced(function* ({ about }: StaffInput<"money.solved">) {
+export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {
   const { sql, save, solved, wantsDecision } = yield* Books;
   const [taken] = yield* openAlerts(1, sql`a.about = ${about} AND ${wantsDecision}`);
   // They leave it as it is, and that is a decision too.
   if (taken?.payment) yield* decideTaken(taken.payment, yield* staffName);
   else yield* save(together(yield* solved(about)));
-  return null;
 });

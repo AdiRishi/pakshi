@@ -2,6 +2,7 @@ import { Access } from "@repo/access";
 import { refusalOf } from "@repo/data";
 import { inEnglish } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
+import type { InputOf } from "@repo/module/contract";
 import { Call } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -10,7 +11,7 @@ import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import type { Payment } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
-import type { PaymentsInput } from "../contract/index.ts";
+import type { payments } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
 import { checkKeys, providerNameFor, Providers } from "../providers.ts";
@@ -30,7 +31,7 @@ import { invalid, readSale } from "./sale.ts";
  * unless the terms change while somebody is on a provider's page.
  */
 export const start = Effect.fn("payments.start")(function* (
-  input: PaymentsInput<"payments.start">,
+  input: InputOf<typeof payments, "start">,
 ) {
   yield* providerNameFor(input.amount.$money[1]);
   return yield* startSale(input, yield* readSale(input), null);
@@ -86,7 +87,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
 });
 
 interface Asked extends Pick<
-  PaymentsInput<"payments.start">,
+  InputOf<typeof payments, "start">,
   "buyer" | "returnTo" | "cameFrom" | "metadata"
 > {
   /** Without it, the browser of whoever pays says it. */
@@ -126,7 +127,8 @@ const startSale = Effect.fnUntraced(function* (
 /** Nobody could pay less than a provider charges, so the site hears of it at once. */
 const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
   if (amount.minorUnits === 0) return;
-  const provider = yield* (yield* Providers).get(name);
+  // Its keys are there, so nobody can expect this to fail.
+  const provider = yield* Effect.orDie((yield* Providers).get(name));
   const least = provider.least(amount.currency);
   if (amount.minorUnits < least)
     return yield* invalid(

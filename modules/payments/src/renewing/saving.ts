@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import type { Subscription } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, renewJob } from "../jobs.ts";
 import { hoursToCharge, stepOf } from "./calendar.ts";
 
 /** Works out when the clock has to look at a subscription again, and saves it with the job. */
@@ -16,7 +16,7 @@ const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
   );
   const step = stepOf(one, hours);
   if (!step) return { row: { ...one, nextAt: null }, job: null };
-  return { row: { ...one, nextAt: step.at }, job: yield* actAt("subscription", one.id, step.at) };
+  return { row: { ...one, nextAt: step.at }, job: yield* doAt(renewJob, one.id, step.at) };
 });
 
 /** Writes down that the provider has this card, so that Pakshi can tell it to forget it. */

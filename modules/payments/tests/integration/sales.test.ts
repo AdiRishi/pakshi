@@ -395,8 +395,8 @@ it("tells the site once when the queue brings a job twice", async () => {
   await site.bank.pay(guest.checkoutIn(await guest.agree(url)) ?? "");
   await guest.get(`${new URL(url).pathname}/back`);
   const [news] = await site.rows("SELECT id FROM payments_news");
-  const job = { what: "news", id: String(news?.["id"]) };
-  await Promise.all([site.job("payments.act", job), site.job("payments.act", job)]);
+  const job = { id: String(news?.["id"]) };
+  await Promise.all([site.job("payments.send_news", job), site.job("payments.send_news", job)]);
   await site.settleDown();
   expect(site.events).toHaveLength(1);
   expect(site.emails).toHaveLength(1);

@@ -5,7 +5,7 @@ import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payment, type Subscription } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, renewJob, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Charge } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
@@ -56,7 +56,7 @@ export const doWhatIsDue = (id: string) =>
 const postpone = Effect.fnUntraced(function* (one: Subscription, at: number) {
   const { save, subscriptions } = yield* Books;
   yield* save(
-    together(subscriptions.change(one, { nextAt: at }), yield* actAt("subscription", one.id, at)),
+    together(subscriptions.change(one, { nextAt: at }), yield* doAt(renewJob, one.id, at)),
   );
 });
 
@@ -102,7 +102,7 @@ const charge = Effect.fnUntraced(function* (one: Subscription) {
         ? payments.insert({ ...payment, state: "processing" })
         : payments.change(payment, { state: "processing", closedBecause: null }),
       subscriptions.change(one, { nextPayment: payment.id, nextAt: now + untilAnswered }),
-      yield* actAt("subscription", one.id, now + untilAnswered),
+      yield* doAt(renewJob, one.id, now + untilAnswered),
       attempts.insert(
         newAttempt({
           id,
@@ -121,7 +121,7 @@ const charge = Effect.fnUntraced(function* (one: Subscription) {
           createdAt: now,
         }),
       ),
-      yield* actAt("attempt", id),
+      yield* doAt(settleJob, id),
       yield* note(
         { payment: payment.id, subscription: one.id },
         { _tag: "charged", card: method.label },

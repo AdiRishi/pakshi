@@ -1,4 +1,5 @@
 import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -6,8 +7,8 @@ import * as Effect from "effect/Effect";
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
-import type { StaffInput } from "../contract/staff.ts";
-import { actAt } from "../jobs.ts";
+import type { money } from "../contract/staff.ts";
+import { doAt, sendRefundJob } from "../jobs.ts";
 import { Providers } from "../providers.ts";
 import { askFirst } from "../refunding/ask-first.ts";
 import { decideTaken } from "../refunding/decide.ts";
@@ -25,7 +26,7 @@ import { missing } from "./payments.ts";
 /** What can go back, and what would end with it. The rules answer it as they answer a refund. */
 export const prepareRefund = Effect.fnUntraced(function* ({
   payment: id,
-}: StaffInput<"money.prepare_refund">) {
+}: InputOf<typeof money, "prepare_refund">) {
   const payment = yield* (yield* Books).payments.one(id);
   if (!payment) return yield* missing();
   yield* askFirst(yield* readFacts({ payment }));
@@ -87,7 +88,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
   keep,
   seen,
   once,
-}: StaffInput<"money.refund">) {
+}: InputOf<typeof money, "refund">) {
   const found = yield* (yield* Books).payments.one(payment);
   if (!found) return yield* missing();
   // Staff can refund what an extension sold too.
@@ -102,7 +103,6 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     seen,
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
   yield* decideTaken(payment);
-  return null;
 });
 
 const openRefund = Effect.fnUntraced(function* (id: string) {
@@ -113,7 +113,7 @@ const openRefund = Effect.fnUntraced(function* (id: string) {
   return refund;
 });
 
-export const refundIsDone = (input: StaffInput<"money.refund_is_done">) =>
+export const refundIsDone = (input: InputOf<typeof money, "refund_is_done">) =>
   again(
     Effect.gen(function* () {
       const { save, refunds, solved, note, attempts } = yield* Books;
@@ -144,11 +144,10 @@ export const refundIsDone = (input: StaffInput<"money.refund_is_done">) =>
           ),
         ),
       );
-      return null;
     }),
   );
 
-export const refundAgain = (input: StaffInput<"money.refund_again">) =>
+export const refundAgain = (input: InputOf<typeof money, "refund_again">) =>
   again(
     Effect.gen(function* () {
       const { save, refunds } = yield* Books;
@@ -156,15 +155,14 @@ export const refundAgain = (input: StaffInput<"money.refund_again">) =>
       yield* save(
         together(
           refunds.change(refund, { state: "asked", lookAt: yield* Clock.currentTimeMillis }),
-          yield* actAt("refund", refund.id),
+          yield* doAt(sendRefundJob, refund.id),
         ),
       );
-      return null;
     }),
   );
 
 /** What the provider gave back counts for the marked refund, and the other one is owed again. */
-export const refundWasMarked = ({ about }: StaffInput<"money.refund_was_marked">) =>
+export const refundWasMarked = ({ about }: InputOf<typeof money, "refund_was_marked">) =>
   again(
     Effect.gen(function* () {
       const { sql, save, changedIf, refunds, note } = yield* Books;
@@ -190,7 +188,7 @@ export const refundWasMarked = ({ about }: StaffInput<"money.refund_was_marked">
           refunds.change(taken, { took, countsAt: marked.countsAt }),
           refunds.change(marked, { countsAt: null }),
           refunds.change(owed, { state: "asked", lookAt: yield* Clock.currentTimeMillis }),
-          yield* actAt("refund", owed.id),
+          yield* doAt(sendRefundJob, owed.id),
           yield* noLongerInDoubt(marked.id),
           yield* note(
             { payment: found.payment },
@@ -198,6 +196,5 @@ export const refundWasMarked = ({ about }: StaffInput<"money.refund_was_marked">
           ),
         ),
       );
-      return null;
     }),
   );

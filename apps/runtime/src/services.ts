@@ -18,7 +18,7 @@ import {
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
-import { afterDeletingLayer, paymentsLayer } from "@repo/payments/runtime";
+import { afterDeletingLayer } from "@repo/payments/runtime";
 import {
   cloudflareMeaning,
   followChanges,
@@ -86,7 +86,6 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
     rateLimitLayer,
     staffLayer({ storage, secret: key }),
     Auth.layer({ storage, secret: key }),
-    paymentsLayer,
     shopLayer,
     searchLayer,
     attentionLayer(modules),

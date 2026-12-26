@@ -1,9 +1,10 @@
 import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import { type Cell, staffReader, toCsv } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import type { StaffInput } from "../contract/staff.ts";
+import type { money } from "../contract/staff.ts";
 import { testAccounts } from "../provider-tools/account.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -42,7 +43,7 @@ interface Line {
 export const exportPayments = Effect.fnUntraced(function* ({
   from,
   until,
-}: StaffInput<"money.export">) {
+}: InputOf<typeof money, "export">) {
   const { sql } = yield* Books;
   const timeZone = yield* siteTimeZone;
   const lines = yield* sql<Line>`SELECT * FROM (

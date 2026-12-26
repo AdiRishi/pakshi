@@ -10,7 +10,7 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { names } from "../books/names.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
-import { actAt, compareJob } from "../jobs.ts";
+import { compareJob, doAt, noticeJob, sendRefundJob, settleJob, takenBackJob } from "../jobs.ts";
 import type { PaymentsServices } from "../module.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
@@ -98,15 +98,12 @@ const lookAtMoney = Effect.fnUntraced(function* (attempt: Attempt) {
           state: "late",
           lookAt: yield* Clock.currentTimeMillis,
         }),
-      yield* actAt("attempt", attempt.id),
+      yield* doAt(settleJob, attempt.id),
     );
   // One that failed waits for its next try, which a notice must not bring forward.
   const sent = yield* refunds.find(sql`attempt_id = ${attempt.id}
     AND kind IN ('asked', 'undelivered') AND state IN ('processing', 'done')`);
-  return together(
-    yield* Effect.forEach(sent, lookAtRefund),
-    yield* actAt("taken_back", attempt.id),
-  );
+  return together(yield* Effect.forEach(sent, lookAtRefund), yield* doAt(takenBackJob, attempt.id));
 });
 
 const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
@@ -117,7 +114,7 @@ const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
     refund.state === "done" &&
       refund.countsAt !== null &&
       refunds.update(refund.id, { lookAt: yield* Clock.currentTimeMillis }),
-    yield* actAt("refund", refund.id),
+    yield* doAt(sendRefundJob, refund.id),
   );
 });
 
@@ -131,7 +128,7 @@ const keep = Effect.fnUntraced(function* (provider: string, headers: Headers, bo
     together(
       sql`INSERT INTO payments_notices (id, provider, headers, body, arrived_at)
         VALUES (${id}, ${provider}, ${JSON.stringify([...headers])}, ${body}, ${now})`,
-      yield* actAt("notice", id, now + 60_000),
+      yield* doAt(noticeJob, id, now + 60_000),
     ),
   );
   return true;
@@ -168,7 +165,7 @@ export const readAgain = Effect.fnUntraced(function* (id: string) {
     : save(
         together(
           sql`UPDATE payments_notices SET tries = tries + 1 WHERE id = ${id}`,
-          yield* actAt("notice", id, (yield* Clock.currentTimeMillis) + 2 ** kept.tries * 60_000),
+          yield* doAt(noticeJob, id, (yield* Clock.currentTimeMillis) + 2 ** kept.tries * 60_000),
         ),
       );
 });

@@ -9,7 +9,7 @@ import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Attempt, type Deal, type Payment } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Entrance, PaymentProvider } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
@@ -184,7 +184,7 @@ const prepare = Effect.fnUntraced(function* (
       payments.change(found, who),
       yield* holdLonger({ ...found, ...who }, expiresAt + holdAfter),
       attempts.insert(attempt),
-      yield* actAt("attempt", id, attempt.lookAt),
+      yield* doAt(settleJob, id, attempt.lookAt),
       [...changing].map((one) => subscriptions.update(one, { changing: id })),
     ),
   );

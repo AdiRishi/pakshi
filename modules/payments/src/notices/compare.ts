@@ -6,7 +6,7 @@ import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { names } from "../books/names.ts";
 import { newAttempt, type Attempt } from "../books/rows.ts";
-import { actAt, compareJob } from "../jobs.ts";
+import { compareJob, doAt, settleJob, takenBackJob } from "../jobs.ts";
 import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
 import { type History, type PaymentProvider, ProviderUnclear } from "../provider/index.ts";
@@ -135,7 +135,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
       together(
         yield* Effect.forEach(changed.slice(mostAtOnce), ({ id }) =>
           // The clock sends these together. Each one by itself would be a question more.
-          actAt("taken_back", id, now + 1),
+          doAt(takenBackJob, id, now + 1),
         ),
       ),
     );
@@ -203,7 +203,7 @@ const lookAtUnpaid = Effect.fnUntraced(function* (known: readonly Attempt[], roo
         (attempt) =>
           !isWatched(attempt) && attempts.change(attempt, { state: "late", lookAt: now }),
       ),
-      yield* Effect.forEach(unpaid.slice(room), ({ id }) => actAt("attempt", id, now + 1)),
+      yield* Effect.forEach(unpaid.slice(room), ({ id }) => doAt(settleJob, id, now + 1)),
     ),
   ).pipe(
     // One of them has changed at this moment. The next comparison finds the others.

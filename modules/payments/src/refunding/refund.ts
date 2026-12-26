@@ -1,4 +1,5 @@
 import { Records, refusalOf } from "@repo/data";
+import type { InputOf } from "@repo/module/contract";
 import { Call, hash, Refusal, staffRefusal, type RuleBroken } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -6,8 +7,8 @@ import type { Statement } from "effect/sql/Statement";
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import type { Cause, Payment } from "../books/rows.ts";
-import type { PaymentsInput } from "../contract/index.ts";
-import { actAt } from "../jobs.ts";
+import type { payments } from "../contract/index.ts";
+import { doAt, settleJob } from "../jobs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
 import type { ReturnFacts } from "../rules/returns.ts";
@@ -37,7 +38,7 @@ export const stateOf = ({ goes, payments, subscriptions }: ReturnFacts) =>
   hash(JSON.stringify([goes, payments, subscriptions]));
 
 export const refund = Effect.fn("payments.refund")(function* (
-  input: PaymentsInput<"payments.refund">,
+  input: InputOf<typeof payments, "refund">,
 ) {
   const { payment, record, amount, once } = input;
   if ((payment === null) === (record === null))
@@ -51,12 +52,13 @@ export const refund = Effect.fn("payments.refund")(function* (
     );
   if (record && keep && !amount)
     return yield* invalid("Pass the amount that goes back.", "Use { amount, keep: true, once }.");
+  const { actor, staff } = yield* Call;
   yield* startRefund({
     target: record ? { record: nameOf(record) } : { payment: payment ?? "" },
     amount: amount && { minorUnits: amount.$money[0], currency: amount.$money[1] },
     keep,
     once,
-    cause: { _tag: "site" },
+    cause: actor === "staff" && staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
   });
 });
 
@@ -164,7 +166,7 @@ const stopPayment = Effect.fnUntraced(function* (payment: Payment, isPart: boole
     together(
       payments.change(payment, { state: "closed", closedBecause: "cancelled", heldUntil: null }),
       yield* freePlaces(payment),
-      yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id)),
+      yield* Effect.forEach(waiting, ({ id }) => doAt(settleJob, id)),
       yield* note({ payment: payment.id }, { _tag: "cancelled_unpaid" }),
     ),
   );

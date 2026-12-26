@@ -5,7 +5,7 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, sendRefundJob } from "../jobs.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount, Reason, RefundStanding } from "../provider/index.ts";
 import { refundAlert } from "./link.ts";
@@ -28,7 +28,7 @@ export const later = Effect.fnUntraced(function* (row: Refund, said: string) {
   yield* save(
     together(
       refunds.change(row, { tries: row.tries + 1, lookAt }),
-      yield* actAt("refund", row.id, lookAt),
+      yield* doAt(sendRefundJob, row.id, lookAt),
       row.state !== "done" &&
         row.tries >= 3 &&
         (yield* alertStaff(
@@ -79,7 +79,7 @@ export const record = Effect.fnUntraced(function* (
     return yield* save(
       together(
         refunds.change(row, { state: "processing", tries: row.tries + 1, lookAt, countsAt }),
-        yield* actAt("refund", row.id, lookAt),
+        yield* doAt(sendRefundJob, row.id, lookAt),
         yield* solved(refundAlert(row.id)),
         now - row.createdAt >= slowAfter && (yield* alertOnce(slowAlert(row.id), about, slow)),
       ),
@@ -157,7 +157,7 @@ export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
         name: yield* nameFor("refund", row.attemptId, row.id, failures),
       }),
       yield* solved(slowAlert(row.id)),
-      lookAt !== null && (yield* actAt("refund", row.id, lookAt)),
+      lookAt !== null && (yield* doAt(sendRefundJob, row.id, lookAt)),
       yield* alertStaff(
         refundAlert(row.id),
         { payment: row.source },

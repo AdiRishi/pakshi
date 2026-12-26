@@ -1,12 +1,13 @@
 import { write } from "@repo/definition/texts";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import { Call, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
-import type { StaffInput } from "../contract/staff.ts";
+import type { money } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
 import { totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
@@ -39,7 +40,7 @@ const matching = Effect.fnUntraced(function* (search: string) {
 });
 
 export const searchPayments = Effect.fnUntraced(function* (
-  { search, show, cursor }: StaffInput<"money.payments">,
+  { search, show, cursor }: InputOf<typeof money, "payments">,
   most = pageSize,
 ) {
   const { sql, payments } = yield* Books;
@@ -60,7 +61,7 @@ export const searchPayments = Effect.fnUntraced(function* (
 
 const isWon = ({ cause }: Refund) => cause._tag === "dispute" && cause.decided === "won";
 
-export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"money.payment">) {
+export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof money, "payment">) {
   const { sql, payments, attempts, refunds: allRefunds, holdings } = yield* Books;
   const payment = yield* payments.one(id);
   if (!payment) return yield* missing();

@@ -193,7 +193,7 @@ function Confirm({
   onClose,
 }: {
   way: keyof typeof ways;
-  save: () => Promise<null>;
+  save: () => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();

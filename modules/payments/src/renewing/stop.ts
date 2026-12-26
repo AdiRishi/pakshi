@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import type { Subscription } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, settleJob } from "../jobs.ts";
 import { hasBegun } from "../rules/renewals.ts";
 import { changeAccess } from "./access.ts";
 import { periodOf, periodWhileCharging } from "./calendar.ts";
@@ -21,7 +21,7 @@ export const closeNextPayment = Effect.fnUntraced(function* ({
     sql<object>`UPDATE payments SET state = 'closed', closed_because = 'not_needed',
       version = version + 1
       WHERE id = ${nextPayment} AND state IN ('open', 'waiting', 'processing')`,
-    ...(yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id))),
+    ...(yield* Effect.forEach(waiting, ({ id }) => doAt(settleJob, id))),
   ];
 });
 

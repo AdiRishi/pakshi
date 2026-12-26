@@ -1,9 +1,10 @@
 import { Accounts } from "@repo/accounts";
 import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import type { StaffInput } from "../contract/staff.ts";
+import type { money } from "../contract/staff.ts";
 import { isBill, isTestPayment, membershipLine, paymentLines } from "./lines.ts";
 
 /** Enough for one place in a page. The list of payments has the rest. */
@@ -33,7 +34,7 @@ const ofRecord = Effect.fnUntraced(function* (record: { collection: string; id: 
   };
 });
 
-export const moneyAbout = Effect.fnUntraced(function* ({ about }: StaffInput<"money.about">) {
+export const moneyAbout = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "about">) {
   const { sql, payments, subscriptions } = yield* Books;
   const found = yield* "record" in about ? ofRecord(about.record) : ofPerson(about.accountId);
   const paid = yield* sql<{ currency: string; minorUnits: number }>`

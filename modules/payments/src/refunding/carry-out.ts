@@ -9,7 +9,7 @@ import { together, type Change } from "../books/change.ts";
 import { nameFor, nameOfOnce } from "../books/names.ts";
 import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
 import { Goods, soldBy } from "../goods.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, sendRefundJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "../renewing/access.ts";
 import { endNow } from "../renewing/over.ts";
@@ -207,7 +207,7 @@ const writeRefunds = Effect.fnUntraced(function* (
             createdAt: now,
           }),
         ),
-        yield* actAt("refund", id),
+        yield* doAt(sendRefundJob, id),
       ),
     );
   }

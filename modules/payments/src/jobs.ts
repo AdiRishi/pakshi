@@ -1,45 +1,44 @@
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Jobs } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const What = Schema.Literals([
-  "attempt",
-  "subscription",
-  "refund",
-  "taken_back",
-  "news",
-  "notice",
-  "document",
-  "late_document",
-]);
+const id = { id: Schema.String };
 
-/** Does what is due for one thing. Doing it twice, or too early, changes nothing. */
-export const actJob = call("payments.act", {
-  input: { what: What, id: Schema.String },
-  output: Schema.Void,
-});
+/** Each does what is due for one thing. Doing it twice, or too early, changes nothing. */
+export const settleJob = job("payments.settle", id);
+export const renewJob = job("payments.renew", id);
+export const sendRefundJob = job("payments.send_refund", id);
+/** Compares what went back for one attempt with the books. */
+export const takenBackJob = job("payments.compare_taken_back", id);
+export const newsJob = job("payments.send_news", id);
+/** Opens a notice of a provider that nobody could open yet. */
+export const noticeJob = job("payments.read_notice", id);
+/** Issues a document that failed when its news went out. */
+export const documentJob = job("payments.issue_document", id);
+/** Sends the buyer a document that came after its receipt. */
+export const lateDocumentJob = job("payments.send_late_document", id);
+
+/** Compares the books with those of the providers. */
+export const compareJob = job("payments.compare", {});
+
+/** Finds everything that is due, also what a crash or a restored backup left behind. */
+export const sweepJob = job("payments.sweep", {});
 
 /**
  * Saves the job that looks at something, for the batch that makes it necessary. A thing has one such
  * job, so a later time replaces an earlier one.
  */
-export const actAt = Effect.fnUntraced(function* (
-  what: typeof What.Type,
-  id: string,
+export const doAt = Effect.fnUntraced(function* (
+  what: typeof settleJob,
+  one: string,
   at: number | null = null,
 ) {
   const isLater = at !== null && at > (yield* Clock.currentTimeMillis);
   return yield* (yield* Jobs).save(
-    actJob,
-    { what, id },
-    { key: `${what}:${id}`, ...(isLater && { at: new Date(at) }) },
+    what,
+    { id: one },
+    { key: one, ...(isLater && { at: new Date(at) }) },
   );
 });
-
-/** Compares the books with those of the providers. */
-export const compareJob = call("payments.compare", { input: {}, output: Schema.Void });
-
-/** Finds everything that is due, also what a crash or a restored backup left behind. */
-export const sweepJob = call("payments.sweep", { input: {}, output: Schema.Void });
