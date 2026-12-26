@@ -5,4 +5,4 @@ export const isMissing = ({ message }: Error) =>
   message.startsWith("Worker not found") || message.includes("has been deleted");
 
 /** Cloudflare forgets a run of a workflow some days after it has ended. */
-export const isForgottenRun = (error: unknown) => String(error).includes("not_found");
+export const isForgottenRun = ({ message }: Error) => message.includes("not_found");

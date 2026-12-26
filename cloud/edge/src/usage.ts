@@ -81,7 +81,7 @@ export class Usage extends DurableObject<Bindings> {
           const run = await this.env.WORKFLOWS.get(id);
           if (ended.has((await run.status()).status)) this.endRun(id);
         } catch (error) {
-          if (isForgottenRun(error)) this.endRun(id);
+          if (error instanceof Error && isForgottenRun(error)) this.endRun(id);
         }
       }),
     );
