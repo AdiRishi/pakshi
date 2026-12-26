@@ -76,3 +76,15 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | Sign-in serves the app homepage         | Send `/pakshi/*` to [the Worker](./existing-app.mdx) before static assets.                    |
 | `Pass visitor to withPakshi`            | [Read the app's session](./app-users.mdx), or set `accounts.join` to use Pakshi accounts.     |
 | `withPakshi could not read visitor`     | Check the session reader and its return value. The request continues as a guest.              |
+
+## Backups and moves
+
+| Message or symptom                                                      | What to do                                                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `There is no complete backup`                                           | Choose a UTC date in the past week or [take a fresh copy](./backups.mdx). Check Home for a missed backup.      |
+| `The backup isn't complete`                                             | Correct the reported problem and repeat the download into the same folder.                                     |
+| `This site already has a database` or `a restore never overwrites data` | Choose [a new destination](./move.mdx). For recent data loss on the same site, review [rewind](./backups.mdx). |
+| `The backup is from a newer version`                                    | Update `@pakshi/cli` or have the operator upgrade the hosted Runtime.                                          |
+| `Pakshi couldn't verify the original site`                              | Check access to the original account or installation. [Recheck erasures](./move.mdx) before proceeding.        |
+| `isn't a time in the past`                                              | Use an earlier timestamp with an explicit time zone.                                                           |
+| `There is no team called`                                               | Check the team name and the installation before [offering the project](./move.mdx).                            |

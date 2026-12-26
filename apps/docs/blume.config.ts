@@ -50,7 +50,7 @@ export default defineConfig({
       },
       {
         label: "Launch and support",
-        items: ["/testing", "/deploy", "/visits", "/faults", "/errors"],
+        items: ["/testing", "/deploy", "/backups", "/move", "/visits", "/faults", "/errors"],
       },
     ],
   },

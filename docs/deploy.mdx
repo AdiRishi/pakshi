@@ -21,7 +21,7 @@ The first deployment asks for the account, site name and location of most visito
 }
 ```
 
-If the organization already gave you a Pakshi Cloud project, use `npx pakshi login` instead of Cloudflare login and select the project. Its file contains `{ "cloud": "harbour-clinic" }`. Keep an existing project's configuration.
+If the organization already gave you a Pakshi Cloud project, use `PAKSHI_CLOUD=https://pakshi.example.org npx pakshi login` with the organization's actual address. Select the project at the first deployment. Its file contains `{ "cloud": "harbour-clinic" }`. Keep an existing project's configuration.
 
 ## Check the plan
 
@@ -41,6 +41,6 @@ Replace the email with the verified owner's address. The last command prints a s
 
 The live site starts empty. [Import the approved content](./import.mdx) without `--local`. Visit the public site in a fresh browser. Try the contact form, check receipt in Studio and confirm that sign-in emails arrive. Verify [payments](./payments.mdx) separately.
 
-For a domain in the same account, run `npx pakshi domain add www.clinic.example` with the real hostname. Check `npx pakshi domain list`. The first domain becomes the main address for emails and payment returns. To choose another, add it with `--main`. Passkeys belong to the address where people made them.
+For a domain in the same account, run `npx pakshi domain add www.clinic.example` with the real hostname. Check `npx pakshi domain list`. On Pakshi Cloud, enter the DNS records the command prints where you manage the domain. Repeat the add command to check them. The first domain becomes the main address for emails and payment returns. To choose another, add it with `--main`. Passkeys belong to the address where people made them.
 
 Run the checks and review a fresh plan before each release. For a broken release, [find the fault](./faults.mdx) before rolling back.
