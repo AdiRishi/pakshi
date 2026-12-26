@@ -12,6 +12,10 @@ export const en = {
     "Then {amount} {every}, from {day} on, until you stop it. You can stop it at any time with the link in your receipt.",
   afterByLink:
     "Then {amount} {every}, from {day} on. We'll email you a link each time, and nothing is charged without you.",
+  once_month: "This pays one month. Your card isn't kept.",
+  once_month_for: "This pays one month for {name}. Your card isn't kept.",
+  once_year: "This pays one year. Your card isn't kept.",
+  once_year_for: "This pays one year for {name}. Your card isn't kept.",
   stopsNow: 'This takes the place of "{plan}", which stops now.',
   stopsOn: 'This takes the place of "{plan}", which stops on {day}.',
   stopsOthers:

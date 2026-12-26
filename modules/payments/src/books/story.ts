@@ -118,6 +118,8 @@ export const Alert = Schema.TaggedUnion({
   /** Nobody can pay until somebody changes something at the provider. */
   page_refused: { provider: Text, said: Text },
   keys_refused: { provider: Text, said: Text },
+  /** It was paid after the backup that was put back, and the provider doesn't say who paid. */
+  buyer_unknown: { provider: Text, reference: Text, plan: Schema.Boolean },
   /** Only staff know what they took themselves since the backup was made. */
   compare_own_money: { since: Schema.Int },
   /** The provider can't say what was paid since the backup was made. */

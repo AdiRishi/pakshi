@@ -137,6 +137,10 @@ export const fr = translation<typeof en>()({
     "{provider} a refusé d'ouvrir sa page de paiement, donc ceci n'a pas pu être payé.",
   "alert.keys_refused":
     "Pakshi ne peut pas travailler avec {provider} en ce moment, donc personne ne peut payer.",
+  "alert.buyer_unknown":
+    "Une sauvegarde a été remise en place, et Pakshi ne sait plus qui a acheté ceci. Cette personne n'a donc pas reçu de reçu. Cherchez {reference} chez {provider} pour savoir qui c'était.",
+  "alert.plan_of_nobody":
+    "L'abonnement s'arrête à la fin de ce qui est payé, et plus rien n'est débité.",
   "alert.compare_by_hand":
     "Une sauvegarde a été remise en place, et {provider} ne peut pas dire ce qui a été payé depuis le {day}. Comparez sa liste avec celle d'ici.",
   payments: "Paiements",

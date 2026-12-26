@@ -83,10 +83,16 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     const more = html`<p><a class="button" href="${signIn.href}">${say("signIn")}</a></p>`;
     return { page: yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 }) };
   }
+  const known = (yield* Call).visitor?.guest ?? null;
+  const guest = person ? null : (known ?? crypto.randomUUID());
+  // What the page after the payment finds it by, if this browser has nothing yet.
+  const cookies: readonly NewCookie[] =
+    guest === known || guest === null ? [] : [{ kept: "guest", value: guest, seconds: oneYear }];
   const payer: Payer = {
     accountId: person?.id ?? null,
-    guest: person ? null : ((yield* Call).visitor?.guest ?? null),
-    email: person?.email ?? null,
+    guest,
+    // Whoever started it here has given their address already.
+    email: person ? person.email : payment.guest === guest ? payment.buyerEmail : null,
     name: null,
     place: null,
     language: visit.language.tag,
@@ -94,16 +100,8 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const theirs = yield* asPaidBy(payment, payer);
   // Somebody who pays for another person doesn't put their own name on the invoice.
   const name = person && theirs.accountId === person.id ? person.name : null;
-  return { payer, payment: { ...theirs, buyerName: theirs.buyerName ?? name } };
+  return { payer, cookies, payment: { ...theirs, buyerName: theirs.buyerName ?? name } };
 });
-
-/** What the page after the payment finds it by, if this browser has nothing yet. */
-const rememberBrowser = (payer: Payer) => {
-  if (payer.accountId !== null || payer.guest !== null) return { payer, cookies: [] };
-  const guest = crypto.randomUUID();
-  const cookie: NewCookie = { kept: "guest", value: guest, seconds: oneYear };
-  return { payer: { ...payer, guest }, cookies: [cookie] };
-};
 
 export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
   const { payment, visit } = yield* openPage(asked);
@@ -117,7 +115,12 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
   if (buyer.page) return buyer.page;
   const now = yield* Clock.currentTimeMillis;
   if (isNoLongerKept(payment, now)) return yield* leave(visit, yield* cameFrom(payment));
-  return yield* showOffer(visit, buyer.payment, yield* offerFor(buyer.payment, now), tried);
+  return yield* showOffer(
+    visit,
+    buyer.payment,
+    yield* offerFor(buyer.payment, now, buyer.payer),
+    tried,
+  );
 });
 
 export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {
@@ -128,7 +131,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   if (buyer.page) return buyer.page;
   const { say } = yield* writingFor(visit);
   const stops = answers.getAll("stop").filter(Predicate.isString);
-  if (stops.length) return yield* stopOwned(visit, buyer.payment, stops);
+  if (stops.length) return yield* stopOwned(visit, buyer, stops);
 
   const lookAgain = Effect.fnUntraced(function* (tried: Tried) {
     const latest = yield* findPayment(visit);
@@ -165,7 +168,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     });
 
   const beside = textIn(answers, "beside");
-  const { payer, cookies } = rememberBrowser(buyer.payer);
+  const { payer, cookies } = buyer;
   const confirmed = yield* confirm(buyer.payment, {
     at: Number.isSafeInteger(at) ? at : 0,
     seen: textIn(answers, "seen"),
@@ -210,10 +213,10 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
 /** They own what the new plan opens, so only the old ones have to stop. */
 const stopOwned = Effect.fnUntraced(function* (
   visit: Visit,
-  payment: Payment,
+  { payment, payer }: { readonly payment: Payment; readonly payer: Payer },
   stops: readonly string[],
 ) {
-  const shown = yield* offerFor(payment, yield* Clock.currentTimeMillis);
+  const shown = yield* offerFor(payment, yield* Clock.currentTimeMillis, payer);
   const offered = shown.kind === "owned" ? shown.stops.map(({ id }) => id) : [];
   for (const id of stops.filter((one) => offered.includes(one))) yield* cancelRenewal(id);
   return yield* toReturn(visit, payment);

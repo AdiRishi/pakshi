@@ -90,7 +90,7 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
   const payment = yield* asPaidBy(found, payer);
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
-  const shown = yield* offerFor(payment, at);
+  const shown = yield* offerFor(payment, at, payer);
   if (shown.kind === "done") return { next: "wait" } as const;
   if (shown.kind === "owned" || textOf(shown.offer) !== seen)
     return { next: "look_again" } as const;
@@ -120,14 +120,14 @@ const prepare = Effect.fnUntraced(function* (
   const provider = yield* (yield* Providers).get(name);
   const alone = chargesAlone(provider, { minorUnits: payment.price, currency: payment.currency });
   const amount = deal?.waits ? 0 : offer.due;
-  const keepsCard = payment.every !== null && alone !== null;
+  const keepsCard = payment.every !== null && alone !== null && !offer.isForAnother;
 
   const before = yield* attempts.find(sql`payment_id = ${payment.id}`);
   const older = before.find(canBePaid);
   if (older) {
     const isHere = older.provider === name && older.account === provider.account;
     const isTheirs = isSamePerson(older.payer, payer);
-    const isOver = !isHere || !isTheirs || !isTheSame(older, payment, deal, amount, now);
+    const isOver = !isHere || !isTheirs || !isTheSame(older, payment, deal, amount, keepsCard, now);
     // They may have typed another name or address since.
     if (!isOver) yield* attempts.update(older.id, { payer });
     return { attempt: older, isOver } as const;
@@ -187,6 +187,7 @@ const isTheSame = (
   { terms, buyerEmail }: Payment,
   deal: Deal | null,
   amount: number,
+  keepsCard: boolean,
   now: number,
 ) =>
   attempt.kind === "checkout" &&
@@ -195,6 +196,7 @@ const isTheSame = (
   attempt.amount === amount &&
   Equal.equals(attempt.deal, deal) &&
   checkoutOf(attempt).buyer.email === buyerEmail &&
+  (checkoutOf(attempt).agreement !== null) === keepsCard &&
   (attempt.expiresAt ?? 0) > now + holdAfter;
 
 /**

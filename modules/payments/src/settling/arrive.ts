@@ -23,12 +23,12 @@ import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
-import { saveSubscription } from "../renewing/saving.ts";
+import { keepCard, saveSubscription } from "../renewing/saving.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { freePlaces } from "./places.ts";
-import { asPaidBy, buyerIn } from "./whose.ts";
+import { asPaidBy, buyerIn, isForAnother } from "./whose.ts";
 
 /** Money that a provider has for us. */
 export interface Arrived {
@@ -116,15 +116,20 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
     return null;
   }
   if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
-  const collector = arrived && {
+  const forAnother = isForAnother(payment, arrived?.attempt.payer ?? null);
+  const given = arrived && {
     provider: arrived.attempt.provider,
     account: arrived.attempt.account,
     method: arrived.method,
   };
+  // Whoever has the plan can have changed since they agreed, for example because somebody signed in.
+  // Without a plan that uses the card, the provider is told to forget it.
+  if (forAnother && given) yield* keepCard(given);
+  const collector = given && { ...given, method: forAnother ? null : given.method };
   if (payment.subscriptionId === null) return yield* beginPlan(payment, deal, collector);
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
-  yield* renew(one, payment, deal, collector);
+  yield* renew(one, payment, deal, { collector, isForAnother: forAnother });
   return one.id;
 });
 
@@ -139,12 +144,16 @@ const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   yield* runTheirs(access.give({ accountId, kind: "payment", id }, opens, { until }));
 });
 
+interface Renewing {
+  readonly collector: Collector | null;
+  readonly isForAnother: boolean;
+}
 /** Pays the next period of a plan, or the first one of a plan that waited. */
 const renew = Effect.fnUntraced(function* (
   one: Subscription,
   payment: Payment,
   deal: Deal,
-  collector: Collector | null,
+  { collector, isForAnother: forAnother }: Renewing,
 ) {
   if (one.state === "ended" || one.state === "replaced" || one.nextPayment !== payment.id)
     return yield* new NotAsAgreed({ because: "plan_over" });
@@ -168,7 +177,8 @@ const renew = Effect.fnUntraced(function* (
     failedAt: null,
     failures: 0,
     reminders: 0,
-    needsBuyer: false,
+    // Somebody else has helped out, so its owner says again how they pay the next one.
+    needsBuyer: forAnother,
     owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });

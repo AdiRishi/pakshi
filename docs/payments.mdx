@@ -231,9 +231,9 @@ async function askForTheRest(bookingId: string) {
 
 - **With an email in `buyer`, or an account, the bill is theirs,** whoever pays. The receipt and the invoice go to them, and the grandmother can't give the money back. Once they sign in with that email, `site.payments` has it for them.
 - **With neither, the buyer is whoever pays it.** The page asks them for an email. If several people open the `url`, the one whose money arrived counts.
-- **A new plan belongs to whoever pays the first time,** unless an account started it. It's their card, so they have to be able to stop it.
+- **A new plan belongs to whoever pays the first time,** unless an account started it. It's their card, so they have to be able to stop it. Whoever pays a later month for somebody else pays that one month. The page says so, their card isn't kept, and the owner of the plan gets a link for the next one.
 
-In a page, `site.payments.start` takes a record only from its owner, so it needs `owned: true`. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does. Whoever pays finds the payment with `site.payments.get`, also if the bill is somebody else's, so your thank-you page works for them.
+In a page, `site.payments.start` takes a record only from its owner, so it needs `owned: true`. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does. Whoever pays finds the payment with `site.payments.get`, so your thank-you page works for them. If the bill is somebody else's, they get its title, amount, status and date, and `buyer` is `null`.
 
 ```ts
 /** For the button on the page that the link opens. */

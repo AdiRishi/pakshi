@@ -32,19 +32,22 @@ export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }:
   // Whoever starts or pays something with an address that they typed has a browser. Without one, the
   // business wrote it.
   yield* payments.updateAll(
-    sql`account_id IS NULL AND ((guest = ${guest}
-        AND ${isMine(sql`coalesce(buyer_email, ${typed}, ${email})`)})
-      OR (guest IS NULL AND ${isMine(sql`buyer_email`)}))`,
+    sql`guest = ${guest} AND account_id IS NULL
+      AND ${isMine(sql`coalesce(buyer_email, ${typed}, ${email})`)}`,
+    moved,
+  );
+  yield* payments.updateAll(
+    sql`${isMine(sql`buyer_email`)} AND account_id IS NULL AND guest IS NULL`,
     moved,
   );
   yield* subscriptions.updateAll(
     sql`guest = ${guest} AND account_id IS NULL AND ${isMine(sql`coalesce(buyer_email, ${email})`)}`,
     moved,
   );
+  // Whoever paid what is somebody else's typed no address.
   yield* sql`UPDATE payments_attempts
-    SET payer = json_set(payer, '$.accountId', ${account}, '$.guest', NULL)
-    WHERE ${ofGuest} AND ${isMine(sql`coalesce(payer ->> 'email',
-      (SELECT buyer_email FROM payments WHERE id = payment_id))`)}`;
+    SET payer = json_set(payer, '$.accountId', ${account}, '$.guest', NULL, '$.email', ${email})
+    WHERE ${ofGuest} AND ${isMine(sql`coalesce(payer ->> 'email', ${email})`)}`;
 });
 
 interface Owner {

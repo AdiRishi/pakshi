@@ -103,7 +103,7 @@ export const showOffer = Effect.fnUntraced(function* (
 const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment, offer: Offer) {
   const { say, money, date } = yield* writingFor(visit);
   const { currency, every, lines } = payment;
-  const { deal, credit, due, after, isAutomatic, stops, asksToStop } = offer;
+  const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say("dueOn", { day: date(deal.starts) }) : say("dueNow");
   return html`<dl class="sums">
@@ -132,9 +132,11 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
     </dl>
     ${deal?.waits && html`<p><strong>${say("nothingNow")}</strong></p>`}
     ${deal && !deal.waits && due === 0 && html`<p>${say("nothingNow")} ${say(credit > 0 ? "coveredUntil" : "freeUntil", { day: date(deal.until) })}</p>`}
+    ${every && isForAnother && html`<p>${payment.buyerName === null ? say(`once_${every}`) : say(`once_${every}_for`, { name: payment.buyerName })}</p>`}
     ${
       after &&
       every &&
+      !isForAnother &&
       html`<p>
         ${say(isAutomatic ? "after" : "afterByLink", {
           amount: money(after.amount, currency),

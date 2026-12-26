@@ -92,7 +92,7 @@ type PaidFor<S extends SiteDefinition> = (PaymentOf<S> | PaidByAnother<CurrencyO
 };
 type PaidByAnother<C extends Currency = Currency> = Pick<
   Payment<unknown, unknown, C>,
-  "id" | "title" | "amount" | "refunded" | "paidAt"
+  "id" | "title" | "amount" | "status" | "refunded" | "paidAt"
 > & { readonly buyer: null };
 export type ArrivedPayment<S extends SiteDefinition> = PaymentOf<S> & {
   readonly status: "paid" | "refunded";
@@ -284,8 +284,13 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
   start(
     payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S, A>),
   ): Promise<{ readonly id: string; readonly url: string }>;
-  /** `site` finds what the visitor bought, or paid for somebody else, and `site.system` any. */
-  get(id: string): Promise<PaymentOf<S> | null>;
+  /**
+   * `site` finds what the visitor bought, and `site.system` any. What they paid for somebody else is
+   * there without its `buyer`, for a page that thanks them.
+   */
+  get(
+    id: string,
+  ): Promise<PaymentOf<S> | (A extends "visitor" ? PaidByAnother<CurrencyOf<S>> : never) | null>;
   /**
    * The money for this record that arrived or is on its way, with renewals, oldest first. Take
    * `refunded` off when you add it up. In a page, for a record of the visitor's own, what somebody else
@@ -440,15 +445,13 @@ export function paymentsClient(scope: Scope) {
     },
     async get(id: string) {
       const payment = await ask("payments.get", { id });
-      return payment && paymentForOwner(scope, payment);
+      return payment && forWhoeverAsks(scope, payment);
     },
     async list(record: WrittenRecord): Promise<readonly (Payment | PaidByAnother)[]> {
       const payments = await ask("payments.list", {
         record: withFullNames(scope, record),
       });
-      return payments.map((payment) =>
-        "opens" in payment ? paymentForOwner(scope, payment) : payment,
-      );
+      return payments.map((payment) => forWhoeverAsks(scope, payment));
     },
     async *all({ from, until, accountId }: WrittenTime = {}) {
       let cursor: string | null = null;
@@ -499,6 +502,9 @@ export const subscriptionForOwner = (scope: Scope, subscription: Subscription) =
   opens: withOwnNames(scope, subscription.opens),
   for: withOwnNames(scope, subscription.for),
 });
+
+const forWhoeverAsks = (scope: Scope, payment: Payment | PaidByAnother) =>
+  "opens" in payment ? paymentForOwner(scope, payment) : payment;
 
 /** An extension sees its collections without its own name in front of them. */
 export const paymentForOwner = <P extends Payment>(scope: Scope, payment: P) => ({

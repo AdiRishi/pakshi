@@ -24,6 +24,7 @@ import { saveSubscription } from "../renewing/saving.ts";
 import { takenByHand } from "../rules/by-hand.ts";
 import { goneIn } from "../rules/taken-back.ts";
 import { settle } from "../settling/settle.ts";
+import { asPaidBy } from "../settling/whose.ts";
 import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
@@ -274,12 +275,27 @@ const readMeaning = Effect.fnUntraced(function* ({ payment: id, plan }: Meaning)
 const writeDownAgain = Effect.fnUntraced(function* (
   providerName: string,
   provider: PaymentProvider,
-  { id, reference, amount }: Paid,
+  { id, reference, amount, email, payment: theirs }: Paid,
   meaning: Meaning,
 ) {
-  const { payments, subscriptions, attempts, note } = yield* Books;
+  const { payments, subscriptions, attempts, note, alertOnce } = yield* Books;
   const { about, number } = meaning;
-  const { payment, isNew, renews } = yield* readMeaning(meaning);
+  const { payment: found, isNew, renews } = yield* readMeaning(meaning);
+  const { accountId, guest, language } = found;
+  // Only the bank knows who paid. A browser of its own says that the business didn't write the address.
+  const browser = guest ?? (found.subscriptionId === null ? crypto.randomUUID() : null);
+  const payer =
+    about === "charge"
+      ? null
+      : {
+          accountId,
+          guest: accountId === null ? browser : null,
+          email,
+          name: null,
+          place: null,
+          language,
+        };
+  const payment = yield* asPaidBy(found, payer);
   const now = yield* Clock.currentTimeMillis;
   const shown =
     payment.every !== null && payment.subscriptionId === null
@@ -323,6 +339,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       asked,
       terms: payment.terms,
       deal,
+      payer,
       // Not "asked", so that nobody asks for this charge a second time.
       state: "processing",
       theirs: reference,
@@ -334,6 +351,17 @@ const writeDownAgain = Effect.fnUntraced(function* (
     { payment: payment.id, subscription: payment.subscriptionId },
     { _tag: "found", provider: provider.name },
   );
+  if (payment.accountId === null && payment.buyerEmail === null)
+    yield* alertOnce(
+      `buyer:${payment.id}`,
+      { payment: payment.id },
+      {
+        _tag: "buyer_unknown",
+        provider: provider.name,
+        reference: theirs ?? reference ?? id,
+        plan: payment.every !== null,
+      },
+    );
   return id;
 }, transaction);
 

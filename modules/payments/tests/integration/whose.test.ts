@@ -78,8 +78,7 @@ it("leaves a child's bill with the child when the grandmother pays", async () =>
   await grandmother.payAt(url);
   expect(await grandmother.payment(id)).toMatchObject({
     status: "paid",
-    accountId: null,
-    buyer: { name: null, email: "child@home.example" },
+    buyer: null,
   });
   for (const who of [grandmother, anna]) await expect(who.refund(id)).rejects.toMatchObject(gone);
   expect(await anna.payment(id)).toBeNull();
@@ -127,11 +126,67 @@ it("gives an account the bills that the business wrote to its address", async ()
   const other = await anna.start({ title: "A gift", ...typed("asha") });
   const signIn = (account: string, guest: string | null) =>
     site.during(tell(accounts, "moved", { guest, account, ...typed(account) }));
-  await signIn("ben", "guest-a");
   await signIn("asha", null);
-  expect(await browserOf(site, "ben", "guest-a").payment(id)).toBeNull();
   const asha = browserOf(site, "asha");
   expect(await asha.payment(id)).toMatchObject({ status: "paid", accountId: "asha" });
   expect(await asha.payment(other.id)).toBeNull();
   await asha.refund(id);
+});
+
+it("takes one month from somebody who pays for the plan of another person", async () => {
+  const { site, url, anna, ben } = await openBill({
+    every: "month",
+    metadata: { inside: "note" },
+    ...typed("ben"),
+  });
+  await ben.payAt(url);
+  await site.bank.feel({ charges: "declined" });
+  await site.advance(32 * day);
+  await site.bank.feel({ charges: "paid" });
+  const [plan] = await ben.plans();
+  const manage = await ben.get(plan?.manageUrl ?? "");
+  const link = /href="([^"]*\/pakshi\/pay\/\w+)"/u.exec(manage.html)?.[1] ?? "";
+
+  const page = await anna.get(link);
+  expect(page.text).toContain("This pays one month. Your card isn't kept.");
+  expect(page.text).not.toContain("until you stop it");
+  await anna.payAt(link);
+  const [renewal] = await site.rows("SELECT id FROM payments WHERE renewal = 1 AND state = 'paid'");
+  const seen = await anna.payment(String(renewal?.["id"]));
+  // As in a list of what somebody else paid, so nothing here lets her stop his plan.
+  expect(seen).toEqual({
+    id: renewal?.["id"],
+    title: "The rest",
+    amount: { $money: [1000, "GBP"] },
+    status: "paid",
+    refunded: null,
+    paidAt: expect.anything(),
+    buyer: null,
+  });
+  expect(await ben.plans()).toMatchObject([{ renewal: "by_link", lastPaymentFailed: false }]);
+  const paid = await site.bank.payments();
+  await site.advance(35 * day);
+  expect(await site.bank.payments()).toEqual(paid);
+});
+
+it("keeps no card for a plan that became somebody else's while its first month was paid", async () => {
+  const { site, id, url, comeBack, ben } = await openBill({ every: "month", ...typed("family") });
+  const checkout = ben.checkoutIn(await ben.agree(url)) ?? "";
+  await site.during(
+    tell(accounts, "moved", { guest: null, account: "family", ...typed("family") }),
+  );
+  await site.bank.pay(checkout);
+  await comeBack(ben);
+  expect(await ben.payment(id)).toMatchObject({ status: "paid", buyer: null });
+  const family = browserOf(site, "family");
+  expect(await family.plans()).toMatchObject([{ renewal: "by_link" }]);
+  await site.advance(40 * day);
+  expect(await site.bank.payments()).toHaveLength(1);
+});
+
+it("lets somebody who paid as a guest read it once they sign in", async () => {
+  const { site, id, url, ben } = await openBill(typed("child"));
+  await ben.payAt(url);
+  await site.during(tell(accounts, "moved", { guest: "guest-b", account: "ben", ...typed("ben") }));
+  expect(await browserOf(site, "ben").payment(id)).toMatchObject({ status: "paid", buyer: null });
 });

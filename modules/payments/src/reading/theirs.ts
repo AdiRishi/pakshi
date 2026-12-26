@@ -17,12 +17,8 @@ export const mayAsk = Effect.gen(function* () {
     (visitor === null || isTheirs(row, { accountId, guest: visitor.guest }));
 });
 
-/**
- * Whether whoever asks may read a payment: it is theirs, or it is somebody else's and they paid it, so
- * that the page after it can thank them.
- */
-export const mayRead = Effect.fnUntraced(function* (payment: Payment) {
-  if ((yield* mayAsk)(payment)) return true;
+/** Whether whoever asks paid what is somebody else's, so that the page after it can thank them. */
+export const hasPaid = Effect.fnUntraced(function* (payment: Payment) {
   const { visitor, extension } = yield* Call;
   if (visitor === null || payment.extension !== extension) return false;
   const accountId = (yield* currentPerson)?.id ?? null;

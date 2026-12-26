@@ -127,6 +127,10 @@ export const en = {
   "alert.setOldKeys": "Set the old keys again until it's paid or over.",
   "alert.page_refused": "{provider} refused to open its payment page, so this couldn't be paid.",
   "alert.keys_refused": "Pakshi can't work with {provider} at the moment, so nobody can pay.",
+  "alert.buyer_unknown":
+    "A backup was put back, and Pakshi doesn't know any more who bought this. So they got no receipt. Look for {reference} at {provider} to find out who it was.",
+  "alert.plan_of_nobody":
+    "The membership ends when what is paid for ends, and nothing more is charged.",
   "alert.compare_by_hand":
     "A backup was put back, and {provider} can't say what was paid since {day}. Compare its list with the one here.",
   payments: "Payments",

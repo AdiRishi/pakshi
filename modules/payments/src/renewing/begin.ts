@@ -115,7 +115,8 @@ export const beginPlan = Effect.fnUntraced(function* (
     language: payment.language,
     returnTo: payment.returnTo,
     state: waits ? "waiting" : "active",
-    renews: true,
+    // Nobody could be told of the next charge, or stop it.
+    renews: payment.accountId !== null || payment.buyerEmail !== null,
     startsAt: deal.starts,
     countedFrom: waits ? deal.starts : deal.calendar.from,
     periods: waits ? 0 : deal.calendar.periods,

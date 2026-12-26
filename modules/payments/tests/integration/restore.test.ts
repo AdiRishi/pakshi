@@ -1,6 +1,8 @@
+import { accounts } from "@repo/accounts/contract";
+import { tell } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
-import { browserOf, checkBooks, listOf } from "../people.ts";
+import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
 import { openSchool } from "../school.ts";
 import { day, minute, money, openSite } from "../site.ts";
 
@@ -301,4 +303,49 @@ it("ends a comparison although many payments that the bank lists never arrive", 
   await site.settleDown();
   const [compared] = await site.rows("SELECT max(until) AS until FROM payments_compared");
   expect(compared).toEqual({ until: site.now() });
+});
+
+/** Anna starts paying every month after the backup, for a plan that named nobody. */
+async function openLostPlan() {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Loft" });
+  const { url } = await business(site).start({
+    title: "Monthly",
+    for: { stays: stay },
+    every: "month",
+  });
+  const restore = await site.backUp();
+  await browserOf(site, null, "guest-1").payAt(url, { answers: { email: "anna@home.example" } });
+  site.emails.length = 0;
+  return { site, restore };
+}
+
+it("finds in the history of the bank who bought a plan after the backup", async () => {
+  const { site, restore } = await openLostPlan();
+  await restore();
+  await site.advance(day);
+  await site.advance(31 * day);
+  // Her first receipt went out before the backup came back, and nobody gets one twice.
+  expect(site.emails.map(({ to }) => to)).toEqual(["anna@home.example"]);
+  expect(await site.bank.payments()).toHaveLength(2);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  // She typed the address, and it can be somebody else's. So signing in with it gives nobody the plan.
+  await site.during(
+    tell(accounts, "moved", { guest: null, account: "anna", email: "anna@home.example" }),
+  );
+  expect(await browserOf(site, "anna").plans()).toEqual([]);
+});
+
+it("ends a plan of which nobody knows the buyer, and tells staff where to look", async () => {
+  const { site, restore } = await openLostPlan();
+  await site.rows("UPDATE pretend_bank SET value = json_set(value, '$.email', NULL)");
+  await restore();
+  await site.advance(day);
+  await site.advance(40 * day);
+  const paid = await site.bank.payments();
+  expect(paid).toHaveLength(1);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { title: "Monthly", words: expect.stringContaining(paid[0]?.reference ?? "") },
+  ]);
+  expect(await site.rows("SELECT state FROM payments_subscriptions")).toEqual([{ state: "ended" }]);
 });

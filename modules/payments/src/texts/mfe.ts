@@ -16,6 +16,10 @@ export const mfe = translation<typeof en>()({
     "Apre sa {amount} {every}, apartir {day}, ziska ki ou aret li. Ou kapav aret li ninport kan avek lien ki dan ou resi.",
   afterByLink:
     "Apre sa {amount} {every}, apartir {day}. Nou pou avoy ou enn lien par imel sak fwa, ek nou pa pran nanye san ou dakor.",
+  once_month: "Sa pey enn mwa. Nou pa gard ou kart.",
+  once_month_for: "Sa pey enn mwa pou {name}. Nou pa gard ou kart.",
+  once_year: "Sa pey enn an. Nou pa gard ou kart.",
+  once_year_for: "Sa pey enn an pou {name}. Nou pa gard ou kart.",
   stopsNow: 'Sa pe ranplas "{plan}", ki pe arete aster.',
   stopsOn: 'Sa pe ranplas "{plan}", ki pou arete le {day}.',
   stopsOthers:

@@ -16,7 +16,11 @@ const nextStepAt = Effect.fnUntraced(function* (one: Subscription) {
 });
 
 /** Writes down that the provider has this card, so that Pakshi can tell it to forget it. */
-const keepCard = Effect.fnUntraced(function* ({ method, provider, account }: Subscription) {
+export const keepCard = Effect.fnUntraced(function* ({
+  method,
+  provider,
+  account,
+}: Pick<Subscription, "method" | "provider" | "account">) {
   if (!method) return;
   const { sql } = yield* Books;
   yield* sql`INSERT INTO payments_cards (method, provider, account)
