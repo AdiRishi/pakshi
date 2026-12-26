@@ -31,7 +31,7 @@ export function GiveAccess({ accountId, name, onDone, onClose }: GiveAccessProps
   const explain = useExplain();
   const clock = useClock();
   const now = useNow();
-  const parts = useSite().accounts?.opens ?? [];
+  const parts = (useSite().accounts?.opens ?? []).filter(({ canGive }) => canGive);
   const [collection, setCollection] = useState(parts[0]?.collection ?? "");
   const [scope, setScope] = useState<"one" | "all">("one");
   const [entry, setEntry] = useState<Chosen>();

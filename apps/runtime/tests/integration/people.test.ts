@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import { askAsSite, openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
+const text = { kind: "text" } as const;
 const studio = siteOf({
   roles: {
     desk: { label: "Front desk", can: ["people.read", "lessons.edit"] },
@@ -26,6 +27,8 @@ const studio = siteOf({
   collections: {
     courses: { made: "content", fields: { title: { kind: "text" } } },
     lessons: { made: "records", owned: true, fields: { topic: { kind: "text" } } },
+    // As in the guide for letters: the site needs it, and Studio shows it to nobody.
+    letters: { made: "records", owned: true, staff: "hidden", fields: { topic: text } },
     fees: { made: "records", owned: true, fields: { due: { kind: "money", currency: "GBP" } } },
   },
 });
@@ -156,11 +159,15 @@ it("lets nobody set the address of a person who has more than their own role sho
     id: "march",
     values: { due: { $money: [2500, "GBP"] }, accountId: strangerId },
   });
-  await expect(setAddress(clea, strangerId, "clea@evil.example")).rejects.toMatchObject({
-    code: "not_allowed",
-    message: expect.stringContaining("Fees"),
-  });
-  await olga.call("records.delete", { collection: "fees", id: "march", forever: false });
+  const fee = { collection: "fees", id: "march" };
+  // From the bin, somebody can bring it back.
+  for (const forever of [false, true]) {
+    await expect(setAddress(clea, strangerId, "clea@evil.example")).rejects.toMatchObject({
+      code: "not_allowed",
+      message: expect.stringContaining("Fees"),
+    });
+    await olga.call("records.delete", { ...fee, forever });
+  }
   await olga.call("access.give", {
     accountId: strangerId,
     opens: { courses: "all" },
@@ -170,6 +177,48 @@ it("lets nobody set the address of a person who has more than their own role sho
     code: "not_allowed",
     message: expect.stringContaining("Courses"),
   });
+});
+
+it("lets an owner set the address of somebody who has what Studio shows to nobody", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const hal = await openAsColleague(olga, "Hal", "helper");
+  const accountId = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
+  const letter = { change: "create", collection: "letters", mine: false, id: "a" };
+  const written = await askAsSite(
+    "data.write",
+    { changes: [{ ...letter, values: { topic: "Spring", accountId } }] },
+    null,
+  );
+  expect(await written.json()).toMatchObject({ ok: [{ topic: "Spring" }] });
+  await olga.call("access.give", { accountId, opens: { courses: "all" }, until: null });
+  const setAddress = async (staff: typeof olga, email: string) => {
+    const { version } = await staff.call("accounts.open", { id: accountId });
+    return staff.call("accounts.change", { id: accountId, version, values: { email } });
+  };
+  const { courses: _, ...collections } = studio.collections;
+  for (const site of [studio, { ...studio, collections }]) {
+    await openSite(site);
+    await expect(setAddress(hal, "hal@evil.example")).rejects.toMatchObject({
+      code: "not_allowed",
+    });
+    const email = `asha.${Object.keys(site.collections).length}@home.example`;
+    expect(await setAddress(olga, email)).toMatchObject({ email });
+  }
+});
+
+it("lets staff give access only to what they see themselves", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const hal = await openAsColleague(olga, "Hal", "helper");
+  const accountId = await addPerson({ email: "hal@home.example", name: "Hal", level: 1 });
+  const gift = { accountId, opens: { courses: "all" }, until: null };
+  await expect(hal.call("access.give", gift)).rejects.toMatchObject({
+    code: "not_allowed",
+    message: expect.stringContaining("Courses"),
+  });
+  await olga.call("access.give", gift);
+  expect(await olga.call("access.list", { accountId })).toMatchObject([{ opens: "all" }]);
 });
 
 it("shows whose a record is without their number and address to staff who don't see people", async () => {

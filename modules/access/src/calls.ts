@@ -1,6 +1,7 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
+import { labelOf, permissionToSee, type SiteDefinition } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, mayDo, Refusal, type Staff, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -8,7 +9,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { type access, Grant } from "./contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
-import { all, itemsOf } from "./opens.ts";
+import { all, type Item, itemsOf } from "./opens.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { openAt } from "./union.ts";
 
@@ -57,6 +58,21 @@ const checkAccount = Effect.fnUntraced(function* (id: string) {
   if (!found) return yield* noAccount(id);
 });
 
+/** Somebody could open it with an account of their own, so it takes what Studio asks of them. */
+const checkSees = Effect.fnUntraced(function* (
+  staff: Staff,
+  definition: SiteDefinition,
+  items: readonly Item[],
+) {
+  const hidden = items.find(
+    ({ collection }) => !mayDo(staff, permissionToSee(definition, collection)),
+  );
+  if (!hidden) return;
+  const { collection } = hidden;
+  const label = labelOf(collection, definition.collections[collection] ?? {});
+  return yield* staffRefusal("not_allowed", forStaff.said("cantSee", { label }));
+});
+
 export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
   const { accountId, opens } = gift;
   const items = yield* itemsOf(opens);
@@ -69,7 +85,8 @@ export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
       fields: ["until"],
     });
   yield* checkAccount(accountId);
-  const { staff } = yield* Call;
+  const { staff, release } = yield* Call;
+  if (staff) yield* checkSees(staff, release.definition, items);
   const source = { accountId, kind: "gift", id: staff ? "staff" : "site" } as const;
   const change = yield* insertGrants(source, items, { until }, "replace");
   yield* (yield* Database).batch(yield* withNews(accountId, change));

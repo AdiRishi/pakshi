@@ -64,6 +64,7 @@ export const site = defineSite({
 
 - **The name of a permission is a collection and a verb:** `lessons.read` and `lessons.edit`, and `news.publish` for content. `website.read`, `website.edit` and `website.publish` are all content together, also what you add later.
 - **Pakshi's own parts have these:** `people.read` and `.edit`, `payments.read`, `.record` and `.refund`, `orders.read`, `.fulfil` and `.edit`, `products.read`, `.edit` and `.publish`, `prices.edit`, `stock.edit`, `activity.read` and `settings.edit`. Only an owner has `staff.edit`, for the team and its roles.
+- **`people.edit` can open an account to whoever has it.** They can write down the email address with which somebody signs in, also their own. Studio lets them do that, invite somebody or give access only if their role shows everything that the account opens then. What the person gets later isn't checked again. The activity log says who wrote which address.
 - **Some come with others.** Whoever has `lessons.edit` has `lessons.read` too. `stock.edit` comes with `products.read`, because the page for stock lists the products.
 - **Without `payments.read` somebody sees no amount,** in orders, records, reports and downloads. A text that names an amount still shows it. A site without `payments` shows its prices to all staff.
 - **Whoever can edit a product changes its prices only with `prices.edit`.** Without it they still write texts, add sizes and choose pictures. A new size then has no price until somebody else writes it, and a size that has a price stays.
