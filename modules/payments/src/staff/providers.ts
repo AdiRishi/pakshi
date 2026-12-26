@@ -1,9 +1,9 @@
-import { Call, mayDo } from "@repo/module/runtime";
+import { write } from "@repo/definition/texts";
+import { Call, mayDo, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { isTestAccount, pretendAccount } from "../provider-tools/account.ts";
 import { noticesTo, Providers, providersIn } from "../providers.ts";
-import { theirLanguage } from "./lines.ts";
 
 /**
  * What staff can't see otherwise: whether anybody can pay, and what is missing for it. The keys and
@@ -19,7 +19,7 @@ export const listProviders = Effect.gen(function* () {
 const describe = Effect.fnUntraced(function* (name: string) {
   const { about, missing } = yield* Providers;
   const { payments } = (yield* Call).release.definition;
-  const language = yield* theirLanguage;
+  const theirs = yield* staffReader;
   const { title = name, settings = {}, wantsAddress = false } = (yield* about(name)) ?? {};
   const names = yield* missing(name);
   return {
@@ -29,7 +29,7 @@ const describe = Effect.fnUntraced(function* (name: string) {
     ),
     missing: names.map((setting) => ({
       name: setting,
-      help: settings[setting]?.[language] ?? "",
+      help: write(settings[setting] ?? "", theirs),
     })),
     noticesTo: wantsAddress ? (yield* noticesTo(name)).href : null,
     ...(names.length ? { state: "missing" as const, said: null } : yield* check(name)),

@@ -3,8 +3,6 @@ import { Call, Limits, networkOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { FormText } from "./texts.ts";
-
 /** Nobody reads and fills in a form in less. */
 const leastMilliseconds = 2000;
 const minutesOfDay = 24 * 60;
@@ -33,7 +31,7 @@ function waited(form: FormData, now: number) {
 export const findSpam = Effect.fnUntraced(function* (
   request: Request,
   form: FormData,
-): Effect.fn.Return<FormText | null, never, Call> {
+): Effect.fn.Return<"elsewhere" | "trap" | "tooFast" | null, never, Call> {
   if (isFromElsewhere(request)) return "elsewhere";
   // People don't see this input. A program fills in whatever it finds.
   if (form.get(formInputs.trap)) return "trap";

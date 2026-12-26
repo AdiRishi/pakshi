@@ -1,9 +1,9 @@
 import { needsPostcode } from "@repo/definition/values";
 import { isAddress } from "@repo/email";
 
+import type { SayToBuyers } from "../texts/index.ts";
 import type { Answers } from "./pay.ts";
 import type { Quote } from "./quote.ts";
-import type { checkoutWords } from "./words.ts";
 
 const fields = [
   "email",
@@ -62,16 +62,16 @@ export function missingIn(
 export function check(
   typed: Typed,
   { deliveries, country }: Quote,
-  say: (typeof checkoutWords)["en"],
+  say: SayToBuyers,
 ): { readonly answers: Answers } | { readonly mistakes: Mistakes } {
   const delivery = deliveries.find(({ id }) => id === typed.delivery);
   const isDelivered = delivery?.collects !== true;
   const mistakes: Mistakes = {
     ...Object.fromEntries(
-      missingIn(typed, isDelivered ? country : null).map((name) => [name, say.missing]),
+      missingIn(typed, isDelivered ? country : null).map((name) => [name, say("missing")]),
     ),
-    ...(!isAddress(typed.email) && { email: say.emailWrong }),
-    ...(!delivery && { delivery: say.choose }),
+    ...(!isAddress(typed.email) && { email: say("emailWrong") }),
+    ...(!delivery && { delivery: say("choose") }),
   };
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
   const { email, name, phone, line1, line2, city, region, postcode } = typed;

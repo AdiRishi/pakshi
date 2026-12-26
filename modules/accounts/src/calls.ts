@@ -1,5 +1,5 @@
 import type { Email } from "@repo/email";
-import { inPlainWords } from "@repo/fields";
+import { forPeople } from "@repo/fields";
 import type { Files } from "@repo/files";
 import { call, calls } from "@repo/module/contract";
 import { inModule, type Database, type Events, type Site } from "@repo/module/runtime";
@@ -58,7 +58,7 @@ export const accountsStaffLayer = AccountsStaffCalls.toLayer(
     const handle = <Input, Output>(run: Parameters<typeof make<Input, Output>>[0]) =>
       make((input: Input) =>
         withAccounts(run)(input).pipe(
-          Effect.catchTag("Refusal", (refusal) => Effect.fail(inPlainWords(refusal))),
+          Effect.catchTag("Refusal", (refusal) => Effect.fail(forPeople(refusal))),
         ),
       );
     return {

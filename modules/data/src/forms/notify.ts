@@ -1,17 +1,19 @@
-import { labelOf, type Fields, permissionOn } from "@repo/definition";
+import { type Fields, labelOf, permissionOn } from "@repo/definition";
+import type { Reader } from "@repo/definition/texts";
 import { Email, isAddress } from "@repo/email";
-import { filesIn, keyOf, textIn, textOf, type Stored } from "@repo/fields";
+import { filesIn, keyOf, type Stored, textIn, textOf } from "@repo/fields";
 import { Files } from "@repo/files";
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs, Studio, type TextLanguage } from "@repo/module/runtime";
+import { Call, Database, forEachStudioLanguage, Jobs, Studio } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
-import { columnsOf, storedIn, type SavedRow } from "../reading/rows.ts";
+import { columnsOf, type SavedRow, storedIn } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
@@ -31,21 +33,6 @@ export const notifyAbout = Effect.fnUntraced(function* (
   if (!definition.notify || !release.definition.email) return [];
   return [yield* (yield* Jobs).save(notifyJob, { collection: name, id }, { key: id })];
 });
-
-const own = {
-  en: {
-    inStudio: "in Studio",
-    open: "Open it in Studio:",
-    more: "Some answers are only in Studio.",
-    title: (form: string, name: string) => `${form}: ${name}`,
-  },
-  fr: {
-    inStudio: "dans Studio",
-    open: "À ouvrir dans Studio :",
-    more: "Certaines réponses se trouvent seulement dans Studio.",
-    title: (form: string, name: string) => `${form} : ${name}`,
-  },
-};
 
 /** The fields that an email may have, also inside a list. */
 const openFields = (fields: Fields): Fields =>
@@ -83,12 +70,12 @@ const compose = Effect.fnUntraced(function* (
   collection: Collection,
   isWhole: boolean,
   row: SavedRow,
-  language: TextLanguage,
+  reader: Reader,
 ) {
   const { name, definition } = collection;
   const site = (yield* Call).release.definition;
-  const clock = clockOf(language, site);
-  const say = own[language];
+  const clock = clockOf(reader.locale, site);
+  const say = forStaff.in(reader);
   const stored = storedIn(collection, row);
   const collections = yield* (yield* Collections).all;
   const titles = yield* titlesOf(
@@ -101,7 +88,7 @@ const compose = Effect.fnUntraced(function* (
   const files = yield* (yield* Files).describe(ids, { private: true });
   const names = new Map([
     ...titles.map(({ id, title }) => [id, title] as const),
-    ...[...files].map(([id, file]) => [id, `${file.name} (${say.inStudio})`] as const),
+    ...[...files].map(([id, file]) => [id, `${file.name} (${say("notify.inStudio")})`] as const),
   ]);
   const reading = { ...clock, nameOf: (id: string) => names.get(id) };
   const lines = [
@@ -116,11 +103,13 @@ const compose = Effect.fnUntraced(function* (
     `/records/${encodeURIComponent(name)}?open=${encodeURIComponent(String(row.id))}`,
   );
   return {
-    subject: title ? say.title(labelOf(name, definition), title) : labelOf(name, definition),
+    subject: title
+      ? say("notify.title", { form: labelOf(name, definition), name: title })
+      : labelOf(name, definition),
     text: [
       ...lines.map(({ question, answer }) => `${question}\n${answer}`),
-      ...(isWhole ? [] : [say.more]),
-      `${say.open}\n${page}`,
+      ...(isWhole ? [] : [say("notify.more")]),
+      say("notify.open", { page }),
     ].join("\n\n"),
   };
 });
@@ -153,10 +142,9 @@ export const notify = Effect.fn("data.notify")(function* ({
     [id],
   );
   if (!row) return;
-  const texts = yield* Effect.all({
-    en: compose(collection, isWhole, row, "en"),
-    fr: compose(collection, isWhole, row, "fr"),
-  });
+  const texts = yield* Effect.all(
+    yield* forEachStudioLanguage((reader) => compose(collection, isWhole, row, reader)),
+  );
   const replyTo = replyAddress(collection, storedIn(collection, row));
   const { sendToStaff } = yield* Email;
   // One wrong address must not keep the others from hearing about it.

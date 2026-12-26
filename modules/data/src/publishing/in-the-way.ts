@@ -1,19 +1,14 @@
 import type { Json } from "@repo/definition/wire";
 import { type Stored, storedOr } from "@repo/fields";
-import {
-  Call,
-  Database,
-  staffRefusal,
-  type Refusal,
-  type TextLanguage,
-} from "@repo/module/runtime";
+import { Call, Database, staffRefusal, type Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { capacitiesOf } from "../capacity/rules.ts";
 import { withoutHidden } from "../conditions/hidden.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { clockOf, titleColumn, titleReader } from "../titles/title.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { readersClock, titleColumn, titleReader } from "../titles/title.ts";
 
 /** Adds the names of the entries that already have the place, so that staff know what to move. */
 export const inTheWay = Effect.fnUntraced(function* (
@@ -24,11 +19,10 @@ export const inTheWay = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
-  const { definition } = (yield* Call).release;
-  const { languages } = definition;
+  const { languages } = (yield* Call).release.definition;
   const [[language, first] = [languages[0], {}]] = values;
   const stored = withoutHidden(collection, first, language);
-  const read = (name: string): Json => {
+  const valueOf = (name: string): Json => {
     const field = collection.fields.get(name)?.field;
     return field ? storedOr(name, field, stored) : null;
   };
@@ -42,11 +36,11 @@ export const inTheWay = Effect.fnUntraced(function* (
   const { rule, place, table, takes, value } = broken;
   const [starts, ends] = rule.during ?? [];
   const tests = [
-    ...place.map((field) => ({ text: `${value(field, "e")} = ?`, bound: read(field) })),
+    ...place.map((field) => ({ text: `${value(field, "e")} = ?`, bound: valueOf(field) })),
     ...(starts && ends
       ? [
-          { text: `${value(starts, "e")} < ?`, bound: read(ends) },
-          { text: `${value(ends, "e")} > ?`, bound: read(starts) },
+          { text: `${value(starts, "e")} < ?`, bound: valueOf(ends) },
+          { text: `${value(ends, "e")} > ?`, bound: valueOf(starts) },
         ]
       : []),
   ];
@@ -57,21 +51,12 @@ export const inTheWay = Effect.fnUntraced(function* (
     [id, ...tests.map(({ bound }) => bound), languages[0]],
   );
   if (!found.length) return refusal;
-  const { code, collection: name, message, words = { en: message, fr: message } } = refusal;
-  const taken = (language: TextLanguage, quote: (title: string) => string) => {
-    const read = titleReader(collections, collection, clockOf(language, definition));
-    return new Intl.ListFormat(language).format(found.map(({ title }) => quote(read(title))));
-  };
-  return staffRefusal(
-    code,
-    {
-      en: `${words.en} It is taken by ${taken("en", (one) => `"${one}"`)}.`,
-      fr: `${words.fr} La place est prise par ${taken("fr", (one) => `« ${one} »`)}.`,
-    },
-    {
-      ...(name !== undefined && { collection: name }),
-      ...(refusal.rule !== undefined && { rule: refusal.rule }),
-      fields,
-    },
-  );
+  const { code, collection: name, message, says = message } = refusal;
+  const read = titleReader(collections, collection, yield* readersClock);
+  const titles = found.map(({ title }) => forStaff.said("quoted", { title: read(title) }));
+  return staffRefusal(code, [says, forStaff.said("taken", { titles: { all: titles } })], {
+    ...(name !== undefined && { collection: name }),
+    ...(refusal.rule !== undefined && { rule: refusal.rule }),
+    fields,
+  });
 });

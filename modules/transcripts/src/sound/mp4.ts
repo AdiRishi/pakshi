@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { aacFile, readAacFormat } from "./aac.ts";
 import { boxesIn, findBox, findInFile } from "./boxes.ts";
 import { aDay, mostPieceBytes, type Piece, type Place, type Uncut } from "./piece.ts";
@@ -102,13 +103,10 @@ const joined = (frames: readonly Slice[]) => {
 };
 
 const inFragments: Uncut = {
-  uncut: {
-    en: "This MP4 was recorded in fragments, as screen recorders and browsers do it.",
-    fr: "Ce MP4 a été enregistré en fragments, comme le font les enregistreurs d'écran et les navigateurs.",
-  },
+  uncut: forStaff.said("sound.fragments"),
 };
 const notAac: Uncut = {
-  uncut: { en: "The sound in this file isn't AAC.", fr: "Le son de ce fichier n'est pas en AAC." },
+  uncut: forStaff.said("sound.notAac"),
 };
 
 /** The longest frame that AAC can have, with its head. */

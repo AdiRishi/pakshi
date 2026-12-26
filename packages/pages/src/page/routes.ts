@@ -5,6 +5,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { html } from "../html.ts";
+import { forVisitors } from "../texts/index.ts";
 import { show } from "./answers.ts";
 import { isFromThisSite, readVisit, type Visit } from "./visit.ts";
 
@@ -21,23 +22,6 @@ export interface PageRoute<Services> {
   readonly answer: (visit: Visit, form: FormData) => Answer<Services>;
 }
 
-const words = {
-  en: {
-    elsewhere: "This form can't be used here",
-    elsewhereWhy:
-      "It was sent from another website, or your browser hides where it came from. Open the page on this website and try again.",
-    failed: "This didn't work",
-    failedWhy: "The fault is ours. Please try again in a few minutes.",
-  },
-  fr: {
-    elsewhere: "Ce formulaire ne peut pas être utilisé ici",
-    elsewhereWhy:
-      "Il a été envoyé depuis un autre site, ou votre navigateur cache sa provenance. Ouvrez la page sur ce site et réessayez.",
-    failed: "Cela n'a pas fonctionné",
-    failedWhy: "L'erreur vient de nous. Réessayez dans quelques minutes.",
-  },
-};
-
 const explain = (visit: Visit, status: number, title: string, why: string) =>
   show(visit, {
     title,
@@ -48,20 +32,20 @@ const explain = (visit: Visit, status: number, title: string, why: string) =>
 const serve = <Services>({ method, path, answer }: PageRoute<Services>) =>
   Effect.gen(function* () {
     const { visit, request } = yield* readVisit;
-    const say = words[visit.language.texts];
+    const say = forVisitors.in(visit.language);
     const work = Effect.gen(function* () {
       if (method === "GET") return yield* answer(visit, new FormData());
       const form = isFromThisSite(visit)
         ? yield* Effect.promise(async () => request.formData().catch(() => null))
         : null;
-      if (!form) return yield* explain(visit, 403, say.elsewhere, say.elsewhereWhy);
+      if (!form) return yield* explain(visit, 403, say("elsewhere"), say("elsewhereWhy"));
       return yield* answer(visit, form);
     });
     return yield* work.pipe(
       Effect.catchCause((cause) =>
         Effect.andThen(
           Effect.logError("A page failed", cause),
-          explain(visit, 500, say.failed, say.failedWhy),
+          explain(visit, 500, say("failed"), say("failedWhy")),
         ),
       ),
     );

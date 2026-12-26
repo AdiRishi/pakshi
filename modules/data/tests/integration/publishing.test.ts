@@ -6,6 +6,7 @@ import { deleteEntry, publish, saveDraft, unpublish } from "../../src/index.ts";
 import { schedule } from "../../src/publishing/schedule.ts";
 import { listVersions, restoreVersion } from "../../src/publishing/versions.ts";
 import type { Seo } from "../../src/reading/pages.ts";
+import { openEntry } from "../../src/studio/entries/open.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -37,6 +38,7 @@ async function openStudio(definition: SiteDefinition) {
       unpublish: (chosen: readonly string[]) =>
         site.during(unpublish({ ...name, languages: chosen })),
       delete: async () => site.during(deleteEntry({ ...name, revision: await known() })),
+      open: () => site.during(openEntry(name)),
       versions: () => site.during(listVersions(name)),
       restore: async (number: number) =>
         site.during(restoreVersion({ ...name, number, revision: await known() })),
@@ -361,14 +363,10 @@ it("publishes at its time, and leaves a draft with the reason if the hall is tak
     { title: "Call", publishedAt: { $date: "2027-01-02T09:00:00.000Z" } },
     { title: "Film", publishedAt: { $date: "2027-01-02T08:59:00.000Z" } },
   ]);
-  expect(
-    await studio.rows("SELECT publish_at, publish_problem FROM pakshi_entries WHERE id = 'quiz'"),
-  ).toEqual([
-    {
-      publish_at: null,
-      publish_problem: expect.stringContaining("La place est prise par « Film »."),
-    },
-  ]);
+  expect((await quiz.open()).state).toMatchObject({
+    scheduled: null,
+    problem: expect.stringContaining('It is taken by "Film".'),
+  });
 
   await film.save({ ends: at(19) });
   await film.publish();

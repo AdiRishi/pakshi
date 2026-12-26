@@ -1,4 +1,4 @@
-import type { Language } from "@repo/pages";
+import type { Reader } from "@repo/definition/texts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -28,7 +28,7 @@ export const canChangeCard = Effect.fnUntraced(function* ({
 });
 
 /** Opens the provider's page for another card. Nothing is charged there. */
-export const changeCard = Effect.fnUntraced(function* (one: Subscription, language: Language) {
+export const changeCard = Effect.fnUntraced(function* (one: Subscription, language: Reader) {
   const { sql, save, subscriptions, attempts, note } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { name, provider, now: canNow } = yield* canChangeCard(one);

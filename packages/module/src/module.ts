@@ -1,4 +1,5 @@
 import type { SiteDefinition, UnusedValues } from "@repo/definition";
+import type { Said } from "@repo/definition/texts";
 import type * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -10,7 +11,6 @@ import type { Migrations } from "./database/migrations.ts";
 import type { Schedule } from "./jobs/schedule.ts";
 import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
-import type { Words } from "./words.ts";
 
 /**
  * One thing that Pakshi can do. The handlers of its calls and jobs are layers, which `apps/runtime`
@@ -63,7 +63,7 @@ export interface Module<Services = never> {
    * For jobs of which many can fail for one reason, such as emails: the title for so many. Staff see
    * them as one, and try them again together.
    */
-  readonly explainMany?: { readonly [job: string]: (count: number) => Words };
+  readonly explainMany?: { readonly [job: string]: (count: number) => Said };
   /** What a backup has to know about its tables. Everything else in the database is copied. */
   readonly backup?: BackupRules;
 }

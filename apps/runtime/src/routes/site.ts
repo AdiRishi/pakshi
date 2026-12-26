@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
 import { modules } from "../modules.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 /**
  * After a rollback an older site asks a newer Runtime, so a key that comes later must be optional.
@@ -85,16 +86,9 @@ const refuseForStaff = Effect.fnUntraced(function* (operation: string, input: Js
   if (!needsCode(asked)) return;
   const permission = neededFor(needs, input);
   if (mayDo(pressedBy, permission) && pressedBy.passedSecondStep) return;
-  return yield* staffRefusal(
-    "not_allowed",
-    {
-      en: "This button can't give money back. Whoever may give money back can do it under Payments.",
-      fr: "Ce bouton ne peut pas rembourser. Quelqu'un qui peut rembourser peut le faire sous « Paiements ».",
-    },
-    {
-      fix: `Add needs: ${JSON.stringify(permission)} to the button that runs this, so that Studio hides it from others and asks for the code first.`,
-    },
-  );
+  return yield* staffRefusal("not_allowed", forStaff.said("noRefund"), {
+    fix: `Add needs: ${JSON.stringify(permission)} to the button that runs this, so that Studio hides it from others and asks for the code first.`,
+  });
 });
 
 /** Everything that the site's server code asks for. Only the site's own binding reaches it. */

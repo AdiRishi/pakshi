@@ -1,5 +1,5 @@
 import { Email } from "@repo/email";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, staffRefusal, forEachStudioLanguage } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -8,7 +8,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { Browser } from "../browser/browser.ts";
 import { Signatures } from "../signatures.ts";
 import { Member } from "../team/member.ts";
-import { guessedEmail } from "./guessed-email.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 const most = 10;
 const minutes = 15;
@@ -37,11 +37,7 @@ export const useOnce = Effect.fnUntraced(function* (userId: string, text: string
 
 const Attempt = Schema.Struct({ wrong: Schema.Int, locked_until: Schema.NullOr(Schema.Int) });
 
-const stopped = () =>
-  staffRefusal("too_many", {
-    en: `There were too many wrong codes. Wait ${minutes} minutes and try again.`,
-    fr: `Il y a eu trop de codes faux. Attendez ${minutes} minutes, puis réessayez.`,
-  });
+const stopped = () => staffRefusal("too_many", forStaff.said("code.tooMany", { minutes }));
 
 const tellThem = Effect.gen(function* () {
   const { definition } = (yield* Call).release;
@@ -49,7 +45,11 @@ const tellThem = Effect.gen(function* () {
   const { email } = yield* Member;
   yield* (yield* Email).sendToStaff({
     to: email,
-    texts: guessedEmail(definition.name),
+    texts: yield* forEachStudioLanguage((reader) => {
+      const say = forStaff.in(reader);
+      const about = { site: definition.name, minutes };
+      return { subject: say("mail.guessed", about), text: say("mail.guessedText", about) };
+    }),
     secret: false,
   });
 });
@@ -85,14 +85,9 @@ export const checkCode = Effect.fnUntraced(function* (code: string) {
           yield* tellThem;
           return yield* stopped();
         }
-        return yield* staffRefusal(
-          "second_step",
-          {
-            en: "This code isn't right. Use the newest one that the app shows.",
-            fr: "Ce code n'est pas correct. Utilisez le dernier que l'application affiche.",
-          },
-          { fields: ["code"] },
-        );
+        return yield* staffRefusal("second_step", forStaff.said("code.wrong"), {
+          fields: ["code"],
+        });
       }),
     ),
   );
@@ -101,11 +96,4 @@ export const checkCode = Effect.fnUntraced(function* (code: string) {
 });
 
 export const usedAlready = (code: "second_step" | "invalid") =>
-  staffRefusal(
-    code,
-    {
-      en: "This code was used already. Wait until the app shows the next one.",
-      fr: "Ce code a déjà servi. Attendez que l'application affiche le suivant.",
-    },
-    { fields: ["code"] },
-  );
+  staffRefusal(code, forStaff.said("code.used"), { fields: ["code"] });

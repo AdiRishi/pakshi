@@ -9,15 +9,13 @@ import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { older, pageOf, pageSize } from "../finding/pages.ts";
 import { nameOfCode, whyNotNow } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 /** An amount in the currency of the shop, which is the only one that anything costs here. */
 const minorOf = Effect.fnUntraced(function* ({ $money: [minor, currency] }: WireMoney) {
   const shop = yield* shopOfSite;
   if (currency === shop.currency && minor >= 0) return minor;
-  return yield* staffRefusal("invalid", {
-    en: `Write an amount in ${shop.currency}, and none below zero.`,
-    fr: `Indiquez un montant en ${shop.currency}, pas en dessous de zéro.`,
-  });
+  return yield* staffRefusal("invalid", forStaff.said("price.wrong", { currency: shop.currency }));
 });
 const maybeMinor = (amount: WireMoney | null) =>
   amount === null ? Effect.succeed(null) : minorOf(amount);
@@ -43,16 +41,10 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
   const { currency, deliverTo } = yield* shopOfSite;
   const [first] = (yield* Call).release.definition.languages;
   if (!input.name[first]?.trim())
-    return yield* staffRefusal("invalid", {
-      en: "Give it a name that buyers understand.",
-      fr: "Donnez-lui un nom que les acheteurs comprennent.",
-    });
+    return yield* staffRefusal("invalid", forStaff.said("delivery.name"));
   const elsewhere = input.countries.find((country) => !deliverTo.includes(country));
   if (elsewhere !== undefined || input.collects === input.countries.length > 0)
-    return yield* staffRefusal("invalid", {
-      en: "Choose at least one of the countries that the shop delivers to.",
-      fr: "Choisissez au moins un des pays où la boutique livre.",
-    });
+    return yield* staffRefusal("invalid", forStaff.said("delivery.country"));
   const row = {
     name: JSON.stringify(input.name),
     help: JSON.stringify(input.help),
@@ -123,21 +115,14 @@ export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
     const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)} WHERE code = ${code}
       RETURNING code`;
     if (known.length) return null;
-    return yield* staffRefusal("not_found", {
-      en: "This code isn't there any more. Somebody has deleted it.",
-      fr: "Ce code n'existe plus. Quelqu'un l'a supprimé.",
-    });
+    return yield* staffRefusal("not_found", forStaff.said("code.gone"));
   }
   const added = yield* sql`INSERT INTO shop_codes ${sql.insert({
     code,
     ...row,
     created_at: yield* Clock.currentTimeMillis,
   })} ON CONFLICT (code) DO NOTHING RETURNING code`;
-  if (!added.length)
-    return yield* staffRefusal("duplicate", {
-      en: "There is a code with this name already.",
-      fr: "Il y a déjà un code avec ce nom.",
-    });
+  if (!added.length) return yield* staffRefusal("duplicate", forStaff.said("code.taken"));
   return null;
 });
 

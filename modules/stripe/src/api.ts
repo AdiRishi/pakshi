@@ -1,5 +1,5 @@
 import { ProviderRefused, ProviderUnclear } from "@repo/payments/provider";
-import { ask, forStaff, understand } from "@repo/payments/provider-tools";
+import { ask, hideSecrets, understand } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type { CoercibleRecord } from "effect/http/UrlParams";
@@ -50,7 +50,7 @@ export function stripeApi(secretKey: Redacted.Redacted) {
     if (ok) return yield* understand("Stripe", schema, text);
     const { type, code, message, payment_intent } = (yield* understand("Stripe", ErrorAnswer, text))
       .error;
-    const says = `Stripe says: ${forStaff(message ?? code ?? type)}`;
+    const says = `Stripe says: ${hideSecrets(message ?? code ?? type)}`;
     // The first question with this name was another one, and may have been answered with a yes.
     if (type === "idempotency_error" || type === "api_error")
       return yield* new ProviderUnclear({ message: says, keyRefused: false });

@@ -41,6 +41,7 @@ import {
 } from "./staff/send.ts";
 import { changeStock, listLowStock, listStockChanges, showStock } from "./staff/stock.ts";
 import { migrations } from "./tables.ts";
+import { forStaff } from "./texts/staff/index.ts";
 import { tidy, tidyJob } from "./tidy.ts";
 
 const ShopJobs = calls(termsJob, tellBuyerJob, tidyJob);
@@ -59,17 +60,11 @@ export const shopModule: Module<Database | Jobs | Published> = {
     name === tellBuyerJob._tag
       ? {
           needs: "orders.read",
-          title: {
-            en: "A buyer didn't get the email about their order",
-            fr: "Un acheteur n'a pas reçu l'e-mail au sujet de sa commande",
-          },
+          title: forStaff.said("job.tellBuyer"),
         }
       : {
           needs: "products.publish",
-          title: {
-            en: "A product may be missing from its categories and from the search",
-            fr: "Un article peut manquer dans ses catégories et dans la recherche",
-          },
+          title: forStaff.said("job.follow"),
         },
   // Also without a shop, because an earlier release may have left carts behind.
   schedules: ({ timeZone }) => [

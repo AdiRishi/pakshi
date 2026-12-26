@@ -1,6 +1,7 @@
 import { Database, Limits, networkOf, staffRefusal, type Limit } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { Browser } from "./browser.ts";
 import { readKnownBrowser } from "./known-browser.ts";
 
@@ -32,10 +33,7 @@ export const countAttempt = Effect.fnUntraced(function* (email: string | null) {
           { name: ["staff", "network", network], most: 50, minutes },
         ];
   if (!(yield* take(limits)))
-    return yield* staffRefusal("too_many", {
-      en: `There were too many attempts. Wait ${minutes} minutes and try again.`,
-      fr: `Il y a eu trop d'essais. Attendez ${minutes} minutes, puis réessayez.`,
-    });
+    return yield* staffRefusal("too_many", forStaff.said("tooManyAttempts", { minutes }));
   return {
     /** Only what fails should count. */
     forgive: giveBack(limits),

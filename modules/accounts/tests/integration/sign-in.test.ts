@@ -39,6 +39,26 @@ it("signs somebody in with a code, and brings them and their cart back", async (
   expect(visitorOf(browser).session).toBeNull();
 });
 
+it("speaks the visitor's language on the pages and in the email, also one that the site brought", async () => {
+  const texts = {
+    ar: { "accounts.signIn": "أهلًا بك" },
+    ur: { "accounts.mail.code": "{site} کے لیے آپ کا کوڈ {code} ہے" },
+  };
+  const site = await openSite({ languages: ["en", "ar", "ur"], texts });
+  const ask = async (language: string) => {
+    const browser = site.browser();
+    browser.language = language;
+    const page = await browser.open(signInPage);
+    const code = await browser.submit(page, signInPage, { email: asha });
+    return { page: page.html, code: code.html, subject: (await site.emails()).at(-1)?.subject };
+  };
+  const arabic = await ask("ar-EG,ar;q=0.9");
+  expect(arabic.page).toContain('<html lang="ar" dir="rtl">');
+  expect(arabic.page).toContain(">أهلًا بك</h1>");
+  expect(arabic.code).toContain("أدخل");
+  expect((await ask("ur")).subject).toMatch(/کے لیے آپ کا کوڈ/u);
+});
+
 it("brings somebody back who followed a link without returnTo", async () => {
   const site = await openSite();
   const from = "https://school.example/courses?page=2";

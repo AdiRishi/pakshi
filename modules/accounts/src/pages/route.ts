@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http/HttpClient";
 
 import type { AccountDeletion, AccountSections, GuestMoves } from "../hooks.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** What the pages of this module need from others. */
 export type PageServices =
@@ -20,11 +21,6 @@ export type PageServices =
   | AccountDeletion
   | AccountSections;
 
-const missing = {
-  en: { title: "There is no such page", why: "This website has no accounts." },
-  fr: { title: "Cette page n'existe pas", why: "Ce site n'a pas de comptes." },
-};
-
 /** A route that only a site with accounts has. */
 export const accountRoute = <Services>(
   method: PageRoute<Services>["method"],
@@ -35,8 +31,8 @@ export const accountRoute = <Services>(
   path,
   answer: Effect.fnUntraced(function* (visit: Visit, form: FormData) {
     if ((yield* Call).release.definition.accounts) return yield* answer(visit, form);
-    const { title, why } = missing[visit.language.texts];
-    const body = html`<p class="lead">${why}</p>`;
-    return yield* show(visit, { title, status: 404, body });
+    const say = forVisitors.in(visit.language);
+    const body = html`<p class="lead">${say("noneWhy")}</p>`;
+    return yield* show(visit, { title: say("none"), status: 404, body });
   }),
 });

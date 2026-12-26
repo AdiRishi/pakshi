@@ -50,7 +50,7 @@ const definitionWith = (
   accounts: Partial<Accounts> = {},
   site: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 2,
+  format: 3,
   name: "Tom & <Asha>",
   timeZone: "Asia/Kolkata",
   languages: ["en-GB", "fr"],
@@ -73,6 +73,8 @@ interface Options {
   readonly accounts?: Partial<Accounts>;
   readonly timeZone?: string;
   readonly pages?: SiteDefinition["pages"];
+  readonly languages?: SiteDefinition["languages"];
+  readonly texts?: NonNullable<SiteDefinition["texts"]>;
   /** Stands for Google. Without it, nothing leaves the site. */
   readonly google?: typeof fetch;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
@@ -93,6 +95,8 @@ export async function openSite({
   accounts,
   timeZone = "Asia/Kolkata",
   pages: ownPages = {},
+  languages = ["en-GB", "fr"],
+  texts = {},
   google = () => Promise.reject(new Error("Offline.")),
   refusesEmails,
   beforeSending,
@@ -116,7 +120,7 @@ export async function openSite({
     ),
   );
   const site = await openModules({
-    definition: definitionWith(accounts, { timeZone, pages: ownPages }),
+    definition: definitionWith(accounts, { timeZone, pages: ownPages, languages, texts }),
     address: "https://school.example",
     modules: [
       emailModule,

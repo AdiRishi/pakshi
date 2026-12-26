@@ -1,9 +1,10 @@
 import { blockLabelOf, labelOf, type FieldDefinition } from "@repo/definition";
+import { inEnglish } from "@repo/definition/texts";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Part } from "../text/rich-text.ts";
-import { forDeveloper, wordsFor, type Reason } from "./reasons.ts";
+import { forDeveloper, sayTo, type Reason } from "./reasons.ts";
 
 /** One mistake in some values. */
 export interface Problem {
@@ -69,13 +70,13 @@ export const refuseProblems = Effect.fnUntraced(function* (
     collection,
     fields: [...new Set(problems.map(({ field }) => field))],
     problems: problems.map(({ field, path, label, reason, language }) => {
-      const words = wordsFor(reason);
+      const says = sayTo(reason);
       return {
         field,
         path,
         label,
-        message: words.en,
-        words,
+        message: inEnglish(says),
+        says,
         ...(language === undefined ? undefined : { language }),
       };
     }),

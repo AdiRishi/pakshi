@@ -19,7 +19,7 @@ import {
 } from "../src/runtime.ts";
 
 const definition: SiteDefinition = {
-  format: 2,
+  format: 3,
   name: "Tom & Asha's school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

@@ -1,24 +1,23 @@
 import { orRefuse, refuseIf } from "@repo/data";
-import { Database, RuleBroken, staffRefusal, type Words } from "@repo/module/runtime";
+import type { Said } from "@repo/definition/texts";
+import { Database, RuleBroken, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { isPlaced, orderById } from "../orders/rows.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 export const placedOrder = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderById(id);
   if (order && isPlaced(order)) return order;
-  return yield* staffRefusal("not_found", {
-    en: "There is no such order.",
-    fr: "Cette commande n'existe pas.",
-  });
+  return yield* staffRefusal("not_found", forStaff.said("order.none"));
 });
 
 /** Stops a batch with a sentence for staff if `broken` finds something. */
 export const refuseWith = Effect.map(
   refuseIf,
-  (refuse) => (words: Words, broken: Statement<object>) =>
-    refuse(staffRefusal("condition", words), broken),
+  (refuse) => (says: Said, broken: Statement<object>) =>
+    refuse(staffRefusal("condition", says), broken),
 );
 
 /**

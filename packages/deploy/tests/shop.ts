@@ -57,7 +57,7 @@ const hurried = () => {
 };
 
 const definitionOf = (change: Partial<SiteDefinition>): SiteDefinition => ({
-  format: 2,
+  format: 3,
   name: "Shop",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

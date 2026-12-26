@@ -1,4 +1,5 @@
 import { isSameEverywhere } from "@repo/definition";
+import { SaidSchema } from "@repo/definition/schema";
 import { checkLocked, encode, namedFiles, refuseProblems, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/module/runtime";
@@ -13,7 +14,8 @@ import { Seo } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
-import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { compareWithLive, Live } from "./changed.ts";
 import { summaryOf } from "./summary.ts";
 import { valuesIn, withChanges } from "./values-in.ts";
@@ -43,9 +45,7 @@ const Entry = Schema.Struct({
 export type Entry = typeof Entry.Type;
 
 /** Why Pakshi couldn't publish an entry when its time came. Nobody knows yet who will read it. */
-export const PublishProblem = Schema.fromJsonString(
-  Schema.Struct({ en: Schema.String, fr: Schema.String }),
-);
+export const PublishProblem = Schema.fromJsonString(SaidSchema);
 
 export interface EntryName {
   readonly collection: string;
@@ -90,7 +90,7 @@ export const noEntry = (collection: string) =>
   new Refusal({
     code: "not_found",
     message: `${collection} has no entry with this ID.`,
-    words: { en: "This isn't there any more.", fr: "Ce n'est plus là." },
+    says: forStaff.said("gone"),
     collection,
   });
 
@@ -109,10 +109,7 @@ export const unchanged = Effect.map(
           code: "condition",
           message: "Somebody else has changed this entry in the meantime.",
           fix: "Open it again to see their changes.",
-          words: {
-            en: "Somebody else has changed this in the meantime. Have a look before you go on.",
-            fr: "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
-          },
+          says: forStaff.said("draft.changed"),
           collection,
         }),
         `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
@@ -237,7 +234,7 @@ export const storeDrafts = Effect.fnUntraced(function* (
             new Refusal({
               code: "duplicate",
               message: `${name} has an entry with this ID already.`,
-              words: { en: "This was saved before.", fr: "C'est déjà enregistré." },
+              says: forStaff.said("savedBefore"),
               collection: name,
               fields: ["id"],
             }),

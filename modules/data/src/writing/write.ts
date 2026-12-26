@@ -14,6 +14,7 @@ import { orRefuse } from "../refusals.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { NewRecord } from "./changes.ts";
 import { readChange } from "./read-change.ts";
 import { divide } from "./saving.ts";
@@ -114,7 +115,7 @@ const explain = (broken: RuleBroken) =>
         new Refusal({
           code: "duplicate",
           message: "There is a record with this ID already, so this was saved before.",
-          words: { en: "This was saved before.", fr: "C'est déjà enregistré." },
+          says: forStaff.said("savedBefore"),
           fields: ["id"],
         }),
       )

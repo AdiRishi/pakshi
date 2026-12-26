@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 
 import { withoutHidden } from "../conditions/hidden.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { Draft } from "./draft.ts";
 import { withoutDeleted } from "./existing.ts";
 import { valuesIn } from "./values-in.ts";
@@ -44,7 +45,7 @@ export const finished = Effect.fnUntraced(function* (
     return yield* new Refusal({
       code: "invalid",
       message: `Choose the languages to publish from ${known.join(", ")}.`,
-      words: { en: "Choose a language.", fr: "Choisissez une langue." },
+      says: forStaff.said("publish.chooseLanguage"),
       collection: name,
     });
   // In the order of the site, so that a slug for all languages comes from the first.

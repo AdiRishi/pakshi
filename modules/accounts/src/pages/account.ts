@@ -1,3 +1,4 @@
+import { write } from "@repo/definition/texts";
 import type { Reason } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import {
@@ -7,6 +8,7 @@ import {
   goOn,
   hidden,
   html,
+  inBold,
   leave,
   notice,
   show,
@@ -25,10 +27,10 @@ import { deleteAccount } from "../people/delete.ts";
 import { findSignedIn, type SignedInRow } from "../people/rows.ts";
 import { endAllSessions, endSession, noSession } from "../sessions/sessions.ts";
 import { missingFields } from "../sign-in/proof.ts";
+import { forVisitors } from "../texts/index.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { signInAddress, textIn } from "./sign-in.ts";
 import { signOutPath } from "./sign-out.ts";
-import { texts } from "./texts.ts";
 
 const accountPath = "/pakshi/account";
 const deletePath = `${accountPath}/delete` as const;
@@ -80,43 +82,48 @@ const showAccount = Effect.fnUntraced(function* (
   { id, email, name, fields: stored }: SignedInRow,
   { form, faults, nameError }: Tried,
 ) {
-  const language = visit.language.texts;
-  const say = texts[language];
+  const { language } = visit;
+  const say = forVisitors.in(language);
   const parts = formParts(language);
   const { fields, timeZone } = yield* askedFields;
   const others = yield* (yield* AccountSections).show(id, visit);
   const isWrong = faults.size > 0 || nameError !== undefined;
-  const body = html`<p class="lead">${say.signedInAs}<strong>${email}</strong></p>
-    ${visit.url.searchParams.has("saved") && !isWrong && notice(say.saved)}
+  const body = html`<p class="lead">${inBold(say("signedInAs", { email }), email)}</p>
+    ${visit.url.searchParams.has("saved") && !isWrong && notice(say("saved"))}
     <section>
-      <h2>${say.details}</h2>
+      <h2>${say("details")}</h2>
       ${formTo(
         { to: accountPath, hasFiles: hasFiles(fields) },
         parts.input({
           name: "name",
-          label: say.name,
+          label: say("name"),
           value: form ? textIn(form, "name") : (name ?? ""),
           error: nameError,
           optional: true,
           attributes: { autocomplete: "name", maxlength: longestName },
         }),
         askFor(fields, { parts, language, timeZone, stored, form, faults }),
-        button(say.save),
+        button(say("save")),
       )}
     </section>
     ${others}
     <section>
-      <h2>${say.signingOut}</h2>
-      <p>${say.everywhereWhy}</p>
-      ${formTo({ to: signOutPath }, hidden("returnTo", "/"), button(say.signOut, "second"))}
-      ${formTo({ to: everywherePath }, button(say.everywhere, "second"))}
+      <h2>${say("signingOut")}</h2>
+      <p>${say("everywhereWhy")}</p>
+      ${formTo({ to: signOutPath }, hidden("returnTo", "/"), button(say("signOut"), "second"))}
+      ${formTo({ to: everywherePath }, button(say("everywhere"), "second"))}
     </section>
     <section>
-      <h2>${say.deleting}</h2>
-      <p>${say.deletingWhy}</p>
-      <a class="button danger" href="${deletePath}">${say.delete}</a>
+      <h2>${say("deleting")}</h2>
+      <p>${say("deletingWhy")}</p>
+      <a class="button danger" href="${deletePath}">${say("delete")}</a>
     </section>`;
-  return yield* show(visit, { title: say.account, status: isWrong ? 422 : 200, wide: true, body });
+  return yield* show(visit, {
+    title: say("account"),
+    status: isWrong ? 422 : 200,
+    wide: true,
+    body,
+  });
 });
 
 const isRecent = ({ signed_in_at }: SignedInRow) =>
@@ -130,10 +137,11 @@ export const accountRoutes = [
     "POST",
     accountPath,
     Effect.fnUntraced(function* (visit, account, form) {
-      const say = texts[visit.language.texts];
+      const say = forVisitors.in(visit.language);
       const { fields, timeZone } = yield* askedFields;
       const name = textIn(form, "name").trim();
-      const nameError = name.length > longestName ? say.nameTooLong : undefined;
+      const nameError =
+        name.length > longestName ? say("nameTooLong", { most: longestName }) : undefined;
       const { values, uploads } = readAnswers(fields, form, {
         timeZone,
         stored: account.fields,
@@ -163,17 +171,17 @@ export const accountRoutes = [
     "GET",
     deletePath,
     Effect.fnUntraced(function* (visit, account) {
-      const say = texts[visit.language.texts];
+      const say = forVisitors.in(visit.language);
       const { payments } = (yield* Call).release.definition;
       const recent = yield* isRecent(account);
-      const title = recent ? say.deleteTitle : say.deleteAgain;
+      const title = recent ? say("deleteTitle") : say("deleteAgain");
       const body = html`<p class="lead">
-          ${recent ? say.deleteWhy(account.email) : say.deleteAgainWhy}${
-            recent && payments && ` ${say.deletePaid}`
+          ${recent ? say("deleteWhy", { email: account.email }) : say("deleteAgainWhy")}${
+            recent && payments && ` ${say("deletePaid")}`
           }
         </p>
-        ${formTo({ to: deletePath }, button(recent ? say.deleteYes : say.goOn, recent ? "danger" : "main"))}
-        <div class="others"><a href="${accountPath}">${say.deleteNo}</a></div>`;
+        ${formTo({ to: deletePath }, button(recent ? say("deleteYes") : say("goOn"), recent ? "danger" : "main"))}
+        <div class="others"><a href="${accountPath}">${say("deleteNo")}</a></div>`;
       return yield* show(visit, { title, body });
     }),
   ),
@@ -182,15 +190,15 @@ export const accountRoutes = [
     deletePath,
     Effect.fnUntraced(function* (visit, account) {
       if (yield* isRecent(account)) {
-        const say = texts[visit.language.texts];
+        const say = forVisitors.in(visit.language);
         return yield* deleteAccount(account.id).pipe(
           Effect.andThen(leave(visit, new URL("/", visit.url), [noSession])),
-          Effect.catchTag("Refusal", ({ message, words }) =>
+          Effect.catchTag("Refusal", ({ message, says = message }) =>
             show(visit, {
-              title: say.deleting,
+              title: say("deleting"),
               status: 409,
-              body: html`${notice(words?.[visit.language.texts] ?? message, true)}
-                <div class="others"><a href="${accountPath}">${say.deleteNo}</a></div>`,
+              body: html`${notice(write(says, visit.language), true)}
+                <div class="others"><a href="${accountPath}">${say("deleteNo")}</a></div>`,
             }),
           ),
           Effect.orDie,

@@ -13,6 +13,7 @@ import { pathOf } from "../reading/pages.ts";
 import { slugsInPath } from "../reading/rows.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { divide } from "../writing/saving.ts";
 
 /** One language of a draft, as the collection's table would have it after publishing. */
@@ -96,10 +97,7 @@ export const needsPage = Effect.fnUntraced(function* ({ name, definition }: Coll
     code: "invalid",
     message: "These entries have no page of their own, so there is nothing to preview.",
     fix: `Add path to ${name}.`,
-    words: {
-      en: "This has no page of its own, so there is nothing to show.",
-      fr: "Ceci n'a pas de page à soi, il n'y a donc rien à montrer.",
-    },
+    says: forStaff.said("preview.noPage"),
     collection: name,
   });
 });

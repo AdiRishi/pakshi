@@ -1,0 +1,156 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const fr = translation<typeof en>()({
+  "unusable.paid_already": "c'était déjà payé",
+  "unusable.cancelled": "c'était annulé entre-temps",
+  "unusable.terms_changed": "le prix ou l'offre avait changé entre-temps",
+  "unusable.owned": "cette personne l'a déjà pour toujours",
+  "unusable.same_plan": "cette personne a déjà cet abonnement",
+  "unusable.other_plan": "un autre abonnement pour la même chose avait commencé entre-temps",
+  "unusable.older_plan_changed": "l'abonnement à remplacer avait changé entre-temps",
+  "unusable.plan_over": "l'abonnement était terminé",
+  "unusable.place_gone": "la place n'était plus libre",
+  "unusable.sold_out": "un article de la commande était épuisé",
+  "unusable.undeliverable": "ce n'est plus disponible",
+  arrivedBut: "L'argent est arrivé, mais {why}.",
+  "reason.nobody_paid": "Personne n'a payé.",
+  "reason.not_needed": "Ce n'était plus nécessaire.",
+  "reason.declined": "La banque n'a pas payé.",
+  "reason.needs_buyer": "La banque veut l'accord de l'acheteur.",
+  "reason.agreement_over": "La carte n'est plus utilisable.",
+  "reason.refund_returned": "La banque de l'acheteur l'a renvoyé.",
+  "reason.refused": "Le prestataire de paiement a refusé.",
+  "ended.refunded": "Terminé, car l'argent a été remboursé.",
+  "ended.not_renewed": "Terminé comme prévu.",
+  "ended.payment_failed": "Terminé, car le paiement suivant n'est jamais arrivé.",
+  "ended.removed": "Terminé.",
+  "decided.won":
+    "La banque vous a donné raison, et vous avez de nouveau {amount}. Le fichier du comptable l'indique au jour de cette décision.",
+  "decided.lost": "La banque a donné raison à l'acheteur, qui garde {amount}.",
+  "cause.site": "Le site l'a demandé.",
+  "cause.staff": "Demandé par {name} dans Studio.",
+  "cause.dispute": "L'acheteur a réclamé {amount} à sa banque, et la banque a repris l'argent.",
+  "cause.dashboard": "Quelqu'un a remboursé {amount} chez {provider}.",
+  "cause.forgotten":
+    "Pakshi a remboursé {amount} avec {provider}, et la sauvegarde remise en place depuis ne dit pas pourquoi.",
+  "note.started": "Quelqu'un veut payer « {title} ».",
+  "note.on_its_way": "L'argent est en route depuis la banque.",
+  "note.arrived": "L'argent est arrivé.",
+  "note.nothing_to_pay": "Il n'y avait rien à payer.",
+  "note.allGoesBack": "Tout est remboursé.",
+  "note.cancelled_unpaid": "Annulé avant d'être payé.",
+  "note.found":
+    "Selon {provider}, ceci est payé, et Pakshi l'ignorait. Cela date peut-être d'avant le retour d'une sauvegarde.",
+  "note.going_back": "Remboursement de {amount}.",
+  "note.went_back": "{amount} ont été remboursés.",
+  "note.given_by_hand": "Remboursé à la main par {staff}.",
+  "note.counted":
+    "Pakshi devait encore rembourser {amount} de cette somme, et ne l'enverra donc pas une seconde fois.",
+  "note.owed_again":
+    "L'acheteur doit encore récupérer {amount} de cette somme. Pakshi les envoie maintenant.",
+  "note.left_as_it_is": "{staff} n'a rien changé.",
+  "note.cancelled": "Annulé.",
+  "note.starts_later": "Un abonnement qui commence plus tard a été choisi.",
+  "note.took_over": "Il a pris la place de l'ancien abonnement.",
+  "note.charged": "Pakshi a demandé l'argent à la banque : {card}.",
+  "note.link_sent": "L'acheteur a reçu par e-mail un lien pour payer la période suivante.",
+  "note.card_changed": "L'acheteur a changé de carte : {card}.",
+  "note.card_forgotten": "L'acheteur veut utiliser une autre carte pour le prochain paiement.",
+  "note.needs_buyer":
+    "L'acheteur a payé quelque chose que Pakshi ne connaît pas. Il validera donc lui-même le prochain paiement.",
+  "note.paused":
+    "De l'argent payé pour ceci a été repris. L'abonnement continue, et rien n'est débité avant votre décision.",
+  "note.stopped_by_buyer": "L'acheteur l'a arrêté. Il ne sera pas renouvelé.",
+  "note.stopped_by_site": "Le site l'a arrêté. Il ne sera pas renouvelé.",
+  "note.ended_by_staff": "{staff} y a mis fin dans Studio.",
+  "note.stopped_by_staff": "{staff} l'a arrêté dans Studio. Il ne sera pas renouvelé.",
+  "note.kept": "Finalement, l'acheteur le garde. Il sera renouvelé.",
+  "alert.unreadable":
+    "Pakshi n'arrive pas à lire ceci. Vérifiez chez votre prestataire si quelque chose reste ouvert.",
+  "alert.beyond":
+    "C'est plus que ce qui restait de ce paiement. L'acheteur en a donc peut-être reçu une partie deux fois.",
+  "alert.canObject": "Vous pouvez contester chez votre prestataire de paiement.",
+  "alert.decide":
+    "L'achat n'est pas annulé. Décidez de l'annuler, de rembourser le reste ou de ne rien changer.",
+  "alert.pauses": "L'abonnement attend votre décision. D'ici là, il continue et rien n'est débité.",
+  "alert.won_back":
+    "La banque vous a donné raison, et vous avez de nouveau {amount}. L'achat a été annulé entre-temps. Décidez de rembourser cette somme ou de la garder.",
+  "alert.unknown_money":
+    "{who} a payé {amount} avec {provider}, et Pakshi ne sait pas pourquoi. Cela peut arriver après le retour d'une sauvegarde. Cherchez {reference} chez {provider}. Remboursez-y ensuite l'argent, ou donnez ce qui a été payé.",
+  somebody: "Quelqu'un",
+  "alert.refund_failed": "Le remboursement de {amount} a échoué.",
+  "alert.triesAgain": "Pakshi réessaie.",
+  "alert.anotherWay":
+    "Remboursez autrement, par exemple par virement, puis indiquez-le sur la page du paiement.",
+  "alert.refund_unclear":
+    "{amount} doivent être remboursés, et Pakshi ne sait pas si c'est fait. Il continue de vérifier.",
+  "alert.refund_short":
+    "{provider} a remboursé {gave}, et Pakshi avait demandé {asked}. Vérifiez là-bas si les {missing} restants sont remboursés. Indiquez-le ensuite sur la page du paiement, ou réessayez.",
+  "alert.refund_over":
+    "{provider} a remboursé {gave}, alors qu'il ne restait que {asked} à rembourser. Comparez les remboursements de ce paiement chez {provider}.",
+  "alert.refund_slow":
+    "Le remboursement de {amount} est en route depuis le {day}. {provider} attend peut-être de l'argent sur votre compte. Vérifiez votre solde là-bas.",
+  "alert.cantSend": "Pakshi ne peut pas rembourser avec {provider}.",
+  "alert.olderAccount": "Ceci a été payé sur votre ancien compte chez {provider}.",
+  "alert.byHand":
+    "Connectez-vous-y et remboursez {amount}. Indiquez-le ensuite sur la page du paiement.",
+  "alert.payment_unclear":
+    "Pakshi n'arrive pas à savoir si ceci est payé. Il continue de vérifier.",
+  "alert.wrong_amount":
+    "{provider} a reçu {has} pour ceci, et Pakshi avait demandé {asked}. Rien n'a donc été livré. Remboursez {has} chez {provider}.",
+  "alert.other_account":
+    "Ceci a été ouvert avec le compte {before}, et vos clés sont maintenant celles de {now}.",
+  "alert.keysChanged": "Ceci a été ouvert avec un autre compte, et vos clés ont changé depuis.",
+  "alert.setOldKeys": "Remettez les anciennes clés jusqu'à la fin de ce paiement.",
+  "alert.page_refused":
+    "{provider} a refusé d'ouvrir sa page de paiement, donc ceci n'a pas pu être payé.",
+  "alert.keys_refused":
+    "Pakshi ne peut pas travailler avec {provider} en ce moment, donc personne ne peut payer.",
+  "alert.compare_by_hand":
+    "Une sauvegarde a été remise en place, et {provider} ne peut pas dire ce qui a été payé depuis le {day}. Comparez sa liste avec celle d'ici.",
+  payments: "Paiements",
+  "job.unfinished": "Un paiement n'est pas terminé",
+  "job.advice":
+    "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
+  gone: "Cela n'existe plus.",
+  "refund.done": "Cet argent est déjà remboursé.",
+  "refund.tooMuch": "C'est plus que ce qui reste.",
+  "refund.askingFirst":
+    "Une sauvegarde a été remise en place, et Pakshi demande encore à {provider} ce qui a été remboursé depuis. Réessayez dans quelques minutes.",
+  "refund.doneBefore":
+    "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
+  "refund.changed":
+    "Quelque chose a changé entre-temps, par exemple un collègue a déjà remboursé. Vérifiez à nouveau les montants.",
+  "export.date": "Date",
+  "export.kind": "Type",
+  "export.amount": "Montant",
+  "export.currency": "Devise",
+  "export.title": "Titre",
+  "export.name": "Nom",
+  "export.email": "E-mail",
+  "export.provider": "Prestataire",
+  "export.reference": "Référence du prestataire",
+  "export.id": "Paiement",
+  "kind.payment": "paiement",
+  "kind.refund": "remboursement",
+  "kind.dispute": "litige",
+  "pretend.title": "Faire semblant de payer",
+  "pretend.lead":
+    "Aucun argent ne bouge. Cette page remplace le prestataire de paiement sur votre ordinateur.",
+  "pretend.pay": "Payer",
+  "pretend.slow": "Payer, et l'argent met 3 jours",
+  "pretend.bounce": "Payer, et la banque refuse après 3 jours",
+  "pretend.leave": "Revenir sans payer",
+  "pretend.over": "Cette page est fermée.",
+  "note.was_marked":
+    "Selon {staff}, les {amount} de {provider} étaient pour le remboursement déjà marqué comme fait. L'acheteur doit encore récupérer les autres {amount}. Pakshi les envoie maintenant.",
+  "alert.which_refund":
+    "Quelqu'un a remboursé {amount} chez {provider}, et deux remboursements de ce paiement ont ce montant.",
+  "alert.markedOne": "L'un date du {moment}, et il était déjà marqué comme fait.",
+  "alert.owedOne": "L'autre date du {moment}.",
+  "alert.whichOne":
+    "Lequel des deux a été fait chez {provider} ? Si c'est celui qui était marqué, l'acheteur doit encore recevoir l'autre.",
+  "refund.answered": "Quelqu'un a déjà répondu.",
+});

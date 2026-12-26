@@ -6,6 +6,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { FileStaffCalls } from "../contract/index.ts";
 import { Files } from "../files.ts";
 import { mostInOneGo } from "../sizes.ts";
+import { forVisitors } from "../texts/index.ts";
 import { noUpload } from "./find.ts";
 import { mostFor, mostMb } from "./parts.ts";
 
@@ -18,10 +19,7 @@ export const uploadWhole = Effect.fn("files.uploadWhole")(function* ({
   const files = yield* Files;
   const [file] = (yield* Call).files;
   if (!file || file.size > mostInOneGo)
-    return yield* staffRefusal("invalid", {
-      en: "This file is too large to come in one go.",
-      fr: "Ce fichier est trop lourd pour arriver en une fois.",
-    });
+    return yield* staffRefusal("invalid", forVisitors.said("file.tooLargeAtOnce"));
   const id = yield* files.save(file, {
     image,
     ...(types && { types }),

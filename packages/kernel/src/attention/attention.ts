@@ -1,7 +1,14 @@
+import { write } from "@repo/definition/texts";
 import type { AttentionItem } from "@repo/module/host";
-import { Call, type Database, type Jobs, mayDo, type Module } from "@repo/module/runtime";
+import {
+  Call,
+  type Database,
+  type Jobs,
+  mayDo,
+  type Module,
+  staffReader,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 
 import { AttentionCalls } from "./contract.ts";
 import { dismiss, failedJobs, runAgain } from "./failed-jobs.ts";
@@ -21,6 +28,7 @@ export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =
       return {
         "attention.list": Effect.fnUntraced(function* () {
           const { staff } = yield* Call;
+          const reader = yield* staffReader;
           const found = yield* Effect.all(finds, { concurrency: 4 }).pipe(
             Effect.provideContext(services),
             Effect.orDie,
@@ -30,8 +38,8 @@ export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =
               ? [
                   {
                     ...item,
-                    title: Predicate.isString(title) ? title : title[staff.language],
-                    detail: detail?.[staff.language] ?? "",
+                    title: write(title, reader),
+                    detail: write(detail ?? "", reader),
                   },
                 ]
               : [],

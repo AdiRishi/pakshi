@@ -30,31 +30,35 @@ export const showEntrance = Effect.fnUntraced(function* (
   const { name } = (yield* Call).release.definition;
   const site = yield* siteAddress;
   const back = new URL(`${path}/back`, site).href;
-  const leaving = html`<p class="lead">${say.leavingWhy}</p>`;
+  const leaving = html`<p class="lead">${say("leavingWhy")}</p>`;
 
   const page = (): Page => {
     if (entrance.kind === "redirect")
       return {
-        title: say.leaving,
+        title: say("leaving"),
         body: html`${leaving}
-          <p><a class="button" id="go" href="${entrance.url}" target="_top">${say.open}</a></p>`,
+          <p><a class="button" id="go" href="${entrance.url}" target="_top">${say("open")}</a></p>`,
         script: `top.location.replace(document.getElementById("go").href)`,
       };
     if (entrance.kind === "frame")
       return {
-        title: say.embedded,
+        title: say("embedded"),
         wide: true,
-        body: html`<iframe class="provider" src="${entrance.url}" title="${say.embedded}"></iframe>
-          <p><a class="button second" href="${back}">${say.havePaid}</a></p>`,
+        body: html`<iframe
+            class="provider"
+            src="${entrance.url}"
+            title="${say("embedded")}"
+          ></iframe>
+          <p><a class="button second" href="${back}">${say("havePaid")}</a></p>`,
         embeds: { origins: [new URL(entrance.url).origin] },
         script: watch(`${path}/state`, back),
       };
     const options = { ...entrance.options, name };
     return {
-      title: say.embedded,
+      title: say("embedded"),
       body: html`${leaving}
-        <p><button id="open" type="button">${say.open}</button></p>
-        <p><a href="${back}">${say.havePaid}</a></p>`,
+        <p><button id="open" type="button">${say("open")}</button></p>
+        <p><a href="${back}">${say("havePaid")}</a></p>`,
       embeds: { origins: ["https://*.razorpay.com"], script: razorpay },
       script: `
 const back = ${inScript(back)};

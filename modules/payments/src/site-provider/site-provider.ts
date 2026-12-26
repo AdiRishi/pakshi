@@ -12,7 +12,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { patience } from "../provider-tools/ask.ts";
-import { forStaff } from "../provider-tools/for-staff.ts";
+import { hideSecrets } from "../provider-tools/hide-secrets.ts";
 import {
   type Charge,
   type ChargeStanding,
@@ -63,7 +63,7 @@ export function siteProvider({
   );
   /** An author's error can repeat a key. A short one, such as a merchant's number, isn't secret. */
   const said = (words: string) =>
-    forStaff(
+    hideSecrets(
       Object.values(keys)
         .filter((key) => key.length >= 8)
         .reduce((text, key) => text.replaceAll(key, "(key)"), words),

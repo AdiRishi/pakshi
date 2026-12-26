@@ -1,9 +1,11 @@
+import { directionOf } from "@repo/definition/texts";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { writeCookie, type NewCookie } from "../cookies.ts";
 import { attributes, Html, html } from "../html.ts";
+import { forVisitors } from "../texts/index.ts";
 import { stylesFor } from "./styles.ts";
 import type { Visit } from "./visit.ts";
 
@@ -53,7 +55,8 @@ const answer = (
 /** A frame follows the site: it is only dark inside a page that is. It runs before anything shows. */
 const followSite = `try{let s=getComputedStyle(frameElement).colorScheme;document.documentElement.style.colorScheme=s==="normal"?"light":s}catch{}`;
 
-const write = Effect.fnUntraced(function* (visit: Visit, page: Page) {
+/** Shows a page of Pakshi, with its title as the heading and in the site's look. */
+export const show = Effect.fnUntraced(function* (visit: Visit, page: Page) {
   const { name, pages } = (yield* Call).release.definition;
   const styles = stylesFor(pages.look);
   const nonce = crypto.randomUUID();
@@ -63,7 +66,7 @@ const write = Effect.fnUntraced(function* (visit: Visit, page: Page) {
   const level = framed ? "h2" : "h1";
   const run = (code: string) => new Html(`<script nonce="${nonce}">${code}</script>`);
   const document = html`<!doctype html>
-<html${attributes({ lang: language.tag, class: framed && "framed" })}>
+<html${attributes({ lang: language.tag, dir: directionOf(language.tag), class: framed && "framed" })}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -105,17 +108,9 @@ ${page.script !== undefined && run(page.script)}
   return answer(visit, document.text, page.status ?? 200, headers, page.cookies);
 });
 
-/** Shows a page of Pakshi, with its title as the heading and in the site's look. */
-export const show = (visit: Visit, page: Page) => write(visit, page);
-
 /** Goes on to another page of Pakshi, in the same frame if there is one. */
 export const goOn = (visit: Visit, path: string, cookies?: readonly NewCookie[]) =>
   Effect.succeed(answer(visit, null, 303, { Location: new URL(path, visit.url).href }, cookies));
-
-const words = {
-  en: { title: "Done", go: "Go on" },
-  fr: { title: "C'est fait", go: "Continuer" },
-};
 
 /** Goes to a page of the site, or of somebody else. A frame leaves too, so that it isn't left inside. */
 export const leave = Effect.fnUntraced(function* (
@@ -124,12 +119,12 @@ export const leave = Effect.fnUntraced(function* (
   cookies?: readonly NewCookie[],
 ) {
   if (!visit.framed) return answer(visit, null, 303, { Location: address.href }, cookies);
-  const { title, go } = words[visit.language.texts];
+  const say = forVisitors.in(visit.language);
   const body = html`<p>
-    <a class="button" id="go" href="${address.href}" target="_top">${go}</a>
+    <a class="button" id="go" href="${address.href}" target="_top">${say("goOn")}</a>
   </p>`;
-  return yield* write(visit, {
-    title,
+  return yield* show(visit, {
+    title: say("done"),
     heading: null,
     body,
     ...(cookies && { cookies }),

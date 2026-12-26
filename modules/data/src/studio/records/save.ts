@@ -8,6 +8,7 @@ import type { StaffInput } from "../../contract/staff.ts";
 import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
+import { forStaff } from "../../texts/staff/index.ts";
 import type { RecordName } from "../../writing/looking.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";
@@ -45,14 +46,9 @@ export const changeRecord = Effect.fnUntraced(function* ({
     Effect.catchTag("Refusal", (refusal) =>
       Effect.fail(
         refusal.code === "condition"
-          ? staffRefusal(
-              "condition",
-              {
-                en: "Somebody else has changed this in the meantime. Open it again to see how.",
-                fr: "Quelqu'un d'autre l'a modifié entre-temps. Ouvrez-le à nouveau pour voir.",
-              },
-              { collection: collection.name },
-            )
+          ? staffRefusal("condition", forStaff.said("record.changed"), {
+              collection: collection.name,
+            })
           : refusal,
       ),
     ),

@@ -22,6 +22,7 @@ import {
   type ReturnRefusal,
   type ReturnRequest,
 } from "../rules/returns.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { takenIsDecided } from "./decide.ts";
 import type { ReadFacts } from "./facts.ts";
 
@@ -51,7 +52,7 @@ const refusalOfReturn = (why: ReturnRefusal) => {
     message,
     fix,
     ...(why === "too_much" && {
-      words: { en: "This is more than is left.", fr: "C'est plus que ce qui reste." },
+      says: forStaff.said("refund.tooMuch"),
     }),
   });
 };

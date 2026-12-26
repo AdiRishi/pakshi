@@ -41,3 +41,9 @@ export const attributes = (all: {
     const written = new Html(` ${name}`);
     return value === true ? [written] : [html`${written}="${value}"`];
   });
+
+/** A sentence with one part of it in bold, such as an address. */
+export const inBold = (sentence: string, part: string) => {
+  const [before = "", ...after] = sentence.split(part);
+  return html`${before}<strong>${part}</strong>${after.join(part)}`;
+};

@@ -1,4 +1,4 @@
-import type { Words } from "@repo/module/runtime";
+import type { Said } from "@repo/definition/texts";
 
 /** Where a piece of a recording starts. */
 export interface Place {
@@ -22,14 +22,14 @@ export interface Piece {
   /** How long the picture of a film runs before the sound starts. */
   readonly delay: number;
   /** Why Pakshi couldn't cut the file. All of it is then in this piece. */
-  readonly uncut: Words | null;
+  readonly uncut: Said | null;
   /** The place that is so many seconds after the start of the piece. */
   readonly placeAt: (seconds: number) => Place;
 }
 
 /** What stops Pakshi from cutting a good file, for staff. */
 export interface Uncut {
-  readonly uncut: Words;
+  readonly uncut: Said;
 }
 
 /** It holds 90 seconds of WAV as phones and simple recorders write it. A better one gets shorter pieces. */

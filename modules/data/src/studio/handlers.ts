@@ -1,5 +1,5 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { inPlainWords } from "@repo/fields";
+import { forPeople } from "@repo/fields";
 import type { Files } from "@repo/files";
 import { inModule, type Database, type Events, type Jobs, type Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -41,9 +41,7 @@ export const staffHandlers = DataStaffCalls.toLayer(
     const make = yield* inModule<Services>();
     const handle = <Input, Output>(run: Parameters<typeof make<Input, Output>>[0]) =>
       make((input: Input) =>
-        run(input).pipe(
-          Effect.catchTag("Refusal", (refusal) => Effect.fail(inPlainWords(refusal))),
-        ),
+        run(input).pipe(Effect.catchTag("Refusal", (refusal) => Effect.fail(forPeople(refusal)))),
       );
     return {
       "studio.open": handle(openStudio),

@@ -12,6 +12,7 @@ import { columnsOf, type SavedRow, storedIn } from "../reading/rows.ts";
 import { signedIn, type Condition } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { Change, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";
@@ -35,7 +36,7 @@ const ownerIn = Effect.fnUntraced(function* (
       account === null
         ? `${name}.accountId is required.`
         : `${name}.accountId is the visitor's own. Leave it out.`,
-    words: { en: "Choose who it belongs to.", fr: "Choisissez à qui cela appartient." },
+    says: forStaff.said("record.chooseOwner"),
     fix: account === null ? `Pass accountId, or use mine for the visitor's own.` : "Leave it out.",
     collection: name,
     fields: ["accountId"],

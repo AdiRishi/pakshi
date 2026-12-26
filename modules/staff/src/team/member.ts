@@ -1,5 +1,5 @@
 import type { Permission } from "@repo/definition";
-import { onlyRefusals, type Staff, type TextLanguage } from "@repo/module/runtime";
+import { onlyRefusals, readerFor, type Staff, type TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
@@ -38,7 +38,7 @@ export const readMember = Effect.gen(function* () {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: nameRole(roles, user.role, language),
+    role: nameRole(roles, user.role, yield* readerFor(language)),
     permissions: yield* permissionsOfRole(roles, user.role),
     getsEmails: user.getsEmails,
     language: user.language ?? null,

@@ -1,0 +1,30 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const fr = translation<typeof en>()({
+  "job.one": "{to} n'a pas reçu l'e-mail « {subject} »",
+  "job.secret": "{to} n'a pas reçu d'e-mail contenant un code ou un lien personnel",
+  "job.secretAdvice": "Cette personne peut en demander un autre.",
+  "refused.account":
+    "Cloudflare a suspendu tous les e-mails de ce compte. La personne qui s'occupe du site peut demander pourquoi à Cloudflare.",
+  "refused.address": "Cloudflare n'a pas accepté cet e-mail. Vérifiez l'adresse {to}.",
+  "refused.any": "Cloudflare n'a pas accepté cet e-mail.",
+  "refused.enoughToday":
+    "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Il pourra de nouveau en envoyer demain.",
+  "refused.plan":
+    "L'abonnement Cloudflare du site n'envoie qu'à des adresses vérifiées. La personne qui s'occupe du site peut changer d'abonnement.",
+  "refused.stopped":
+    "Cloudflare n'envoie plus rien à {to}, parce qu'un e-mail est revenu ou que quelqu'un s'est plaint. Vérifiez l'adresse.",
+  "refused.theirServer": "Le serveur de {to} n'a pas accepté l'e-mail. Vérifiez l'adresse.",
+  "refused.tooLarge": "L'e-mail est trop volumineux.",
+  stopped: "Le site a cessé d'envoyer des e-mails avant le départ de celui-ci.",
+  tooLate:
+    "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
+  "refused.sender":
+    "Cloudflare ne laisse pas encore le site envoyer depuis {from}, et personne ne reçoit ses e-mails. La personne qui s'occupe du site configure le domaine de cette adresse dans Cloudflare Email Service.",
+  "job.many": {
+    one: "{count} e-mail n'a pas été envoyé",
+    other: "{count} e-mails n'ont pas été envoyés",
+  },
+});

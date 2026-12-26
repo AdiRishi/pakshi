@@ -1,3 +1,4 @@
+import { write } from "@repo/definition/texts";
 import { isAddress } from "@repo/email";
 import { Call, Database } from "@repo/module/runtime";
 import {
@@ -24,8 +25,8 @@ import { startAttempt } from "../sign-in/attempt.ts";
 import { emailCode } from "../sign-in/code-email.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
 import { mayEmail } from "../sign-in/limits.ts";
+import { forVisitors } from "../texts/index.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { texts } from "./texts.ts";
 
 export const signInPath = "/pakshi/sign-in";
 
@@ -70,11 +71,11 @@ export const showSignIn = Effect.fnUntraced(function* (
   { status = 200, email = "", emailError, problem }: Tried = {},
 ) {
   const { join, signInWith } = yield* Effect.orDie(accountSettings);
-  const say = texts[visit.language.texts];
-  const parts = formParts(visit.language.texts);
+  const say = forVisitors.in(visit.language);
+  const parts = formParts(visit.language);
   const hasEmail = signInWith.includes("email");
   const hasGoogle = signInWith.includes("google");
-  const body = html`${hasEmail && html`<p class="lead">${join === "anyone" ? say.signInLeadNew : say.signInLead}</p>`}
+  const body = html`${hasEmail && html`<p class="lead">${join === "anyone" ? say("signInLeadNew") : say("signInLead")}</p>`}
   ${problem !== undefined && notice(problem, true)}
   ${
     hasEmail &&
@@ -83,7 +84,7 @@ export const showSignIn = Effect.fnUntraced(function* (
       hidden("returnTo", returnTo),
       parts.input({
         name: "email",
-        label: say.email,
+        label: say("email"),
         value: email,
         error: emailError,
         attributes: {
@@ -96,20 +97,20 @@ export const showSignIn = Effect.fnUntraced(function* (
           autofocus: !visit.framed,
         },
       }),
-      button(say.emailCode),
+      button(say("emailCode")),
     )
   }
-  ${hasEmail && hasGoogle && html`<p class="or">${say.or}</p>`}
+  ${hasEmail && hasGoogle && html`<p class="or">${say("or")}</p>`}
   ${
     hasGoogle &&
     formTo(
       { to: googlePath, leaves: true },
       hidden("returnTo", returnTo),
-      html`<button${hasEmail && html` class="second"`}>${googleSign}${say.google}</button>`,
+      html`<button${hasEmail && html` class="second"`}>${googleSign}${say("google")}</button>`,
     )
   }`;
   return yield* show(visit, {
-    title: say.signIn,
+    title: say("signIn"),
     status,
     body,
     ...(hasGoogle && { formsLeadTo: [googleOrigin] }),
@@ -122,26 +123,26 @@ export const sendCode = Effect.fnUntraced(function* (
   written: string,
   returnTo: string,
 ) {
-  const say = texts[visit.language.texts];
+  const say = forVisitors.in(visit.language);
   const email = cleanEmail(written);
   if (!isAddress(email))
     return yield* showSignIn(visit, returnTo, {
       status: 422,
       email: written,
-      emailError: say.emailWrong,
+      emailError: say("emailWrong"),
     });
   if (!(yield* mayEmail(email, (yield* Call).visitor?.address ?? null)))
-    return yield* showSignIn(visit, returnTo, { status: 429, email, problem: say.tooMany });
+    return yield* showSignIn(visit, returnTo, { status: 429, email, problem: say("tooMany") });
   const { save, cookie, ...attempt } = yield* startAttempt(email, returnTo);
   const { batch } = yield* Database;
   yield* Effect.orDie(batch([save]));
-  return yield* emailCode(email, attempt, visit.language.texts).pipe(
+  return yield* emailCode(email, attempt, visit.language).pipe(
     Effect.andThen(goOn(visit, `${signInPath}/code`, [cookie])),
-    Effect.catchTag("Refusal", ({ message, words }) =>
+    Effect.catchTag("Refusal", ({ message, says = message }) =>
       showSignIn(visit, returnTo, {
         status: 503,
         email,
-        problem: words?.[visit.language.texts] ?? message,
+        problem: write(says, visit.language),
       }),
     ),
   );

@@ -1,4 +1,5 @@
-import { Database, Words } from "@repo/module/runtime";
+import { SaidSchema } from "@repo/definition/schema";
+import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -7,7 +8,7 @@ import { Line } from "../contract/index.ts";
 
 const Progress = Schema.Struct({
   status: Schema.Literals(["writing", "failed", "done"]),
-  why: Schema.NullOr(Schema.fromJsonString(Words)),
+  why: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
   at: Schema.Finite,
   byte: Schema.Int,
   share: Schema.Finite,
