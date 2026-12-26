@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition/wire";
-import type { Stored } from "@repo/fields";
+import type { Stored, StoredValue } from "@repo/fields";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -43,7 +43,7 @@ export const withoutDeleted = Effect.fnUntraced(function* (
   const there = new Map(
     cleared.map(({ key }, index) => [key, new Set((found[index] ?? []).map(({ id }) => id))]),
   );
-  const clean = (key: string, value: Json): Json => {
+  const clean = (key: string, value: StoredValue): StoredValue => {
     const known = there.get(key);
     if (!known || value === null) return value;
     if (Array.isArray(value)) return idsIn(value).filter((id) => known.has(id));

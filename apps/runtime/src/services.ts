@@ -1,5 +1,5 @@
 import { accessServiceLayer } from "@repo/access/runtime";
-import { rateLimitLayer, signedInLayer } from "@repo/accounts/runtime";
+import { Auth, rateLimitLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer } from "@repo/data/runtime";
 import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
@@ -28,7 +28,6 @@ import {
 } from "@repo/search/runtime";
 import { followProducts, orderGoods, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
-import { writeAgain } from "@repo/transcripts/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -84,6 +83,7 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
     SiteLayer,
     rateLimitLayer,
     staffLayer({ storage, secret: key }),
+    Auth.layer({ storage, secret: key }),
     paymentsLayer,
     shopLayer,
     searchLayer,
@@ -94,7 +94,6 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
       Layer.mergeAll(afterDeletingLayer, orderGoods, Books.layer, providers(Boolean(SIMULATED))),
     ),
     Layer.provideMerge(followProducts),
-    Layer.provideMerge(writeAgain),
     Layer.provideMerge(
       followChanges.pipe(
         Layer.provideMerge(

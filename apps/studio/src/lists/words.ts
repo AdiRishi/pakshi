@@ -13,7 +13,7 @@ export const words = inLanguages({
     periods: {
       today: "Today",
       fromToday: "From today",
-      untilToday: "Until today",
+      beforeToday: "Before today",
       nextWeek: "Next 7 days",
       lastWeek: "Last 7 days",
       lastMonth: "Last month",
@@ -32,6 +32,8 @@ export const words = inLanguages({
     playPrevious: "The recording before",
     playNext: "The next recording",
     close: "Close",
+    viewBroken: "This list doesn't work any more",
+    viewBrokenWhy: "It started from a list that isn't there now. Delete it and save a new one.",
   },
   fr: {
     all: "Tous",
@@ -44,7 +46,7 @@ export const words = inLanguages({
     periods: {
       today: "Aujourd'hui",
       fromToday: "À partir d'aujourd'hui",
-      untilToday: "Jusqu'à aujourd'hui",
+      beforeToday: "Avant aujourd'hui",
       nextWeek: "7 prochains jours",
       lastWeek: "7 derniers jours",
       lastMonth: "Le mois dernier",
@@ -63,5 +65,8 @@ export const words = inLanguages({
     playPrevious: "L'enregistrement précédent",
     playNext: "L'enregistrement suivant",
     close: "Fermer",
+    viewBroken: "Cette liste ne fonctionne plus",
+    viewBrokenWhy:
+      "Elle partait d'une liste qui n'existe plus. Supprimez-la et gardez-en une nouvelle.",
   },
 });

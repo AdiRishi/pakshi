@@ -4,7 +4,7 @@ import {
   type Fields as FieldDefinitions,
   type May,
 } from "@repo/definition";
-import { wireMoney } from "@repo/definition/wire";
+import { type Json, wireMoney, type WireText } from "@repo/definition/wire";
 
 import type { Problem } from "./advice.ts";
 import type { Without } from "./field-values.ts";
@@ -12,11 +12,14 @@ import type { BlockValues } from "./field-values.ts";
 import type { Currency, Money } from "./money.ts";
 import { otherNames, type OtherNames } from "./other-names.ts";
 import type {
+  Address,
   FileValue,
   ImageValue,
+  NewAddress,
   PrivateLink,
   RichTextValue,
   TranscriptValue,
+  WrittenText,
 } from "./values.ts";
 
 declare const value: unique symbol;
@@ -50,6 +53,14 @@ export interface ListField<
   P extends boolean,
   S extends May = May,
 > extends Field<"list", unknown, unknown, O, false, P, S> {
+  readonly fields: F;
+}
+export interface GroupField<
+  F extends Fields,
+  O extends boolean,
+  P extends boolean,
+  S extends May = May,
+> extends Field<"group", unknown, unknown, O, false, P, S> {
   readonly fields: F;
 }
 export interface BlocksField<
@@ -156,15 +167,48 @@ const elsewhere = {
   /** @deprecated */ email: 'Use field.text({ format: "email" }).',
   /** @deprecated */ url: 'Use field.text({ format: "url" }).',
   /** @deprecated */ enum: 'Use field.select({ options: ["a", "b"] }).',
-  /** @deprecated */ markdown: "Use field.richText().",
+  /** @deprecated */ markdown: "Use field.richText(). Your code writes it with markdown().",
+  /** @deprecated */ html: "Use field.richText(). Your code writes it with html().",
+  /** @deprecated */ location: "Use field.address(), or two field.number() for a point on a map.",
   /** @deprecated */ relation:
     'Use field.reference({ to: "collection" }), in a field called like courseId.',
   /** @deprecated */ array:
     "Use field.list({ fields: { ... } }), or field.select({ options, many: true }).",
+  /** @deprecated */ object: "Use field.group({ fields: { ... } }).",
+  /** @deprecated */ user: "Use field.account(), in a field called like cookId.",
   /** @deprecated */ integer: "Use field.number(). It is whole unless you set decimals.",
   /** @deprecated */ timestamp: "Use field.datetime().",
   /** @deprecated */ id: "Every entry has an id already. For a link to another collection use field.reference.",
 } as const;
+
+interface JsonOptions extends Named {
+  /** "read" is the default. */
+  staff?: "read" | "hidden";
+}
+type JsonField<Value, O extends boolean, P extends boolean> = Field<
+  "json",
+  Value,
+  Value,
+  O,
+  false,
+  P,
+  "read" | "hidden"
+>;
+/** Whoever names the type of the value gets nothing else inferred, so each case has a line. */
+interface JsonFunction {
+  <Value = Json>(
+    options: JsonOptions & { optional: true; private: true },
+  ): JsonField<Value, true, true>;
+  <Value = Json>(
+    options: JsonOptions & { optional: true; private?: false },
+  ): JsonField<Value, true, false>;
+  <Value = Json>(
+    options: JsonOptions & { private: true; optional?: false },
+  ): JsonField<Value, false, true>;
+  <Value = Json>(
+    options?: JsonOptions & { optional?: false; private?: false },
+  ): JsonField<Value, false, false>;
+}
 
 interface FieldFunctions extends OtherNames<typeof elsewhere> {
   text<
@@ -203,9 +247,19 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     V extends May = "edit",
     const B extends Record<string, Block> = {},
     T extends boolean = false,
+    const D extends string | WrittenText | { readonly [language: string]: WrittenText } = never,
   >(
     options?: Common<O, P, S, V> & {
       translated?: T;
+      /** What it says until somebody changes it: `markdown("Ask at **the desk**.")`. For a field that is `translated`, write one for each language. */
+      default?: D &
+        (D extends string
+          ? Problem<"Write formatted text with markdown() or html().">
+          : D extends WrittenText
+            ? unknown
+            : T extends true
+              ? unknown
+              : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
       /**
        * Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`.
        * With a label for staff it is `{ video: { label: "Film", fields: { url: field.text() } } }`.
@@ -222,11 +276,11 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     RichTextValue<BlockValues<FieldsOfBlocks<B>>>,
     RichTextValue<BlockValues<FieldsOfBlocks<B>>>,
     O,
-    false,
+    Has<D>,
     P,
     S,
     V
-  > & { readonly blocks: FieldsOfBlocks<B> } & InLanguages<T>;
+  > & { readonly blocks: FieldsOfBlocks<B> } & InLanguages<T, D>;
 
   /** A whole number, unless you set `decimals`. `min` and `max` hold when people save at once, too. */
   number<
@@ -434,6 +488,41 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     options: Common<O, P, S, V> & { fields: F; min?: number; max?: number },
   ): ListField<F, O, P, S>;
 
+  /**
+   * Fields that belong together and have one value each, such as the opening hours of a day. Your
+   * code reads `hours.opens`. For several of the same, use `field.list`.
+   */
+  group<
+    const F extends Fields,
+    O extends boolean = false,
+    P extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
+  >(
+    options: Common<O, P, S, V> & { fields: F },
+  ): GroupField<F, O, P, S>;
+
+  /**
+   * Where somebody lives or a parcel goes. Studio asks for what the country needs, in its order and
+   * by its names, and a wrong postcode is refused. Your code writes at least `line1`, `city` and
+   * `country`, and reads `lines` too, ready for a page or a label.
+   */
+  address<
+    O extends boolean = false,
+    P extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
+  >(
+    options?: Common<O, P, S, V>,
+  ): Field<"address", Address, NewAddress, O, false, P, S, V>;
+
+  /**
+   * What only your code reads and writes, such as the answer of another service. Say what it is, as
+   * in `field.json<{ score: number }>()`. Staff see it as text, or not at all with
+   * `staff: "hidden"`. Nothing filters or sorts by it.
+   */
+  json: JsonFunction;
+
   /** Items of different shapes that staff add and drag. `type` says which one an item is. Each has its fields, or a label for staff as well: `{ film: { label: "Film", fields: { url: field.text() } } }`. */
   blocks<
     const B extends Record<string, Block>,
@@ -473,15 +562,38 @@ const kind = (name: FieldDefinition["kind"]) => (options?: Without<FieldDefiniti
   // only there for the compiler, and nothing reads it when the site runs.
   ({ ...options, kind: name }) as never;
 
+type InEach<Text> = { readonly [language: string]: Text };
+const isOneText = (text: WrittenText | InEach<WrittenText>): text is WrittenText =>
+  text.type === "rich-text";
+
+function wireText(text: string | WrittenText | InEach<WrittenText>): WireText | InEach<WireText> {
+  if (typeof text === "string")
+    throw new TypeError(
+      `The default "${text}" isn't formatted text. Write it with markdown() or html().`,
+    );
+  if (!isOneText(text))
+    return Object.fromEntries(
+      Object.entries(text).map(([language, own]) => [language, wireOne(own)]),
+    );
+  return wireOne(text);
+}
+
+function wireOne(text: WrittenText): WireText {
+  // SAFETY: `markdown()` and `html()` make every one, and they put no pictures or blocks in it.
+  const { document, plain } = text as WrittenText & { readonly document: Json };
+  return { $text: { document, plain } };
+}
+
 /** Every kind of field. The same ones describe content, records, forms, actions and workflows. */
 export const field: FieldFunctions = {
   ...otherNames(elsewhere),
   text: kind("text"),
   slug: kind("slug"),
-  richText: ({ blocks, ...options } = {}) => {
-    if (!blocks) return kind("richText")(options);
+  richText: ({ blocks, default: text, ...options } = {}) => {
+    const start = text && { default: wireText(text) };
+    if (!blocks) return kind("richText")({ ...options, ...start });
     const { fields, ...labels } = divideBlocks(blocks);
-    return kind("richText")({ ...options, blocks: fields, ...labels });
+    return kind("richText")({ ...options, ...start, blocks: fields, ...labels });
   },
   number: kind("number"),
   money: ({ default: amount, currency, ...options }) => {
@@ -503,6 +615,9 @@ export const field: FieldFunctions = {
   account: kind("account"),
   privateLink: kind("privateLink"),
   list: kind("list"),
+  group: kind("group"),
+  address: kind("address"),
+  json: (options?: JsonOptions) => kind("json")({ staff: "read", ...options }),
   blocks: ({ types, ...options }) => {
     const { fields, ...labels } = divideBlocks(types);
     return kind("blocks")({ ...options, types: fields, ...labels });

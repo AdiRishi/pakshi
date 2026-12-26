@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 
 import type { Action } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
@@ -20,6 +20,7 @@ import {
   nothingSelected,
   showsSameRows,
   type Filter,
+  type ListView,
   type Selection,
 } from "./view.ts";
 import { GroupChoice, Views, type ViewsProps } from "./views.tsx";
@@ -30,6 +31,14 @@ export interface Selected {
   /** Lets go of everything, when it is done. */
   readonly clear: () => void;
 }
+
+interface Chosen {
+  readonly selection: Selection;
+  readonly of: ListView;
+  readonly in: string | undefined;
+}
+/** For whoever opens a row to look at it, and comes back. */
+let lastChosen: Chosen | undefined;
 
 interface DataTableProps<Row> extends ViewsProps {
   /** What the rows are, such as "Orders". */
@@ -45,6 +54,11 @@ interface DataTableProps<Row> extends ViewsProps {
   filters?: readonly Filter[];
   /** What somebody can search for, such as "Search by number, name or email". */
   search?: string;
+  /**
+   * What the rows are the answer to, such as the question to the server. Another one lets go of what
+   * somebody chose. The same one still has it when they come back from the page of a row.
+   */
+  chosenIn?: string;
   /** What to do with several rows at once. */
   bulkActions?: (selected: Selected) => readonly Action[];
   actionsOf?: (row: Row) => readonly (readonly Action[])[];
@@ -61,10 +75,21 @@ interface DataTableProps<Row> extends ViewsProps {
 export function DataTable<Row extends { readonly id: string }>(props: DataTableProps<Row>) {
   const { texts } = useUi();
   const { label, rows, total, columns, filters = [], view, onView, bulkActions, pages } = props;
-  const [chosen, setChosen] = useState({ selection: nothingSelected, of: view });
+  const { chosenIn } = props;
+  const [chosen, setChosen] = useState<Chosen>(() =>
+    chosenIn !== undefined && lastChosen?.in === chosenIn
+      ? lastChosen
+      : { selection: nothingSelected, of: view, in: chosenIn },
+  );
   // Rows that somebody can't see any more must not be a part of what they do next.
-  const selection = showsSameRows(chosen.of, view) ? chosen.selection : nothingSelected;
-  const select = (next: Selection) => setChosen({ selection: next, of: view });
+  const isSame = chosen.in === chosenIn && showsSameRows(chosen.of, view);
+  const selection = isSame ? chosen.selection : nothingSelected;
+  const select = (next: Selection) => {
+    // The rows of the question before still show for a moment, and don't belong to this one.
+    if (props.isLoading) return;
+    lastChosen = { selection: next, of: view, in: chosenIn };
+    setChosen(lastChosen);
+  };
 
   const standard = columns.filter(({ isExtra }) => !isExtra).map(({ name }) => name);
   const names = view.columns ?? standard;
@@ -78,12 +103,28 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const isCounted = total !== undefined || !(pages?.onPrevious || pages?.onNext);
   const count = countSelected(selection, matching);
 
+  // Somebody has deleted the whole last page.
+  const isPastEnd = rows?.length === 0 && !props.isLoading && pages?.onPrevious !== undefined;
+  const goBack = useEffectEvent(() => pages?.onPrevious?.());
+  useEffect(() => {
+    if (isPastEnd) goBack();
+  }, [isPastEnd]);
+
   const id = useId();
+  const barId = `${id}-bar`;
   const clear = () => {
     select(nothingSelected);
     document.getElementById(id)?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
   };
 
+  if (saved?.problem) {
+    return (
+      <div id={id} className="@container">
+        <Views {...props} />
+        <Empty title={saved.problem.title}>{saved.problem.text}</Empty>
+      </div>
+    );
+  }
   return (
     <div id={id} className="@container">
       {(props.views.length > 1 || props.onSaveView) && <Views {...props} />}
@@ -120,10 +161,12 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
         columns={shown}
         selection={selection}
         onSelect={bulkActions && select}
+        barId={count > 0 ? barId : undefined}
         isNarrowed={isNarrowed}
       />
       {bulkActions && count > 0 && (
         <BulkBar
+          id={barId}
           count={count}
           actions={bulkActions({ selection, count, clear })}
           onClear={clear}
@@ -167,6 +210,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
 interface RowsProps<Row> extends DataTableProps<Row> {
   selection: Selection;
   onSelect: ((selection: Selection) => void) | undefined;
+  barId: string | undefined;
   isNarrowed: boolean;
 }
 

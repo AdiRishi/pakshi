@@ -120,7 +120,7 @@ const readWhoIssued = Effect.gen(function* () {
 
 const readPageOf = Effect.fnUntraced(function* (asked: Omit<Asked, "limit"> & { limit: number }) {
   const { limit, cursor, total: counts, search, kind, issuer, days } = asked;
-  const { rows, nextCursor, total } = yield* readPage({
+  const { rows, ...page } = yield* readPage({
     columns,
     from: "invoices_documents",
     where: yield* matching(asked),
@@ -136,7 +136,7 @@ const readPageOf = Effect.fnUntraced(function* (asked: Omit<Asked, "limit"> & { 
   const items = yield* Effect.forEach(rows, (row) =>
     Effect.flatMap(Effect.orDie(readRow(row)), listed),
   );
-  return { items, nextCursor, total };
+  return { ...page, items };
 });
 
 export const listDocuments = Effect.fnUntraced(function* (asked: Asked) {

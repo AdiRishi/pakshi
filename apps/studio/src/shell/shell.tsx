@@ -8,6 +8,8 @@ import { useTranslation } from "react-i18next";
 import { meQuery, type Me } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
 import { useWords } from "../i18n/words.ts";
+import { ManyProvider } from "../many/provider.tsx";
+import { ManyWorks } from "../many/works.tsx";
 import { inStaffWords } from "../shop/labels.ts";
 import { Account } from "./account.tsx";
 import { MeProvider } from "./me.ts";
@@ -34,7 +36,9 @@ export function Shell() {
     return (
       <>
         <MeProvider value={known}>
-          <Studio key={known.id} />
+          <ManyProvider key={known.id}>
+            <Studio />
+          </ManyProvider>
         </MeProvider>
         <Suspense>{me.data === null && <SignInAgain member={known} />}</Suspense>
       </>
@@ -80,6 +84,7 @@ function Opened() {
       menu={[{ places }]}
       account={<Account />}
     >
+      <ManyWorks />
       {isHere ? <Outlet /> : <NotFound />}
     </Frame>
   );

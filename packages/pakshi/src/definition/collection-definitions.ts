@@ -50,7 +50,8 @@ function pointAtOwn(fields: FieldDefinitions, extension: string | null): FieldDe
   if (extension === null) return fields;
   return mapValues(fields, (field): FieldDefinition => {
     if (field.kind === "reference") return { ...field, to: nameWithOwner(field.to, extension) };
-    if (field.kind === "list") return { ...field, fields: pointAtOwn(field.fields, extension) };
+    if (field.kind === "list" || field.kind === "group")
+      return { ...field, fields: pointAtOwn(field.fields, extension) };
     if (field.kind === "blocks")
       return { ...field, types: mapValues(field.types, (type) => pointAtOwn(type, extension)) };
     return field;

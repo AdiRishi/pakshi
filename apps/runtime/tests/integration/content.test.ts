@@ -507,3 +507,30 @@ it("lets a writer change what is online only as a draft", async () => {
     ),
   ).toMatchObject({ done: 1, refused: [{ id: "storm", name: "Storm over" }] });
 });
+
+it("deletes nothing from a list by state when another article has come into it", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const languages = ["en"];
+  const publish = async (title: string, id: string) => {
+    const { revision } = await write(olga, title, id);
+    await olga.call("content.publish", { collection: "articles", id, languages, revision });
+  };
+  await publish("Storm", "storm");
+  await publish("Fair", "fair");
+  const { revision } = await write(olga, "Not finished", "draft");
+  const online = { ...articles, show: "published" } as const;
+  const { total, seen } = await olga.call("content.list", { ...online, total: true });
+  const everything = { list: online, total: total ?? 0, seen: seen ?? "", except: [] };
+
+  // As many as before, and the one that came in isn't new.
+  await olga.call("content.unpublish", { collection: "articles", id: "fair", languages });
+  await olga.call("content.publish", { collection: "articles", id: "draft", languages, revision });
+  await expect(
+    olga.callMany("content.delete", { collection: "articles" }, everything, {
+      id: crypto.randomUUID(),
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  const now = await olga.call("content.list", { ...online, total: true });
+  expect(now.items.map(({ id }) => id).toSorted()).toEqual(["draft", "storm"]);
+});

@@ -6,7 +6,7 @@ import type { Collections, Published, Records } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
 import { type Delivery, emailModule } from "@repo/email/runtime";
-import type { Files, Shelf } from "@repo/files";
+import type { Files } from "@repo/files";
 import { type FileServices, filesModule } from "@repo/files/runtime";
 import { invoicesModule, type Printer } from "@repo/invoices/runtime";
 import {
@@ -55,7 +55,6 @@ type Services =
   | Events
   | Files
   | FileServices
-  | Shelf
   | Jobs
   | Limits
   | Modules

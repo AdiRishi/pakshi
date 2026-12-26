@@ -67,6 +67,8 @@ export const fr = translation<typeof en>()({
   "log.planned": "Mise en ligne",
   "log.published": "Publiés",
   "media.gone": "Ce fichier n'est plus là.",
+  "media.held":
+    "Quelque chose en dehors du site utilise ce fichier, comme une commande. Il reste donc tel quel.",
   "media.kept":
     "Ce fichier appartient à quelque chose qui n'est pas public, comme une fiche. Envoyez-le ici comme nouveau fichier.",
   "media.hiddenPage": "une page que votre rôle ne montre pas",
@@ -103,7 +105,7 @@ export const fr = translation<typeof en>()({
   taken: "La place est prise par {titles}.",
   quoted: "« {title} »",
   "needed.more": "Le site en a aussi besoin en {languages}. À remplir, puis à publier.",
-  paidFor: "Quelqu'un le paie encore, ou a une facture à régler pour cela.",
+  paidFor: "Quelqu'un le paie encore.",
   "publish.stopped": "La mise en ligne n'a pas marché. {why}",
   "publish.languages": "En {languages}.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",

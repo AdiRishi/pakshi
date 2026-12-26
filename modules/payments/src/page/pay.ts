@@ -1,5 +1,5 @@
+import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
 import { Call } from "@repo/module/runtime";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
 import * as Clock from "effect/Clock";
@@ -142,7 +142,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   const home = yield* homeToCompare(buyer.payment);
   const buyerPlace =
     home === null ? buyer.payment.buyerPlace : readTypedPlace(home, place, visit.language);
-  const isEmailMissing = buyer.payment.buyerEmail === null && !isAddress(typed ?? "");
+  const isEmailMissing = buyer.payment.buyerEmail === null && !isEmailAddress(typed ?? "");
   const isPlaceMissing = home !== null && buyerPlace === null;
   if (isEmailMissing || isPlaceMissing)
     return yield* lookAgain({

@@ -253,8 +253,8 @@ export async function openWalks() {
     /** The cookies of somebody who has signed in on the live site. */
     async signIn(email: string) {
       const { url = "" } = await order("sign-in", JSON.stringify({ email }));
-      const { pathname, searchParams } = new URL(url);
-      const { headers } = await ask(live, pathname, {
+      const { searchParams } = new URL(url);
+      const { headers } = await ask(live, "/pakshi/sign-in/code", {
         method: "POST",
         headers: { Origin: `https://${live}` },
         body: new URLSearchParams(searchParams),

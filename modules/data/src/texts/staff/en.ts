@@ -61,6 +61,8 @@ export const en = {
   "log.planned": "Goes online",
   "log.published": "Published",
   "media.gone": "This file isn't there any more.",
+  "media.held":
+    "Something beside the website uses this file, such as an order. So it stays as it is.",
   "media.kept":
     "This file belongs to something that isn't public, such as a record. Upload it here as a new one.",
   "media.hiddenPage": "a page that your role doesn't show",
@@ -95,7 +97,7 @@ export const en = {
   taken: "It is taken by {titles}.",
   quoted: '"{title}"',
   "needed.more": "The website needs this in {languages} too. Fill it in and publish it.",
-  paidFor: "Somebody still pays for it, or has a bill for it.",
+  paidFor: "Somebody still pays for it.",
   "publish.stopped": "This couldn't go online. {why}",
   "publish.languages": "In {languages}.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",

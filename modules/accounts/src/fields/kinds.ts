@@ -17,7 +17,10 @@ type OnlyInData =
   | "blocks"
   | "account"
   | "amount"
-  | "price";
+  | "price"
+  | "group"
+  | "address"
+  | "json";
 /** A field that an account can have. */
 export type AccountField = Exclude<FieldDefinition, { readonly kind: OnlyInData }>;
 export type AccountFields = { readonly [name: string]: AccountField };
@@ -32,6 +35,9 @@ const onlyInData = new Set<FieldDefinition["kind"]>([
   "account",
   "amount",
   "price",
+  "group",
+  "address",
+  "json",
 ]);
 const isForAccounts = (field: FieldDefinition): field is AccountField =>
   !onlyInData.has(field.kind);

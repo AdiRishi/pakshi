@@ -596,3 +596,60 @@ priced.action("courses", "reprice", {
     return `It costs ${price.GBP.text} now.`;
   },
 });
+
+// A group reads as one object, an address has its lines, and JSON is what the site says it is.
+const shops = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  data: {
+    shops: records({
+      fields: {
+        hours: field.group({
+          fields: { id: field.text(), opens: field.time(), code: field.text({ private: true }) },
+        }),
+        address: field.address({ optional: true }),
+        answer: field.json<readonly { score: number }[]>(),
+      },
+      staff: "read",
+    }),
+  },
+}).data.shops;
+const shop = await shops.create({
+  hours: { id: "main", opens: "09:00", code: "1234" },
+  answer: [{ score: 3 }],
+});
+is<Same<typeof shop.hours, { readonly id: string; readonly opens: string }>>();
+is<Same<NonNullable<typeof shop.address>["lines"], readonly string[]>>();
+is<Same<typeof shop.answer, readonly { score: number }[]>>();
+await shops.update(shop.id, { address: shop.address, hours: { ...shop.hours, code: "5678" } });
+
+// What another service answers often has something that can be missing.
+declare const answerId: string & { brand: "answer" };
+const answers = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  data: {
+    answers: records({
+      staff: "read",
+      fields: {
+        any: field.json(),
+        said: field.json<{
+          id: string & { brand: "answer" };
+          text: string;
+          note?: string;
+          tags?: readonly string[];
+        }>(),
+        table: field.json<number[][]>(),
+      },
+    }),
+  },
+}).data.answers;
+const said = await answers.create({
+  any: { a: [1, null] },
+  said: { id: answerId, text: "Yes" },
+  table: [[1, 2]],
+});
+is<Same<(typeof said)["said"]["note"], string | undefined>>();

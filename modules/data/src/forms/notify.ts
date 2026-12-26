@@ -1,8 +1,11 @@
 import { type Fields, labelOf, permissionOn } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
+import { isEmailAddress } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
-import { cut, Email, isAddress, type StaffReader } from "@repo/email";
+import { cut, Email, type StaffReader } from "@repo/email";
 import {
+  changeWithin,
+  fieldsWithin,
   filesIn,
   holdsMoney,
   keyOf,
@@ -56,17 +59,14 @@ const openFields = (fields: Fields): Fields =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) => {
       if ("private" in field && field.private) return [];
-      return [
-        [name, field.kind === "list" ? { ...field, fields: openFields(field.fields) } : field],
-      ];
+      return [[name, changeWithin(field, openFields)]];
     }),
   );
 
 const hasPrivate = (fields: Fields): boolean =>
   Object.values(fields).some(
     (field) =>
-      ("private" in field && field.private === true) ||
-      (field.kind === "list" && hasPrivate(field.fields)),
+      ("private" in field && field.private === true) || fieldsWithin(field).some(hasPrivate),
   );
 
 /** The form without its private fields. So none of them is in the subject or in "Reply-To" either. */
@@ -164,7 +164,7 @@ function replyAddress({ fields }: Collection, stored: Stored) {
     ({ field }) => field.kind === "text" && field.format === "email",
   );
   const address = email ? textOf(stored[keyOf(email.name, email.field)]) : "";
-  return isAddress(address) ? address : undefined;
+  return isEmailAddress(address) ? address : undefined;
 }
 
 export const notify = Effect.fn("data.notify")(function* ({

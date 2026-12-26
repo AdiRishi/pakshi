@@ -2,7 +2,7 @@ import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import { pretendEmail } from "@repo/email/pretend";
-import { Files, Shelf } from "@repo/files";
+import { Files } from "@repo/files";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
 import { Bucket, Settings, type Site } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
@@ -75,7 +75,6 @@ const others = Layer.mergeAll(
   Layer.mock(CurrentAccount, { id: Effect.succeed(null) }),
   Layer.mock(Accounts, { describe: () => Effect.succeed(new Map()) }),
   Layer.mock(Files, { use: () => [] }),
-  Layer.mock(Shelf, {}),
   pretendEmail(() => undefined),
 );
 

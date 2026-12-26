@@ -38,6 +38,7 @@ An object is one program in one place, and it does one thing at a time. So long 
 | `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
 | `packages/kernel`           | What only the Runtime needs to run modules: delivery of jobs, the clock, releases, and what staff should notice.               |
 | `packages/addresses`        | What an address needs in each country, in what order, and how the post writes it. The data is Google's, under CC BY 4.0.       |
+| `packages/formatted-text`   | Turns HTML and Markdown into formatted text, for a site that calls `html()` or `markdown()` and for `pakshi import`.           |
 | `packages/fields`           | What the value of a field may be and how it is stored, for collections, accounts and products.                                 |
 | `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms and colours.                 |
 | `packages/staff-client`     | Asks the Runtime for what staff can do, with the types of every module's calls.                                                |
@@ -88,6 +89,7 @@ An object is one program in one place, and it does one thing at a time. So long 
 - A module asks another one with `ask(contract, "name", input)`, and it tells of something with a hook in its contract, which others answer in `answers` of `defineModule`. Both run in the transaction of whoever begins. An operation with `who: { modules: true }` is for other modules only. `asking.test.ts` and `hooks.test.ts` in `tooling/testing` are whole examples. The modules that haven't moved yet still use services, which `apps/runtime` provides.
 - A module imports `@repo/module/runtime` for services, `/contract` for its calls and `/site` for fields and collections. `/host` is for whoever runs modules.
 - `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
+- `packages/formatted-text` has two parsers in it, so only `packages/pakshi` and `apps/cli` use it. The Runtime never does.
 - `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.
 - `packages/ui` depends only on `packages/definition` and `packages/addresses`. It is the only one that imports ui-sdk.
 - What a command, Pakshi Cloud or a test asks a Runtime at its own address is one contract, `@repo/definition/deployment-api`. `apps/runtime` answers it. `packages/local` knows it only by its types, because `pakshi/testing` uses that client.

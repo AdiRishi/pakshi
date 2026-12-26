@@ -1,9 +1,8 @@
-import { Call, Database, Jobs } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Jobs, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Files } from "../files.ts";
@@ -13,28 +12,28 @@ import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
 import { cleanUpJob } from "./clean-up.ts";
 import { forgetFiles, isUnused } from "./forget.ts";
 import { Storage } from "./storage.ts";
-
-export const Stored = Schema.Struct({
-  id: Schema.String,
-  object: Schema.String,
-  public_id: Schema.String,
-  name: Schema.String,
-  type: Schema.String,
-  bytes: Schema.Int,
-  width: Schema.Int,
-  height: Schema.Int,
-  focus_x: Schema.Finite,
-  focus_y: Schema.Finite,
-  /** What it shows, by language. */
-  alt: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
-  uploaded_at: Schema.Int,
-});
-/** The columns of that, which a former file has too. */
-export const storedColumns =
-  "object, public_id, name, type, bytes, width, height, focus_x, focus_y, alt, uploaded_at";
+import { columnsOf, Stored } from "./stored.ts";
 
 /** The subtitles of a day-long film are smaller than this. */
 const mostTextBytes = 5 * megabyte;
+
+const readObject = rowsOf(Schema.Struct({ object: Schema.String }));
+const readUsers = rowsOf(
+  Schema.Struct({
+    file: Schema.String,
+    collection: Schema.String,
+    id: Schema.String,
+    isWeak: Schema.BooleanFromBit,
+  }),
+);
+const readLinked = rowsOf(Schema.Struct({ link: Schema.String, id: Schema.String }));
+const readStored = rowsOf(
+  Schema.Struct({
+    ...Stored.fields,
+    in_library: Schema.BooleanFromBit,
+    added_at: Schema.Int,
+  }),
+);
 
 const make = Effect.gen(function* () {
   const { sql } = yield* Database;
@@ -43,22 +42,11 @@ const make = Effect.gen(function* () {
   const jobs = yield* Jobs;
 
   /** Finds these owners and their parts. "0" is the character after "/". */
-  const usedBy = (collection: string, ids: Statement<{ id: string }>) =>
+  const usedBy = (collection: string, ids: Statement<object>) =>
     sql`collection = ${collection} AND owner_id IN (
       SELECT u.owner_id FROM (${ids}) gone CROSS JOIN files_used u
       ON u.collection = ${collection} AND (u.owner_id = gone.id
         OR (u.owner_id >= gone.id || '/' AND u.owner_id < gone.id || '0')))`;
-
-  const readStored = SqlSchema.findAll({
-    Request: Schema.fromJsonString(Schema.Array(Schema.String)),
-    Result: Schema.Struct({
-      ...Stored.fields,
-      in_library: Schema.BooleanFromBit,
-      added_at: Schema.Int,
-    }),
-    execute: (ids) => sql`SELECT id, in_library, added_at, ${sql.literal(storedColumns)} FROM files
-      WHERE id IN (SELECT value FROM json_each(${ids}))`,
-  });
 
   return Files.of({
     save: Effect.fn("Files.save")(function* (file, accepts) {
@@ -94,18 +82,18 @@ const make = Effect.gen(function* () {
     }),
 
     readBytes: Effect.fn("Files.readBytes")(function* (id) {
-      const [found] = yield* sql<{
-        object: string;
-      }>`SELECT object FROM files WHERE id = ${id} AND bytes < ${mostTextBytes}
-        AND NOT EXISTS (SELECT 1 FROM files_used WHERE file_id = files.id)`.pipe(Effect.orDie);
+      const [found] = yield* Effect.orDie(
+        readObject(sql`SELECT object FROM files
+          WHERE id = ${id} AND bytes < ${mostTextBytes} AND ${isUnused(sql)}`),
+      );
       const object = found && (yield* storage.read(found.object));
       return object ? yield* Effect.promise(() => object.arrayBuffer()) : undefined;
     }),
 
     readPart: Effect.fnUntraced(function* (id, part) {
-      const [found] = yield* sql<{
-        object: string;
-      }>`SELECT object FROM files WHERE id = ${id}`.pipe(Effect.orDie);
+      const [found] = yield* Effect.orDie(
+        readObject(sql`SELECT object FROM files WHERE id = ${id}`),
+      );
       return found && (yield* storage.read(found.object, part))?.body;
     }),
 
@@ -171,25 +159,18 @@ const make = Effect.gen(function* () {
 
     usersOf: (ids) =>
       Effect.map(
-        sql<{
-          file: string;
-          collection: string;
-          id: string;
-          is_weak: number;
-        }>`SELECT file_id AS file,
-          collection, owner_id AS id, is_weak FROM files_used
-          WHERE file_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
-        (rows) =>
-          rows.map(({ file, collection, id, is_weak }) => ({
-            file,
-            owner: { collection, id, isWeak: is_weak === 1 },
-          })),
+        readUsers(sql`SELECT file_id AS file, collection, owner_id AS id, is_weak AS "isWeak"
+          FROM files_used WHERE ${isOneOf(sql, "file_id", ids)}`),
+        (rows) => rows.map(({ file, ...owner }) => ({ file, owner })),
       ),
 
     describe: Effect.fn("Files.describe")(function* (ids, options) {
       const call = yield* Call;
       if (!ids.length) return new Map();
-      const rows = yield* readStored(ids).pipe(Effect.catchTag("SchemaError", Effect.die));
+      const rows = yield* readStored(
+        sql`SELECT f.id, in_library, added_at, ${sql.literal(columnsOf("f"))} FROM files f
+          WHERE ${isOneOf(sql, "f.id", ids)}`,
+      );
       const described = yield* Effect.forEach(rows, (row) => {
         const { id, name, type, bytes, width, height, focus_x: x, focus_y: y, alt } = row;
         const url = options.private
@@ -219,12 +200,13 @@ const make = Effect.gen(function* () {
         return publicId === undefined ? [] : [{ link, publicId }];
       });
       if (!named.length) return new Map();
-      const found = yield* sql<{ link: string; id: string }>`
-        SELECT l.value ->> 'link' AS link, coalesce(f.id, o.file_id) AS id
+      const found = yield* Effect.orDie(
+        readLinked(sql`SELECT l.value ->> 'link' AS link, coalesce(f.id, o.file_id) AS id
         FROM json_each(${JSON.stringify(named)}) l
           LEFT JOIN files f ON f.public_id = l.value ->> 'publicId'
           LEFT JOIN files_moved o ON o.public_id = l.value ->> 'publicId'
-        WHERE coalesce(f.id, o.file_id) IS NOT NULL`.pipe(Effect.orDie);
+        WHERE coalesce(f.id, o.file_id) IS NOT NULL`),
+      );
       return new Map(found.map(({ link, id }) => [link, id]));
     }),
   });

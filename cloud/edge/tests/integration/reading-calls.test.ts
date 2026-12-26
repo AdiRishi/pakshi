@@ -20,6 +20,7 @@ const readingCalls = all.flatMap((one) => {
     return onlyForStudio.includes(one.id)
       ? []
       : Object.entries(one.operations).flatMap(([name, { reads, who }]) =>
+          // The site has no way to one that is only for other modules.
           reads && !who.modules ? [`${one.id}.${name}`] : [],
         );
   if (one instanceof Object && "requests" in one)

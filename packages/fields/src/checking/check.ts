@@ -1,20 +1,22 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
+import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
+import { readAddress, wrongPartsOf } from "../address.ts";
 import { amountsOf } from "../money.ts";
 import { readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { isOptional, textOf } from "../stored/scalars.ts";
-import type { Stored } from "../stored/values.ts";
+import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
 import { partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
 
-const formats = {
-  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/u,
-  phone: /^\+?[\d\s().-]{5,}$/u,
-  url: /^https?:\/\/[^\s/]+\S*$/u,
+const fits = {
+  email: isEmailAddress,
+  phone: (text: string) => /^\+?[\d\s().-]{5,}$/u.test(text),
+  url: (text: string) => /^https?:\/\/[^\s/]+\S*$/u.test(text),
 };
 
 /** Whether nobody has written anything. Spaces are nothing, and so is a text of empty paragraphs. */
@@ -63,7 +65,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
 
   const checkValue = (
     field: FieldDefinition,
-    value: Json,
+    value: StoredValue,
     place: Place,
     report: (reason: Reason) => void,
   ) => {
@@ -72,7 +74,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         const text = textOf(value);
         const { maxLength = Infinity, format } = field;
         if (text.length > maxLength) report({ is: "too long", most: maxLength, has: text.length });
-        if (format && text && !formats[format].test(text)) report({ is: "badly written", format });
+        if (format && text && !fits[format](text)) report({ is: "badly written", format });
         return;
       }
       case "number": {
@@ -100,6 +102,17 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         if (missing.length) report({ is: "no amount", currencies: missing });
         return;
       }
+      case "group":
+        visit(field.fields, readItems(value)?.[0] ?? {}, place);
+        return;
+      case "address": {
+        const address = readAddress(value);
+        for (const { part, label, says, why } of address ? wrongPartsOf(address) : [])
+          problems.push(
+            problemAt([...place, { name: part, label }], { is: "wrong part", says, why }),
+          );
+        return;
+      }
       case "list":
       case "blocks": {
         const items = readItems(value) ?? [];
@@ -114,7 +127,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         for (const [index, part] of partsIn(readText(value)?.[0] ?? null).entries()) {
           const here = partOf(place, index, field, part);
           if (part.type === "block")
-            visit(field.blocks?.[part.attrs.block] ?? {}, part.attrs.values, here);
+            visit(field.blocks?.[part.attrs.block] ?? {}, storedInside(part.attrs.values), here);
           else if (part.attrs.image === null) problems.push(problemAt(here, { is: "no picture" }));
         }
         return;

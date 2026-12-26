@@ -1,34 +1,9 @@
-import { call, listing, pageOf } from "@repo/module/contract";
+import { Alt, files, Focus, Former, Medium, narrowing } from "@repo/files/contract";
+import { call } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
-
-import { Time } from "./shared.ts";
 
 /** Whoever may read or change any content. The calls look for that by themselves. */
 const staff = { can: "any staff" } as const;
-
-/** The point that stays in view when a picture is cut, from 0 to 1, from the left and the top. */
-const Focus = Schema.Struct({
-  x: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
-  y: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
-});
-/** What a picture shows, by language. */
-const Alt = Schema.Record(Schema.String, Schema.String);
-
-const Medium = Schema.Struct({
-  id: Schema.String,
-  url: Schema.String,
-  name: Schema.String,
-  type: Schema.String,
-  bytes: Schema.Int,
-  /** 0 for anything but a picture. */
-  width: Schema.Int,
-  height: Schema.Int,
-  focus: Focus,
-  addedAt: Time,
-  /** What a page says that has no description of its own for the picture. */
-  alt: Alt,
-  isUsed: Schema.Boolean,
-});
 
 const id = Schema.String;
 
@@ -39,21 +14,8 @@ const id = Schema.String;
  */
 export const mediaCalls = [
   call("media.list", {
-    input: {
-      /** `search` looks in the name and the description. */
-      ...listing,
-      kind: Schema.Literals(["all", "picture", "recording", "document"]),
-      show: Schema.Literals(["all", "unused", "undescribed"]),
-      orderBy: Schema.Literals(["newest", "largest"]),
-      /** Only what a field takes. */
-      types: Schema.optionalKey(Schema.Array(Schema.String)),
-      maxBytes: Schema.optionalKey(Schema.Finite),
-    },
-    output: Schema.Struct({
-      ...pageOf(Medium),
-      /** Of the whole library, with the former files that can still come back. */
-      size: Schema.Struct({ files: Schema.Int, bytes: Schema.Int }),
-    }),
+    input: narrowing,
+    output: files.operations.list.output,
     staff,
     reads: true,
   }),
@@ -62,20 +24,7 @@ export const mediaCalls = [
     output: Schema.Struct({
       medium: Medium,
       /** What it was before somebody replaced it, the latest first. */
-      former: Schema.Array(
-        Schema.Struct({
-          /** For `media.bring_back`. */
-          id: Schema.String,
-          url: Schema.String,
-          name: Schema.String,
-          type: Schema.String,
-          bytes: Schema.Int,
-          width: Schema.Int,
-          height: Schema.Int,
-          /** Until then it can come back, and links to it still work. */
-          until: Time,
-        }),
-      ),
+      former: Schema.Array(Former),
       uses: Schema.Array(
         Schema.Struct({
           collection: Schema.String,

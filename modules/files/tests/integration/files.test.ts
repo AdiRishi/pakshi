@@ -200,13 +200,6 @@ it("lets go of everything that a record used in any of its fields, and of nothin
   );
 });
 
-const onPages = {
-  users: ["pages"],
-  seen: [{ collection: "pages", id: "home/draft" }],
-  also: [],
-};
-const everything = { theirs: ["pages"], others: [] };
-
 it("puts another picture behind the same ID, and keeps the former one for a month", async () => {
   const visitor = site.browser({});
   const page = { collection: "pages", id: "home/draft" };
@@ -217,15 +210,15 @@ it("puts another picture behind the same ID, and keeps the former one for a mont
   assert(before);
   const other = new File([await scaled(20, 10, "image/png")], "kite.png", { type: "image/png" });
   const kite = await visitor.save(other, image);
-  await site.shelf((shelf) => shelf.replace(owl, { by: kite, alt: {} }, onPages));
+  await site.replace(owl, kite);
 
   const now = await visitor.describe(owl, "public");
   expect(now).toMatchObject({ name: "kite.png", width: 20 });
   expect((await visitor.open(now?.url ?? "")).status).toBe(200);
   // An email of last week still has this address.
   expect((await visitor.open(before.url)).status).toBe(200);
-  const { former } = await site.shelf((shelf) => shelf.find(owl, everything));
-  await site.shelf((shelf) => shelf.bringBack(owl, former[0]?.id ?? "", onPages));
+  const { former } = await site.open(owl);
+  await site.bringBack(owl, former[0]?.id ?? "");
   expect(await visitor.describe(owl, "public")).toEqual(before);
 
   vi.setSystemTime(new Date("2027-06-01T10:00:00Z"));
@@ -235,7 +228,7 @@ it("puts another picture behind the same ID, and keeps the former one for a mont
   expect([old.status, old.headers.get("Location")]).toEqual([302, `${before.url}?width=640`]);
   expect((await visitor.open(before.url)).status).toBe(200);
   await site.use({ collection: "pages", id: "home/draft" }, []);
-  await site.shelf((shelf) => shelf.remove([owl], everything));
+  await site.delete(owl);
   expect((await visitor.open(now?.url ?? "")).status).toBe(404);
 });
 
@@ -246,23 +239,12 @@ it("deletes a file of the website only when staff say so and nothing needs it", 
   await site.use(page, [owl]);
   await site.use({ collection: "pages", id: "home/version/1", isWeak: true }, [owl]);
   await site.keep(owl);
-  const remove = () => site.shelf((shelf) => shelf.remove([owl], everything));
-  await expect(remove()).rejects.toMatchObject({ code: "in_use" });
+  await expect(site.delete(owl)).rejects.toMatchObject({ code: "in_use" });
 
   await site.use(page, []);
   vi.setSystemTime(new Date("2027-08-01T10:00:00Z"));
   await site.cleanUp();
   expect(await visitor.describe(owl, "public")).toBeDefined();
-  await remove();
+  await site.delete(owl);
   expect(await visitor.describe(owl, "public")).toBeUndefined();
-});
-
-it("replaces no file that something beside the website holds", async () => {
-  const visitor = site.browser({});
-  const [owl, kite] = [await visitor.save(png(), image), await visitor.save(png(), image)];
-  await site.use(owner("owl-1"), [owl]);
-  await site.keep(owl);
-  await expect(
-    site.shelf((shelf) => shelf.replace(owl, { by: kite, alt: {} }, onPages)),
-  ).rejects.toMatchObject({ code: "in_use" });
 });

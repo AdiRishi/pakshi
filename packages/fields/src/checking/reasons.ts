@@ -23,6 +23,8 @@ export type Reason =
   | { readonly is: "file gone" }
   /** `why` is a whole sentence, such as "This image is damaged." */
   | { readonly is: "refused file"; readonly why: Said; readonly fix: string | undefined }
+  /** A part of an address, with what to say about it to each. */
+  | { readonly is: "wrong part"; readonly says: Said; readonly why: string }
   /** Something that only the site's code can cause. */
   | { readonly is: "other"; readonly what: string };
 
@@ -57,6 +59,8 @@ export function forDeveloper(reason: Reason): string {
       return "needs a file that is still there. Upload it again.";
     case "refused file":
       return `was refused. ${inEnglish(reason.why)}${reason.fix === undefined ? "" : ` ${reason.fix}`}`;
+    case "wrong part":
+      return reason.why;
     case "other":
       return reason.what;
   }
@@ -97,6 +101,8 @@ export function sayTo(reason: Reason): Said {
       return forVisitors.said("fileGone");
     case "refused file":
       return reason.why;
+    case "wrong part":
+      return reason.says;
     case "other":
       return forVisitors.said("notHere");
   }

@@ -25,7 +25,6 @@ import { html } from "@repo/pages";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -37,8 +36,9 @@ import { CurrentAccount } from "../src/index.ts";
 import {
   accountPages,
   accountsModule,
+  Auth,
   linkForAccount,
-  sessionIdOf,
+  tokenIn,
   signedInLayer,
 } from "../src/runtime.ts";
 import { Browser } from "./browser.ts";
@@ -83,8 +83,6 @@ interface Options {
   readonly pages?: SiteDefinition["pages"];
   readonly languages?: SiteDefinition["languages"];
   readonly texts?: NonNullable<SiteDefinition["texts"]>;
-  /** Stands for Google. Without it, nothing leaves the site. */
-  readonly google?: typeof fetch;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
   readonly refusesEmails?: string;
   readonly beforeSending?: () => void;
@@ -113,6 +111,8 @@ const cartsModule: Module<Database> = {
   ],
 };
 
+const secret = Redacted.make("secret");
+
 /** Starts the module. */
 export async function openSite({
   accounts: settings,
@@ -120,7 +120,6 @@ export async function openSite({
   pages: ownPages = {},
   languages = ["en-GB", "fr"],
   texts = {},
-  google = () => Promise.reject(new Error("Offline.")),
   refusesEmails,
   beforeSending,
 }: Options = {}) {
@@ -136,34 +135,33 @@ export async function openSite({
     ],
     ...(beforeSending && { beforeSending }),
     ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
-    layer: signedInLayer.pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(
-          emailServiceLayer.pipe(
-            Layer.provideMerge(
-              Layer.mergeAll(
-                refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
-                Layer.succeed(StaffAddresses, {
-                  list: () => Effect.succeed([]),
-                  find: (email) => Effect.succeed({ email, language: null, permissions: null }),
-                }),
+    layer: (storage) =>
+      Layer.merge(signedInLayer, Auth.layer({ storage, secret })).pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            emailServiceLayer.pipe(
+              Layer.provideMerge(
+                Layer.mergeAll(
+                  refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
+                  Layer.succeed(StaffAddresses, {
+                    list: () => Effect.succeed([]),
+                    find: (email) => Effect.succeed({ email, language: null, permissions: null }),
+                  }),
+                ),
               ),
             ),
+            filesLayer({ bucket: env.FILES, images: env.IMAGES, secret }),
+            Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
+            Layer.succeed(Bucket, env.FILES),
           ),
-          Layer.succeed(Bucket, env.FILES),
-          filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
-          FetchHttpClient.layer,
-          Layer.succeed(FetchHttpClient.Fetch, google),
-          Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
         ),
       ),
-    ),
   });
   const { during } = site;
-  /** The visitor as the Runtime knows them, who has only the secret in their cookie. */
-  const known = async (visitor: Visitor): Promise<Visitor> => ({
+  /** The visitor as the Runtime knows them, who has only a cookie. */
+  const known = (visitor: Visitor): Visitor => ({
     ...visitor,
-    session: visitor.session && (await Effect.runPromise(sessionIdOf(visitor.session))),
+    session: visitor.session && tokenIn(visitor.session, secret),
   });
   const pages = HttpRouter.toWebHandler(
     accountPages.pipe(Layer.provideMerge(Layer.succeedContext(site.context))),
@@ -183,10 +181,7 @@ export async function openSite({
     /** Only prepares the release, so visitors never get it. */
     prepare: (next: Partial<Accounts>) => site.prepare(definitionWith(next)),
     browser: (address = "203.0.113.7") =>
-      new Browser(
-        async (request, visitor) => serve(request, { visitor: await known(visitor) }),
-        address,
-      ),
+      new Browser(async (request, visitor) => serve(request, { visitor: known(visitor) }), address),
     emails,
     /** The code in the last email to an address. */
     codeFor: async (address: string) => {
@@ -197,11 +192,12 @@ export async function openSite({
       name: string,
       input: Json,
       { visitor, ...caller }: NonNullable<Parameters<typeof site.ask>[2]> = {},
-    ) => site.ask(name, input, { ...caller, ...(visitor && { visitor: await known(visitor) }) }),
+    ) => site.ask(name, input, { ...caller, ...(visitor && { visitor: known(visitor) }) }),
     /** Who somebody is that another module has an order of. */
     findOrAdd: async (person: InputOf<typeof accounts, "find_or_add">) =>
       (await during(ask(accounts, "find_or_add", person))).id,
     settle: site.settle,
+    tick: site.tick,
     /** What the command line prints: a link, or why there is none. */
     linkFor: (email: string) =>
       during(
@@ -221,12 +217,12 @@ export async function openSite({
         Effect.flatMap(Database, ({ transaction }) =>
           transaction(Effect.flatMap(CurrentAccount, ({ id }) => id)),
         ),
-        { visitor: await known(visitor) },
+        { visitor: known(visitor) },
       ),
     currentId: async (visitor: Visitor) =>
       during(
         Effect.flatMap(CurrentAccount, ({ id }) => id),
-        { visitor: await known(visitor) },
+        { visitor: known(visitor) },
       ),
     rows: site.rows,
   };

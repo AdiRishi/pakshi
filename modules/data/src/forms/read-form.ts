@@ -1,7 +1,7 @@
-import { type FieldDefinition, type Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { formInputs, wireDate, wireMoney, type Json } from "@repo/definition/wire";
-import { inside, momentOf, problemAt } from "@repo/fields";
+import { inside, momentOf, partsOfAddress, problemAt } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
 export const answerPrefix = "answers.";
@@ -34,6 +34,8 @@ function readTime(text: string, timeZone: string): Json {
  */
 export function readForm(form: FormData, fields: Fields, timeZone: string) {
   const files: File[] = [];
+  const readParts = (parts: readonly string[], prefix: string) =>
+    Object.fromEntries(parts.map((part) => [part, single(form, prefix + part)]));
 
   const readValue = (name: string, field: FieldDefinition): Json | undefined => {
     const text = single(form, name);
@@ -58,6 +60,14 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
         files.push(file);
         return { $file: files.length - 1 };
       }
+      case "address": {
+        const address = readParts(partsOfAddress, `${name}.`);
+        return Object.values(address).some(Boolean) ? address : null;
+      }
+      case "group": {
+        const group = readAll(field.fields, `${name}.`);
+        return field.optional && isLeftEmpty(field, group) ? null : group;
+      }
       case "text":
       case "date":
       case "time":
@@ -67,13 +77,25 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
     }
   };
 
-  const values: [string, Json][] = [];
-  for (const [name, field] of Object.entries(fields)) {
-    const value = readValue(name, field);
-    if (value !== undefined && (value !== null || form.has(name))) values.push([name, value]);
+  function readAll(all: Fields, prefix = ""): { [name: string]: Json } {
+    const values: [string, Json][] = [];
+    for (const [name, field] of Object.entries(all)) {
+      const value = readValue(prefix + name, field);
+      if (value !== undefined && (value !== null || form.has(prefix + name)))
+        values.push([name, value]);
+    }
+    return Object.fromEntries(values);
   }
-  return { values: Object.fromEntries(values), files };
+  return { values: readAll(fields), files };
 }
+
+/** The names of the inputs for some fields. What is inside a group or an address has a dot in it. */
+export const inputsFor = (fields: Fields, prefix = ""): readonly string[] =>
+  Object.entries(fields).flatMap(([name, field]) => {
+    const input = prefix + name;
+    if (field.kind === "group") return inputsFor(field.fields, `${input}.`);
+    return field.kind === "address" ? partsOfAddress.map((part) => `${input}.${part}`) : [input];
+  });
 
 /** An input with a name that nothing reads would lose what somebody wrote in it. */
 export function unknownInputs(form: FormData, known: readonly string[]) {

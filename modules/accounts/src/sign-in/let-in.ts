@@ -1,17 +1,9 @@
-import type { Stored } from "@repo/fields";
 import { Database, Events } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { newPerson, tellCreated } from "../people/create.ts";
-import { type AccountRow, describeRow, type PersonRow } from "../people/rows.ts";
-
-/** Whoever has shown that an address is theirs. */
-export interface SomebodyThere {
-  readonly email: string;
-  /** The one that they read the page in. It is that of their emails, unless they have chosen one. */
-  readonly language: string | null;
-}
+import { tellCreated } from "../people/create.ts";
+import { type AccountRow, describeRow } from "../people/rows.ts";
 
 /** Tells the site about the first time that somebody signs in. */
 const tellJoined = Effect.fnUntraced(function* (account: AccountRow) {
@@ -19,36 +11,24 @@ const tellJoined = Effect.fnUntraced(function* (account: AccountRow) {
 });
 
 /**
- * Notes that somebody signs in, and gives them an account if they had none. The site hears of what
- * is new. `given` is what they filled in, for somebody whom the site doesn't know.
+ * Notes that somebody signs in, and gives them an account if they had none. The site hears of what is
+ * new. Their emails are in the language of the page, unless they have chosen another one.
  */
-export const letIn = Effect.fnUntraced(function* (
-  { email, language }: SomebodyThere,
-  person: PersonRow | null,
-  given: Stored,
-) {
+export const letIn = Effect.fnUntraced(function* (person: AccountRow, language: string | null) {
   const { sql, batch } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const there = { email, email_proven: true, may_sign_in: true };
-  if (!person) {
-    const about = { name: null, phone: null, language, fields: given, joined_at: now };
-    const { row, statements } = yield* newPerson({ ...about, ...there });
-    yield* batch([...statements, ...(yield* tellJoined({ ...row, email }))]);
-    return row.id;
-  }
-
-  const { id, joined_at, may_sign_in } = person;
-  const row = {
+  const account: AccountRow = {
     ...person,
-    ...there,
+    // Better Auth writes an empty one for somebody new.
+    name: person.name || null,
     language: person.language ?? language,
-    joined_at: joined_at ?? now,
+    may_sign_in: true,
+    joined_at: person.joined_at ?? (yield* Clock.currentTimeMillis),
   };
   yield* batch([
-    sql`UPDATE accounts SET email_proven = 1, may_sign_in = 1, language = ${row.language},
-      joined_at = ${row.joined_at} WHERE id = ${id}`,
-    ...(may_sign_in ? [] : yield* tellCreated(row)),
-    ...(joined_at === null ? yield* tellJoined(row) : []),
+    sql`UPDATE accounts SET email_proven = 1, may_sign_in = 1, unfinished_since = NULL,
+      name = ${account.name}, language = ${account.language}, joined_at = ${account.joined_at}
+      WHERE id = ${account.id}`,
+    ...(person.may_sign_in ? [] : yield* tellCreated(account)),
+    ...(person.joined_at === null ? yield* tellJoined(account) : []),
   ]);
-  return id;
 });
