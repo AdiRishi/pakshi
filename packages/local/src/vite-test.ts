@@ -16,13 +16,14 @@ const setup = "virtual:pakshi/test-setup";
 /** `pakshi/testing` finds the site's pages here, because only Vite can load them. */
 const setupCode = `
 import { env } from "cloudflare:workers";
+import { getResponseHeaders } from "@tanstack/react-start/server";
 import { createServerEntry } from "@tanstack/react-start/server-entry";
 import handler from "virtual:tanstack-start-server-entry";
 
 import.meta.glob("${handlerFilesGlob}", { eager: true });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 const serverFunctions = process.env.TSS_SERVER_FN_BASE;
-globalThis[Symbol.for("pakshi/testing")] = { handler, serverFunctions, texts, createServerEntry, bindings: env };
+globalThis[Symbol.for("pakshi/testing")] = { handler, serverFunctions, texts, createServerEntry, getResponseHeaders, bindings: env };
 `;
 
 const runtime = "pakshi-runtime";
@@ -47,6 +48,8 @@ export function testPlugins(): Plugin[] {
           hookTimeout: 30_000,
           // TanStack Start only knows the server functions that it has compiled itself in this run.
           fsModuleCache: false,
+          // Vitest empties every stylesheet, and React warns of a link without an address.
+          css: { include: [/\?(?:.*&)?url(?:&|$)/u] },
         },
       }),
       configResolved: (config) => registerForTest(config.root),

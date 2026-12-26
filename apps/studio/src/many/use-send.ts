@@ -34,7 +34,7 @@ export const choiceIn =
 function selectionOf({ selection, asked, total, seen }: Choice): Job<ManyCall>["selection"] {
   if (selection.kind === "matching") return { list: asked, total, seen, except: selection.except };
   const [first = "", ...others] = selection.ids;
-  return { list: asked, ids: [first, ...others] };
+  return { list: asked, ids: [first, ...others], seen };
 }
 
 /** Does something to what somebody chose, and then lets go of it. */

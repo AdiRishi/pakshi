@@ -389,6 +389,27 @@ it("asks for the secrets that the site needs before it changes anything", async 
   expect(shop.account.workers.size).toBe(0);
 });
 
+it("binds a site to the Workers that pakshi.json names, once they are in the account", async () => {
+  const shop = openShop();
+  const services = { WAREHOUSE: "stock" };
+  await expect(shop.deployWith(services, buildOf("one"))).rejects.toThrow('"stock"');
+  expect(shop.account.workers.size).toBe(0);
+
+  await openShop(shop.account, "stock").deploy(buildOf("stock"));
+  await shop.deployWith(services, buildOf("one"));
+  const boundTo = () => {
+    const version = shop.account.liveVersion("shop");
+    return version && bindingOf(version, "WAREHOUSE")?.service;
+  };
+  expect(boundTo()).toBe("stock");
+  expect(await shop.deployWith(services, buildOf("one"))).toMatchObject({ changed: false });
+  // The same code, and still another release.
+  expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 2, changed: true });
+  expect(boundTo()).toBeUndefined();
+  await shop.rollBack();
+  expect(boundTo()).toBe("stock");
+});
+
 it("tells the Runtime the main address, and another one when that is gone", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"));

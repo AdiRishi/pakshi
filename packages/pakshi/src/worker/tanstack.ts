@@ -62,7 +62,7 @@ const sayUnused: Compare = (path, own, entry) => {
 
 /** What the queries of this request have read about the entry with this address. */
 const find = (path: string | undefined) =>
-  currentContext().heads.findLast(({ url }) => pathOf(url) === path);
+  currentContext().heads.findLast(({ href }) => pathOf(href) === path);
 
 /** `isApp` if the router was there before Pakshi. Its routes for languages stay as they are. */
 const prepare =
@@ -73,26 +73,29 @@ const prepare =
     // An app can also ask for its router when nobody opens a page.
     if (isApp && !currentWork()) return router;
     const headOf = (path: string) => {
-      const seo = find(path);
-      return seo && seoHead(seo);
+      const head = find(path);
+      return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
-    const languages = isApp ? [] : currentContext().site.definition.languages;
-    if (languages.length > 1) onlyLanguages(router, languages);
+    const { languages, timeZone } = currentContext().site.definition;
+    if (!isApp && languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
+    // After the queries of the page, and before it renders.
     router.options.dehydrate = async () => {
-      const seo = find(pathOfPage(router.state.matches));
+      const context = currentContext();
+      context.words = (await context.wordsAsked) ?? context.words;
+      const head = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { languages, seo },
+        pakshi: { isApp, site: { languages, timeZone }, head },
       } satisfies HandedOver;
     };
     return router;
   };
 
 /**
- * Puts what staff wrote about an entry into the head of its page, and tells the browser what its router
- * needs. The other half is in `page/router-in-browser.ts`.
+ * Puts what staff wrote about an entry into the head of its page, waits for what they wrote for its
+ * forms, and tells the browser what its router needs. The other half is in `page/router-in-browser.ts`.
  */
 export const prepareRouter = /* @__PURE__ */ prepare(false);
 export const prepareRouterOfApp = /* @__PURE__ */ prepare(true);

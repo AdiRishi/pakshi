@@ -2,7 +2,16 @@ import { Accounts } from "@repo/accounts";
 import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
-import { goOn, html, leave, type NewCookie, show, type Visit, textIn } from "@repo/pages";
+import {
+  goOn,
+  html,
+  inLanguage,
+  leave,
+  type NewCookie,
+  show,
+  type Visit,
+  textIn,
+} from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -10,6 +19,7 @@ import * as Predicate from "effect/Predicate";
 
 import { Books } from "../books/books.ts";
 import type { Payer, Payment } from "../books/rows.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
@@ -19,7 +29,7 @@ import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
-import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
+import { cameFrom, message, readerIn, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { needsOwner, offerFor } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
@@ -38,7 +48,10 @@ const findPayment = Effect.fnUntraced(function* (visit: Visit) {
 /** With the page in the language of what is paid. */
 const openPage = Effect.fnUntraced(function* (asked: Visit) {
   const payment = yield* findPayment(asked);
-  return { payment, visit: { ...asked, language: yield* languageOf(payment, asked.language) } };
+  // Nobody knew what the buyer reads, so their browser says it.
+  if (!payment || payment.followsBrowser) return { payment, visit: asked };
+  const language = yield* readerIn(payment.language, asked.language);
+  return { payment, visit: { ...asked, language } };
 });
 
 const nowhere = Effect.fnUntraced(function* (visit: Visit) {
@@ -67,13 +80,19 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   return yield* message(visit, say("closed"), say("closedWhy"), { more: back });
 });
 
+/** What the page says instead while the money for an open payment is there already. */
+const isArrived = Effect.fnUntraced(function* ({ id, state }: Payment) {
+  return state === "open" && (yield* uncountedOf([id])).has(id);
+});
+const backTo = (visit: Visit, { secret }: Payment) => goOn(visit, `/pakshi/pay/${secret}/back`);
+
 /** The page for signing in, which leads back to this payment. */
 const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { pages } = (yield* Call).release.definition;
   const own = visit.framed ? undefined : pages.signIn;
   const url = new URL(own ?? signInPage, visit.url);
   url.searchParams.set("returnTo", yield* payUrl(payment));
-  return url.href;
+  return (yield* inLanguage(url, visit.language.tag)).href;
 });
 
 /** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
@@ -138,6 +157,7 @@ export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
   const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
+  if (yield* isArrived(payment)) return yield* backTo(visit, payment);
   return yield* showLatest(visit, payment, {});
 });
 
@@ -166,6 +186,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
+  if (yield* isArrived(payment)) return yield* backTo(visit, payment);
   const buyer = yield* asBuyer(visit, payment);
   if (buyer.page) return buyer.page;
   const { say } = yield* writingFor(visit);
@@ -294,6 +315,12 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
     return yield* message(visit, say("tooLate"), say("tooLateWhy"));
   if (latest.state !== "open") return yield* instead(visit, latest);
   if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
+  if (yield* isArrived(latest))
+    return yield* show(visit, {
+      title: say("arrived"),
+      refreshAfter: 15,
+      body: html`<p class="lead" role="status">${say("arrivedWhy")}</p>`,
+    });
   return yield* show(visit, {
     title: say("waiting"),
     refreshAfter: waitsFor > patience ? 15 : 3,

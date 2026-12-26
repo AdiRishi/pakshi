@@ -19,6 +19,10 @@ type Paid = {
 type Published<Language> = {
   readonly id: string;
   readonly publishedAt: Date;
+  /** When staff last published a change to it. Until they do, it is `publishedAt`. */
+  readonly updatedAt: Date;
+  /** The one that its texts are in, for `<article lang={entry.language}>`. */
+  readonly language: Language;
   /** The languages in which it is published. */
   readonly languages: readonly Language[];
 };
@@ -56,13 +60,72 @@ type BeforeStaffWrite<F extends Fields, Values> = {
     : Values[K];
 };
 
+type ModerationState = "approved" | "waiting" | "sent_back";
+type Awaited = {
+  readonly moderation: {
+    /** Staff read what is `"waiting"`. What they sent back waits for its owner. */
+    readonly state: ModerationState;
+    /** Whether everybody reads a version of it, which can be an earlier one. */
+    readonly isOnline: boolean;
+    /** What staff wrote when they sent it back. */
+    readonly note: string | null;
+  };
+};
+/** The versions that `.latest` reads. */
+export type Latest<C> =
+  C extends Collection<
+    infer M,
+    infer F,
+    infer U,
+    infer O,
+    infer Q,
+    infer V,
+    infer G,
+    infer K,
+    infer S,
+    any
+  >
+    ? Collection<M, F, U, O, Q, V, G, K, S, "latest">
+    : never;
+/** What staff approved, as somebody finds it there. A visitor doesn't learn whose it is. */
+export type Approved<C, A> = A extends "visitor"
+  ? C extends Collection<
+      infer M,
+      infer F,
+      infer U,
+      infer O,
+      infer Q,
+      infer V,
+      infer G,
+      any,
+      infer S,
+      true
+    >
+    ? Collection<M, F, U, O, Q, V, G, true, S, true>
+    : C
+  : C;
+
 /** One entry or record as your code reads it. */
 export type ReadOne<C, P extends boolean, Language = string, Whole extends boolean = true> =
-  C extends Collection<infer M, infer F, any, infer O, any, any, infer G, infer Kept>
+  C extends Collection<
+    infer M,
+    infer F,
+    any,
+    infer O,
+    any,
+    any,
+    infer G,
+    infer Kept,
+    any,
+    infer Version
+  >
     ? Simplify<
         (M extends "content" | "single"
           ? Published<Language> & (true extends G ? OnPage : unknown)
-          : Saved & OwnedBy<O, Kept> & (M extends "records" ? Paid : unknown)) &
+          : Saved &
+              OwnedBy<O, Kept> &
+              (M extends "records" ? Paid : unknown) &
+              ("latest" extends Version ? Awaited : unknown)) &
           (M extends "single" ? BeforeStaffWrite<F, Read<F, P, Whole>> : Read<F, P, Whole>)
       >
     : never;
@@ -104,21 +167,35 @@ export type Actor = "visitor" | "business";
 /** Content is for everybody, and of the rest a visitor reads their own. */
 type MayRead<A, C> = A extends "business"
   ? true
-  : C extends Collection<infer M, any, any, infer O, any, any, any, any, infer Shared>
+  : C extends Collection<
+        infer M,
+        any,
+        any,
+        infer O,
+        any,
+        any,
+        any,
+        any,
+        infer Shared,
+        infer Moderated
+      >
     ? M extends "content" | "single"
       ? true
-      : true extends O | Shared
+      : true extends O | Shared | Moderated
         ? true
         : false
     : false;
-/** Everybody whom a visitor meets there is themselves, unless others share records with them. */
-type HidesOwner<A, C> = A extends "visitor"
-  ? C extends Collection<any, any, any, any, any, any, any, any, infer Shared>
-    ? Shared extends true
-      ? false
-      : true
-    : true
-  : false;
+/**
+ * What a visitor doesn't filter by. Everybody whom they meet there is themselves, unless others share
+ * records with them, and nobody learns whose the approved ones are.
+ */
+type NotTheirs<A, C> = A extends "visitor"
+  ? C extends { readonly moderated: true }
+    ? "accountId" | "paymentId"
+    : C extends { readonly shared: true }
+      ? never
+      : "accountId"
+  : never;
 /** Follows a reference, as in `{ course: { level: "beginner" } }`. */
 type Through<D extends Collections, F extends Fields, A> = {
   readonly [
@@ -131,7 +208,10 @@ type Through<D extends Collections, F extends Fields, A> = {
 };
 type Line<D extends Collections, C, A> =
   C extends Collection<any, infer F, any, any>
-    ? (HidesOwner<A, C> extends true ? Omit<LineOf<C>, "accountId"> : LineOf<C>) &
+    ? Omit<LineOf<C>, NotTheirs<A, C>> &
+        (C extends { readonly moderated: "latest" }
+          ? { readonly moderation?: ModerationState }
+          : unknown) &
         Through<D, F, A> &
         FilterById<F, "account">
     : never;
@@ -174,8 +254,10 @@ type UnknownName<K> = K extends "OR" | "$or"
   : K extends "AND" | "and" | "$and"
     ? "Every line of where must match already. Put them side by side."
     : K extends "accountId"
-      ? "In a page, site.data has only the visitor's own records. For everybody's, use site.system.data, in a collection with owned: true."
-      : `There is no "${K & string}" to filter by.`;
+      ? "In a page, nothing filters by accountId: the visitor's own records need no filter, and nobody learns whose the others are. Use site.system.data, in a collection with owned: true."
+      : K extends "moderation"
+        ? 'Only .latest has moderation, in a collection with moderated: true, as in site.data.reviews.latest.all({ where: { moderation: "waiting" } }).'
+        : `There is no "${K & string}" to filter by.`;
 /** A price sorts by its amount in the `currency` of the read. */
 type Prices<F extends Fields> = {
   [K in keyof F]: F[K]["kind"] extends "price" ? K : never;
@@ -219,7 +301,12 @@ export type OrderOf<C> =
     : never;
 
 /** What finds exactly one: its ID, a slug, a private link's token, or the fields of a `unique` rule. */
-export type KeyOf<C, A> = A extends "visitor" ? Without<AnyKeyOf<C>, "accountId"> : AnyKeyOf<C>;
+export type KeyOf<C, A> = A extends "visitor"
+  ? C extends { readonly moderated: true }
+    ? // Everybody's are there, so what each account has once finds none of them.
+      Exclude<AnyKeyOf<C>, { readonly accountId: string }>
+    : Without<AnyKeyOf<C>, "accountId">
+  : AnyKeyOf<C>;
 type AnyKeyOf<C> =
   C extends Collection<any, infer F, infer U, infer O>
     ? | { readonly id: string }
@@ -284,8 +371,8 @@ export type Included<D extends Collections, C, Account, Language, A> =
             : never
         ]: F[K] extends ReferenceField<infer To, infer Many, any>
           ? Many extends true
-            ? readonly ReadOne<D[To], false, Language, false>[]
-            : ReadOne<D[To], false, Language, false> | null
+            ? readonly ReadOne<Approved<D[To], A>, false, Language, false>[]
+            : ReadOne<Approved<D[To], A>, false, Language, false> | null
           : never;
       } & {
         readonly [
@@ -295,8 +382,13 @@ export type Included<D extends Collections, C, Account, Language, A> =
               : never
             : never
         ]: PersonTo<A, Account> | null;
-      } & (O extends true ? { readonly account: PersonTo<A, Account> | null } : unknown)
+      } & (O extends true ? { readonly account: OwnerTo<A, C, Account> | null } : unknown)
     : never;
+type OwnerTo<A, C, Account> = A extends "visitor"
+  ? C extends { readonly moderated: true }
+    ? Pick<Person, "name">
+    : Person
+  : Account;
 type PersonTo<A, Account> = A extends "business" ? Account : Person;
 /** What a visitor learns about a person whom a record names, or who owns it. */
 export interface Person {

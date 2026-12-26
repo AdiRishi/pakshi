@@ -20,6 +20,10 @@ export const about = {
   refunds: false,
 };
 
+/**
+ * Nobody has tried this with a real account. mIPS shows its documentation only to merchants, so the
+ * code follows the sources that `api.ts` names.
+ */
 export function make(keys: MipsSettings): PaymentProvider {
   const api = mipsApi(keys);
   const currencies = Redacted.value(keys.MIPS_CURRENCIES)

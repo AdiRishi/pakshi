@@ -33,12 +33,8 @@ it("puts an email into the words of the staff, and buyers get those", async () =
   await expect(messagesOn(page).getByText("Email saved")).toBeVisible();
 
   await order([small]);
-  const { items } = await staff.call("shop.orders", {
-    status: "paid",
-    search: "",
-    cursor: null,
-  });
-  await staff.call("shop.mark_sent", { id: items[0]?.id ?? "", trackingUrl: null });
+  const { items } = await staff.call("orders.list", { show: "to_send", search: "", cursor: null });
+  await staff.call("orders.send", { id: items[0]?.id ?? "", tracking: null });
   await settle();
   const sent = (await emails()).find((email) => email.subject.startsWith("We packed"));
   expect(sent?.subject).toMatch(/^We packed \d+ for you$/u);

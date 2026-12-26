@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import { PreventSchedulerYield } from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import { classifySqliteError, SqlError } from "effect/sql/SqlError";
@@ -147,13 +148,18 @@ const withTheLine = <A, E, R>(database: Database["Service"], work: Effect.Effect
 
 const undo = Symbol("undo");
 
+/**
+ * Effect pauses long work now and then, and each scheduler has a queue of its own for what goes on
+ * later. A transaction can't wait for the one that a service brought along, so nothing pauses in it.
+ */
 function inOneGo<A, E, R>(storage: SiteStorage, work: Effect.Effect<A, E, R>) {
+  const whole = Effect.provideService(work, PreventSchedulerYield, true);
   return Effect.flatMap(Effect.context<R>(), (context) =>
     Effect.suspend((): Effect.Effect<A, E> => {
       let exit: Exit.Exit<A, E> | undefined;
       try {
         storage.transactionSync(() => {
-          exit = Effect.runSyncExitWith(context)(work);
+          exit = Effect.runSyncExitWith(context)(whole);
           if (Exit.isFailure(exit)) throw undo;
         });
       } catch (error) {

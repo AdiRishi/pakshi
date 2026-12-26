@@ -10,6 +10,7 @@ import {
 import { createRequestHandler, defaultStreamHandler } from "@tanstack/react-router/ssr/server";
 import { content, defineSite, field, form } from "pakshi";
 import { Form, Image, RichText, seoHead, SignIn } from "pakshi/react";
+import { prepareRouter } from "pakshi/worker";
 import type { ReactNode } from "react";
 import { expect, it } from "vitest";
 
@@ -122,15 +123,16 @@ function render(component: () => ReactNode, loader: () => Promise<object | null>
     ),
   });
   const page = createRoute({ getParentRoute: () => rootRoute, path: "/", loader, component });
-  return (request: Request) =>
-    createRequestHandler({
-      request,
-      createRouter: () =>
-        createRouter({
-          routeTree: rootRoute.addChildren([page]),
-          history: createMemoryHistory({ initialEntries: ["/"] }),
-        }),
-    })(defaultStreamHandler);
+  const openRouter = prepareRouter(() =>
+    createRouter({
+      routeTree: rootRoute.addChildren([page]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    }),
+  );
+  return async (request: Request) => {
+    const router = await openRouter();
+    return createRequestHandler({ request, createRouter: () => router })(defaultStreamHandler);
+  };
 }
 
 it("shows an article from the server, with its data in a form that the browser can read", async () => {

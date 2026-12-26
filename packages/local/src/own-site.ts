@@ -6,6 +6,7 @@ interface OwnSite {
   readonly account?: string;
   readonly name?: string;
   readonly address?: string;
+  readonly services?: { readonly [binding: string]: string };
   readonly ownTool?: boolean;
 }
 

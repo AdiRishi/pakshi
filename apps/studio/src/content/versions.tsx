@@ -54,7 +54,7 @@ export function Versions({ onClose, ...props }: VersionsProps) {
                         ? by === null
                           ? text.byItself
                           : text.plannedBy(by)
-                        : (by ?? text.colleague),
+                        : (by ?? text.byCode),
                       ...(languages.length > 1 ? online.map(languageName) : []),
                     ].join(", ")}
                     isOpen={open === number}

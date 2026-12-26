@@ -10,11 +10,11 @@ import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
 import { findCollection } from "../schema/collections.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
-import { conditionsOf } from "./list.ts";
+import type { Collection } from "../schema/layout.ts";
+import { conditionsOf, isForEverybody } from "./list.ts";
 import { offsetIn } from "./local-time.ts";
 import type { Condition } from "./scope.ts";
-import { asksForThemselves } from "./scope.ts";
+import { asksForThemselves, seenIn } from "./scope.ts";
 
 type By = DataInput<"data.tally">["by"][number];
 type Part = Exclude<By, string>["part"];
@@ -61,11 +61,11 @@ const partOf = (part: Part, day: string) =>
 export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">) {
   const { sql } = yield* Database;
   const { timeZone } = (yield* Call).release.definition;
-  const collection = yield* findCollection(input.collection);
+  const collection = yield* seenIn(yield* findCollection(input.collection), input, input.latest);
   const wanted = yield* conditionsOf(collection, input);
   // A visitor may open some entries of a collection and not others, and a sum has all of them in it.
   const seesPrivate =
-    input.withPrivate && !((yield* asksForThemselves) && isContent(collection.definition));
+    input.withPrivate && !((yield* asksForThemselves) && isForEverybody(collection));
 
   const fieldFor = Effect.fnUntraced(function* (name: string, field: FieldDefinition | undefined) {
     if (!field || !("private" in field) || !field.private || seesPrivate) return;

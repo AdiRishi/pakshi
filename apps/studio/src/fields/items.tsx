@@ -190,6 +190,9 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                   }
                 >
                   <div className="pt-2 pb-4">
+                    {problems.has(place) && (
+                      <p className="text-destructive mb-2">{problems.get(place)?.message}</p>
+                    )}
                     <FieldList
                       fields={fieldsOf(item)}
                       values={item}

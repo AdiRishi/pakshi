@@ -1,11 +1,11 @@
-import type { Seo, ValueObject } from "@repo/module/site";
+import type { ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, notFound, type NotFoundError } from "@tanstack/react-router";
 
-import { type Context, currentContext, runAs } from "../calling/context.ts";
+import { type Context, currentContext, type HeadAt, runAs } from "../calling/context.ts";
 import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
-import { about, fieldsOfInput, type ServedWithFields, type Returned, type Run } from "./call.ts";
+import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { hideFailure } from "./hide-failure.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
@@ -17,7 +17,7 @@ import { whoIsHere } from "./who-is-here.ts";
 /** What a browser gets. */
 export interface Shown {
   readonly answer: Returned;
-  readonly heads: readonly Seo[];
+  readonly heads: readonly HeadAt[];
 }
 
 interface Written {
@@ -61,7 +61,7 @@ export function query(written: Written | Run) {
     });
     const account = signedIn ? await runAs("query", () => whoIsHere(context)) : undefined;
     if (account === null) throw signInRedirect(context, signInPath(context.site.definition));
-    const heads: Seo[] = [];
+    const heads: HeadAt[] = [];
     // SAFETY: The input was read by the fields that the type of `run` comes from.
     const answer = await runAs("query", () => run({ input: values, account } as never), heads);
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
@@ -77,9 +77,8 @@ export function query(written: Written | Run) {
       throw await hideFailure(context, known.name, error);
     });
   };
-  const known: ServedWithFields = {
+  const known: Served = {
     kind: "query",
-    fields,
     // A query has no files, so TanStack Start sends its input as it is.
     async serve(data) {
       const answer = await read(data instanceof FormData ? {} : data);

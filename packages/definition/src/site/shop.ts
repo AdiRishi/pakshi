@@ -13,6 +13,26 @@ export const shopCurrency = (payments: SiteDefinition["payments"]) =>
 const title: FieldDefinition = { kind: "text", translated: true, maxLength: 200 };
 const slug: FieldDefinition = { kind: "slug", from: "title", translated: true };
 
+/** What the shop copies of each variant when its product is published, for tax and delivery. */
+export const variantFacts = {
+  barcode: { kind: "text", optional: true, maxLength: 64, label: "Barcode" },
+  grams: { kind: "number", optional: true, min: 0, label: "Weight in grams" },
+  hsCode: {
+    kind: "text",
+    optional: true,
+    maxLength: 14,
+    label: "HS or HSN code",
+    help: "The number of this kind of goods for customs, and on invoices in India.",
+  },
+  taxClass: {
+    kind: "text",
+    optional: true,
+    maxLength: 40,
+    label: "Kind of goods for the tax",
+    help: "Only for goods with another rate than the rest, such as books.",
+  },
+} as const satisfies Fields;
+
 /** What every product has. The ID of an item in `variants` is the ID of the variant. */
 const productFields = (currency: string): Fields => ({
   title,
@@ -36,6 +56,7 @@ const productFields = (currency: string): Fields => ({
         label: "Price before the sale",
       },
       sku: { kind: "text", optional: true, label: "SKU" },
+      ...variantFacts,
       image: { kind: "image", optional: true, label: "Picture" },
     },
   },
@@ -53,7 +74,8 @@ const productFields = (currency: string): Fields => ({
 /** The names that a site can't give to its own fields of a product. */
 export const productNames: ReadonlySet<string> = new Set([
   ...Object.keys(productFields("GBP")),
-  ...ownNamesOf({ made: "content", path: "/" }),
+  // A shop shows a product in the language of the page, so a book can say what it is written in.
+  ...ownNamesOf({ made: "content", path: "/" }).filter((name) => name !== "language"),
   "categories",
   "from",
   "options",

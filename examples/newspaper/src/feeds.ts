@@ -22,8 +22,8 @@ export function feed(
   language: Language,
   stories: readonly Teaser[],
 ) {
-  const items = stories.map(({ slug, title: headline, standfirst, section, publishedAt }) => {
-    const url = escape(site.url(`/${language}/articles/${slug}`));
+  const items = stories.map(({ title: headline, standfirst, section, publishedAt, ...story }) => {
+    const url = escape(story.url);
     return `<item><title>${escape(headline)}</title><link>${url}</link><guid>${url}</guid>
 <pubDate>${new Date(publishedAt).toUTCString()}</pubDate><category>${escape(section)}</category>
 <description>${escape(standfirst ?? "")}</description></item>`;

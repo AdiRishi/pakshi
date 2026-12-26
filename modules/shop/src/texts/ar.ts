@@ -64,9 +64,14 @@ export const ar = translation<typeof en>()({
   "mail.sentText": "مرحبًا {name}، لقد أرسلنا طلبك {number}.",
   "mail.ready": "طلبك {number} جاهز",
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
+  "mail.unpaid": "أُلغي طلبك {number}",
+  "mail.unpaidHeading": "أُلغي طلبك",
+  "mail.unpaidText":
+    "مرحبًا {name}، انقضى آخر يوم لدفع طلبك {number} ولم نستلم المال. لذلك أُلغي الطلب ولم يعد عليك دفع شيء.",
   "mail.sentHeading": "طردك في الطريق",
   "mail.readyHeading": "طلبك جاهز",
   "mail.to": "يُرسل إلى",
   "mail.at": "استلمه من هنا",
+  "mail.tracking": "رقم التتبع",
   "mail.track": "تتبّع طلبك",
 });

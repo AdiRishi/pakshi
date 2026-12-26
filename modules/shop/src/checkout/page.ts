@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 
 import { explainCode } from "../cart/explain-code.ts";
 import { isTheirs } from "../cart/owner.ts";
-import { findOrders, type OrderRow } from "../orders/rows.ts";
+import { findOrders, orderById, type OrderRow } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forVisitors } from "../texts/index.ts";
 import { check, fieldsOf, readTyped, type Mistakes, type Typed, typedFor } from "./answers.ts";
@@ -56,7 +56,8 @@ const instead = Effect.fnUntraced(function* (visit: Visit, order: OrderRow | nul
   const say = forVisitors.in(visit.language);
   if (!order) return yield* message(visit, [say("lost"), say("lostWhy")], "/", 404);
   const { address } = yield* Site;
-  if (order.state === "open" || order.state === "closed" || order.payment_id === null)
+  const isOver = order.status === "cancelled" && order.paid_at === null;
+  if (order.status === "draft" || isOver || order.payment_id === null)
     return yield* message(visit, [say("closed"), say("closedWhy")], order.came_from);
   // Its payment knows whether the money is there, and where the buyer goes then.
   const payment = yield* (yield* Books).payments.one(order.payment_id);
@@ -136,13 +137,13 @@ const showForm = Effect.fnUntraced(function* (
 
 export const showCheckout = Effect.fnUntraced(function* (asked: Visit) {
   const { visit, order, owner } = yield* findOrder(asked);
-  if (order?.state !== "open" || owner === null) return yield* instead(visit, order);
+  if (order?.status !== "draft" || owner === null) return yield* instead(visit, order);
   return yield* showForm(visit, order, yield* look(order, owner, new FormData()));
 });
 
 export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: FormData) {
   const { visit, order, owner } = yield* findOrder(asked);
-  if (order?.state !== "open" || owner === null) return yield* instead(visit, order);
+  if (order?.status !== "draft" || owner === null) return yield* instead(visit, order);
   const say = forVisitors.in(visit.language);
   const seen = yield* look(order, owner, form);
   if (form.get("looks") === "yes" || !seen.quote.things.length)
@@ -154,9 +155,10 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
     return yield* showForm(visit, order, seen, { trouble: say("changed") });
 
   const url = yield* goToPay(order, seen.quote, checked.answers).pipe(
-    Effect.map((address) => new URL(address)),
+    Effect.map((address) => (address === null ? null : new URL(address))),
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
   );
+  if (url === null) return yield* instead(visit, yield* orderById(order.id));
   if (!(url instanceof URL)) {
     // Somebody else was faster, or a provider doesn't take so little.
     const trouble = url.code === "invalid" ? say("tooLittle") : say("changed");

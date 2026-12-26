@@ -10,7 +10,9 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import type { money } from "../contract/staff.ts";
+import { doAt, remindJob } from "../jobs.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
 import { announce } from "../receipts/announce.ts";
@@ -59,6 +61,11 @@ const checkOpen = ({ state }: Payment) => {
   if (state === "open") return Effect.void;
   return refuse(said(state === "closed" ? "record.over" : "record.paid"));
 };
+
+/** The buyer would have paid it twice. */
+const checkNotArrived = Effect.fnUntraced(function* (id: string) {
+  if ((yield* uncountedOf([id])).has(id)) return yield* refuse(said("record.uncounted"));
+});
 
 /** The first payment of a plan also says what happens to an older one, and only its buyer can. */
 const dealFor = Effect.fnUntraced(function* (payment: Payment, now: number) {
@@ -137,6 +144,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
     // They pressed it twice. A colleague who has another way in mind has other money.
     if (attempt && wayOf(attempt) === way && !payment.mistaken) return true;
     yield* checkOpen(payment);
+    yield* checkNotArrived(id);
     return false;
   });
   const payment = yield* broughtFor(id);
@@ -144,7 +152,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
   // Before the page of the bank closes, because the buyer may be about to pay there.
   yield* whoPaid(payment, buyer);
   yield* dealFor(payment, yield* Clock.currentTimeMillis);
-  if (yield* closePages(payment)) return yield* refuse(said("record.paid"));
+  if ((yield* closePages(payment)) === "paid") return yield* refuse(said("record.paid"));
   yield* transaction(
     Effect.gen(function* () {
       const { sql, attempts, payments, note } = yield* Books;
@@ -238,18 +246,18 @@ export const askForMoney = Effect.fnUntraced(function* ({
   if (buyer.email !== null && !isEmailAddress(buyer.email))
     return yield* wrong("email", said("ask.wrongEmail"));
   const { dueOn, remindAt } = yield* readDue(day);
-  const { languages } = (yield* Call).release.definition;
   const started = yield* startBill({
     bill: once,
     title,
     amount: { minorUnits, currency },
     buyer,
-    language: languages.find((one) => one === language) ?? languages[0],
+    language,
   });
   yield* transaction(
     Effect.gen(function* () {
       const { payments } = yield* Books;
       yield* payments.update(started.id, { dueOn, remindAt: sends ? remindAt : null });
+      if (sends && remindAt !== null) yield* doAt(remindJob, started.id, remindAt);
       if (sends) yield* announce("asked", [started.id], { payment: started.id });
     }),
   );
@@ -264,7 +272,7 @@ export const takeBillBack = Effect.fnUntraced(function* ({
   if (payment.bill === null) return yield* refuse(said("bill.ofTheSite"));
   if (payment.state === "closed") return;
   yield* checkOpen(payment);
-  if (yield* closePages(payment)) return yield* refuse(said("record.paid"));
+  if ((yield* closePages(payment)) === "paid") return yield* refuse(said("record.paid"));
   const record = recordFor(payment);
   yield* transaction(
     Effect.gen(function* () {

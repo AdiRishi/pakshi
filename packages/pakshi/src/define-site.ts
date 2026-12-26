@@ -1,19 +1,23 @@
 import type { SiteLook } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
-import { writeMoneyIn, type ValueObject } from "@repo/module/site";
+import { writeMoneyIn } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import { secretsOf } from "./calling/secrets.ts";
 import { clientOf, type Scopes } from "./client.ts";
-import { encodeInput } from "./data/encode.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
-import { fieldDefinitions } from "./definition/collection-definitions.ts";
-import { checkExtensions, partsOf, type ExtensionParts } from "./definition/extension-parts.ts";
+import {
+  checkEventNames,
+  checkExtensions,
+  partsOf,
+  type ExtensionParts,
+} from "./definition/extension-parts.ts";
 import type { Check, Missing, Whole, Written } from "./definition/mistakes.ts";
 import { ownProviders } from "./definition/payment-provider.ts";
 import type { SiteDefinition } from "./definition/site-definition.ts";
 import { signInPath } from "./features/accounts.ts";
+import { eventsOf } from "./handlers/emit.ts";
 import { addPaymentProvider, addProvider } from "./handlers/providers.ts";
 import { HandlerRegistry } from "./handlers/registry.ts";
 import type { Scope } from "./scope.ts";
@@ -29,6 +33,10 @@ export function defineSite(written: Written) {
     ([key, extension]) => [key, partsOf(extension)] as const,
   );
   checkExtensions(extensions.map(([, extension]) => extension));
+  checkEventNames(
+    Object.keys(site.events ?? {}),
+    extensions.map(([key]) => key),
+  );
   const definition = baseDefinition(site, extensions);
   const problems = checkDefinition(definition);
   if (problems.length) throw new Error(problems.join("\n"));
@@ -53,7 +61,9 @@ export function defineSite(written: Written) {
     visitor: scopeOf(extension, "visitor"),
     business: scopeOf(extension, "business"),
   });
-  const client = Object.assign(clientOf(scopesOf(null), Object.keys(site.data), registry), {
+  const describe = eventsOf(site.events ?? {}, null);
+  const own = clientOf(scopesOf(null), Object.keys(site.data), registry, describe);
+  const client = Object.assign(own, {
     secrets: secretsOf(site.secrets ?? []),
     extensions: Object.fromEntries(
       extensions.map(([key, extension]) => [
@@ -76,17 +86,12 @@ function whole({ name, timeZone, languages, data, ...rest }: Written): SiteDefin
 
 const ownClient = (
   key: string,
-  { data, events }: ExtensionParts,
+  { id, data, events }: ExtensionParts,
   scopes: Scopes,
   registry: HandlerRegistry,
 ) =>
   // SAFETY: `defineExtension` typed this client from the same `data`, `needs` and `events`.
-  Object.assign(clientOf(scopes, Object.keys(data), registry), {
-    async emit(event: string, values: ValueObject) {
-      const encoded = encodeInput(event, fieldDefinitions(events[event]), values);
-      await scopes.business.ask("events.emit", { event: `${key}.${event}`, values: encoded });
-    },
-  }) as never;
+  clientOf(scopes, Object.keys(data), registry, eventsOf(events, { key, id })) as never;
 
 const defined = new WeakMap<object, Defined>();
 interface Defined {

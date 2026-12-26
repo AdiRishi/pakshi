@@ -79,6 +79,7 @@ const nobody = Layer.mergeAll(
       id: Effect.succeed(null),
       require: Effect.fail(new Refusal({ code: "signed_out", message: "Nobody is signed in." })),
       query: Effect.succeed(sql<object>`SELECT NULL AS account_id`),
+      chosenIn: () => Effect.succeed(null),
     })),
   ),
   Layer.effect(

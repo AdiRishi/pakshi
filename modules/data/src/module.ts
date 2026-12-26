@@ -24,7 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { left } from "./capacity/left.ts";
-import { data, events, forms, menus } from "./contract/index.ts";
+import { data, drafts, events, forms, menus } from "./contract/index.ts";
 import { DeletedAsked, EntriesAsked } from "./contract/staff/content.ts";
 import { RecordsAsked } from "./contract/staff/records.ts";
 import { emit } from "./emit.ts";
@@ -34,6 +34,7 @@ import { questionsOf } from "./forms/questions.ts";
 import { reply, replyJob } from "./forms/reply.ts";
 import { formRoutes } from "./forms/routes.ts";
 import { forgetAddress, formThing, thanksFor } from "./forms/settings.ts";
+import { checkSender } from "./forms/spam.ts";
 import { readInput } from "./input/read-input.ts";
 import { sayWhy } from "./input/say-why.ts";
 import { getMenu } from "./menus/get.ts";
@@ -41,6 +42,7 @@ import { menuRemarks } from "./menus/remarks.ts";
 import { menuThing } from "./menus/staff.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
+import { deleteDraft, getDraft, listDrafts, saveFromCode } from "./publishing/from-code.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { unpublishDue, unpublishJob } from "./publishing/take-offline-at.ts";
 import { get } from "./reading/get.ts";
@@ -64,9 +66,16 @@ import { staffModules } from "./studio/handlers.ts";
 import { mediumThing } from "./studio/media.ts";
 import { oldAddressThing } from "./studio/old-addresses.ts";
 import { chooseRecords } from "./studio/records/list.ts";
-import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
+import {
+  collectionThing,
+  draftThing,
+  entryThing,
+  reportThing,
+  recordsThing,
+} from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
 import { eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.ts";
+import { approveWhatWasThere } from "./writing/moderation.ts";
 import { recordsModule } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
@@ -109,9 +118,16 @@ const siteModules = [
       say_why: sayWhy,
     },
   }),
+  defineModule(drafts, {
+    migrations: [],
+    handlers: { save: saveFromCode, get: getDraft, list: listDrafts, delete: deleteDraft },
+  }),
   defineModule(menus, { migrations: [], handlers: { get: reading(getMenu) } }),
   defineModule(events, { migrations: [], handlers: { emit } }),
-  defineModule(forms, { migrations: [], handlers: { questions: questionsOf, thanks: thanksFor } }),
+  defineModule(forms, {
+    migrations: [],
+    handlers: { check_sender: checkSender, questions: questionsOf, thanks: thanksFor },
+  }),
 ];
 
 /** Content, singles, records and forms: everything in `data` of a site. */
@@ -120,7 +136,7 @@ export const dataModule: Module<Services> = {
   migrations: dataMigrations,
   backup: { without: ["pakshi_previews"] },
   operations: [...siteModules, ...staffModules, recordsModule, publishedModule].flatMap(
-    (one) => one.operations,
+    (one): NonNullable<Module<Services>["operations"]> => one.operations,
   ),
   work: [
     doing(publishJob, publishDue),
@@ -140,7 +156,11 @@ export const dataModule: Module<Services> = {
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),
   prepare,
-  goesLive: () => foldEmails,
+  goesLive: Effect.fnUntraced(function* (site, before) {
+    yield* foldEmails;
+    yield* approveWhatWasThere(site, before);
+    return [];
+  }),
   leavesBehind,
   remarks: menuRemarks,
   finds: findCollections,
@@ -155,6 +175,7 @@ export const dataModule: Module<Services> = {
   explainJob: explainDataJob,
   things: {
     entry: entryThing,
+    draft: draftThing,
     collection: collectionThing,
     form: formThing,
     report: reportThing,

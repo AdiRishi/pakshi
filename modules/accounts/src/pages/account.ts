@@ -24,6 +24,7 @@ import { askFor, errorOf, hasFiles, readAnswers, withLimits } from "../fields/as
 import {
   aboutFields,
   accountFields,
+  allOf,
   isAsked,
   isShown,
   longestName,
@@ -47,7 +48,7 @@ const everywherePath = `${accountPath}/sign-out-everywhere` as const;
 function askAbout(
   row: SignedInRow,
   { language, form, faults }: Pick<Tried, "form" | "faults"> & { readonly language: Reader },
-  languages: readonly string[],
+  { languages, about }: Pick<Effect.Success<typeof askedFields>, "languages" | "about">,
 ) {
   const say = forVisitors.in(language);
   const parts = formParts(language);
@@ -56,7 +57,7 @@ function askAbout(
     label,
     value: form ? textIn(form, name) : (row[name] ?? ""),
     error: errorOf(faults.get(name), language),
-    optional: true,
+    optional: about[name].optional,
   });
   return [
     parts.input({
@@ -122,7 +123,7 @@ const showAccount = Effect.fnUntraced(function* (
   const { language } = visit;
   const say = forVisitors.in(language);
   const parts = formParts(language);
-  const { fields, shown, timeZone, languages } = yield* askedFields;
+  const { fields, shown, timeZone, languages, about } = yield* askedFields;
   const others = yield* Effect.orDie(
     tell(accounts, "section", { account: id, language: language.tag }),
   );
@@ -134,7 +135,7 @@ const showAccount = Effect.fnUntraced(function* (
       <h2>${say("details")}</h2>
       ${formTo(
         { to: accountPath, hasFiles: hasFiles(fields) },
-        askAbout(account, { language, form, faults }, languages),
+        askAbout(account, { language, form, faults }, { languages, about }),
         askFor(fields, { parts, language, timeZone, stored, form, faults }),
         button(say("save")),
       )}
@@ -186,12 +187,9 @@ export const accountRoutes = [
         timeZone,
         stored: account.fields,
       });
-      const { stored, faults } = yield* readAnswered(
-        { ...about, ...fields },
-        { ...theirs, ...values },
-        uploads,
-      );
-      const left = Object.keys(missingFields(fields, { ...account.fields, ...stored })).map(
+      const all = { ...about, ...fields };
+      const { stored, faults } = yield* readAnswered(all, { ...theirs, ...values }, uploads);
+      const left = Object.keys(missingFields(all, { ...allOf(account), ...stored })).map(
         (field): [string, Reason] => [field, { is: "required" }],
       );
       const wrong = new Map([...left, ...faults]);

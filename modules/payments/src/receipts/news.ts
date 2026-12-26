@@ -25,6 +25,7 @@ import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { graceDays } from "../rules/renewals.ts";
+import { endsUnpaid } from "../settling/order-changed.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
 import { creditNoteFor, findCorrection, invoiceFor } from "./documents.ts";
@@ -209,7 +210,7 @@ const sendEmail = Effect.fnUntraced(
           isAutomatic: yield* willCharge(one),
           parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
         };
-        const { amount, paidAt, createdAt, lines, credit } = payment;
+        const { amount, paidAt, createdAt, credit } = payment;
         if (amount === 0) {
           if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
           return;
@@ -230,7 +231,6 @@ const sendEmail = Effect.fnUntraced(
           title,
           amount: money(amount),
           on: on(paidAt ?? createdAt),
-          lines,
           credit: credit > 0 ? money(credit) : null,
           tax: definition.payments?.tax ?? null,
           document,
@@ -262,6 +262,7 @@ const sendEmail = Effect.fnUntraced(
               document,
               pay,
               due: dayIn(owed?.dueOn ?? null),
+              ends: owed !== null && (yield* endsUnpaid(owed)),
             },
             sending,
           );
@@ -295,7 +296,13 @@ const sendEmail = Effect.fnUntraced(
         const amount = money(payment.amount);
         return yield* tell(
           news.what === "asked" ? billEmail : billDueEmail,
-          { title, amount, due: dayIn(payment.dueOn), pay: yield* payUrl(payment) },
+          {
+            title,
+            amount,
+            due: dayIn(payment.dueOn),
+            ends: yield* endsUnpaid(payment),
+            pay: yield* payUrl(payment),
+          },
           sending,
         );
       }

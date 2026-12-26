@@ -25,25 +25,22 @@ async function twoWantOneCode() {
   return { shop, asha, ben, lateBank: bank ?? "", codes };
 }
 
-it("counts a code once, and gives late money back if somebody else has used it", async () => {
+it("keeps the price that a buyer saw if their money comes late, also when others used the code", async () => {
   const { shop, ben, lateBank, codes } = await twoWantOneCode();
   expect(await ben.order(await ben.buy(post))).toMatchObject({ total: { $money: [1295, "GBP"] } });
   await shop.pay(lateBank);
   await shop.compareWithBank();
-  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1295 }]);
-  expect(await codes()).toMatchObject([{ used: 1 }]);
+  expect(await shop.refunds()).toEqual([]);
+  expect(await codes()).toMatchObject([{ used: 2, standing: "used_up" }]);
 });
 
 it("keeps a code for whoever is paying with it, also when the first buyer starts again", async () => {
-  const { shop, asha, ben, lateBank, codes } = await twoWantOneCode();
+  const { shop, asha, ben, codes } = await twoWantOneCode();
   const paying = await ben.goToPay(post);
   const { bank } = await ben.agree(paying);
-  await asha.checkout();
-  await shop.pay(lateBank);
-  await shop.compareWithBank();
-  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1295 }]);
+  const page = await asha.get(await asha.checkout());
+  expect(page.text).toContain("This code has been used up.");
   await shop.pay(bank ?? "");
   await ben.comeBack(paying);
-  expect(await shop.refunds()).toHaveLength(1);
   expect(await codes()).toMatchObject([{ used: 1 }]);
 });

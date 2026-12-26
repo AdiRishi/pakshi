@@ -190,6 +190,7 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
         opens: opens[name],
         record: null,
         times: null,
+        once: null,
         creates: false,
         amount: prices[name][every],
         first: null,

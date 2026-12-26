@@ -7,6 +7,7 @@ import { eachForItself } from "../each-for-itself.ts";
 import { openCollections, readPlaces } from "./collections.ts";
 import { dropCopies, withoutKeys } from "./drop-copies.ts";
 import { indexesOf } from "./indexes.ts";
+import { collectionOf, tablesOf } from "./layout.ts";
 import { identifier } from "./text.ts";
 
 /** A release is prepared a few minutes before it is stored, and must find its columns then. */
@@ -19,6 +20,8 @@ const Place = Schema.Struct({
 });
 type Place = typeof Place.Type;
 const readOld = rowsOf(Place);
+const readTables = rowsOf(Schema.Struct({ name: Schema.String }));
+const readKeys = rowsOf(Schema.Struct({ key: Schema.String }));
 const readIndexes = rowsOf(Schema.Struct({ name: Schema.String, table_name: Schema.String }));
 
 /**
@@ -30,12 +33,14 @@ export const dropUnused = Effect.fn("data.dropUnused")(function* () {
   const places = yield* readPlaces;
   const usedKeys = new Set<string>();
   const usedIndexes = new Set<string>();
+  const usedTables = new Set<string>();
   for (const definition of yield* storedDefinitions) {
     const collections = openCollections(
       definition,
       (table, key) => places.get(`${table} ${key}`) ?? "nowhere",
     );
-    for (const collection of collections.values()) {
+    for (const collection of tablesOf(collections.values())) {
+      usedTables.add(collection.table);
       for (const { key } of collection.fields.values()) usedKeys.add(`${collection.table} ${key}`);
       for (const { name } of indexesOf(collection)) usedIndexes.add(name);
     }
@@ -44,7 +49,14 @@ export const dropUnused = Effect.fn("data.dropUnused")(function* () {
   const before = (yield* Clock.currentTimeMillis) - keepAfterPrepare;
   const old = yield* readOld(sql`SELECT table_name, key, place FROM pakshi_columns
     WHERE wanted_at < ${before}`);
-  const unused = old.filter(({ table_name, key }) => !usedKeys.has(`${table_name} ${key}`));
+  const approved = yield* readTables(sql`SELECT name FROM sqlite_schema
+    WHERE type = 'table' AND name GLOB 'approved_*' AND name NOT IN (
+      SELECT table_name FROM pakshi_columns WHERE wanted_at >= ${before})`);
+  const whole = approved.flatMap(({ name }) => (usedTables.has(name) ? [] : [name]));
+  yield* eachForItself(whole.map((table) => transaction(dropApproved(table))));
+  const unused = old.filter(
+    ({ table_name, key }) => !usedKeys.has(`${table_name} ${key}`) && !whole.includes(table_name),
+  );
   const indexes = yield* readIndexes(sql`SELECT name, tbl_name AS table_name FROM sqlite_schema
     WHERE type = 'index' AND sql IS NOT NULL
       AND tbl_name IN (SELECT table_name FROM pakshi_columns)`);
@@ -67,6 +79,23 @@ export const dropUnused = Effect.fn("data.dropUnused")(function* () {
       );
     }),
   );
+});
+
+/** Nobody approves these records any more. The records themselves stay as they are, with their files. */
+const dropApproved = Effect.fnUntraced(function* (table: string) {
+  const { sql } = yield* Database;
+  const { name } = collectionOf(table);
+  const keys = yield* readKeys(sql`SELECT key FROM pakshi_columns WHERE table_name = ${table}`);
+  yield* Effect.all(
+    yield* dropCopies(
+      table,
+      keys.map(({ key }) => key),
+    ),
+    { discard: true },
+  );
+  yield* sql`DELETE FROM pakshi_moderated WHERE collection = ${name}`;
+  yield* sql`DELETE FROM pakshi_columns WHERE table_name = ${table}`;
+  yield* sql`DROP TABLE ${sql(table)}`;
 });
 
 const dropFrom = Effect.fnUntraced(function* (

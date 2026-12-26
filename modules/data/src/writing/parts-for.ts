@@ -1,6 +1,6 @@
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, forgetNames } from "@repo/module/runtime";
+import { Call, Database, forgetNames } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -9,7 +9,7 @@ import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
 import { refuseWithoutAccount } from "../refusals.ts";
-import type { SiteCollections } from "../schema/collections.ts";
+import { type LeftApproved, leftApproved, type SiteCollections } from "../schema/collections.ts";
 import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
 import type { Change } from "./changes.ts";
@@ -22,8 +22,10 @@ import {
   releaseHold,
 } from "./deleting.ts";
 import { refuseLostPrivate } from "./lost-private.ts";
+import { afterLosing, afterSaving, isModerated } from "./moderation.ts";
 import { finish, refuseNeeded } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
+import { followPeople } from "./people.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
 import { held, targeted, type Step } from "./steps.ts";
@@ -45,10 +47,12 @@ export const partsFor = Effect.fnUntraced(function* (
   const withoutAccount = yield* refuseWithoutAccount;
 
   const deletions = changes.filter((change) => change.change === "delete");
+  const left: LeftApproved = deletions.length ? yield* leftApproved(collections) : new Map();
   const followed = cascade(
     collections,
     deletions.map(({ collection }) => collection.name),
     now,
+    left,
   );
   const since = deletions.flatMap(({ unlessNeededSince }) => unlessNeededSince ?? []);
   const stoppable = deletions.filter(({ evenIfUsed }) => !evenIfUsed);
@@ -60,23 +64,28 @@ export const partsFor = Effect.fnUntraced(function* (
     ...("given" in change
       ? [{ look: refuseLostPrivate(change.collection, change.target, change.given) }]
       : []),
-    ...stepsOf(change, now).map(run),
+    ...stepsOf(change, now, left).map(run),
   ]);
+  const stopping =
+    stoppable.length === deletions.length
+      ? followed
+      : cascade(
+          collections,
+          stoppable.map(({ collection }) => collection.name),
+          now,
+          left,
+        );
+  const people = followPeople((yield* Call).release.definition, {
+    names: followed.names,
+    stoppable: stopping.names,
+    now,
+  });
   const after: readonly Step[] = [
     ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
       savingRules(collections, collection, addedTo(collection, changes)),
     ),
-    ...deletingRules(
-      collections,
-      stoppable.length === deletions.length
-        ? followed
-        : cascade(
-            collections,
-            stoppable.map(({ collection }) => collection.name),
-            now,
-          ),
-      goes,
-    ),
+    ...deletingRules(collections, stopping, goes),
+    ...people.rules,
   ];
   const erase = Effect.gen(function* () {
     if (!deletions.some(({ forever }) => forever)) return [];
@@ -106,9 +115,13 @@ export const partsFor = Effect.fnUntraced(function* (
     ),
     ...before.map(run),
     ...making,
-    ...followed.steps.map(run),
+    ...[...followed.steps, ...people.steps].map(run),
+    ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
     ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
     ...after.map(run),
+    ...collectionsOf(changes.filter(isSaving))
+      .filter(isModerated)
+      .map((collection) => ({ look: afterSaving(collection, now) })),
     ...(yield* erase),
     { look: finish(collections) },
   ];
@@ -169,7 +182,7 @@ const accountsIn = (changes: readonly Change[]): readonly Named[] =>
     ];
   });
 
-function stepsOf(change: Change, now: number): readonly Step[] {
+function stepsOf(change: Change, now: number, left: LeftApproved): readonly Step[] {
   switch (change.change) {
     case "create":
       return createRecord(change, now);
@@ -178,7 +191,7 @@ function stepsOf(change: Change, now: number): readonly Step[] {
     case "upsert":
       return upsertRecord(change, now);
     case "delete":
-      return deleteRecords(change, now);
+      return deleteRecords(change, now, left);
     case "bringBack":
       return bringBackRecord(change, now);
     case "keep":

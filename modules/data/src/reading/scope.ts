@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { literal } from "../schema/text.ts";
 import { visible } from "./rows.ts";
 
 /** A part of a WHERE. `values` belong to the question marks in `text`. */
@@ -52,13 +53,14 @@ export const readersOf = (collection: Collection, table: string): readonly strin
 ];
 
 /**
- * Which records of a collection somebody may read. Content is for everybody. Of the rest, a visitor
- * gets their own and those that name them in `readers`, and none as long as they aren't signed in.
+ * Which records of a collection somebody may read. Content is for everybody, and so is what staff have
+ * approved. Of the rest, a visitor gets their own and those that name them in `readers`, and none as
+ * long as they aren't signed in.
  */
 export const readableTo = Effect.fnUntraced(function* (collection: Collection, table: string) {
   const { definition } = collection;
   const all: Condition = { text: "1", values: [] };
-  if (isContent(definition) || !(yield* asksForThemselves)) return all;
+  if (isContent(definition) || collection.latest || !(yield* asksForThemselves)) return all;
   const people = readersOf(collection, table);
   if (!people.length) return yield* notTheirs(collection, "reaches");
   const account = yield* (yield* CurrentAccount).id;
@@ -80,16 +82,80 @@ export const chooseLanguage = Effect.fnUntraced(function* (asked: string | null)
   });
 });
 
-/** Which rows somebody may see at all. Every read of the site starts with this. */
-export const scopeOf = Effect.fnUntraced(function* (
+/** In which language somebody reads. */
+export interface InLanguage {
+  readonly language: string | null;
+  /** Whether they also want what isn't published in it, in another one that it has. */
+  readonly fallback?: boolean | undefined;
+}
+
+/** The languages in which an entry may come, the most wanted first. */
+export const languagesFor = Effect.fnUntraced(function* ({ language, fallback }: InLanguage) {
+  const first = yield* chooseLanguage(language);
+  const { languages } = (yield* Call).release.definition;
+  const others = fallback ? languages.filter((one) => one !== first) : [];
+  return [first, ...others] as const;
+});
+
+/** What nobody learns of a record that everybody reads. */
+export const ofTheOwner = ["accountId", "paymentId"];
+
+/**
+ * Of records that staff approve, everybody reads what they have approved, and a visitor can't look for
+ * the records of somebody there. The latest versions are for their owner and the business.
+ */
+const versionOf = Effect.fnUntraced(function* (collection: Collection, isLatest: boolean) {
+  const { name, approved } = collection;
+  if (isLatest && !approved)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `${name} has only one version of each record, because nobody approves them.`,
+      fix: `Read it without .latest, or add moderated: true to ${name}.`,
+      collection: name,
+    });
+  if (isLatest || !approved) return collection;
+  const isForThemselves = yield* asksForThemselves;
+  const system = [...approved.system].filter(
+    ([one]) => !isForThemselves || !ofTheOwner.includes(one),
+  );
+  return { ...approved, system: new Map(system), latest: collection } satisfies Collection;
+});
+
+/**
+ * What a read sees of a collection. Every read of the site opens it here, and so it does with what the
+ * references point at.
+ *
+ * Records come as staff approved them, or in their latest version with `isLatest`. That is never
+ * passed on to what they point at.
+ *
+ * Content comes as a page in this language sees it: each entry once, in the first language that it has.
+ * Each language is a query of its own, because SQLite then merges what an index has for each. With one
+ * condition for all of them, it would read the whole collection for a page of 20.
+ */
+export const seenIn = Effect.fnUntraced(function* (
   collection: Collection,
-  { language }: { readonly language: string | null },
+  asked: InLanguage,
+  isLatest = false,
 ) {
-  if (isContent(collection.definition))
-    return {
-      text: "e.language = ?",
-      values: [yield* chooseLanguage(language)],
-    } satisfies Condition;
+  const version = yield* versionOf(collection, isLatest);
+  if (!isContent(collection.definition)) return version;
+  const { source: everyLanguage } = collection;
+  const languages = yield* languagesFor(asked);
+  const parts = languages.map((language, index, all) => {
+    const before = all.slice(0, index).map(literal).join(", ");
+    const isFirst = `NOT EXISTS (SELECT 1 FROM ${everyLanguage} b
+      WHERE b.id = o.id AND b.language IN (${before}))`;
+    return `SELECT * FROM ${everyLanguage} o
+      WHERE o.language = ${literal(language)}${before && ` AND ${isFirst}`}`;
+  });
+  const source = `(${parts.join(" UNION ALL ")})`;
+  return { ...collection, source, everyLanguage, readIn: languages[0] };
+});
+
+/** Which rows somebody may see at all. Every read of the site starts with this. */
+export const scopeOf = Effect.fnUntraced(function* (collection: Collection) {
+  // Everybody may see what is published.
+  if (isContent(collection.definition)) return { text: "1", values: [] } satisfies Condition;
   const { text, values } = yield* readableTo(collection, "e");
   return { text: `${visible(collection, "e")} AND ${text}`, values } satisfies Condition;
 });

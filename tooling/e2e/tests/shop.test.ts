@@ -72,7 +72,7 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   expect(order).toMatchObject({ status: "paid", total: { text: "£54.80" } });
   expect(paid).toEqual([`${order?.number} £54.80`]);
 
-  await local.shop.send(id, { trackingUrl: "https://post.example/AB1" });
+  await local.shop.send(id, { tracking: "https://post.example/AB1" });
   await local.shop.takeBack(id, { [small]: 1 });
   const emails = (await local.emails()).slice(-3);
   expect(emails.map(({ subject }) => subject)).toEqual([
@@ -145,5 +145,18 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: null }]),
   );
   const { returnedTo } = await local.pay(await checkOut(ben));
-  expect(orderIn(returnedTo)).not.toBeNull();
+  const id = orderIn(returnedTo) ?? "";
+
+  // The site's own code works through the orders as staff do.
+  await ben.run(async () => {
+    const { orders } = site.system.shop;
+    const { items, total } = await orders.list({ status: "paid", limit: 10, total: true });
+    expect([items.map((one) => one.id), total]).toEqual([[id], 1]);
+    await orders.send({ id }, { tracking: "https://post.example/BC2" });
+    await expect(orders.send({ id })).rejects.toMatchObject({ code: "condition" });
+    expect(await orders.all({ status: "sent" })).toContainEqual(
+      expect.objectContaining({ id, trackingUrl: "https://post.example/BC2" }),
+    );
+  });
+  expect((await local.emails()).at(-1)?.text).toContain("https://post.example/BC2");
 });

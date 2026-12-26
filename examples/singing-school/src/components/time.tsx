@@ -1,6 +1,7 @@
+import { Time as TimeOnPage } from "pakshi/react";
 import { useSyncExternalStore } from "react";
 
-import { CHENNAI, dayIn, timeIn, zoneName } from "../when";
+import { CHENNAI, zoneName } from "../when";
 
 const never = () => () => {};
 
@@ -12,13 +13,15 @@ export const useTimeZone = () =>
     () => CHENNAI,
   );
 
-export function Day({ at }: { at: Date }) {
-  return <time dateTime={at.toISOString()}>{dayIn(useTimeZone(), at)}</time>;
-}
+export const Day = ({ at }: { at: Date }) => (
+  <TimeOnPage
+    value={at}
+    zone="visitor"
+    options={{ weekday: "long", day: "numeric", month: "long" }}
+  />
+);
 
-export function Time({ at }: { at: Date }) {
-  return <time dateTime={at.toISOString()}>{timeIn(useTimeZone(), at)}</time>;
-}
+export const Time = ({ at }: { at: Date }) => <TimeOnPage value={at} zone="visitor" show="time" />;
 
 export function WhoseTime({ at }: { at: Date }) {
   const zone = zoneName(useTimeZone(), at);

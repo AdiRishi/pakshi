@@ -41,6 +41,9 @@ export const fr = translation<typeof en>()({
   stopsOn: "Ceci remplace « {plan} », qui s'arrête le {day}.",
   stopsOthers:
     "Vous payez déjà pour tout ce que ceci contient, avec {plans}. Si vous continuez, ils s'arrêtent à la fin de ce que vous avez payé.",
+  goesOn:
+    "Vous continuez à payer « {plan} » : {amount} {every}, jusqu'à la dernière part. Cet achat ouvre déjà tout cela.",
+  goesOnSee: "La voir ou l'arrêter",
   besideAsk: "Vous payez aussi pour {plans}. Que faut-il en faire ?",
   besideStop: "L'arrêter le {day}",
   besideKeep: "Garder les deux",
@@ -94,6 +97,9 @@ export const fr = translation<typeof en>()({
   waitingWhy: "Nous attendons la réponse de votre banque. Vous pouvez laisser cette page ouverte.",
   waitingLong:
     "Cela prend plus de temps que d'habitude. Nous vous écrirons dès que nous le saurons, vous pouvez donc fermer cette page.",
+  arrived: "Nous avons votre paiement",
+  arrivedWhy:
+    "Votre argent est arrivé, et nous sommes en train de l'enregistrer. Vous n'avez rien à faire, alors ne payez pas une deuxième fois.",
   onItsWay: "Votre paiement est en route",
   onItsWayWhy: "Votre banque a besoin d'un peu de temps. Nous vous écrirons quand il sera arrivé.",
   plan: "Votre abonnement",
@@ -203,7 +209,8 @@ export const fr = translation<typeof en>()({
   nameMissing: "Indiquez votre nom.",
   withhold: "Je préfère ne pas donner mon adresse",
   withholdWhy: "Votre facture ne portera alors que votre nom et votre pays.",
-  "mail.billBy": "Merci de payer au plus tard le {day}.",
+  payBy: "Merci de payer au plus tard le {day}.",
+  orderEnds: "Après cette date, nous annulons la commande.",
   "mail.billDue": "Encore à payer : {title}",
   "mail.billDueHeading": "Ce n'est pas encore payé",
   "mail.billDueWhy":

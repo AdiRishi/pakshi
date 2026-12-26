@@ -4,8 +4,11 @@ import { Call, Database, isOneOf, type Refusal, rowsOf } from "@repo/module/runt
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { refusalOf } from "../checks/ask-site.ts";
+import { findRefused } from "../checks/content.ts";
 import type { ImportedEntry, ImportInput, ImportOutput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
+import { type Draft, emptyDraft } from "../publishing/draft.ts";
 import { finished } from "../publishing/finished.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
@@ -14,7 +17,7 @@ import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
 import { checkOldPaths } from "./old-paths.ts";
-import { checkRecord } from "./records.ts";
+import { checkRecord, findRefusedRow } from "./records.ts";
 import { draftOf } from "./save.ts";
 import { listImported } from "./standing.ts";
 
@@ -36,6 +39,7 @@ interface Looked {
   readonly references: readonly Reference[];
   /** What would be published in each language. */
   readonly values: ReadonlyMap<string, Stored>;
+  readonly draft: Draft;
   readonly problems: readonly Problem[];
 }
 
@@ -51,7 +55,7 @@ const lookAt = Effect.fnUntraced(function* (
   const references = languages.flatMap((language) =>
     referencesIn(fieldsOf(collection.definition), valuesIn(collection, draft, language, known)),
   );
-  const found: Looked = { references, values: new Map(), problems: [] };
+  const found: Looked = { references, values: new Map(), draft, problems: [] };
   if (!willBePublished) return found;
   return yield* finished(collection, draft, languages).pipe(
     Effect.map((values): Looked => ({ ...found, values })),
@@ -76,6 +80,7 @@ const checkEntries = Effect.fnUntraced(function* (
           Effect.succeed<Looked>({
             references: [],
             values: new Map(),
+            draft: emptyDraft,
             problems: problemsOf(refusal),
           }),
         ),
@@ -89,6 +94,13 @@ const checkEntries = Effect.fnUntraced(function* (
     looked.map(({ entry: { id }, values }) => ({ id, values })),
   );
   const owners = yield* findOwners(name, addresses);
+  const ready = looked.filter(({ problems }) => willBePublished && !problems.length);
+  const refused = new Map<string, readonly Problem[]>();
+  for (const { entry, values, draft } of ready) {
+    const { id } = entry;
+    const found = yield* findRefused(collection, { id, values, out: draft });
+    if (found.length) refused.set(id, problemsOf(yield* refusalOf(collection, found)));
+  }
   return looked.map(({ entry, references, problems }): Checked => ({
     remarks: checkPaths(entry).remarks,
     problems: [
@@ -97,6 +109,7 @@ const checkEntries = Effect.fnUntraced(function* (
       ...owners
         .filter(({ wantedBy }) => wantedBy === entry.id)
         .map(({ slug }) => alone(`Another entry has the address "${slug}", or had it before.`)),
+      ...(refused.get(entry.id) ?? []),
     ],
     missing: references.filter(isMissing),
   }));
@@ -105,7 +118,7 @@ const checkEntries = Effect.fnUntraced(function* (
 const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: ImportedEntry) {
   const [known] = yield* listImported(collection, [entry.id]);
   // It stays as it is, whatever the file says.
-  if (known?.isStaffs) return nothingFound;
+  if (known?.isStaffs) return { ...nothingFound, isStaffs: true, isThere: true };
   const fields = fieldsOf(collection.definition);
   const values = entry.languages[0]?.values ?? {};
   const { stored } = yield* readGiven(fields, values);
@@ -119,7 +132,7 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
     Effect.as<readonly Problem[]>([]),
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(problemsOf(refusal))),
   );
-  return { ...nothingFound, problems, missing };
+  return { ...nothingFound, problems, missing, isStaffs: false, isThere: known !== undefined };
 });
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
@@ -148,6 +161,42 @@ const findMissing = Effect.fnUntraced(function* (references: readonly Reference[
   return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
 });
 
+const checkRows = Effect.fnUntraced(function* (
+  collection: Collection,
+  entries: readonly ImportedEntry[],
+) {
+  const checked = yield* Effect.forEach(
+    entries,
+    (entry) =>
+      checkRow(collection, entry).pipe(
+        Effect.catchTag("Refusal", (refusal) =>
+          Effect.succeed({
+            ...nothingFound,
+            problems: problemsOf(refusal),
+            isStaffs: false,
+            isThere: false,
+          }),
+        ),
+      ),
+    { concurrency: queriesAtOnce },
+  );
+  const looked: Checked[] = [];
+  for (const [at, one] of checked.entries()) {
+    const entry = entries[at];
+    const refused =
+      entry && !one.problems.length && !one.isStaffs
+        ? yield* findRefusedRow(collection, entry, one.isThere)
+        : [];
+    const own = refused.length ? problemsOf(yield* refusalOf(collection, refused)) : [];
+    looked.push({
+      remarks: one.remarks,
+      missing: one.missing,
+      problems: [...one.problems, ...own],
+    });
+  }
+  return looked;
+});
+
 /** Looks for everything that would stop an import, with the rules that staff have in Studio. */
 export const checkImport = Effect.fn("data.checkImport")(function* ({
   collection: name,
@@ -174,16 +223,7 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
   );
   const check = isContent(collection.definition)
     ? checkEntries(collection, entries, publish)
-    : Effect.forEach(
-        entries,
-        (entry) =>
-          checkRow(collection, entry).pipe(
-            Effect.catchTag("Refusal", (refusal) =>
-              Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
-            ),
-          ),
-        { concurrency: queriesAtOnce },
-      );
+    : checkRows(collection, entries);
   return yield* check.pipe(
     // They are uploaded once everything is right, so nothing can look them up yet.
     Effect.provideService(Files, {

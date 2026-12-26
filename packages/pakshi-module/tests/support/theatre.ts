@@ -24,11 +24,12 @@ import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import { kitepay } from "guide:kitepay";
-import { PretendKitepay } from "guide:pretend-kitepay";
 import { defineSite } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
 import { vi } from "vitest";
+
+import { kitepay } from "./kitepay.ts";
+import { PretendKitepay } from "./pretend-kitepay.ts";
 
 declare global {
   namespace Cloudflare {
@@ -81,7 +82,7 @@ const others = Layer.mergeAll(
 type Sale = Partial<InputOf<typeof payments, "start">>;
 
 /**
- * The payment engine beside a real site Worker with the provider of the guide, which asks a pretend
+ * The payment engine beside a real site Worker with the provider for Kitepay, which asks a pretend
  * Kitepay. The test moves the clock of all of them.
  */
 export async function openTheatre() {

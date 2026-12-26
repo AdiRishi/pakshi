@@ -21,7 +21,14 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accounts } from "../contract/index.ts";
-import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
+import {
+  aboutFields,
+  accountFields,
+  allOf,
+  personFields,
+  splitAbout,
+  type AccountFields,
+} from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import {
   addressTaken,
@@ -61,12 +68,13 @@ type Change = Partial<
 >;
 
 /** An account has a value for each required field, and a person without one can lack some. */
-const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow) {
-  const own = accountFields((yield* Call).release.definition);
+const checkRequired = Effect.fnUntraced(function* (person: PersonRow) {
+  const wanted = personFields((yield* Call).release.definition);
+  const stored = allOf(person);
   yield* refuseProblems(
     "accounts",
-    Object.entries(own).flatMap(([name, field]) =>
-      needsValue(field) && isNothing(storedOr(name, field, fields))
+    Object.entries(wanted).flatMap(([name, field]) =>
+      needsValue(field) && isNothing(storedOr(name, field, stored))
         ? [problemAt(inside([], name, field), { is: "required" })]
         : [],
     ),

@@ -513,3 +513,30 @@ it("narrows and sorts the list of people, and invites those whom it finds", asyn
     "carl@home.example",
   ]);
 });
+
+it("keeps no address of a person that the site used as the name of something done once", async () => {
+  await openSite({ ...studio, events: { "visit.asked": { fields: { day: { kind: "date" } } } } });
+  const olga = await openAsOwner("Olga");
+  const address = "asha@home.example";
+  const id = await addPerson({ email: address, name: "Asha", level: 1 });
+  const once = `${address} 2027-03-04`;
+  const event = { event: "visit.asked", values: { day: "2027-03-04" }, once };
+  const letter = { subject: "Your visit", text: "Hello", replyTo: null, unsubscribe: null };
+  for (const [call, input] of [
+    ["events.emit", event],
+    ["data.write", { changes: [], events: [{ ...event, once: `${once} again` }] }],
+    ["email.send", { ...letter, to: address, once, secret: false }],
+  ] as const)
+    expect(await (await askAsSite(call, input, null)).json()).toHaveProperty("ok");
+  await settle();
+
+  await olga.call("accounts.delete", { id });
+  await advanceTo(Date.now() + 40 * 24 * 3_600_000);
+  // What a real site would have sent is only kept where nothing is sent.
+  const tables = await rows(`SELECT name FROM sqlite_schema
+    WHERE type = 'table' AND name <> 'email_simulated' AND name NOT GLOB '_cf_*'`);
+  const found = [];
+  for (const { name } of tables)
+    if (JSON.stringify(await rows(`SELECT * FROM "${name}"`)).includes(address)) found.push(name);
+  expect(found).toEqual([]);
+});

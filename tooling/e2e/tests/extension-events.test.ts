@@ -16,7 +16,13 @@ const seats = defineExtension({
         if ((failures -= 1) >= 0) throw new Error("The printer has no paper.");
       },
     });
-    return { sell: (row: number) => own.emit("sold", { row }) };
+    return {
+      sell: (row: number) => own.emit("sold", { row }),
+      sellBoth: (rows: readonly number[]) =>
+        own.system.batch((_, { emit }) => {
+          for (const row of rows) emit("sold", { row });
+        }),
+    };
   },
 });
 
@@ -50,6 +56,13 @@ it("tells the site what an extension did, and the same event again when its hand
   const visitor = await local.visitor();
   await expect(visitor.run(() => site.extensions.seats.sell(0))).rejects.toThrow("sold.row");
   expect(sold).toHaveLength(2);
+  // Both or neither.
+  await expect(visitor.run(() => site.extensions.seats.sellBoth([5, 0]))).rejects.toThrow(
+    "sold.row",
+  );
+  expect(sold).toHaveLength(2);
+  await visitor.run(() => site.extensions.seats.sellBoth([5, 6]));
+  expect(sold.slice(2).map(({ row }) => row)).toEqual([5, 6]);
 });
 
 it("sends the email of each handler, although both name it after the event", async () => {

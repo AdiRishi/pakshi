@@ -18,3 +18,11 @@ export function useWaiting(places: readonly Waits[]) {
     )
     .reduce((sum, { count }) => sum + (count ?? 0), 0);
 }
+
+/** The same for the lists of a collection: what fits its `todo`, and what staff have to approve. */
+export function useWaitingIn(collection: string) {
+  const { data } = useQuery(waitingQuery);
+  const countOf = (show: string | undefined) =>
+    data?.find(({ opens }) => opens.collection === collection && opens.show === show)?.count ?? 0;
+  return data && { todo: countOf(undefined), review: countOf("for_review") };
+}

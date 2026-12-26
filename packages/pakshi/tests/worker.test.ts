@@ -209,7 +209,7 @@ it("sends a visitor from an old address to the new one, and only from the page i
     },
   });
   const { visit } = openSite(site, {
-    answer: () => ({ id: "n1", slug: "नया", url: { $path: "/hi/news/नया" } }),
+    answer: () => ({ id: "n1", language: "hi", slug: "नया", url: { $path: "/hi/news/नया" } }),
   });
   const read = () => site.data.news.get({ slug: "पुराना" });
   const old = `/hi/news/${encodeURIComponent("पुराना")}?from=mail`;
