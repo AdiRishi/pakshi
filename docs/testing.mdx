@@ -4,7 +4,7 @@ description: "Check that somebody else's saved notes stay private, even when ano
 ---
 
 ```ts title="src/site.ts"
-import { defineSite, field, records } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Reading Room",
@@ -13,6 +13,7 @@ export const site = defineSite({
   email: { from: "desk@library.example" },
   accounts: { join: "anyone" },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     notes: records({
       owned: true,
       whenAccountDeleted: "delete",
