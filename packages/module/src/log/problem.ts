@@ -28,6 +28,14 @@ function framesOf({ stack = "", message }: Error) {
   );
 }
 
+/** JavaScript can throw anything, and what it says may be what somebody typed. */
+const nameOfValue = <Value>(value: Value) =>
+  typeof value === "string"
+    ? "A text was thrown"
+    : typeof value === "object" && value !== null
+      ? "An object was thrown"
+      : "No error was thrown";
+
 /** The kinds of an error and of what caused it. */
 export function kindsOf<E>(error: E) {
   const kinds: string[] = [];
@@ -42,7 +50,7 @@ export function kindsOf<E>(error: E) {
  */
 export function problemOf<E>(error: E, placed: E | Error = error): Problem {
   return {
-    error: kindsOf(error).join(" < ") || "Unknown",
+    error: kindsOf(error).join(" < ") || nameOfValue(error),
     at: placed instanceof Error ? framesOf(placed) : [],
   };
 }

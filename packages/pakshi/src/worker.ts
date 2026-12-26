@@ -26,7 +26,7 @@ import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 import { knowsSecret } from "./worker/secret.ts";
 
-export { watchFunction, watchRouter } from "./worker/tanstack.ts";
+export { findFunction, watchFunction, watchRequest, watchRouter } from "./worker/tanstack.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
 export interface SiteBindings {

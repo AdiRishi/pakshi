@@ -47,7 +47,11 @@ export const book = createServerFn({ method: "POST" })
   ),
   "src/routes/api.tsx": route(
     "/api",
-    `server: { handlers: { GET: () => { throw new Error("The route is broken."); } } }`,
+    `server: { handlers: { GET: () => { throw new Error("The route is broken."); }, PUT: async ({ request }) => { throw await request.text(); } } }`,
+  ),
+  "src/routes/forgotten.tsx": route(
+    "/forgotten",
+    `loader: () => { void Promise.reject(new Error("Nobody waits for this.")); return 1; }, component: () => null`,
   ),
   "src/routes/book.tsx": route(
     "/book",
@@ -160,12 +164,32 @@ it("writes one line for each error of a site's own code, and nothing that a visi
     { ...done, status: 500 },
   ]);
 
-  // The two that see what a visitor wrote have no message.
+  // The same function fails again for the next visitor, and a promise without `await` counts too.
+  expect(await failuresOf("/function")).toMatchObject([
+    { level, handler: "function:findSeats" },
+    done,
+  ]);
+  const forgotten = await failuresOf("/forgotten");
+  expect(forgotten.find((line) => "error" in line)).toMatchObject({
+    level,
+    request,
+    message: "Nobody waits for this.",
+  });
+
+  // What sees something that a visitor wrote has no message.
   const asha = "asha@home.example";
+  const text = await failuresOf("/api", { method: "PUT", body: asha });
+  expect(text).toMatchObject([{ level, request, error: "A text was thrown" }, done]);
+  const unknown = await failuresOf(`/_serverFn/${asha}`, {
+    method: "POST",
+    body: "{}",
+    headers: { "Sec-Fetch-Site": "same-origin" },
+  });
+  expect(unknown).toEqual([expect.objectContaining({ ...done, level: "info", status: 404 })]);
   const render = await failuresOf(`/render?q=${asha}`);
   expect(render).toMatchObject([{ level, request, error: "SyntaxError" }, done]);
-  const { text } = await open("/book");
-  const book = /\/_serverFn\/\w+/u.exec(text)?.[0] ?? "";
+  const page = await open("/book");
+  const book = /\/_serverFn\/\w+/u.exec(page.text)?.[0] ?? "";
   const send = (day: string) =>
     failuresOf(book, {
       method: "POST",
@@ -177,7 +201,7 @@ it("writes one line for each error of a site's own code, and nothing that a visi
     });
   const wrong = await send(asha);
   expect(wrong).toMatchObject([{ level, handler: "function:book", error: "ZodError" }, done]);
-  expect(JSON.stringify([render, wrong])).not.toContain("asha");
+  expect(JSON.stringify([text, unknown, render, wrong])).not.toContain("asha");
   expect(await send("sat")).toMatchObject([
     { level, handler: "function:book", message: "No day has this name." },
     done,

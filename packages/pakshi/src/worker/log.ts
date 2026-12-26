@@ -10,11 +10,17 @@ export interface Work {
   readonly isOnline: boolean;
   /** Some line says already why it failed. */
   hasFailed: boolean;
+  /** What there is a line for. An error passes through several hands on its way out of a page. */
+  readonly told: Set<unknown>;
+  /** While it is being answered, what was thrown where nobody waited. Somebody may do so yet. */
+  waiting: Map<unknown, unknown> | null;
 }
 export const beginWork = (request: string, isOnline: boolean): Work => ({
   request,
   isOnline,
   hasFailed: false,
+  told: new Set(),
+  waiting: null,
 });
 
 /**
@@ -48,10 +54,7 @@ function ownMessage(error: Error) {
     : undefined;
 }
 
-/** What there is a line for. An error passes through several hands on its way out of a page. */
-const told = new WeakSet<Error>();
-
-/** Writes what went wrong in the site's own code. It says each error once. */
+/** Writes what went wrong in the site's own code. It says each error once for a request. */
 export function tellFailure<Thrown>(
   what: string,
   work: Work,
@@ -60,15 +63,14 @@ export function tellFailure<Thrown>(
   level: "warn" | "error" = "error",
 ) {
   if (!work.isOnline) return console[level](`${what}: ${Object.values(facts).join(", ")}`, thrown);
-  const isError = thrown instanceof Error;
-  if (isError && told.has(thrown)) return;
+  if (work.told.has(thrown)) return;
   // A loader can fail later because of what was only worth a warning.
   if (level === "error") {
     work.hasFailed = true;
-    if (isError) told.add(thrown);
+    work.told.add(thrown);
   }
   const code = isRefusal(thrown) ? { code: thrown.code } : {};
-  const message = isError ? ownMessage(thrown) : undefined;
+  const message = thrown instanceof Error ? ownMessage(thrown) : undefined;
   writeLine(
     level,
     { what, request: work.request, ...facts, ...code, ...problemOf(thrown) },
@@ -77,6 +79,10 @@ export function tellFailure<Thrown>(
 }
 
 let isCatching = false;
+/** How TanStack begins, and what somebody threw comes next, also if it is only a text. */
+const ofTanStack =
+  /^(?:Error (?:in|processing|disposing)|Render to string error|Serialization error|SSR|Hydration)\b.*:$/u;
+
 /**
  * What renders a page catches each error, and writes all of it to the console with what the visitor
  * typed. Online, this makes a line of it. What the site writes itself stays as it is, unless there is
@@ -88,12 +94,31 @@ export function catchPageErrors() {
   for (const level of ["error", "warn"] as const) {
     const write = console[level].bind(console);
     console[level] = (...all: readonly unknown[]) => {
-      const thrown = all.find((one) => one instanceof Error);
+      const isTheirs = all.length > 1 && ofTanStack.test(String(all[0]));
+      const thrown = isTheirs ? all[1] : all.find((one) => one instanceof Error);
       const work = currentWork();
-      if (work?.isOnline && thrown) tellFailure("A page failed", work, {}, thrown, level);
+      if (work?.isOnline && (isTheirs || thrown !== undefined))
+        tellFailure("A page failed", work, {}, thrown, level);
       else write(...all);
     };
   }
+  // Only Cloudflare's runtime has these events, and a site's tests can also run in Node.
+  if ("addEventListener" in globalThis) catchForgotten();
+}
+
+const nobodyWaited = "Something failed that nobody waited for";
+
+/** A promise without `await`. The runtime tells of it at once, and again if somebody waits after all. */
+function catchForgotten() {
+  globalThis.addEventListener("unhandledrejection", ({ promise, reason }) => {
+    const work = currentWork();
+    if (!work?.isOnline) return;
+    if (work.waiting) work.waiting.set(promise, reason);
+    else tellFailure(nobodyWaited, work, {}, reason);
+  });
+  globalThis.addEventListener("rejectionhandled", ({ promise }) => {
+    currentWork()?.waiting?.delete(promise);
+  });
 }
 
 /** Answers a request and writes how it went. The address isn't in it, because it can be a private link. */
@@ -106,6 +131,8 @@ export async function tellRequest(
   // The Runtime asks for a handler at this one.
   const door = new URL(url).pathname === "/pakshi/handle" ? "runtime" : "visitor";
   const began = Date.now();
+  const waiting = new Map<unknown, unknown>();
+  work.waiting = waiting;
   // If this threw it on, Cloudflare would keep the whole message.
   const response = await answer().catch(<Thrown>(thrown: Thrown) => {
     tellFailure("A request failed", work, { door, method }, thrown);
@@ -113,6 +140,8 @@ export async function tellRequest(
       status: 500,
     });
   });
+  work.waiting = null;
+  for (const thrown of waiting.values()) tellFailure(nobodyWaited, work, { door, method }, thrown);
   const [status, ms] = [response.status, Date.now() - began];
   // A page can answer like this and tell nobody why.
   const level = status >= 500 && !work.hasFailed ? "error" : "info";

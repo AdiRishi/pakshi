@@ -5,8 +5,9 @@ import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "./log.ts";
 
 /*
- * TanStack answers with an error page, or sends the error to the browser, and tells nobody. The Vite
- * plugin puts these two around the site's own `src/router.tsx` and `src/start.ts` in a build.
+ * TanStack answers with an error page, or sends the error to the browser, and tells nobody. In a build,
+ * the Vite plugin puts these around the site's own `src/router.tsx` and `src/start.ts`, and around the
+ * place where TanStack looks up a server function.
  */
 
 interface Route {
@@ -41,6 +42,53 @@ export const watchRouter =
     return router;
   };
 
+/** What leads to another page, or says that there is none, is an answer and no failure. */
+const leadsOn = <Thrown>(thrown: Thrown) =>
+  thrown instanceof Response || isRedirect(thrown) || isNotFound(thrown);
+
+interface Visit<Answer> {
+  readonly next: () => Promise<Answer>;
+  readonly handlerType: "serverFn" | "router";
+}
+
+/** The first middleware of every request. It writes a line for what a server route or another one throws. */
+export async function watchRequest<Answer>({ next, handlerType }: Visit<Answer>) {
+  try {
+    return await next();
+  } catch (thrown) {
+    const work = currentWork();
+    // The browser gets what a server function throws, whatever it is.
+    if (!work?.isOnline || leadsOn(thrown) || handlerType === "serverFn") throw thrown;
+    tellFailure("A page failed", work, {}, thrown);
+    if (thrown instanceof Error) throw thrown;
+    // TanStack writes it to the console by itself, and only an error can be known again there.
+    const known = new Error("Something that is no error was thrown.");
+    work.told.add(known);
+    throw known;
+  }
+}
+
+interface Access {
+  readonly origin: "client" | "server";
+}
+type FindFunction<Found> = (id: string, access: Access) => Promise<Found>;
+
+/**
+ * Anybody can ask for a server function that isn't there, or an old tab for one of the build before.
+ * TanStack would throw an error with what they wrote.
+ */
+export const findFunction =
+  <Found>(find: FindFunction<Found>): FindFunction<Found> =>
+  async (id, access) => {
+    const notFound = () => new Response("Not found", { status: 404 });
+    if (id in Object.prototype) throw notFound();
+    try {
+      return await find(id, access);
+    } catch (thrown) {
+      throw thrown instanceof Error && thrown.message.endsWith(id) ? notFound() : thrown;
+    }
+  };
+
 interface Asked<Answer> {
   readonly next: () => Promise<Answer>;
   readonly serverFnMeta?: { readonly name?: string };
@@ -52,10 +100,9 @@ export async function watchFunction<Answer>({ next, serverFnMeta }: Asked<Answer
     return await next();
   } catch (thrown) {
     const work = currentWork();
-    const leadsOn = thrown instanceof Response || isRedirect(thrown) || isNotFound(thrown);
     const name = serverFnMeta?.name;
     // A refusal is an answer for the visitor, such as that all seats are taken.
-    if (work && !leadsOn)
+    if (work && !leadsOn(thrown))
       tellFailure(
         "A server function failed",
         work,

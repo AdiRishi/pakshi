@@ -71,7 +71,8 @@ export const worker = createSiteWorker({ site, handler, texts, look });
 
 /**
  * TanStack finds the site's own `src/router.tsx` and `src/start.ts` under these names, or something
- * empty of its own. In a build, Pakshi stands between, and writes a line for what fails there.
+ * empty of its own, and the list of server functions. In a build, Pakshi stands between, and writes a
+ * line for what fails there.
  */
 const between = new Map([
   [
@@ -83,21 +84,35 @@ import { watchRouter } from "pakshi/worker";
 export const getRouter = watchRouter(make);
 `,
   ],
+  [
+    "#tanstack-start-server-fn-resolver",
+    `
+import { getServerFnById as find } from "#tanstack-start-server-fn-resolver";
+import { findFunction } from "pakshi/worker";
+
+export const getServerFnById = findFunction(find);
+`,
+  ],
   // Without a file of the site, TanStack keeps other websites from its server functions by itself.
   [
     "#tanstack-start-entry",
     `
 import * as own from "#tanstack-start-entry";
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
-import { watchFunction } from "pakshi/worker";
+import { watchFunction, watchRequest } from "pakshi/worker";
 
 const watching = createMiddleware({ type: "function" }).server(watchFunction);
+const first = createMiddleware().server(watchRequest);
 const usual = {
   requestMiddleware: [createCsrfMiddleware({ filter: ({ handlerType }) => handlerType === "serverFn" })],
 };
 export const startInstance = createStart(async () => {
   const options = own.startInstance ? await own.startInstance.getOptions() : usual;
-  return { ...options, functionMiddleware: [watching, ...(options.functionMiddleware ?? [])] };
+  return {
+    ...options,
+    requestMiddleware: [first, ...(options.requestMiddleware ?? [])],
+    functionMiddleware: [watching, ...(options.functionMiddleware ?? [])],
+  };
 });
 `,
   ],
