@@ -27,7 +27,7 @@ const idOf = (project: string, id: string) => `${project}_${id}`;
 async function countStarts(env: Counting, project: string, ids: readonly string[]) {
   const usage = usageOf(env, project);
   const limit = { most: workflowsAMinute, seconds: 60 };
-  if (!(await usage.take("workflows", ids.length, limit)))
+  if ((await usage.take("workflows", ids.length, limit)) !== null)
     throw new Error(`${project} has started its ${workflowsAMinute} runs for this minute.`);
   if (!(await usage.openRuns(ids)))
     throw new Error(`${project} has ${openWorkflows} runs of workflows that haven't ended.`);
@@ -78,7 +78,7 @@ export class Workflows extends WorkerEntrypoint<Bindings, ProjectProps> {
   }
 }
 
-type Running = Pick<Bindings, "SITES" | "DIRECTORY" | "USAGE">;
+type Running = Pick<Bindings, "INSTALLATION" | "SITES" | "DIRECTORY" | "USAGE">;
 
 /** What the edge itself does with a run. */
 type Sleeper = Pick<WorkflowStep, "sleep">;
@@ -106,7 +106,7 @@ export async function runForProject(
       await usage.keepRun(instanceId);
       try {
         // SAFETY: The build gives this method to every site's Worker, and so does the placeholder.
-        const answer = await work(siteOf(env.SITES, project) as Fetcher & SiteWorker);
+        const answer = await work(siteOf(env, "SITES", project) as Fetcher & SiteWorker);
         // The directory can be a minute behind.
         if (answer !== offlineAnswer) return;
       } finally {

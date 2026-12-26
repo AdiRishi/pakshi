@@ -12,6 +12,11 @@ export interface OpenedSignIn {
    * the code went out. Whoever opens the page later reads "a…@home.example".
    */
   readonly sentTo: string | null;
+  /**
+   * Why not everybody gets a code at the moment, in their language. It is there while strangers ask for
+   * many codes, and it says who gets one and when to ask again. Show it in place of "We sent an email".
+   */
+  readonly notForAll: string | null;
   /** Where they go afterwards. Give it to `check` and `google`. */
   readonly returnTo: string;
   /** Why they are here again, in their language. It is there once. */

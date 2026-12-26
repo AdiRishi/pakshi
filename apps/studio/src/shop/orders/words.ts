@@ -60,6 +60,7 @@ export const words = inLanguages({
       to_send: "To send",
       to_collect: "To get ready",
       ready: "Ready to collect",
+      part_sent: "Part sent",
       sent: "Sent",
       collected: "Collected",
       cancelled: "Cancelled",
@@ -72,8 +73,18 @@ export const words = inLanguages({
     refund: "Refund…",
 
     send: "Send",
-    sendTitle: (count: number) =>
-      count === 1 ? "Pack it and send it" : `Pack ${count} items and send them`,
+    sendTitle: (count: number, isRest: boolean) =>
+      isRest
+        ? "Pack the rest and send it"
+        : count === 1
+          ? "Pack it and send it"
+          : `Pack ${count} items and send them`,
+    sendPart: "Send only a part…",
+    restWaits: (count: number) =>
+      count === 1 ? "1 item stays here for later." : `${count} items stay here for later.`,
+    parcels: "Parcels",
+    parcel: (number: number) => `Parcel ${number}:`,
+    parcelActions: (number: number) => `What to do with parcel ${number}`,
     tracking: "Tracking number",
     trackingHint: "Scan it or type it. A whole link works too. Leave it empty if there is none.",
     sendWhy: (name: string) => `${name} gets an email that it's on its way.`,
@@ -131,8 +142,10 @@ export const words = inLanguages({
 
     items: "Items",
     wish: (note: string) => `The buyer's wish: ${note}`,
-    cameBack: (count: number) => `${count} came back`,
+    sentOf: (sent: number, waits: number) => `${sent} sent, ${waits} to send`,
+    isGone: "Already sent",
     wasLeftOut: (count: number) => `${count} left out`,
+    cameBack: (count: number) => `${count} came back`,
     itemsMissing: (count: number) => `${count} missing`,
     code: (code: string) => `Discount ${code}`,
     delivery: "Delivery",
@@ -147,6 +160,8 @@ export const words = inLanguages({
     collects: "The buyer collects it",
     copyAddress: "Copy the address",
     buyer: "Buyer",
+    erasedBuyer: "Deleted buyer",
+    erased: "This person was deleted, so their name and address are gone.",
     allOf: (name: string) => `All orders of ${name}`,
     payment: "Payment",
     seePayment: "See the payment",
@@ -164,13 +179,20 @@ export const words = inLanguages({
     saved: "Saved",
     fields: { name: "Name", email: "Email", phone: "Phone", address: "Address" },
 
+    newLink: "Send a new link…",
+    newLinkTitle: "Send the buyer a new link?",
+    newLinkWhy: (name: string) =>
+      `${name} gets an email with a new link to this order. The link in the emails so far stops working, for whoever has it.`,
+    newLinkSend: "Send a new link",
+    newLinkSent: "The new link is on its way",
+
     cancel: "Cancel order…",
     cancelTitle: (number: string) => `Cancel order ${number}?`,
     cancelConfirm: "Cancel the order",
     refundAndCancel: "Refund and cancel",
     cancelRestocks: "Everything in it goes back into the stock.",
-    cancelSent:
-      "It was sent already, so the stock stays as it is. When the parcel comes back, choose “Return…” here.",
+    cancelRestocksRest: "What hasn't been sent goes back into the stock.",
+    cancelSent: "What was sent isn't in the stock. When it comes back, choose “Return…” here.",
     cancelUnpaid: "Nobody can pay it any more. Money that still arrives goes back by itself.",
     isCancelled: (number: string) => `Order ${number} is cancelled`,
 
@@ -202,6 +224,10 @@ export const words = inLanguages({
       paid: (name: string, amount: string) => `${name} paid ${amount}.`,
       ready: "It was ready to be collected.",
       sent: "It was sent.",
+      parcelSent: (number: number) => `Parcel ${number} was sent.`,
+      leftOut: (who: string, things: string) => `${who} left this out, without money: ${things}.`,
+      leftOutWithMoney: (who: string, things: string, amount: string) =>
+        `${who} left this out and asked for ${amount} to go back: ${things}.`,
       collected: "It was collected.",
       back: (who: string, things: string) => `${who} took this back, without money: ${things}.`,
       backWithMoney: (who: string, things: string, amount: string) =>
@@ -270,6 +296,7 @@ export const words = inLanguages({
       to_send: "À envoyer",
       to_collect: "À préparer",
       ready: "Prête à retirer",
+      part_sent: "Envoyée en partie",
       sent: "Envoyée",
       collected: "Retirée",
       cancelled: "Annulée",
@@ -282,8 +309,20 @@ export const words = inLanguages({
     refund: "Rembourser…",
 
     send: "Envoyer",
-    sendTitle: (count: number) =>
-      count === 1 ? "À emballer et à envoyer" : `${count} articles à emballer et à envoyer`,
+    sendTitle: (count: number, isRest: boolean) =>
+      isRest
+        ? "Le reste à emballer et à envoyer"
+        : count === 1
+          ? "À emballer et à envoyer"
+          : `${count} articles à emballer et à envoyer`,
+    sendPart: "N'en envoyer qu'une partie…",
+    restWaits: (count: number) =>
+      count === 1
+        ? "1 article reste ici pour plus tard."
+        : `${count} articles restent ici pour plus tard.`,
+    parcels: "Colis",
+    parcel: (number: number) => `Colis ${number} :`,
+    parcelActions: (number: number) => `Actions pour le colis ${number}`,
     tracking: "Numéro de suivi",
     trackingHint:
       "Scannez-le ou tapez-le. Un lien entier convient aussi. Laissez vide s'il n'y en a pas.",
@@ -344,8 +383,10 @@ export const words = inLanguages({
 
     items: "Articles",
     wish: (note: string) => `Souhait de l'acheteur : ${note}`,
-    cameBack: (count: number) => (count === 1 ? "1 revenu" : `${count} revenus`),
+    sentOf: (sent: number, waits: number) => `Envoyés : ${sent}, à envoyer : ${waits}`,
+    isGone: "Déjà envoyé",
     wasLeftOut: (count: number) => (count === 1 ? "1 retiré" : `${count} retirés`),
+    cameBack: (count: number) => (count === 1 ? "1 revenu" : `${count} revenus`),
     itemsMissing: (count: number) => (count === 1 ? "1 manquant" : `${count} manquants`),
     code: (code: string) => `Réduction ${code}`,
     delivery: "Livraison",
@@ -360,6 +401,8 @@ export const words = inLanguages({
     collects: "L'acheteur vient la chercher",
     copyAddress: "Copier l'adresse",
     buyer: "Acheteur",
+    erasedBuyer: "Acheteur supprimé",
+    erased: "Cette personne a été supprimée, avec son nom et son adresse.",
     allOf: (name: string) => `Toutes les commandes ${de(name)}`,
     payment: "Paiement",
     seePayment: "Voir le paiement",
@@ -377,13 +420,21 @@ export const words = inLanguages({
     saved: "Enregistré",
     fields: { name: "Nom", email: "E-mail", phone: "Téléphone", address: "Adresse" },
 
+    newLink: "Envoyer un nouveau lien…",
+    newLinkTitle: "Envoyer un nouveau lien à l'acheteur ?",
+    newLinkWhy: (name: string) =>
+      `${name} reçoit un e-mail avec un nouveau lien vers cette commande. Le lien des e-mails précédents ne fonctionne plus, pour quiconque l'a.`,
+    newLinkSend: "Envoyer un nouveau lien",
+    newLinkSent: "Le nouveau lien est en route",
+
     cancel: "Annuler la commande…",
     cancelTitle: (number: string) => `Annuler la commande ${number} ?`,
     cancelConfirm: "Annuler la commande",
     refundAndCancel: "Rembourser et annuler",
     cancelRestocks: "Tous les articles retournent en stock.",
+    cancelRestocksRest: "Ce qui n'est pas envoyé retourne en stock.",
     cancelSent:
-      "Elle est déjà envoyée, donc le stock ne change pas. Quand le colis reviendra, choisissez « Retour… » ici.",
+      "Ce qui est envoyé n'est pas en stock. Quand cela reviendra, choisissez « Retour… » ici.",
     cancelUnpaid:
       "Personne ne peut plus la payer. L'argent qui arrive encore repart automatiquement.",
     isCancelled: (number: string) => `La commande ${number} est annulée`,
@@ -417,6 +468,10 @@ export const words = inLanguages({
       paid: (name: string, amount: string) => `${name} a payé ${amount}.`,
       ready: "Elle était prête à retirer.",
       sent: "Elle a été envoyée.",
+      parcelSent: (number: number) => `Le colis ${number} a été envoyé.`,
+      leftOut: (who: string, things: string) => `${who} a retiré ceci, sans argent : ${things}.`,
+      leftOutWithMoney: (who: string, things: string, amount: string) =>
+        `${who} a retiré ceci et demandé un remboursement de ${amount} : ${things}.`,
       collected: "Elle a été retirée.",
       back: (who: string, things: string) => `${who} a repris ceci, sans argent : ${things}.`,
       backWithMoney: (who: string, things: string, amount: string) =>

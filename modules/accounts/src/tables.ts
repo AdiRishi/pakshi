@@ -67,4 +67,31 @@ export const migrations: Migrations = [
       backed_up INTEGER NOT NULL, transports TEXT, created_at TEXT NOT NULL, aaguid TEXT) STRICT`,
     `CREATE INDEX accounts_passkeys_of ON accounts_passkeys (account_id)`,
   ],
+  /* An import asks for each row who had its address before. */
+  ["CREATE INDEX accounts_former_by_address ON accounts_former_addresses (address)"],
+  [
+    /* Marks of the browsers and networks from which somebody has signed in. Whoever comes from one of
+       them still gets a code after strangers have asked for too many. */
+    `CREATE TABLE accounts_places (
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      place TEXT NOT NULL, last_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, place)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX accounts_places_last_at ON accounts_places (last_at)`,
+    /* The codes of the last day that nobody has typed. "mark" is of the address and of the browser that
+       asked, and "network" of its network, so nobody can read them. */
+    `CREATE TABLE accounts_open_codes (
+      id TEXT PRIMARY KEY, mark TEXT NOT NULL, network TEXT NOT NULL,
+      asked_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX accounts_open_codes_asked_at ON accounts_open_codes (asked_at)`,
+    `CREATE INDEX accounts_open_codes_mark ON accounts_open_codes (mark)`,
+  ],
+  [
+    /* Staff make them, such as "Wholesale". */
+    `CREATE TABLE accounts_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE accounts_in_groups (
+      group_id TEXT NOT NULL REFERENCES accounts_groups (id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      PRIMARY KEY (group_id, account_id)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX accounts_in_groups_of ON accounts_in_groups (account_id)`,
+  ],
 ];

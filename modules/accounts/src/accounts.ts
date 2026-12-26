@@ -1,4 +1,5 @@
-import type { Call } from "@repo/module/runtime";
+import type { Values } from "@repo/fields";
+import type { Call, Events, Modules, Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -31,6 +32,17 @@ export class Accounts extends Context.Service<
     ) => Effect.Effect<string | null, SqlError>;
     /** Whether they can sign in here. Somebody without an address can't. */
     readonly canSignIn: (id: string) => Effect.Effect<boolean, SqlError, Call>;
+    /**
+     * Saves somebody from the file of an import, with their address, and gives their ID. Whoever has it,
+     * or alone had it before, gets only what is missing, and so does `known`, the ID of whom an
+     * earlier import made of the same row. Somebody new has no account yet, so nobody hears of them.
+     */
+    readonly bringIn: (
+      person: Values,
+      known?: string | null,
+    ) => Effect.Effect<string, Refusal | SqlError, Call | Events | Modules>;
+    /** How many have an address and can't sign in before somebody invites them. */
+    readonly countUninvited: Effect.Effect<number, SqlError, Call>;
     /** A query that finds a row while this person exists, for a `guard` or `WHERE EXISTS`. */
     readonly exists: (id: string) => Statement<object>;
     /** Another one after each change of what staff see of them, or `null` if they are gone. */

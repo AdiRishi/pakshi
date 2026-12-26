@@ -111,31 +111,33 @@ function Parcels({ chosen, back }: ParcelsProps) {
   async function sendAll(numbers: Readonly<Record<string, string>>) {
     const at = Date.now();
     setDone(0);
-    const failed = await inTurns(parcels, async ({ id }) => {
+    const sent = new Map<Parcel, string>();
+    const failed = await inTurns(parcels, async (parcel) => {
+      const { id } = parcel;
       try {
         const tracking = numbers[id]?.trim() || null;
-        await api.call("orders.send", { id, tracking, canTakeBack: true });
+        const answer = await api.call("orders.send", { id, tracking, canTakeBack: true });
+        sent.set(parcel, answer.parcel);
       } finally {
         setDone((now = 0) => now + 1);
       }
     });
     setDone(undefined);
     await refreshShopAndMoney(client);
-    const sent = parcels.filter((parcel) => !failed.has(parcel));
     if (!failed.size) {
       const justDone = {
-        orders: sent.map(({ id, name }) => ({ id, name })),
+        orders: [...sent].map(([{ id, name }, parcel]) => ({ id, name, parcel })),
         step: "sent",
         at,
       } as const;
       await navigate({ to: "/orders", search: { list: "to_send" }, state: { justDone } });
       return undefined;
     }
-    if (sent.length) toast.success(text.areSent(sent.length, number(sent.length)));
+    if (sent.size) toast.success(text.areSent(sent.size, number(sent.size)));
     const status = new Map<Parcel, OrderStatus>();
     await inTurns([...failed.keys()], async (parcel) => {
       const now = await api.call("orders.get", { order: parcel.name });
-      if (now.status !== "to_send") status.set(parcel, now.status);
+      if (now.status !== "to_send" && now.status !== "part_sent") status.set(parcel, now.status);
     });
     setGone((now) => [...now, ...[...status].map(([{ name }, is]) => ({ name, is }))]);
     const left = [...failed].filter(([parcel]) => !status.has(parcel));

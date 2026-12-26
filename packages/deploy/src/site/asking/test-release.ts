@@ -1,4 +1,8 @@
-import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
+import {
+  whichReleasePath,
+  versionHeaderName,
+  whichVersionHeaderName,
+} from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schedule from "effect/Schedule";
@@ -7,23 +11,24 @@ import * as Schema from "effect/Schema";
 import { DefinitionRefused, SiteCrashed } from "../errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
 
-/** The site passes this on to the Runtime, which answers with the props of the site's binding. */
-export const releasePath = "/pakshi/release";
 const Answer = Schema.fromJsonString(Schema.Struct({ release: Schema.Int }));
-const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));
+const Refused = Schema.fromJsonString(
+  Schema.Struct({ refused: Schema.String, release: Schema.Int }),
+);
 
-/** The number of the release that gave an answer. */
-export const readRelease = Effect.fnUntraced(function* ({
-  status,
-  text,
-}: {
-  readonly status: number;
-  readonly text: string;
-}) {
+/**
+ * The number of the release that gave an answer. For some seconds, a server can still have the site
+ * from before, and that the Runtime refuses it says nothing about the one that is `wanted`.
+ */
+export const readRelease = Effect.fnUntraced(function* (
+  { status, text }: { readonly status: number; readonly text: string },
+  wanted?: number,
+) {
   if (status === 422) {
-    const { refused } = yield* Schema.decodeEffect(Refused)(text).pipe(
+    const { refused, release } = yield* Schema.decodeEffect(Refused)(text).pipe(
       Effect.mapError(() => new NotYet({ last: `HTTP ${status}` })),
     );
+    if (wanted !== undefined && release !== wanted) return release;
     return yield* new DefinitionRefused({ reason: refused });
   }
   if (status !== 200) return yield* new NotYet({ last: `HTTP ${status}` });
@@ -89,9 +94,9 @@ export const testRelease = Effect.fn("testRelease")(function* <E, R>({
   yield* keepAsking(
     "The new version of the site",
     Effect.gen(function* () {
-      const answer = yield* open(releasePath);
+      const answer = yield* open(whichReleasePath);
       if (answer.status === 500) return yield* releaseCrashed(answer.status);
-      const answered = yield* readRelease(answer);
+      const answered = yield* readRelease(answer, release);
       if (answered !== release) return yield* new NotYet({ last: `release ${answered}` });
     }),
   );
@@ -116,7 +121,9 @@ const quietRounds = 12;
 
 /** Waits until every visitor of an address gets the release. `false` if some may still not. */
 export const waitEverywhere = Effect.fn("waitEverywhere")(function* (url: string, release: number) {
-  const ask = Effect.flatMap(askWorker(HttpClientRequest.get(url + releasePath)), readRelease);
+  const ask = Effect.flatMap(askWorker(HttpClientRequest.get(url + whichReleasePath)), (answer) =>
+    readRelease(answer, release),
+  );
   return yield* keepAsking(
     "The site",
     Effect.gen(function* () {

@@ -86,11 +86,14 @@ export const studio = contract("studio", {
         /** The first is the one that everything falls back to. */
         languages: Schema.NonEmptyArray(Schema.String),
         collections: Schema.Array(Collection),
-        /** `null` without accounts, or if this person can't see people. */
+        /** `null` with neither accounts nor a shop, or if this person can't see people. */
         accounts: Schema.NullOr(
           Schema.Struct({
-            /** `invited` lets nobody in whom staff or the site's code didn't add. */
-            join: JoinSchema,
+            /**
+             * `invited` lets nobody in whom staff or the site's code didn't add. `null` for a shop
+             * where nobody can sign in, whose people are those who have bought.
+             */
+            join: Schema.NullOr(JoinSchema),
             /**
              * What the site keeps about each person besides a name and an email address. The person
              * can't change a field with `visitor: "read"`, and staff can.

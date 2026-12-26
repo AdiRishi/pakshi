@@ -12,7 +12,6 @@ import * as Schema from "effect/Schema";
 import { maySignIn } from "../people/may-sign-in.ts";
 import { sessionLasts } from "../sessions/sessions.ts";
 import { codeDigits, codeMinutes } from "./digits.ts";
-import { guessesInDay } from "./limits.ts";
 import type { CodeFor } from "./stored-code.ts";
 
 /** The only addresses of Better Auth that are served are below it, and only Google leads to one. */
@@ -270,8 +269,9 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
       emailOTP({
         otpLength: codeDigits,
         expiresIn: codeMinutes * 60,
-        // Our own limits stop whoever guesses, and tell a stranger from the owner. This one can't.
-        allowedAttempts: guessesInDay,
+        // Our own limits count every guess, and tell a stranger from the owner. This one would end the
+        // code that the owner holds, so nobody ever reaches it.
+        allowedAttempts: 1_000_000,
         storeOTP: "encrypted",
         // Nothing asks for it. Our operation sends the code, because it hears if that fails.
         sendVerificationOTP: async () => {},

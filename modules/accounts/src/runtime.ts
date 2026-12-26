@@ -1,4 +1,4 @@
-export { accountPages, accountsModule, signedInLayer } from "./module.ts";
+export { accountPages, accountsModule, groupsModule, signedInLayer } from "./module.ts";
 export { rateLimitModule } from "./rate-limit.ts";
 export { tokenIn } from "./sessions/sessions.ts";
 export { Auth } from "./sign-in/auth.ts";

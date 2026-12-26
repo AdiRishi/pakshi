@@ -2,7 +2,8 @@ import { setTimeout } from "node:timers/promises";
 
 import { expect, it } from "vitest";
 
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { scriptOf } from "./fake-cloud.ts";
+import { buildOf, foundBy, openWalks, runtimeOf } from "./project.ts";
 
 const search = { articles: ["title"] };
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
@@ -136,9 +137,9 @@ it("gives a deployed site the bindings of a newer Pakshi Cloud", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
   const { scripts } = walks.account;
-  const live = scripts.get("sites/walks")!;
+  const live = scripts.get(scriptOf.site("sites", "walks"))!;
   const tags = live.tags.map((tag) => tag.replace(/^settings.*/u, "settings=earlier"));
-  scripts.set("sites/walks", { ...live, tags });
+  scripts.set(scriptOf.site("sites", "walks"), { ...live, tags });
   expect(await walks.converge()).toEqual(done(2));
 });
 
@@ -176,7 +177,7 @@ it("gives no empty database to a project whose records are in D1", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
   const [key, runtime] =
-    [...walks.account.scripts].find(([name]) => name.endsWith("runtimes/walks")) ?? [];
+    [...walks.account.scripts].find(([name]) => name.endsWith(scriptOf.runtime("walks"))) ?? [];
   if (!key || !runtime) throw new Error("The project has no Runtime.");
   // As it was before the databases moved into objects.
   walks.account.scripts.set(key, { ...runtime, migrationTag: null, classes: [] });
@@ -450,4 +451,27 @@ it("never touches a project with the same name, and finds what has no record", a
     behind,
     problems: [expect.stringContaining("Artifacts: Edit")],
   });
+});
+
+it("replaces a live Runtime that answers nothing any more", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("old"), "first");
+  const first = runtimeOf("first").version;
+  const fetch: typeof walks.account.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const [database] = walks.account.databases.values();
+    const { pathname } = new URL(request.url);
+    // The object gives the new release its own version, also when it goes live.
+    const asked =
+      pathname === "/deploy/activate"
+        ? null
+        : (request.headers.get("Pakshi-Version") ?? database?.liveRuntime ?? first);
+    return pathname.startsWith("/deploy/") && asked === first
+      ? new Response("broken", { status: 500 })
+      : walks.account.fetch(request);
+  };
+  await walks.wantBuild(buildOf("new"), "second");
+  await walks.cloudWith(fetch).converge(walks.project, walks.record);
+  expect(await walks.page()).toMatchObject({ page: "new" });
+  expect(walks.activated()).toBe(2);
 });

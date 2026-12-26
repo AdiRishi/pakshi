@@ -36,6 +36,7 @@ import { isSame } from "../saving/merge.ts";
 import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
+import { additionsTo } from "../shop/products/additions.tsx";
 import { Addresses } from "./addresses.tsx";
 import { entryQuery } from "./data.ts";
 import {
@@ -70,6 +71,7 @@ import { EntryMark } from "./state.tsx";
 import { useTree } from "./tree.tsx";
 import { useDraft } from "./use-draft.ts";
 import { useEntryMenu } from "./use-entry-menu.tsx";
+import { useEditorWords } from "./use-list-words.ts";
 import { useOnline, versionsQuery } from "./use-online.ts";
 import { NotSaved, useSteps, type Step } from "./use-publish.ts";
 import { Versions } from "./versions.tsx";
@@ -157,7 +159,7 @@ type Asked =
 const noSeo: Seo = { title: null, description: null, image: null };
 
 function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
-  const text = useWords(words);
+  const text = useEditorWords(collection.name);
   const { momentInside } = useFormat();
   const { languages } = useSite();
   const client = useQueryClient();
@@ -212,6 +214,9 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const sharing = useSharingFields();
   const isOnline = Boolean(state?.published.length);
   const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
+  /** What counts as soon as it is saved, such as how many there are of a product. */
+  const numbers = additionsTo(name).useNumbers(id, isOnline);
+  const hasNumbers = numbers.count > 0;
 
   const { data: unfinished } = useQuery({
     queryFn: () => api.call("content.unfinished", { ...entry, language }),
@@ -291,13 +296,31 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     });
   }
 
+  const review = state?.review;
+  const isWritten = made === "single" || state !== null || draft.isUnsaved;
+  const canSend =
+    !isLost && isEdited && isWritten && (can.publish || (can.change && review?.kind !== "asked"));
+  const saveNumbers = async () => {
+    await numbers.save();
+  };
   const saving: SavingOptions = {
-    ...(can.publish
+    ...(!canSend
       ? {
-          submit: text.publish,
-          needsPerson: { kind: "publish", consequence: text.keptWhy },
+          submit: numbers.says.save,
+          needsPerson: {
+            kind: "publish",
+            consequence: numbers.says.waiting,
+          },
         }
-      : { submit: text.askReview, note: text.askReviewWhy }),
+      : can.publish
+        ? {
+            submit: text.publish,
+            needsPerson: {
+              kind: "publish",
+              consequence: hasNumbers ? `${text.keptWhy} ${numbers.says.waiting}` : text.keptWhy,
+            },
+          }
+        : { submit: text.askReview, note: text.askReviewWhy }),
     kept: {
       discard:
         online && changed.length
@@ -312,6 +335,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               },
             }
           : undefined,
+      also: canSend && hasNumbers ? { label: numbers.says.save, onAction: saveNumbers } : undefined,
     },
   };
   const more = useEntryMenu({
@@ -324,11 +348,9 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     runStep,
     onOpen: askTo,
   });
-  const review = state?.review;
   const usual = asksLanguage ? languagesToOffer(collection, languages, language) : languages;
   const offered = review?.kind === "asked" ? review.languages : usual;
   const pageOnline = state?.published.find((one) => one.language === language)?.page;
-  const isWritten = made === "single" || state !== null || draft.isUnsaved;
 
   const place: Editing = {
     collection: name,
@@ -549,6 +571,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               {explain(error)} {text.failedWhy}
             </Notice>
           )}
+          {numbers.error && <Notice tone="bad">{explain(numbers.error)}</Notice>}
           {problems.length > 0 && <Notice tone="bad">{text.unfinished(problems.length)}</Notice>}
           {changed.length > 0 && (
             <div>
@@ -585,17 +608,17 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         <Form
           form={{
             id: formId,
-            hasChanges:
-              !isLost &&
-              isEdited &&
-              isWritten &&
-              (can.publish || (can.change && review?.kind !== "asked")),
+            hasChanges: canSend || hasNumbers,
             isSaving: isSending,
             isReceiving: false,
             problem: undefined,
             refusals: tries,
-            check: () => true,
+            check: () => !numbers.isWrong,
             send: async () => {
+              if (!canSend) {
+                await numbers.save();
+                return false;
+              }
               askTo(can.publish ? "publish" : "ask_review");
               // The question says how it went.
               return false;
@@ -632,14 +655,16 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             </div>
           )}
           <EditingProvider value={place}>
-            <EntryFields
-              collection={collection}
-              id={id}
-              draft={draft}
-              all={now}
-              language={language}
-              addresses={opened?.addresses ?? []}
-            />
+            {numbers.wrap(
+              <EntryFields
+                collection={collection}
+                id={id}
+                draft={draft}
+                all={now}
+                language={language}
+                addresses={opened?.addresses ?? []}
+              />,
+            )}
           </EditingProvider>
           {path !== null && (
             <div className="border-border grid gap-1 border-t pt-3">
@@ -687,7 +712,10 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           asksLanguages={asksLanguage}
           standingOf={standing}
           changed={changed.map(nameOfKey)}
+          also={asked === "publish" && hasNumbers ? numbers.says.savedFirst : undefined}
           onStep={async (step) => {
+            // They count at once anyway, and nothing goes online with a number that is refused.
+            if (step.kind === "publish" && hasNumbers && !(await numbers.save())) return;
             if (!(await run(step))) return;
             if (step.kind === "schedule") toast.success(text.isPlanned(momentInside(step.at)));
             else toast.success(step.kind === "publish" ? text.isOnline : text.isAsked);
@@ -773,7 +801,10 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           />
         </SidePanel>
       )}
-      <LeaveGuard isUnsaved={async () => !(await draft.save())} warns={draft.isUnsaved} />
+      <LeaveGuard
+        isUnsaved={async () => !(await draft.save()) || hasNumbers}
+        warns={draft.isUnsaved || hasNumbers}
+      />
     </Page>
   );
 }

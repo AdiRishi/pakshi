@@ -5,18 +5,32 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { orderNews, orderReady, orderSent, orderUnpaid, readyNews, sentNews } from "./emails.ts";
-import { orderById, type OrderRow } from "./rows.ts";
+import {
+  orderLink,
+  orderNews,
+  orderReady,
+  orderSent,
+  orderUnpaid,
+  readyNews,
+  sentNews,
+} from "./emails.ts";
+import { parcelById } from "./parcels.ts";
+import { orderById } from "./rows.ts";
 
-const About = Schema.Literals(["sent", "ready", "unpaid"]);
-export type About = typeof About.Type;
+/** What happened, and the parcel that it happened to, if it is about one. */
+const About = Schema.Union([
+  Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
+  Schema.Struct({ about: Schema.Literals(["unpaid", "link"]), parcel: Schema.Null }),
+]);
+type About = typeof About.Type;
 
 /**
- * Tells the buyer that their order was sent, that they can come for it, or that it ended unpaid. `mail`
- * names one email, which goes out once.
+ * Tells the buyer that a parcel was sent, that they can come for their order, that it ended unpaid, or that
+ * it has a new link.
+ * `mail` names one email, which goes out once.
  */
 export const tellBuyerJob = call("shop.tell_buyer", {
-  input: { order: Schema.String, about: About, mail: Schema.String },
+  input: { order: Schema.String, what: About, mail: Schema.String },
   output: Schema.Void,
 });
 
@@ -26,32 +40,30 @@ const mindChanges = 30_000;
 /** Emails the buyer once a batch is saved, or a little later. */
 export const emailBuyer = Effect.fnUntraced(function* (
   order: string,
-  about: About,
+  what: About,
   canTakeBack = false,
 ) {
   const at = canTakeBack && new Date((yield* Clock.currentTimeMillis) + mindChanges);
-  const email = { order, about, mail: crypto.randomUUID() };
+  const email = { order, what, mail: crypto.randomUUID() };
   const jobs = yield* Jobs;
-  return yield* jobs.save(tellBuyerJob, email, { key: `${order} ${about}`, ...(at && { at }) });
+  const key = `${what.parcel ?? order} ${what.about}`;
+  return yield* jobs.save(tellBuyerJob, email, { key, ...(at && { at }) });
 });
-
-/** Whether the email is still true. Staff can have taken the step back since. */
-const isStill = ({ status, fulfilment_state: state }: OrderRow, about: About) => {
-  if (about === "unpaid") return status === "cancelled";
-  return status === "placed" && state === (about === "sent" ? "sent" : "packed");
-};
 
 export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
   order: id,
-  about,
+  what,
   mail,
 }: {
   order: string;
-  about: About;
+  what: About;
   mail: string;
 }) {
   const order = yield* orderById(id);
-  if (!order || order.email === null || !isStill(order, about)) return;
+  if (!order || order.email === null) return;
+  // Staff can have taken the step back since, and then it isn't true any more.
+  if (what.about !== "link" && order.status !== (what.about === "unpaid" ? "cancelled" : "placed"))
+    return;
   const { tell } = yield* Email;
   const sending = {
     to: order.email,
@@ -59,15 +71,21 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     once: `shop:about:${mail}`,
     secret: false,
   } as const;
-  const send = {
-    sent: Effect.flatMap(sentNews(order), (news) => tell(orderSent, news, sending)),
-    ready: Effect.flatMap(readyNews(order), (news) => tell(orderReady, news, sending)),
-    unpaid: Effect.flatMap(orderNews(order), (news) => tell(orderUnpaid, news, sending)),
-  };
-  const { sql } = yield* Database;
-  yield* send[about].pipe(
-    Effect.andThen(sql`UPDATE shop_orders SET told_at = ${yield* Clock.currentTimeMillis}
-      WHERE id = ${id}`),
+  const send = Effect.gen(function* () {
+    if (what.parcel === null) {
+      const about = what.about === "unpaid" ? orderUnpaid : orderLink;
+      return yield* tell(about, yield* orderNews(order), sending);
+    }
+    const parcel = yield* parcelById(id, what.parcel);
+    if (parcel?.state !== (what.about === "sent" ? "sent" : "packed")) return;
+    yield* what.about === "sent"
+      ? tell(orderSent, yield* sentNews(order, parcel), sending)
+      : tell(orderReady, yield* readyNews(order), sending);
+    const { sql } = yield* Database;
+    yield* sql`UPDATE shop_parcels SET told_at = ${yield* Clock.currentTimeMillis}
+      WHERE id = ${parcel.id}`;
+  });
+  yield* send.pipe(
     // The site has no email any more, or the address can't be one.
     Effect.catchTag("Refusal", (refusal) =>
       log.warning("An email about an order wasn't sent", refusal),

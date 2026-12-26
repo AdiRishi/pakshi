@@ -66,8 +66,11 @@ export const namesOf = ({ id }: Project) =>
 export const nameInMark = (mark: string) =>
   mark.startsWith(markStart) ? mark.slice(markStart.length) : null;
 
+/** An encoded name can't end the host, so what is sent there never reaches somebody else. */
+export const addressAt = (name: string, domain: string) =>
+  `https://${encodeURIComponent(name)}.${domain}`;
 /** Where the edge always finds the site, also if it has a domain of its own. */
 export const siteAddress = ({ name }: Project) =>
-  Effect.map(Platform, ({ sitesDomain }) => `https://${name}.${sitesDomain}`);
+  Effect.map(Platform, ({ sitesDomain }) => addressAt(name, sitesDomain));
 export const studioAddress = ({ name }: Project) =>
-  Effect.map(Platform, ({ studioDomain }) => `https://${name}.${studioDomain}`);
+  Effect.map(Platform, ({ studioDomain }) => addressAt(name, studioDomain));

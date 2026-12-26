@@ -1,8 +1,11 @@
+import { access } from "@repo/access/contract";
+import { pointingOf } from "@repo/accounts";
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, forgetThings } from "@repo/module/runtime";
+import { ask, Call, Database, forgetThings, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
@@ -106,6 +109,7 @@ export const partsFor = Effect.fnUntraced(function* (
       ...uses.flat(),
       ...lines.flat(),
       ...erased.map(({ last }) => run(last)),
+      { look: forgetHeld(erased.map(({ collection }) => collection.name)) },
       run({ text: "DELETE FROM pakshi_erased" }),
     ];
   });
@@ -126,6 +130,19 @@ export const partsFor = Effect.fnUntraced(function* (
     { look: finish(collections) },
   ];
   return parts;
+});
+
+const readErased = rowsOf(Schema.Struct({ collection: Schema.String, id: Schema.String }));
+
+/** What a family held goes with it. */
+const forgetHeld = Effect.fnUntraced(function* (names: readonly string[]) {
+  const pointed = new Set(pointingOf((yield* Call).release.definition).map(({ to }) => to));
+  if (!names.some((name) => pointed.has(name))) return;
+  const { sql } = yield* Database;
+  const gone = yield* readErased(sql`SELECT collection, id FROM pakshi_erased`);
+  for (const [collection, rows] of Map.groupBy(gone, (one) => one.collection))
+    if (pointed.has(collection))
+      yield* ask(access, "forget", { collection, ids: rows.map(({ id }) => id) });
 });
 
 const collectionsOf = (changes: readonly Change[]): readonly Collection[] => [
@@ -163,7 +180,12 @@ const accountsIn = (changes: readonly Change[]): readonly Named[] =>
         const id = values[key];
         return Predicate.isString(id) ? [{ name, id }] : [];
       });
-    const owner = "record" in change ? change.record.accountId : null;
+    const owner =
+      "record" in change
+        ? change.record.accountId
+        : "edit" in change
+          ? (change.edit.accountId ?? null)
+          : null;
     const named = idsIn(
       "record" in change ? change.record.values : "edit" in change ? change.edit.values : {},
     );

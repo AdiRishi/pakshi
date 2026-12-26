@@ -26,7 +26,7 @@ import type { Email } from "./features/email.ts";
 import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
-import type { Shop, ShopSystem } from "./features/shop.ts";
+import type { ProductOf, Shop, ShopSystem } from "./features/shop.ts";
 import type { EventsOf, HandlerWithoutName, NeedsFeature, NoSuchEvent } from "./handlers/events.ts";
 import type { SignedAs } from "./handlers/signatures.ts";
 import type { StaffMember } from "./handlers/staff.ts";
@@ -54,7 +54,12 @@ type SecretName<S extends SiteDefinition> = S["secrets"] extends readonly string
 /** What `site` and `site.system` both have, with the same names. */
 interface Parts<S extends SiteDefinition, A extends Actor> {
   /** Each collection from `data`. In a page, what staff published and the visitor's own records. */
-  readonly data: DataClient<S["data"], A, PersonOf<S>, Language<S>>;
+  readonly data: DataClient<
+    S["data"],
+    A,
+    { account: PersonOf<S>; product: ProductOf<S> },
+    Language<S>
+  >;
   /**
    * Saves several changes together, or none of them. Read what you need before it, and use `if` to
    * stop when something changed since. Refusals: those of the writes in it.

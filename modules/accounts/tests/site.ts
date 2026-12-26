@@ -16,6 +16,7 @@ import {
   answerTo,
   ask,
   Bucket,
+  CodesADay,
   Database,
   type Module,
   Settings,
@@ -38,6 +39,7 @@ import {
   accountsModule,
   Auth,
   countPasskeyOwners,
+  groupsModule,
   linkForAccount,
   tokenIn,
   signedInLayer,
@@ -88,6 +90,8 @@ interface Options {
   readonly texts?: NonNullable<SiteDefinition["texts"]>;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
   readonly refusesEmails?: string;
+  /** What its host sends in a day. */
+  readonly codesADay?: number;
 }
 
 const refusing = (code: string) =>
@@ -115,6 +119,15 @@ const cartsModule: Module<Database> = {
     answerTo(accounts, "erased", ({ account }) =>
       onCarts((sql) => sql`DELETE FROM carts WHERE owner = ${account}`),
     ),
+    answerTo(accounts, "sets", () =>
+      Effect.succeed([
+        {
+          name: "buyers",
+          needs: "orders.read" as const,
+          isIn: "accounts.id IN (SELECT owner FROM carts)",
+        },
+      ]),
+    ),
     answerTo(accounts, "section", () => Effect.succeed([html`<section>Payments</section>`])),
   ],
 };
@@ -129,6 +142,7 @@ export async function openSite({
   languages = ["en-GB", "fr"],
   texts = {},
   refusesEmails,
+  codesADay,
 }: Options = {}) {
   const site = await openModules({
     definition: definitionWith(settings, { timeZone, pages: ownPages, languages, texts }),
@@ -137,6 +151,7 @@ export async function openSite({
       emailModule<never>(() => []),
       filesModule,
       accountsModule,
+      groupsModule,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       cartsModule,
     ],
@@ -159,6 +174,7 @@ export async function openSite({
             filesLayer({ bucket: env.FILES, secret }),
             Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
             Layer.succeed(Bucket, env.FILES),
+            Layer.succeed(CodesADay, { most: codesADay ?? null }),
           ),
         ),
       ),

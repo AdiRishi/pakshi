@@ -5,19 +5,13 @@ import { choosing, defineModule, type Module } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 
 import { orders as contract, OrdersAsked } from "../contract/orders.ts";
+import { countForPeople } from "../customers/orders-of.ts";
+import { cancelOrder, changeBuyer, replaceLink } from "../staff/change.ts";
 import { allOrders, chooseOrders, countWaiting, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
 import { showOrder, showSlips } from "../staff/orders.ts";
 import { priceThings, takeBack, takeBackAndRefund } from "../staff/returns.ts";
-import {
-  cancelOrder,
-  changeBuyer,
-  correctSent,
-  markCollected,
-  markReady,
-  markSent,
-  stepBack,
-} from "../staff/send.ts";
+import { correctSent, markCollected, markReady, markSent, stepBack } from "../staff/send.ts";
 
 const { operations, chooses } = defineModule(contract, {
   migrations: [],
@@ -25,6 +19,7 @@ const { operations, chooses } = defineModule(contract, {
   handlers: {
     list: listOrders,
     waiting: countWaiting,
+    of_people: countForPeople,
     get: showOrder,
     slips: showSlips,
     send: markSent,
@@ -33,6 +28,7 @@ const { operations, chooses } = defineModule(contract, {
     collected: markCollected,
     step_back: stepBack,
     change_buyer: changeBuyer,
+    new_link: replaceLink,
     price_of: priceThings,
     take_back: takeBack,
     take_back_and_refund: takeBackAndRefund,

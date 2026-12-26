@@ -2,6 +2,7 @@ import { productsCollection } from "@repo/definition";
 import { nameOfThing } from "@repo/definition/values";
 import { Mark, Section, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
+import clsx from "clsx";
 import { ImageOff } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -17,8 +18,13 @@ import { words } from "./words.ts";
 export function Items({ order }: { order: Order }) {
   const text = useWords(words);
   const hasPictures = order.lines.some(({ image }) => image);
-  // Whoever packs only sees what goes into the parcel.
-  const lines = isStillHere(order) ? order.lines.filter(({ left }) => left > 0) : order.lines;
+  // Whoever packs sees first what still goes out, and nothing of what was left out.
+  const lines = isStillHere(order)
+    ? [
+        ...order.lines.filter(({ toSend }) => toSend > 0),
+        ...order.lines.filter(({ toSend, withBuyer }) => toSend === 0 && withBuyer > 0),
+      ]
+    : order.lines;
   const [first, ...others] = lines;
   // A wish that stands at every item is one for the whole order, and is read once.
   const wish = others.length > 0 && others.every(({ note }) => note === first?.note) && first?.note;
@@ -33,6 +39,7 @@ export function Items({ order }: { order: Order }) {
             isHere={isStillHere(order)}
             hasPicture={hasPictures}
             hasWish={!wish}
+            isCancelled={order.status === "cancelled"}
           />
         ))}
       </ul>
@@ -49,21 +56,24 @@ interface ItemProps {
   hasPicture: boolean;
   /** Whether its wish stands here, and not above all items. */
   hasWish: boolean;
+  /** Of a cancelled order, nobody left anything out in particular. */
+  isCancelled: boolean;
 }
 
 const Wish = ({ note }: { note: string }) => (
   <p className="bg-muted rounded-ui px-2.5 py-1.5">{useWords(words).wish(note)}</p>
 );
 
-function Item({ line, isHere, hasPicture, hasWish }: ItemProps) {
+function Item({ line, isHere, hasPicture, hasWish, isCancelled }: ItemProps) {
   const text = useWords(words);
   const money = useMoney();
   const products = useCollection(productsCollection);
-  const { product, image, sku, note, quantity, left, returned, missing, total } = line;
-  const count = isHere ? left : quantity;
+  const { product, image, sku, note, missing, total } = line;
+  const { quantity, toSend, withBuyer, cancelled, returned } = line;
+  const count = isHere ? toSend : quantity;
   const name = nameOfThing(line);
   return (
-    <li className="flex gap-3 py-3">
+    <li className={clsx("flex gap-3 py-3", isHere && toSend === 0 && "text-muted-foreground")}>
       {hasPicture &&
         (image ? (
           <img src={image.$image.url} alt="" className="bg-muted size-14 shrink-0 object-cover" />
@@ -93,11 +103,15 @@ function Item({ line, isHere, hasPicture, hasWish }: ItemProps) {
         </span>
         {sku && <span className="text-muted-foreground select-all">{sku}</span>}
         {missing > 0 && <Mark tone="bad">{text.itemsMissing(missing)}</Mark>}
-        {returned > 0 && (
+        {isHere && withBuyer > 0 && (
           <span className="text-muted-foreground">
-            {isHere ? text.wasLeftOut(returned) : text.cameBack(returned)}
+            {toSend > 0 ? text.sentOf(withBuyer, toSend) : text.isGone}
           </span>
         )}
+        {cancelled > 0 && !isCancelled && (
+          <span className="text-muted-foreground">{text.wasLeftOut(cancelled)}</span>
+        )}
+        {returned > 0 && <span className="text-muted-foreground">{text.cameBack(returned)}</span>}
         {note && hasWish && <Wish note={note} />}
       </div>
       <span className="shrink-0 tabular-nums">{money(total)}</span>

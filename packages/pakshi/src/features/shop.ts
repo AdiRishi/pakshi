@@ -33,17 +33,26 @@ export interface ProductBase {
   readonly title: string;
   readonly description: RichTextValue;
   readonly images: readonly ImageValue[];
-  readonly categories: readonly Category[];
+  /** Those that staff chose on its page. It is also in every category that one of them is inside of. */
+  readonly categories: readonly CategoryName[];
+  /** What staff wrote, such as ["linen", "summer"]. */
+  readonly tags: readonly string[];
   /** The lowest price of its variants. */
   readonly from: Money;
   /** Such as [{ name: "Size", values: ["S", "M"] }]. Empty when there is one variant. */
   readonly options: readonly { readonly name: string; readonly values: readonly string[] }[];
   readonly variants: readonly Variant[];
 }
-export interface Category {
-  /** Names it in an address, and in `products.list({ category })`. */
+export interface CategoryName {
+  /** Names it in an address, and in `products.list({ category })`. It never has a slash. */
   readonly slug: string;
   readonly title: string;
+}
+export interface Category extends CategoryName {
+  /** The `slug` of the category that it is inside of, or `null`. */
+  readonly parent: string | null;
+  readonly image: ImageValue | null;
+  readonly description: string | null;
 }
 export interface Variant {
   readonly id: string;
@@ -81,13 +90,24 @@ export interface Order {
   readonly id: string;
   /** Short, for people: "1042". */
   readonly number: string;
+  /**
+   * The page of the order, for its buyer. Whoever has this address sees the order, so send it to nobody
+   * else, as in a message by WhatsApp.
+   */
+  readonly url: string;
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
-  readonly status: "unpaid" | "paid" | "sent" | "collected" | "cancelled";
+  readonly status: "unpaid" | "paid" | "part_sent" | "sent" | "collected" | "cancelled";
   readonly lines: readonly {
+    readonly id: string;
     readonly title: string;
     readonly options: { readonly [name: string]: string };
+    /** As it was ordered. */
     readonly quantity: number;
-    /** How many of them came back. */
+    /** How many the shop left out, or never sent because the order was cancelled. */
+    readonly cancelled: number;
+    /** How many have left in parcels. */
+    readonly sent: number;
+    /** How many of these came back. */
     readonly returned: number;
     readonly note: string | null;
     /** What the buyer paid for all of them, after the discount. */
@@ -100,20 +120,67 @@ export interface Order {
   readonly address: Omit<Address, "name" | "phone"> | null;
   readonly buyer: { readonly name: string; readonly email: string };
   readonly accountId: string | null;
-  /** The number of the parcel at the courier, or `null` if staff typed none. */
-  readonly tracking: string | null;
-  /** Where the buyer can follow it, or `null`. */
-  readonly trackingUrl: string | null;
+  /** Those that have left, the first one first. An order can leave in several. */
+  readonly parcels: readonly {
+    /** Its place among the parcels of the order, from 1. */
+    readonly number: number;
+    readonly things: readonly {
+      /** The `id` of the line. */
+      readonly line: string;
+      readonly title: string;
+      readonly options: { readonly [name: string]: string };
+      readonly quantity: number;
+    }[];
+    /** Its number at the courier, or `null` if staff typed none. */
+    readonly tracking: string | null;
+    /** Where the buyer can follow it, or `null`. */
+    readonly trackingUrl: string | null;
+    readonly sentAt: Date;
+  }[];
   readonly createdAt: Date;
 }
-type ProductOf<S extends SiteDefinition> = Simplify<
+/**
+ * An order as its page shows it, to whoever has the address. It has no email address and no account. For
+ * those, `site.system.shop.orders.get` takes its `id`.
+ */
+export interface OpenedOrder extends Omit<Order, "buyer" | "accountId"> {
+  /** `null` once `leftOut` says so. */
+  readonly buyerName: string | null;
+  /**
+   * The name, the address and the tracking are there until 30 days after all of the order was sent, or it
+   * was collected or cancelled. Then this isn't `null`, and `signInUrl` is where its buyer signs in to see all of it. That
+   * is `null` on a site without accounts.
+   */
+  readonly leftOut: { readonly signInUrl: string | null } | null;
+  /**
+   * What the buyer still has to pay, and where. `null` if that is nothing, and also while the money is on
+   * its way. The `status` is `"unpaid"` then.
+   */
+  readonly toPay: { readonly amount: Money; readonly url: string } | null;
+  /** What the buyer has back. */
+  readonly refunded: Money;
+  /** What is on its way back to them. */
+  readonly goingBack: Money;
+  /** Where they come for it and when, as staff wrote it, or `null` if it is sent to them. */
+  readonly collect: { readonly place: string; readonly isReady: boolean } | null;
+}
+export type ProductOf<S extends SiteDefinition> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
 >;
 /** Which products. */
 interface Among {
-  /** The `slug` of a category. */
+  /**
+   * The `slug` of a category, which also has the products of those inside of it. The ones that staff
+   * put first come first.
+   */
   category?: string;
   search?: string;
+  /** Capital letters make no difference. */
+  tag?: string;
+  /** Only products with a variant that has all of these, as in `{ Size: "M", Colour: "Moss" }`. */
+  options?: { readonly [name: string]: string };
+  /** Only products with something left. With `options`, that very variant has to be there. */
+  inStock?: boolean;
 }
 /** What `site.shop` and `site.system.shop` both have. */
 interface Goods<S extends SiteDefinition> {
@@ -131,13 +198,31 @@ interface Goods<S extends SiteDefinition> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S>>;
   };
-  /** All of them, in the order of their titles, for a menu. */
+  /** All of them for a menu. Each is followed by those that are inside of it, whose `parent` is its slug. */
   categories(options?: InLanguage<Language<S>>): Promise<readonly Category[]>;
 }
-/** Which orders. One that is packed and not sent is "paid". */
+/**
+ * Which orders. One that is packed and not sent is "paid". What still has to be sent is in those that are
+ * "paid" and in those that are "part_sent".
+ */
 export interface WithStatus {
   status?: Order["status"];
 }
+export type SendOptions = {
+  /** The number of the parcel, or the link to follow it. */
+  tracking?: string;
+} & (
+  | { items?: never; once?: string }
+  | {
+      /** `line` is the `id` of a line of the order, and not of a variant. */
+      items: readonly { readonly line: string; readonly quantity: number }[];
+      /**
+       * Names this parcel in its order, as in `once: shipment.id`. A handler that runs again sends it a
+       * single time. The same name with other `items` is refused as "condition".
+       */
+      once: string;
+    }
+);
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly orders: {
@@ -152,12 +237,14 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: WithStatus): Everything<Order>;
     /**
-     * Says that a paid order is on its way, as staff do in Studio. The buyer gets an email. `tracking` is
-     * the number of the parcel, or the link to follow it. It is refused as "condition" if the order was
-     * sent, collected or cancelled already, if nobody has paid it, and if the buyer collects it, so that
-     * its `address` is `null`.
+     * Says that a parcel of a paid order is on its way, as staff do in Studio. The buyer gets an email.
+     * `items` is what is in it. Without it, everything goes that still has to be sent and is there.
+     *
+     * It is refused as "condition" if nothing is left to send, if `items` has more of a line than is still
+     * to be sent, if nobody has paid the order, and if the buyer collects it, so that its `address` is
+     * `null`. It is refused as "invalid" if the order has no such line.
      */
-    send(which: { readonly id: string }, options?: { tracking?: string }): Promise<void>;
+    send(which: { readonly id: string }, options?: SendOptions): Promise<void>;
     /**
      * Cancels a whole order and gives all of its money back. What wasn't sent can be bought again.
      * Your handlers hear "order.cancelled". A second time changes nothing.
@@ -166,7 +253,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     readonly mine: Wrong<Say<"noCart">>;
   };
   readonly cart: Unavailable<Say<"noCart">>;
-  readonly checkout: Wrong<Say<"noCart">>;
+  readonly checkout: Unavailable<Say<"noCart">>;
 }
 export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
@@ -185,19 +272,17 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
   };
   /**
    * Holds the stock and returns the page where the buyer gives an address, chooses delivery and pays.
-   * That page also tells them about anything that sold out or changed its price.
+   * That page also tells them about anything that sold out or changed its price. Whoever has paid goes on
+   * to the page of their order: Pakshi's own, or the one in `pages: { order: "/order" }`.
    */
-  checkout(
-    options: Simplify<
-      {
-        /** Gets `?order=<id>`. */
-        returnTo: `/${string}`;
-      } & InLanguage<Language<S>>
-    >,
-  ): Promise<{ readonly url: string } & Go>;
+  checkout(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
   readonly orders: {
-    /** An order of the visitor's own. Anybody else's is `null`. */
-    get(which: { readonly id: string }): Promise<Order | null>;
+    /**
+     * The order of the page in `pages: { order: "/order" }`, by the `order` in its address, also in
+     * another browser than the one that bought. `null` if there is none. The address proves no payment:
+     * the `status` is `"unpaid"` until the money is there.
+     */
+    get(which: { readonly link: string }): Promise<OpenedOrder | null>;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;
   };
@@ -213,13 +298,16 @@ export function shopClient(scope: Scope) {
     language: languageOf(scope, language),
   });
   const readProducts = async (
-    { category, search, language }: ProductQuery,
+    { category, search, tag, options, inStock, language }: ProductQuery,
     listing: ReturnType<typeof listingOf>,
   ) =>
     showPage<Answer<"shop.products.list">["items"][number], boolean>(
       await ask("shop.products.list", {
         category: category ?? null,
         search: search ?? null,
+        ...(tag !== undefined && { tag }),
+        ...(options && { options }),
+        ...(inStock && { inStock }),
         ...listing,
         language: languageOf(scope, language),
       }),
@@ -260,16 +348,18 @@ export function shopClient(scope: Scope) {
       applyCode: async (code: string, options?: { language?: string }) =>
         ask("shop.cart.applyCode", { ...speaking(options), code }),
     },
-    checkout: async ({ returnTo, ...options }: { returnTo: string; language?: string }) =>
+    checkout: async (options?: { language?: string }) =>
       leadTo(
         await ask("shop.checkout", {
           ...speaking(options),
-          returnTo,
           cameFrom: currentContext().page,
         }),
       ),
     orders: {
-      get: async ({ id }: { readonly id: string }) => ask("shop.orders.get", { id }),
+      get: async ({ link }: { readonly link: string }) => {
+        currentContext().hasPrivateLink = true;
+        return ask("shop.orders.get", { link });
+      },
       mine: async () => ask("shop.orders.mine", {}),
       list: async (options: WithStatus & PageOptions = {}) =>
         readOrders(options, listingOf(options)),
@@ -277,8 +367,15 @@ export function shopClient(scope: Scope) {
         everything("orders", (listing) => readOrders(options, listing)),
       send: async (
         { id }: { readonly id: string },
-        { tracking }: { readonly tracking?: string } = {},
-      ) => ask("orders.send", { id, tracking: tracking ?? null }),
+        { items, once, tracking }: SendOptions = {},
+      ) => {
+        await ask("orders.send", {
+          id,
+          ...(items && { items }),
+          ...(once !== undefined && { once }),
+          tracking: tracking ?? null,
+        });
+      },
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },
   };

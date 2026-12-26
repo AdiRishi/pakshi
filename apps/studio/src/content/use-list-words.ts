@@ -1,5 +1,6 @@
 import { useWords } from "../i18n/words.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
+import { words as ofEditor } from "./editor-words.ts";
 import { words } from "./list-words.ts";
 
 const usual = { en: {}, fr: {} };
@@ -8,5 +9,12 @@ const usual = { en: {}, fr: {} };
 export function useListWords(collection: string) {
   const all = useWords(words);
   const own = useWords(additionsTo(collection).words ?? usual);
+  return { ...all, ...own };
+}
+
+/** The same for the page of one entry. */
+export function useEditorWords(collection: string) {
+  const all = useWords(ofEditor);
+  const own = useWords(additionsTo(collection).editorWords ?? usual);
   return { ...all, ...own };
 }

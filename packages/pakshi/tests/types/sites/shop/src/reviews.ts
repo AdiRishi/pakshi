@@ -39,6 +39,18 @@ export async function saveReview(productId: string, stars: number, words: string
   return saved.moderation.state === "waiting";
 }
 
+/** The page "Your reviews", with a link to what each one is about. */
+export async function listMine() {
+  const { items } = await site.data.reviews.latest.list({ limit: 20, include: { product: true } });
+  return items.map(({ words, product }) => ({
+    words,
+    title: product?.title ?? "Something that we no longer sell",
+    href: product?.url,
+    care: product?.care,
+    isInStock: product?.variants.some(({ inStock }) => inStock) ?? false,
+  }));
+}
+
 export const readWaiting = () =>
   site.system.data.reviews.latest.all({
     where: { moderation: "waiting" },

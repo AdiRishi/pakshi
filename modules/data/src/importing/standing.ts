@@ -1,5 +1,6 @@
-import { Database, Refusal, rowsOf } from "@repo/module/runtime";
+import { Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { isContent, type Collection } from "../schema/layout.ts";
@@ -88,20 +89,52 @@ export const findImported = Effect.fnUntraced(function* (
   });
 });
 
+const readKey = rowsOf(Schema.Struct({ secret: Schema.String }));
+/** What the IDs of an import are made with, and the hashes of whom its rows name. */
+export const importKey = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const [found] = yield* readKey(sql`SELECT secret FROM pakshi_import_key`);
+  return found
+    ? Redacted.make(found.secret)
+    : yield* Effect.die(new Error("The key of the imports is missing."));
+});
+
+/** Whom the cells of a row name, each as a hash of the address, by the name of the field. */
+const People = Schema.Record(Schema.String, Schema.String);
+export type NamedPeople = typeof People.Type;
+const readNamed = rowsOf(
+  Schema.Struct({ id: Schema.String, people: Schema.fromJsonString(People) }),
+);
+/** Whom these rows named when they were last imported. */
+export const findNamed = Effect.fnUntraced(function* (
+  { name }: Collection,
+  ids: readonly string[],
+) {
+  const { sql } = yield* Database;
+  const found = yield* readNamed(sql`SELECT entry AS id, people FROM pakshi_imported
+    WHERE collection = ${name} AND people IS NOT NULL AND ${isOneOf(sql, "entry", ids)}`);
+  return new Map(found.map(({ id, people }) => [id, people]));
+});
+
 /** Remembers what these entries were made from, for the batch that saves them. */
 export const rememberImported = Effect.fnUntraced(function* (
   { name, table, definition }: Collection,
-  saved: readonly { readonly id: string; readonly source: string }[],
+  saved: readonly {
+    readonly id: string;
+    readonly source: string;
+    readonly people?: NamedPeople;
+  }[],
 ) {
   const { sql } = yield* Database;
   const there = isContent(definition)
     ? "pakshi_entries e ON e.collection = ?1 AND e.id = s.value ->> 'id'"
     : `${identifier(table)} e ON e.id = s.value ->> 'id'`;
   return sql.unsafe<object>(
-    `INSERT INTO pakshi_imported (collection, entry, source, saved_at)
-      SELECT ?1, e.id, s.value ->> 'source', e.updated_at FROM json_each(?2) s CROSS JOIN ${there}
-      WHERE true
-      ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at`,
-    [name, JSON.stringify(saved.map(({ id, source }) => ({ id, source })))],
+    `INSERT INTO pakshi_imported (collection, entry, source, saved_at, people)
+      SELECT ?1, e.id, s.value ->> 'source', e.updated_at, s.value ->> 'people'
+      FROM json_each(?2) s CROSS JOIN ${there} WHERE true
+      ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at,
+        people = excluded.people`,
+    [name, JSON.stringify(saved)],
   );
 });

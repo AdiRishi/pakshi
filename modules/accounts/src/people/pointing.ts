@@ -45,3 +45,20 @@ export const pointingOf = (definition: SiteDefinition): readonly Pointing[] =>
       },
     ];
   });
+
+/**
+ * Selects each `account_id` with the record that it points at, as `through` and `holder`. All fields
+ * share one part of the query, because Cloudflare's SQLite takes no more than five in a `UNION`.
+ * `null` if no field points at anything.
+ */
+export function everyPointing(definition: SiteDefinition): string | null {
+  const places = Object.entries(accountFields(definition)).flatMap(([name, field]) =>
+    field.kind === "reference" ? [[`$."${keyOf(name, field)}"`, field.to]] : [],
+  );
+  if (!places.length) return null;
+  const path = "place.value ->> 0";
+  return `SELECT accounts.id AS account_id, place.value ->> 1 AS through, one.value AS holder
+    FROM accounts CROSS JOIN json_each('${JSON.stringify(places)}') place
+      CROSS JOIN json_each(iif(json_type(accounts.fields, ${path}) = 'array',
+        accounts.fields -> (${path}), json_array(accounts.fields ->> (${path})))) one`;
+}

@@ -1,12 +1,19 @@
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 
 import type { Bindings } from "./bindings.ts";
+import { isMissing } from "./errors.ts";
 import { directory, isPreviewName } from "./names.ts";
-import { isMissing, runtimeOf, siteOf } from "./project-workers.ts";
+import { runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
   Bindings,
-  "SITES" | "PREVIEWS" | "RUNTIMES" | "DIRECTORY" | "SITES_DOMAIN" | "STUDIO_DOMAIN"
+  | "INSTALLATION"
+  | "SITES"
+  | "PREVIEWS"
+  | "RUNTIMES"
+  | "DIRECTORY"
+  | "SITES_DOMAIN"
+  | "STUDIO_DOMAIN"
 >;
 
 /** Only Cloudflare writes this part of a request. */
@@ -28,10 +35,15 @@ function projectIn(domain: string, hostname: string) {
   return refuseProjectName(name) === null ? name : null;
 }
 
-async function askSite(request: Request, namespace: DispatchNamespace, name: string | null) {
+async function askSite(
+  request: Request,
+  env: Addresses,
+  where: "SITES" | "PREVIEWS",
+  name: string | null,
+) {
   if (name === null) return null;
   try {
-    return await siteOf(namespace, name).fetch(request);
+    return await siteOf(env, where, name).fetch(request);
   } catch (error) {
     if (error instanceof Error && isMissing(error)) return null;
     // It is the customer's mistake, and their logs have it. Those of the edge are for the platform.
@@ -43,8 +55,8 @@ async function askSite(request: Request, namespace: DispatchNamespace, name: str
  * The address is all that keeps others out. So whatever a build says about itself, no search engine
  * finds its preview, not even a picture there, and no other site hears where a visitor comes from.
  */
-async function showPreview(request: Request, { PREVIEWS }: Addresses, name: string) {
-  const answer = await askSite(request, PREVIEWS, name);
+async function showPreview(request: Request, env: Addresses, name: string) {
+  const answer = await askSite(request, env, "PREVIEWS", name);
   if (!answer) return null;
   const shown = new Response(answer.body, answer);
   shown.headers.set("X-Robots-Tag", "noindex");
@@ -60,14 +72,14 @@ async function answer(request: Request, env: Addresses) {
       return new Response("Another site can't send this.", { status: 403 });
     const name = nameIn(env.SITES_DOMAIN, hostname);
     if (isPreviewName(name)) return showPreview(request, env, name);
-    return askSite(request, env.SITES, projectIn(env.SITES_DOMAIN, hostname));
+    return askSite(request, env, "SITES", projectIn(env.SITES_DOMAIN, hostname));
   }
   if (hostname.endsWith(`.${env.STUDIO_DOMAIN}`)) {
     const project = projectIn(env.STUDIO_DOMAIN, hostname);
     if (project === null) return null;
-    return runtimeOf(env.RUNTIMES, project).fetch(request);
+    return runtimeOf(env, project).fetch(request);
   }
-  return askSite(request, env.SITES, await env.DIRECTORY.get(directory.domain(hostname)));
+  return askSite(request, env, "SITES", await env.DIRECTORY.get(directory.domain(hostname)));
 }
 
 /**

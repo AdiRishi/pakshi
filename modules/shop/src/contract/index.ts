@@ -42,14 +42,21 @@ const Address = Schema.Struct({
 export const Order = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
+  /** Its own page, for whoever has the address. */
+  url: Schema.String,
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
-  status: Schema.Literals(["unpaid", "paid", "sent", "collected", "cancelled"]),
+  status: Schema.Literals(["unpaid", "paid", "part_sent", "sent", "collected", "cancelled"]),
   lines: Schema.Array(
     Schema.Struct({
+      id: Schema.String,
       title: Schema.String,
       options: Options,
       quantity: Schema.Int,
-      /** How many came back. */
+      /** How many the shop left out, or never sent because the order was cancelled. */
+      cancelled: Schema.Int,
+      /** How many have left in parcels. */
+      sent: Schema.Int,
+      /** How many of these came back. */
       returned: Schema.Int,
       note: Text,
       total: WireMoney,
@@ -62,15 +69,60 @@ export const Order = Schema.Struct({
   address: Schema.NullOr(Address),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   accountId: Text,
-  /** The number of the parcel at the courier, or `null`. */
-  tracking: Text,
-  trackingUrl: Text,
+  /** Those that have left, the first one first. */
+  parcels: Schema.Array(
+    Schema.Struct({
+      /** Its place among the parcels of the order, from 1. */
+      number: Schema.Int,
+      things: Schema.Array(
+        Schema.Struct({
+          line: Schema.String,
+          title: Schema.String,
+          options: Options,
+          quantity: Schema.Int,
+        }),
+      ),
+      /** The number that the courier gave it, or `null`. */
+      tracking: Text,
+      trackingUrl: Text,
+      sentAt: WireDate,
+    }),
+  ),
   /** When the buyer placed it, also if the money came later. */
   createdAt: WireDate,
 });
 export type Order = typeof Order.Type;
 
-const Category = Schema.Struct({ slug: Schema.String, title: Schema.String });
+const { buyer: _, accountId: __, ...ofOrder } = Order.fields;
+/** An order as its own page shows it, to whoever has the address. */
+const OpenedOrder = Schema.Struct({
+  ...ofOrder,
+  buyerName: Text,
+  /**
+   * The name, the address and the tracking are only there for a while. Then this says so, and where its
+   * buyer signs in to see them. `signInUrl` is `null` on a site without accounts.
+   */
+  leftOut: Schema.NullOr(Schema.Struct({ signInUrl: Text })),
+  /** What the buyer still has to pay, and where. `null` if that is nothing, or on its way. */
+  toPay: Schema.NullOr(Schema.Struct({ amount: WireMoney, url: Schema.String })),
+  /** What the buyer has back. */
+  refunded: WireMoney,
+  /** What is on its way back to them. */
+  goingBack: WireMoney,
+  /** Where they come for it and when, as staff wrote it. `null` if it is sent to them. */
+  collect: Schema.NullOr(Schema.Struct({ place: Schema.String, isReady: Schema.Boolean })),
+});
+export type OpenedOrder = typeof OpenedOrder.Type;
+
+const CategoryName = Schema.Struct({ slug: Schema.String, title: Schema.String });
+export type CategoryName = typeof CategoryName.Type;
+const Category = Schema.Struct({
+  ...CategoryName.fields,
+  /** The slug of the category that it is inside of. */
+  parent: Text,
+  image: Schema.NullOr(WireImage),
+  description: Text,
+});
 export type Category = typeof Category.Type;
 
 /** What every product has, with the site's own fields, and `url` and `seo` if the shop has a `path`. */
@@ -81,7 +133,8 @@ const Product = Schema.StructWithRest(
     title: Schema.String,
     description: WireText,
     images: Schema.Array(WireImage),
-    categories: Schema.Array(Category),
+    categories: Schema.Array(CategoryName),
+    tags: Schema.Array(Schema.String),
     from: WireMoney,
     options: Schema.Array(
       Schema.Struct({ name: Schema.String, values: Schema.Array(Schema.String) }),
@@ -122,6 +175,10 @@ export const ShopCalls = calls(
       /** The slug of a category in this language. */
       category: Text,
       search: Text,
+      tag: Schema.optionalKey(Text),
+      /** One of its sizes has all of these, and can be bought if `inStock` asks for that. */
+      options: Schema.optionalKey(Options),
+      inStock: Schema.optionalKey(Schema.Boolean),
       ...siteListing,
       language,
     },
@@ -149,7 +206,6 @@ export const ShopCalls = calls(
   call("shop.checkout", {
     input: {
       language,
-      returnTo: Schema.String.check(Schema.isStartingWith("/")),
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
       cameFrom: Schema.String,
     },
@@ -157,8 +213,9 @@ export const ShopCalls = calls(
     log: "never",
   }),
   call("shop.orders.get", {
-    input: { id: Schema.String },
-    output: Schema.NullOr(Order),
+    /** The secret in the address of the order. Whoever has it is the buyer. */
+    input: { link: Schema.String },
+    output: Schema.NullOr(OpenedOrder),
     reads: true,
   }),
   call("shop.orders.mine", { input: {}, output: Schema.Array(Order), reads: true }),

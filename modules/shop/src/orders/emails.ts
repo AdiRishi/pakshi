@@ -8,15 +8,28 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-import { inLanguage, listDeliveries } from "../checkout/deliveries.ts";
+import { inLanguage, listDeliveries } from "../delivery/rows.ts";
+import { orderUrl } from "../order-page/url.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { costOf, findOrders, type LineRow, linesOf, type OrderRow, stillTheirs } from "./rows.ts";
+import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
+import {
+  costOf,
+  findOrders,
+  hereOf,
+  itemsIn,
+  type LineRow,
+  linesOf,
+  type OrderRow,
+  stillTheirs,
+} from "./rows.ts";
 
 /** What an email about an order says of it. */
 interface OrderNews {
   readonly number: string;
   readonly name: string;
+  /** The page of the order. */
+  readonly url: string;
   readonly things: readonly {
     readonly title: string;
     readonly options: { readonly [name: string]: string };
@@ -25,6 +38,8 @@ interface OrderNews {
 }
 
 interface ParcelNews extends OrderNews {
+  /** What comes in another parcel. */
+  readonly later: OrderNews["things"];
   readonly address: Place | null;
   readonly tracking: string | null;
   readonly trackingUrl: string | null;
@@ -34,29 +49,39 @@ interface PickUpNews extends OrderNews {
   readonly place: string;
 }
 
-const newsOf = ({ number, name }: OrderRow, lines: readonly LineRow[]) => {
-  const things = stillTheirs(lines);
-  return {
-    number: String(number),
-    name: name ?? "",
-    things: things.map(({ title, options, quantity }) => ({ title, options, quantity })),
-  } satisfies OrderNews;
-};
+const named = (lines: readonly LineRow[]): OrderNews["things"] =>
+  lines.map(({ title, options, quantity }) => ({ title, options, quantity }));
 
-const linesIn = Effect.fnUntraced(function* ({ id }: OrderRow) {
+const newsOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
+  return {
+    number: String(order.number),
+    name: order.name ?? "",
+    url: (yield* orderUrl(order)).href,
+    things: named(stillTheirs(order, lines)),
+  } satisfies OrderNews;
+});
+
+const linesOfOrder = Effect.fnUntraced(function* ({ id }: OrderRow) {
   return (yield* linesOf([id])).get(id) ?? [];
 });
 
 export const orderNews = Effect.fnUntraced(function* (order: OrderRow) {
-  return newsOf(order, yield* linesIn(order));
+  return yield* newsOf(order, yield* linesOfOrder(order));
 });
 
-export const sentNews = Effect.fnUntraced(function* (order: OrderRow) {
+export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: ParcelRow) {
+  const lines = yield* linesOfOrder(order);
   return {
-    ...(yield* orderNews(order)),
+    ...(yield* newsOf(order, lines)),
+    things: named(linesIn(parcel, lines)),
+    later: named(
+      itemsIn(lines)
+        .map((line) => ({ ...line, quantity: hereOf(line) }))
+        .filter(({ quantity }) => quantity > 0),
+    ),
     address: order.address,
-    tracking: order.tracking,
-    trackingUrl: order.tracking_url,
+    tracking: parcel.tracking,
+    trackingUrl: parcel.tracking_url,
   };
 });
 
@@ -69,9 +94,9 @@ export const placeOf = Effect.fnUntraced(function* (order: OrderRow, delivery: s
 });
 
 export const readyNews = Effect.fnUntraced(function* (order: OrderRow) {
-  const lines = yield* linesIn(order);
+  const lines = yield* linesOfOrder(order);
   const { title } = costOf(lines).delivery;
-  return { ...newsOf(order, lines), place: yield* placeOf(order, title) };
+  return { ...(yield* newsOf(order, lines)), place: yield* placeOf(order, title) };
 });
 
 /** The address as its country writes it. Nothing for an order without one. */
@@ -110,7 +135,7 @@ const lastOrder = <News, Services>(
     return order && (yield* newsIn(order));
   }).pipe(Effect.orDie);
 
-const thingsOf = ({ things }: OrderNews) => ({
+const thingsOf = ({ things }: Pick<OrderNews, "things">) => ({
   things: things.map(({ title, options, quantity }) => ({
     title: quantity > 1 ? `${title} × ${quantity}` : title,
     detail: Object.values(options).join(", "),
@@ -125,6 +150,7 @@ const labels = {
 const asha: OrderNews = {
   number: "1282",
   name: "Asha Rao",
+  url: "https://site.example/pakshi/order/8f2c1d",
   things: [
     { title: "Moor jumper", options: { Size: "S", Colour: "Moss" }, quantity: 1 },
     { title: "Wool socks", options: { Size: "38 to 40" }, quantity: 2 },
@@ -141,6 +167,7 @@ const ashasParcel: ParcelNews = {
     postcode: "560001",
     country: "IN",
   },
+  later: [],
   tracking: null,
   trackingUrl: "https://track.example/IN4839201",
 };
@@ -154,35 +181,51 @@ export const orderSent = defineEmail({
     subject: "mail.sent",
     heading: "mail.sentHeading",
     opening: "mail.sentText",
-    button: "mail.track",
+    button: "page.see",
   },
   labels,
   write: (order: ParcelNews, reader) => {
-    const { number, name, address, tracking, trackingUrl } = order;
+    const { number, name, url, address, later, tracking, trackingUrl } = order;
+    const say = forVisitors.in(reader);
     return {
       values: { number, name },
-      url: trackingUrl ?? undefined,
+      url,
       parts: [
+        ...(trackingUrl === null ? [] : [{ link: { label: say("mail.track"), url: trackingUrl } }]),
         thingsOf(order),
-        ...(tracking === null
-          ? []
-          : [{ facts: [[forVisitors.in(reader)("mail.tracking"), tracking] as const] }]),
+        ...(tracking === null ? [] : [{ facts: [[say("mail.tracking"), tracking] as const] }]),
+        ...(later.length ? [{ text: say("mail.later") }, thingsOf({ things: later })] : []),
         ...whereItGoes(address, name, reader),
       ],
     };
   },
   example: Effect.succeed(ashasParcel),
-  real: lastOrder((sql) => sql`paid_at IS NOT NULL AND collects = 0`, sentNews),
+  real: lastOrder(
+    (sql) => sql`paid_at IS NOT NULL AND collects = 0`,
+    // The last parcel, or else what it would say of all that waits.
+    Effect.fnUntraced(function* (order) {
+      const last = (yield* parcelsOf([order.id])).get(order.id)?.findLast(hasLeft);
+      if (last) return yield* sentNews(order, last);
+      const news = yield* orderNews(order);
+      return { ...news, address: order.address, later: [], tracking: null, trackingUrl: null };
+    }),
+  ),
 });
 export const orderReady = defineEmail({
   id: "shop.ready",
   title: forStaff.said("email.ready"),
   when: forStaff.said("email.readyWhen"),
   says: forVisitors,
-  texts: { subject: "mail.ready", heading: "mail.readyHeading", opening: "mail.readyText" },
+  texts: {
+    subject: "mail.ready",
+    heading: "mail.readyHeading",
+    opening: "mail.readyText",
+    button: "page.see",
+  },
   labels,
   write: (order: PickUpNews, reader) => ({
     values: { number: order.number, name: order.name },
+    url: order.url,
     parts: [thingsOf(order), ...whereToCollect(order.place, reader)],
   }),
   example: Effect.succeed({ ...asha, place: "7 Chhipa Mohalla\n10:00 - 18:00" }),
@@ -194,12 +237,40 @@ export const orderUnpaid = defineEmail({
   title: forStaff.said("email.unpaid"),
   when: forStaff.said("email.unpaidWhen"),
   says: forVisitors,
-  texts: { subject: "mail.unpaid", heading: "mail.unpaidHeading", opening: "mail.unpaidText" },
+  texts: {
+    subject: "mail.unpaid",
+    heading: "mail.unpaidHeading",
+    opening: "mail.unpaidText",
+    button: "page.see",
+  },
   labels,
   write: (order: OrderNews) => ({
     values: { number: order.number, name: order.name },
+    url: order.url,
     parts: [thingsOf(order)],
   }),
   example: Effect.succeed(asha),
   real: lastOrder((sql) => sql`paid_at IS NULL`, orderNews),
+});
+
+/** Somebody else can have the link in the emails so far. */
+export const orderLink = defineEmail({
+  id: "shop.link",
+  title: forStaff.said("email.link"),
+  when: forStaff.said("email.linkWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.link",
+    heading: "mail.linkHeading",
+    opening: "mail.linkText",
+    button: "page.see",
+  },
+  labels,
+  write: (order: OrderNews) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: [thingsOf(order)],
+  }),
+  example: Effect.succeed(asha),
+  real: lastOrder((sql) => sql`paid_at IS NOT NULL`, orderNews),
 });

@@ -16,6 +16,7 @@ import {
   Site,
   type SiteStorage,
   Studio,
+  CodesADay,
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
@@ -67,6 +68,9 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
     FetchHttpClient.layer,
     Layer.succeed(Bucket, bound.FILES),
     printer(bound),
+    Layer.succeed(CodesADay, {
+      most: bound.CODES_A_DAY === undefined ? null : Number(bound.CODES_A_DAY),
+    }),
     Layer.succeed(
       WorkersAi,
       bound.AI

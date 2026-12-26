@@ -26,6 +26,7 @@ export const en = {
   "did.content.delete": "Deleted {thing}",
   "did.content.free_address": "Gave up an old address of {thing}",
   "did.content.publish": "Published {thing}",
+  "did.content.put_into": "Changed where {thing} belongs",
   "did.content.repeat": "Repeated {thing} on other days",
   "did.content.restore_version": "Went back to an earlier version of {thing}",
   "did.content.run_action": 'Pressed "{note}" on {thing}',
@@ -142,6 +143,7 @@ export const en = {
   "media.usedBy": "This is still needed in {titles}. Take it out there first.",
   "needed.first": "The website needs this. Fill it in and publish it.",
   onlySite: "Only the site itself changes this.",
+  people: "People",
   "preview.noPage": "This has no page of its own, so there is nothing to show.",
   "publish.chooseLanguage": "Choose a language.",
   "publish.onlyPublishers":

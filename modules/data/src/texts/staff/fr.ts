@@ -33,6 +33,7 @@ export const fr = translation<typeof en>()({
   "did.content.delete": "A supprimé {thing}",
   "did.content.free_address": "A libéré une ancienne adresse de {thing}",
   "did.content.publish": "A publié {thing}",
+  "did.content.put_into": "A changé la place de {thing}",
   "did.content.repeat": "A répété {thing} à d'autres dates",
   "did.content.restore_version": "A repris une version plus ancienne de {thing}",
   "did.content.run_action": "A cliqué sur « {note} » pour {thing}",
@@ -155,6 +156,7 @@ export const fr = translation<typeof en>()({
   "media.usedBy": "{titles} en a encore besoin. Retirez-le d'abord là.",
   "needed.first": "Le site en a besoin. À remplir, puis à publier.",
   onlySite: "Seul le site lui-même peut modifier cela.",
+  people: "Personnes",
   "preview.noPage": "Ceci n'a pas de page à soi, il n'y a donc rien à montrer.",
   "publish.chooseLanguage": "Choisissez une langue.",
   "publish.onlyPublishers":

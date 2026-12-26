@@ -22,6 +22,33 @@ import {
 
 const origin = "https://api.cloudflare.com/client/v4";
 
+/** A path of Cloudflare's API, which only `at` makes. */
+export class ApiPath {
+  readonly text: string;
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+function partOf(part: string) {
+  // A URL has no way to write one of these as a name, and takes it for the folder above.
+  if (part === "" || part === "." || part === "..")
+    throw new Error(`"${part}" can't be a part of a path of Cloudflare's API.`);
+  return encodeURIComponent(part);
+}
+
+/**
+ * Puts a path together, as in at`/accounts/${id}/workers`. Each text is one part of it, whatever its
+ * characters, so a name can't lead to something else in the account.
+ */
+export const at = (texts: TemplateStringsArray, ...parts: readonly (string | ApiPath)[]) =>
+  new ApiPath(
+    String.raw(
+      { raw: texts },
+      ...parts.map((part) => (part instanceof ApiPath ? part.text : partOf(part))),
+    ),
+  );
+
 /** What the API token needs, in the words of Cloudflare's dashboard. */
 export type Permission =
   | "Account Settings: Read"
@@ -40,7 +67,7 @@ interface ApiRequest {
   readonly doing: string;
   readonly permission: Permission;
   readonly method: HttpMethod;
-  readonly path: string;
+  readonly path: ApiPath;
   readonly query?: { readonly [name: string]: string | readonly string[] };
   readonly body?: Schema.Json | FormData | Uint8Array;
   /** Uploads of assets have a token of their own. */
@@ -155,7 +182,7 @@ export class Cloudflare extends Context.Service<
             detail: "It takes only a few more requests for some minutes, and others need those.",
           });
         const token = request.token ?? (yield* credentials.token);
-        const base = HttpClientRequest.make(method)(origin + path).pipe(
+        const base = HttpClientRequest.make(method)(origin + path.text).pipe(
           HttpClientRequest.bearerToken(token),
           HttpClientRequest.setUrlParams(query ?? {}),
         );

@@ -3,9 +3,16 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "address.hadBySeveral":
+    "Plusieurs personnes avaient l'adresse {email} auparavant. Écrivez celle que chacune a maintenant.",
   "address.proven":
     "Cette personne s'est déjà connectée. Pour lui donner une autre adresse, il faut un code, avec « Changer l'adresse ».",
   "address.taken": "Quelqu'un ici a déjà cette adresse.",
+  "codes.many": "Des inconnus demandent peut-être des codes de connexion",
+  "codes.manyWhy":
+    "{count} codes ont été demandés et personne ne les a saisis. Jusqu'au {until}, seules les personnes qui ont un compte en reçoivent un. Les nouvelles personnes lisent quand redemander.",
+  "codes.allWhy":
+    "{count} codes ont été demandés en un jour. Jusqu'au {until}, seules les personnes dont le compte a plus d'un jour en reçoivent un. Les nouvelles personnes lisent quand redemander.",
   "did.accounts.add": "A ajouté {thing}",
   "did.accounts.block": "A bloqué {thing}",
   "did.accounts.unblock": "A laissé {thing} se connecter à nouveau",
@@ -37,10 +44,21 @@ export const fr = translation<typeof en>()({
   "person.noAccount": "Cette personne n'a pas encore de compte.",
   "person.noAmounts":
     "Votre rôle ne montre pas les montants, donc vous ne pouvez pas chercher avec l'un d'eux.",
+  "person.joinsMore":
+    "Qui en fait partie peut ouvrir {things}, que votre rôle ne montre pas. Demandez à quelqu'un qui peut le voir.",
   "person.opensMore":
     "Cette personne a quelque chose dans {things} que votre rôle ne montre pas. Demandez à quelqu'un qui peut le voir.",
+  "person.noSet": "Votre rôle ne montre pas ce dont dépend cette liste.",
   "person.noEmail":
     "Ajoutez d'abord une adresse e-mail. Personne ne peut se connecter sans adresse.",
+  "did.groups.create": "A créé le groupe {thing}",
+  "did.groups.rename": "A renommé le groupe {thing}",
+  "did.groups.delete": "A supprimé le groupe {thing}",
+  "did.groups.join": "A mis {thing} dans le groupe « {note} »",
+  "did.groups.leave": "A retiré {thing} du groupe « {note} »",
+  "group.gone": "Ce groupe n'existe plus.",
+  "group.nameless": "Donnez au groupe un nom de 60 lettres au plus.",
+  "group.taken": "Un groupe porte déjà ce nom.",
   "email.code": "Code de connexion",
   "email.codeWhen": "Quand quelqu'un se connecte avec son adresse e-mail.",
   "email.newAddress": "Code pour une nouvelle adresse",
