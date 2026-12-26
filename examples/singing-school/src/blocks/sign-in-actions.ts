@@ -3,11 +3,13 @@ import { action, field, query } from "pakshi";
 
 import { site } from "../site";
 
+/*
+ * Return what each of these calls gives. Pakshi has checked the codes and the address in it, and an
+ * address that a page passes on without that can lead to another website.
+ */
+
 /** What the page shows. Somebody who is signed in already goes on at once. */
-export const openSignIn = query({
-  input: { returnTo: field.text({ optional: true }) },
-  run: ({ input }) => site.accounts.signIn.open(input),
-});
+export const openSignIn = query(() => site.accounts.signIn.open());
 
 export const sendCode = action({
   input: { email: field.text({ format: "email" }) },

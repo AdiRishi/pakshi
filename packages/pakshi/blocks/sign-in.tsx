@@ -1,6 +1,6 @@
 import type { OpenedSignIn } from "pakshi";
 import { ActionForm } from "pakshi/react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { control, label, link, mistake, notice, plain, quiet, strong } from "./parts";
 import { checkCode, goToGoogle, sendAgain, sendCode, startOver } from "./sign-in-actions";
@@ -20,6 +20,7 @@ const words = {
     "The 8 digits from the newest email. Never give them to anybody. If you can't find it, look in your spam folder.",
   check: "Sign in",
   again: "Send a new code",
+  sentAgain: "We sent another email.",
   other: "Use another address",
   notMine: "This wasn't me. Delete it.",
 };
@@ -63,6 +64,7 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
                 </label>
                 <input
                   {...form.field("email")}
+                  autoFocus
                   autoCapitalize="none"
                   spellCheck={false}
                   className={control}
@@ -97,12 +99,14 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
 
 function AskCode({
   signIn: { returnTo },
-  sentTo,
+  sentTo: sentToNow,
 }: {
   readonly signIn: OpenedSignIn;
   readonly sentTo: string;
 }) {
   const id = useId();
+  // Later it is shortened, because somebody else can open the page. Whoever typed it still sees all of it.
+  const [sentTo] = useState(sentToNow);
   return (
     <>
       <ActionForm action={checkCode} values={{ returnTo }} noValidate className="grid gap-4">
@@ -145,6 +149,7 @@ function AskCode({
               <button disabled={form.pending} className={plain}>
                 {words.again}
               </button>
+              <output className="block">{form.done && !form.pending && words.sentAgain}</output>
               {form.refused && <Refused message={form.refused.message} />}
             </>
           )}

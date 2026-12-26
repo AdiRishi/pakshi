@@ -2,7 +2,7 @@ import { ActionForm } from "pakshi/react";
 import type { ReactNode } from "react";
 
 import { type openAccount, saveDetails, signOut } from "./account-actions";
-import { control, label, link, mistake, notice, quiet, strong } from "./parts";
+import { control, label, link, mistake, quiet, strong } from "./parts";
 
 /** Write these in the language of your site. */
 const words = {
@@ -62,13 +62,7 @@ function Details({ account }: AccountProps) {
           {words.newAddress}
         </a>
       </p>
-      <ActionForm
-        action={saveDetails}
-        noValidate
-        className="grid gap-4"
-        thanks={words.saved}
-        showThanks={(text) => <output className={notice}>{text}</output>}
-      >
+      <ActionForm action={saveDetails} noValidate className="grid gap-4">
         {(form) => (
           <>
             <div>
@@ -103,6 +97,7 @@ function Details({ account }: AccountProps) {
             <button disabled={form.pending} className={strong}>
               {words.save}
             </button>
+            <output>{form.done && !form.pending && words.saved}</output>
           </>
         )}
       </ActionForm>

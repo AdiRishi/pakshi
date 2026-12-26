@@ -7,16 +7,25 @@ export type Pays = "INR" | "GBP";
 /** The country of the first purchase decides for good, so that a journey doesn't change a price. */
 export async function currencyOfVisitor(): Promise<Pays> {
   const account = await site.accounts.current();
-  return account?.paysIn ?? (getRequestHeader("cf-ipcountry") === "IN" ? "INR" : "GBP");
+  return (
+    (account && (await readChosen(account.id))) ??
+    (getRequestHeader("cf-ipcountry") === "IN" ? "INR" : "GBP")
+  );
+}
+
+/** Asha decides about it, so an account that a page gets doesn’t have it. */
+async function readChosen(id: string) {
+  const account = await site.system.accounts.get({ id });
+  return account?.paysIn ?? null;
 }
 
 export interface Buyer {
   readonly id: string;
-  readonly paysIn: Pays | null;
 }
 
 /** What the buyer pays in, from now on. */
-export async function settleCurrency({ id, paysIn: known }: Buyer): Promise<Pays> {
+export async function settleCurrency({ id }: Buyer): Promise<Pays> {
+  const known = await readChosen(id);
   if (known) return known;
   const paysIn = await currencyOfVisitor();
   await site.system.accounts.update(id, { paysIn });

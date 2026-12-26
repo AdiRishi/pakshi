@@ -6,10 +6,8 @@ import { SiteFrame } from "../components/site-frame";
 import { openInfo } from "../functions/public";
 
 export const Route = createFileRoute("/sign-in")({
-  validateSearch: (search: { returnTo?: string }) => search,
-  loaderDeps: ({ search: { returnTo } }) => ({ returnTo }),
-  loader: async ({ deps }) => {
-    const [signIn, info] = await Promise.all([openSignIn(deps), openInfo()]);
+  loader: async () => {
+    const [signIn, info] = await Promise.all([openSignIn(), openInfo()]);
     return { signIn, info };
   },
   head: () => ({ meta: [{ title: "Sign in: Tamar Valley Food Bank" }] }),

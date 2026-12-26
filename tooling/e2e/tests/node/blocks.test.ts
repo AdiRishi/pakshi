@@ -55,7 +55,7 @@ export const Route = createFileRoute("/pots")({
   loader: () => myPots(),
   component: () => (
     <main>
-      <output>{Route.useLoaderData()}</output>
+      <strong>{Route.useLoaderData()}</strong>
       <ActionForm action={firePot}>
         {(form) => (
           <>
@@ -75,9 +75,7 @@ import { SignIn } from "../blocks/sign-in";
 import { openSignIn } from "../blocks/sign-in-actions";
 
 export const Route = createFileRoute("/welcome")({
-  validateSearch: (search: { returnTo?: string }) => search,
-  loaderDeps: ({ search: { returnTo } }) => ({ returnTo }),
-  loader: ({ deps }) => openSignIn(deps),
+  loader: () => openSignIn(),
   component: () => <SignIn signIn={Route.useLoaderData()} />,
 });
 `,
@@ -124,11 +122,27 @@ it("signs somebody in on the site's own page, and does what they had begun", asy
   await expect(page.getByLabel("Code", { exact: true })).toBeFocused();
   await type("1");
   await expect(page.getByText("This code isn't right")).toBeVisible();
+  // Now they look whether they mistyped the address.
+  await expect(page.getByText("We sent an email to ana@home.example.")).toBeVisible();
+  const again = page.getByRole("button", { name: "Send a new code" });
+  await again.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "We sent another email." }),
+  ).toBeVisible();
+  await expect(again).toBeFocused();
   await page.reload();
   await expect(page.getByText("We sent an email to a…@home.example.")).toBeVisible();
   await type(code);
-  await expect(page.locator("output")).toHaveText("Celadon");
+  await expect(page.locator("strong")).toHaveText("Celadon");
   expect(page.url()).toBe(`${address}/pots`);
+
+  await page.goto(`${address}/you`, { waitUntil: "networkidle" });
+  await page.getByLabel("Name").fill("Ana");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Your details are saved.");
+  await expect(page.getByLabel("Name")).toHaveValue("Ana");
+  await expect(page.getByRole("button", { name: "Save" })).toBeFocused();
+  await page.goto(`${address}/pots`, { waitUntil: "networkidle" });
 
   // Whoever is in already doesn't stay on the page for signing in.
   await page.getByRole("link", { name: "Come in" }).click();

@@ -9,6 +9,7 @@ import { updatePerson } from "./change.ts";
 import { addPerson, asAccount, writtenEmail } from "./create.ts";
 import { emailInvitation } from "./invitation.ts";
 import {
+  describeOwn,
   describeRow,
   findAccount,
   findPerson,
@@ -77,5 +78,5 @@ export const saveOwnAccount = Effect.fnUntraced(function* ({ changes }: Input<"s
       message: `People can't change ${other} of their own account.`,
       fix: `Change it with site.system.accounts.update once your code has checked who asks.`,
     });
-  return yield* describeRow(yield* asAccount(yield* updatePerson(account.id, changes)));
+  return yield* describeOwn(yield* asAccount(yield* updatePerson(account.id, changes)));
 });

@@ -118,7 +118,7 @@ const owner = {
 export const accounts = contract("accounts", {
   operations: {
     current: operation({
-      says: "The account of the visitor, or `null` if nobody is signed in.",
+      says: "The account of the visitor without what is hidden from them, or `null` if nobody is signed in.",
       input: {},
       output: Schema.NullOr(Account),
       who: { visitor: true },

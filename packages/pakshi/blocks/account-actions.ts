@@ -2,7 +2,7 @@ import { action, field, go, query } from "pakshi";
 
 import { site } from "../site";
 
-/** What the page shows of the visitor. Add the fields of your own that they should see. */
+/** What the page shows. Everything that it returns is in the page, so name only what somebody sees. */
 export const openAccount = query({
   signedIn: true,
   run: ({ account: { email, name, phone } }) => ({ email, name, phone }),

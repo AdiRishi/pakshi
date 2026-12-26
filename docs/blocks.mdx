@@ -128,9 +128,7 @@ import { SignIn } from "../blocks/sign-in";
 import { openSignIn } from "../blocks/sign-in-actions";
 
 export const Route = createFileRoute("/welcome")({
-  validateSearch: (search: { returnTo?: string }) => search,
-  loaderDeps: ({ search: { returnTo } }) => ({ returnTo }),
-  loader: ({ deps }) => openSignIn(deps),
+  loader: () => openSignIn(),
   head: () => ({ meta: [{ title: "Sign in: The Harbour Choir" }] }),
   component: () => (
     <main>
@@ -165,6 +163,7 @@ export const Route = createFileRoute("/you")({
 - **The button for Google** is there if `signInWith` in your definition has `"google"`.
 - **If your account fields include required ones,** Pakshi asks for them on a page of its own after the code.
 - **To let people change a field of your own,** such as their voice, add it to `openAccount` and to `input` of `saveDetails`, and give it an input in `account.tsx`.
+- **Everything that `openAccount` returns** is in the page, so name each field that somebody sees there.
 - **The email address, payments and deleting the account** are links to Pakshi's pages.
 - **Load no scripts of other companies on the sign-in page,** such as adverts, a chat or statistics. They could read the code while somebody types it.
 
