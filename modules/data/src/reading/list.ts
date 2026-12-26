@@ -12,6 +12,7 @@ import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
 import { asksForThemselves, chooseLanguage, scopeOf } from "./scope.ts";
+import { needsAddresses, readSelect } from "./select.ts";
 
 /** What the caller may see, and of that what they want. */
 const conditionsOf = Effect.fnUntraced(function* (
@@ -34,10 +35,11 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
   const { orderBy, withPrivate, language, currency } = input;
   const collection = yield* findCollection(input.collection);
   const isForThemselves = yield* asksForThemselves;
+  const { needs, pick } = yield* readSelect(collection, input);
   const { rows, nextCursor, total } = yield* readPageOf({
     ...(yield* checkPage(input)),
     collection,
-    columns: columnsOf(collection, "e", false),
+    columns: columnsOf(collection, "e", false, needsAddresses(needs)),
     wanted: yield* conditionsOf(collection, input),
     orderBy,
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
@@ -50,6 +52,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: false,
+    needs,
     currency,
   });
   const collections = yield* (yield* Collections).all;
@@ -57,7 +60,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     language,
     currency,
   });
-  return { items, nextCursor, total };
+  return { items: items.map(pick), nextCursor, total };
 });
 
 const readCount = rowsOf(Schema.Struct({ entries: Schema.Int }));

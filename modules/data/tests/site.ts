@@ -255,6 +255,7 @@ export async function openSite(
             language: options.language ?? null,
             include: options.include ?? [],
             withPrivate: options.withPrivate ?? false,
+            ...(options.select && { select: options.select }),
             ...(options.currency !== undefined && { currency: options.currency }),
           },
           asker,

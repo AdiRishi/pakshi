@@ -54,7 +54,13 @@ export interface InCurrency<Cur> {
     : Cur;
 }
 
-export type One<I extends PropertyKey, P, Cur> = InCurrency<Cur> & {
+export type One<
+  I extends PropertyKey,
+  P,
+  Cur,
+  S extends PropertyKey = never,
+  Hidden = never,
+> = InCurrency<Cur> & {
   /** Brings what a reference points at. It is `null` if that isn't published. */
   include?: { readonly [K in I]?: true };
   /**
@@ -62,11 +68,26 @@ export type One<I extends PropertyKey, P, Cur> = InCurrency<Cur> & {
    * open: their own records, and content that they have access to. So look at `opened` first.
    */
   withPrivate?: P;
+  /**
+   * Only these fields and `id`, as in `select: { title: true, day: true }`. The rest isn't read, and
+   * doesn't go to the browser.
+   */
+  select?: {
+    readonly [K in S]?: K extends Hidden
+      ? Problem<`${K & string} is private. Add withPrivate: true, and check first that this visitor may see it.`>
+      : true;
+  };
   /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ depth?: Problem<"Use include, as in include: { course: true }.">;
+  /** @deprecated */ fields?: Problem<"Use select, as in select: { title: true }.">;
+  /** @deprecated */ columns?: Problem<"Use select, as in select: { title: true }.">;
   /** @deprecated */ locale?: Problem<"Use language.">;
 };
+/** The private fields, unless the read asks for them. */
+export type HiddenIn<C, P> = [P] extends [true]
+  ? never
+  : Exclude<keyof ReadOne<C, true>, keyof ReadOne<C, false>>;
 type Filtered<Allowed, W> = {
   /** As in `{ status: "open", seats: { gte: 2 }, repliedAt: null }`. Every line must match. */
   where?: W & Checked<W, Allowed>;
@@ -107,14 +128,22 @@ export type With<
   P extends boolean,
   L,
   Whole extends boolean = true,
+  S extends PropertyKey = never,
 > = P extends true
-  ? | Added<{ readonly opened: true } & OwnersLink<ReadOne<C, true, L, Whole>, A, C>, All, I>
+  ? | Added<
+        { readonly opened: true } & Selected<OwnersLink<ReadOne<C, true, L, Whole>, A, C>, S>,
+        All,
+        I
+      >
     | (A extends "visitor"
-        ? Added<{ readonly opened: false } & ReadOne<C, false, L, Whole>, All, I>
+        ? Added<{ readonly opened: false } & Selected<ReadOne<C, false, L, Whole>, S>, All, I>
         : never)
-  : [I] extends [never]
+  : [I, S] extends [never, never]
     ? ReadOne<C, false, L, Whole>
-    : Added<ReadOne<C, false, L, Whole>, All, I>;
+    : Added<Selected<ReadOne<C, false, L, Whole>, S>, All, I>;
+type Selected<Entry, S extends PropertyKey> = [S] extends [never]
+  ? Entry
+  : Pick<Entry, Extract<keyof Entry, S | "id">>;
 /** Somebody whom `readers` names gets `null` for a private link, which is only for the owner. */
 type OwnersLink<One, A, C> = A extends "visitor"
   ? C extends { readonly shared: true }
@@ -175,10 +204,15 @@ export interface Reads<
   /** For the types only. */
   readonly [reads]?: { readonly of: D[N]; readonly language: L };
   /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
-  get<const K extends string | Key, I extends keyof All = never, P extends boolean = false>(
+  get<
+    const K extends string | Key,
+    I extends keyof All = never,
+    P extends boolean = false,
+    S extends keyof ReadOne<D[N], true, L> = never,
+  >(
     key: K & KeyProblem<K, Key>,
-    ...options: Args<Needs, L, One<I, P, Cur>>
-  ): Promise<With<D[N], A, All, I, P, L> | null>;
+    ...options: Args<Needs, L, One<I, P, Cur, S, HiddenIn<D[N], P>>>
+  ): Promise<With<D[N], A, All, I, P, L, true, S> | null>;
   /** One page of them, at most `limit`. */
   list<
     const W extends Allowed,
@@ -186,18 +220,28 @@ export interface Reads<
     P extends boolean = false,
     T extends boolean = false,
     Many extends number = never,
+    S extends keyof ReadOne<D[N], true, L, false> = never,
   >(
     options: Chosen<Needs, L> &
       Filtered<Allowed, W> &
       Sorted<D[N]> &
       Paged<T, Many> &
-      One<I, P, Cur>,
-  ): Promise<Page<With<D[N], A, All, I, P, L, false>, T>>;
+      One<I, P, Cur, S, HiddenIn<D[N], P>>,
+  ): Promise<Page<With<D[N], A, All, I, P, L, false, S>, T>>;
   /** @deprecated */
   list(): Unavailable<Say<"noLimit">>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
-  all<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<D[N]> & One<I, P, Cur>>
-  ): Everything<With<D[N], A, All, I, P, L, false>>;
+  all<
+    const W extends Allowed,
+    I extends keyof All = never,
+    P extends boolean = false,
+    S extends keyof ReadOne<D[N], true, L, false> = never,
+  >(
+    ...options: Args<
+      Needs,
+      L,
+      Filtered<Allowed, W> & Sorted<D[N]> & One<I, P, Cur, S, HiddenIn<D[N], P>>
+    >
+  ): Everything<With<D[N], A, All, I, P, L, false, S>>;
   count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
 }

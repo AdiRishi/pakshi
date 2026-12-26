@@ -96,6 +96,7 @@ const { items, total } = await site.system.data.loans.list({
   total: true,
 });
 const open = await site.system.data.loans.all({ where: { returned: false } });
+const days = await site.system.data.loans.all({ select: { from: true, until: true } });
 const thisYear = await site.system.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
 ```
 
@@ -107,6 +108,7 @@ const thisYear = await site.system.data.loans.count({ where: { from: { gte: "202
 - For page numbers, pass `page`, from 1. For "Show more", pass the `nextCursor` of the page before as `cursor`, and nobody sees a record twice while others add some. A cursor can come out of an address, so one that nobody knows starts from the top. A page number from an address needs a check of yours, because `0` and `1.5` are refused.
 - A loop of your own that keeps `nextCursor` for later, as in the steps of a workflow, also starts again from the top if a release has changed the field that you filter by. So make each step safe to repeat, such as with `once` for an email. A loop over `all()` stops with an error instead.
 - `all` brings every match. `await` gives a list, and refuses more than 1,000. A loop such as `for await (const loan of site.system.data.loans.all())` has no limit, so use that in a job.
+- `select` brings only the fields that you name, and `id`. Everything else stays out of the answer and out of the type, so use it where a page shows a card or a row of something long. What `include` adds comes too. A private field needs `withPrivate: true` beside it.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
 
 ## Give somebody without an account a link

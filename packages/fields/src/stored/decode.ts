@@ -184,6 +184,8 @@ interface Decoding {
   readonly leadsTo?: (link: string) => Json | undefined;
   /** In whose language an address names its country. */
   readonly locale?: string;
+  /** Which fields somebody asks for. Without it, all of them. */
+  readonly needs?: (name: string) => boolean;
 }
 
 /** Turns stored values into those of the wire. It never fails, whatever an old release saved. */
@@ -193,7 +195,15 @@ export function decode(
   options: Decoding,
   isPrivate = false,
 ): Values {
-  const { withPrivate, whole, languages, fileOf, leadsTo, locale = "en" } = options;
+  const {
+    withPrivate,
+    whole,
+    languages,
+    fileOf,
+    leadsTo,
+    locale = "en",
+    needs = () => true,
+  } = options;
 
   const decodeImage = (value: Json, hidden: boolean): Json => {
     const [id = "", alt = ""] = readImage(value) ?? [];
@@ -215,7 +225,8 @@ export function decode(
     return address && leadsTo ? { $path: address } : address;
   };
   const decodeInside = (fields: Fields, values: Stored, hidden: boolean) =>
-    decode(fields, values, { ...options, whole: true }, hidden);
+    // Whoever chose a list or a group gets all of it. What is inside has names of its own.
+    decode(fields, values, { ...options, whole: true, needs: () => true }, hidden);
   const decodeDocument = (
     blocks: { readonly [name: string]: Fields },
     value: Json,
@@ -285,7 +296,8 @@ export function decode(
 
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
     const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
-    if ((isSecret && !withPrivate) || (field.kind === "transcript" && !whole)) return [];
+    if (!needs(name) || (isSecret && !withPrivate) || (field.kind === "transcript" && !whole))
+      return [];
     const value = isOutdated(
       fields,
       field,
