@@ -51,6 +51,7 @@ export const words = inLanguages({
     lastChange: "Last change",
     onlineSince: "Online since",
     lastChangeBy: (moment: string, name: string) => `${moment}, ${name}`,
+    byCode: "the website's code",
   },
   fr: {
     ...ofLists.fr,
@@ -97,5 +98,6 @@ export const words = inLanguages({
     lastChange: "Dernière modification",
     onlineSince: "En ligne depuis",
     lastChangeBy: (moment, name) => `${moment}, ${name}`,
+    byCode: "le code du site",
   },
 });
