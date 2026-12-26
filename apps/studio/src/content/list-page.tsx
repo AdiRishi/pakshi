@@ -53,6 +53,7 @@ function useLists(collection: Collection): readonly List[] {
     { id: "all", name: text.all, show: "all", view: {} },
     list("draft", "draft", text.drafts, text.draftsDone, text.draftsDoneWhy),
     list("changed", "changed", text.changed, text.changedDone, text.changedDoneWhy),
+    list("review", "review", text.review, text.reviewDone, text.reviewDoneWhy),
     list("scheduled", "scheduled", text.planned, text.plannedDone, text.plannedDoneWhy),
     ...(languages.length > 1 && !isSameEverywhere(collection)
       ? languages.map((language) => {

@@ -29,6 +29,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     changed: [],
     rewritten: [],
     scheduled: null,
+    review: null,
     problem: null,
     updatedAt: number,
     updatedBy: savedBy,

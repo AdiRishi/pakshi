@@ -47,6 +47,27 @@ export const words = inLanguages({
         ? "One thing is missing before this can go online."
         : `${count} things are missing before this can go online.`,
 
+    askReview: "Ask for a review",
+    askReviewTitle: (title: string) => `Ask for a review of “${title}”?`,
+    askReviewWhy:
+      "Whoever may publish sees it on Home. Visitors see nothing new until they publish it.",
+    isAsked: "Whoever may publish sees it on Home now",
+    asks: (name: string) => `${name} asks for a review`,
+    asksIn: (languages: readonly string[]) =>
+      `Publish it in ${new Intl.ListFormat("en").format(languages)}, or send it back and say what should change.`,
+    asksToPublish: "Publish it, or send it back and say what should change.",
+    waits: "This waits for somebody who may publish it",
+    waitsWhy: "You can go on writing. They see the page as it is then.",
+    withdraw: "Don't ask after all",
+    isWithdrawn: "Nobody is asked any more",
+    sendBack: "Send back…",
+    sendBackTitle: (name: string) => `Send this back to ${name}?`,
+    sendBackWhy: (name: string) => `It stays a draft, and ${name} reads your note.`,
+    note: "What should change?",
+    sendBackConfirm: "Send back",
+    isSentBack: (name: string) => `${name} reads your note now`,
+    cameBack: (name: string) => `${name} sent this back`,
+
     takeOffline: "Take offline…",
     offlineTitle: "Take this off the website?",
     offlineWhy: "Visitors don't see it any more. It stays here as a draft.",
@@ -160,6 +181,27 @@ export const words = inLanguages({
       count === 1
         ? "Il manque une chose avant la mise en ligne."
         : `Il manque ${count} choses avant la mise en ligne.`,
+
+    askReview: "Demander une relecture",
+    askReviewTitle: (title) => `Demander une relecture de « ${title} » ?`,
+    askReviewWhy:
+      "Les personnes qui peuvent publier le voient à l'accueil. Les visiteurs ne voient rien de nouveau avant la publication.",
+    isAsked: "Les personnes qui peuvent publier le voient maintenant à l'accueil",
+    asks: (name) => `${name} demande une relecture`,
+    asksIn: (languages) =>
+      `Publiez en ${new Intl.ListFormat("fr").format(languages.map(inside))}, ou renvoyez le texte en disant ce qui doit changer.`,
+    asksToPublish: "Publiez, ou renvoyez le texte en disant ce qui doit changer.",
+    waits: "Ceci attend une personne qui peut le publier",
+    waitsWhy: "Vous pouvez continuer à écrire. Elle verra la page telle qu'elle sera alors.",
+    withdraw: "Ne plus demander",
+    isWithdrawn: "La demande est retirée",
+    sendBack: "Renvoyer…",
+    sendBackTitle: (name) => `Renvoyer ceci à ${name} ?`,
+    sendBackWhy: (name) => `Cela reste un brouillon, et ${name} lit votre mot.`,
+    note: "Que faut-il changer ?",
+    sendBackConfirm: "Renvoyer",
+    isSentBack: (name) => `${name} peut lire votre mot`,
+    cameBack: (name) => `${name} vous l'a renvoyé`,
 
     takeOffline: "Retirer du site…",
     offlineTitle: "Retirer ceci du site ?",

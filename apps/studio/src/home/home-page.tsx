@@ -103,12 +103,16 @@ function useRows() {
 
 function Waiting({ items }: { items: readonly Item[] }) {
   const text = useWords(words);
-  const { number, momentInside } = useFormat();
+  const { number, moment, momentInside } = useFormat();
   const rows = useRows()(items, ({ count, detail, at, opens }) => {
+    if (count === null) {
+      const said = [detail, at !== null && moment(at)].filter(Boolean).join(" ");
+      return { lead: number(1), detail: said || undefined };
+    }
     // Orders are packed in their order, and of the rest somebody wants to know what is new.
     const when = opens?.place === "orders" ? text.oldest : text.newest;
     return {
-      lead: count === null ? number(1) : count < 100 ? number(count) : `${number(99)}+`,
+      lead: count < 100 ? number(count) : `${number(99)}+`,
       detail:
         [detail, at !== null && when(momentInside(at))].filter(Boolean).join(". ") || undefined,
     };

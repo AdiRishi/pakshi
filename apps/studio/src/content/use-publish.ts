@@ -9,6 +9,9 @@ export type Step =
   | { kind: "publish"; languages: readonly string[] }
   | { kind: "schedule"; languages: readonly string[]; at: number }
   | { kind: "unschedule" }
+  | { kind: "ask_review"; languages: readonly string[] }
+  | { kind: "withdraw_review" }
+  | { kind: "send_back"; note: string }
   | { kind: "unpublish"; languages: readonly string[] }
   | { kind: "restore"; number: number };
 
@@ -33,6 +36,12 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
       }
       case "unschedule":
         return api.call("content.unschedule", entry);
+      case "ask_review":
+        return api.call("content.ask_review", { ...entry, languages: step.languages, revision });
+      case "withdraw_review":
+        return api.call("content.withdraw_review", entry);
+      case "send_back":
+        return api.call("content.send_back", { ...entry, note: step.note });
       case "unpublish":
         return api.call("content.unpublish", { ...entry, languages: step.languages });
       case "restore":

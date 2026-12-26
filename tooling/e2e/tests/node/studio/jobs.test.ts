@@ -442,6 +442,54 @@ it("opens the field of what somebody presses on the page, and puts a change back
   await expect(title).toHaveValue("Spring fair");
 });
 
+it("lets a writer ask for a review, and puts it online after it came back once", async () => {
+  const id = await addFair();
+  const { url } = await staff.call("staff.invite", {
+    email: "wendy@millstreet.example",
+    role: "writer",
+  });
+  const writer = await openBrowser();
+  await writer.goto(url);
+  await writer.getByLabel("Your name").fill("Wendy");
+  await writer.getByLabel("Choose a password").fill("frogs in the pond");
+  await writer.getByRole("button", { name: "Get started" }).click();
+  const write = async (title: string) => {
+    await writer.getByRole("textbox", { name: "Title" }).fill(title);
+    await writer.getByRole("button", { name: "Ask for a review" }).click();
+    await writer.getByRole("dialog").getByRole("button", { name: "Ask for a review" }).click();
+    await expect(writer.getByText("This waits for somebody who may publish it")).toBeVisible();
+  };
+  await openPage(writer, "Website", "News");
+  await writer.locator(`a[href$="${id}"]`).click();
+  await expect(writer.getByRole("button", { name: "Publish" })).toHaveCount(0);
+  await write("Winter fair");
+
+  const owner = await openStudio();
+  await owner.getByRole("main").getByRole("link", { name: "Winter fair" }).first().click();
+  await expect(owner.getByText("Wendy asks for a review")).toBeVisible();
+  await owner.getByRole("button", { name: "Send back" }).click();
+  await owner.getByLabel("What should change?").fill("Say that it is indoors.");
+  await owner.getByRole("dialog").getByRole("button", { name: "Send back" }).click();
+  await expect(owner.getByText("Wendy reads your note now")).toBeVisible();
+
+  await openPage(writer, "Home");
+  await writer.getByRole("main").getByRole("link", { name: "Winter fair" }).first().click();
+  await expect(writer.getByText("Say that it is indoors.")).toBeVisible();
+  await write("Winter fair in the hall");
+
+  await openPage(owner, "Home");
+  await owner
+    .getByRole("main")
+    .getByRole("link", { name: "Winter fair in the hall" })
+    .first()
+    .click();
+  await owner.getByRole("button", { name: "Publish" }).click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(owner.getByText("It's online")).toBeVisible();
+  const { state } = await staff.call("content.open", { collection: "articles", id });
+  expect(state).toMatchObject({ review: null, changed: [] });
+});
+
 it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");

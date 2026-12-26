@@ -46,6 +46,7 @@ import { PagePreview } from "./page-preview.tsx";
 import { placeOf } from "./pressed.ts";
 import { PublishDialog } from "./publish-dialog.tsx";
 import { RepeatEntry } from "./repeat-entry.tsx";
+import { SendBackDialog } from "./send-back.tsx";
 import { Sharing } from "./sharing.tsx";
 import { EntryMark } from "./state.tsx";
 import { useDraft } from "./use-draft.ts";
@@ -106,7 +107,14 @@ interface EntryProps {
   isNew: boolean;
 }
 
-type Asked = "publish" | "schedule" | "versions" | "repeat" | "changes";
+type Asked =
+  | "publish"
+  | "schedule"
+  | "ask_review"
+  | "send_back"
+  | "versions"
+  | "repeat"
+  | "changes";
 
 const noSeo: Seo = { title: null, description: null, image: null };
 
@@ -224,9 +232,13 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   }
 
   const saving: SavingOptions = {
-    submit: text.publish,
-    done: text.isOnline,
-    needsPerson: { kind: "publish", consequence: text.keptWhy },
+    ...(can.publish
+      ? {
+          submit: text.publish,
+          done: text.isOnline,
+          needsPerson: { kind: "publish", consequence: text.keptWhy },
+        }
+      : { submit: text.askReview, done: text.isAsked, note: text.askReviewWhy }),
     kept: {
       discard:
         online && changed.length
@@ -253,6 +265,9 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
     runStep,
     onOpen: setAsked,
   });
+  const review = state?.review;
+  const usual = asksLanguage ? languagesToOffer(collection, languages, language) : languages;
+  const offered = review?.kind === "asked" ? review.languages : usual;
   const pageOnline = state?.published.find((one) => one.language === language)?.page;
   const isWritten = made === "single" || state !== null || draft.isUnsaved;
 
@@ -373,6 +388,40 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
               )}
             </Notice>
           )}
+          {review?.kind === "asked" && can.publish && (
+            <Notice
+              tone="waiting"
+              title={text.asks(review.by)}
+              actions={[{ label: text.sendBack, onAction: () => setAsked("send_back") }]}
+            >
+              {asksLanguage ? text.asksIn(review.languages.map(languageName)) : text.asksToPublish}
+            </Notice>
+          )}
+          {review?.kind === "asked" && !can.publish && (
+            <Notice
+              title={text.waits}
+              actions={
+                can.change
+                  ? [
+                      {
+                        label: text.withdraw,
+                        onAction: async () => {
+                          await runStep({ kind: "withdraw_review" });
+                          toast.success(text.isWithdrawn);
+                        },
+                      },
+                    ]
+                  : []
+              }
+            >
+              {text.waitsWhy}
+            </Notice>
+          )}
+          {review?.kind === "sent_back" && (
+            <Notice tone="waiting" title={text.cameBack(review.by)}>
+              <span className="whitespace-pre-line">{review.note}</span>
+            </Notice>
+          )}
           {error && (
             <Notice
               tone="bad"
@@ -425,7 +474,8 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
         <Form
           form={{
             id: formId,
-            hasChanges: can.publish && isEdited && isWritten,
+            hasChanges:
+              isEdited && isWritten && (can.publish || (can.change && review?.kind !== "asked")),
             isSaving: isSending,
             problem: undefined,
             refusals: tries,
@@ -433,7 +483,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             send: () =>
               new Promise((resolve) => {
                 setAnswer({ give: resolve });
-                setAsked("publish");
+                setAsked(can.publish ? "publish" : "ask_review");
               }),
             discard: () => {},
             reset: () => {},
@@ -493,12 +543,22 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
         {state && <Related collection={name} id={id} title={title} />}
       </div>
 
-      {(asked === "publish" || asked === "schedule") && (
+      {asked === "send_back" && review?.kind === "asked" && (
+        <SendBackDialog
+          name={review.by}
+          onSend={async (note) => {
+            await runStep({ kind: "send_back", note });
+            toast.success(text.isSentBack(review.by));
+          }}
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+      {(asked === "publish" || asked === "schedule" || asked === "ask_review") && (
         <PublishDialog
           kind={asked}
           title={title}
           state={state}
-          languages={asksLanguage ? languagesToOffer(collection, languages, language) : languages}
+          languages={offered}
           asksLanguages={asksLanguage}
           standingOf={standing}
           changed={changed.map(nameOfKey)}

@@ -11,7 +11,7 @@ import type { Standing } from "./online.ts";
 import type { Step } from "./use-publish.ts";
 
 interface PublishDialogProps {
-  kind: "publish" | "schedule";
+  kind: "publish" | "schedule" | "ask_review";
   title: string;
   state: EntryState | null;
   /** Ticked before somebody chooses. */
@@ -26,7 +26,7 @@ interface PublishDialogProps {
   onClose: (isDone: boolean) => void;
 }
 
-/** Asks once before something goes online: which languages, and when. */
+/** Asks once before something goes online, or before a colleague is asked: which languages, and when. */
 export function PublishDialog({
   kind,
   title,
@@ -45,6 +45,7 @@ export function PublishDialog({
   const clock = useClock();
   const now = useNow();
   const isLater = kind === "schedule";
+  const isAsking = kind === "ask_review";
   const planned = state?.scheduled;
   const timeOf = (when: string | null) => (when === null ? undefined : fromLocalInput(when, clock));
   const form = useForm<{ languages: readonly string[]; when: string | null }>({
@@ -63,11 +64,20 @@ export function PublishDialog({
       const step: Step =
         isLater && at !== undefined
           ? { kind: "schedule", languages: chosen, at }
-          : { kind: "publish", languages: chosen };
+          : { kind: isAsking ? "ask_review" : "publish", languages: chosen };
       onClose(await onStep(step));
     },
   });
   const at = timeOf(form.values.when);
+  const says = {
+    publish: { title: text.publishTitle, why: text.publishWhy, submit: text.publish },
+    schedule: {
+      title: text.laterTitle,
+      why: text.laterWhy,
+      submit: at === undefined ? text.publish : text.publishAt(momentInside(at)),
+    },
+    ask_review: { title: text.askReviewTitle, why: text.askReviewWhy, submit: text.askReview },
+  }[kind];
   return (
     <FormDialog
       isOpen
@@ -75,9 +85,9 @@ export function PublishDialog({
         if (!isOpen) onClose(false);
       }}
       form={form}
-      title={(isLater ? text.laterTitle : text.publishTitle)(title)}
-      submit={isLater && at !== undefined ? text.publishAt(momentInside(at)) : text.publish}
-      needsPerson={{ kind: "publish", consequence: isLater ? text.laterWhy : text.publishWhy }}
+      title={says.title(title)}
+      submit={says.submit}
+      needsPerson={{ kind: isAsking ? "send" : "publish", consequence: says.why }}
     >
       {changed.length > 0 && (
         <div>
