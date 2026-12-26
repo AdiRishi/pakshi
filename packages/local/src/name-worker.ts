@@ -4,19 +4,7 @@ import { join } from "node:path";
 import type { SiteDefinition } from "@repo/definition";
 import { namesBeside, observability, workflowClass } from "@repo/definition/hosting";
 
-/** What `pakshi.json` says of a site in its owner's account. The command checks it. */
-interface OwnSite {
-  readonly account?: string;
-  readonly name?: string;
-  readonly address?: string;
-  readonly services?: { readonly [binding: string]: string };
-  readonly ownTool?: boolean;
-}
-
-async function readOwnSite(root: string): Promise<OwnSite> {
-  const text = await readFile(join(root, "pakshi.json"), "utf8").catch(() => "{}");
-  return JSON.parse(text);
-}
+import { readOwnSite } from "./own-site.ts";
 
 /**
  * Gives the built Worker its own names, so that Cloudflare's tools can deploy it as it is: with

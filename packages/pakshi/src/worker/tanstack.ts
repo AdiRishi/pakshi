@@ -64,21 +64,21 @@ const sayUnused: Compare = (path, own, entry) => {
 const find = (path: string | undefined) =>
   currentContext().heads.findLast(({ href }) => pathOf(href) === path);
 
-/**
- * Puts what staff wrote about an entry into the head of its page, waits for what they wrote for its
- * forms, and tells the browser what its router needs. The other half is in `page/router-in-browser.ts`.
- */
-export const prepareRouter =
+/** `isApp` if the router was there before Pakshi. Its routes for languages stay as they are. */
+const prepare =
+  (isApp: boolean) =>
   <One extends AnyRouter>(getRouter: () => One | Promise<One>) =>
   async () => {
     const router = await getRouter();
+    // An app can also ask for its router when nobody opens a page.
+    if (isApp && !currentWork()) return router;
     const headOf = (path: string) => {
       const head = find(path);
       return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
     const { languages, timeZone } = currentContext().site.definition;
-    if (languages.length > 1) onlyLanguages(router, languages);
+    if (!isApp && languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
     // After the queries of the page, and before it renders.
     router.options.dehydrate = async () => {
@@ -87,11 +87,18 @@ export const prepareRouter =
       const head = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { site: { languages, timeZone }, head },
+        pakshi: { isApp, site: { languages, timeZone }, head },
       } satisfies HandedOver;
     };
     return router;
   };
+
+/**
+ * Puts what staff wrote about an entry into the head of its page, waits for what they wrote for its
+ * forms, and tells the browser what its router needs. The other half is in `page/router-in-browser.ts`.
+ */
+export const prepareRouter = /* @__PURE__ */ prepare(false);
+export const prepareRouterOfApp = /* @__PURE__ */ prepare(true);
 
 interface Visit<Answer> {
   readonly next: () => Promise<Answer>;

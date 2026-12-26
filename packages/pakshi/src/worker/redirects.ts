@@ -19,6 +19,7 @@ export async function leadToOwnPages(request: Request, response: Response) {
     !response.headers.has("x-tss-raw");
   if (!isAnswer) return response;
   const text = await response.text();
+  if (!text) return new Response(null, response);
   // SAFETY: Whatever else it is, only these two are looked at, and it goes on as it came.
   const redirect = JSON.parse(text) as WrittenRedirect | null;
   const isOwn = redirect?.isSerializedRedirect && redirect.href?.startsWith("/pakshi/");
@@ -27,3 +28,7 @@ export async function leadToOwnPages(request: Request, response: Response) {
     response,
   );
 }
+
+/** Leads an old address to the new one. Staff can give it up, so a browser has to ask again. */
+export const movedTo = ({ href }: URL) =>
+  new Response(null, { status: 301, headers: { Location: href, "Cache-Control": "no-cache" } });

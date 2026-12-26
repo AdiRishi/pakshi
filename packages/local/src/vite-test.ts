@@ -9,6 +9,7 @@ import { modulesOfSite } from "./added-modules.ts";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { pageFunctions } from "./page-functions.ts";
+import { registerForTest } from "./register.ts";
 import { nothingLeaves, simulatedTexts } from "./runtime.ts";
 
 const setup = "virtual:pakshi/test-setup";
@@ -21,7 +22,8 @@ import handler from "virtual:tanstack-start-server-entry";
 
 import.meta.glob("${handlerFilesGlob}", { eager: true });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
-globalThis[Symbol.for("pakshi/testing")] = { handler, texts, createServerEntry, getResponseHeaders, bindings: env };
+const serverFunctions = process.env.TSS_SERVER_FN_BASE;
+globalThis[Symbol.for("pakshi/testing")] = { handler, serverFunctions, texts, createServerEntry, getResponseHeaders, bindings: env };
 `;
 
 const runtime = "pakshi-runtime";
@@ -50,6 +52,7 @@ export function testPlugins(): Plugin[] {
           css: { include: [/\?(?:.*&)?url(?:&|$)/u] },
         },
       }),
+      configResolved: (config) => registerForTest(config.root),
       configureVitest({ project }) {
         testWorker = getRunnerName(project);
         root = project.config.root;
