@@ -14,7 +14,11 @@ import { CurrentWork, note } from "./log/work.ts";
 /** The site's own code failed, or couldn't be reached. */
 export class SiteFailed extends Schema.TaggedError<SiteFailed, { readonly brand: unique symbol }>(
   "@repo/module/SiteFailed",
-)("SiteFailed", { handler: Schema.String, message: Schema.String }) {}
+)("SiteFailed", {
+  handler: Schema.String,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 const Answer = Schema.Union([
   Schema.Struct({ ok: Schema.Json }),
@@ -63,10 +67,16 @@ export class Site extends Context.Service<
             passedSecondStep:
               by.passedSecondStep && permissionsOf(button?.needs ?? []).some(asksForCode),
           };
-          const failed = (message: string) => new SiteFailed({ handler, message });
-          const text = yield* Effect.tryPromise({
-            try: async () => {
-              const response = await send(
+          const failed = (message: string, cause?: unknown) =>
+            new SiteFailed({ handler, message, cause });
+          const unreachable = (cause: unknown) =>
+            failed(
+              `The site didn't run it. ${cause instanceof Error ? cause.message : ""}`.trim(),
+              cause,
+            );
+          const response = yield* Effect.tryPromise({
+            try: () =>
+              send(
                 new Request(new URL("/pakshi/handle", address), {
                   method: "POST",
                   headers: {
@@ -76,15 +86,19 @@ export class Site extends Context.Service<
                   },
                   body: JSON.stringify({ handler, input, run, pressedBy } satisfies HandleMessage),
                 }),
-              );
-              if (!response.ok) throw new Error(`It answered ${response.status}.`);
-              return response.text();
-            },
-            catch: (error) =>
-              failed(`The site didn't run it. ${error instanceof Error ? error.message : ""}`),
+              ),
+            catch: unreachable,
+          });
+          if (!response.ok)
+            return yield* failed(`The site didn't run it. It answered ${response.status}.`);
+          const text = yield* Effect.tryPromise({
+            try: () => response.text(),
+            catch: unreachable,
           });
           const answer = yield* Schema.decodeEffect(Schema.fromJsonString(Answer))(text).pipe(
-            Effect.mapError(() => failed("The site gave an answer that Pakshi can't read.")),
+            Effect.mapError((cause) =>
+              failed("The site gave an answer that Pakshi can't read.", cause),
+            ),
           );
           if ("failed" in answer) return yield* failed(answer.failed);
           return answer.ok;
