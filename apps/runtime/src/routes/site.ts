@@ -59,8 +59,8 @@ const reads = new Set([
 ]);
 
 const openInPreview = new Set([
-  ...reads,
   ...[...calls].flatMap(([name, call]) => (worksInPreview(call) ? [name] : [])),
+  ...[...known].flatMap(([name, { inPreview }]) => (inPreview ? [name] : [])),
 ]);
 
 /** The types of `site` don't have it either, and this holds without them. */
