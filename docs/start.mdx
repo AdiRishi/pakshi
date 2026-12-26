@@ -47,16 +47,15 @@ The new part is `news`. Save the file, and Studio has a list of news. Write an e
 
 ## 3. Show the news
 
-A server function reads the entry. It is the only place where code can use `site` for a page.
+A query reads the entry. It runs on the server, which is the only place where code can use `site`.
 
 ```ts title="src/pages.ts"
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { field, query } from "pakshi";
 
 import { site } from "./site";
 
-export const openHome = createServerFn().handler(async () => {
+export const openHome = query(async () => {
   const [home, news] = await Promise.all([
     site.data.home.get(),
     site.data.news.list({ orderBy: { publishedAt: "desc" }, limit: 5 }),
@@ -64,13 +63,10 @@ export const openHome = createServerFn().handler(async () => {
   return { home, news: news.items };
 });
 
-export const openArticle = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => {
-    const article = await site.data.news.get({ slug: data.slug });
-    if (!article) throw notFound();
-    return article;
-  });
+export const openArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => (await site.data.news.get(input)) ?? notFound(),
+});
 ```
 
 A file in `src/routes` is a page. Its name is its address, and `$slug` stands for any text there. `npm run dev` and `npm run check` keep `src/routeTree.gen.ts` up to date, which lists the pages. If TypeScript doesn't know a new page, run one of them.
@@ -109,7 +105,7 @@ import { Image, RichText, seoHead } from "pakshi/react";
 import { openArticle } from "../pages";
 
 export const Route = createFileRoute("/news/$slug")({
-  loader: ({ params }) => openArticle({ data: params }),
+  loader: ({ params }) => openArticle(params),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Article,
 });

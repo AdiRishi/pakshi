@@ -26,71 +26,70 @@ export const site = defineSite({
 ```
 
 ```ts title="src/shop.ts"
-import { notFound, redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { notFound } from "@tanstack/react-router";
+import { action, field, go, query } from "pakshi";
 
 import { site } from "./site";
 
-export const openHome = createServerFn()
-  .validator(z.object({ category: z.string().optional() }))
-  .handler(async ({ data: { category } }) => {
+export const openHome = query({
+  input: { category: field.text({ optional: true }) },
+  run: async ({ input: { category } }) => {
     const [{ headline }, categories, { items }] = await Promise.all([
       site.data.home.get(),
       site.shop.categories(),
       site.shop.products.list({ limit: 24, ...(category && { category }) }),
     ]);
     return { headline, categories, products: items };
-  });
-
-export const openProduct = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => {
-    const product = await site.shop.products.get({ slug: data.slug });
-    if (!product) throw notFound();
-    return product;
-  });
-
-export const openCart = createServerFn().handler(() => site.shop.cart.get());
-
-export const addToCart = createServerFn({ method: "POST" })
-  .validator(z.object({ variantId: z.string() }))
-  .handler(async ({ data }) => {
-    await site.shop.cart.add(data.variantId);
-    throw redirect({ to: "/cart" });
-  });
-
-export const setQuantity = createServerFn({ method: "POST" })
-  .validator(z.object({ lineId: z.string(), quantity: z.number().int().min(0) }))
-  .handler(({ data }) => site.shop.cart.set(data.lineId, data.quantity));
-
-const discount = z.object({ code: z.string() });
-
-export const applyCode = createServerFn({ method: "POST" })
-  .validator((form: FormData) => discount.parse(Object.fromEntries(form)))
-  .handler(({ data }) => site.shop.cart.applyCode(data.code));
-
-export const checkout = createServerFn({ method: "POST" }).handler(async () => {
-  const { url } = await site.shop.checkout({ returnTo: "/order" });
-  throw redirect({ href: url });
+  },
 });
 
-export const openOrder = createServerFn()
-  .validator(z.object({ order: z.string() }))
-  .handler(({ data }) => site.shop.orders.get({ id: data.order }));
+export const openProduct = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => (await site.shop.products.get(input)) ?? notFound(),
+});
+
+export const openCart = query(() => site.shop.cart.get());
+
+export const addToCart = action({
+  input: { variantId: field.text() },
+  run: async ({ input }) => {
+    await site.shop.cart.add(input.variantId);
+    return go("/cart");
+  },
+});
+
+export const setQuantity = action({
+  input: { lineId: field.text(), quantity: field.number({ min: 0 }) },
+  run: async ({ input }) => {
+    await site.shop.cart.set(input.lineId, input.quantity);
+  },
+});
+
+export const applyCode = action({
+  input: { code: field.text() },
+  run: async ({ input }) => {
+    await site.shop.cart.applyCode(input.code);
+  },
+});
+
+export const checkout = action(() => site.shop.checkout({ returnTo: "/order" }));
+
+export const openOrder = query({
+  input: { order: field.text() },
+  run: ({ input }) => site.shop.orders.get({ id: input.order }),
+});
 ```
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Image } from "pakshi/react";
-import { z } from "zod";
 
 import { openHome } from "../shop";
 
 export const Route = createFileRoute("/")({
-  validateSearch: z.object({ category: z.string().optional() }),
+  validateSearch: ({ category }: { category?: string }) => ({ category }),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => openHome({ data: deps }),
+  loader: ({ deps }) => openHome(deps),
   component: Home,
 });
 
@@ -119,20 +118,19 @@ function Home() {
 
 ```tsx title="src/routes/products.$slug.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { Image, RichText, seoHead } from "pakshi/react";
+import { Image, RichText, seoHead, useAction } from "pakshi/react";
 
 import { addToCart, openProduct } from "../shop";
 
 export const Route = createFileRoute("/products/$slug")({
-  loader: ({ params }) => openProduct({ data: params }),
+  loader: ({ params }) => openProduct(params),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ProductPage,
 });
 
 function ProductPage() {
   const { title, images, description, care, variants } = Route.useLoaderData();
-  const add = useServerFn(addToCart);
+  const { run, pending, refused } = useAction(addToCart);
   return (
     <main>
       <h1>{title}</h1>
@@ -142,10 +140,11 @@ function ProductPage() {
       <RichText value={description} />
       {care && <p>{care}</p>}
       {variants.map(({ id, options, price, inStock }) => (
-        <button key={id} disabled={!inStock} onClick={() => add({ data: { variantId: id } })}>
+        <button key={id} disabled={pending || !inStock} onClick={() => run({ variantId: id })}>
           {Object.values(options).join(", ")} {inStock ? price.text : "Sold out"}
         </button>
       ))}
+      {refused && <p role="alert">{refused.message}</p>}
     </main>
   );
 }
@@ -153,36 +152,42 @@ function ProductPage() {
 
 ```tsx title="src/routes/cart.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { ActionForm, useAction } from "pakshi/react";
 
 import { applyCode, checkout, openCart, setQuantity } from "../shop";
 
 export const Route = createFileRoute("/cart")({ loader: () => openCart(), component: CartPage });
 
 function CartPage() {
-  const loaded = Route.useLoaderData();
-  const [cart, setCart] = useState(loaded);
-  const pay = useServerFn(checkout);
+  const cart = Route.useLoaderData();
+  const changing = useAction(setQuantity);
+  const paying = useAction(checkout);
   if (!cart.count) return <p>Your basket is empty.</p>;
   return (
     <main>
       {cart.lines.map(({ id, title, options, quantity, total, problem }) => (
         <p key={id}>
           {title} {Object.values(options).join(", ")}, {quantity}, {total.text}
-          <button onClick={() => void setQuantity({ data: { lineId: id, quantity: 0 } }).then(setCart)}>
+          <button disabled={changing.pending} onClick={() => changing.run({ lineId: id, quantity: 0 })}>
             Remove
           </button>
           {problem && <strong>{problem}</strong>}
         </p>
       ))}
-      <form action={async (data) => setCart(await applyCode({ data }))}>
-        <input name="code" aria-label="Discount code" />
-        <button>Use code</button> {cart.codeProblem}
-      </form>
+      <ActionForm action={applyCode}>
+        {(form) => (
+          <>
+            <input {...form.field("code")} aria-label="Discount code" />
+            <button disabled={form.pending}>Use code</button> {cart.codeProblem}
+          </>
+        )}
+      </ActionForm>
       {cart.discount && <p>Discount: {cart.discount.amount.text}</p>}
       <p>{cart.total.text}, and delivery</p>
-      <button onClick={() => void pay()}>Check out</button>
+      <button disabled={paying.pending} onClick={() => paying.run()}>
+        Check out
+      </button>
+      {paying.refused && <p role="alert">{paying.refused.message}</p>}
     </main>
   );
 }
@@ -190,14 +195,13 @@ function CartPage() {
 
 ```tsx title="src/routes/order.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
 
 import { openOrder } from "../shop";
 
 export const Route = createFileRoute("/order")({
-  validateSearch: z.object({ order: z.string() }),
+  validateSearch: ({ order }: { order: string }) => ({ order }),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => openOrder({ data: deps }),
+  loader: ({ deps }) => openOrder(deps),
   component: OrderPage,
 });
 
@@ -304,7 +308,7 @@ site.on("order.paid", async ({ order }) => {
 | `The cart is empty` (`condition`) | Show the button for the checkout only if `cart.count` is above 0. |
 | `Nobody can pay in GBP yet` (`cannot_pay`) | The live site has no keys of the payment provider. Say that people can't order yet. |
 | `No product has a variant with this ID` (`not_found`) | Pass the ID of one of `product.variants`, and not that of the product. |
-| `A cart belongs to a visitor` | Use `site.shop.cart` and `site.shop.checkout` in a server function, and not in `src/handlers`. |
+| `A cart belongs to a visitor` | Use `site.shop.cart` and `site.shop.checkout` in a query or an action, and not in `src/handlers`. |
 | `The site has no language "de"` (`invalid`) | Pass one of `languages` in `defineSite`. |
 | `limit is 200, and can be from 1 to 100` (`invalid`) | Use `page` or `nextCursor` for the rest. |
 | `shop needs payments` | Add `payments: { currencies: { GBP: "stripe" } }`. |

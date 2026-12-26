@@ -132,6 +132,7 @@ export interface QueryOptions<I, R, G> extends OtherNames {
   input?: InputProblems<I>;
   /** Only for somebody who is signed in. Pakshi asks before `run`, and sends anybody else to sign in and back. */
   signedIn?: G;
+  /** Gets the `input`, and the `account` with `signedIn: true`. What it returns goes to the page. */
   run: (call: { readonly input: InputOf<FieldsOf<I>> } & Signed<G>) => Awaitable<R | NotFoundError>;
   /** @deprecated */ cache?: Problem<"Remove cache. Pakshi keeps what staff published by itself, for each language and currency, and clears it when they publish.">;
 }
@@ -158,6 +159,7 @@ export interface ActionOptions<I, R, X, G> extends OtherNames {
    * then keeps its data. Otherwise it reads everything again, also after a refusal: "full" is often news.
    */
   refresh?: boolean;
+  /** Gets the `input`, `refuse`, and the `account` with `signedIn: true`. Return `go(...)` to lead the visitor on. */
   run: (
     call: { readonly input: InputOf<FieldsOf<I>>; readonly refuse: Refuse<X> } & Signed<G>,
   ) => Awaitable<R | NotFoundError>;

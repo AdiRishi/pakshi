@@ -6,8 +6,7 @@ import { openSection } from "../news";
 
 // SAFETY: The server function checks the language again.
 export const Route = createFileRoute("/$language/$slug")({
-  loader: ({ params }) =>
-    openSection({ data: { slug: params.slug, language: params.language as Language } }),
+  loader: ({ params }) => openSection({ slug: params.slug, language: params.language as Language }),
   component: SectionPage,
 });
 

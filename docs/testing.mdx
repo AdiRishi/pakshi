@@ -3,7 +3,7 @@ title: "Testing"
 description: "Test rules about places, money and access against the real site, with a clock that you can move."
 ---
 
-A test starts the real site with an empty database, simulated payments and an inbox for emails. It runs your own functions as a visitor. A new site has Vitest set up, and `npm run check` builds the site, runs the tests and checks the types.
+A test starts the real site with an empty database, simulated payments and an inbox for emails. It runs your queries and actions as a visitor. A new site has Vitest set up, and `npm run check` builds the site, runs the tests and checks the types.
 
 Here is a school that sells a course and rents out one practice room:
 
@@ -37,33 +37,33 @@ export const site = defineSite({
 ```
 
 ```ts title="src/school.ts"
-import { notFound } from "@tanstack/react-router";
-import { refused } from "pakshi";
+import { action, field } from "pakshi";
 
 import { site } from "./site";
 
-/** A plain function, which a server function and a test can both call. */
-export async function startCourse(slug: string) {
-  await site.accounts.require();
-  const course = await site.data.courses.get({ slug });
-  if (!course) throw notFound();
-  return site.payments.start({
-    title: course.title,
-    amount: course.price,
-    opens: { courses: course.id },
-    returnTo: `/courses/${course.slug}`,
-  });
-}
+export const buyCourse = action({
+  signedIn: true,
+  input: { slug: field.text() },
+  run: async ({ input, refuse }) => {
+    const course = await site.data.courses.get(input);
+    if (!course) return refuse("not_found");
+    return site.payments.start({
+      title: course.title,
+      amount: course.price,
+      opens: { courses: course.id },
+      returnTo: `/courses/${course.slug}`,
+    });
+  },
+});
 
-export async function bookRoom(day: string) {
-  try {
-    await site.data.lessons.create({ day });
-    return "booked";
-  } catch (error) {
-    if (refused(error, "full")) return "full";
-    throw error;
-  }
-}
+export const bookRoom = action({
+  signedIn: true,
+  input: { day: field.date() },
+  refusals: { full: "Somebody has the room on that day." },
+  run: async ({ input }) => {
+    await site.data.lessons.create(input);
+  },
+});
 ```
 
 ```ts title="tests/school.test.ts"
@@ -71,7 +71,7 @@ import { money } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect, it } from "vitest";
 
-import { bookRoom, startCourse } from "../src/school";
+import { bookRoom, buyCourse } from "../src/school";
 import { site } from "../src/site";
 
 const local = await startTestSite(site);
@@ -81,10 +81,11 @@ it("gives the room to one of two people who book at once", async () => {
   const asha = await local.visitor({ email: "asha@example.com" });
   const ravi = await local.visitor({ email: "ravi@example.com" });
   const answers = await Promise.all([
-    asha.run(() => bookRoom("2027-03-01")),
-    ravi.run(() => bookRoom("2027-03-01")),
+    asha.run(() => bookRoom({ day: "2027-03-01" })),
+    ravi.run(() => bookRoom({ day: "2027-03-01" })),
   ]);
-  expect(answers.toSorted()).toEqual(["booked", "full"]);
+  expect(answers.filter(({ ok }) => ok)).toHaveLength(1);
+  expect(answers).toContainEqual(expect.objectContaining({ code: "full" }));
 });
 
 it("opens a course when it is paid, and closes it after a refund", async () => {
@@ -93,11 +94,13 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
   const mayOpen = () => asha.run(() => site.access.has("courses", id));
   expect(await mayOpen()).toBe(false);
 
-  const payment = await asha.run(() => startCourse("raag-yaman"));
-  expect(await local.pay(payment.url)).toEqual({ returnedTo: "/courses/raag-yaman" });
+  const answer = await asha.run(() => buyCourse({ slug: "raag-yaman" }));
+  if (!answer.ok || answer.go === null) throw new Error("There is no payment.");
+  expect(await local.pay(answer.go)).toEqual({ returnedTo: "/courses/raag-yaman" });
   expect(await mayOpen()).toBe(true);
 
-  await local.refund(payment.id);
+  const [payment] = await asha.run(() => Array.fromAsync(site.payments.all()));
+  await local.refund(payment?.id ?? "");
   expect(await mayOpen()).toBe(false);
 });
 ```
@@ -195,7 +198,7 @@ To publish sections or a list in a second language, write all its items again in
 
 ## Rules that cost people time
 
-- **Test functions, not server functions with `redirect`.** Keep the rule in a plain function, as `startCourse` above. The server function calls it and redirects. Put the two into different files, because a page takes the file with the server function to the browser.
+- **Test queries and actions as a visitor.** They run in a test as they do for a page, with the check of the input and the sign-in. Look at `ok`, and then at `value` and `go`, or at `code` and `message`. A fault in your code is thrown, so you see the error itself.
 - **A test file has one site, and its tests share it.** Use other days and other people in each test, or start another site in another file.
 - **`site` only works inside `visitor.run`,** because it needs to know who is asking.
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.

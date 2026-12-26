@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useAction } from "pakshi/react";
+import type { SubmitEvent } from "react";
 
 import { openInvitation, reply } from "../reply";
 
@@ -7,27 +8,29 @@ const events = ["Mehndi", "Ceremony", "Reception"] as const;
 const meals = ["Vegetarian", "Vegan", "Jain", "Everything"] as const;
 
 export const Route = createFileRoute("/reply/$token")({
-  loader: ({ params }) => openInvitation({ data: params }),
+  loader: ({ params }) => openInvitation(params),
   component: Reply,
 });
 
 function Reply() {
   const { token } = Route.useParams();
   const { name, guests, replyBy, open } = Route.useLoaderData();
-  const [result, setResult] = useState<"saved" | "closed">();
+  const { run, pending, refused } = useAction(reply);
 
-  async function send(form: FormData) {
+  function send(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
     const answers = guests.map(({ id }) => ({
-      id,
+      guestId: id,
       comesTo: events.filter((event) => form.get(`${id}:${event}`)),
       eats: meals.find((meal) => meal === form.get(`${id}:eats`)) ?? null,
     }));
-    setResult(await reply({ data: { token, answers } }));
+    void run({ token, answers });
   }
 
-  if (!open || result === "closed") return <p>We closed the list on {replyBy}. Please call us.</p>;
+  if (!open) return <p>We closed the list on {replyBy}. Please call us.</p>;
   return (
-    <form action={send}>
+    <form onSubmit={send}>
       <h1>{name}</h1>
       {guests.map((guest) => (
         <fieldset key={guest.id}>
@@ -50,8 +53,8 @@ function Reply() {
           </select>
         </fieldset>
       ))}
-      <button>Send our answer</button>
-      {result === "saved" && <p>Thank you! You can change this until {replyBy}.</p>}
+      <button disabled={pending}>Send our answer</button>
+      <p>{refused ? refused.message : `You can change this until ${replyBy}.`}</p>
     </form>
   );
 }

@@ -14,6 +14,7 @@ interface Outcome<V, C extends string> {
 }
 
 export interface UsedAction<I, V, C extends string> extends Outcome<V, C> {
+  /** Does it, and gives the answer. It never fails, also without a connection. */
   readonly run: (...input: Args<I>) => Promise<Answer<V, C>>;
   /** True from the click until the page is fresh. */
   readonly pending: boolean;

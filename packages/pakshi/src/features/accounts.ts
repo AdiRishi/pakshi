@@ -15,8 +15,6 @@ import {
   type Wrong,
 } from "@repo/module/site";
 
-import { currentContext } from "../calling/context.ts";
-import { signInRedirect } from "../calling/redirect.ts";
 import { encodeFields, encodeFilter } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, Page, Paged } from "../data/reads.ts";
@@ -75,10 +73,11 @@ interface About<S extends SiteDefinition> {
 }
 type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
 export interface Accounts<S extends SiteDefinition> {
-  /** The visitor's account, or `null` if they aren't signed in. */
+  /**
+   * The visitor's account, or `null` if they aren't signed in. For what only somebody with an account may
+   * do, write `signedIn: true` on the query or the action.
+   */
   current(): Promise<AccountOf<S> | null>;
-  /** The visitor's account. Sends anyone else to the sign-in page and back. */
-  require(): Promise<AccountOf<S>>;
   readonly get: Wrong<Say<"anybodysAccount">>;
   readonly list: Wrong<Say<"anybodysAccount">>;
   readonly all: Wrong<Say<"anybodysAccount">>;
@@ -143,15 +142,9 @@ export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? si
 
 const anybody = () => refuseToRun("anybodysAccount");
 
-export function accountsClient({ ask, definition }: Scope) {
-  const current = async (): Promise<FoundAccount | null> => ask("accounts.current", {});
+export function accountsClient({ ask }: Scope) {
   return {
-    current,
-    async require() {
-      const account = await current();
-      if (!account) throw signInRedirect(currentContext(), signInPath(definition));
-      return account;
-    },
+    current: async (): Promise<FoundAccount | null> => ask("accounts.current", {}),
     get: anybody,
     list: anybody,
     all: anybody,
