@@ -32,14 +32,19 @@ export const languagesReadBy = (
   "";
 
 /** A site can allow other origins to frame its pages with its own frame-ancestors directive. */
-export function protectPage(response: Response, hasPrivateLink = false) {
+export function protectPage(response: Response, studio: string | null, hasPrivateLink = false) {
   if (response.status === 101) return response;
   const answer = new Response(response.body, response);
   const { headers } = answer;
   headers.set("X-Content-Type-Options", "nosniff");
   const policy = headers.get("Content-Security-Policy") ?? "";
-  if (!/(?:^|[;,])\s*frame-ancestors(?:\s|[;,]|$)/iu.test(policy))
-    headers.append("Content-Security-Policy", "frame-ancestors 'self'");
+  if (!/(?:^|[;,])\s*frame-ancestors(?:\s|[;,]|$)/iu.test(policy)) {
+    headers.append("Vary", "Sec-Fetch-Dest");
+    headers.append(
+      "Content-Security-Policy",
+      `frame-ancestors 'self'${studio ? ` ${studio}` : ""}`,
+    );
+  }
   if (hasPrivateLink) {
     headers.set("Cache-Control", "no-store");
     headers.set("Referrer-Policy", "same-origin");

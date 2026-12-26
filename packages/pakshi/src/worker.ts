@@ -49,10 +49,11 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const { pathname, origin } = new URL(request.url);
     if (pathname.startsWith("/pakshi/")) return joined.answerPakshi(request, env, work, caller);
 
-    const { visit: opened, draft } = await joined.open(
-      request,
-      joined.contextFor(request, env, work),
-    );
+    const {
+      visit: opened,
+      draft,
+      studio,
+    } = await joined.open(request, joined.contextFor(request, env, work));
     const visit = { ...opened, wordsAsked: joined.askForWords(request, opened) };
     const toSite = (one: Request) => runIn(visit, () => handler.fetch(one));
     const action = postedAction(request, parts.serverFunctions);
@@ -76,7 +77,7 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = visit.onlyLooks ? asPreview(finished, draft) : finished;
     const answer = leaveCookies(visit, shown);
-    return nameVersion(request, env, protectPage(answer, visit.hasPrivateLink));
+    return nameVersion(request, env, protectPage(answer, studio, visit.hasPrivateLink));
   }
 
   return {

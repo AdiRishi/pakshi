@@ -522,3 +522,20 @@ it.each([
   expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(headers.get("Content-Security-Policy")).toBe(expected);
 });
+
+it("lets the configured Studio frame both a live page and a draft", async () => {
+  const { open } = openSite(makeSite(), {
+    answer: () => ({ isWhole: true, endsAt: 2000000000000 }),
+    pages: async () =>
+      new Response("<body>Lesson</body>", { headers: { "Content-Type": "text/html" } }),
+  });
+  for (const Cookie of ["", "__Host-pakshi-preview=draft"]) {
+    const response = await open("/lesson", {
+      headers: { Cookie, "Sec-Fetch-Dest": "iframe", Referer: "https://unrelated.example/" },
+    });
+    expect(response.headers.get("Content-Security-Policy")).toBe(
+      "frame-ancestors 'self' https://desk.school.example",
+    );
+    expect((await response.text()).includes('pakshi: "pressed"')).toBe(Boolean(Cookie));
+  }
+});
