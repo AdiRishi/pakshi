@@ -23,6 +23,7 @@ import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
+import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
 import { useClock, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
@@ -126,13 +127,16 @@ export function EntriesPage({ collection }: { collection: Collection }) {
 
 function useShow({ name }: Collection) {
   const navigate = useNavigate();
+  const whileHere = useWhileHere();
   return (view: ListView) => {
-    navigate({
-      to: "/content/$collection",
-      params: { collection: name },
-      search: toAddress(view),
-      replace: true,
-    }).catch(reportError);
+    whileHere(() =>
+      navigate({
+        to: "/content/$collection",
+        params: { collection: name },
+        search: toAddress(view),
+        replace: true,
+      }),
+    );
   };
 }
 
@@ -258,7 +262,11 @@ function Entries({ collection, add }: EntriesProps) {
   );
 }
 
-interface EntryColumnsOptions extends Omit<Parameters<typeof useFieldColumns>[0], "sent"> {
+interface EntryColumnsOptions extends Omit<
+  Parameters<typeof useFieldColumns>[0],
+  "sent" | "collection"
+> {
+  collection: Collection;
   rows: readonly Row[];
 }
 

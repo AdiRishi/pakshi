@@ -27,6 +27,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { findPages, pageOfValue, valueOfPage } from "../content/find-pages.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
+import { useWhileHere } from "../lists/use-while-here.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { words } from "./words.ts";
 
@@ -46,6 +47,7 @@ export function OldAddressesPage() {
   const text = useWords(words);
   const { moment } = useFormat();
   const navigate = useNavigate();
+  const whileHere = useWhileHere();
   const client = useQueryClient();
   const canAdd = useSite().collections.some(
     ({ made, can }) => (made === "content" || made === "single") && can.publish,
@@ -150,8 +152,8 @@ export function OldAddressesPage() {
         search={text.search}
         view={view}
         onView={(next: ListView) => {
-          navigate({ to: "/old-addresses", search: toAddress(next), replace: true }).catch(
-            reportError,
+          whileHere(() =>
+            navigate({ to: "/old-addresses", search: toAddress(next), replace: true }),
           );
         }}
         views={lists}
