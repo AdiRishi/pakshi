@@ -1,5 +1,5 @@
 import type { OpenedCheckout } from "pakshi";
-import { ActionForm, useQuery } from "pakshi/react";
+import { ActionForm, Time, useQuery } from "pakshi/react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { openCheckout, placeOrder } from "./checkout-actions";
@@ -34,6 +34,7 @@ const words = {
   discount: (code: string) => `Discount ${code}`,
   delivery: "Delivery",
   total: "Total",
+  expected: "We expect this in stock on",
   payment: "How would you like to pay?",
   payNow: "Pay now",
   cash: "Cash on delivery",
@@ -271,6 +272,15 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                     {way.cash.fee.minorUnits > 0 && <strong>+{way.cash.fee.text}</strong>}
                   </label>
                 </fieldset>
+              )}
+              {now.lines.map(
+                ({ title, options, waiting, comesOn }, index) =>
+                  comesOn && (
+                    <p className={notice} key={index}>
+                      {[title, ...Object.values(options)].join(", ")} × {waiting}. {words.expected}{" "}
+                      <Time value={comesOn} />.
+                    </p>
+                  ),
               )}
               {form.refused && (
                 <p className={mistake} role="alert">

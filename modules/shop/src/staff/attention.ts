@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { parcelsThatWait } from "../orders/parcels.ts";
 import { findOrders } from "../orders/rows.ts";
+import { today } from "../stock/free.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { countUndecided, findQueues, needsBuyer } from "./list.ts";
 import { untaxedPlaces } from "./taxes.ts";
@@ -122,9 +123,12 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
   if (!(yield* Call).release.definition.shop) return [];
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const [found] = yield* sql<{ noDelivery: number; short: number }>`SELECT
+  const [found] = yield* sql<{ noDelivery: number; short: number; late: number }>`SELECT
     NOT EXISTS (SELECT 1 FROM shop_deliveries) AND EXISTS (SELECT 1 FROM shop_variants) AS "noDelivery",
-    (SELECT count(*) FROM (SELECT 1 FROM shop_variants WHERE stock < 0 LIMIT ${mostCounted})) AS short`;
+    (SELECT count(*) FROM shop_expected WHERE received IS NULL AND day < ${yield* today}) AS late,
+    (SELECT count(*) FROM (SELECT 1 FROM shop_variants v WHERE stock < 0 AND
+      -stock > (SELECT coalesce(sum(units), 0) FROM shop_expected e
+        WHERE e.variant = v.id AND received IS NULL AND sells = 1) LIMIT ${mostCounted})) AS short`;
   // The clock has ended all others.
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
@@ -155,6 +159,18 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
           opens: { place: "taxes" },
         }) as const,
     ),
+    ...(found?.late
+      ? [
+          {
+            ...problem,
+            needs: "stock.edit",
+            title: forStaff.said("stock.late"),
+            detail: forStaff.said("stock.lateWhy"),
+            count: found.late,
+            opens: { place: "stock", show: "expected" },
+          } as const,
+        ]
+      : []),
     ...(found?.short
       ? [
           {

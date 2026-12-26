@@ -10,7 +10,7 @@ import type { Product } from "../contract/index.ts";
 import { pricesNow } from "../prices/now.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
-import { fits, freeStock } from "../stock/free.ts";
+import { freeStock } from "../stock/free.ts";
 import { presentCategoryName } from "./categories.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -69,7 +69,9 @@ export const presentProducts = Effect.fnUntraced(function* (
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
   const maybeMoney = (minorUnits: number | null) =>
     minorUnits === null ? null : money(minorUnits);
-  const free = yield* freeStock(products.flatMap(({ variants }) => variants.map(({ id }) => id)));
+  const { free, expected } = yield* freeStock(
+    products.flatMap(({ variants }) => variants.map(({ id }) => id)),
+  );
   const named = [...new Set(products.flatMap(({ categoryIds }) => categoryIds ?? []))];
   const categories = yield* ask(published, "read", {
     collection: categoriesCollection,
@@ -110,7 +112,8 @@ export const presentProducts = Effect.fnUntraced(function* (
           was: maybeMoney(variant.was),
           recommended: maybeMoney(variant.recommended),
           image: variant.image,
-          inStock: fits(free(variant.id)),
+          inStock: free(variant.id) !== 0,
+          comesOn: expected(variant.id, 1).comesOn,
         })),
       } satisfies Product;
       return [seen];

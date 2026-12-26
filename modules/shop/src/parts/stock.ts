@@ -4,6 +4,13 @@ import type { PaymentsServices } from "@repo/payments";
 
 import { stock as contract } from "../contract/stock.ts";
 import { countStock, receiveStock, takeOutStock } from "../stock/correct.ts";
+import {
+  arrivals,
+  expectStock,
+  reschedule,
+  expectedThing,
+  expectedStock,
+} from "../stock/expected.ts";
 import { listStock, stockHistory, stockOf } from "../stock/read.ts";
 import { stockThing, warningThing } from "../stock/thing.ts";
 import { setWarnings } from "../stock/warnings.ts";
@@ -11,6 +18,10 @@ import { setWarnings } from "../stock/warnings.ts";
 const { operations } = defineModule(contract, {
   migrations: [],
   handlers: {
+    expected: expectedStock,
+    expect: expectStock,
+    arrive: arrivals,
+    reschedule,
     of: stockOf,
     list: listStock,
     count: countStock,
@@ -24,5 +35,5 @@ const { operations } = defineModule(contract, {
 /** How many there are of each variant. */
 export const stock: Pick<Module<PaymentsServices | Collections>, "operations" | "things"> = {
   operations,
-  things: { stock: stockThing, warnings: warningThing },
+  things: { expected: expectedThing, stock: stockThing, warnings: warningThing },
 };

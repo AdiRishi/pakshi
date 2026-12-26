@@ -5,6 +5,13 @@ import type { en } from "./en.ts";
 export const fr = translation<typeof en>()({
   "account.order":
     "Une commande n'est pas encore payée ou est encore en route. Une fois qu'elle est arrivée ou annulée, la suppression sera possible.",
+  stockLate: "Cette livraison est en retard.",
+  stockUndated: "Nous n’avons pas encore de date.",
+  expected: "Nous prévoyons de recevoir cet article le {day}.",
+  "mail.expected": "La date a changé pour la commande {number}",
+  "mail.expectedHeading": "Une nouvelle date pour votre commande",
+  "mail.expectedText":
+    "Bonjour {name}, la date prévue pour l'arrivée de cet article en stock a changé.",
   notEnough: "Il n'y a plus assez d'un article de la commande.",
   title: "Finaliser la commande",
   lead: "Où faut-il envoyer votre commande ?",

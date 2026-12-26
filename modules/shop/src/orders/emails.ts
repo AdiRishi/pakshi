@@ -11,6 +11,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { inLanguage, listDeliveries } from "../delivery/rows.ts";
 import { orderUrl } from "../order-page/url.ts";
+import { missingOf, type Shortage } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { dueAtDoor } from "./cash.ts";
@@ -25,6 +26,7 @@ import {
   type OrderRow,
   stillTheirs,
 } from "./rows.ts";
+import { stockNotices } from "./stock-notice.ts";
 
 /** What an email about an order says of it. */
 interface OrderNews {
@@ -338,4 +340,56 @@ export const orderLink = defineEmail({
   }),
   example: Effect.succeed(asha),
   real: lastOrder((sql) => sql`paid_at IS NOT NULL`, orderNews),
+});
+
+interface StockNews extends Pick<OrderNews, "number" | "name" | "url"> {
+  readonly lines: readonly (Pick<LineRow, "title" | "options"> & Shortage)[];
+}
+
+export const expectedNews = Effect.fnUntraced(function* (order: OrderRow, variant: string) {
+  const missing = yield* missingOf([order.id]);
+  const lines = (yield* linesOfOrder(order)).flatMap((line) => {
+    const stock = missing(line);
+    return line.variant === variant && (stock.waiting || stock.missing)
+      ? [{ title: line.title, options: line.options, ...stock }]
+      : [];
+  });
+  if (!lines.some((line) => line.waiting > 0)) return;
+  return {
+    number: String(order.number),
+    name: order.name ?? "",
+    url: (yield* orderUrl(order)).href,
+    lines,
+  };
+});
+
+export const orderExpected = defineEmail({
+  id: "shop.expected",
+  title: forStaff.said("stock.moved"),
+  when: forStaff.said("stock.movedWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.expected",
+    heading: "mail.expectedHeading",
+    opening: "mail.expectedText",
+    button: "page.see",
+  },
+  labels,
+  write: (order: StockNews, reader) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: order.lines.flatMap((line) =>
+      stockNotices(line, forVisitors.in(reader)).map((text) => ({ text })),
+    ),
+  }),
+  example: Effect.succeed({
+    ...asha,
+    lines: asha.things.slice(0, 1).map((thing) => ({
+      ...thing,
+      waiting: 1,
+      late: 0,
+      missing: 0,
+      comesOn: "2027-03-01",
+    })),
+  }),
 });

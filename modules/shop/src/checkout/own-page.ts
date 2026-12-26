@@ -64,11 +64,13 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   const money = (amount: number) => wireMoney(amount, currency);
 
   return {
-    lines: things.map(({ title, options, image, quantity, note, price }) => ({
+    lines: things.map(({ title, options, image, quantity, waiting, comesOn, note, price }) => ({
       title,
       options,
       image,
       quantity,
+      waiting,
+      comesOn,
       note: note || null,
       total: money(price * quantity),
     })),

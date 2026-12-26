@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { orderUrl } from "../order-page/url.ts";
+import { missingOf } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { carryOut } from "./carry-out.ts";
@@ -15,6 +16,7 @@ import { endHolds, holdLonger } from "./holds.ts";
 import { parcelsOf } from "./parcels.ts";
 import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 import { awaitMoney, cancelOrder, type Described, payOrder, placeOrder } from "./steps.ts";
+import { stockNotices } from "./stock-notice.ts";
 
 type Hooks = NonNullable<(typeof orderMoney)["hooks"]>;
 type Told<Name extends keyof Hooks> = Hooks[Name]["input"]["Type"];
@@ -167,6 +169,10 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
         amount: { minorUnits: amount, currency: order.currency },
       }),
     );
+  const missing = yield* missingOf([id]);
+  const notices = itemsIn(lines).flatMap((line) =>
+    stockNotices({ ...line, ...missing(line) }, say),
+  );
   const things = itemsIn(lines).map((line) => {
     const thing = describeThing(line);
     return [code === null ? thing : say("withCode", { thing, code }), money(line.value)] as const;
@@ -190,5 +196,5 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
   const page: EmailPart = {
     link: { label: say("page.see"), url: (yield* orderUrl(order)).href },
   };
-  return [table, ...tax, page, ...where];
+  return [table, ...notices.map((text) => ({ text })), ...tax, page, ...where];
 });

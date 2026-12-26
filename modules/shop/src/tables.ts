@@ -298,4 +298,12 @@ export const migrations: Migrations = [
       collection TEXT NOT NULL, entry TEXT NOT NULL, revision TEXT NOT NULL,
       PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
   ],
+  [
+    `CREATE TABLE shop_expected (
+      id TEXT PRIMARY KEY, variant TEXT NOT NULL, units INTEGER NOT NULL, day TEXT NOT NULL,
+      sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_expected_variant ON shop_expected (variant, day, id) WHERE received IS NULL`,
+    `CREATE INDEX shop_expected_day ON shop_expected (day) WHERE received IS NULL`,
+    `ALTER TABLE shop_order_lines ADD COLUMN on_slip INTEGER`,
+  ],
 ];
