@@ -1,16 +1,6 @@
 import { dayOf } from "@repo/definition/values";
 import { StaffRefusal } from "@repo/staff-client";
-import {
-  Button,
-  NextStep,
-  Notice,
-  StepForm,
-  TextField,
-  toast,
-  useForm,
-  useFormat,
-  useUi,
-} from "@repo/ui";
+import { Button, NextStep, Notice, StepForm, toast, useForm, useFormat, useUi } from "@repo/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, HandHelping, PackageCheck } from "lucide-react";
 import { useState } from "react";
@@ -24,6 +14,7 @@ import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { chosenOf, Counts, type Items } from "./counts.tsx";
 import { whenTold } from "./parcel-list.tsx";
+import { Tracking } from "./tracking.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { useScanOnButton } from "./use-scan-on-button.ts";
@@ -144,9 +135,8 @@ function Send(props: StepProps) {
           takesFocus
         >
           {/* First, because the number is on the parcel once it is packed. The scanner's field has the focus. */}
-          <TextField
-            label={text.tracking}
-            hint={`${text.trackingHint} ${text.sendWhy(buyer.name)}`}
+          <Tracking
+            buyer={buyer.name}
             isScanned
             {...form.field("tracking")}
             onChange={(typed) => {
