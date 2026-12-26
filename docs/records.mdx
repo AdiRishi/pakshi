@@ -270,8 +270,8 @@ const party = defineSite({
   },
 });
 
-const seatsInTheBus = () => party.system.data.guests.left("bus");
-const seatsAt = (tableId: string) => party.system.data.guests.left("table", { tableId });
+const seatsInTheBus = () => party.data.guests.left("bus");
+const seatsAt = (tableId: string) => party.data.guests.left("table", { tableId });
 
 async function addGuest(name: string, byBus: boolean) {
   try {
@@ -315,7 +315,7 @@ const school = defineSite({
   },
 });
 
-const placesOn = (classId: string, day: string) => school.system.data.bookings.left({ classId, day });
+const placesOn = (classId: string, day: string) => school.data.bookings.left({ classId, day });
 ```
 
 Your code works out the days on which the class takes place, and `site.at(day, starts)` gives the moment when it starts.
