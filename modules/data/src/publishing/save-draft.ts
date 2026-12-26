@@ -23,7 +23,9 @@ interface ToSave extends EntryName, Writing {
 }
 
 /** Whoever writes on after this long can't undo what they wrote before. */
-const oneSitting = 3_600_000;
+const oneSitting = 60 * 60_000;
+/** Two people who write at once would else keep a draft for each change. */
+const oneTurn = 5 * 60_000;
 
 /**
  * Keeps the draft that somebody goes on with, if somebody else wrote it, or if they did so earlier.
@@ -35,13 +37,13 @@ const keepBefore = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
-  const anHourAgo = (yield* Clock.currentTimeMillis) - oneSitting;
-  if (byId === (staff?.id ?? null) && at > anHourAgo) return [];
-  // Two people who write at once would keep a draft for each change. The first of an hour is from
-  // before anybody could spoil it.
+  const now = yield* Clock.currentTimeMillis;
+  const isTheirs = byId === (staff?.id ?? null);
+  if (isTheirs && at > now - oneSitting) return [];
+  const since = isTheirs ? now : now - oneTurn;
   const [kept] = yield* sql`SELECT 1 FROM pakshi_versions
     WHERE collection = ${collection.name} AND entry = ${id}
-      AND ((made_by_id IS ${byId} AND replaced_at > ${anHourAgo}) OR draft = ${writeDraft(draft)})`;
+      AND (replaced_at > ${since} OR draft = ${writeDraft(draft)})`;
   return kept ? [] : yield* keepReplaced(collection, id, draft, { at, name, id: byId });
 });
 

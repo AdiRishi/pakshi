@@ -473,13 +473,12 @@ it("takes a product out of the search and the shop when its time is over", async
     const answer = await askAsSite(call, { language: "en", ...input }, null, { guest: "kim" });
     return answer.json<{ ok: { items: Json[]; lines: { problem: string | null }[] } }>();
   };
-  const page = { limit: 10, cursor: null, page: null, total: false, isAll: false };
+  const page = { limit: 10, cursor: null };
   const where = { title: { contains: "jumper" } };
   const found = async () =>
     (
       await ask("data.list", {
         collection: "shop/products",
-        mine: false,
         withPrivate: false,
         include: [],
         where,
@@ -601,14 +600,40 @@ it("keeps a replaced draft for 30 days, and every version that was online beside
   }
   const versions = async () =>
     (await olga.call("content.versions", entry)).map(({ title }) => title);
-  // One of each person for the hour, from before the other one went on.
-  const kept = ["asdf 0", "Seven weeks of work", "Six weeks of work"];
+  // They took turns within five minutes, so only the text from before the first turn is worth it.
+  const kept = ["Seven weeks of work", "Six weeks of work"];
   expect(await versions()).toEqual(kept);
   await advanceTo(Date.now() + 2 * day);
   expect(await versions()).toEqual(kept);
   await advanceTo(Date.now() + 32 * day);
   // Everybody has been signed out by then.
   expect(await rows("SELECT title FROM pakshi_versions")).toEqual([{ title: "Six weeks of work" }]);
+});
+
+it("keeps what somebody wrote for a while each time that a colleague goes on", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const wes = await openAsColleague(olga, "Wes", "editor");
+  const kim = await openAsColleague(olga, "Kim", "editor");
+  const entry = { collection: "articles", id: "storm" };
+  const start = Date.now();
+  let { revision } = await write(olga, "Olga begins", entry.id);
+  const saveAt = async (minute: number, studio: Studio, title: string) => {
+    await advanceTo(start + minute * 60_000);
+    const values = { language: "en", values: { title }, seo: null };
+    ({ revision } = await studio.call("content.save_draft", { ...entry, ...values, revision }));
+  };
+  await saveAt(1, wes, "asdf");
+  await saveAt(2, olga, "Olga writes on");
+  await saveAt(3, kim, "Kim looks in");
+  await saveAt(50, olga, "Olga's 45 minutes");
+  await saveAt(58, wes, "qwer");
+  const versions = await olga.call("content.versions", entry);
+  expect(versions.map(({ title }) => title)).toEqual([
+    "Olga's 45 minutes",
+    "Kim looks in",
+    "Olga begins",
+  ]);
 });
 
 it("says which singles a site still needs, in each of its languages", async () => {

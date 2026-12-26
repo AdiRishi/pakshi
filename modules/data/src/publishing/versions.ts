@@ -43,7 +43,7 @@ const readDrafts = rowsOf(Schema.Struct({ draft: DraftText }));
 /** What a list has of those that were published. */
 const most = 50;
 /** Far more than anybody goes back through. */
-const mostReplaced = 20;
+const mostReplaced = 50;
 
 /** Who made a version, and when. */
 interface Made {
