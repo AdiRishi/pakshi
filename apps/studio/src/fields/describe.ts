@@ -1,7 +1,6 @@
 import type { FieldDefinition } from "@repo/definition";
 import { dayText, moneyText, timeOfDayText } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
-import { useTranslation } from "react-i18next";
 
 import type { Answer } from "../api.ts";
 import { formatMoment } from "../format/dates.ts";
@@ -53,7 +52,7 @@ export function useTitleOf() {
 /** Gives a function that says a value in one line, for a table or a summary. */
 export type Describe = ReturnType<typeof useDescribe>;
 export function useDescribe() {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const clock = useClock();
   const titleOf = useTitleOf();
   const { locale } = clock;
@@ -78,7 +77,7 @@ export function useDescribe() {
           .map(({ $money }) => moneyText(...$money, locale))
           .join(", ");
       case "boolean":
-        return t(readBoolean(value) ? "common.yes" : "common.no");
+        return readBoolean(value) ? text.yes : text.no;
       case "date":
         return dayText(readText(value) ?? "", locale);
       case "time":
@@ -96,7 +95,7 @@ export function useDescribe() {
       case "account":
         return titleOf(titles, "accounts", readText(value) ?? "");
       case "image":
-        return readImage(value)?.alt || t("fields.picture");
+        return readImage(value)?.alt || text.picture;
       case "file":
         return readFile(value)?.name ?? "";
       case "richText":
@@ -128,9 +127,7 @@ export function useDescribe() {
           });
           return first ?? [];
         });
-        return summaries.length
-          ? list.format(summaries)
-          : t("fields.items", { count: items.length });
+        return summaries.length ? list.format(summaries) : text.items(items.length);
       }
       default:
         return readText(value) ?? "";

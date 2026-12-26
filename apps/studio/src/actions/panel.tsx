@@ -2,7 +2,6 @@ import { labelOf, startOf } from "@repo/definition";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
-import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { Button } from "../components/button.tsx";
@@ -15,9 +14,11 @@ import { type Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { daysIn, isBlank, type Values } from "../fields/values.ts";
+import { useWords } from "../i18n/words.ts";
 import { SecondStep } from "../money/second-step.tsx";
 import { useHasSecondStep } from "../shell/me.ts";
 import { useSite, type Action, type Collection } from "../shell/site.ts";
+import { words } from "./words.ts";
 
 interface ActionsProps {
   collection: Collection;
@@ -73,7 +74,7 @@ export function Actions({ available, collection, ...props }: ActionsProps) {
 type OneAction = Omit<ActionsProps, "available"> & { action: Action };
 
 function useRun({ collection, area, id, language, action, onDone }: OneAction) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { languages } = useSite();
   return useMutation({
     mutationFn: (input: Values) =>
@@ -86,7 +87,7 @@ function useRun({ collection, area, id, language, action, onDone }: OneAction) {
       }),
     onSuccess: async ({ message }) => {
       await onDone();
-      toasts.add({ title: message ?? t("actions.done", { action: action.label }) });
+      toasts.add({ title: message ?? text.done(action.label) });
     },
     // The record may have changed, and then another button fits it.
     onError: () => onDone(),
@@ -123,7 +124,7 @@ function ActionButton({
 
 function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) {
   const { collection, area, values: about, action, language, titles } = props;
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { languages } = useSite();
   const explain = useExplain();
   const run = useRun(props);
@@ -146,7 +147,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
       ? new Map([
           ...missing.map(([name, field]) => {
             const problem = { field: name, path: name, label: labelOf(name, field) };
-            return [name, { ...problem, message: t("fields.required") }] as const;
+            return [name, { ...problem, message: text.required }] as const;
           }),
           ...byPath(refused),
         ])
@@ -191,7 +192,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
           {action.label}
         </Button>
         <Button variant="quiet" onClick={onClose}>
-          {t("common.cancel")}
+          {text.cancel}
         </Button>
       </div>
     </form>

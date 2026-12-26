@@ -12,8 +12,8 @@ const root = createRoute({
   path: "/settings",
   staticData: {
     isHere: hasSettings,
-    menu: ({ t }) => [
-      { part: "settings", label: t("menu.settings"), icon: Settings2, link: { to: "/settings" } },
+    menu: ({ names }) => [
+      { part: "settings", label: names.settings, icon: Settings2, link: { to: "/settings" } },
     ],
   },
 });

@@ -1,10 +1,11 @@
 import type { UploadOptions } from "@repo/staff-client";
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
+import { useWords } from "../i18n/words.ts";
 import { countUpload } from "../uploads.ts";
+import { words } from "./words.ts";
 
 type Uploaded = Awaited<ReturnType<typeof api.upload>>;
 
@@ -17,14 +18,14 @@ interface Running {
 
 /** Sends one file at a time. Leaving the page stops it, and the same file goes on later. */
 export function useUpload(accepts: UploadOptions["accepts"], onDone: (file: Uploaded) => void) {
-  const { t } = useTranslation();
+  const { files } = useWords(words);
   const [share, setShare] = useState<number>();
   const [error, setError] = useState<Error>();
   const running = useRef<Running>(null);
-  const tell = useRef(t);
+  const tell = useRef(files);
   useEffect(() => {
-    tell.current = t;
-  }, [t]);
+    tell.current = files;
+  }, [files]);
   useEffect(
     () => () => {
       if (!running.current) return;
@@ -32,8 +33,8 @@ export function useUpload(accepts: UploadOptions["accepts"], onDone: (file: Uplo
       control.abort();
       toasts.add({
         type: "error",
-        title: tell.current("files.stopped", { name }),
-        description: tell.current("files.stoppedHelp"),
+        title: tell.current.stopped(name),
+        description: tell.current.stoppedHelp,
       });
     },
     [],

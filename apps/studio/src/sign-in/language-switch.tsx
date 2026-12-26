@@ -5,7 +5,7 @@ import { languages, Language, setLanguage } from "../i18n/index.ts";
 
 /** Offers the other languages, each in its own words. */
 export function LanguageSwitch() {
-  const { i18n } = useTranslation("start");
+  const { i18n } = useTranslation();
   return (
     <div className="-ms-3.5 flex gap-1">
       {Language.options
