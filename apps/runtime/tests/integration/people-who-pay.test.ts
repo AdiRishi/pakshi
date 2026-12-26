@@ -231,3 +231,59 @@ it("keeps a plan and its payments with the app user after an address change", as
     ok: { items: [{ buyer: { email: moved.email } }] },
   });
 });
+
+it("keeps a class readable when its guest student verifies their app account", async () => {
+  await openSite({
+    ...stable,
+    pages: { signIn: "/login" },
+    accounts: { join: "app", fields: {}, signInWith: [] },
+    collections: {
+      ...stable.collections,
+      classes: {
+        made: "records",
+        readers: ["studentId"],
+        fields: {
+          studentId: { kind: "account" },
+          roster: { kind: "group", fields: { leaderId: { kind: "account" } } },
+        },
+      },
+    },
+  });
+  const user = { id: "user_mira", email: "mira@home.example", emailVerified: false };
+  const { ok } = await startPlace({
+    every: null,
+    opens: { courses: "all" },
+    buyer: { name: "Mira", email: user.email, place: null },
+  });
+  const deployer = await openDeployer(studioAddress);
+  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
+  const staff = await openAsOwner();
+  const [guest] = (await staff.call("accounts.list", { search: user.email, cursor: null })).items;
+  await staff.call("records.create", {
+    collection: "classes",
+    id: "monday",
+    values: { studentId: guest?.id ?? "", roster: { leaderId: guest?.id ?? "" } },
+  });
+  const read = async (who: AppUser) =>
+    (
+      await askAsSite(
+        "data.get",
+        {
+          collection: "classes",
+          by: { id: "monday" },
+          language: null,
+          include: [],
+          withPrivate: false,
+        },
+        null,
+        who,
+      )
+    ).json();
+  expect(await read(user)).toEqual({ ok: null });
+  const verified = { ...user, emailVerified: true };
+  const current = await askAsSite("accounts.current", {}, null, verified);
+  const { ok: member } = await current.json<{ ok: { id: string } }>();
+  expect(await read(verified)).toMatchObject({
+    ok: { id: "monday", studentId: member.id, roster: { leaderId: member.id } },
+  });
+});
