@@ -71,6 +71,13 @@ const Collection = Schema.Struct({
 
 export const studio = contract("studio", {
   operations: {
+    page: operation({
+      says: "The code of one of the site's pages, for Studio's sandbox.",
+      input: { name: Schema.String },
+      output: Schema.String,
+      who: { staff: { can: "any staff" } },
+      reads: true,
+    }),
     /**
      * What isn't theirs, or is hidden from staff, isn't there. It only changes when the site is
      * deployed.
@@ -139,6 +146,15 @@ export const studio = contract("studio", {
             /** What somebody has to have to see it. */
             needs: Schema.Array(PermissionSchema),
             columns: FieldsSchema,
+          }),
+        ),
+        pages: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            label: Schema.Union([
+              Schema.String,
+              Schema.Struct({ en: Schema.String, fr: Schema.String }),
+            ]),
           }),
         ),
         tiles: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),

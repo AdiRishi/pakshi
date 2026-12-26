@@ -56,6 +56,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
     Limits.layer(key),
     Settings.layer(settingValues(bound)),
     Site.layer({
+      ...(added.studioPages && { studioPages: added.studioPages }),
       send: (request) => bound.SITE.fetch(request),
       address: bound.SITE_ADDRESS,
     }),

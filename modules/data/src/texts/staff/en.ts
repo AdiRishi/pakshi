@@ -167,6 +167,7 @@ export const en = {
   "review.toApprove": "Waiting for approval",
   "record.changed": "Somebody else has changed this in the meantime. Open it again to see how.",
   "record.chooseOwner": "Choose who it belongs to.",
+  "page.gone": "This page isn't here. It was deleted, or your role doesn't include it.",
   "tile.gone": "The site doesn't have this number any more.",
   "tile.slow": "The site took too long to work this number out.",
   "report.gone": "This report isn't there any more.",

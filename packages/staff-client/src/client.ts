@@ -1,5 +1,5 @@
 import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definition/hosting";
-import type { WireRefusal } from "@repo/definition/wire";
+import type { Json, WireRefusal } from "@repo/definition/wire";
 import type { Input, ManyAsked, ManyDone, Output, Selection, Tag } from "@repo/module/contract";
 
 import type { SignInCall, StaffCall } from "./contracts.ts";
@@ -47,6 +47,8 @@ export interface StaffClient {
     input: Input<StaffCall, Name>,
     options?: { readonly files?: readonly File[]; readonly signal?: AbortSignal },
   ) => Promise<Output<StaffCall, Name>>;
+  /** A sandboxed Studio page can ask only for the reads that the Runtime allows it. */
+  readonly pageQuery: (page: string, call: string, input: Json) => Promise<Json>;
   /**
    * Does an operation to each of what somebody chose, a few at a time. One that is refused doesn't
    * stop the others, and neither does one that a colleague has changed since. Nothing is done before
@@ -189,6 +191,7 @@ export function createStaffClient({
 
   return {
     call,
+    pageQuery: (page, call, input) => post(staffCallPath, JSON.stringify({ page, call, input })),
     callMany: (call, input, selection, options) => doMany({ call, input }, selection, options),
     goOnWithMany: (call, options) => doMany({ call, input: {} }, null, options),
     upload: (file, options) =>
