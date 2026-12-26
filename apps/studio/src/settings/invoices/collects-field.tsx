@@ -1,5 +1,7 @@
+import { euCountries } from "@repo/addresses";
 import {
   Button,
+  CheckField,
   CountryField,
   FieldRow,
   Fields,
@@ -20,26 +22,50 @@ import { words } from "./words.ts";
 /** "US-WA" is Washington, and "FR" is all of France. */
 const partsOf = (place: string) => ({ country: place.slice(0, 2), region: place.slice(3) });
 
+/** With the one-stop shop, a business pays the tax of all other countries of the EU at home. */
+const inEu = (home: string): readonly Collects[] =>
+  euCountries
+    .filter((country) => country !== home)
+    .map((country) => ({
+      place: country,
+      ratesOf: { country, region: "" },
+      goodsUpTo: null,
+      taxNumber: null,
+    }));
+
+/** Whether all of them are there and nothing is special about any. Then they are one line. */
+function hasOneStopShop(all: readonly Collects[], home: string) {
+  const texts = new Set(all.map((place) => JSON.stringify(place)));
+  return euCountries.includes(home) && inEu(home).every((one) => texts.has(JSON.stringify(one)));
+}
+
 interface CollectsFieldProps {
   field: FormField<readonly Collects[]>;
   /** Where the business is. */
   home: string;
   currency: string;
+  /** Pakshi knows no rate where the business is, so the shop can't begin to charge one by itself. */
+  isUnknown: boolean;
 }
 
 /** The places where a business is registered for the tax. */
-export function CollectsField({ field, home, currency }: CollectsFieldProps) {
+export function CollectsField({ field, home, currency, isUnknown }: CollectsFieldProps) {
   const text = useWords(words);
+  const countryName = useCountryName();
   const { value: all, onChange } = field;
+  const isInOneStopShop = hasOneStopShop(all, home);
+  const others = all.filter(({ place }) => !euCountries.includes(place) || place === home);
+  const shown = isInOneStopShop ? others : all;
   return (
     <Fields title={text.collects} description={text.collectsWhy}>
+      {isUnknown && <p>{text.unknownRates(countryName(home))}</p>}
       {field.error !== undefined && (
         <p role="alert" className="text-destructive">
           {field.error}
         </p>
       )}
       <ul className="border-border divide-border divide-y border-y">
-        {all.map((one, index) => (
+        {shown.map((one, index) => (
           // Two rows can be equal while somebody fills them in.
           // oxlint-disable-next-line react/no-array-index-key
           <li key={index} className="py-4">
@@ -70,11 +96,19 @@ export function CollectsField({ field, home, currency }: CollectsFieldProps) {
           }
         />
       </div>
+      {euCountries.includes(home) && (
+        <CheckField
+          label={text.oneStopShop}
+          hint={text.oneStopShopHint}
+          value={isInOneStopShop}
+          onChange={(isIn) => onChange(isIn ? [...others, ...inEu(home)] : others)}
+        />
+      )}
     </Fields>
   );
 }
 
-interface OnePlaceProps extends Omit<CollectsFieldProps, "field"> {
+interface OnePlaceProps extends Pick<CollectsFieldProps, "home" | "currency"> {
   place: Collects;
   onChange: (place: Collects) => void;
   onRemove: () => void;
@@ -118,6 +152,9 @@ function OnePlace({ place, home, currency, onChange, onRemove }: OnePlaceProps) 
           />
         )}
       </FieldRow>
+      {country === "CA" && region === "" && (
+        <p className="text-muted-foreground">{text.onlyFederal}</p>
+      )}
       {!isOwn && (
         <>
           <SelectField
