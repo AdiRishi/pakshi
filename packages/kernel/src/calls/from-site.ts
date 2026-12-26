@@ -47,5 +47,17 @@ export const webhooks = contract("webhooks", {
       output: Schema.Void,
       log: "never",
     }),
+    /** Answers once the message is saved. */
+    send: operation({
+      says: "Sends something to a service that the site names in its definition.",
+      input: {
+        webhook: Schema.String,
+        body: Schema.Json,
+        /** Of all with the same, only the first is sent, ever. */
+        once: Schema.NullOr(Schema.NonEmptyString),
+      },
+      output: Schema.Void,
+      log: "never",
+    }),
   },
 });

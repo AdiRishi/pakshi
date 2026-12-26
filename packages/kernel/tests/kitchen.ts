@@ -17,6 +17,7 @@ import {
   type Taken,
   takeJobs,
   tick,
+  webhooksModule,
   whenLiveOf,
 } from "../src/index.ts";
 import { inObject } from "./site-object.ts";
@@ -53,7 +54,13 @@ interface Life {
 }
 
 const enough = { places: 10, left: Infinity };
-const rooms = { secret: enough, pakshi: enough, site: enough, both: enough };
+const rooms = {
+  secret: enough,
+  pakshi: enough,
+  site: enough,
+  both: enough,
+  services: { places: 2, left: Infinity },
+};
 
 async function open(real: SiteStorage) {
   const life: Life = { writes: Infinity };
@@ -140,6 +147,7 @@ async function open(real: SiteStorage) {
     migrate([
       { id: "releases", migrations: releaseMigrations },
       { id: "jobs", migrations: jobMigrations },
+      webhooksModule,
       {
         id: "kitchen",
         migrations: [["CREATE TABLE kitchen_orders (dish TEXT NOT NULL) STRICT"]],

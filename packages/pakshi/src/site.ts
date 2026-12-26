@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import type {
   Actor,
+  JsonObject,
   Problem,
   TurnedOff,
   Say,
@@ -84,6 +85,17 @@ export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
   readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
   readonly shop: S["shop"] extends object ? ShopSystem<S> : TurnedOff<Say<"shop">>;
   readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
+  /** The services in `webhooks` of the definition. */
+  readonly webhooks: {
+    readonly [K in keyof S["webhooks"]]: {
+      /**
+       * Sends this JSON, signed, and again for three days if the service doesn't take it. Returns once
+       * it is saved. In `src/handlers`, a repeated run doesn't send it again. Of all with the same
+       * `once`, only the first is sent.
+       */
+      send(body: JsonObject, options?: { readonly once?: string }): Promise<void>;
+    };
+  };
 }
 
 /** What staff choose from in a list, such as the state of an order. */

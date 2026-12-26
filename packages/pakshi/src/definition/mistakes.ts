@@ -14,6 +14,7 @@ import type {
 
 import type { Account } from "../features/accounts.ts";
 import type { ProductBase } from "../features/shop.ts";
+import type { EventsOf } from "../handlers/events.ts";
 import type { RoleCheck } from "./permissions.ts";
 import type { Extension, PaymentProvider, SiteDefinition } from "./site-definition.ts";
 
@@ -267,7 +268,30 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
               ? RoleCheck<Whole<S>, S[K]>
               : K extends "events"
                 ? OwnEvents<S[K]>
-                : S[K];
+                : K extends "webhooks"
+                  ? Webhooks<Whole<S>, S[K]>
+                  : S[K];
+type HeardEvents<S extends SiteDefinition, E> = {
+  readonly [I in keyof E]: E[I] extends keyof EventsOf<S>
+    ? E[I]
+    : Problem<`There is no event "${E[I] & string}" in this site.`>;
+};
+type SecretsIn<Names> = Names extends readonly (infer One extends string)[]
+  ? One
+  : Names extends string
+    ? Names
+    : never;
+type Webhooks<S extends SiteDefinition, W> = {
+  readonly [K in keyof W]: {
+    readonly [O in keyof W[K]]: O extends "secret"
+      ? Exclude<SecretsIn<W[K][O]>, SecretsIn<S["secrets"]>> extends never
+        ? W[K][O]
+        : Problem<`Add "${Exclude<SecretsIn<W[K][O]>, SecretsIn<S["secrets"]>>}" to secrets of defineSite.`>
+      : O extends "events"
+        ? HeardEvents<S, W[K][O]>
+        : Problem<`A webhook has a secret and events, and no "${O & string}".`>;
+  };
+};
 type OwnEvents<E> = {
   readonly [K in keyof E]: K extends `${FirstWordOfPakshi}.${string}`
     ? Problem<`Pakshi sends events that start like "${K}" itself. Choose another first word.`>

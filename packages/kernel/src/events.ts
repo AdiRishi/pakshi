@@ -6,10 +6,9 @@ import type { InputOf } from "@repo/module/contract";
 import { mostRounds, runHandler } from "@repo/module/host";
 import {
   Call,
-  Database,
+  type Database,
   defineModule,
   doing,
-  hash,
   Jobs,
   type Module,
   Refusal,
@@ -17,11 +16,10 @@ import {
   Site,
   tellSoon,
 } from "@repo/module/runtime";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { webhooks, workflows } from "./calls/from-site.ts";
+import { workflows } from "./calls/from-site.ts";
 import { CantRunAgain } from "./jobs/cant-run-again.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
@@ -64,36 +62,6 @@ const failed = Effect.fnUntraced(function* ({
   yield* tellSoon;
 });
 
-/** No sender tries a message again for so long. */
-const remembered = 30 * 24 * 3_600_000;
-
-/** The job is saved together with the name of the message, so a message has one job or none. */
-const received = Effect.fnUntraced(function* ({
-  webhook,
-  id,
-  body,
-  headers,
-  wrong,
-}: InputOf<typeof webhooks, "received">) {
-  const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const eventId = yield* hash(webhook, id);
-  const payload = {
-    handler: handlerName("webhook", webhook),
-    input: { body, headers, eventId },
-  };
-  if (wrong !== null) {
-    const reason = { key: eventId, error: wrong, says: wrong, canRunAgain: true };
-    yield* (yield* Jobs).giveUp(runHandler, payload, reason);
-    return yield* tellSoon;
-  }
-  yield* sql`DELETE FROM pakshi_webhook_messages WHERE at < ${now - remembered}`;
-  const first = yield* sql`INSERT INTO pakshi_webhook_messages (id, at) VALUES (${eventId}, ${now})
-    ON CONFLICT DO NOTHING RETURNING id`;
-  if (!first.length) return;
-  yield* yield* (yield* Jobs).save(runHandler, payload, { key: eventId });
-});
-
 /**
  * A handler with another name is another handler, also if somebody only found better words. The site
  * would say that it doesn't know this one, however often Pakshi asks.
@@ -122,19 +90,8 @@ const refuseLoop = (handler: string) =>
 
 export const siteModule: Module<Database | Jobs | Site> = {
   id: "site",
-  migrations: [
-    [
-      /* What other services have sent, by a hash of their own name for it, so that the same message
-         runs a single time. */
-      `CREATE TABLE pakshi_webhook_messages (
-        id TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
-      `CREATE INDEX pakshi_webhook_messages_at ON pakshi_webhook_messages (at)`,
-    ],
-  ],
-  operations: [
-    ...defineModule(workflows, { migrations: [], handlers: { failed } }).operations,
-    ...defineModule(webhooks, { migrations: [], handlers: { received } }).operations,
-  ],
+  migrations: [],
+  operations: defineModule(workflows, { migrations: [], handlers: { failed } }).operations,
   // The site's own code, as jobs. A handler that fails runs again.
   work: [
     doing(

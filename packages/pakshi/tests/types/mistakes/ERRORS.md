@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 301 mistakes.
-- 177 answer with a sentence of Pakshi's in the first line.
+- 303 mistakes.
+- 179 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
 - 114 are TypeScript's own message.
 
@@ -3073,4 +3073,24 @@ hall.webhook("scale", {
 
 ```text
 Argument of type '{ signedWith: { secret: "DOOR_KEY"; as: { header: "X-Signature"; hmac: "sha256"; }; }; run: () => void; }' is not assignable to parameter of type '{ signedWith: { readonly secret: "DOOR_KEY" | readonly "DOOR_KEY"[]; readonly as: { readonly header: "X-Signature"; readonly hmac: "sha256"; }; }; input?: {} | …'.
+```
+
+## 374. A service that hears of an event that the site doesn't have
+
+```ts
+webhooks: { crm: { secret: "CRM_KEY", events: ["visit.asked"] } },
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"There is no event \"visit.asked\" in this site.">'.
+```
+
+## 375. A service whose secret the site doesn't have
+
+```ts
+webhooks: { crm: { secret: ["CRM_KEY", "CRM_KEY_NEW"] } },
+```
+
+```text
+Property '"Add \"CRM_KEY_NEW\" to secrets of defineSite."' is missing in type 'string[]' but required in type 'Problem<"Add \"CRM_KEY_NEW\" to secrets of defineSite.">'.
 ```

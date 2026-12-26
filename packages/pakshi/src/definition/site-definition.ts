@@ -205,6 +205,20 @@ export interface SiteDefinition {
    * `{ "workshop.confirmed": { requestId: field.text() } }`. `site.emit` sends one, and `site.on` hears it.
    */
   events?: { readonly [name: string]: Fields };
+  /**
+   * Other services that hear about what happens here, as in
+   * `{ crm: { secret: "CRM_KEY", events: ["payment.paid"] } }`. `secret` is a name from `secrets`, and
+   * signs what is sent as Standard Webhooks says. Write its value as that asks: `whsec_`, and then 24
+   * to 64 random bytes in Base64. Without `whsec_` the libraries of the standard read it as another
+   * key than Pakshi, and the service refuses every message. While you change it, name two. An owner
+   * says in Studio where the service is. Adds `site.system.webhooks`.
+   */
+  webhooks?: {
+    readonly [name: string]: {
+      readonly secret: string | readonly string[];
+      readonly events?: readonly string[];
+    };
+  };
   /** Names of keys for other services, such as ["SMS_KEY"]. `pakshi secret set SMS_KEY` stores the value. */
   secrets?: readonly string[];
   /**

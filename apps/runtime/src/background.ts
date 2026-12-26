@@ -8,7 +8,7 @@ import {
   type Taken,
   tick,
 } from "@repo/kernel";
-import { dispatcherOf, never, tellJob } from "@repo/module/host";
+import { dispatcherOf, never, runHandler, sendJob, tellJob } from "@repo/module/host";
 import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -78,10 +78,11 @@ export const runJob = (job: Taken) =>
   );
 
 /** More would hold up the visitors of the site, whose object does all of it. */
-const places = { secret: 10, pakshi: 8, site: 8, both: 10 };
+const places = { secret: 10, pakshi: 8, site: 8, both: 10, aService: 2 };
 /** Of the jobs that may begin in a minute, so many stay for the other of the two. */
 const forTheOther = 50;
-const ofSite = "site.run";
+const kindOf = ({ name }: Taken) =>
+  name === runHandler._tag ? "site" : name === sendJob._tag ? "services" : "pakshi";
 
 /** While a job runs, the object wakes so often, because Cloudflare puts one away that only works. */
 const beat = 30_000;
@@ -151,17 +152,18 @@ export type BackgroundServices =
  * for the processor.
  */
 export function openWork(site: Surroundings) {
-  let begun = { minute: 0, site: 0, pakshi: 0 };
+  let begun = { minute: 0, site: 0, pakshi: 0, services: 0 };
 
   function roomsNow() {
     const minute = Math.floor(Date.now() / 60_000);
-    if (minute !== begun.minute) begun = { minute, site: 0, pakshi: 0 };
+    if (minute !== begun.minute) begun = { minute, site: 0, pakshi: 0, services: 0 };
     const [one, both] = [site.mostAMinute - forTheOther, site.mostAMinute];
     return {
       secret: { places: places.secret, left: Infinity },
       pakshi: { places: places.pakshi, left: one - begun.pakshi },
       site: { places: places.site, left: one - begun.site },
       both: { places: places.both, left: both - begun.site - begun.pakshi },
+      services: { places: places.aService, left: both - begun.services },
     };
   }
 
@@ -185,7 +187,7 @@ export function openWork(site: Surroundings) {
     if (!site.isLive()) return Date.now();
     const taken = await site.run(takeJobs(roomsNow()).pipe(Effect.orDie));
     for (const job of taken) {
-      if (job.secret === null) begun[job.name === ofSite ? "site" : "pakshi"] += 1;
+      if (job.secret === null) begun[kindOf(job)] += 1;
       site.waitUntil(doOne(job, woken));
     }
     return nextIn(site.storage, { after: Date.now() });
