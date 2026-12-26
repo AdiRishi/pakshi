@@ -189,6 +189,11 @@ export async function fakeRuntime(
       return Response.json({ live: to });
     }
     case "/deploy/database":
+      if (
+        request.headers.get("authorization")?.startsWith("Bearer restore.") &&
+        database.live !== null
+      )
+        return refuse("No restore into this site is under way.");
       return runBatch(database, await Schema.decodeUnknownPromise(Batch)(await request.json()));
     case "/deploy/database/now": {
       const index = noteState(database);
