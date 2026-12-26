@@ -49,18 +49,35 @@ export const Route = createFileRoute("/stream")({
 });
 `;
 
-it("serves a site while its files change, and the addresses that it prints", async () => {
+it("serves a site with a Studio page on a fallback port and picks up edits", async () => {
   const busy = createServer().listen(0);
   onTestFinished(() => void busy.close());
   // SAFETY: It listens on a port, and only a socket file gives a string here.
   const { port } = busy.address() as AddressInfo;
   const { site, save } = await makeSite({
+    "site.ts": 'export { site } from "@/shop";',
+    "shop.ts": siteCode("buyer"),
+    "studio/desk.tsx": `export default {
+      label: "Reception", needs: "home.read", component: () => <p>Reception</p>,
+    };`,
     "word.ts": 'export const word = "one";',
     "handlers/greet.ts": action("greet"),
     "routes/word.ts": wordRoute,
     "routes/stream.ts": streamRoute,
   });
-  const { address, studio } = await startDev(site, "--port", String(port));
+  // The Studio page only becomes known when Vite resolves the site's alias.
+  await writeFile(
+    join(site, "shop.config.ts"),
+    `import config from "./vite.config.ts";
+     export default { ...config, resolve: { alias: { "@": import.meta.dirname + "/src" } } };`,
+  );
+  const { address, studio } = await startDev(
+    site,
+    "--config",
+    "shop.config.ts",
+    "--port",
+    String(port),
+  );
   expect(address).not.toContain(String(port));
   expect((await fetch(studio)).status).toBe(200);
   const open = async (path: string) => {

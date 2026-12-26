@@ -63,7 +63,7 @@ export async function startDevWithCleanup(
 ) {
   const ownGroup = process.platform !== "win32";
   const args = ["node_modules/vite/bin/vite.js", "dev", ...options];
-  // If Vite changes ports, the site can miss the replacement Runtime in the Worker registry.
+  // Sharing Vite's default port forces parallel tests to restart the site and its Runtime.
   if (!options.includes("--port")) {
     using socket = new BoundSocket();
     args.push("--port", String(socket.address().port));
