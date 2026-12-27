@@ -5,45 +5,58 @@ import { browserOf } from "../people.ts";
 import { day, money, openSite } from "../site.ts";
 
 async function school() {
-  let currency = "GBP";
+  let wrongPayment: string | null = null;
   const site = await openSite({
     bankIs: (bank) => ({
       takenBack: (payment) =>
         Effect.map(bank.takenBack(payment), (all) =>
-          all.map((item) => ({ ...item, amount: { ...item.amount, currency } })),
+          payment === wrongPayment
+            ? all.map((item) => ({ ...item, amount: { ...item.amount, currency: "INR" } }))
+            : all,
         ),
     }),
   });
-  const reportIn = async (code: string) => {
-    currency = code;
+  const report = async (mismatch: string | null) => {
+    wrongPayment = mismatch;
     await site.hourly();
   };
-  return { site, buyer: browserOf(site, "asha"), reportIn };
+  return { site, buyer: browserOf(site, "asha"), report };
 }
 
-it("counts a dashboard refund once after the provider corrects its currency", async () => {
-  const { site, buyer, reportIn } = await school();
+it("keeps other refunds moving while one payment waits for a currency correction", async () => {
+  const { site, buyer, report } = await school();
   const id = await buyer.buy({ amount: 1200, title: "Club", every: "month" });
   const [paid] = await site.bank.payments();
   assert.isDefined(paid);
+  const ben = browserOf(site, "ben");
+  const other = await ben.buy({ amount: 1000 });
+  const { reference } = await site.staff("money.payment", { id: other });
+  assert.isNotNull(reference);
   await site.bank.takeBack(paid.reference, "refund", 300);
+  await site.bank.takeBack(reference, "refund", 400);
 
-  await reportIn("INR");
+  await report(paid.reference);
+  expect(await ben.payment(other)).toMatchObject({ refunded: money(400) });
+  const [problem] = (await site.staff("money.payment", { id })).alerts;
+  assert.isDefined(problem);
   expect(await buyer.payment(id)).toMatchObject({ status: "paid", refunded: null });
   expect((await site.staff("money.payment", { id })).left).toEqual(money(1200));
   const memberships = () =>
     site.staff("money.memberships", { search: "asha", show: "running", cursor: null });
   expect((await memberships()).items).toMatchObject([{ state: "active" }]);
 
-  await reportIn("GBP");
-  await site.hourly();
+  await site.advance(5 * day);
+  await report(null);
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).not.toContainEqual(problem);
+  expect(await site.bank.refunds()).toHaveLength(2);
   expect((await memberships()).items).toMatchObject([{ state: "paused" }]);
   expect(await buyer.payment(id)).toMatchObject({ refunded: money(300) });
   expect((await site.staff("money.payment", { id })).left).toEqual(money(900));
 });
 
 it("keeps a dispute open until the bank confirms the win in the payment currency", async () => {
-  const { site, buyer, reportIn } = await school();
+  const { site, buyer, report } = await school();
   const id = await buyer.buy({ amount: 1200 });
   const [paid] = await site.bank.payments();
   assert.isDefined(paid);
@@ -53,17 +66,19 @@ it("keeps a dispute open until the bank confirms the win in the payment currency
   assert.isDefined(dispute);
   await site.bank.decide(dispute.id, "won");
 
-  await reportIn("INR");
+  const [open] = await site.staff("money.alerts", {});
+  assert.isDefined(open);
+  await report(paid.reference);
   expect((await site.staff("money.payment", { id })).left).toEqual(money(900));
-  expect(await site.staff("money.alerts", {})).toHaveLength(1);
+  expect(await site.staff("money.alerts", {})).toContainEqual(open);
 
-  await reportIn("GBP");
+  await report(null);
   expect((await site.staff("money.payment", { id })).left).toEqual(money(1200));
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
 it("keeps a missing sale open when its reported refund is in another currency", async () => {
-  const { site, buyer, reportIn } = await school();
+  const { site, buyer, report } = await school();
   const restore = await site.backUp();
   await buyer.buy({ amount: 1200, title: "Course" });
   const [paid] = await site.bank.payments();
@@ -74,24 +89,24 @@ it("keeps a missing sale open when its reported refund is in another currency", 
   expect(alerts).toHaveLength(1);
 
   await site.bank.takeBack(paid.reference, "refund", 1200);
-  await reportIn("INR");
+  await report(paid.reference);
   expect(await site.staff("money.alerts", {})).toEqual(alerts);
-  await reportIn("GBP");
+  await report(null);
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
 it("waits for a consistent provider report before sending the rest of a refund", async () => {
-  const { site, buyer, reportIn } = await school();
+  const { site, buyer, report } = await school();
   const id = await buyer.buy({ amount: 1200 });
   const [paid] = await site.bank.payments();
   assert.isDefined(paid);
   await site.bank.takeBack(paid.reference, "refund", 300);
-  await reportIn("INR");
+  await report(paid.reference);
   await buyer.refund(id);
   await site.settleDown();
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300 }]);
 
-  await reportIn("GBP");
+  await report(null);
   await site.advance(day);
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300 }, { minorUnits: 900 }]);
   expect(await buyer.payment(id)).toMatchObject({ status: "refunded", refunded: money(1200) });

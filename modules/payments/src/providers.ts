@@ -59,10 +59,13 @@ export const eachProviderOnce = Effect.map(Providers, (all) => {
   });
 });
 
+/** The provider answered, but only this payment needs another comparison. */
+export class RefundCurrencyMismatch extends ProviderUnclear {}
+
 export const refundCurrencyError = (provider: string, currency: string, amount: Amount) =>
   amount.currency === currency
     ? null
-    : new ProviderUnclear({
+    : new RefundCurrencyMismatch({
         message: `${provider} reported ${moneyText(amount, "en")} back on a payment in ${currency}.`,
         keyRefused: false,
       });
