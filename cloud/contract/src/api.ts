@@ -34,6 +34,21 @@ const Notice = Schema.Struct({
 });
 export type Notice = typeof Notice.Type;
 
+const OfferedBuild = Schema.Struct({ build: BuildId, commit: Schema.optionalKey(Commit) });
+const previewParams = {
+  ...params,
+  preview: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
+};
+const Preview = Schema.Struct({
+  id: previewParams.preview,
+  address: Schema.String,
+  studio: Schema.String,
+  build: BuildId,
+  runtime: Schema.String,
+  release: Schema.Int,
+  until: Schema.Date,
+});
+
 export const ProjectStatus = Schema.Struct({
   name: Schema.String,
   /** Where visitors find the site: its main domain, or the address that every project has. */
@@ -78,10 +93,7 @@ export const ProjectStatus = Schema.Struct({
     }),
   ),
   notices: Schema.Array(Notice),
-  /** A build beside the live one. The page can put it online with `deploy`. */
-  preview: Schema.NullOr(
-    Schema.Struct({ address: Schema.String, build: Schema.String, until: Schema.Date }),
-  ),
+  previews: Schema.Array(Preview),
   /** Nobody can pay with these companies before the keys are there. The site is online all the same. */
   missingKeys: Schema.Array(Schema.Struct({ company: Schema.String, name: Schema.String })),
   /** Builds that were live before, the last one first. */
@@ -193,11 +205,7 @@ const project = HttpApiGroup.make("project")
     /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
       params,
-      payload: Schema.Struct({
-        build: BuildId,
-        /** What it was built from, unless that couldn't be saved. */
-        commit: Schema.optionalKey(Commit),
-      }),
+      payload: OfferedBuild,
       error: Refused,
     })
       .annotate(NeedsRole, "deployer")
@@ -215,29 +223,24 @@ const project = HttpApiGroup.make("project")
       }),
       error: Refused,
     }).annotate(NeedsRole, "deployer"),
-    /**
-     * Shows a build with the live data at an address of its own, in place of the preview before. It
-     * returns once the preview is there, which can take more than a minute.
-     */
+    /** Each submission starts a separate review with its own data, even before launch. */
     HttpApiEndpoint.put("preview", "/preview", {
       params,
-      payload: Schema.Struct({
-        build: BuildId,
-        /** What it was built from, unless that couldn't be saved. */
-        commit: Schema.optionalKey(Commit),
-      }),
-      success: Schema.Struct({
-        address: Schema.String,
-        until: Schema.Date,
-        /** Why it doesn't show its pages, or `null`. It is there all the same. */
-        problem: Schema.NullOr(Schema.String),
-      }),
+      payload: OfferedBuild,
+      success: Schema.Struct({ ...Preview.fields, problem: Schema.NullOr(Schema.String) }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "deployer"),
-    HttpApiEndpoint.delete("endPreview", "/preview", {
-      params,
+    })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
+    HttpApiEndpoint.get("previews", "/previews", { params, success: Schema.Array(Preview) })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
+    HttpApiEndpoint.delete("endPreview", "/previews/:preview", {
+      params: previewParams,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "deployer"),
+    })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
     /** A link with which somebody becomes an owner in Studio, or gets a new password. */
     HttpApiEndpoint.post("ownerLink", "/owner", {
       params,
