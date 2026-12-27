@@ -21,6 +21,24 @@ const slowAfter = 7 * day;
 const slowAlert = (id: string) => `slow:${id}`;
 const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 
+/** A buyer's bank can return a completed refund weeks later without a notice. */
+export const returnedWithin = 45 * day;
+const returnChecks = [day, 3 * day, 7 * day, 14 * day, 30 * day, returnedWithin];
+
+const nextReturnCheck = Effect.fnUntraced(function* (id: string, doneAt: number | null) {
+  if (doneAt === null) return null;
+  const now = yield* Clock.currentTimeMillis;
+  const delay = returnChecks.find((after) => doneAt + after > now);
+  if (delay === undefined) return null;
+  yield* doAt(sendRefundJob, id, doneAt + delay);
+  return doneAt + delay;
+});
+
+export const watchForReturn = Effect.fnUntraced(function* ({ id, doneAt }: Refund) {
+  const lookAt = yield* nextReturnCheck(id, doneAt);
+  yield* (yield* Books).refunds.update(id, { lookAt });
+});
+
 export const sumOf = ({ amount: minorUnits, currency }: Refund) => ({ minorUnits, currency });
 
 /**
@@ -38,11 +56,12 @@ export const writeAnswer = <E, R>(row: Refund, work: Effect.Effect<void, E, R>) 
 
 /** Nobody knows yet. Staff hear of it once that goes on. */
 export const later = Effect.fnUntraced(function* (row: Refund, said: string) {
+  if (row.state === "done") return yield* watchForReturn(row);
   const { refunds, alertStaff } = yield* Books;
   const lookAt = (yield* Clock.currentTimeMillis) + lookAfter(row.tries);
   yield* refunds.update(row.id, { tries: row.tries + 1, lookAt });
   yield* doAt(sendRefundJob, row.id, lookAt);
-  if (row.state !== "done" && row.tries >= 3)
+  if (row.tries >= 3)
     yield* alertStaff(
       refundAlert(row.id),
       { payment: row.source },
@@ -102,11 +121,14 @@ export const record = Effect.fnUntraced(function* (
   const gave = standing.amount;
   const error = refundCurrencyError(provider, amount.currency, gave);
   if (error) return yield* later(row, error.message);
+  if (row.state === "done" && gave.minorUnits === amount.minorUnits)
+    return yield* watchForReturn(row);
+  const doneAt = row.state === "done" ? row.doneAt : standing.at.getTime();
   yield* refunds.update(row.id, {
     state: "done",
     amount: gave.minorUnits,
-    doneAt: standing.at.getTime(),
-    lookAt: null,
+    doneAt,
+    lookAt: yield* nextReturnCheck(row.id, doneAt),
     countsAt,
   });
   yield* solved(refundAlert(row.id));

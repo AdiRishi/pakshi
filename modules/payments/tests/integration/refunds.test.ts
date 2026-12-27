@@ -1202,6 +1202,66 @@ it("tells staff once about a refund that the provider holds for a week", async (
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
+it("replaces a returned course refund once when the bank sends no notice", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ title: "Pottery course", amount: 1500 });
+  await refund(site, id);
+  const [sent] = await site.bank.refunds();
+  assert(sent && !sent.fails);
+  expect((await site.staff("money.payment", { id })).isBack).toBe(true);
+
+  await site.bank.returnRefund(sent.id);
+  await site.advance(4 * day);
+  expect(await site.bank.refunds()).toMatchObject([
+    { id: sent.id, minorUnits: 1500, fails: true },
+    { minorUnits: 1500, fails: false },
+  ]);
+  await buyer.refund(id);
+  await site.advance(60 * day);
+  expect(await wentBack(site)).toEqual([1500, 1500]);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isBack: true,
+    left: money(0),
+    refunds: [{ amount: money(1500), state: "done" }],
+    alerts: [],
+  });
+  expect(await buyer.payment(id)).toMatchObject({ status: "refunded", refunded: money(1500) });
+  expect(await reported(site)).toEqual({ file: ["15.00"], refunds: [money(1500)] });
+});
+
+it("leaves a late bank return for staff if the provider refuses the replacement", async () => {
+  let visible = false;
+  const site = await openSite({
+    bankIs: (bank) => ({
+      history: null,
+      lookRefund: (asked) => (visible ? bank.lookRefund(asked) : Effect.succeed(null)),
+    }),
+  });
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ title: "Pottery course", amount: 1500 });
+  await refund(site, id);
+  await site.advance(20 * day);
+  expect(await reported(site)).toEqual({ file: ["15.00"], refunds: [money(1500)] });
+  const [sent] = await site.bank.refunds();
+  assert(sent && !sent.fails);
+  visible = true;
+  await site.bank.returnRefund(sent.id);
+  await site.bank.feel({ refunds: "refused" });
+  await site.advance(40 * day);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isBack: false,
+    left: money(0),
+    refunds: [{ amount: money(1500), state: "failed" }],
+    alerts: [{ payment: id, canTryAgain: true }],
+  });
+  expect(await site.bank.refunds()).toMatchObject([{ id: sent.id, fails: true }]);
+  const all = { from: null, until: null, accountId: null, cursor: null };
+  const history = await site.call("payments.all", all, { visitor: buyer.visitor });
+  expect(history.items).toMatchObject([{ id, refunded: money(1500), refunds: [] }]);
+  expect(await reported(site)).toEqual({ file: [], refunds: [] });
+});
+
 it("gives money back again after the buyer's bank returned it", async () => {
   const site = await openSite();
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });

@@ -26,6 +26,7 @@ import {
   readTakenBack,
   RefundCurrencyMismatch,
 } from "../providers.ts";
+import { returnedWithin } from "../refunding/outcome.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -47,8 +48,6 @@ const overlap = day;
 const mostAtOnce = 10;
 /** A bank can change its mind about a dispute that the owner has won. */
 const appealsWithin = 120 * day;
-/** The buyer's bank sends a refund back within some weeks, for example if the card is closed. */
-const returnedWithin = 45 * day;
 
 type Paid = History["paid"][number];
 
@@ -145,11 +144,13 @@ const compare = Effect.fnUntraced(function* (name: string) {
       ),
     );
     // It also forgot which refunds a bank has sent back since, and no provider lists those.
-    yield* refunds.updateAll(
-      sql`state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.at - returnedWithin}
-        AND attempt_id IN (SELECT id FROM payments_attempts WHERE provider = ${name})`,
-      { lookAt: now },
-    );
+    if (provider.refunds)
+      yield* refunds.updateAll(
+        sql`kind IN ('asked', 'undelivered') AND state = 'done' AND counts_at IS NOT NULL
+          AND done_at > ${restore.at - returnedWithin} AND attempt_id IN (
+            SELECT id FROM payments_attempts WHERE provider = ${name} AND account = ${account})`,
+        { lookAt: now },
+      );
   }
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
