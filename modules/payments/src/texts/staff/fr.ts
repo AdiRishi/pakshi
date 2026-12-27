@@ -218,6 +218,8 @@ export const fr = translation<typeof en>()({
     "{staff} a confirmé que la référence {taken} correspond à un remboursement distinct.",
   "note.was_marked":
     "Selon {staff}, les {amount} de {provider} étaient pour le remboursement déjà marqué comme fait. L'acheteur doit encore récupérer les autres {amount}.",
+  "alert.whichHeld":
+    "{provider} a remboursé {amount} sous la référence {taken}. Était-ce pour la demande initiale du {earlier}, en attente depuis la restauration, ou pour la nouvelle demande du {newer} ?",
   "alert.which_refund":
     "Quelqu'un a remboursé {amount} chez {provider}, et deux remboursements de ce paiement ont ce montant.",
   "alert.markedOne": "L'un date du {moment}, et il était déjà marqué comme fait.",

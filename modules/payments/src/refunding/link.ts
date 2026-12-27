@@ -71,6 +71,7 @@ export const linkToOurs = Effect.fnUntraced(function* (
   // An equal amount on this payment cannot identify a transfer lost in a restore.
   const ours = yield* refunds.find(sql`attempt_id = ${attempt.id}
     AND generation = (${restoreGeneration(sql)})
+    AND ${restored ? sql`amount = ${amount.minorUnits}` : sql`1`}
     AND kind IN ('asked', 'undelivered') AND (state IN ('asked', 'failed', 'by_hand')
       OR ${cause._tag === "dashboard" ? isMarked : sql`0`})`);
   const known = ours.map((row) => ({ row, said: sent.get(row.id) }));
@@ -92,8 +93,7 @@ export const linkToOurs = Effect.fnUntraced(function* (
     (one, other) => order(one) - order(other) || (other.doneAt ?? 0) - (one.doneAt ?? 0),
   );
   const [first] = sorted;
-  const marked =
-    sorted.find(({ state }) => state === "done") ?? (restored?.state === "done" ? restored : null);
+  const marked = sorted.find(({ state }) => state === "done") ?? restored;
   const isDoubtful =
     first?.amount === amount.minorUnits && first.id !== marking && first !== marked;
 

@@ -81,7 +81,6 @@ const findReturned = Effect.fnUntraced(function* (
   }
 });
 
-const whichAlert = (id: string) => `which:${id}`;
 const nameOf = ({ id: refund, cause, createdAt: since }: Refund) => ({ refund, cause, since });
 
 /** What is known before the books change: the attempt, its provider, and what that has said. */
@@ -119,15 +118,19 @@ const takeAway = Effect.fnUntraced(function* (
       _tag: "counted",
       amount: { ...amount, minorUnits: amount.minorUnits - rest },
     });
-  if (inDoubt)
-    yield* alertStaff(whichAlert(id), about, {
+  if (inDoubt) {
+    const held = inDoubt.marked.state !== "done";
+    if (held) yield* awaitDecision(inDoubt.marked);
+    yield* alertStaff(`which:${id}:${inDoubt.marked.id}:${inDoubt.owed.id}`, about, {
       _tag: "which_refund",
+      held,
       taken: id,
       amount,
       provider: provider.name,
       marked: nameOf(inDoubt.marked),
       owed: nameOf(inDoubt.owed),
     });
+  }
   if (rest > 0)
     yield* alertStaff(takenAlert(id), about, {
       _tag: "taken_back",
@@ -166,15 +169,9 @@ const restoredTransfer = Effect.fnUntraced(function* (attempt: Attempt, amount: 
   return null;
 });
 
-const checkTransfer = Effect.fnUntraced(function* (
-  row: Refund,
-  taken: Pick<TakenBack, "id" | "amount">,
-  provider: PaymentProvider,
-) {
-  const { refunds, solved, alertStaff } = yield* Books;
-  // Count the provider movement once. Keep the possible second transfer out of
-  // the available balance until staff can check the independent bank record.
-  const { took } = yield* reserveReturn(row.source, row.amount);
+// The dashboard entry carries the amount until staff identify the refund.
+const awaitDecision = Effect.fnUntraced(function* (row: Refund) {
+  const { refunds, solved } = yield* Books;
   yield* refunds.update(row.id, {
     state: "done",
     lookAt: null,
@@ -182,6 +179,18 @@ const checkTransfer = Effect.fnUntraced(function* (
     doneAt: row.state === "done" ? row.doneAt : null,
   });
   yield* solved(refundAlert(row.id));
+});
+
+const checkTransfer = Effect.fnUntraced(function* (
+  row: Refund,
+  taken: Pick<TakenBack, "id" | "amount">,
+  provider: PaymentProvider,
+) {
+  const { alertStaff } = yield* Books;
+  // Count the provider movement once. Keep the possible second transfer out of
+  // the available balance until staff can check the independent bank record.
+  const { took } = yield* reserveReturn(row.source, row.amount);
+  yield* awaitDecision(row);
   yield* alertStaff(
     `match:${row.id}:${taken.id}`,
     { payment: row.source },

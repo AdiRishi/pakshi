@@ -204,6 +204,8 @@ export const en = {
   "note.separate_transfer": "{staff} confirmed that {taken} was a separate refund.",
   "note.was_marked":
     "{staff} says that the {amount} from {provider} was for the refund that was marked as given back. The other {amount} is still due.",
+  "alert.whichHeld":
+    "{provider} returned {amount} under reference {taken}. Was it for the earlier request from {earlier}, still on hold after the restore, or the newer request from {newer}?",
   "alert.which_refund":
     "Somebody gave {amount} back at {provider}, and two refunds of this payment have that amount.",
   "alert.markedOne": "One is from {moment}, and it was marked as given back before.",

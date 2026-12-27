@@ -91,9 +91,16 @@ export const Alert = Schema.TaggedUnion({
   taken_back: { cause: Cause, pauses: Schema.Boolean, beyond: Schema.Boolean },
   /**
    * The provider gave back what two refunds of ours have: `owed`, which `taken` counts for now, and
-   * `marked`, of which staff had said that it went back.
+   * `marked`, which staff confirmed or which is still on hold after a restore.
    */
-  which_refund: { taken: Text, amount: Amount, provider: Text, marked: OfTwo, owed: OfTwo },
+  which_refund: {
+    held: Schema.Boolean,
+    taken: Text,
+    amount: Amount,
+    provider: Text,
+    marked: OfTwo,
+    owed: OfTwo,
+  },
   refund_match: { taken: Text, requested: Text, amount: Amount, provider: Text, since: Schema.Int },
   /** A dispute brought money back to a sale that somebody had cancelled. */
   won_back: { amount: Amount },

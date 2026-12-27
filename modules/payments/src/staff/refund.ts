@@ -152,7 +152,10 @@ const openRefund = Effect.fnUntraced(function* (id: string) {
   const refund = yield* (yield* Books).refunds.one(id);
   if (!refund) return yield* missing();
   if (refund.state === "done")
-    return yield* staffRefusal("condition", forStaff.said("refund.done"));
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said(refund.countsAt === null ? "refund.changed" : "refund.done"),
+    );
   return refund;
 });
 
@@ -172,7 +175,12 @@ export const refundIsDone = Effect.fnUntraced(function* ({
 const markDone = Effect.fnUntraced(function* (id: string) {
   const { refunds, solved, note } = yield* Books;
   const refund = yield* refunds.one(id);
-  if (!refund || refund.state === "done") return;
+  if (!refund) return;
+  if (refund.state === "done") {
+    if (refund.countsAt === null && (yield* refunds.restored(refund)))
+      return yield* staffRefusal("condition", forStaff.said("refund.changed"));
+    return;
+  }
   const doneAt = yield* Clock.currentTimeMillis;
   yield* refunds.update(id, {
     state: "done",
@@ -268,13 +276,15 @@ export const refundWasMarked = Effect.fnUntraced(function* ({
   if (!taken || !marked || !owed) return yield* missing();
   const took = [{ payment: marked.paymentId, amount: amount.minorUnits, refund: marked.id }];
   // The bookkeeper may have a file with the marked one, so it stays on that day.
-  yield* refunds.update(taken.id, { took, countsAt: marked.countsAt });
+  yield* refunds.update(taken.id, { took, countsAt: marked.countsAt ?? taken.countsAt });
   yield* refunds.update(marked.id, { countsAt: null });
   if (yield* refunds.restored(owed)) yield* holdRestored(owed);
   else yield* sendAgain(owed.id);
   yield* noLongerInDoubt(marked.id);
   yield* note(
     { payment: found.payment },
-    { _tag: "was_marked", staff: yield* staffName, amount, provider },
+    ids.held
+      ? { _tag: "checked_transfer", staff: yield* staffName, taken: taken.id, same: true }
+      : { _tag: "was_marked", staff: yield* staffName, amount, provider },
   );
 });

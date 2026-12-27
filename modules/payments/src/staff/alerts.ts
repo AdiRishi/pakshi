@@ -25,6 +25,7 @@ import { Books, restoreGeneration } from "../books/books.ts";
 import { Alert } from "../books/story.ts";
 import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
+import { holdRestored } from "../refunding/outcome.ts";
 import { takenByHand } from "../rules/by-hand.ts";
 import { type LostSale, sayAlert } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
@@ -121,6 +122,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     isUncounted: alert?._tag === "uncounted",
     wantsDecision: wantsDecision(alert),
     asksWhichRefund: alert?._tag === "which_refund",
+    heldRefund: alert?._tag === "which_refund" && alert.held ? alert.marked.refund : null,
     refundMatch:
       alert?._tag === "refund_match" ? { requested: alert.requested, taken: alert.taken } : null,
   })) satisfies Alerts;
@@ -196,7 +198,7 @@ export const findAttention: FindAttention<Modules> = Effect.gen(function* () {
 });
 
 export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {
-  const { sql, solved } = yield* Books;
+  const { sql, solved, refunds, note } = yield* Books;
   const [taken] = yield* openAlerts(1, sql`a.about = ${about}`);
   if (taken?.alert?._tag === "refund_match")
     return yield* staffRefusal("condition", forStaff.said("refund.changed"));
@@ -205,6 +207,17 @@ export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof
       "condition",
       forStaff.said("alert.refund_restored", { amount: taken.alert.amount }),
     );
+  if (taken?.alert?._tag === "which_refund" && taken.alert.held) {
+    const { marked, taken: reference } = taken.alert;
+    const earlier = yield* refunds.one(marked.refund);
+    if (earlier) {
+      yield* holdRestored(earlier);
+      yield* note(
+        { payment: earlier.source },
+        { _tag: "checked_transfer", staff: yield* staffName, taken: reference, same: false },
+      );
+    }
+  }
   if (taken?.payment && wantsDecision(taken.alert))
     yield* decideTaken(taken.payment, { about, staff: yield* staffName });
   else yield* solved(about);

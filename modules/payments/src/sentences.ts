@@ -112,15 +112,23 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
       ),
     refund_match: ({ amount, provider, taken, since }) =>
       said("alert.refund_match", { amount, provider, taken, moment: { moment: since, timeZone } }),
-    which_refund: ({ amount, provider, marked, owed }) =>
-      together(
-        said("alert.which_refund", { amount, provider }),
-        said("alert.markedOne", { moment: { moment: marked.since, timeZone } }),
-        sayCause(marked.cause),
-        said("alert.owedOne", { moment: { moment: owed.since, timeZone } }),
-        sayCause(owed.cause),
-        said("alert.whichOne", { provider }),
-      ),
+    which_refund: ({ amount, provider, marked, owed, held, taken }) =>
+      held
+        ? said("alert.whichHeld", {
+            amount,
+            provider,
+            taken,
+            earlier: { moment: marked.since, timeZone },
+            newer: { moment: owed.since, timeZone },
+          })
+        : together(
+            said("alert.which_refund", { amount, provider }),
+            said("alert.markedOne", { moment: { moment: marked.since, timeZone } }),
+            sayCause(marked.cause),
+            said("alert.owedOne", { moment: { moment: owed.since, timeZone } }),
+            sayCause(owed.cause),
+            said("alert.whichOne", { provider }),
+          ),
     won_back: ({ amount }) => said("alert.won_back", { amount }),
     unknown_money: ({ amount, back, isDisputed, currencyMismatchAt, provider, email, reference }) =>
       together(

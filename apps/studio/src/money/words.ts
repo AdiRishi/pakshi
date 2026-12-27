@@ -194,6 +194,18 @@ export const words = inLanguages({
         why: "The provider return is separate. Check the original refund if it is still open. No money will be sent.",
         saved: "Provider return recorded separately",
       },
+      sendNewer: {
+        action: "Send the newer refund",
+        title: "Send the newer refund now?",
+        why: "This assigns the provider return to the earlier request. Pakshi will send another refund for the same amount to cover the newer request.",
+        saved: "The newer refund is queued",
+      },
+      verifyEarlier: {
+        action: "Confirm the earlier request",
+        title: "Was this the earlier refund?",
+        why: "The newer request will stay on hold after the restore. No money will be sent.",
+        saved: "The newer refund needs verification",
+      },
       verifyMarked: {
         action: "Confirm the marked refund",
         title: "Was this the marked refund?",
@@ -209,6 +221,8 @@ export const words = inLanguages({
     },
     wasMarked: "The marked one",
     wasOther: "The other one",
+    earlier: "Earlier request",
+    newer: "Newer request",
     stepTitle: "First, a code from your phone",
     stepWhy:
       "This needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
@@ -447,6 +461,18 @@ export const words = inLanguages({
         why: "Le remboursement du prestataire est distinct. Vérifiez le remboursement initial s'il reste en attente. Aucun argent ne sera envoyé.",
         saved: "Remboursement du prestataire enregistré séparément",
       },
+      sendNewer: {
+        action: "Envoyer le nouveau remboursement",
+        title: "Envoyer le nouveau remboursement maintenant ?",
+        why: "Le remboursement du prestataire sera attribué à la demande initiale. Pakshi enverra un autre remboursement du même montant pour la nouvelle demande.",
+        saved: "Le nouveau remboursement est en attente d'envoi",
+      },
+      verifyEarlier: {
+        action: "Confirmer la demande initiale",
+        title: "Était-ce le remboursement initial ?",
+        why: "La nouvelle demande restera en attente après la restauration. Aucun argent ne sera envoyé.",
+        saved: "Le nouveau remboursement reste à vérifier",
+      },
       verifyMarked: {
         action: "Confirmer le remboursement marqué",
         title: "Était-ce le remboursement marqué ?",
@@ -462,6 +488,8 @@ export const words = inLanguages({
     },
     wasMarked: "Celui déjà marqué",
     wasOther: "L'autre",
+    earlier: "Demande initiale",
+    newer: "Nouvelle demande",
     stepTitle: "D'abord, un code de votre téléphone",
     stepWhy:
       "Ceci demande une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",

@@ -763,49 +763,132 @@ it.each(["same", "separate"] as const)(
   },
 );
 
+async function twoRefunds(amount: number, confirmed = false) {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ amount: 7200 });
+  await site.bank.feel({ refunds: "refused" });
+  await refund(site, id, { amount: 2400, once: "first" });
+  const [first] = await site.staff("money.alerts", {});
+  assert(first?.refund);
+  if (confirmed) await site.staff("money.refund_is_done", { refund: first.refund });
+  const restore = await site.backUp();
+  await restore();
+  await site.advance(day);
+
+  await refund(site, id, { amount, once: "second" });
+  const second = (await site.staff("money.alerts", {})).find(
+    (one) => one.canTryAgain && one.refund,
+  );
+  assert(second?.refund && second.refund !== first.refund);
+  const [paid] = await site.bank.payments();
+  assert(paid);
+  await site.bank.takeBack(paid.reference, "refund", 2400);
+  return { site, buyer, id, earlier: first.refund, newer: second.refund };
+}
+
+it.each([1000, 3600])(
+  "keeps the full %i pence due when the dashboard return matches a restored £24",
+  async (amount) => {
+    const { site, id, earlier, newer } = await twoRefunds(amount);
+    await site.advance(day);
+    const payment = await site.staff("money.payment", { id });
+    expect(payment.refunds).toContainEqual(
+      expect.objectContaining({ id: newer, amount: money(amount), state: "failed" }),
+    );
+    const decision = payment.alerts.find(({ refundMatch }) => refundMatch?.requested === earlier);
+    assert(decision);
+    await site.staff("money.refund_was_marked", { about: decision.about, match: "same" });
+    await site.bank.feel({ refunds: "done" });
+    await site.advance(2 * day);
+    expect(await wentBack(site)).toEqual([2400, amount]);
+    expect((await reported(site)).refunds).toEqual([money(amount), money(2400)]);
+    await booksAgree(site);
+  },
+);
+
 it.each(["confirmed", "held"] as const)(
   "does not retry a dashboard refund when an older £24 transfer is %s after restore",
   async (older) => {
-    const site = await openSite();
-    const buyer = browserOf(site, "asha");
-    const id = await buyer.buy({ amount: 7200 });
-    await site.bank.feel({ refunds: "refused" });
-    await refund(site, id, { amount: 2400, once: "first" });
-    const [first] = await site.staff("money.alerts", {});
-    assert(first?.refund);
-    if (older === "confirmed") await site.staff("money.refund_is_done", { refund: first.refund });
-    const restore = await site.backUp();
-    await restore();
-    await site.advance(day);
-
-    await refund(site, id, { amount: 2400, once: "second" });
-    const second = (await site.staff("money.alerts", {})).find(
-      (one) => one.canTryAgain && one.refund,
-    );
-    assert(second?.refund && second.refund !== first.refund);
-    const [paid] = await site.bank.payments();
-    assert(paid);
-    await site.bank.takeBack(paid.reference, "refund", 2400);
+    const { site, buyer, id, earlier, newer } = await twoRefunds(2400, older === "confirmed");
     await site.bank.feel({ refunds: "done" });
     await site.advance(2 * day);
 
     expect(await wentBack(site)).toEqual([2400]);
-    await expect(site.staff("money.refund_again", { refund: second.refund })).rejects.toMatchObject(
-      { code: "condition" },
-    );
+    await expect(site.staff("money.refund_again", { refund: newer })).rejects.toMatchObject({
+      code: "condition",
+    });
     const payment = await site.staff("money.payment", { id });
     expect(payment.left).toEqual(money(2400));
     expect(await buyer.payment(id)).toMatchObject({ refunded: money(4800) });
-    expect(payment.alerts).toMatchObject(
-      older === "confirmed"
-        ? [{ asksWhichRefund: true }]
-        : [{ refund: first.refund, canTryAgain: false }],
-    );
+    expect(payment.alerts).toMatchObject([
+      { asksWhichRefund: true, heldRefund: older === "held" ? earlier : null },
+    ]);
     expect((await reported(site)).refunds).toEqual(
       older === "confirmed" ? [money(2400), money(2400)] : [money(2400)],
     );
+    const [decision] = payment.alerts;
+    assert(decision);
+    await site.staff("money.solved", { about: decision.about });
+    await site.advance(7 * day);
+    expect(await site.staff("money.alerts", {})).toMatchObject(
+      older === "held" ? [{ refund: earlier, canTryAgain: false }] : [],
+    );
+    expect(await wentBack(site)).toEqual([2400]);
   },
 );
+
+it.each(["notice", "staff confirmation"])(
+  "keeps both £24 requests identifiable when the %s comes first",
+  async (first) => {
+    const { site, id, earlier } = await twoRefunds(2400);
+    if (first === "notice") await site.advance(day);
+    await expect(site.staff("money.refund_is_done", { refund: earlier })).rejects.toMatchObject({
+      code: "condition",
+    });
+    await site.bank.feel({ refunds: "done" });
+    await site.advance(7 * day);
+
+    const pending = await site.staff("money.payment", { id });
+    const [question] = pending.alerts;
+    assert(question?.asksWhichRefund && question.heldRefund === earlier);
+    expect(pending.isBack).toBe(false);
+    expect(await wentBack(site)).toEqual([2400]);
+    expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+
+    await site.staff("money.refund_was_marked", { about: question.about });
+    await site.advance(2 * day);
+    expect(await wentBack(site)).toEqual([2400, 2400]);
+    expect(await reported(site)).toEqual({
+      file: ["24.00", "24.00"],
+      refunds: [money(2400), money(2400)],
+    });
+    expect(await site.staff("money.payment", { id })).toMatchObject({
+      isBack: true,
+      left: money(2400),
+      alerts: [],
+    });
+    await booksAgree(site);
+  },
+);
+
+it("holds the newer request if the site is restored while staff identify the return", async () => {
+  const { site, earlier, newer } = await twoRefunds(2400);
+  await site.advance(day);
+  const resume = await site.backUp();
+  await resume();
+  const [question] = await site.staff("money.alerts", {});
+  assert(question?.heldRefund === earlier);
+  expect(question.canTryAgain).toBe(false);
+  await site.staff("money.refund_was_marked", { about: question.about });
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(7 * day);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { refund: newer, canTryAgain: false },
+  ]);
+  expect(await wentBack(site)).toEqual([2400]);
+  expect((await reported(site)).refunds).toEqual([money(2400)]);
+});
 
 it("recovers a later automatic retry by its provider request name", async () => {
   const { site, id, request } = await refusedRefund();

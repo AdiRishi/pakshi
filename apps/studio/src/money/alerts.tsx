@@ -83,6 +83,7 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
     isUncounted,
     wantsDecision,
     asksWhichRefund,
+    heldRefund,
     refundMatch,
   } = alert;
   const text = useWords(words);
@@ -105,13 +106,18 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
     if (refund !== null)
       return canRefund ? [settle("isDone"), ...(canTryAgain ? [settle("again")] : [])] : [];
     if (refundMatch) return canRefund ? [settle("same"), settle("separate")] : [];
-    if (asksWhichRefund)
-      return canRefund
+    if (asksWhichRefund) {
+      if (!canRefund) return [];
+      return heldRefund
         ? [
+            settle(canTryAgain ? "sendNewer" : "verifyEarlier", text.earlier),
+            ...solve(about, text.newer),
+          ]
+        : [
             settle(canTryAgain ? "wasMarked" : "verifyMarked", text.wasMarked),
             ...solve(about, text.wasOther),
-          ]
-        : [];
+          ];
+    }
     if (isUncounted) return canRefund ? [settle("giveBack")] : [];
     if (!decides) return solve(about);
     const begin = (begins: "cancel" | "keep") => () => setOpen({ kind: "refund", begins });
@@ -187,7 +193,12 @@ function Settle({ way, about, payment, refund, onClose }: SettleProps) {
     save: async () => {
       if (way === "same" || way === "separate")
         await api.call("money.refund_was_marked", { about, match: way });
-      else if (way === "wasMarked" || way === "verifyMarked")
+      else if (
+        way === "wasMarked" ||
+        way === "verifyMarked" ||
+        way === "sendNewer" ||
+        way === "verifyEarlier"
+      )
         await api.call("money.refund_was_marked", { about });
       else if (way === "giveBack") await api.call("money.give_back", { payment });
       else
