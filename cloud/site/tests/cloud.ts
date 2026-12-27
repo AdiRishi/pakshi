@@ -17,6 +17,7 @@ import { allowComputer } from "../src/command/logins";
 import { listDeeds } from "../src/deeds/list";
 import { describeDeed } from "../src/deeds/words";
 import { lookAndWriteDown } from "../src/installation/write-down";
+import { openOffer } from "../src/pages/site";
 import { readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
@@ -238,6 +239,13 @@ export const sitesOf = async (visitor: TestVisitor) => {
 };
 
 export type Invited = Awaited<ReturnType<typeof invite>>;
+
+export async function reviewOffer({ visitor }: Invited, { params }: Invited) {
+  const name = params.project;
+  const offer = await visitor.run(() => openOffer({ name }));
+  if (!offer) throw new Error(`No offer for ${name}.`);
+  return { name, offerId: offer.id };
+}
 
 /** Brings a version as another deployment of the engine does. Every build here has the format of today. */
 export const publish = (

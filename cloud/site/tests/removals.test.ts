@@ -13,6 +13,7 @@ import {
   local,
   openInstallation,
   outside,
+  reviewOffer,
 } from "./cloud";
 
 const { visitor: ada, remove, findRemoved } = await openInstallation();
@@ -90,22 +91,18 @@ it("lets the remaining lead transfer the school after the departing lead's offer
   const eve = await join(school, "eve.school@example.com", "lead");
   const offer = ({ ask }: Pick<Invited, "ask">) =>
     ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of potters" } }));
-  const accept = () =>
-    next.visitor.run(() => takeSite({ name: params.project, team: next.teamId }));
 
   expect(await offer(eve)).toMatchObject({ hasMoved: false });
-  expect(await school.visitor.run(() => openSite({ name: params.project }))).toMatchObject({
-    offeredTo: "Team of potters",
-  });
+  const original = await reviewOffer(next, school);
+  const overview = () => school.visitor.run(() => openSite({ name: params.project }));
+  expect((await overview()).offer?.team).toBe("Team of potters");
   await remove(eve.id);
-  expect(await accept()).toMatchObject({ ok: false });
-  expect(await school.visitor.run(() => openSite({ name: params.project }))).toMatchObject({
-    team: { id: school.teamId },
-    offeredTo: null,
-  });
+  expect(await next.visitor.run(() => takeSite(original))).toMatchObject({ ok: false });
+  expect(await overview()).toMatchObject({ team: { id: school.teamId }, offer: null });
 
   await offer(school);
-  expect(await accept()).toMatchObject({ ok: true });
+  const replacement = await reviewOffer(next, school);
+  expect(await next.visitor.run(() => takeSite(replacement))).toMatchObject({ ok: true });
 });
 
 async function pendingRewind(lead: Invited, { ask }: Pick<Invited, "ask"> = lead) {

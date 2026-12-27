@@ -1,42 +1,43 @@
-import { NoProject } from "@repo/cloud-contract";
-import { expect, it } from "vitest";
+import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
+import { expect, it, vi } from "vitest";
 
-import { addKey } from "../src/command/keys";
-import { takeSite } from "../src/pages/site";
-import { changeRole, listMembers } from "../src/people/members";
-import { openTeamFor } from "../src/people/people";
+import { addMember, openTeam, setRole } from "../src/pages/people";
+import { addDeployKey } from "../src/pages/settings";
+import { keepInTeam, openOffer, openSite, takeSite } from "../src/pages/site";
 import { site } from "../src/site";
-import { commandOf, invite, type Invited, local } from "./cloud";
+import { commandOf, invite, type Invited, local, reviewOffer } from "./cloud";
 
 const moveTo = ({ ask, params }: Invited, name: string) =>
   ask((cloud) => cloud.transfer.start({ params, payload: { team: `Team of ${name}` } }));
 const status = ({ ask }: Pick<Invited, "ask">, { params }: Invited) =>
   ask((cloud) => cloud.project.status({ params }));
-const accept = ({ visitor }: Invited, { params }: Invited, team: string) =>
-  visitor.run(() => takeSite({ name: params.project, team }));
 
-it("waits for a lead of the other team, and leaves nobody of the earlier one in it", async () => {
+it("keeps the live site and ends the old team's access when the receiving lead accepts", async () => {
   const [carl, emma, ben] = [await invite("carl"), await invite("emma"), await invite("ben")];
   await carl.deploy("one");
-  const project = await carl.opened();
-  const ci = commandOf(await local.visitor(), await carl.visitor.run(() => addKey(project, "CI")));
   const build = await carl.upload("two");
   const { params } = carl;
   const preview = await carl.ask((cloud) => cloud.project.preview({ params, payload: { build } }));
 
+  expect((await fetch(preview.address)).status).toBe(200);
   const { url, hasMoved } = await moveTo(carl, "emma");
   expect(hasMoved).toBe(false);
   await local.advance("0 minutes");
   const email = (await local.emails()).findLast(({ to }) => to === "emma@example.com");
   expect(email?.text).toContain(url);
   await expect(status(emma, carl)).rejects.toThrow(NoProject);
-  expect(await accept(ben, carl, emma.teamId)).toMatchObject({ ok: false });
+  const reviewed = await reviewOffer(emma, carl);
+  expect(await ben.visitor.run(() => takeSite(reviewed))).toMatchObject({ ok: false });
   expect(await status(carl, carl)).toMatchObject({ name: "carl-site" });
 
-  expect(await accept(emma, carl, emma.teamId)).toMatchObject({ ok: true });
+  const key = await carl.visitor.run(() => addDeployKey({ name: params.project, keyName: "CI" }));
+  if (!key.ok) throw new Error(key.message);
+  const ci = commandOf(await local.visitor(), key.value);
+  expect(await status({ ask: ci }, carl)).toMatchObject({ name: "carl-site" });
+  expect(await emma.visitor.run(() => takeSite(reviewed))).toMatchObject({ ok: true });
   expect(await status(emma, carl)).toMatchObject({ live: { release: 1 } });
   await expect(status(carl, carl)).rejects.toThrow(NoProject);
-  await expect(status({ ask: ci }, carl)).rejects.toThrow("doesn't work any more");
+  await expect(status({ ask: ci }, carl)).rejects.toThrow(DeployKeyRefused);
   // Its code is Carl's, and it would read the live data for whoever has the link.
   expect((await fetch(preview.address)).status).toBe(404);
   expect(await carl.page()).toBe("one");
@@ -47,28 +48,69 @@ it("waits for a lead of the other team, and leaves nobody of the earlier one in 
 
 it("moves a project at once for whoever leads both teams", async () => {
   const [fay, gus] = [await invite("fay"), await invite("gus")];
-  const { accountId } = fay;
-  await fay.visitor.run(() =>
-    site.system.data.memberships.create({ accountId, teamId: gus.teamId, role: "lead" }),
+  await gus.visitor.run(() =>
+    addMember({ team: gus.teamId, email: "fay@example.com", role: "lead" }),
   );
   expect(await moveTo(fay, "gus")).toMatchObject({ hasMoved: true });
   expect(await status(gus, fay)).toMatchObject({ name: "fay-site" });
   await expect(moveTo(fay, "nobody")).rejects.toThrow("no team called");
 });
 
-it("ends an offer that is taken back, replaced, or from somebody who is no lead now", async () => {
-  const [hal, ivy, jon] = [await invite("hal"), await invite("ivy"), await invite("jon")];
+it("rejects a withdrawn offer even when the same lead offers it to the same team again", async () => {
+  const [hal, ivy] = [await invite("hal"), await invite("ivy")];
   await moveTo(hal, "ivy");
-  await moveTo(hal, "jon");
-  expect(await accept(ivy, hal, ivy.teamId)).toMatchObject({ ok: false });
-  await hal.ask((cloud) => cloud.transfer.cancel({ params: hal.params }));
-  expect(await accept(jon, hal, jon.teamId)).toMatchObject({ ok: false });
+  const original = await reviewOffer(ivy, hal);
+  const { offer } = await hal.visitor.run(() => openSite({ name: original.name }));
+  if (!offer) throw new Error("No offer to withdraw.");
+  const withdraw = () =>
+    hal.visitor.run(() => keepInTeam({ name: original.name, offerId: offer.id }));
+  expect(await withdraw()).toMatchObject({ ok: true });
 
-  await moveTo(hal, "jon");
-  await hal.visitor.run(async () => {
-    const team = await openTeamFor(hal.accountId, hal.teamId, "lead");
-    const [own] = await listMembers(hal.teamId);
-    await changeRole(team, team, own?.id ?? "", "developer");
-  });
-  expect(await accept(jon, hal, jon.teamId)).toMatchObject({ ok: false });
+  await moveTo(hal, "ivy");
+  const replacement = await reviewOffer(ivy, hal);
+  expect(await withdraw()).toMatchObject({ ok: false });
+  expect(await ivy.visitor.run(() => takeSite(original))).toMatchObject({ ok: false });
+  expect(await ivy.visitor.run(() => takeSite(replacement))).toMatchObject({ ok: true });
+  expect(await status(ivy, hal)).toMatchObject({ name: "hal-site" });
 });
+
+it("lets a lead replace the receiving team and withdraw the replacement by command", async () => {
+  const [kim, lou, max] = [await invite("kim"), await invite("lou"), await invite("max")];
+  await moveTo(kim, "lou");
+  const first = await reviewOffer(lou, kim);
+  await moveTo(kim, "max");
+  expect(await lou.visitor.run(() => takeSite(first))).toMatchObject({ ok: false });
+  const next = await reviewOffer(max, kim);
+  await kim.ask((cloud) => cloud.transfer.cancel({ params: kim.params }));
+  expect(await max.visitor.run(() => takeSite(next))).toMatchObject({ ok: false });
+  expect(await status(kim, kim)).toMatchObject({ name: "kim-site" });
+});
+
+it.each(["sender", "recipient"] as const)(
+  "keeps the site with its team if the %s loses the lead role during acceptance",
+  async (side) => {
+    const sender = await invite(`from-${side}`);
+    const recipient = await invite(`to-${side}`);
+    await moveTo(sender, `to-${side}`);
+    const reviewed = await reviewOffer(recipient, sender);
+    const { visitor, teamId } = side === "sender" ? sender : recipient;
+    const { members } = await visitor.run(() => openTeam({ id: teamId }));
+    const [lead] = members;
+    if (!lead) throw new Error("No lead to demote.");
+
+    const batch = site.system.batch.bind(site.system);
+    using pending = vi.spyOn(site.system, "batch");
+    pending.mockImplementationOnce(async (write) => {
+      const demoted = await visitor.run(() =>
+        setRole({ team: teamId, id: lead.id, role: "developer" }),
+      );
+      expect(demoted).toMatchObject({ ok: true });
+      return batch(write);
+    });
+
+    expect(await recipient.visitor.run(() => takeSite(reviewed))).toMatchObject({ ok: false });
+    expect(await recipient.visitor.run(() => openOffer({ name: reviewed.name }))).toBeNull();
+    expect(await sender.status()).toMatchObject({ name: reviewed.name });
+    await expect(status(recipient, sender)).rejects.toThrow(NoProject);
+  },
+);

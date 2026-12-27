@@ -243,7 +243,9 @@ const transfer = HttpApiBuilder.group(CloudApi, "transfer", (calls) =>
     .handle("start", ({ payload }) =>
       forProject((project) => transferProject(project, payload.team), Refused),
     )
-    .handle("cancel", () => forProject(cancelOffer)),
+    .handle("cancel", () =>
+      forProject((project) => cancelOffer(project, project.offerId), Refused),
+    ),
 );
 
 const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>

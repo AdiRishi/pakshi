@@ -86,7 +86,7 @@ export function Overview() {
 /** What is wrong or on its way, what waits for somebody first. */
 function Now() {
   const site = useSite();
-  const { name, isLead, isAdministrator, live, rewind } = site;
+  const { name, isLead, isAdministrator, live, offer, rewind } = site;
   const text = useWords(words);
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
@@ -212,16 +212,16 @@ function Now() {
           {text.stoppedWhy(new URL(site.address).host)}
         </Notice>
       )}
-      {site.offeredTo !== null && (
+      {offer !== null && (
         <Notice
-          title={text.offered(site.offeredTo)}
+          title={text.offered(offer.team)}
           actions={
             isLead
               ? [
                   {
                     label: text.keepIt,
                     onAction: async () => {
-                      await orSay(keeping.run)({ name });
+                      await orSay(keeping.run)({ name, offerId: offer.id });
                     },
                   },
                 ]

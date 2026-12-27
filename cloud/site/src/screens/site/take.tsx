@@ -26,7 +26,7 @@ export function Take() {
     );
   const { by, team, isOnline, host } = offer;
   return (
-    <Page title={text.takeTitle(name, team.name)} back={back}>
+    <Page title={text.takeTitle(name, team)} back={back}>
       <div className="grid max-w-prose gap-3">
         <p>{text.takeWhy(by)}</p>
         <p>{isOnline ? text.takeOnline(host) : text.takeOffline}</p>
@@ -36,7 +36,7 @@ export function Take() {
             label={text.take}
             variant="solid"
             onAction={async () => {
-              await orSay(run)({ name, team: team.id });
+              await orSay(run)({ name, offerId: offer.id });
             }}
           />
         </div>
