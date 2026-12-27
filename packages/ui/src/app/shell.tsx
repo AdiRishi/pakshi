@@ -137,8 +137,10 @@ export function Shell({ brand, home, site, search, menu, account, children }: Sh
               <DrawerTitle className="line-clamp-3 text-base wrap-anywhere">{brand}</DrawerTitle>
               {site}
             </div>
+            {/* The link hears its press first. A menu that is still opening closes at once and takes it away. */}
             <div
-              onClickCapture={({ target }) => {
+              role="presentation"
+              onClick={({ target }) => {
                 if (!(target instanceof Element && target.closest("a"))) return;
                 hasChosen.current = true;
                 setIsOpen(false);
