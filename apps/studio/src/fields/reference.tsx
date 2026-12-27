@@ -14,7 +14,7 @@ import { searchPeople, useChoices } from "../lists/filters.ts";
 import { useTitleOf } from "./describe.ts";
 import { useOwn, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
-import { readText, readTexts } from "./values.ts";
+import { readText, readTexts, selectedValues } from "./values.ts";
 import { words } from "./words.ts";
 
 /** Chooses one or several entries of another collection by their titles, and keeps their IDs. */
@@ -68,7 +68,12 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
                 isIconOnly
                 label={text.removeOne(label)}
                 icon={<X aria-hidden />}
-                onAction={() => onChange((now) => readTexts(now).filter((other) => other !== id))}
+                onAction={() =>
+                  onChange((now) => {
+                    const remaining = readTexts(now).filter((other) => other !== id);
+                    return selectedValues(props.field, remaining);
+                  })
+                }
               />
             </span>
           )}

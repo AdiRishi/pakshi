@@ -545,6 +545,38 @@ it("links a text and a button to a page of the website", async () => {
   expect(JSON.stringify(english?.values["body"])).toContain("pakshi-page:homepage/homepage");
 });
 
+it("hides booking after removing the last club and shows the waitlist after clearing the days", async () => {
+  const guide = { collection: "guides", id: crypto.randomUUID() };
+  await staff.call("content.save_draft", {
+    ...guide,
+    revision: null,
+    seo: null,
+    language: "en-GB",
+    values: {
+      title: "Weekend workshops",
+      days: ["Saturday"],
+      clubIds: [await addClub()],
+      booking: "Book now",
+      waitlist: "Join the waiting list",
+    },
+  });
+  const page = await openStudio();
+  await openPage(page, "Website", "Guides for families");
+  await page.getByRole("link", { name: "Weekend workshops" }).click();
+  const booking = page.getByLabel("Booking", { exact: true });
+  const waitlist = page.getByLabel("Waitlist", { exact: true });
+  await expect(booking).toHaveValue("Book now");
+  await page.getByRole("button", { name: "Remove Pottery" }).click();
+  await expect(booking).toBeHidden();
+  await expect(waitlist).toBeHidden();
+
+  await page.getByRole("checkbox", { name: "Saturday" }).press("Space");
+  await expect(waitlist).toHaveValue("Join the waiting list");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const { languages } = await staff.call("content.open", guide);
+  expect(languages[0]?.values).toMatchObject({ days: null, clubIds: null });
+});
+
 it("moves the pages below a page along with it", async () => {
   const top = await addGuide("Starting school");
   await addGuide("What to bring", top);

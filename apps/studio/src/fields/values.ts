@@ -110,6 +110,11 @@ export const readObject = reader(JsonObject);
 export const readTexts = (value: Json | undefined): readonly string[] =>
   z.safeParse(z.array(z.string()), value).data ?? [];
 
+export const selectedValues = (
+  field: Extract<FieldDefinition, { kind: "select" | "reference" }>,
+  values: readonly string[],
+) => (field.optional && values.length === 0 ? null : values);
+
 /** One item of a list, or one block. Pakshi gives an ID to an item that has none. */
 export interface Item extends Values {
   readonly id: string;
