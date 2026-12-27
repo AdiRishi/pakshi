@@ -28,12 +28,18 @@ const termsOf = (sale: Sale): PaymentTerms => ({
 });
 
 const sameTerms = Schema.toEquivalence(PaymentTerms);
-export const hasSameTerms = (payment: Payment, sale: Sale) => sameTerms(payment, termsOf(sale));
 
-/** What an account has belongs to no browser as well. */
-const ownerOf = (known: Payment, buyer: KnownBuyer) => {
+export const revisionOf = (known: Payment, sale: Sale, buyer: KnownBuyer) => {
   const accountId = buyer.accountId ?? known.accountId;
-  return { accountId, guest: accountId === null ? (known.guest ?? buyer.guest) : null };
+  const guest = accountId === null ? (known.guest ?? buyer.guest) : null;
+  const terms = termsOf(sale);
+  const buyerEmail = (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email;
+  const unchanged =
+    sameTerms(known, terms) &&
+    accountId === known.accountId &&
+    guest === known.guest &&
+    buyerEmail?.toLowerCase() === known.buyerEmail?.toLowerCase();
+  return { terms, accountId, guest, buyerEmail, unchanged };
 };
 
 /** The payment as it is once the sale has other terms. */
@@ -43,18 +49,12 @@ export const nextTerms = (
   sale: Sale,
   buyer: KnownBuyer,
 ): Payment => {
-  const terms = termsOf(sale);
-  const owner = ownerOf(known, buyer);
-  const buyerEmail = (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email;
-  const unchanged =
-    sameTerms(known, terms) &&
-    owner.accountId === known.accountId &&
-    owner.guest === known.guest &&
-    buyerEmail?.toLowerCase() === known.buyerEmail?.toLowerCase();
+  const { terms, accountId, guest, buyerEmail, unchanged } = revisionOf(known, sale, buyer);
   return {
     ...known,
     ...terms,
-    ...owner,
+    accountId,
+    guest,
     language,
     followsBrowser,
     amount: terms.firstPrice ?? terms.price,

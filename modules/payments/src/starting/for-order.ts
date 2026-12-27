@@ -11,7 +11,7 @@ import { payUrl, returnUrl } from "./addresses.ts";
 import { closePages, holdFor } from "./hold.ts";
 import { checkLeast } from "./least.ts";
 import { deliverForNothing } from "./nothing.ts";
-import { hasSameTerms, newPayment, nextTerms } from "./terms.ts";
+import { newPayment, nextTerms, revisionOf } from "./terms.ts";
 
 type ForOrder = InputOf<typeof orderMoney, "start">;
 
@@ -57,13 +57,20 @@ export const findKnown = Effect.fnUntraced(function* (sale: Sale) {
   };
 });
 
+const orderBuyer = (buyer: ForOrder["buyer"]) => ({
+  ...buyer,
+  place: null,
+  emailIsGiven: true,
+  nameIsGiven: true,
+});
+
 export const preparePayment = Effect.fnUntraced(function* (input: ForOrder) {
   const sale = saleFor(input);
   const provider = yield* providerNameFor(input.currency);
   if (input.amount > 0) yield* checkKeys(input.currency);
   yield* checkLeast(provider, sale.amount);
   const { open } = yield* findKnown(sale);
-  if (open && !hasSameTerms(open, sale)) yield* closePages(open);
+  if (open && !revisionOf(open, sale, orderBuyer(input.buyer)).unchanged) yield* closePages(open);
 });
 
 export const startPayment = Effect.fnUntraced(function* (input: ForOrder) {
@@ -76,7 +83,7 @@ export const startPayment = Effect.fnUntraced(function* (input: ForOrder) {
   const now = yield* Clock.currentTimeMillis;
   const spoken = { language, followsBrowser: false };
   const asked = { buyer: { ...buyer, place: null }, returnTo, cameFrom, metadata: {}, ...spoken };
-  const known = { ...buyer, place: null, emailIsGiven: true, nameIsGiven: true };
+  const known = orderBuyer(buyer);
   const row = {
     ...(open
       ? nextTerms(open, asked, sale, known)
