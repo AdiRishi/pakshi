@@ -35,15 +35,35 @@ const loginFrom = Effect.fnUntraced(function* (file: string) {
   return oauth_token;
 });
 
-const browserEnvironment = {
-  PATH: process.env.PATH,
-  HOME: process.env.HOME,
-  DISPLAY: process.env.DISPLAY,
-  WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
-  XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
-  DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
-  SystemRoot: process.env.SystemRoot,
-};
+const { HOME, PATH, SystemRoot } = process.env;
+
+// A browser launched by cf would inherit its disposable profile on Linux.
+const openVerification = Effect.fnUntraced(function* ([
+  title,
+  address,
+  prompt,
+  code,
+]: readonly string[]) {
+  if (
+    title !== "To authorize cf, please visit:" ||
+    prompt !== "and enter the code:" ||
+    !address ||
+    !/^https:\/\/dash\.cloudflare\.com\/[A-Za-z0-9_/-]*$/u.test(address) ||
+    !code ||
+    !/^[A-Za-z0-9-]{4,16}$/u.test(code)
+  )
+    return;
+  yield* Console.error(`Enter ${code} in your browser. If it doesn't open, visit ${address}.`);
+  const options = { stdin: "ignore", stdout: "ignore", stderr: "ignore" } as const;
+  const open =
+    process.platform === "win32"
+      ? ChildProcess.make("rundll32.exe", ["url.dll,FileProtocolHandler", address], options)
+      : ChildProcess.make(process.platform === "darwin" ? "open" : "xdg-open", [address], options);
+  yield* open.pipe(
+    Effect.flatMap((child) => child.unref),
+    Effect.ignore,
+  );
+});
 
 /** cf stores a refresh token on login. Discard the whole temporary profile before installation. */
 export const browserLogin = Effect.fnUntraced(function* (scopes: readonly string[]) {
@@ -51,24 +71,26 @@ export const browserLogin = Effect.fnUntraced(function* (scopes: readonly string
   const folder = yield* fs.makeTempDirectoryScoped();
   const login = yield* ChildProcess.make(
     process.execPath,
-    [cf, "auth", "login", "--no-use-keyring", "--scopes", ...scopes],
+    [cf, "auth", "login", "--no-browser", "--no-use-keyring", "--scopes", ...scopes],
     {
       cwd: folder,
+      stdout: "ignore",
       env: {
-        ...browserEnvironment,
+        HOME,
+        PATH,
+        SystemRoot,
         XDG_CONFIG_HOME: folder,
         XDG_CACHE_HOME: folder,
       },
     },
   );
-  yield* login.all.pipe(
+  yield* login.stderr.pipe(
     Stream.decodeText,
     Stream.splitLines,
-    Stream.runForEach((line) =>
-      line.startsWith("Opening a link in your default browser: https://dash.cloudflare.com/")
-        ? Console.error(line)
-        : Effect.void,
-    ),
+    Stream.map((line) => line.trim()),
+    Stream.filter((line) => line !== ""),
+    Stream.sliding(4),
+    Stream.runForEach(openVerification),
   );
   if ((yield* login.exitCode) !== 0)
     return yield* new SignInNeeded({

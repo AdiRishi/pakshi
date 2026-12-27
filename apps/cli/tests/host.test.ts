@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { organization } from "@repo/cloud-contract/organization";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -15,6 +16,7 @@ import { expect, it } from "vitest";
 
 import { host, replaceToken } from "../src/commands/host.ts";
 import { hostedWorkers } from "../src/hosted-workers.ts";
+import { browserLogin } from "../src/sign-in.ts";
 
 const token = "only-for-the-engine";
 
@@ -106,6 +108,48 @@ const loginScript = `
     oauth_token: "personal", refresh_token: "refresh"
   }));
 `;
+
+it("opens Cloudflare in the operator's browser profile and shows the code even without a working opener", async () => {
+  const address = "https://dash.cloudflare.com/oauth2/device";
+  const prompt = (url: string, code: string) =>
+    `To authorize cf, please visit:\n\n  ${url}\n\nand enter the code:\n\n  ${code}\n`;
+  const output = [
+    prompt("https://dash.cloudflare.com.example/device", "FAKE-CODE"),
+    prompt(address, "ABCD-EFGH"),
+    "Unexpected error: simulated-secret",
+  ].join("\n");
+  const messages: string[] = [];
+  const opened: string[] = [];
+  await browserLogin(["zone.read"]).pipe(
+    Effect.provideService(Console.Console, {
+      ...console,
+      error: (line: string) => messages.push(line),
+    }),
+    Effect.updateService(ChildProcessSpawner.ChildProcessSpawner, (node) =>
+      ChildProcessSpawner.make((command) => {
+        if (command._tag !== "StandardCommand") return Effect.die("Expected a command");
+        if (command.args.includes("login")) {
+          if (!command.args.includes("--no-browser"))
+            return Effect.die("cf would open its own browser");
+          const script = `${loginScript}\nconsole.error(${JSON.stringify(output)})`;
+          return node.spawn(ChildProcess.make(process.execPath, ["-e", script], command.options));
+        }
+        expect(command.options.env?.XDG_CONFIG_HOME).toBeUndefined();
+        expect(command.options.env?.XDG_CACHE_HOME).toBeUndefined();
+        opened.push(...command.args.map(String));
+        return node.spawn(ChildProcess.make("missing-test-opener", { env: { PATH: "" } }));
+      }),
+    ),
+    Effect.provide(NodeServices.layer),
+    Effect.runPromise,
+  );
+  expect(opened).toContain(address);
+  expect(opened.join(" ")).not.toMatch(/ABCD-EFGH|example|simulated-secret/u);
+  const instructions = messages.join("\n");
+  expect(instructions).toContain(address);
+  expect(instructions).toContain("ABCD-EFGH");
+  expect(instructions).not.toMatch(/FAKE-CODE|example|simulated-secret/u);
+});
 
 const tokenRequest = Schema.Struct({
   name: Schema.String,
