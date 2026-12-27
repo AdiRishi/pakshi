@@ -66,6 +66,8 @@ export function testPlugins(): Plugin[] {
       main: fileURLToPath(new URL("./test-worker.js", import.meta.url)),
       miniflare: {
         ...workerCompatibility,
+        // When a path contains spaces, Vitest and React DOM otherwise load React under different URLs.
+        modulesRules: [{ type: "CommonJS", include: ["**/node_modules/react/index.js"] }],
         r2Buckets,
         bindings: shared,
         serviceBindings: { PAKSHI: { name: runtime, props: { door: "site" } }, RUNTIME: runtime },
