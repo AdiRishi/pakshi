@@ -2,15 +2,23 @@ import { expect, it } from "vitest";
 
 import { permissionToSee, withWhatComes } from "../../src/index.ts";
 
-it("lets whoever counts stock see the products that they count, and no more of them", () => {
-  const site = { collections: {}, shop: { deliverTo: ["GB"], fields: {} } };
+const site = {
+  collections: {
+    letters: { made: "records", staff: "hidden", fields: {} },
+    bookings: { made: "records", fields: {} },
+  },
+  shop: { deliverTo: ["GB"], fields: {} },
+} as const;
+
+it("adds only product read access to the stock editor role", () => {
   expect(withWhatComes(site, ["stock.edit"]).toSorted()).toEqual(["products.read", "stock.edit"]);
 });
 
-it("asks for a permission that somebody can have, also for products and for what Studio hides", () => {
-  const letters = { made: "records", staff: "hidden", fields: {} } as const;
-  const site = { collections: { letters }, shop: { deliverTo: ["GB"], fields: {} } };
-  expect(permissionToSee(site, "shop/products")).toBe("products.read");
-  expect(permissionToSee(site, "letters")).toBe("staff.edit");
-  expect(permissionToSee(site, "gone")).toBe("staff.edit");
+it.each([
+  ["shop/products", "products.read"],
+  ["bookings", "bookings.read"],
+  ["letters", "staff.edit"],
+  ["gone", "staff.edit"],
+])("guards access to %s with %s", (collection, permission) => {
+  expect(permissionToSee(site, collection)).toBe(permission);
 });

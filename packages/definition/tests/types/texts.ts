@@ -1,47 +1,46 @@
-/** Each mistake here must not compile, and `tsc -p tests` fails if one does. */
-import { translation, visitorTexts } from "../../src/texts.ts";
+import { readerOf, staffTexts, translation, visitorTexts } from "@repo/definition/texts";
 
 const en = {
   pay: "Pay {amount}",
   tries: { one: "One try left.", other: "{count} tries left." },
 } as const;
 
-export const right = translation<typeof en>()({ pay: "Payer {amount}", tries: "Encore {count}." });
+const translate = translation<typeof en>();
+const fr = translate({ pay: "Payer {amount}", tries: "Encore {count}." });
 
-// @ts-expect-error A text is missing.
-export const missing = translation<typeof en>()({ pay: "Payer {amount}" });
+// @ts-expect-error Missing tries.
+translate({ pay: "Payer {amount}" });
+// @ts-expect-error Unknown message key.
+translate({ ...fr, thanks: "Merci" });
+// @ts-expect-error Extra placeholder even though amount is present.
+translate({ ...fr, pay: "Payer {amount} pour {name}" });
+// @ts-expect-error Missing amount.
+translate({ ...fr, pay: "Payer" });
+// @ts-expect-error The fallback plural must include count.
+translate({ ...fr, tries: { one: "Encore un.", other: "Encore quelques-uns." } });
 
-export const misspelt = translation<typeof en>()({
-  pay: "Payer {amount}",
-  tries: "Encore {count}.",
-  // @ts-expect-error The English file has no text "thanks".
-  thanks: "Merci",
-});
+staffTexts("bakery.staff", { en, fr });
+// @ts-expect-error Staff messages need a separate namespace.
+staffTexts("bakery", { en, fr });
+// @ts-expect-error Staff also need French.
+staffTexts("bakery.staff", { en });
 
-export const anotherValue = translation<typeof en>()({
-  // @ts-expect-error The English text has no {sum}.
-  pay: "Payer {sum}",
-  tries: "Encore {count}.",
-});
+const languages = { en, fr, hi: en, mfe: en };
+// @ts-expect-error Visitor messages also need Arabic.
+visitorTexts("bakery", languages);
 
-export const leftOut = translation<typeof en>()({
-  // @ts-expect-error This leaves out {amount}.
-  pay: "Payer",
-  tries: "Encore {count}.",
-});
+const bakery = visitorTexts("bakery", { ...languages, ar: en });
+bakery.said("tries", { count: 2 });
+// @ts-expect-error Plural selection requires a number.
+bakery.said("tries", { count: "2" });
+// @ts-expect-error Missing amount.
+bakery.said("pay");
+// @ts-expect-error Extra argument.
+bakery.said("pay", { amount: "£1", sum: "£1" });
 
-export const leftOutOfMany = translation<typeof en>()({
-  pay: "Payer {amount}",
-  // @ts-expect-error "other" leaves out {count}.
-  tries: { one: "Encore un.", other: "Encore quelques-uns." },
-});
-
-// @ts-expect-error Visitors read five languages.
-visitorTexts("bakery", { en, fr: right });
-
-const { said } = visitorTexts("bakery", { en, fr: right, hi: right, mfe: right, ar: right });
-said("tries", { count: 2 });
-// @ts-expect-error It needs the amount.
-said("pay");
-// @ts-expect-error It has no such value.
-said("pay", { amount: "£1", sum: "£1" });
+const say = bakery.in(readerOf("fr", {}));
+say("pay", { amount: "1 €" });
+// @ts-expect-error Unknown message key.
+say("pays", { amount: "1 €" });
+// @ts-expect-error The reader needs the same amount as a saved message.
+say("pay");

@@ -1,5 +1,6 @@
-import { placeOf } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
+
+import { placeOf } from "../../src/hosting.ts";
 
 it.each([
   ["Europe/London", "western-europe"],
@@ -14,6 +15,6 @@ it.each([
   ["America/Argentina/Cordoba", "south-america"],
   ["Pacific/Auckland", "oceania"],
   ["UTC", null],
-])("puts a business in %s near its visitors", (timeZone, place) => {
+])("selects the hosting region for %s", (timeZone, place) => {
   expect(placeOf(timeZone)).toBe(place);
 });
