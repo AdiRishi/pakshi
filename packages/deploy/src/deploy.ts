@@ -37,7 +37,7 @@ import {
   uploadOverLive,
 } from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
-import { switchTo } from "./site/versions/switch.ts";
+import { activateLive, switchTo } from "./site/versions/switch.ts";
 
 /**
  * Gives the index of the search. A new Runtime also needs it for a release without a search, because
@@ -249,7 +249,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     if (!found.backups) yield* createWorkflow(names.backups, names.runtime, backupClass);
     yield* connectWorkflows(plan);
     if (unchanged.activate)
-      yield* (yield* openRuntime(runtime, names.bucket)).activate(unchanged.release);
+      yield* activateLive(yield* openRuntime(runtime, names.bucket), unchanged.release);
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 

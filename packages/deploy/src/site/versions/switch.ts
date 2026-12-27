@@ -11,6 +11,20 @@ import { NotActivated, type SiteChanged } from "../errors.ts";
 import type { ClaimedWorker } from "../finding/claim.ts";
 import { replaceLive, testBesideLive } from "./replace-live.ts";
 
+export const activateLive = ({ activate }: Pick<RuntimeClient, "activate">, release: number) =>
+  activate(release).pipe(
+    Effect.mapError(
+      (error) =>
+        new NotActivated({
+          release,
+          reason:
+            error._tag === "DefinitionRefused"
+              ? error.activationMessage
+              : `Pakshi couldn't confirm activation. Run \`npx pakshi status\` before trying again. ${error.message}`,
+        }),
+    ),
+  );
+
 /**
  * Tests a version of the site at its real address, while no visitor gets it. Then visitors do, and
  * the Runtime follows. `false` if some of them can still get what was there before.
@@ -18,7 +32,7 @@ import { replaceLive, testBesideLive } from "./replace-live.ts";
 export const switchTo = Effect.fn("switchTo")(function* (
   worker: ClaimedWorker,
   { version, release }: { readonly version: Version; readonly release: number },
-  { activate }: Pick<RuntimeClient, "activate">,
+  client: Pick<RuntimeClient, "activate">,
   /** What has to be there before a visitor gets it, and needs the code of the new version. */
   connect: Effect.Effect<void, CloudflareFailure | SiteChanged, Cloudflare | Account> = Effect.void,
 ) {
@@ -36,9 +50,7 @@ export const switchTo = Effect.fn("switchTo")(function* (
   );
   yield* report(`Switching visitors to release ${release}`);
   yield* replaceLive(worker, version);
-  yield* activate(release).pipe(
-    Effect.mapError(({ message }) => new NotActivated({ release, reason: message })),
-  );
+  yield* activateLive(client, release);
   // Until the new release is everywhere, visitors get the one before, which is no reason to wait.
   if (label) return false;
   // Before the first release there is only a placeholder, and nobody should see it from now on.

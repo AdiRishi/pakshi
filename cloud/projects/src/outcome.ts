@@ -35,7 +35,7 @@ export type Outcome<Found = unknown> =
   | ({ readonly status: "done" } & Found)
   /** This passes by itself, as a rule. Ask for the same again in a minute, and count how often. */
   | { readonly status: "later"; readonly reason: string; readonly isTried?: true }
-  /** It can't be done, and nothing changed for visitors. `reason` is for whoever asked. */
+  /** The request failed. `reason` tells the caller what happened and how to recover. */
   | { readonly status: "refused"; readonly reason: string; readonly isTried?: true };
 // With `isTried`, a new version of the site or its Runtime ran and failed. Without it, whatever is
 // wrong was there before.
