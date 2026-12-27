@@ -1,4 +1,4 @@
-import { LeadNeeded } from "@repo/cloud-contract";
+import { LeadNeeded, Refused } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { openPerson } from "../src/people/list";
@@ -72,7 +72,7 @@ it("keeps a project offline until all data of a backup is there", async () => {
   expect(await fill(xenia, "SELECT 1")).toEqual([[[1]]]);
   expect(await xenia.page()).toBeNull();
 
-  await ask((cloud) => cloud.data.finishRestore({ params }));
+  await ask((cloud) => cloud.data.finishRestore({ params, payload: { build, backup } }));
   await local.advance("0 minutes");
   expect(await xenia.status()).toMatchObject({ restoring: false, live: { release: 1 } });
   expect(await xenia.page()).toBe("one");
@@ -111,9 +111,73 @@ it("never puts a site online with half of a backup", async () => {
 
   await start(backup);
   await fill(willa, "DROP TABLE pakshi_restoring");
-  await ask((cloud) => cloud.data.finishRestore({ params }));
+  await ask((cloud) => cloud.data.finishRestore({ params, payload: { build, backup } }));
   await local.advance("0 minutes");
   expect(await willa.page()).toBe("one");
+});
+
+it("keeps a filled project private if the restore stopped before authorizing launch", async () => {
+  const lead = await invite("teashop");
+  const { params, ask } = lead;
+  const build = await lead.upload("one");
+  const start = () =>
+    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+  await start();
+  await local.advance("0 minutes");
+  await fill(
+    lead,
+    "CREATE TABLE guests (id TEXT)",
+    "INSERT INTO guests VALUES ('ines')",
+    "CREATE TABLE pakshi_restores (id TEXT PRIMARY KEY, taken_at INTEGER, restored_at INTEGER)",
+    `INSERT INTO pakshi_restores VALUES ('${backup}', 1, 2)`,
+    "CREATE TABLE pakshi_restored (id TEXT NOT NULL)",
+  );
+
+  const finish = () =>
+    ask((cloud) => cloud.data.finishRestore({ params, payload: { build, backup } }));
+  await lead.deploy("two");
+  expect(await lead.page()).toBeNull();
+
+  await start();
+  await local.advance("0 minutes");
+  await finish();
+  // Another deploy replaces the requested release before the project can put it online.
+  await lead.deploy("two");
+  expect(await lead.page()).toBeNull();
+
+  await start();
+  await local.advance("0 minutes");
+  await finish();
+  await local.advance("0 minutes");
+  expect(await lead.page()).toBe("one");
+});
+
+it("does not let an earlier finish request launch another restore or build", async () => {
+  const lead = await invite("bakery");
+  const { params, ask } = lead;
+  const first = { build: await lead.upload("one"), backup };
+  const next = { build: await lead.upload("two"), backup: crypto.randomUUID() };
+  const start = (payload: typeof first) =>
+    ask((cloud) => cloud.data.startRestore({ params, payload }));
+  const finish = (payload: typeof first) =>
+    ask((cloud) => cloud.data.finishRestore({ params, payload }));
+  await start(first);
+  await local.advance("0 minutes");
+  await start(next);
+  await local.advance("0 minutes");
+
+  await expect(finish({ ...next, backup: first.backup })).rejects.toThrow(Refused);
+  await expect(finish({ ...next, build: first.build })).rejects.toThrow(Refused);
+  await local.advance("0 minutes");
+  expect(await lead.page()).toBeNull();
+  expect(await lead.status()).toMatchObject({ restoring: true });
+
+  await finish(next);
+  await local.advance("0 minutes");
+  await finish(next);
+  await local.advance("0 minutes");
+  expect(await lead.page()).toBe("two");
+  expect(await lead.status()).toMatchObject({ live: { release: 1 }, restoring: false });
 });
 
 it("lets a deployment take the place of a restore of which no data came", async () => {

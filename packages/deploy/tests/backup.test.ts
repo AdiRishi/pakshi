@@ -324,6 +324,9 @@ it("keeps a copy private when a photo is erased during the final release check",
   });
   expect(await copy.page()).toBeNull();
 
+  await expect(copy.deploy(build)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(await copy.page()).toBeNull();
+
   const fresh = openShop(copy.account, "fresh");
   expect(await fresh.restore(folder, build, erased)).toMatchObject({ erasedFiles: ["files/a"] });
   expect(await fresh.page()).toMatchObject({ page: "copy" });

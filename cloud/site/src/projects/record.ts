@@ -50,7 +50,12 @@ export function wantedOf(project: Omit<RunningProject, "rewind">): Wanted {
   const { visitors } = project;
   const wanted = { build: wantedBuild.hash, runtime: wantedRuntime, visitors, known };
   if (restoring !== null) return { state: "restoring", ...wanted, backup: restoring };
-  return { state: "online", ...wanted, domain: mainDomain?.hostname ?? null };
+  return {
+    state: "online",
+    ...wanted,
+    domain: mainDomain?.hostname ?? null,
+    ...(project.restoredBackup !== null && { restoredBackup: project.restoredBackup }),
+  };
 }
 
 /** A project that is online, and to which nothing happens now. */

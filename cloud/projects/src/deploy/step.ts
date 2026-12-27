@@ -24,6 +24,8 @@ export const Wanted = Schema.Union([
      * way back from a payment then use it. `null` for the address that every project has.
      */
     domain: Schema.NullOr(Schema.String),
+    /** The backup cleared for this first release by the restore command. */
+    restoredBackup: Schema.optionalKey(Schema.String),
     visitors,
     known,
   }),

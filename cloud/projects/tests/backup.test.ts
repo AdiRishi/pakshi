@@ -111,12 +111,13 @@ async function restore(
         accounts: [],
         files: erasedFiles,
       });
-      return null;
+      return backup.about.id;
     }),
     fetch,
   );
-  want(online);
-  return outcome ?? bring();
+  if (typeof outcome !== "string") return outcome;
+  want({ ...online, restoredBackup: outcome });
+  return bring();
 }
 
 const databaseOf = (

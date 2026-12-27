@@ -79,7 +79,8 @@ export async function serveFakeCloud() {
       for (const database of account.databases.values()) {
         const { sql, past, releases } = database;
         const [definition] = releases;
-        if (!definition || past.length) continue;
+        if (!definition || past.length || sql.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get())
+          continue;
         fillShop(sql, account.files, 5, definition);
         noteState(database, history.getTime());
         doBusiness(sql, 1);

@@ -1,6 +1,7 @@
 import { backupClass, workflowClass } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
+import { checkRestoreLaunch } from "./backup/progress.ts";
 import type { AssetWithBytes } from "./build/files.ts";
 import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
@@ -217,6 +218,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   if (!found.backups) yield* createWorkflow(found.names.backups, found.names.runtime, backupClass);
   yield* report("Preparing the database");
   if (fill) yield* fill(next);
+  else if (!workers.site.label && !plan.isNew) yield* checkRestoreLaunch(next.askDatabase);
   const release = yield* next.prepare(build.definition);
   // Whoever makes the release live asks no version, because the object knows which one it has.
   return { client, release, runtime };

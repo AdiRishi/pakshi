@@ -28,10 +28,8 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
     build,
     source: { commit, problem },
   } = yield* upload(project, site);
-  const secrets = yield* cloud.data.startRestore({
-    params,
-    payload: { build, backup: id, ...(commit !== null && { commit }) },
-  });
+  const payload = { build, backup: id, ...(commit !== null && { commit }) };
+  const secrets = yield* cloud.data.startRestore({ params, payload });
   const { refused, restoring } = yield* waitUntilDone(project, build);
   if (refused?.build === build) return yield* new Refused(refused);
   if (!restoring)
@@ -45,7 +43,7 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
     erased,
   );
   yield* recheck;
-  yield* cloud.data.finishRestore({ params });
+  yield* cloud.data.finishRestore({ params, payload });
   const { address, release } = yield* waitUntilLive(project, build);
   return {
     ...files,
