@@ -39,6 +39,17 @@ it("stores the Runtime that it brings along, once somebody asks which there are"
   expect(await engine.listRuntimes()).toEqual([first]);
 });
 
+it("makes the bundled Runtime available before a first preview", async () => {
+  const version = await engine.previewRuntime();
+  expect(version).toBe("1.0.0-own");
+  expect(await engine.findFormats(version)).toEqual({ oldest: 1, newest: 2 });
+});
+
+it("denies outbound preview requests even for a path matching an engine asset", async () => {
+  const response = await engine.fetch("https://provider.example/files.json");
+  expect(response.status).toBe(404);
+});
+
 it("takes the files of a build that was offered, and nothing else", async () => {
   const offer = await engine.offerBuild(walks, build, []);
   if (offer.status !== "done") throw new Error(offer.reason);

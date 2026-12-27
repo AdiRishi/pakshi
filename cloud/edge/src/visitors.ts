@@ -1,8 +1,9 @@
 import { refuseProjectName, studioSuffix } from "@repo/cloud-contract/project-name";
+import { deployerFileOf, deployPath } from "@repo/definition/hosting";
 
 import type { Bindings } from "./bindings.ts";
 import { isMissing } from "./errors.ts";
-import { directory, isPreviewName, previewExpiry } from "./names.ts";
+import { directory, isPreviewName, previewExpiry, previewFolder } from "./names.ts";
 import { runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
@@ -43,6 +44,14 @@ async function askSite(
  * finds its preview, not even a picture there, and no other site hears where a visitor comes from.
  */
 async function showPreview(request: Request, env: Addresses, name: string, studio: boolean) {
+  // The engine prepares the database before it publishes either address.
+  const { pathname } = new URL(request.url);
+  if (studio && (pathname.startsWith(deployPath + "/") || pathname.startsWith("/simulation/"))) {
+    const key = /^Bearer (.+)$/u.exec(request.headers.get("Authorization") ?? "")?.[1];
+    const file = key && (await deployerFileOf(key, ["everything"], Date.now()));
+    if (!file || !(await env.BUILDS.head(previewFolder(name) + file))) return null;
+    return runtimeOf(env, name).fetch(request);
+  }
   const expiry = await env.BUILDS.get(previewExpiry(name));
   if (!expiry || !(Number(await expiry.text()) > Date.now())) return null;
   const answer = studio

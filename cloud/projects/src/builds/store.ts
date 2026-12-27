@@ -1,17 +1,11 @@
 import { createHash } from "node:crypto";
 
 import { isPreviewName, previewFolder } from "@repo/cloud-edge/names";
-import { BuildId, BuildManifest, encodeBuild } from "@repo/deploy/shared";
+import { BuildId, BuildManifest } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import {
-  deleteObject,
-  listFolders,
-  listObjects,
-  readObject,
-  writeObject,
-} from "../account/bucket.ts";
+import { deleteObject, listFolders, listObjects, readObject } from "../account/bucket.ts";
 import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 
@@ -29,16 +23,6 @@ export const buildKey = (project: Project, build: string) =>
 
 const Stored = Schema.fromJsonString(BuildManifest);
 const isBuildId = Schema.is(BuildId);
-
-/** Keeps a build under the hash of what is in it, so the same one is only there once. */
-export const writeBuild = Effect.fn("writeBuild")(function* (
-  project: Project,
-  manifest: BuildManifest,
-) {
-  const { text, build } = yield* encodeBuild(manifest);
-  yield* writeObject(buildKey(project, build), new TextEncoder().encode(text));
-  return build;
-});
 
 /** The builds that a project has. */
 export const listBuilds = Effect.fn("listBuilds")(function* (project: Project) {

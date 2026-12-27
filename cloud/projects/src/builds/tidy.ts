@@ -4,35 +4,53 @@ import * as Effect from "effect/Effect";
 import { deleteObject, listObjects } from "../account/bucket.ts";
 import { lookAt } from "../deploy/look.ts";
 import { keptBy } from "../deploy/runtime-script.ts";
+import { holding } from "../lease.ts";
 import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 import { claimOf, previewIds } from "./previews.ts";
 import { buildKey, buildsFolder, fileKey, listFiles, readBuild } from "./store.ts";
 
+interface Offered {
+  readonly build: string;
+  readonly manifest: BuildManifest;
+}
+
+const inventory = (project: Project) =>
+  Effect.all([listObjects(buildsFolder(project)), listFiles(project)], {
+    concurrency: "unbounded",
+  });
+
 /** Builds that nobody has put online, such as those of earlier previews. The newest ones stay. */
 const mostOthers = 9;
-/** Of one project. The offered build, the live one and the preview always fit, with 500 MB each. */
+/** Per project, including the builds pinned by reviews. */
 const mostBytes = 2_000_000_000;
 
 const sumOf = (sizes: Iterable<number>) => [...sizes].reduce((sum, size) => sum + size, 0);
 
 /**
  * Deletes the builds that nobody needs any more, and the files that only they have. A project keeps the
- * live build and that of its preview, then `needed` in this order, and then the ones that were offered
+ * live build and all previews, then `needed` in this order, and then the ones that were offered
  * last, as long as they fit. Returns the size of each file that is left, by its hash.
  */
 export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   project: Project,
-  offered: { readonly build: string; readonly manifest: BuildManifest },
+  offered: Offered,
   needed: readonly string[],
 ) {
-  const [builds, stored] = yield* Effect.all(
-    [listObjects(buildsFolder(project)), listFiles(project)],
-    { concurrency: "unbounded" },
-  );
+  const [builds, stored] = yield* inventory(project);
   const coming = [...filesOf(offered.manifest)].filter(([hash]) => !stored.has(hash));
   const bytes = sumOf(stored.values()) + sumOf(coming.map(([, { size }]) => size));
-  if (builds.length <= mostOthers + 1 && bytes <= mostBytes) return stored;
+  if (builds.length <= mostOthers && bytes <= mostBytes) return stored;
+  // A deployment or preview must not start using a build between the check and deletion.
+  return yield* holding(project, collect(project, offered, needed), "wait");
+});
+
+const collect = Effect.fnUntraced(function* (
+  project: Project,
+  offered: Offered,
+  needed: readonly string[],
+) {
+  const [builds, stored] = yield* inventory(project);
 
   const { site, runtime } = yield* lookAt(project);
   const pinned = yield* Effect.forEach(
@@ -56,8 +74,9 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
       build === offered.build
         ? offered.manifest
         : yield* readBuild(project, build).pipe(
-            // Another offer has just deleted it, or it is from an earlier version of Pakshi Cloud.
-            Effect.catchTag("ProjectRefused", () => Effect.succeed(null)),
+            Effect.catchTag("ProjectRefused", (error) =>
+              inUse.has(build) ? Effect.fail(error) : Effect.succeed(null),
+            ),
           );
     if (!manifest) continue;
     const more = [...filesOf(manifest)].filter(([hash]) => !kept.has(hash));

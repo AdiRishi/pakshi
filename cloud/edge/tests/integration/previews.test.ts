@@ -1,3 +1,4 @@
+import { newDeployerKey } from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
 import { expect, it, onTestFinished, vi } from "vitest";
 
@@ -41,4 +42,23 @@ it("stops serving a withdrawn review without waiting for its expiry", async () =
   await env.BUILDS.delete(previewExpiry(name));
   expect((await open("")).status).toBe(404);
   expect((await open("--studio")).status).toBe(404);
+});
+
+it("opens preparation only to the preview's deployer and hides the test inbox from visitors", async () => {
+  const { key, file } = await newDeployerKey(Date.now());
+  const deploy = async (path: string, token?: string) =>
+    visit(
+      new Request<unknown, {}>(`https://${name}--studio.sites.example${path}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }),
+      edge,
+    );
+  await env.BUILDS.put(`projects/school/${file}`, "");
+  expect((await deploy("/deploy/prepare", key)).status).toBe(404);
+  await env.BUILDS.put(`previews/${name}/${file}`, "");
+  expect((await deploy("/deploy/prepare", key)).status).toBe(200);
+  expect((await open("")).status).toBe(404);
+  await env.BUILDS.put(previewExpiry(name), String(Date.now() + 60_000));
+  expect((await deploy("/simulation/emails?skip=0")).status).toBe(404);
+  expect((await deploy("/simulation/emails?skip=0", key)).status).toBe(200);
 });

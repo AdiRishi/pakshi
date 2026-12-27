@@ -123,7 +123,7 @@ const door = {
 const checkOf = <A>(schema: Schema.Codec<A, unknown>) =>
   Schema.decodeUnknownSync(Schema.toType(schema));
 
-type Method = (...args: never[]) => Promise<unknown>;
+type Method = (...args: never[]) => Promise<Awaited<ReturnType<Engine[keyof Engine]>>>;
 const checkWanted = checkOf(Answer);
 const checkNames = checkOf(Names);
 

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { isPreviewName, scriptNames } from "@repo/cloud-edge/names";
+import { isPreviewName, previewExpiry, scriptNames } from "@repo/cloud-edge/names";
 import {
   accountId,
   fakeAccount,
@@ -438,6 +438,11 @@ export function fakeCloud() {
   }
 
   const visit = (name: string, path = "/") => {
+    if (isPreviewName(name)) {
+      const until = objects.get(previewExpiry(name));
+      if (!until || Number(new TextDecoder().decode(until)) <= clock.currentTimeMillisUnsafe())
+        return new Response("Nothing here", { status: 404 });
+    }
     const namespace = isPreviewName(name) ? installation.previews : installation.sites;
     return openSite(scripts.get(scriptOf.site(namespace, name)), path);
   };

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import { jsonObject } from "./account/bucket.ts";
@@ -59,6 +60,7 @@ const giveBack = Effect.fnUntraced(function* (lease: LeaseFile, holder: string) 
 export const holding = Effect.fnUntraced(function* <A, E, R>(
   project: Project,
   work: Effect.Effect<A, E, R>,
+  contention: "return" | "wait" = "return",
 ) {
   const lease = leaseOf(project);
   const holder = randomUUID();
@@ -71,7 +73,16 @@ export const holding = Effect.fnUntraced(function* <A, E, R>(
     },
     Effect.timeoutOrElse({ duration: patience, orElse: () => Effect.fail(isBusy) }),
   );
-  yield* hold(claim);
+  const acquire = hold(claim);
+  if (contention === "wait")
+    yield* acquire.pipe(
+      Effect.retry({
+        while: (error) => error === isBusy,
+        times: 8,
+        schedule: Schedule.spaced("1 second"),
+      }),
+    );
+  else yield* acquire;
   const keepHolding = hold(renew).pipe(Effect.delay(renewed), Effect.forever);
   return yield* Effect.raceFirst(work, keepHolding).pipe(
     Effect.provideService(LeaseHolder, holder),

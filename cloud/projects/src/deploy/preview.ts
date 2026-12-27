@@ -34,13 +34,13 @@ import { keyFor, openRuntime } from "./runtime-client.ts";
 import { readyToUpload, runtimeSettingsOf, uploadOf } from "./runtime-script.ts";
 import { siteSettingsOf, siteScript, uploadFiles, versionOf } from "./site-script.ts";
 
-interface Request {
+interface PreviewRequest {
   readonly build: string;
   readonly runtime: string;
   readonly until: Date;
 }
 
-export interface Preview extends Request {
+export interface Preview extends PreviewRequest {
   readonly id: string;
   readonly address: string;
   readonly studio: string;
@@ -62,7 +62,7 @@ const scriptsFor = Effect.fnUntraced(function* (preview: Project) {
 const expires = ({ name }: Project) => jsonObject(previewExpiry(name), Schema.Finite);
 
 /** Revoke both addresses first. Leave the claim until every resource is gone. */
-export const removePreview = Effect.fn("removePreview")(function* (project: Project, id: string) {
+const dismantle = Effect.fn("dismantle")(function* (project: Project, id: string) {
   const preview = environment(id);
   yield* deleteObject(previewExpiry(preview.name));
   const { site, runtime } = yield* scriptsFor(preview);
@@ -76,20 +76,26 @@ export const removePreview = Effect.fn("removePreview")(function* (project: Proj
   yield* deleteObject(claimKey(project, id));
 });
 
-export const endPreview = (project: Project, id: string) =>
-  holding(
+export const removePreview = (project: Project, id: string) =>
+  holding(environment(id), dismantle(project, id));
+
+export const endPreview = Effect.fn("endPreview")(function* (project: Project, id: string) {
+  // A production deployment can hold the lease for minutes. Withdraw access without waiting.
+  if (yield* claimOf(project, id).read) yield* deleteObject(previewExpiry(environment(id).name));
+  return yield* holding(
     project,
     Effect.gen(function* () {
       if (yield* claimOf(project, id).read) yield* removePreview(project, id);
       return {};
     }),
   );
+});
 
 const week = 7 * 24 * 60 * 60 * 1000;
 
-const place = Effect.fnUntraced(function* (
+const reserve = Effect.fnUntraced(function* (
   project: Project,
-  asked: Request,
+  asked: PreviewRequest,
   record: PreviewRecord,
   bundled: string,
 ) {
@@ -110,6 +116,19 @@ const place = Effect.fnUntraced(function* (
   const candidate = yield* runtimeForBuild(project, runtime, manifest);
   yield* checkBuild(manifest, candidate, null, []);
   const id = randomBytes(16).toString("hex");
+  yield* Effect.promise(() => record.claim(id));
+  yield* checkLease(project);
+  yield* claimOf(project, id).write(build);
+  return { id, manifest, candidate };
+});
+
+const place = Effect.fnUntraced(function* (
+  project: Project,
+  { id, manifest, candidate }: Effect.Success<ReturnType<typeof reserve>>,
+  asked: PreviewRequest,
+  record: PreviewRecord,
+) {
+  const { build, runtime, until } = asked;
   const preview = environment(id);
   const { bucket } = yield* namesOf(preview);
   const target = yield* scriptsFor(preview);
@@ -120,60 +139,71 @@ const place = Effect.fnUntraced(function* (
     config: { domain: null, place: null, secretsChange: "" },
   });
   const site = yield* siteSettingsOf(preview, manifest);
-  yield* Effect.promise(() => record.claim(id));
-  yield* claimOf(project, id).write(build);
-  return yield* Effect.gen(function* () {
-    yield* createBucket(bucket);
-    const upload = yield* readyToUpload(
-      target.runtime,
-      candidate,
-      {
-        ...settings,
-        label: { ...settings.label, project: project.id },
-      },
-      [],
-      null,
-    );
-    yield* uploadScript(target.runtime, upload);
-    // The Runtime answers the deployment API at its own Studio address during preparation.
-    yield* expires(preview).write(until.getTime());
-    const open = yield* openRuntime(preview);
-    const worker = uploadOf(settings.label);
-    const next = open(candidate.version);
-    yield* next.runs({ id: worker });
-    const release = yield* next.prepare(manifest.definition);
-    const label: SiteLabel = {
-      project: project.id,
-      build,
-      runtime,
-      worker,
-      release,
-      format: manifest.definition.format,
-      settings: site.settings,
-    };
-    const { script, rules } = yield* siteScript(project, manifest, site, label);
-    const proof = yield* uploadFiles(project, target.site, manifest, null);
-    yield* checkLease(project);
-    yield* orCantStart(
-      uploadScript(target.site, {
-        ...script,
-        assets: { proof, workerFirst: false, rules },
-      }),
-    );
-    yield* open().activate(release);
-    const ready = { ...asked, id, address, studio, release };
-    yield* Effect.promise(() => record.note(ready));
-    return { ready, label };
-  }).pipe(Effect.onError(() => removePreview(project, id).pipe(Effect.ignore)));
+  // The project may have changed hands before this preview got its own lease.
+  if (!(yield* claimOf(project, id).read))
+    return yield* new ProjectRefused({ reason: "This preview has ended." });
+  yield* createBucket(bucket);
+  const upload = yield* readyToUpload(
+    target.runtime,
+    candidate,
+    {
+      ...settings,
+      label: { ...settings.label, project: project.id },
+    },
+    [],
+    null,
+  );
+  yield* checkLease(preview);
+  yield* uploadScript(target.runtime, upload);
+  const open = yield* openRuntime(preview);
+  const worker = uploadOf(settings.label);
+  const next = open(candidate.version);
+  yield* next.runs({ id: worker });
+  const release = yield* next.prepare(manifest.definition);
+  const label: SiteLabel = {
+    project: project.id,
+    build,
+    runtime,
+    worker,
+    release,
+    format: manifest.definition.format,
+    settings: site.settings,
+  };
+  const { script, rules } = yield* siteScript(project, manifest, site, label);
+  const proof = yield* uploadFiles(project, target.site, manifest, null);
+  yield* checkLease(preview);
+  yield* orCantStart(
+    uploadScript(target.site, {
+      ...script,
+      assets: { proof, workerFirst: false, rules },
+    }),
+  );
+  yield* open().activate(release);
+  yield* checkLease(preview);
+  if (until.getTime() <= (yield* Clock.currentTimeMillis))
+    return yield* new ProjectRefused({ reason: "The preview expired during deployment." });
+  yield* expires(preview).write(until.getTime());
+  const ready = { build, runtime, until, id, address, studio, release };
+  yield* Effect.promise(() => record.note(ready));
+  return { ready, label };
 });
 
 export const putPreview = Effect.fn("putPreview")(function* (
   project: Project,
-  asked: Request,
+  asked: PreviewRequest,
   record: PreviewRecord,
   bundled: string,
 ) {
-  const { ready, label } = yield* holding(project, place(project, asked, record, bundled));
+  const reserved = yield* holding(project, reserve(project, asked, record, bundled), "wait");
+  const preview = environment(reserved.id);
+  const { ready, label } = yield* holding(
+    preview,
+    place(project, reserved, asked, record).pipe(
+      Effect.onError(() =>
+        checkLease(preview).pipe(Effect.andThen(dismantle(project, reserved.id)), Effect.ignore),
+      ),
+    ),
+  );
   const problem = yield* testRelease({
     version: versionOf(label),
     release: label.release,

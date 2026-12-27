@@ -22,7 +22,7 @@ import { bucketBindingLayer, type BuildsBucket } from "./account/bucket-binding.
 import { directoryBindingLayer, type DirectoryNamespace, tellLimits } from "./account/directory.ts";
 import { exportDatabase, planBackup } from "./backup.ts";
 import { findUpload, offerBuild } from "./builds/offer.ts";
-import { bundledVersion, listWithOwn, type OwnRuntime } from "./builds/own-runtime.ts";
+import { bundledVersion, withOwn, type OwnRuntime } from "./builds/own-runtime.ts";
 import { findFormats } from "./builds/runtimes.ts";
 import { listBuilds } from "./builds/store.ts";
 import { converge } from "./deploy/converge.ts";
@@ -160,7 +160,7 @@ const callsWith = (runtime: OwnRuntime) => ({
   findLeftBehind: (project: Project, build: string) => outcomeOf(findLeftBehind(project, build)),
   /** See `builds/store.ts`. */
   listBuilds: (project: Project) => outcomeOf(listBuilds(project)),
-  previewRuntime: () => bundledVersion(runtime),
+  previewRuntime: () => Effect.map(withOwn(runtime), ({ version }) => version),
   putPreview: (
     project: Project,
     asked: Parameters<typeof putPreview>[1],
@@ -247,7 +247,7 @@ const callsWith = (runtime: OwnRuntime) => ({
   findUpload: (project: Project, build: string, hash: string) =>
     outcomeOf(findUpload(project, build, hash)),
   /** See `own-runtime.ts`. */
-  listRuntimes: () => listWithOwn(runtime),
+  listRuntimes: () => Effect.map(withOwn(runtime), ({ stored }) => stored),
 });
 
 /** What is left of Cloudflare's limit is remembered between the calls, so keep what this returns. */
