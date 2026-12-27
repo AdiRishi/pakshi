@@ -249,11 +249,12 @@ export const codeUpdate = { mode: "deferred", max_delay: 30 };
 export const deployVersion = Effect.fn("deployVersion")(function* (
   worker: string,
   live: string,
-  candidate?: string,
+  { candidate, once }: { readonly candidate?: string; readonly once?: true } = {},
 ) {
   const { id } = yield* Account;
   yield* call({
     doing: `switch ${worker} to another version`,
+    ...(once && { once }),
     permission,
     method: "POST",
     path: at`/accounts/${id}/workers/scripts/${worker}/deployments`,

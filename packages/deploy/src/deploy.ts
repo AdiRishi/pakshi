@@ -6,17 +6,16 @@ import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { createBucket } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
-import {
-  deployVersion,
-  type NewBinding,
-  readVersion,
-  uploadVersion,
-} from "./cloudflare/workers.ts";
+import { type NewBinding, readVersion, uploadVersion, type Version } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
 import { report } from "./progress.ts";
 import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
-import { SecretsMissing } from "./site/errors.ts";
+import {
+  RuntimeRecoveryConflict,
+  RuntimeRecoveryUnconfirmed,
+  SecretsMissing,
+} from "./site/errors.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
 import {
   filesOfRuntime,
@@ -31,7 +30,12 @@ import {
   siteBindings,
 } from "./site/versions/bindings.ts";
 import { writeLabel } from "./site/versions/label.ts";
-import { checkStillLive, replaceLive, uploadOverLive } from "./site/versions/replace-live.ts";
+import {
+  checkSameRelease,
+  checkStillLive,
+  replaceLive,
+  uploadOverLive,
+} from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
 import { switchTo } from "./site/versions/switch.ts";
 
@@ -82,6 +86,19 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
 
 /** How long a live Runtime may take to say which of its versions visitors get. */
 const patienceWithLive = "20 seconds";
+
+const restoreRuntime = Effect.fnUntraced(
+  function* (site: ClaimedWorker, runtime: ClaimedWorker, candidate: Version) {
+    // Another release can already use this Runtime without changing its Worker ID.
+    yield* checkSameRelease(site);
+    yield* replaceLive({ name: runtime.name, live: candidate }, runtime.live, { once: true });
+    // Cloudflare cannot check and switch atomically. Never repeat the write after a conflict.
+    yield* Effect.andThen(checkSameRelease(site), checkStillLive(runtime)).pipe(
+      Effect.catchTag("SiteChanged", ({ worker }) => new RuntimeRecoveryConflict({ worker })),
+    );
+  },
+  Effect.catchTag("CloudflareError", (error) => new RuntimeRecoveryUnconfirmed(error)),
+);
 
 /**
  * Uploads a script for the Runtime Worker that has the new version beside the one that visitors
@@ -150,13 +167,9 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     ),
   );
   if (!isFirst) yield* replaceLive(runtime, version);
-  yield* next.runs(version).pipe(
-    // The Worker in front of the object and the shell in it are new for everybody at once, and
-    // nothing tested them. If the object doesn't answer with them, the Worker from before comes back.
-    Effect.tapError(() =>
-      isFirst ? Effect.void : Effect.ignore(deployVersion(runtime.name, runtime.live.id)),
-    ),
-  );
+  yield* next
+    .runs(version)
+    .pipe(Effect.tapError(() => (isFirst ? Effect.void : restoreRuntime(site, runtime, version))));
   return version;
 });
 

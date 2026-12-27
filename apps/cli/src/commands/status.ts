@@ -97,7 +97,9 @@ export const status = withSiteOrProject(
             ? []
             : [`Its database is near visitors in ${nameOfPlace(data.visitors)}.`]),
           ...(data.unfinished
-            ? ["The last deployment didn't finish. Run `npx pakshi deploy` again."]
+            ? [
+                "The deployment is unfinished. The active Runtime doesn't match the site's release. Wait for other deployments to finish, then run `npx pakshi deploy` from the source you want live.",
+              ]
             : []),
           ...describeProblems(data.problems, { hasLogs: true }),
         ].join("\n"),

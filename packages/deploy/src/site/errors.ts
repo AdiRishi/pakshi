@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { CloudflareError } from "../cloudflare/errors.ts";
+
 /** Another Worker, database or bucket has a name that this site needs. */
 export class NameTaken extends Schema.TaggedError<NameTaken, { readonly brand: unique symbol }>(
   "@repo/deploy/NameTaken",
@@ -32,6 +34,21 @@ export class SiteChanged extends Schema.TaggedError<SiteChanged, { readonly bran
 )("SiteChanged", { worker: Schema.String }) {
   override get message() {
     return `Something else changed ${this.worker} while this command ran, such as another deployment or \`pakshi secret set\`. That change stays, and this command stopped. Run it again.`;
+  }
+}
+
+export class RuntimeRecoveryUnconfirmed extends CloudflareError {
+  override get message() {
+    return "Cloudflare didn't confirm whether the previous Runtime is live. Run `npx pakshi status`. If the Runtime doesn't answer or the deployment is unfinished, run `npx pakshi deploy` with a working build.";
+  }
+}
+
+export class RuntimeRecoveryConflict extends Schema.TaggedError<
+  RuntimeRecoveryConflict,
+  { readonly brand: unique symbol }
+>("@repo/deploy/RuntimeRecoveryConflict")("RuntimeRecoveryConflict", { worker: Schema.String }) {
+  override get message() {
+    return `Another command changed ${this.worker} while Pakshi was restoring the previous Runtime. The site and Runtime may no longer match. Run \`npx pakshi status\` after both commands finish. If the deployment is unfinished, run \`npx pakshi deploy\` from the source you want live.`;
   }
 }
 

@@ -141,3 +141,9 @@ export const openRuntime = Effect.fnUntraced(function* (
   return { ...atVersion(), atVersion };
 });
 export type RuntimeClient = ReturnType<Effect.Success<ReturnType<typeof openRuntime>>["atVersion"]>;
+
+/** Activation records the Runtime a release runs with, even when a rollback uses newer modules. */
+export function releaseStatus(status: Effect.Success<RuntimeClient["status"]>, release: number) {
+  const version = status.releases.find((one) => one.release === release)?.version;
+  return { release, version, active: status.live === release && version === status.runtimes.live };
+}

@@ -1,3 +1,4 @@
+import type { TimeoutError } from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -75,7 +76,7 @@ interface ApiRequest {
   readonly body?: Schema.Json | FormData | Uint8Array;
   /** Uploads of assets have a token of their own. */
   readonly token?: Redacted.Redacted;
-  /** An error of Cloudflare's own is its answer here, and asking again gives the same. */
+  /** Skip automatic retries when a second request would be unsafe or pointless. */
   readonly once?: true;
 }
 export interface ApiCall<A> extends ApiRequest {
@@ -136,10 +137,12 @@ export const RequestsForOthers = Context.Reference<number>("@repo/deploy/Request
   defaultValue: () => 0,
 });
 
+const requestTimeout = "60 seconds";
+
 /** Tries again what can work a moment later. */
 export const patient = (client: HttpClient.HttpClient) =>
   client.pipe(
-    HttpClient.timeout("60 seconds"),
+    HttpClient.timeout(requestTimeout),
     HttpClient.retryTransient({
       times: 5,
       schedule: Schedule.exponential("500 millis").pipe(
@@ -202,8 +205,8 @@ export class Cloudflare extends Context.Service<
         return response;
       });
       const orUnanswered = ({ doing }: ApiRequest) =>
-        Effect.mapError((error: HttpClientError | CloudflareFailure) =>
-          error._tag === "HttpClientError"
+        Effect.mapError((error: HttpClientError | TimeoutError | CloudflareFailure) =>
+          error._tag === "HttpClientError" || error._tag === "TimeoutError"
             ? new CloudflareError({ doing, status: 0, codes: [], detail: error.message })
             : error,
         );
@@ -225,7 +228,8 @@ export class Cloudflare extends Context.Service<
           );
           return { found, cursor: result_info?.cursor ?? "" };
         },
-        (effect, request) => orUnanswered(request)(effect),
+        (effect, request) =>
+          orUnanswered(request)(request.once ? Effect.timeout(effect, requestTimeout) : effect),
       );
       const list = Effect.fnUntraced(function* <A>(request: ApiCall<readonly A[]>) {
         const all: A[] = [];

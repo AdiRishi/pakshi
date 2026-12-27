@@ -8,7 +8,7 @@ import { type RuntimeBuild, withModules } from "./build/runtime-build.ts";
 import { hasVectors } from "./cloudflare/vectors.ts";
 import { findWorker } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
-import { openRuntime } from "./site/asking/runtime-client.ts";
+import { openRuntime, releaseStatus } from "./site/asking/runtime-client.ts";
 import {
   describeNoPayments,
   LiveReleaseRefused,
@@ -111,13 +111,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   // A new Runtime can need new tables, and it only makes them for a new release.
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
   const client = runtime?.label && bucket !== null ? yield* openRuntime(runtime, bucket) : null;
-  const status = same && client ? yield* client.status : null;
-  const runsWith =
-    status?.releases.find((one) => one.release === release)?.version ?? status?.runtimes.live;
-
+  const current =
+    same && client && release !== undefined ? releaseStatus(yield* client.status, release) : null;
   const unchanged =
-    status && runsWith === deployment.runtime.version && release !== undefined
-      ? { release, activate: status.live !== release }
+    current?.version === deployment.runtime.version
+      ? { release: current.release, activate: !current.active }
       : null;
 
   const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
