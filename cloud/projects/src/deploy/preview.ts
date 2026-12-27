@@ -24,6 +24,7 @@ import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
 import { lookAt, seenIn } from "./look.ts";
 import { openRuntime } from "./runtime-client.ts";
+import { uploadOf } from "./runtime-script.ts";
 import { settingsOf, siteScript, uploadFiles, versionOf } from "./site-script.ts";
 import { edgeOf } from "./to-edge.ts";
 
@@ -107,6 +108,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
     project: project.id,
     build,
     runtime: pakshi,
+    worker: uploadOf(runtime),
     release: yield* open().prepare(manifest.definition),
     format: manifest.definition.format,
     settings: settings.settings,

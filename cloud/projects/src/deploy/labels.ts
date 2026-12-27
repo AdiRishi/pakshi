@@ -17,6 +17,7 @@ const SiteLabel = Schema.Struct({
   build: Schema.String,
   /** The version of the Runtime that prepared the release. */
   runtime: Schema.String,
+  worker: Schema.String,
   release: Schema.FiniteFromString,
   format: Schema.FiniteFromString,
   /** A hash of what the site is bound to, apart from its release. */
@@ -34,15 +35,14 @@ const RuntimeConfig = Schema.Struct({
 });
 
 const RuntimeLabel = Schema.Struct({
+  attempt: Schema.String,
   project: Schema.String,
   /** The newest version that the script has. The site's object says which one visitors get. */
   runtime: Schema.String,
   /** A hash of what the Runtime is bound to. */
   settings: Schema.String,
   // Cloudflare excludes commas and ampersands from Worker tags.
-  config: Schema.StringFromBase64Url.pipe(
-    Schema.decodeTo(Schema.fromJsonString(RuntimeConfig)),
-  ),
+  config: Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(RuntimeConfig))),
   /** The other versions that the script has. */
   keeps: Schema.optionalKey(Schema.String),
   /** Whether it is bound to a search index. A project keeps that, because an earlier build can come back. */

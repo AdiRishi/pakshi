@@ -9,9 +9,10 @@ import { listHostnames } from "./account/hostnames.ts";
 import { listScripts as listTagged } from "./account/scripts.ts";
 import { listFolderOwners } from "./builds/store.ts";
 import { listClaims } from "./claims.ts";
-import { readOwner, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
+import { readOwner, readRuntimeLabel, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
 import { type Seen, seenIn } from "./deploy/look.ts";
 import { addressOf } from "./deploy/preview.ts";
+import { uploadOf } from "./deploy/runtime-script.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project } from "./platform.ts";
 import { listSourceOwners } from "./source.ts";
@@ -113,11 +114,7 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
   const previews = new Map<string | null, string>();
   const previewScripts = yield* listScripts(platform.previews);
   for (const { name, owner } of previewScripts) previews.set(owner, yield* addressOf(name));
-  const sites = (yield* listScripts(platform.sites)).map(({ name, owner, tags }) => ({
-    name,
-    owner,
-    seen: seenIn(readSiteLabel(tags), readSiteMark(tags), previews.get(owner) ?? null),
-  }));
+  const siteScripts = yield* listScripts(platform.sites);
   // One token can miss this permission alone, and everything else can still be compared.
   const sources = yield* listSourceOwners.pipe(
     Effect.map((ids) => ({ ids, problems: [] })),
@@ -141,6 +138,17 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
       },
       { concurrency: 4 },
     );
+  const installed = new Map(runtimes.map(({ owner, tags }) => [owner, readRuntimeLabel(tags)]));
+  const sites = siteScripts.map(({ name, owner, tags }) => {
+    const site = readSiteLabel(tags);
+    const runtime = installed.get(owner);
+    return {
+      name,
+      owner,
+      seen: seenIn(site, readSiteMark(tags), previews.get(owner) ?? null),
+      mismatched: !!site && !!runtime && site.worker !== uploadOf(runtime),
+    };
+  });
   const byName = new Map(projects.map(({ name, id }) => [name, id]));
   // Cloudflare's filters also find names with the prefix in the middle.
   const storage = (kind: "bucket" | "search index", name: string, mark = name) =>
@@ -189,12 +197,14 @@ export const reconcile = Effect.fn("reconcile")(function* (
     const project = owner === null ? undefined : byId.get(owner);
     return !!project && (!named.has(kind) || project.name === name);
   };
-  const seenOf = new Map(sites.map(({ owner, seen }) => [owner, seen]));
+  const sitesByOwner = new Map(sites.map((site) => [site.owner, site]));
   const behind = projects.flatMap(({ id, name, wanted }) => {
-    const seen = seenOf.get(id);
+    const site = sitesByOwner.get(id);
+    if (!site) return [];
+    const { seen, mismatched } = site;
     // One that never was online only misses its site.
-    const isNew = !seen || (!seen.live && !seen.known && wanted.state === "online");
-    return isNew || isAsWanted(wanted, seen) ? [] : [{ id, name, seen }];
+    if (!seen.live && !seen.known && wanted.state === "online") return [];
+    return !mismatched && isAsWanted(wanted, seen) ? [] : [{ id, name, seen }];
   });
   const isBehind = new Set(behind.map(({ id }) => id));
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));

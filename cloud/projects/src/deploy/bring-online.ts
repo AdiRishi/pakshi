@@ -4,10 +4,10 @@ import * as Effect from "effect/Effect";
 import { tellOnline } from "../account/directory.ts";
 import { Later } from "../outcome.ts";
 import { type Project, siteAddress } from "../platform.ts";
-import { deployRelease } from "./deploy-release.ts";
+import { deployRelease, uploadRuntime } from "./deploy-release.ts";
 import { type Found, lookAt } from "./look.ts";
 import { openDeployment } from "./open-deployment.ts";
-import { isUpload } from "./runtime-script.ts";
+import { isUpload, uploadOf } from "./runtime-script.ts";
 import type { Step, WantedOnline } from "./step.ts";
 
 /**
@@ -30,34 +30,44 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   const { runtime, runtimeSettings, siteSettings, open, payments } = deployment;
   const next = open(runtime.version);
 
-  let found = atFirst;
+  const worker = uploadOf(runtimeSettings.label);
   for (let round = 0; round <= mostRounds; round += 1) {
+    const found = round === 0 ? atFirst : yield* lookAt(project);
     const { site } = found;
     const isDeployed =
       site?.build === want.build &&
       site.runtime === want.runtime &&
       site.settings === siteSettings.settings &&
-      isUpload(found.runtime, runtimeSettings.label);
-    if (!site || !isDeployed) yield* deployRelease(deployment, found);
-    else if ((yield* next.status).live !== site.release)
-      yield* step("Making the release live", open().activate(site.release));
-    else {
-      yield* step("Letting its workflows go on", tellOnline(project.name));
-      const isEverywhere =
-        !!atFirst.site ||
-        (yield* step(
-          "Waiting until the site is there everywhere",
-          waitEverywhere(yield* siteAddress(project), site.release),
-        ));
-      return {
-        state: "online",
-        release: site.release,
-        payments,
-        /** `false` if some visitors may still see for a minute that there is no site. */
-        isEverywhere,
-      } as const;
+      site.worker === worker;
+    if (!site || !isDeployed) {
+      yield* deployRelease(deployment, found);
+      continue;
     }
-    found = yield* lookAt(project);
+    if (!isUpload(found.runtime, runtimeSettings.label)) {
+      yield* uploadRuntime(deployment, found);
+      continue;
+    }
+    const status = yield* next.status;
+    if (status.worker !== worker)
+      return yield* new Later({ reason: "Waiting for the Runtime of the live release to answer." });
+    if (status.live !== site.release) {
+      yield* step("Making the release live", open().activate(site.release));
+      continue;
+    }
+    yield* step("Letting its workflows go on", tellOnline(project.name));
+    const isEverywhere =
+      !!atFirst.site ||
+      (yield* step(
+        "Waiting until the site is there everywhere",
+        waitEverywhere(yield* siteAddress(project), site.release),
+      ));
+    return {
+      state: "online",
+      release: site.release,
+      payments,
+      /** `false` if some visitors may still see for a minute that there is no site. */
+      isEverywhere,
+    } as const;
   }
   return yield* new Later({ reason: "Something else keeps changing this project." });
 });

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { codesADay, entrypoints } from "@repo/cloud-edge/names";
 import {
   filesToKeep,
@@ -9,7 +11,7 @@ import {
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { type NewScript, pathOf, type Script, uploadScript } from "../account/scripts.ts";
+import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
 import { findRuntimeOf, type ProjectRuntime } from "../builds/runtimes.ts";
 import { folderOf } from "../builds/store.ts";
 import { namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
@@ -49,6 +51,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       VERSION: { type: "json", json: { id } },
     });
   const label: RuntimeLabel = {
+    attempt: randomUUID(),
     project: project.id,
     runtime,
     config,
@@ -73,7 +76,7 @@ export const isUpload = (found: RuntimeLabel | null, { runtime, settings }: Runt
 export const keptBy = ({ keeps = "" }: RuntimeLabel) => keeps.split("|").filter(Boolean);
 
 /**
- * Reads a Runtime once, and gives a function that uploads it as the project's script. `kept` are
+ * Prepares a Runtime for upload as the project's script. `kept` are
  * the versions that stay in the script: the one that visitors get now, or all that it has if nobody
  * could say which one that is. The site's object goes on with the one that its row names, until a
  * deployment has prepared the new one and switches. Studio can be open in a browser, so the scripts
@@ -81,6 +84,7 @@ export const keptBy = ({ keeps = "" }: RuntimeLabel) => keeps.split("|").filter(
  */
 export const readyToUpload = Effect.fnUntraced(function* (
   project: Project,
+  target: Script,
   runtime: ProjectRuntime,
   { bindings, label }: RuntimeSettings,
   kept: readonly ProjectRuntime[],
@@ -101,7 +105,13 @@ export const readyToUpload = Effect.fnUntraced(function* (
       );
   const script = runtimeScript(keptModules.flat(), runtime.version, files.modules);
   const keeps = kept.map(({ version }) => version).join("|");
-  const code: Omit<NewScript, "assets"> = {
+  const { proof } = yield* uploadAssets(
+    { name: target.name, path: pathOf(target) },
+    files.studio.map(({ bytes, ...file }) => ({ ...file, read: Effect.succeed(bytes) })),
+    earlier,
+  );
+  return {
+    assets: { proof, workerFirst: true, rules: {} },
     main: script.main,
     modules: script.modules.map(({ name, content_type: type, content_base64 }) => ({
       name,
@@ -112,13 +122,5 @@ export const readyToUpload = Effect.fnUntraced(function* (
     bindings,
     tags: writeRuntimeLabel({ ...label, ...(keeps && { keeps }) }),
     objects: [siteObjectClass],
-  };
-  return Effect.fnUntraced(function* (target: Script) {
-    const { proof } = yield* uploadAssets(
-      { name: target.name, path: pathOf(target) },
-      files.studio.map(({ bytes, ...file }) => ({ ...file, read: Effect.succeed(bytes) })),
-      earlier,
-    );
-    yield* uploadScript(target, { ...code, assets: { proof, workerFirst: true, rules: {} } });
-  });
+  } satisfies NewScript;
 });

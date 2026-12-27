@@ -1,13 +1,14 @@
 import { versionHeaderName } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
-import { buildOf, openWalks } from "./project.ts";
+import { scriptOf } from "./fake-cloud.ts";
+import { buildOf, foundBy, openWalks } from "./project.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 
 const domain = "www.walks.example";
 
-function failReadiness(walks: Walks) {
+function failReadiness(walks: Walks, fetch = walks.account.fetch) {
   const cloud = walks.cloudWith(async (input, init) => {
     const request = new Request(input, init);
     if (
@@ -16,7 +17,7 @@ function failReadiness(walks: Walks) {
       walks.boundTo("SITE_ADDRESS")?.text === "https://www.walks.example"
     )
       return new Response("Unavailable", { status: 503 });
-    return walks.account.fetch(request);
+    return fetch(request);
   });
   return cloud.converge(walks.project, walks.record);
 }
@@ -73,4 +74,76 @@ it("keeps the prior domain, placement and modules with the current secret until 
   expect(walks.boundTo("LOCATION_HINT")?.text).toBe("apac-se");
   expect(walks.boundTo("VECTORS")?.index_name).toBe("try-walks-id-search-1");
   expect(walks.addedModules()).toBe("guide");
+});
+
+it("leaves a replacement Runtime alone if it arrives during recovery", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("walks"), "second");
+  const key = scriptOf.runtime("walks");
+  const newer = walks.account.scripts.get(key);
+  if (!newer) throw new Error("The Runtime is missing.");
+  const version = walks.boundTo("VERSION")?.json?.id;
+
+  await walks.deploy(buildOf("walks"));
+  await walks.connect(domain);
+  walks.wantDomain(domain);
+  const result = await failReadiness(walks, async (input, init) => {
+    const request = new Request(input, init);
+    if (
+      request.url.endsWith("--pakshi/assets-upload-session") &&
+      walks.boundTo("SITE_ADDRESS")?.text === "https://www.walks.example"
+    )
+      walks.account.scripts.set(key, newer);
+    return walks.account.fetch(request);
+  });
+  expect(result.status).toBe("later");
+  expect(walks.boundTo("VERSION")?.json?.id).toBe(version);
+});
+
+it("detects and repairs a late recovery upload after a successful retry", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("walks"));
+  await walks.connect(domain);
+  walks.wantDomain(domain);
+  const pending: Request[] = [];
+  const failed = await failReadiness(walks, async (input, init) => {
+    const request = new Request(input, init);
+    if (
+      request.method === "PUT" &&
+      request.url.endsWith("--pakshi") &&
+      walks.boundTo("SITE_ADDRESS")?.text === "https://www.walks.example"
+    ) {
+      pending.push(request);
+      return new Response("Gateway timeout", { status: 504, headers: { "Retry-After": "120" } });
+    }
+    return walks.account.fetch(request);
+  });
+  expect(failed).toMatchObject({ status: "later", isTried: true });
+  expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
+  const version = walks.boundTo("VERSION")?.json?.id;
+
+  for (const request of pending) await walks.account.fetch(request);
+  expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://walks.sites.example");
+  const compare = async () =>
+    foundBy(await walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }])).behind;
+  expect(await compare()).toMatchObject([{ name: "walks" }]);
+  expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
+  expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://www.walks.example");
+  expect(walks.boundTo("VERSION")?.json?.id).toBe(version);
+  expect(await compare()).toEqual([]);
+});
+
+it("does not report success while a different Worker answers for the live release", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("walks"));
+  const stale = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    const response = await walks.account.fetch(request);
+    if (!request.url.endsWith("/deploy/status")) return response;
+    const status: unknown = await response.json();
+    if (typeof status !== "object" || !status) throw new Error("Missing Runtime status.");
+    return Response.json({ ...status, worker: "another-upload" });
+  });
+  expect(await stale.converge(walks.project, walks.record)).toMatchObject({ status: "later" });
+  expect(await walks.converge()).toMatchObject({ status: "done", release: 1 });
 });

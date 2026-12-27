@@ -99,10 +99,12 @@ export const findTags = Effect.fn("findTags")(function* (script: Script) {
 export const uploadScript = Effect.fn("uploadScript")(function* (
   script: Script,
   { main, modules, compatibility, bindings, assets, tags, objects = [] }: NewScript,
+  mode: "deploy" | "restore" = "deploy",
 ) {
   const { id } = yield* Account;
   // Cloudflare refuses a class that the script has already, so only the first upload names it.
-  const before = objects.length ? (yield* find(script))?.migration_tag : withObjects;
+  const before =
+    mode === "deploy" && objects.length ? (yield* find(script))?.migration_tag : withObjects;
   const metadata = {
     ...(before !== withObjects && {
       migrations: {
@@ -135,14 +137,18 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
     body.set(name, new File([new Uint8Array(bytes)], name, { type }));
   // Last, so that no file of a site can take its place and choose its own bindings.
   body.set("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-  yield* change({
+  const request: ApiCall<unknown> = {
     doing: `accept a new version of ${script.name}`,
     permission,
     method: "PUT",
     path: at`/accounts/${id}${pathOf(script)}`,
     body,
     answer: Schema.Unknown,
-  });
+  };
+  // A delayed retry could overwrite a newer deployment.
+  if (mode === "restore")
+    yield* call({ ...request, once: true }).pipe(Effect.timeout("60 seconds"));
+  else yield* change(request);
 });
 
 export const deleteScript = Effect.fn("deleteScript")(function* (script: Script) {
