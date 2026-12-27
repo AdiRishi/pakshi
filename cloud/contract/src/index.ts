@@ -1,5 +1,8 @@
 export {
   type Actor,
+  AllowsProjectLogin,
+  projectAccess,
+  ProjectGrant,
   CurrentCaller,
   CurrentPerson,
   CurrentProject,
@@ -23,7 +26,7 @@ export {
   NotNow,
   Refused,
 } from "./errors.ts";
-export { connectAddress, hashOf } from "./login.ts";
+export { connectAddress, hashOf, loginRequest } from "./login.ts";
 export { isAllowed, NeedsRole, type Role, type TeamRole } from "./roles.ts";
 export type { ProjectDomain } from "./settings.ts";
 export { Commit, type GitUse, sourceAddress, commitMessageOf, textOfCommit } from "./source.ts";

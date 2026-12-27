@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { LoginNeeded } from "@repo/cloud-contract";
+import { LoginNeeded, ProjectGrant, Refused } from "@repo/cloud-contract";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -27,12 +27,24 @@ const folder = Config.String("XDG_CONFIG_HOME").pipe(
 const privateFile = <A>(name: string, schema: Schema.Codec<A, unknown>) => {
   const Text = Schema.fromJsonString(schema);
   const path = Effect.map(folder, (base) => join(base, name));
+  const read = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    return yield* Schema.decodeEffect(Text)(yield* fs.readFileString(yield* path));
+  });
   return {
-    /** Fails with `LoginNeeded` if it isn't there. */
-    read: Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      return yield* Schema.decodeEffect(Text)(yield* fs.readFileString(yield* path));
-    }).pipe(Effect.mapError(() => new LoginNeeded())),
+    read: read.pipe(Effect.mapError(() => new LoginNeeded())),
+    optional: read.pipe(
+      Effect.catchIf(
+        (error) => error._tag === "PlatformError" && error.reason._tag === "NotFound",
+        () => Effect.succeed(null),
+      ),
+      Effect.mapError(
+        () =>
+          new Refused({
+            reason: `Pakshi can't read ${name}. Check your login files or run \`npx pakshi logout\` to clear them.`,
+          }),
+      ),
+    ),
     write: Effect.fnUntraced(function* (value: A) {
       const fs = yield* FileSystem.FileSystem;
       yield* fs.makeDirectory(yield* folder, { recursive: true, mode: 0o700 });
@@ -50,11 +62,19 @@ const privateFile = <A>(name: string, schema: Schema.Codec<A, unknown>) => {
 
 export const loginFile = privateFile(
   "login.json",
-  Schema.Struct({ site: Schema.String, token: Schema.RedactedFromValue(Schema.String) }),
+  Schema.Struct({
+    site: Schema.String,
+    token: Schema.RedactedFromValue(Schema.String),
+    grant: Schema.optionalKey(ProjectGrant),
+  }),
 );
 
 /** From the link of `pakshi login` until somebody types the code that the page shows. */
 export const requestFile = privateFile(
   "login-request.json",
-  Schema.Struct({ site: Schema.String, secret: Schema.String }),
+  Schema.Struct({
+    site: Schema.String,
+    secret: Schema.String,
+    project: Schema.optionalKey(Schema.String),
+  }),
 );

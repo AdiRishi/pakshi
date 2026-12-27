@@ -101,12 +101,18 @@ export const words = inLanguages({
     previewEndAsk: "End the preview?",
     previewEndWhy: "Its link leads nowhere then. Visitors of the site notice nothing.",
 
-    start: "Put it online",
+    agent: "Let an agent build it",
+    agentWhy:
+      "The agent runs this in the folder of the website. Give it a workspace with a home directory of its own, without another login or a deploy key.",
+    agentAccess:
+      "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production.",
+    ownerLater: "After the first release, a lead can make the link for the owner of Studio here.",
+    start: "Put it online yourself",
     startWhy: "In a terminal, in the folder of the website:",
-    startLogin: "Let this computer deploy. You need this once.",
+    startLogin: "Let this computer work on all your sites. You need this once.",
     startDeploy: (site: string) =>
       `Deploy. When it asks where the site should run, choose Pakshi Cloud and ${site}.`,
-    startOwner: "The last command ends with a link with which you become the owner of Studio.",
+    startOwner: "The first deployment ends with a link with which you become the owner of Studio.",
     elsewhere: "Go on with it on another computer",
     elsewhereWhy: "This gets the source of the live release, without secrets.",
 
@@ -249,13 +255,20 @@ export const words = inLanguages({
     previewEndAsk: "Mettre fin à l'aperçu ?",
     previewEndWhy: "Son lien ne mène alors nulle part. Les visiteurs du site ne remarquent rien.",
 
-    start: "Le mettre en ligne",
+    agent: "Le faire construire par un agent",
+    agentWhy:
+      "L'agent lance ceci dans le dossier du site. Donnez-lui un espace de travail avec son propre dossier personnel, sans autre connexion ni clé de déploiement.",
+    agentAccess:
+      "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production.",
+    ownerLater:
+      "Après la première version, un responsable peut créer ici le lien pour le propriétaire de Studio.",
+    start: "Le mettre en ligne vous-même",
     startWhy: "Dans un terminal, dans le dossier du site :",
-    startLogin: "Autorisez cet ordinateur à déployer. Une seule fois suffit.",
+    startLogin: "Autorisez cet ordinateur à travailler sur tous vos sites. Une seule fois suffit.",
     startDeploy: (site) =>
       `Déployez. Quand la commande demande où mettre le site, choisissez Pakshi Cloud et ${site}.`,
     startOwner:
-      "La dernière commande se termine par un lien avec lequel vous devenez propriétaire de Studio.",
+      "Le premier déploiement se termine par un lien avec lequel vous devenez propriétaire de Studio.",
     elsewhere: "Continuer sur un autre ordinateur",
     elsewhereWhy: "Ceci donne le code source de la version en ligne, sans les secrets.",
 

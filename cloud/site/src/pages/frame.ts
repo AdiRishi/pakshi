@@ -1,12 +1,19 @@
+import { projectAccess } from "@repo/cloud-contract";
 import { organization } from "@repo/cloud-contract/organization";
 import { getRequest } from "@tanstack/react-start/server";
 import { action, field, query } from "pakshi";
 
-import { orRefuse, refusals } from "../command/answers";
-import { connection } from "../command/connection";
-import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "../command/logins";
+import { orNotFound, orRefuse, refusals } from "../command/answers";
+import { accountConnection, projectConnection } from "../command/connection";
+import {
+  allowComputer,
+  describeGrant,
+  disconnect,
+  listComputers,
+  LOGIN_DAYS,
+} from "../command/logins";
 import { begin } from "../people/beginning";
-import { arrive, listTeams } from "../people/people";
+import { arrive, listTeams, openProjectFor, openTeamFor } from "../people/people";
 import { countWaiting } from "../projects/list";
 import { site } from "../site";
 
@@ -71,16 +78,63 @@ export const connect = action({
   input: { request: field.text(), computer: field.text() },
   refusals,
   run: ({ input, refuse }) => {
-    const { data: asked } = connection.safeParse(input);
+    const { data: asked } = accountConnection.safeParse(input);
     if (!asked) return refuse("refused", "This link isn’t complete. Copy the whole link again.");
     return orRefuse(refuse, () => allowComputer(asked));
   },
 });
 
+export const openProjectConnection = query({
+  signedIn: true,
+  input: { project: field.text() },
+  run: async ({ account, input }) => {
+    const { name, id, teamId, ownership } = await orNotFound(
+      openProjectFor(account, input.project, "developer"),
+    );
+    const team = await orNotFound(openTeamFor(account.id, teamId, "developer"));
+    return { project: name, projectId: id, teamId, ownership, team: team.name };
+  },
+});
+
+export const connectProject = action({
+  signedIn: true,
+  input: {
+    request: field.text(),
+    computer: field.text(),
+    project: field.text(),
+    projectId: field.text(),
+    teamId: field.text(),
+    ownership: field.number(),
+    access: field.select({ options: projectAccess, default: "preview" }),
+  },
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      const { data: asked } = projectConnection.safeParse(input);
+      if (!asked) return refuse("refused", "This link isn’t complete. Copy the whole link again.");
+      const { request, computer, project } = asked;
+      const { projectId, teamId, ownership, access } = input;
+      const found = await openProjectFor(account, project, "developer");
+      if (
+        found.id !== projectId ||
+        found.teamId !== teamId ||
+        found.ownership !== ownership ||
+        found.dataGoesAt
+      )
+        return refuse("refused", "This site has changed. Open the link again.");
+      return allowComputer({
+        request,
+        computer,
+        grant: { project, projectId, teamId, ownership, access, rightId: found.right.id },
+      });
+    }),
+});
+
 export const openComputers = query({
   signedIn: true,
   run: async () => ({
-    computers: (await listComputers()).map(({ id, computer, usedAt }) => ({
+    computers: (await listComputers()).map(({ id, computer, usedAt, grant }) => ({
+      grant: describeGrant(grant),
       id,
       computer,
       usedAt,

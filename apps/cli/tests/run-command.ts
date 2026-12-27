@@ -9,7 +9,7 @@ import { onTestFinished } from "vitest";
 const program = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 /** A new folder, in which `pakshi` runs the built command, without a way to sign in. */
-export async function openFolder() {
+export async function openFolder(env: NodeJS.ProcessEnv = {}) {
   const folder = await mkdtemp(join(tmpdir(), "pakshi-cli-"));
   onTestFinished(() => rm(folder, { recursive: true }));
   return {
@@ -24,7 +24,7 @@ export async function openFolder() {
         const child = execFile(
           process.execPath,
           [program, ...args],
-          { cwd: folder, env: { PATH: folder, HOME: folder } },
+          { cwd: folder, env: { PATH: folder, HOME: folder, ...env } },
           (_, stdout, stderr) => resolve({ code: child.exitCode, stdout, stderr }),
         );
         child.stdin?.end();

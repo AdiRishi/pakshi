@@ -242,6 +242,13 @@ const failures = Command.make(
 const login = Command.make(
   "login",
   {
+    project: Flag.String("project").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "Ask for access to one site in a separate home directory. Use its project link, such as https://cloud.example/sites/tea-shop",
+      ),
+    ),
     code: Argument.String("code").pipe(
       Argument.optional,
       Argument.map(Option.getOrNull),
@@ -249,7 +256,7 @@ const login = Command.make(
     ),
   },
   answerWith(() => import("./commands/login.ts").then(({ login }) => login)),
-).pipe(Command.withDescription("Let this computer deploy to Pakshi Cloud"));
+).pipe(Command.withDescription("Sign in to Pakshi Cloud for one project or your whole account"));
 
 const logout = Command.make(
   "logout",

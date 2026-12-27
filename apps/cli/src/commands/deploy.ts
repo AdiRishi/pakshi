@@ -1,3 +1,4 @@
+import { Refused } from "@repo/cloud-contract";
 import {
   deploySite,
   describeLeftBehind,
@@ -64,6 +65,10 @@ export const deploy = ({
       });
     }),
     Effect.fnUntraced(function* (project) {
+      if (project.grant?.access === "preview")
+        return yield* new Refused({
+          reason: `This login can only build and preview ${project.name}. Deploying to production needs separate approval.`,
+        });
       const build = buildSite({ again: !prebuilt });
       return yield* dryRun
         ? planOnCloud(project, build)

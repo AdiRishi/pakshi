@@ -96,7 +96,7 @@ export const describeLive = Effect.fnUntraced(function* (
   { address, studio, missingKeys }: ProjectStatus,
   release: number,
 ) {
-  const way = before.live ? null : yield* openStudio(project, studio);
+  const way = before.live || project.grant ? null : yield* openStudio(project, studio);
   return {
     texts: [...(way ? [way.text] : []), ...describeMissingKeys(missingKeys)],
     data: {

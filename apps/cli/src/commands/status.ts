@@ -106,16 +106,19 @@ export const status = withSiteOrProject(
         data: { ...data, problems: dataOf(data.problems) },
       })),
     ),
-  Effect.fnUntraced(function* ({ cloud, params }) {
+  Effect.fnUntraced(function* ({ cloud, params, grant }) {
     const found = yield* cloud.project.status({ params });
-    const { problems } =
-      found.live && !found.takenOffline && !found.dataGoesAt
+    const { problems } = grant
+      ? { problems: null }
+      : found.live && !found.takenOffline && !found.dataGoesAt
         ? yield* cloud.project
             .problems({ params })
             .pipe(Effect.orElseSucceed(() => ({ problems: null })))
         : { problems: [] };
     return {
-      text: [describe(found), ...describeProblems(problems, { hasLogs: false })].join("\n"),
+      text: grant
+        ? describe(found)
+        : [describe(found), ...describeProblems(problems, { hasLogs: false })].join("\n"),
       data: {
         ...found,
         problems: dataOf(problems),

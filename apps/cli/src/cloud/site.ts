@@ -1,14 +1,14 @@
-import { type CloudSite, openCloudSite } from "@repo/cloud-contract";
+import { openCloudSite, Refused } from "@repo/cloud-contract";
+import type { KnownError } from "@repo/deploy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type { HttpClientError } from "effect/http/HttpClientError";
 import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-import { cloudAddress, loginFile } from "./login-file.ts";
+import { cloudAddress, loginFile, requestFile } from "./login-file.ts";
 
 export class CloudUnreachable extends Schema.TaggedError<
   CloudUnreachable,
@@ -49,9 +49,7 @@ function explain(error: HttpClientError | Schema.SchemaError) {
 }
 
 /** Says in a sentence what an answer means that no call describes. */
-export const explained = <A, E extends { readonly _tag: string; readonly message: string }, R>(
-  work: Effect.Effect<A, E, R>,
-) =>
+export const explained = <A, E extends KnownError, R>(work: Effect.Effect<A, E, R>) =>
   work.pipe(
     Effect.catchIf(
       (error): error is Extract<E, HttpClientError | Schema.SchemaError> =>
@@ -64,9 +62,7 @@ export const explained = <A, E extends { readonly _tag: string; readonly message
  * For all work with the Cloud site. Each of its calls can be repeated, so it asks again if no answer
  * came or the server failed. Every other answer counts.
  */
-export const talkingToCloud = <A, E extends { readonly _tag: string; readonly message: string }, R>(
-  work: Effect.Effect<A, E, R>,
-) =>
+export const talkingToCloud = <A, E extends KnownError, R>(work: Effect.Effect<A, E, R>) =>
   work.pipe(
     Effect.updateService(
       HttpClient.HttpClient,
@@ -77,40 +73,51 @@ export const talkingToCloud = <A, E extends { readonly _tag: string; readonly me
 
 /** The Cloud site, as whoever has logged in on this computer. */
 export const openWithLogin = Effect.gen(function* () {
-  const { site, token } = yield* loginFile.read;
-  return { site, login: token, isKey: false, cloud: yield* openCloudSite(site, token) };
+  const { site, token, grant = null } = yield* loginFile.read;
+  return { site, login: token, isKey: false, grant, cloud: yield* openCloudSite(site, token) };
 });
 
 /** A CI has no login. It gets a key from the site's page. */
 export const deployKey = Config.option(Config.Redacted("PAKSHI_DEPLOY_KEY"));
 
+export const separateHome = new Refused({
+  reason:
+    "Keep project logins separate. Use a workspace with its own home directory and no saved login or PAKSHI_DEPLOY_KEY. To end this login or cancel a pending request, run `npx pakshi logout`.",
+});
+
 /** The Cloud site for work on one project, as a CI with a deploy key or as whoever has logged in. */
 const openForProject = Effect.gen(function* () {
   const key = Option.getOrNull(yield* deployKey);
   if (key === null) return yield* openWithLogin;
+  const saved = yield* loginFile.optional;
+  if (saved?.grant || (yield* requestFile.optional)?.project) return yield* separateHome;
   const site = yield* cloudAddress;
-  return { site, login: key, isKey: true, cloud: yield* openCloudSite(site, key) };
+  return { site, login: key, isKey: true, grant: null, cloud: yield* openCloudSite(site, key) };
 });
 
 /** A project on Pakshi Cloud, and the calls for it. */
-export interface CloudProject {
+export type CloudProject = Effect.Success<typeof openForProject> & {
   readonly name: string;
-  readonly cloud: CloudSite;
-  /** The address of the Cloud site, and what opens it: a login or a deploy key. */
-  readonly site: string;
-  readonly login: Redacted.Redacted;
-  /** A CI with a deploy key, and not a person. */
-  readonly isKey: boolean;
-  /** Names the project in each call. */
   readonly params: { readonly project: string };
-}
+};
 
-/** Does something with the project of this name, as whoever this computer or CI is. */
-export const onProject = <A, E extends { readonly _tag: string; readonly message: string }, R>(
+const projectLoginEnded = {
+  _tag: "LoginNeeded",
+  message:
+    "This project login has ended. Run `npx pakshi logout`, then sign in again with `npx pakshi login --project <project-link>`.",
+} as const;
+
+export const onProject = Effect.fnUntraced(function* <A, E extends KnownError, R>(
   name: string,
   work: (project: CloudProject) => Effect.Effect<A, E, R>,
-) =>
-  openForProject.pipe(
-    Effect.flatMap((opened) => work({ ...opened, name, params: { project: name } })),
-    talkingToCloud,
+) {
+  const opened = yield* openForProject;
+  const { grant } = opened;
+  if (grant && grant.project !== name)
+    return yield* new Refused({
+      reason: `This login is for ${grant.project} only. Check the project name.`,
+    });
+  return yield* work({ ...opened, name, params: { project: name } }).pipe(
+    Effect.mapError((error) => (grant && error._tag === "LoginNeeded" ? projectLoginEnded : error)),
   );
+}, talkingToCloud);

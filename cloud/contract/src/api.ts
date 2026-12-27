@@ -9,6 +9,8 @@ import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as Schema from "effect/Schema";
 
 import {
+  AllowsProjectLogin,
+  ProjectGrant,
   apiPath,
   FromCommand,
   OnlyPeople,
@@ -89,32 +91,40 @@ export const ProjectStatus = Schema.Struct({
 });
 export type ProjectStatus = typeof ProjectStatus.Type;
 
+const identity = { email: Schema.String, grant: Schema.NullOr(ProjectGrant) };
+
 const login = HttpApiGroup.make("login").add(
   /** Ends what `pakshi login` began: the code from the page, and the secret that only this CLI has. */
   HttpApiEndpoint.post("finish", "/login", {
-    payload: Schema.Struct({ secret: Schema.String, code: Schema.String }),
-    success: Schema.Struct({ token: Schema.String, email: Schema.String }),
+    payload: Schema.Struct({
+      secret: Schema.String,
+      code: Schema.String,
+      project: Schema.optionalKey(Schema.String),
+    }),
+    success: Schema.Struct({ token: Schema.String, ...identity }),
     error: Refused,
   }),
 );
 
 const account = HttpApiGroup.make("account")
   .add(
-    HttpApiEndpoint.delete("logout", "/login"),
-    HttpApiEndpoint.get("me", "/me", { success: Schema.Struct({ email: Schema.String }) }),
+    HttpApiEndpoint.delete("logout", "/login").annotate(AllowsProjectLogin, "preview"),
+    HttpApiEndpoint.get("me", "/me", { success: Schema.Struct(identity) }).annotate(
+      AllowsProjectLogin,
+      "preview",
+    ),
     HttpApiEndpoint.get("projects", "/projects", {
       success: Schema.Array(Schema.Struct({ name: Schema.String })),
-    }),
+    }).annotate(AllowsProjectLogin, "preview"),
   )
   .middleware(OnlyPeople)
   .middleware(WithLogin);
 
 const project = HttpApiGroup.make("project")
   .add(
-    HttpApiEndpoint.get("status", "/", { params, success: ProjectStatus }).annotate(
-      NeedsRole,
-      "deployer",
-    ),
+    HttpApiEndpoint.get("status", "/", { params, success: ProjectStatus })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "production"),
     /**
      * What Pakshi has given up in the live site, or `null` if its Runtime couldn't say. It isn't in
      * `status`, because a deployment asks for that every second.
@@ -147,13 +157,17 @@ const project = HttpApiGroup.make("project")
         missing: Schema.Array(Schema.String),
       }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "deployer"),
+    })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
     /** Takes a file of a build that was offered. */
     HttpApiEndpoint.put("upload", "/builds/:build/files/:hash", {
       params: { ...params, build: BuildId, hash: Schema.String },
       payload: HttpApiSchema.StreamUint8Array(),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "deployer"),
+    })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
     /** What a deployment of this build would do. Nothing is changed or kept. */
     HttpApiEndpoint.post("plan", "/plan", {
       params,
@@ -173,7 +187,9 @@ const project = HttpApiGroup.make("project")
         leftBehind: Schema.NullOr(LeftBehindSchema),
       }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "deployer"),
+    })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "production"),
     /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
       params,
@@ -183,7 +199,9 @@ const project = HttpApiGroup.make("project")
         commit: Schema.optionalKey(Commit),
       }),
       error: Refused,
-    }).annotate(NeedsRole, "deployer"),
+    })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "production"),
     /** The same for an earlier build: that of a release, or the one before the live one. */
     HttpApiEndpoint.post("rollBack", "/rollback", {
       params,

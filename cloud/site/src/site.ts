@@ -1,3 +1,4 @@
+import { projectAccess } from "@repo/cloud-contract";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { organization } from "@repo/cloud-contract/organization";
 import { placeNames } from "@repo/definition/hosting";
@@ -7,6 +8,18 @@ import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
 
 export const longestName = 60;
+
+const grant = field.group({
+  optional: true,
+  fields: {
+    project: field.text(),
+    projectId: field.text(),
+    teamId: field.text(),
+    ownership: field.number(),
+    rightId: field.text(),
+    access: field.select({ options: projectAccess }),
+  },
+});
 
 export const site = defineSite({
   beforeRequest,
@@ -116,6 +129,8 @@ export const site = defineSite({
       fields: {
         name: field.text(),
         teamId: field.reference({ to: "teams" }),
+        /** A move back to the same team must not revive an earlier login. */
+        ownership: field.number({ default: 0 }),
         /** Its database was made near there, and stays there. */
         visitors: field.select({
           options: placeNames,
@@ -397,6 +412,7 @@ export const site = defineSite({
       fields: {
         hash: field.text(),
         computer: field.text({ maxLength: 80 }),
+        grant,
         usedAt: field.datetime(),
       },
       unique: ["hash"],
@@ -412,6 +428,7 @@ export const site = defineSite({
         request: field.text(),
         code: field.text(),
         computer: field.text({ maxLength: 80 }),
+        grant,
         tries: field.number({ default: 0, max: 5 }),
         until: field.datetime(),
       },
