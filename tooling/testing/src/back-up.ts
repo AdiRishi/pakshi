@@ -25,6 +25,7 @@ export async function backUpSite(
     inObject((storage) =>
       storage.transactionSync(() => {
         const { sql } = storage;
+        sql.exec("PRAGMA defer_foreign_keys = 1");
         for (const { name, rows } of saved) {
           sql.exec(`DELETE FROM "${name}"`);
           for (const row of rows) {
