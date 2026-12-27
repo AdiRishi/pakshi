@@ -294,8 +294,8 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
       const own = Object.values(added ?? {}).some(
         ({ id }) => message.page?.startsWith(`${id}/`) && call.startsWith(`${id}.`),
       );
-      const list = call === "records.list" || call === "content.list";
-      if (!page || !mayDo(member, page.needs) || !reading.has(call) || many || (!list && !own))
+      const shared = call === "records.list" || call === "content.list" || call === "reports.run";
+      if (!page || !mayDo(member, page.needs) || !reading.has(call) || many || (!shared && !own))
         return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
     }
     if (!ofOwnAccount.has(call)) yield* checkConnected(member);

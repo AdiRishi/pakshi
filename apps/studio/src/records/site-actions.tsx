@@ -26,6 +26,9 @@ interface SiteActions {
   readonly dialog: ReactNode;
 }
 
+export const actionFits = (record: SavedRecord, action: SiteAction) =>
+  record.deletedAt === null && record.actions.includes(action.name);
+
 function useRun({ collection, record }: Options) {
   const { actionDone } = useWords(words);
   const [language] = useSite().languages;
@@ -35,6 +38,7 @@ function useRun({ collection, record }: Options) {
       const { message } = await api.call("records.run_action", {
         collection: collection.name,
         id: record.id,
+        version: record.version,
         action: action.name,
         language,
         input,
@@ -58,10 +62,9 @@ export function useSiteActions(options: Options): SiteActions {
   const [open, setOpen] = useState<string>();
   const close = () => setOpen(undefined);
   const current = collection.actions.find(({ name }) => name === open);
-  const form = current && <ActionForm {...options} action={current} onClose={close} />;
   return {
     actions: collection.actions
-      .filter(({ name }) => record.deletedAt === null && record.actions.includes(name))
+      .filter((action) => actionFits(record, action))
       .map((action): Action => {
         const { name, label, confirm, input, needsCode } = action;
         if (Object.keys(input).length || (needsCode && !hasSecondStep)) {
@@ -75,28 +78,31 @@ export function useSiteActions(options: Options): SiteActions {
           }),
         };
       }),
-    dialog: current?.needsCode ? <SecondStep onClose={close}>{form}</SecondStep> : form,
+    dialog: current && <ActionDialog {...options} action={current} onClose={close} />,
   };
 }
 
-interface ActionFormProps extends Options {
+interface ActionDialogProps extends Options {
   action: SiteAction;
+  initial?: Values;
   onClose: () => void;
 }
 
-function ActionForm({ action, onClose, ...options }: ActionFormProps) {
+export function ActionDialog({ action, initial, onClose, ...options }: ActionDialogProps) {
   const { collection, record, titles } = options;
-  const { label, confirm, input } = action;
+  const { label, input } = action;
+  const target = `${collection.label} · ${record.title || record.id}`;
+  const consequence = action.confirm ?? (initial && target);
   const run = useRun(options);
   const form = useRecordForm({
     fields: input,
-    saved: startsOf(input),
+    saved: { ...startsOf(input), ...initial },
     send: async (values) => {
       await run(action, values);
       onClose();
     },
   });
-  return (
+  const dialog = (
     <FormDialog
       isOpen
       isBeside
@@ -105,8 +111,9 @@ function ActionForm({ action, onClose, ...options }: ActionFormProps) {
       }}
       form={form}
       title={label}
+      description={action.confirm === null ? undefined : target}
       submit={label}
-      needsPerson={confirm === null ? undefined : { kind: "send", consequence: confirm }}
+      needsPerson={consequence === undefined ? undefined : { kind: "send", consequence }}
     >
       <RecordFields
         collection={collection.name}
@@ -117,4 +124,5 @@ function ActionForm({ action, onClose, ...options }: ActionFormProps) {
       />
     </FormDialog>
   );
+  return action.needsCode ? <SecondStep onClose={onClose}>{dialog}</SecondStep> : dialog;
 }

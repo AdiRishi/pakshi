@@ -500,6 +500,36 @@ it("runs the site's own buttons and reports", async () => {
   expect(lines.at(-2)).toBe("2027-03-01,1000");
 });
 
+it("lets a Studio page read an authorized report but never run a record action", async () => {
+  await openSite({
+    ...desk,
+    roles: { helper: { label: "Helper", can: ["visits.read"] } },
+    handlers: {
+      ...desk.handlers,
+      pages: [{ name: "desk", label: "Desk", needs: "any staff" }],
+    },
+  });
+  const owner = await openAsOwner();
+  const helper = await openAsColleague(owner, "Hal", "helper");
+  const { id } = await book(owner, "Asha");
+  await expect(owner.pageQuery("desk", "reports.run", { name: "busy" })).resolves.toMatchObject({
+    rows: expect.arrayContaining([{ day: "2027-03-01", people: 1 }]),
+    isCut: true,
+  });
+  await expect(helper.pageQuery("desk", "reports.run", { name: "busy" })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(
+    owner.pageQuery("desk", "records.run_action", {
+      collection: "bookings",
+      id,
+      action: "confirm",
+      language: "en",
+      input: { day: "2027-03-02" },
+    }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+});
+
 it("shows a button and a report only to staff who may use them", async () => {
   const { handlers } = desk;
   const giveBack = { collection: "bookings", name: "give-back", label: "Give it back", input: {} };

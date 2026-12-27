@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
 
 import type { Question } from "../api.ts";
+import type { ActionRequest } from "./action.tsx";
 
 declare const pakshiPage: { component: React.ComponentType<object> };
 
@@ -35,7 +36,7 @@ function startPage(start: Start, port: MessagePort) {
   document.documentElement.lang = language;
   document.documentElement.style.colorScheme = start.scheme;
 
-  function ask(kind: "list" | "module", key: string, input: Json) {
+  function ask(kind: "query" | "module", key: string, input: Json) {
     const { port1, port2 } = new MessageChannel();
     return new Promise<Json>((resolve, reject) => {
       port1.onmessage = ({ data }: MessageEvent<{ error: string } | { ok: Json }>) => {
@@ -52,6 +53,12 @@ function startPage(start: Start, port: MessagePort) {
     timeZone,
     ui,
     staff: { name, can: (permission: string) => permissions.includes(permission) },
+    useReport(name: string) {
+      return useQuery({
+        queryKey: ["reports.run", name],
+        queryFn: () => ask("query", "reports.run", { name }),
+      });
+    },
     useList(
       collection: string,
       {
@@ -81,7 +88,7 @@ function startPage(start: Start, port: MessagePort) {
       return useQuery({
         queryKey: ["list", input],
         enabled,
-        queryFn: () => ask("list", call ?? "", input),
+        queryFn: () => ask("query", call ?? "", input),
       });
     },
     useQuery(operation: string, input: Json) {
@@ -89,6 +96,25 @@ function startPage(start: Start, port: MessagePort) {
         queryKey: ["module", operation, input],
         queryFn: () => ask("module", operation, input),
       });
+    },
+    openAction(
+      collection: string,
+      id: string,
+      action: string,
+      initial: ActionRequest["initial"] = {},
+    ) {
+      const opener = document.activeElement;
+      // Studio returns focus to the iframe, but the browser can leave it on the frame's body.
+      if (opener instanceof HTMLElement && opener !== document.body)
+        window.addEventListener(
+          "focus",
+          () => {
+            if (opener.isConnected && document.activeElement === document.body)
+              opener.focus({ preventScroll: true });
+          },
+          { once: true },
+        );
+      port.postMessage({ kind: "action", collection, id, action, initial } satisfies ActionRequest);
     },
     openRecord: (collection: string, id: string) =>
       port.postMessage({ kind: "open", collection, id }),
@@ -103,6 +129,9 @@ function startPage(start: Start, port: MessagePort) {
   if (!root) return failed();
   root.className = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5";
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  port.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (data === "refresh") client.invalidateQueries().catch(reportError);
+  };
   createRoot(root, { onUncaughtError: failed }).render(
     <UiProvider
       language={start.locale}
