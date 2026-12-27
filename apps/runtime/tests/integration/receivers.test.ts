@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
@@ -116,12 +117,35 @@ it("counts `once` only for a message that it has somewhere to send", async () =>
   expect(await rows("SELECT id FROM pakshi_outgoing")).toHaveLength(1);
 });
 
+it("keeps sending to a new address when the previous service replies 410 late", async () => {
+  const owner = await openSchool();
+  await owner.call("receivers.set_address", { name, address: at(410) });
+  await env.SITE.fetch("https://site/hold-webhook");
+  await send({ hello: "Asha" });
+  const pending = settle();
+  try {
+    await env.SITE.fetch("https://site/webhook-received");
+    await owner.call("receivers.set_address", { name, address: at(200) });
+  } finally {
+    await env.SITE.fetch("https://site/release-webhook");
+    await pending;
+  }
+  await send({ hello: "Mira" });
+  await settle();
+  expect(await owner.call("receivers.list", {})).toMatchObject([
+    { address: at(200), isOff: false, failed: 1, canSendAgain: 1 },
+  ]);
+  const { items } = await owner.call("receivers.messages", { name, cursor: null });
+  expect(items).toContainEqual(expect.objectContaining({ state: "taken", status: 200 }));
+});
+
 it("stops at once for a service that wants no more, until somebody writes its address again", async () => {
   const olga = await openSchool();
   await olga.call("receivers.set_address", { name, address: at(410) });
   await send({ hello: "Asha" });
   await settle();
   const before = await tries();
+  await olga.call("receivers.send_again", { name });
   await send({ hello: "Ravi" });
   await settle();
   expect(await tries()).toBe(before);

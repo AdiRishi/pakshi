@@ -86,7 +86,8 @@ export const setAddress = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const at = address === null || !address.trim() ? null : yield* readAddress(address);
   yield* sql`INSERT INTO pakshi_receivers (name, address) VALUES (${name}, ${at})
-    ON CONFLICT (name) DO UPDATE SET address = excluded.address, is_off = 0`;
+    ON CONFLICT (name) DO UPDATE SET address = excluded.address, is_off = 0,
+      revision = revision + 1 WHERE address IS NOT excluded.address OR is_off = 1`;
   // An owner doesn't want them to arrive, and they may be about people.
   if (at === null)
     yield* sql`UPDATE pakshi_outgoing SET state = 'dropped', data = NULL, answer = NULL
@@ -140,8 +141,11 @@ export const sendAgain = Effect.fnUntraced(function* ({
   name,
 }: InputOf<typeof receivers, "send_again">) {
   const { sql } = yield* Database;
-  const again = yield* readIds(sql`UPDATE pakshi_outgoing SET state = 'waiting', tries = 0
-    WHERE webhook = ${name} AND state = 'failed' AND data IS NOT NULL RETURNING id`);
+  const again =
+    yield* readIds(sql`UPDATE pakshi_outgoing SET state = 'waiting', tries = 0, attempt_id = NULL
+    WHERE webhook = ${name} AND state = 'failed' AND data IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pakshi_receivers WHERE name = ${name} AND address IS NOT NULL AND is_off = 0)
+    RETURNING id`);
   const jobs = yield* Jobs;
   for (const { id } of again) yield* yield* jobs.save(sendJob, { id, webhook: name }, { key: id });
 });

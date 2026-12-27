@@ -8,6 +8,7 @@ let isSlow = false;
 let older = 0;
 let asked = 0;
 const seen = [];
+let delivery;
 /** As the Runtime refused something that the button did, with the words that it has for staff. */
 const full = {
   _tag: "Refusal",
@@ -42,6 +43,22 @@ const answers = {
 export default {
   async fetch(request, _, { props }) {
     const { pathname } = new URL(request.url);
+    if (pathname === "/hold-webhook") {
+      delivery = {};
+      return new Response();
+    }
+    if (pathname === "/webhook-received") {
+      if (!delivery.reply) {
+        delivery.received = Promise.withResolvers();
+        await delivery.received.promise;
+      }
+      return new Response();
+    }
+    if (pathname === "/release-webhook") {
+      delivery.reply?.resolve();
+      delivery = undefined;
+      return new Response();
+    }
     if (pathname === "/seen") return Response.json(seen);
     if (pathname === "/deploy") {
       ({ definitions: deployed, isSlow = false, older = 0 } = await request.json());
@@ -63,6 +80,11 @@ export default {
     if (handler === "job:flaky" && !failed) {
       failed = true;
       return Response.json({ failed: "Not yet." });
+    }
+    if (handler === "provider:webhooks.crm" && delivery) {
+      delivery.reply = Promise.withResolvers();
+      delivery.received?.resolve();
+      await delivery.reply.promise;
     }
     seen.push(handler);
     if (handler.endsWith(":broken")) return Response.json({ failed: "It is broken." });
