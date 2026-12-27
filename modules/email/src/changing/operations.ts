@@ -1,12 +1,5 @@
 import { strayBraces } from "@repo/definition/check";
-import {
-  findText,
-  isPlural,
-  type Reader,
-  readerOf,
-  type Said,
-  write,
-} from "@repo/definition/texts";
+import { findText, isPlural, type Reader, type Said, write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
@@ -51,10 +44,8 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     const found = (yield* all).find((one) => one.id === id);
     return found ?? (yield* none());
   });
-  const readerIn = Effect.fnUntraced(function* (language: string) {
-    const { definition } = (yield* Call).release;
-    return definition.languages.includes(language) ? readerOf(language, definition) : yield* none();
-  });
+  const readerIn = (kind: Template<Services>, language: string) =>
+    kind.languages.includes(language) ? Effect.succeed(kind.readerFor(language)) : none();
 
   const draw = Effect.fnUntraced(function* ({
     id,
@@ -62,7 +53,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     texts,
   }: InputOf<typeof email, "preview">) {
     const kind = yield* find(id);
-    const reader = yield* readerIn(language);
+    const reader = yield* readerIn(kind, language);
     const staff = yield* staffReader;
     if (!texts) return yield* drawEmail(kind, reader);
     const { own, problems } = check(kind, texts, { reader, staff, path: "texts" });
@@ -73,17 +64,16 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     list: Effect.fn("email.list")(function* () {
       const reader = yield* staffReader;
       const changed = yield* readChanged;
-      return (yield* all).map(({ id, title, when }) => ({
+      return (yield* all).map(({ id, title, when, languages }) => ({
         id,
         title: write(title, reader),
         when: write(when, reader),
-        changed: changed(id),
+        changed: changed(id, languages),
       }));
     }),
     open: Effect.fn("email.open")(function* ({ id }: InputOf<typeof email, "open">) {
       const kind = yield* find(id);
       const staff = yield* staffReader;
-      const { languages } = (yield* Call).release.definition;
       return {
         id,
         title: write(kind.title, staff),
@@ -94,9 +84,9 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
           label: write(label, staff),
         })),
         languages: yield* Effect.forEach(
-          languages,
+          kind.languages,
           Effect.fnUntraced(function* (language) {
-            const reader = yield* readerIn(language);
+            const reader = kind.readerFor(language);
             return {
               language,
               ...(yield* readOwnTexts(kind, language)),
@@ -116,7 +106,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
       const looked = yield* Effect.forEach(
         Object.entries(texts),
         Effect.fnUntraced(function* ([language, changes]) {
-          const reader = yield* readerIn(language);
+          const reader = yield* readerIn(kind, language);
           const edited = emailPlaces.flatMap((place) => {
             const change = changes[place];
             return change ? [{ place, ...change }] : [];

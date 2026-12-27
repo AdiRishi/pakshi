@@ -8,6 +8,8 @@ import { withAddresses } from "./addresses.ts";
 export type OwnTexts = { readonly [Place in EmailPlace]?: string };
 
 export type Template<Services = never> = ShownEmail<Services> & {
+  readonly languages: readonly string[];
+  readonly readerFor: (language: string) => Reader;
   readonly defaults?: (reader: Reader) => OwnTexts;
 };
 

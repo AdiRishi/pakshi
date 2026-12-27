@@ -11,10 +11,12 @@ import { type Template, writeEmail } from "./writing/write.ts";
 
 type Named = InputOf<typeof email, "send_named">;
 
-function template(name: string, message: SiteEmailMessage, first: string) {
+function template(name: string, message: SiteEmailMessage, definition: SiteDefinition) {
   const { title, when, editable, example, revision, defaults } = message;
+  const first = definition.languages[0];
+  const languages = definition.languages.filter((tag) => Object.hasOwn(defaults, tag));
   const base = defaults[first]!;
-  const inLanguage = (reader: Reader) => defaults[reader.tag] ?? base;
+  const inLanguage = (reader: Reader) => defaults[reader.tag]!;
   const write = (values: Named["values"], reader: Reader) => {
     const rows = Object.entries(inLanguage(reader).facts).map(([key, label]): EmailRow => [
       label,
@@ -28,6 +30,8 @@ function template(name: string, message: SiteEmailMessage, first: string) {
     to: "visitors",
     title,
     when,
+    languages,
+    readerFor: (language) => readerOf(languages.includes(language) ? language : first, definition),
     canChange: editable,
     labels: { ...Object.fromEntries(Object.keys(example).map((key) => [key, key])), ...base.facts },
     texts: {},
@@ -45,9 +49,15 @@ export function templatesFor<Services>(emails: () => readonly ShownEmail<Service
     const { email, languages } = definition;
     if (!email) return [];
     return [
-      ...emails().filter((one) => isSent(one, definition)),
+      ...emails()
+        .filter((one) => isSent(one, definition))
+        .map((one) => ({
+          ...one,
+          languages,
+          readerFor: (language: string) => readerOf(language, definition),
+        })),
       ...Object.entries(email.messages ?? {}).map(([name, message]) =>
-        template(name, message, languages[0]),
+        template(name, message, definition),
       ),
     ];
   });
@@ -79,8 +89,8 @@ export const namedLetter = Effect.fnUntraced(function* ({
   }
   if (Object.keys(values).length !== Object.keys(example).length)
     return yield* invalid("values", "Only include values declared in the message example.");
-  const reader = readerOf(language, definition);
-  const kind = template(name, message, definition.languages[0]);
-  const own = yield* readOwnTexts(kind, language);
+  const kind = template(name, message, definition);
+  const reader = kind.readerFor(language);
+  const own = yield* readOwnTexts(kind, reader.tag);
   return writeEmail(kind, kind.write(values, reader), reader, own.texts);
 });

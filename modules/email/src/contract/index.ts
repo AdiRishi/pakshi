@@ -111,7 +111,7 @@ export const email = contract("email", {
       reads: true,
     }),
     open: operation({
-      says: "One email with its sentences in every language of the site, for somebody who changes them.",
+      says: "One email with its sentences in each language it supports, for somebody who changes them.",
       input: { id: Schema.String },
       output: Schema.Struct({
         ...about,

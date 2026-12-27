@@ -70,7 +70,12 @@ it("sends the confirmation and tutor notice once each for the same booking", asy
       subject: "Réservation",
       text: expect.stringContaining("Bonjour Ada\n\nPlaces\n1"),
     },
-    { to: notice.to, subject: "New student", text: expect.stringContaining("Student\nAda") },
+    {
+      to: notice.to,
+      subject: "New student",
+      text: expect.stringContaining("Student\nAda"),
+      html: expect.stringContaining('lang="en"'),
+    },
   ]);
 });
 
@@ -129,19 +134,11 @@ it("keeps the original confirmation through a failed delivery and a new release"
   ]);
 });
 
-it("checks staff preferences again at delivery and keeps the original permission on retry", async () => {
-  const staff = [
-    { email: "tutor@school.example", language: null, permissions: ["people.read"] as const },
-    { email: "former@school.example", language: null, permissions: ["people.read"] as const },
-  ];
-  const site = await openSite({ staff });
+it("refuses to change the staff permission on a retry even if nobody has it", async () => {
+  const site = await openSite();
   await site.publishMessages(messages);
   const request = { ...notice, to: { staff: "people.read" } };
-  await site.ask("email.send_named", request);
-  staff.pop();
-  expect(await site.emails()).toMatchObject([
-    { to: "tutor@school.example", subject: "New student" },
-  ]);
+  expect(await site.ask("email.send_named", request)).toEqual({ ok: null });
   expect(
     await site.ask("email.send_named", { ...request, to: { staff: "people.edit" } }),
   ).toMatchObject({
@@ -157,6 +154,43 @@ async function confirmationId(site: Site) {
   if (!found) throw new Error("Booking confirmation is missing from the staff email list.");
   return found.id;
 }
+
+const englishOnly = {
+  "booking.confirmed": {
+    ...confirmation,
+    example: { student: "Lee", clay: 500 },
+    defaults: { en: { ...confirmation.defaults.en, facts: { clay: "Clay in grams" } } },
+  },
+};
+
+it("uses the fallback language for staff edits and numeric facts together", async () => {
+  const site = await openSite();
+  await site.publishMessages(englishOnly);
+  const id = await confirmationId(site);
+  const opening = { from: null, to: "Welcome {student}" };
+  await site.asStaff("email.change", { id, texts: { en: { opening } } }, asEditor);
+  await site.ask("email.send_named", { ...booking, values: { student: "Ada", clay: 1200 } });
+  expect(await site.emails()).toMatchObject([
+    { text: expect.stringContaining("Welcome Ada\n\nClay in grams\n1,200") },
+  ]);
+});
+
+it("only offers, previews and saves languages the message declares", async () => {
+  const site = await openSite();
+  await site.publishMessages(englishOnly);
+  const id = await confirmationId(site);
+  const opened = await site.asStaff("email.open", { id }, asEditor);
+  expect(opened.languages.map(({ language }) => language)).toEqual(["en"]);
+  expect(await site.ask("email.preview", { id, language: "fr" }, asEditor)).toMatchObject({
+    refused: { code: "not_found" },
+  });
+  const opening = { from: null, to: "Bienvenue {student}" };
+  expect(
+    await site.ask("email.change", { id, texts: { fr: { opening } } }, asEditor),
+  ).toMatchObject({
+    refused: { code: "not_found" },
+  });
+});
 
 it("uses the French staff copy for preview and delivery while keeping the booked seats", async () => {
   const site = await openSite();

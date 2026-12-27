@@ -45,12 +45,11 @@ export const readOwnTexts = Effect.fnUntraced(function* (
 /** The languages of the site in which each email has words of the staff. */
 export const readChanged = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const { languages } = (yield* Call).release.definition;
   const rows = yield* Effect.orDie(
     readLanguages(sql`SELECT DISTINCT email, language FROM email_texts`),
   );
   const byEmail = Map.groupBy(rows, ({ email }) => email);
-  return (email: string) =>
+  return (email: string, languages: readonly string[]) =>
     languages.filter((tag) =>
       byEmail.get(email)?.some(({ language }) => language === tag || language === mainOf(tag)),
     );
