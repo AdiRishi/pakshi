@@ -73,6 +73,16 @@ it("keeps each page apart when somebody goes from one to another and back", asyn
   expect(await draftOf("about")).toMatchObject({ motto: "Everybody learns" });
 });
 
+it("doesn't sign somebody out again when they go back", async () => {
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await page.getByRole("button", { name: /Your account$/u }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/studio\/orders$/u);
+});
+
 it("keeps what somebody writes while a film is on its way", async () => {
   const page = await openStudio();
   await openPage(page, "Website", "About us");
