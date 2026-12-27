@@ -64,6 +64,25 @@ it("renews only the new member when a restored active membership lost its cancel
   expect(await ben.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
 });
 
+it("keeps a restored renewal on hold when the same provider loses its keys", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  const restore = await site.backUp();
+  const [plan] = await asha.plans();
+  if (!plan) throw new Error("No plan to cancel");
+  await asha.send(plan.manageUrl, [["do", "stop"]]);
+  expect(await asha.plans()).toMatchObject([{ renewal: "off" }]);
+
+  site.retireProvider("pretend");
+  await restore();
+  const restored = await asha.plans();
+  site.emails.length = 0;
+  await site.advance(35 * day);
+  expect(site.emails).toEqual([]);
+  expect(restored).toMatchObject([{ renewal: "held" }]);
+});
+
 it("credits a renewal proved by the bank without authorizing the following month", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
