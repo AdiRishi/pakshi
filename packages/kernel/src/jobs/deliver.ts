@@ -89,7 +89,13 @@ const complete = Effect.fnUntraced(function* (
           due_at = ${outcome.againAt ?? now + firstRetry * 2 ** claim.failures}
           WHERE ${claim.current} RETURNING id`
         : yield* sql`DELETE FROM pakshi_jobs WHERE ${claim.current} RETURNING id`;
-    if (!changed.length) return "superseded" as const;
+    if (!changed.length) {
+      // A successful retry can schedule its next step under the same key.
+      if (outcome.status === "done" && attempts > 1)
+        yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id} AND revision = ${claim.revision}
+          AND status = 'retrying' AND attempts < ${attempts}`;
+      return "superseded" as const;
+    }
   }
   if (outcome.status === "done") {
     yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`;

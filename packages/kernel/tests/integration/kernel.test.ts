@@ -110,7 +110,7 @@ it("tries for almost six hours, and staff see the end of it", async () => {
   expect(await kitchen.waiting()).toEqual([]);
 });
 
-it("keeps a job until the time that it names, however often, as one that was tried", async () => {
+it("counts each requested delay without exhausting the retry budget", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();
   await kitchen.ask("kitchen.order", { dish: "dal" });
