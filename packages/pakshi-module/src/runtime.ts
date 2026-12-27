@@ -1,4 +1,4 @@
-import type { Call, Module, Modules } from "@repo/module/added";
+import type { Call, GivenServices, Module, Modules } from "@repo/module/added";
 import type { AddedOperationName, AnyOperations, Contract } from "@repo/module/contract";
 import { ask as askRuntime, type Database, type Refusal } from "@repo/module/runtime";
 import type * as Effect from "effect/Effect";
@@ -24,7 +24,9 @@ export { Call, defineModule, Jobs, type Modules, optionsOf, Site } from "@repo/m
 export { newSecret } from "@repo/definition/values";
 
 export type { Module };
-export type FindAttention<Services> = NonNullable<Module<Services>["attention"]>;
+export type FindAttention<Services extends GivenServices | Call> = NonNullable<
+  Module<Services>["attention"]
+>;
 
 /** Ask as the business. An installed module cannot ask for a staff-only operation. */
 export const ask: <Operations extends AnyOperations, Name extends AddedOperationName<Operations>>(

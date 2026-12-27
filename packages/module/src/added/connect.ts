@@ -86,7 +86,7 @@ const servicesOf = ({ storage, address }: AddedHost) => {
           );
           const answer = yield* valueOf(yield* fromNow(() => ask(name, sent, { isInside })));
           return yield* Effect.orDie(
-            Schema.decodeUnknownEffect(Schema.toCodecJson(schemas.output))(answer),
+            Schema.decodeEffect(Schema.toCodecJson(schemas.output))(answer),
           );
         }),
       });
