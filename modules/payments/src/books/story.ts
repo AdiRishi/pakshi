@@ -42,6 +42,7 @@ export const Note = Schema.TaggedUnion({
   counted: { amount: Amount },
   /** The owner won, so the buyer doesn't have this from their bank any more. */
   owed_again: { amount: Amount },
+  checked_transfer: { staff: Text, taken: Text, same: Schema.Boolean },
   /** What the provider gave back was for a refund that staff had marked, so another one is owed. */
   was_marked: { staff: Text, amount: Amount, provider: Text },
   /** Money was taken back, and somebody decided that nothing else changes. */
@@ -93,6 +94,7 @@ export const Alert = Schema.TaggedUnion({
    * `marked`, of which staff had said that it went back.
    */
   which_refund: { taken: Text, amount: Amount, provider: Text, marked: OfTwo, owed: OfTwo },
+  refund_match: { taken: Text, requested: Text, amount: Amount, provider: Text, since: Schema.Int },
   /** A dispute brought money back to a sale that somebody had cancelled. */
   won_back: { amount: Amount },
   /** The provider has money that this database knows nothing about. `back` is what went back of it. */

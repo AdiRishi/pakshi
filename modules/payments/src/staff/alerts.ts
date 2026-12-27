@@ -74,7 +74,7 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
   const { sql } = yield* Database;
   const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
-      EXISTS (SELECT 1 FROM payments_refunds r WHERE r.id = a.alert ->> 'refund'
+      EXISTS (SELECT 1 FROM payments_refunds r WHERE r.id = coalesce(a.alert ->> 'refund', a.alert ->> '$.owed.refund')
         AND r.generation <> (${restoreGeneration(sql)})) AS restored,
       coalesce(p.buyer_name, p.buyer_email, s.buyer_name, s.buyer_email) AS buyer, a.alert, a.at
     FROM payments_attention a LEFT JOIN payments p ON p.id = a.payment_id
@@ -84,9 +84,9 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
     LIMIT ${limit}`);
   const all = alerts
     .toSorted((one, other) => other.at - one.at)
-    .map(({ restored, ...row }) => {
+    .map((row) => {
       const alert = Option.getOrNull(readAlert(row.alert));
-      if (restored && alert && "refund" in alert)
+      if (row.restored && alert && "refund" in alert)
         return {
           ...row,
           alert: { _tag: "refund_restored", refund: alert.refund, amount: alert.amount } as const,
@@ -110,16 +110,19 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
   const theirs = yield* staffReader;
   const timeZone = yield* siteTimeZone;
   const alerts = yield* openAlerts(50, about);
-  return alerts.map(({ alert, sale, ...row }) => ({
+  return alerts.map(({ alert, sale, restored, ...row }) => ({
     ...row,
     words: write(sayAlert(alert, timeZone, sale), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
     canTryAgain:
-      alert?._tag !== "refund_restored" &&
+      !restored &&
+      alert?._tag !== "refund_match" &&
       (alert?._tag !== "refund_by_hand" || alert.provider !== takenByHand),
     isUncounted: alert?._tag === "uncounted",
     wantsDecision: wantsDecision(alert),
     asksWhichRefund: alert?._tag === "which_refund",
+    refundMatch:
+      alert?._tag === "refund_match" ? { requested: alert.requested, taken: alert.taken } : null,
   })) satisfies Alerts;
 });
 
@@ -130,7 +133,10 @@ export const refundsOf = Effect.fnUntraced(function* (payments: readonly string[
   const { sql } = yield* Database;
   const alerts = yield* alertsAbout(isOneOf(sql, "a.payment_id", payments));
   const problems = alerts
-    .filter(({ refund, asksWhichRefund }) => refund !== null || asksWhichRefund)
+    .filter(
+      ({ refund, asksWhichRefund, refundMatch }) =>
+        refund !== null || asksWhichRefund || refundMatch !== null,
+    )
     .map(({ words }) => words);
   // The sentences have amounts in them, and whoever packs an order may not see any.
   const unseen = problems.length > 0 && !seesAmounts(yield* Call);
@@ -192,6 +198,8 @@ export const findAttention: FindAttention<Modules> = Effect.gen(function* () {
 export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {
   const { sql, solved } = yield* Books;
   const [taken] = yield* openAlerts(1, sql`a.about = ${about}`);
+  if (taken?.alert?._tag === "refund_match")
+    return yield* staffRefusal("condition", forStaff.said("refund.changed"));
   if (taken?.alert?._tag === "refund_restored")
     return yield* staffRefusal(
       "condition",

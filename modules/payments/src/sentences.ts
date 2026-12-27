@@ -65,6 +65,8 @@ export const sayNote = Note.match({
   taken_back: ({ cause }) => sayCause(cause),
   counted: ({ amount }) => said("note.counted", { amount }),
   owed_again: ({ amount }) => said("note.owed_again", { amount }),
+  checked_transfer: ({ staff, taken, same }) =>
+    said(same ? "note.same_transfer" : "note.separate_transfer", { staff, taken }),
   was_marked: ({ staff, amount, provider }) => said("note.was_marked", { staff, amount, provider }),
   left_as_it_is: ({ staff }) => said("note.left_as_it_is", { staff }),
   dispute_decided: ({ amount, decided }) => decision(amount, decided),
@@ -108,6 +110,8 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         said("alert.decide"),
         pauses ? said("alert.pauses") : null,
       ),
+    refund_match: ({ amount, provider, taken, since }) =>
+      said("alert.refund_match", { amount, provider, taken, moment: { moment: since, timeZone } }),
     which_refund: ({ amount, provider, marked, owed }) =>
       together(
         said("alert.which_refund", { amount, provider }),

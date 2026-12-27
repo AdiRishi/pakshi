@@ -8,7 +8,7 @@ export const en = {
   "did.money.give_back": "Refunded money for {thing} that Pakshi couldn't write down",
   "did.money.refund_again": "Tried a refund for {thing} again",
   "did.money.refund_is_done": "Marked a refund for {thing} as paid back by hand",
-  "did.money.refund_was_marked": "Said which refund for {thing} had been paid back by hand",
+  "did.money.refund_was_marked": "Identified the refund for {thing}",
   "did.money.solved": "Marked a problem with {thing} as solved",
   "did.money.stop": "Stopped {thing}",
   "did.payments.cancel": "Stopped {thing}",
@@ -118,6 +118,8 @@ export const en = {
     "Give it back another way, for example by bank transfer, and then say at the payment that it's done.",
   "alert.refund_unseen":
     "Money has to go back to the buyer, and that needs somebody. Whoever sees money finds it under Payments.",
+  "alert.refund_match":
+    "{provider} returned {amount} under reference {taken}. Check the bank records. Was this the refund requested on {moment} or a separate return? Pakshi has counted one refund so far.",
   "alert.refund_restored":
     "Pakshi can't confirm whether {amount} went back after the backup. Check the payment provider and bank records before issuing any refund. Mark it as refunded only after you verify the transfer.",
   "alert.refund_unclear":
@@ -198,6 +200,8 @@ export const en = {
   "pretend.bounce": "Pay, and the bank says no after 3 days",
   "pretend.leave": "Go back without paying",
   "pretend.over": "This page is closed.",
+  "note.same_transfer": "{staff} confirmed that {taken} covers the original refund.",
+  "note.separate_transfer": "{staff} confirmed that {taken} was a separate refund.",
   "note.was_marked":
     "{staff} says that the {amount} from {provider} was for the refund that was marked as given back. The other {amount} is still due.",
   "alert.which_refund":

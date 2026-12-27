@@ -61,7 +61,10 @@ export const orderPayments = `SELECT id, goods, amount, refunded,
 export const stillGoingBack = Effect.fnUntraced(function* (payments: readonly string[]) {
   const { sql } = yield* Books;
   const rows = yield* readIds(sql`SELECT source AS id FROM payments_refunds
-    WHERE ${isOneOf(sql, "source", payments)} AND state <> 'done'`);
+    WHERE ${isOneOf(sql, "source", payments)} AND state <> 'done'
+    UNION ALL SELECT payment_id FROM payments_attention
+    WHERE solved_at IS NULL AND alert ->> '_tag' = 'refund_match'
+      AND ${isOneOf(sql, "payment_id", payments)}`);
   return new Set(rows.map(({ id }) => id));
 });
 

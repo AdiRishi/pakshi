@@ -182,6 +182,24 @@ export const words = inLanguages({
         why: "Nobody can pay this any more afterwards. If it is for a membership, that one stops renewing.",
         saved: "The money goes back",
       },
+      same: {
+        action: "Same refund",
+        title: "Confirm one refund?",
+        why: "The provider return covers the original refund. No money will be sent.",
+        saved: "One refund recorded",
+      },
+      separate: {
+        action: "Separate refunds",
+        title: "Record a separate return?",
+        why: "The provider return is separate. Check the original refund if it is still open. No money will be sent.",
+        saved: "Provider return recorded separately",
+      },
+      verifyMarked: {
+        action: "Confirm the marked refund",
+        title: "Was this the marked refund?",
+        why: "The other refund will stay on hold for verification. No money will be sent.",
+        saved: "The other refund needs verification",
+      },
       wasMarked: {
         action: "Send the other one",
         title: "Send the other one now?",
@@ -416,6 +434,24 @@ export const words = inLanguages({
         title: "Rembourser cet argent ?",
         why: "Ensuite, plus personne ne pourra payer ceci. Si c'est pour un abonnement, il ne se renouvellera plus.",
         saved: "L'argent est en route vers l'acheteur",
+      },
+      same: {
+        action: "Même remboursement",
+        title: "Confirmer un seul remboursement ?",
+        why: "Le prestataire a effectué le remboursement initial. Aucun argent ne sera envoyé.",
+        saved: "Un seul remboursement enregistré",
+      },
+      separate: {
+        action: "Remboursements distincts",
+        title: "Enregistrer un remboursement distinct ?",
+        why: "Le remboursement du prestataire est distinct. Vérifiez le remboursement initial s'il reste en attente. Aucun argent ne sera envoyé.",
+        saved: "Remboursement du prestataire enregistré séparément",
+      },
+      verifyMarked: {
+        action: "Confirmer le remboursement marqué",
+        title: "Était-ce le remboursement marqué ?",
+        why: "L'autre remboursement restera en attente de vérification. Aucun argent ne sera envoyé.",
+        saved: "L'autre remboursement reste à vérifier",
       },
       wasMarked: {
         action: "Envoyer l'autre",

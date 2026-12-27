@@ -8,14 +8,19 @@ import { doAt, sendRefundJob } from "../jobs.ts";
 import { totalOf } from "../rules/money.ts";
 import { planTaken } from "../rules/returns.ts";
 
-/** Takes money that is gone from the payments that have it. `total` is less if they have less. */
-export const takeOut = Effect.fnUntraced(function* ({ id: source }: Payment, amount: number) {
-  const { payments, holdings } = yield* Books;
+/** Reserve the available balance without reporting an unverified second transfer. */
+export const reserveReturn = Effect.fnUntraced(function* (source: string, amount: number) {
+  const { holdings } = yield* Books;
   const took = planTaken(source, yield* holdings.from(source), amount);
   const total = totalOf(took);
   for (const one of took) yield* holdings.take(one.payment, source, one.amount);
-  yield* payments.addRefunded(source, total);
   return { took: took.map((one) => ({ ...one, refund: null })), total };
+});
+
+export const takeOut = Effect.fnUntraced(function* ({ id }: Payment, amount: number) {
+  const reserved = yield* reserveReturn(id, amount);
+  yield* (yield* Books).payments.addRefunded(id, reserved.total);
+  return reserved;
 });
 
 /** Another refund for a part of this one, whose number is `count` among those of its payment. */

@@ -110,6 +110,8 @@ const Alerts = Schema.Array(
      * had marked (`money.refund_was_marked`), or for the other one (`money.solved`).
      */
     asksWhichRefund: Schema.Boolean,
+    /** The provider return could be the restored refund or a separate transfer. */
+    refundMatch: Schema.NullOr(Schema.Struct({ requested: Schema.String, taken: Schema.String })),
   }),
 );
 export type Alerts = typeof Alerts.Type;
@@ -433,8 +435,12 @@ export const money = contract("money", {
       thing: "payment",
     }),
     refund_was_marked: operation({
-      says: "Says that what the provider gave back was the refund that staff had marked. The other refund is still due.",
-      input: { about: Schema.String },
+      says: "Identifies the refund covered by a provider return.",
+      input: {
+        about: Schema.String,
+        /** Required only for refundMatch. Neither choice sends money. */
+        match: Schema.optionalKey(Schema.Literals(["same", "separate"])),
+      },
       output: Schema.Void,
       who: refunding,
       thing: "payment",
