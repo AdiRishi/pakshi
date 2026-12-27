@@ -65,8 +65,16 @@ it("finds what is published now, and nothing else", async () => {
   await site.publish("essays", { body: "Rage keeps you awake." }, { id: bed });
   // The index still knows the old text here, and the withdrawn entry must not show.
   expect(await site.find("water")).toEqual([]);
+  await site.draft("essays", { title: "Late nights", body: "Caffeine delays sleep." }, { id: bed });
   await site.settle();
-  expect((await site.find("furious"))[0]?.passage.text).toBe("Rage keeps you awake.");
+
+  expect(await site.find("furious", { visitor: true })).toMatchObject([
+    {
+      entry: { title: "Early to bed", body: "Rage keeps you awake." },
+      passage: { text: "Rage keeps you awake." },
+    },
+  ]);
+  expect(await site.find("caffeine", { visitor: true })).toEqual([]);
 
   await site.delete("essays", bed);
   await site.settle();

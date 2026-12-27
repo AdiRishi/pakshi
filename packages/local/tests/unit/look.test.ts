@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 
-import { lookIn } from "../src/look.ts";
+import { lookIn } from "../../src/look.ts";
 
-it("reads the colours, letters and corners of a stylesheet as a mail program knows them", () => {
-  const { look, problems } = lookIn(`
+it("keeps the light palette, type and corner radius in email", () => {
+  const { look } = lookIn(`
     @import "tailwindcss";
     @custom-variant dark (&:is(.dark *));
     @theme inline {
@@ -19,7 +19,6 @@ it("reads the colours, letters and corners of a stylesheet as a mail program kno
       --border: rgb(0 0 0 / 10%);
       --radius: var(--corner, 0.625rem);
       --muted-foreground: var(--missing, rgb(var(--none, 1 2 3)));
-      --font-heading: x(a;color:red);
     }
     .dark { --background: #000; }
     @media (width < 40rem) { :root { --radius: 0; } }
@@ -34,6 +33,10 @@ it("reads the colours, letters and corners of a stylesheet as a mail program kno
     radius: "10px",
     font: '"Sofia Sans Variable", sans-serif',
   });
-  // Nothing of it can end the style of an email and begin another one.
-  expect(problems).toEqual([expect.stringContaining("Emails leave out --font-heading")]);
+});
+
+it("omits an invalid heading font and names the token the author needs to fix", () => {
+  const { look, problems } = lookIn(":root { --font-heading: x(a;color:red); }");
+  expect(look.headingFont).toBeUndefined();
+  expect(problems).toContainEqual(expect.stringContaining("--font-heading"));
 });
