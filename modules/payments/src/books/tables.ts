@@ -40,8 +40,6 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_for ON payments (for_collection, for_id)`,
     `CREATE INDEX payments_of_subscription ON payments (subscription_id, created_at)`,
     `CREATE INDEX payments_latest ON payments (coalesce(paid_at, created_at), id)`,
-    `CREATE INDEX payments_bills ON payments (coalesce(paid_at, created_at), id)
-      WHERE state = 'open' AND (for_id IS NOT NULL OR renewal = 1)`,
     `CREATE INDEX payments_failed ON payments (coalesce(paid_at, created_at), id)
       WHERE failed_at IS NOT NULL`,
     `CREATE INDEX payments_refunded ON payments (coalesce(paid_at, created_at), id)
@@ -128,8 +126,6 @@ export const migrations: Migrations = [
     `CREATE TABLE payments_cards (
       method TEXT NOT NULL, provider TEXT NOT NULL, account TEXT NOT NULL,
       PRIMARY KEY (method, provider, account)) STRICT, WITHOUT ROWID`,
-
-    `CREATE TABLE payments_gone (collection TEXT NOT NULL, id TEXT NOT NULL) STRICT`,
 
     `CREATE TABLE payments_refunds (
       id TEXT PRIMARY KEY, request TEXT NOT NULL, payment_id TEXT NOT NULL, source TEXT NOT NULL,
