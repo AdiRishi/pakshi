@@ -39,6 +39,8 @@ npx @pakshi/cli@latest host
 
 Use the same account, name and token. A completed installation can update without another prompt. The command updates the engine, edge and management website. Existing sites keep their Runtime until you roll out a version.
 
+Omit `--approved-runtime-additions` to keep the installation's current approvals. Pakshi refuses an upgrade if a replacement list omits an `added-modules.js` hash needed for the current release, the new release or recovery.
+
 Under **Installation**, choose **Try it on a site**. Verify that site's live version, pages and Studio before selecting **Give it to all**. Pakshi updates four sites at a time. Check the counts and any refusals. A site that needs a newer SDK may need a new deployment. To return to an earlier version, use **Go back to it** on that version.
 
 ## Recover access or change the token

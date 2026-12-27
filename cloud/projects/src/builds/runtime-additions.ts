@@ -34,6 +34,6 @@ export const readRuntimeAdditions = Effect.fnUntraced(function* (project: Projec
   const { approvedRuntimeAdditions, prefix } = yield* Platform;
   if (approvedRuntimeAdditions?.includes(hash) || onlyStudioPages(code)) return code;
   return yield* new ProjectRefused({
-    reason: `The organization has not approved ${addedModulesFile} (SHA-256 ${hash}). Ask the operator to review .cloudflare/output/v1/${addedModulesFile} and verify its SHA-256 independently. To approve it, run \`npx @pakshi/cli host --name ${prefix} --approved-runtime-additions <hashes>\` with the full comma-separated list. Keep approvals for versions still in use, then retry.`,
+    reason: `The organization has not approved ${addedModulesFile} (SHA-256 ${hash}). This hash may belong to an earlier build. Ask the operator to review .cloudflare/output/v1/${addedModulesFile} from the build that produced it and independently verify the file's SHA-256. To approve it, run \`npx @pakshi/cli host --name ${prefix} --approved-runtime-additions <hashes>\` with the full comma-separated list. Include prior approvals needed for rollout or recovery, then retry.`,
   });
 });
