@@ -3,8 +3,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { openProjectToBackUp } from "../cloud/backup.ts";
-import { missingFiles } from "../erased.ts";
 import type { Answer } from "../output.ts";
+import { missingFiles } from "../restore-source.ts";
 import { withSiteOrProject } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
 

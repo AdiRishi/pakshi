@@ -200,6 +200,7 @@ const backup = HttpApiGroup.make("backup")
     HttpApiEndpoint.get("erased", "/backup/erased", {
       success: Schema.Struct({
         source: Schema.NullOr(Schema.String),
+        staffRevision: Schema.NullOr(Sha256),
         accounts: Texts,
         files: Texts,
       }),

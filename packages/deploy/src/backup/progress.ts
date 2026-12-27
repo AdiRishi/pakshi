@@ -53,7 +53,7 @@ export const checkRestoreLaunch = Effect.fnUntraced(function* <E, R>(
   if (backup === undefined)
     return yield* new RestoreRefused({
       reason:
-        "This site has data from an unfinished restore. Run `npx pakshi restore` again with the same folder to check erasures before going online.",
+        "This site has data from an unfinished restore. Run `npx pakshi restore` again with the same folder to check the original site before going online.",
     });
   yield* readProgress(ask, backup);
 });

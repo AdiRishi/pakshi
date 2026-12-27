@@ -1,4 +1,5 @@
 import { ownFolder } from "../deployment-api/deployers.ts";
+import { sha256 } from "../values/secrets.ts";
 
 export const nights = `${ownFolder}backups/`;
 export const erasedAccounts = `${ownFolder}erased/`;
@@ -8,6 +9,18 @@ export const backupClass = "NightlyBackup";
 export const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 export const readMigrationsSql = `SELECT module, max(number) AS number FROM pakshi_migrations GROUP BY module`;
+
+/** Replacing an invitation gives it a new ID. Only assigned roles can restore a grant. */
+export const readStaffGrantsSql = `WITH roster AS (
+  SELECT 'member' AS kind, id, role FROM staff_users
+  UNION ALL SELECT 'invitation', id, role FROM staff_invitations
+)
+SELECT json_array(kind, id, role) AS entry FROM roster
+UNION ALL SELECT json_array('role', id, can) FROM staff_roles WHERE id IN (SELECT role FROM roster)
+ORDER BY entry`;
+
+export const staffRevision = async (grants: readonly { entry: string }[]) =>
+  grants.length ? sha256(grants.map(({ entry }) => entry).join("\n")) : null;
 
 /** Everything that doesn't belong to Cloudflare or SQLite. */
 export const readSchemaSql = `SELECT type, name, sql FROM sqlite_schema WHERE sql IS NOT NULL

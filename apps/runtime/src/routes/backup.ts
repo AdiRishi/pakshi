@@ -1,7 +1,7 @@
 import type { R2Object } from "@cloudflare/workers-types";
 import { erasedIds } from "@repo/accounts/runtime";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
-import { ownFolder } from "@repo/definition/hosting";
+import { ownFolder, readStaffGrantsSql, staffRevision } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -97,7 +97,15 @@ export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls)
               .toArray()
               .map(({ id }) => "files/" + id)
           : [];
-        return { source: source ?? null, accounts: yield* Effect.orDie(erasedIds), files };
+        const grants = tables.has("staff_users")
+          ? sql.exec<{ entry: string }>(readStaffGrantsSql).toArray()
+          : [];
+        return {
+          source: source ?? null,
+          staffRevision: yield* Effect.promise(() => staffRevision(grants)),
+          accounts: yield* Effect.orDie(erasedIds),
+          files,
+        };
       }),
     )
     .handle("listFiles", () => listFiles)
