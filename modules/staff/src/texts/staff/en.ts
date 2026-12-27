@@ -132,12 +132,24 @@ export const en = {
   "role.empty": "Choose at least one thing that they can do.",
   "role.gone": "This role isn't there any more.",
   "role.inUse": "Somebody has this role. Give them another one first.",
+  "role.invitationUnavailable":
+    "The role in this invitation is unavailable. Ask an owner for a new invitation with another role.",
   "role.lost": "The role {label} can do less",
   "role.lostWhy":
     "The website no longer has this, so it isn't in the role any more: {rights}. Look at the role and save it.",
   "role.name": "Give the role a name of at most 60 characters.",
   "role.onlyOwner": "Only an owner who is signed in to Studio can do this.",
   "role.owner": "Nobody can change what an owner can do.",
+  "role.reassign": {
+    one: "One team member has no permissions. Give them another role.",
+    other: "{count} team members have no permissions. Give them another role.",
+  },
+  "role.reinvite": {
+    one: "One invitation no longer works. Cancel it and invite the person again with another role.",
+    other:
+      "{count} invitations no longer work. Cancel them and invite those people again with another role.",
+  },
+  "role.unavailable": 'The role "{id}" is unavailable',
   "roles.bookkeeper": "Bookkeeper",
   "roles.bookkeeperHelp": "Reads payments and orders, and corrects an invoice that is wrong.",
   "roles.editor": "Editor",

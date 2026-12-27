@@ -4,32 +4,16 @@ import type { InputOf } from "@repo/module/contract";
 import { Call, Database, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { describePermission, permissionsOfRole, readRoles } from "./roles.ts";
-
-const Count = Schema.Struct({ role: Schema.String, people: Schema.Int });
-
-const countPeople = Effect.gen(function* () {
-  const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Count,
-    execute: () => sql`SELECT role, count(*) AS people FROM (SELECT role FROM staff_users
-      UNION ALL SELECT role FROM staff_invitations WHERE expires_at > ${now}) GROUP BY role`,
-  });
-  return new Map((yield* read()).map(({ role, people }) => [role, people]));
-});
+import { countPeople, describePermission, permissionsOfRole, readRoles } from "./roles.ts";
 
 export const listRoles = Effect.gen(function* () {
   const { definition } = (yield* Call).release;
   const reader = yield* staffReader;
-  const people = yield* countPeople;
+  const counts = yield* countPeople;
   const all = yield* readRoles;
   return {
     roles: yield* Effect.forEach([...all.values()], ({ id, label, help, lost = [] }) =>
@@ -39,7 +23,7 @@ export const listRoles = Effect.gen(function* () {
         help: help && write(help, reader),
         can,
         lost: lost.map((one) => write(describePermission(definition, one), reader)),
-        people: people.get(id) ?? 0,
+        people: counts.get(id)?.people ?? 0,
       })),
     ),
     permissions: [...permissionsIn(definition)].map(([name, comesWith]) => ({

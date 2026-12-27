@@ -145,12 +145,25 @@ export const fr = translation<typeof en>()({
   "role.empty": "Choisissez au moins une chose que ces personnes peuvent faire.",
   "role.gone": "Ce rôle n'existe plus.",
   "role.inUse": "Quelqu'un a ce rôle. Donnez-lui-en d'abord un autre.",
+  "role.invitationUnavailable":
+    "Le rôle proposé n'est plus disponible. Demandez à un propriétaire de vous inviter à nouveau avec un autre rôle.",
   "role.lost": "Le rôle {label} permet moins",
   "role.lostWhy":
     "Le site n'a plus ceci, donc le rôle ne l'a plus non plus : {rights}. Vérifiez le rôle et enregistrez-le.",
   "role.name": "Donnez au rôle un nom de 60 caractères au plus.",
   "role.onlyOwner": "Seul un propriétaire connecté à Studio peut faire cela.",
   "role.owner": "Personne ne peut changer ce que peut faire un propriétaire.",
+  "role.reassign": {
+    one: "Un membre de l'équipe n'a plus aucune autorisation. Attribuez-lui un autre rôle.",
+    other:
+      "{count} membres de l'équipe n'ont plus aucune autorisation. Attribuez-leur un autre rôle.",
+  },
+  "role.reinvite": {
+    one: "Une invitation ne fonctionne plus. Annulez-la et invitez à nouveau la personne avec un autre rôle.",
+    other:
+      "{count} invitations ne fonctionnent plus. Annulez-les et invitez à nouveau ces personnes avec un autre rôle.",
+  },
+  "role.unavailable": "Le rôle « {id} » est indisponible",
   "roles.bookkeeper": "Comptabilité",
   "roles.bookkeeperHelp":
     "Consulte les paiements et les commandes, et corrige une facture qui n'est pas juste.",
