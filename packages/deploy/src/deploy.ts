@@ -166,7 +166,7 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
       ),
     ),
   );
-  if (!isFirst) yield* replaceLive(runtime, version);
+  if (!isFirst) yield* replaceLive(runtime, version, { once: true });
   yield* next
     .runs(version)
     .pipe(Effect.tapError(() => (isFirst ? Effect.void : restoreRuntime(site, runtime, version))));
