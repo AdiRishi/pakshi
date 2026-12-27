@@ -1,5 +1,5 @@
-import { checkLocked, namedFiles, withHiddenAmounts } from "@repo/fields";
-import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
+import { checkLocked, withHiddenAmounts } from "@repo/fields";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -10,14 +10,12 @@ import type { Change as Asked, Row } from "../contract/index.ts";
 import { keyCondition } from "../reading/get.ts";
 import { namesOnlyOf, ownerToWrite, type Condition } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import type { Change, Edit, NewRecord, Target } from "./changes.ts";
+import type { Change, Edit, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { readStored } from "./lost-private.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";
 import { checkReaders } from "./readers.ts";
-import { targeted } from "./steps.ts";
 
 /** Takes `accountId` out of the values, where the site writes it for a record of an account. */
 const ownerIn = Effect.fnUntraced(function* (
@@ -95,9 +93,14 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       yield* checkLocked(fields, {}, record.values, { mayBring: true });
       yield* checkReaders(collection, {}, record.values);
       return {
-        change: { change: "create", collection, record, mine } satisfies Change,
+        change: {
+          change: "create",
+          collection,
+          record,
+          mine,
+          files: yield* useFiles(collection, record.id, record.values),
+        } satisfies Change,
         saved: target,
-        files: yield* useFiles(collection, record.id, record.values),
       };
     }
     case "update": {
@@ -123,9 +126,9 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
           condition,
           edit,
           given: asked.values,
+          files: yield* useFiles(collection, asked.id, edit.values),
         } satisfies Change,
         saved: target,
-        files: yield* useFiles(collection, asked.id, edit.values),
       };
     }
     case "upsert": {
@@ -151,6 +154,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       return {
         change: {
           change: "upsert",
+          keyFields: Object.keys(asked.key),
           collection,
           target: found,
           record,
@@ -158,11 +162,6 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
           given: asked.values,
         } satisfies Change,
         saved: found,
-        files: yield* useFiles(
-          collection,
-          yield* existingId(collection, found, record),
-          record.values,
-        ),
       };
     }
     case "delete": {
@@ -178,25 +177,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
           forever: asked.forever === true,
         } satisfies Change,
         saved: null,
-        files: [],
       };
     }
   }
-});
-
-const readId = rowsOf(Schema.Struct({ id: Schema.String }));
-
-/** An upsert with a file has to know the record that will use it. */
-const existingId = Effect.fnUntraced(function* (
-  collection: Collection,
-  target: Target,
-  { id, values }: NewRecord,
-) {
-  if (!namedFiles(values).length) return id;
-  const { sql } = yield* Database;
-  const { text, values: bound } = targeted(target);
-  const [row] = yield* readId(
-    sql.unsafe(`SELECT e.id FROM ${identifier(collection.table)} e WHERE ${text}`, bound),
-  );
-  return row?.id ?? id;
 });

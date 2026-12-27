@@ -1,11 +1,14 @@
 import { foldText } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { foldedValues, type Stored } from "@repo/fields";
-import { Refusal } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
+import { ambiguousKey } from "../refusals.ts";
 import {
   assignment,
   type Collection,
@@ -14,6 +17,9 @@ import {
 } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf, Edit, NewRecord, Target } from "./changes.ts";
+import { useFiles } from "./files.ts";
+import { refuseLostPrivate } from "./lost-private.ts";
+import { carryOut, toPart } from "./parts.ts";
 import { deleted, mustExist, targeted, type Bound, type Step } from "./steps.ts";
 
 const toColumn = (value: Json | undefined): Bound =>
@@ -130,12 +136,10 @@ export function bringBackRecord(
   ];
 }
 
-/** With `unless`, it only saves the record if there is no such record yet. */
 function insert(
   collection: Collection,
   record: NewRecord,
   mine: string | null,
-  unless: Target | null,
   now: number,
 ): readonly Step[] {
   const { columns, more, folded } = divide(collection.fields.values(), record.values);
@@ -153,7 +157,6 @@ function insert(
     ...columns,
   ];
   const place = identifier(collection.table);
-  const there = unless && targeted(unless);
   const slugs = [...collection.fields.values()].filter(({ field }) => field.kind === "slug");
   return [
     // It was held under the same ID while somebody paid for it.
@@ -167,9 +170,8 @@ function insert(
       : []),
     {
       text: `INSERT INTO ${place} (${all.map(([column]) => identifier(column)).join(", ")})
-        SELECT ${all.map(() => "?").join(", ")}
-        ${there ? `WHERE NOT EXISTS (SELECT 1 FROM ${place} e WHERE ${there.text})` : ""}`,
-      values: [...all.map(([, value]) => value), ...(there?.values ?? [])],
+        VALUES (${all.map(() => "?").join(", ")})`,
+      values: all.map(([, value]) => value),
     },
     ...slugs.flatMap((slug) => numberSlug(collection, slug, record)),
     touch(
@@ -231,7 +233,7 @@ function numberSlug(collection: Collection, slug: StoredField, record: NewRecord
 }
 
 export const createRecord = ({ collection, record, mine }: ChangeOf<"create">, now: number) =>
-  insert(collection, record, mine, null, now);
+  insert(collection, record, mine, now);
 
 export const updateRecord = (
   { collection, target, condition, edit }: ChangeOf<"update">,
@@ -241,10 +243,27 @@ export const updateRecord = (
   ...update(collection, target, edit, now),
 ];
 
-export const upsertRecord = (
-  { collection, target, record, edit }: ChangeOf<"upsert">,
+const readId = rowsOf(Schema.Struct({ id: Schema.String }));
+
+export const upsertRecord = Effect.fnUntraced(function* (
+  { collection, target, keyFields, record, edit, given }: ChangeOf<"upsert">,
   now: number,
-): readonly Step[] => [
-  ...update(collection, target, edit, now),
-  ...insert(collection, record, target.account, target, now),
-];
+) {
+  const { sql } = yield* Database;
+  const { text, values } = targeted(target);
+  const [found, other] = yield* readId(
+    sql.unsafe(`SELECT e.id FROM ${identifier(collection.table)} e WHERE ${text} LIMIT 2`, values),
+  );
+  if (other) return yield* ambiguousKey(collection.name, keyFields);
+  const run = yield* toPart;
+  if (!found) {
+    const steps = insert(collection, record, target.account, now);
+    const files = yield* useFiles(collection, record.id, record.values);
+    return yield* carryOut([...steps.map(run), ...files]);
+  }
+  const existing = { where: { text: "e.id = ?", values: [found.id] }, account: target.account };
+  yield* refuseLostPrivate(collection, existing, given);
+  const steps = update(collection, existing, edit, now);
+  const files = yield* useFiles(collection, found.id, edit.values);
+  yield* carryOut([...steps.map(run), ...files]);
+});

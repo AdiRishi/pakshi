@@ -1,0 +1,85 @@
+import { expect, it } from "vitest";
+
+import type { Change } from "../../src/contract/index.ts";
+import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
+
+const fields = { code: text, receiver: text };
+const original = siteOf({ tickets: collection("records", fields, { unique: [["code"]] }) });
+const shared = siteOf({ tickets: collection("records", fields) });
+const first = { release: 1 };
+
+async function sharedTickets() {
+  const site = await openSite(original);
+  const asha = await site.create("tickets", { code: "G7", receiver: "Asha" });
+  await site.release(shared);
+  const tom = await site.create("tickets", { code: "G7", receiver: "Tom" });
+  return { site, asha, tom };
+}
+
+const assign = (code: string, receiver: string): Change => ({
+  change: "upsert",
+  collection: "tickets",
+  id: crypto.randomUUID(),
+  key: { code },
+  values: { receiver },
+});
+
+const ambiguous = { code: "duplicate", collection: "tickets", fields: ["code"] };
+
+it("refuses an ambiguous lookup while other ticket codes still work", async () => {
+  const { site } = await sharedTickets();
+  await expect(site.get("tickets", { code: "G7" }, {}, first)).rejects.toMatchObject(ambiguous);
+  const lee = await site.create("tickets", { code: "H8", receiver: "Lee" });
+  expect(await site.get("tickets", { code: "H8" }, {}, first)).toEqual(lee);
+});
+
+it("refuses the whole batch if an upsert would change two tickets", async () => {
+  const { site, asha, tom } = await sharedTickets();
+  const extra = creating("tickets", { code: "H8", receiver: "Lee" });
+  await expect(site.write([extra, assign("G7", "Uma")], first)).rejects.toMatchObject(ambiguous);
+  expect(await site.get("tickets", asha.id)).toEqual(asha);
+  expect(await site.get("tickets", tom.id)).toEqual(tom);
+  expect(await site.get("tickets", extra.id)).toBeNull();
+});
+
+it("keeps a photo with the owner selected after a ticket code changes in the same batch", async () => {
+  const tickets = collection(
+    "records",
+    { code: text, photo: { kind: "image", optional: true } },
+    { owned: true },
+  );
+  const site = await openSite(siteOf({ tickets: { ...tickets, unique: [["code"]] } }));
+  const asha = await site.create("tickets", { code: "G7" }, signedInAs("asha"));
+  await site.release(siteOf({ tickets }));
+  const tom = await site.create("tickets", { code: "G7" }, signedInAs("tom"));
+  const [, saved] = await site.write(
+    [
+      { change: "update", collection: "tickets", id: asha.id, values: { code: "G8" }, if: null },
+      {
+        change: "upsert",
+        collection: "tickets",
+        id: "unused",
+        key: { code: "G7" },
+        values: { accountId: "tom", photo: { $file: 0 } },
+      },
+    ],
+    { ...first, files: [new File(["photo"], "tom.png", { type: "image/png" })] },
+  );
+  expect(saved).toMatchObject({ id: tom.id, photo: { $image: { id: "file-1" } } });
+  const photo = { $image: { id: "file-1" } };
+  await expect(
+    site.create("tickets", { code: "G9", photo }, signedInAs("tom")),
+  ).resolves.toMatchObject({ photo });
+});
+
+it("lets two compatible releases assign the same ticket without creating another one", async () => {
+  const site = await openSite(original);
+  await site.release({ ...original, name: "New box office" });
+  const [[older], [newer]] = await Promise.all([
+    site.write([assign("G7", "Asha")], first),
+    site.write([assign("G7", "Tom")]),
+  ]);
+  expect(older).toMatchObject({ receiver: "Asha" });
+  expect(newer).toMatchObject({ id: older?.id, receiver: "Tom" });
+  expect(await site.count("tickets")).toBe(1);
+});

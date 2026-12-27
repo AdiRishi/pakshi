@@ -11,13 +11,13 @@ import { useFiles } from "./files.ts";
 import { describe, find, goingWith } from "./looking.ts";
 import { refuseGoing } from "./needed.ts";
 import { partsFor } from "./parts-for.ts";
-import { carryOut, type Part } from "./parts.ts";
+import { carryOut } from "./parts.ts";
 import { readNew } from "./read-values.ts";
 
-const save = Effect.fnUntraced(function* (changes: readonly Change[], more: readonly Part[] = []) {
+const save = Effect.fnUntraced(function* (changes: readonly Change[]) {
   const collections = yield* Collections.all;
   const parts = yield* partsFor(collections, changes, yield* Clock.currentTimeMillis);
-  yield* carryOut([...parts, ...more]);
+  yield* carryOut(parts);
 });
 
 const prepare = Effect.fnUntraced(function* (input: InputOf<typeof records, "prepare">) {
@@ -65,14 +65,16 @@ const hold = Effect.fnUntraced(function* ({
       const collection = yield* findCollection(name);
       const slugs = new Map(Object.entries(generatedSlugs));
       const record = { ...one, generatedSlugs: slugs, hold: { until, by } };
-      const change: Change = { change: "create", collection, record, mine };
-      return { change, files: yield* useFiles(collection, one.id, one.values) };
+      return {
+        change: "create",
+        collection,
+        record,
+        mine,
+        files: yield* useFiles(collection, one.id, one.values),
+      } satisfies Change;
     }),
   );
-  yield* save(
-    made.map(({ change }) => change),
-    made.flatMap(({ files }) => files),
-  );
+  yield* save(made);
 });
 
 /** Makes the same change to each of these records. */

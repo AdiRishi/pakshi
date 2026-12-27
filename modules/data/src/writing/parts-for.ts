@@ -63,12 +63,28 @@ export const partsFor = Effect.fnUntraced(function* (
       .map(capacityTarget);
     return rules.map((capacity) => ({ capacity, targets }));
   });
-  const making = changes.flatMap((change): readonly Part[] => [
-    ...("given" in change
-      ? [{ look: refuseLostPrivate(change.collection, change.target, change.given) }]
-      : []),
-    ...stepsOf(change, now, left).map(run),
-  ]);
+  const making = changes.flatMap((change): readonly Part[] => {
+    switch (change.change) {
+      case "create":
+        return [...createRecord(change, now).map(run), ...change.files];
+      case "update":
+        return [
+          { look: refuseLostPrivate(change.collection, change.target, change.given) },
+          ...updateRecord(change, now).map(run),
+          ...change.files,
+        ];
+      case "upsert":
+        return [{ look: upsertRecord(change, now) }];
+      case "delete":
+        return deleteRecords(change, now, left).map(run);
+      case "bringBack":
+        return bringBackRecord(change, now).map(run);
+      case "keep":
+        return keepRecord(change, now).map(run);
+      case "release":
+        return releaseHold(change, now).map(run);
+    }
+  });
   const stopping =
     stoppable.length === deletions.length
       ? followed
@@ -204,25 +220,6 @@ const accountsIn = (changes: readonly Change[]): readonly Named[] =>
       })),
     ];
   });
-
-function stepsOf(change: Change, now: number, left: LeftApproved): readonly Step[] {
-  switch (change.change) {
-    case "create":
-      return createRecord(change, now);
-    case "update":
-      return updateRecord(change, now);
-    case "upsert":
-      return upsertRecord(change, now);
-    case "delete":
-      return deleteRecords(change, now, left);
-    case "bringBack":
-      return bringBackRecord(change, now);
-    case "keep":
-      return keepRecord(change, now);
-    case "release":
-      return releaseHold(change, now);
-  }
-}
 
 function capacityTarget(change: Change): Condition {
   switch (change.change) {
