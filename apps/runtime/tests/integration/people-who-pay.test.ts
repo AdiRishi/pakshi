@@ -11,6 +11,7 @@ import {
   settle,
   siteOf,
   studioAddress,
+  type Studio,
 } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
@@ -138,6 +139,7 @@ it("ends a subscription once when its owner goes, together with the record that 
     payments: [{ title: "Stable", amount: 1000, currency: "GBP" }],
     subscriptions: [{ title: "Stable", every: "month" }],
   });
+  const before = (await handlersSeen()).length;
   await olga.call("accounts.delete", { id: accountId });
   await settle();
   for (const table of [
@@ -150,7 +152,7 @@ it("ends a subscription once when its owner goes, together with the record that 
     expect(JSON.stringify(await rows(`SELECT * FROM ${table}`))).not.toContain("ines@home.example");
   }
   expect(await states()).toEqual([{ state: "ended", ended_because: "removed" }]);
-  expect((await handlersSeen()).toSorted()).toEqual([
+  expect((await handlersSeen()).slice(before).toSorted()).toEqual([
     "event:account.deleted:Hear it",
     "event:subscription.ended:Hear it",
   ]);
@@ -217,6 +219,23 @@ it("keeps a course for somebody who has never signed in and whose bill another o
   ]);
 });
 
+async function buyCourse(staff: Studio, email: string) {
+  const { ok } = await startPlace({
+    title: "Riding course",
+    every: null,
+    opens: { courses: "all" },
+    buyer: { name: "Ines", email, place: null },
+  });
+  assert.isDefined(ok);
+  await staff.call("money.record", {
+    payment: ok.id,
+    way: "cash",
+    day: new Date().toISOString().slice(0, 10),
+    buyer: null,
+  });
+  return ok.id;
+}
+
 it("keeps a guest's paid course and notes on the existing app account after verification", async () => {
   await openSite({
     ...stable,
@@ -227,20 +246,8 @@ it("keeps a guest's paid course and notes on the existing app account after veri
   const canOpen = async (who: AppUser) =>
     (await askAsSite("access.has", { collection: "courses", id: "art" }, null, who)).json();
   expect(await canOpen(user)).toEqual({ ok: false });
-  const { ok } = await startPlace({
-    title: "Riding course",
-    every: null,
-    opens: { courses: "all" },
-    buyer: { name: "Ines", email: user.email, place: null },
-  });
-  assert.isDefined(ok);
   const staff = await openAsOwner();
-  await staff.call("money.record", {
-    payment: ok.id,
-    way: "cash",
-    day: new Date().toISOString().slice(0, 10),
-    buyer: null,
-  });
+  const payment = await buyCourse(staff, user.email);
   expect(await canOpen(user)).toEqual({ ok: false });
   const people = async () =>
     (await staff.call("accounts.list", { search: user.email, cursor: null })).items;
@@ -265,7 +272,9 @@ it("keeps a guest's paid course and notes on the existing app account after veri
   const member = await staff.call("accounts.open", { id: account.id });
   const { data } = await staff.call("accounts.copy", { id: account.id, version: member.version });
   expect(data).toMatchObject({
-    payments: [{ id: ok.id, title: "Riding course", state: "paid", amount: 1000, currency: "GBP" }],
+    payments: [
+      { id: payment, title: "Riding course", state: "paid", amount: 1000, currency: "GBP" },
+    ],
     access: [{ collection: "courses", entry: "all", kind: "payment" }],
     notes: [{ text }],
   });
@@ -280,6 +289,41 @@ it("keeps a guest's paid course and notes on the existing app account after veri
   ]);
   expect(await canOpen({ ...verified, id: "user_other" })).toEqual({ ok: false });
   expect(await canOpen({ ...verified, email: "new@home.example" })).toEqual({ ok: true });
+});
+
+it("includes every merged guest ID in backup erasures when the app deletes a user", async () => {
+  await openSite({
+    ...stable,
+    pages: { signIn: "/login" },
+    accounts: { join: "app", fields: {}, signInWith: [] },
+  });
+  const staff = await openAsOwner();
+  const deployer = await openDeployer(studioAddress);
+  const user = { id: "user_ines", email: "ines@home.example", emailVerified: false };
+  const created = await askAsSite("accounts.sync", user, null);
+  const { ok: account } = await created.json<{ ok: { id: string } }>();
+  const claimCourse = async (email: string) => {
+    await buyCourse(staff, email);
+    const { items } = await staff.call("accounts.list", { search: email, cursor: null });
+    const guest = items.find((person) => !person.hasAccount);
+    assert.isDefined(guest);
+    const verified = await askAsSite(
+      "accounts.sync",
+      { ...user, email, emailVerified: true },
+      null,
+    );
+    expect(await verified.json()).toMatchObject({ ok: { id: account.id } });
+    return guest.id;
+  };
+  const home = await claimCourse(user.email);
+  const school = await claimCourse("ines@school.example");
+  const before = (await handlersSeen()).length;
+  await askAsSite("accounts.delete_user", { userId: user.id }, null);
+  const erased = await deployer.get("/deploy/backup/erased");
+  const { accounts } = await erased.json<{ accounts: string[] }>();
+  expect(accounts.toSorted()).toEqual([account.id, home, school].toSorted());
+  await settle();
+  expect((await handlersSeen()).slice(before)).toEqual(["event:account.deleted:Hear it"]);
 });
 
 it("keeps a plan and its payments with the app user after an address change", async () => {
