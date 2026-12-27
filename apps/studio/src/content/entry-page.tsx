@@ -202,7 +202,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const nameOfKey = useKeyName(fields);
   const sharing = useSharingFields();
   const isOnline = Boolean(state?.published.length);
-  const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
+  const published = state?.published.find((one) => one.language === language);
+  const isEdited = draft.isUnsaved || !published || Boolean(state?.changed.length);
   /** What counts as soon as it is saved, such as how many there are of a product. */
   const numbers = additionsTo(name).useNumbers(id, isOnline, values);
   const hasNumbers = numbers.count > 0;
@@ -339,7 +340,6 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   });
   const usual = asksLanguage ? languagesToOffer(collection, languages, language) : languages;
   const offered = review?.kind === "asked" ? review.languages : usual;
-  const pageOnline = state?.published.find((one) => one.language === language)?.page;
 
   const recent = asked === "news" ? news : null;
   const before = recent?.before ?? (asked === "changes" ? online?.values : undefined);
@@ -413,12 +413,12 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               },
             ]
           : []),
-        ...(pageOnline
+        ...(published?.page
           ? [
               {
                 label: text.openPage,
                 icon: <ExternalLink aria-hidden />,
-                link: <Anchor href={pageOnline} target="_blank" />,
+                link: <Anchor href={published.page} target="_blank" />,
               },
             ]
           : []),

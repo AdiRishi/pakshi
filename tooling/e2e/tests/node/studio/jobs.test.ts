@@ -48,14 +48,31 @@ async function draftOf(name: string) {
   return languages[0]?.values;
 }
 
-it("changes the headline of the homepage", async () => {
+it("publishes an autosaved translation without republishing the original headline", async () => {
   const page = await openStudio();
   await openPage(page, "Website", "Homepage");
-  await page.getByLabel("Headline").fill("Come and see our school");
-  await page.getByRole("button", { name: "Publish" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  const publish = page.getByRole("button", { name: "Publish", exact: true });
+  const confirm = page.getByRole("dialog").getByRole("button", { name: "Publish" });
+  await page.getByRole("button", { name: /^French/u }).click();
+  await page.getByLabel("Headline").fill("Venez découvrir notre école");
+  await publish.click();
+  await confirm.click();
   await expect(messagesOn(page).getByText("It's online")).toBeVisible();
+  await expect(publish).toBeHidden();
+
+  await page.getByRole("button", { name: /^English/u }).click();
+  await page.getByLabel("Headline").fill("Come and see our school");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(publish).toBeVisible();
+  await publish.click();
+  await confirm.click();
+  await expect(publish).toHaveCount(0);
   expect(await visit("/")).toContain("Come and see our school");
+  const versions = await staff.call("content.versions", { collection: "homepage", id: "homepage" });
+  expect(versions.filter((version) => version.isPublished)).toMatchObject([
+    { languages: ["en-GB"] },
+    { languages: ["fr"] },
+  ]);
 });
 
 it("keeps each page apart when somebody goes from one to another and back", async () => {
