@@ -44,7 +44,10 @@ export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
   const { ask } = asker;
   return {
     about: aboutRuntime(asker),
-    erased: ask("check erasures and staff access", ({ backup }) => backup.erased()),
+    erased: ask("check erasures", ({ backup }) => backup.erased({ query: {} })),
+    restoreSource: ask("check erasures and access", ({ backup }) =>
+      backup.erased({ query: { restore: "true" } }),
+    ),
     /** The files that the site's records name now. */
     listFiles: ask("list the site's files", ({ backup }) => backup.listFiles()),
     /** What the bucket has at these keys, including any recorded checksums. */

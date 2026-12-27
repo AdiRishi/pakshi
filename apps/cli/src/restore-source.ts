@@ -13,7 +13,7 @@ class WrongCloud extends Schema.TaggedError<WrongCloud, { readonly brand: unique
   },
 ) {}
 
-/** Read current erasures and staff access from the original site. */
+/** Read current erasures and access from the original site. */
 export const readRestoreSource = Effect.fnUntraced(function* ({
   site,
   account,
@@ -22,7 +22,7 @@ export const readRestoreSource = Effect.fnUntraced(function* ({
   account: string;
 }) {
   if (Option.isSome(Schema.decodeOption(AccountId)(account)))
-    return yield* Effect.flatMap(openToBackUp(site), (source) => source.runtime.erased).pipe(
+    return yield* Effect.flatMap(openToBackUp(site), (source) => source.runtime.restoreSource).pipe(
       Effect.provideService(Account, { id: account }),
     );
   return yield* onProject(
@@ -30,12 +30,12 @@ export const readRestoreSource = Effect.fnUntraced(function* ({
     Effect.fnUntraced(function* (project) {
       if (new URL(project.site).host !== account)
         return yield* new WrongCloud({
-          message: `Sign in to ${account} to check erasures and staff access on ${site}.`,
+          message: `Sign in to ${account} to check erasures and access on ${site}.`,
         });
       const source = yield* openBackupCalls(
         project.cloud.data.openErasureDoor({ params: project.params }),
       );
-      return yield* source.erased;
+      return yield* source.restoreSource;
     }),
   );
 });

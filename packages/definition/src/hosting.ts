@@ -75,6 +75,7 @@ export {
   readMigrationsSql,
   readSchemaSql,
   readStaffGrantsSql,
+  accessRevision,
   staffRevision,
   keptNights,
   keepObjects,
