@@ -4,7 +4,8 @@
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/examples/*/{src,public,demo,spreadsheets,edition,example-content,texts}/**",
+        "$TURBO_ROOT$/examples/*/{src,public,demo,spreadsheets,edition,example-content,texts,tools,archive}/**",
+        "!$TURBO_ROOT$/examples/newspaper/archive/import/**",
         "$TURBO_ROOT$/examples/*/{package.json,pakshi.blocks.json,tsconfig.json,vite.config.ts}",
         "$TURBO_ROOT$/tooling/examples/{seed,copy}.ts",
         "$TURBO_ROOT$/pnpm-lock.yaml"
