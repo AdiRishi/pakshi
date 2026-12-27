@@ -16,6 +16,8 @@ function expectReadable(palette: ReturnType<typeof palettesFor>["light"]) {
   expectContrast("error", danger, background);
   expectContrast("button label", onAccent, accent);
   expectContrast("field border", edge, background, 3);
+  expectContrast("notice and secondary button on hover", palette.onSoft, palette.soft);
+  expectContrast("delete button on hover", palette.dangerOnSoft, palette.soft);
 }
 
 it.each([
@@ -42,16 +44,14 @@ it("keeps text, notices and controls readable in both default themes", () => {
   const { light, dark } = palettesFor();
   expect(Color(light.background).isLight()).toBe(true);
   expect(Color(dark.background).isDark()).toBe(true);
-  for (const palette of [light, dark]) {
-    expectReadable(palette);
-    expectContrast("notice", palette.text, palette.soft);
-  }
+  expectReadable(light);
+  expectReadable(dark);
 });
 
-it("keeps a single site palette in both light and dark mode", () => {
+it("keeps the site's readable colours on the page and its notices in both modes", () => {
   const look = { background: "#f7ead3", text: "#3c1a4f", accent: "#a3271b" };
   const { light, dark } = palettesFor(look);
-  expect(light).toMatchObject(look);
+  expect(light).toMatchObject({ ...look, onSoft: look.text, dangerOnSoft: light.danger });
   expect(dark).toEqual(light);
 });
 
@@ -61,6 +61,14 @@ it("overrides the accent in dark mode and inherits the site's readable text colo
   const { light, dark } = palettesFor({ ...look, dark: night });
   expect(light).toMatchObject(look);
   expect(dark).toMatchObject({ ...night, text: "#767676" });
+});
+
+it("keeps grey text on white while making a tinted account notice readable", () => {
+  const look = { background: "#ffffff", text: "#767676" };
+  const { light } = palettesFor(look);
+  expect(light).toMatchObject(look);
+  expect(light.soft).not.toBe(light.background);
+  expectContrast("saved account notice", light.onSoft, light.soft);
 });
 
 it("escapes the sign-in message and emphasises only the address", () => {

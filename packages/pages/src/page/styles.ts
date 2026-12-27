@@ -11,6 +11,8 @@ const names = [
   "edge",
   "rule",
   "soft",
+  "onSoft",
+  "dangerOnSoft",
   "accent",
   "onAccent",
   "danger",
@@ -90,9 +92,9 @@ button,.button{display:flex;align-items:center;justify-content:center;gap:.625re
 button:hover,.button:hover{filter:brightness(1.12)}
 button:active,.button:active{filter:brightness(.92)}
 .second{border-color:var(--edge);background:transparent;color:var(--text)}
-.second:hover{filter:none;background:var(--soft)}
+.second:hover{filter:none;background:var(--soft);color:var(--onSoft)}
 .danger{border-color:var(--danger);background:transparent;color:var(--danger)}
-.danger:hover{filter:none;background:var(--soft)}
+.danger:hover{filter:none;background:var(--soft);color:var(--dangerOnSoft)}
 .plain{display:inline;width:auto;min-height:0;padding:.25rem 0;border:0;background:none;color:var(--accent);font-weight:400;text-decoration:underline;text-underline-offset:.2em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input:not([type=checkbox],[type=radio],[type=file]):focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:-1px}
@@ -102,7 +104,7 @@ input:not([type=checkbox],[type=radio],[type=file]):focus-visible,select:focus-v
 .others{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin-top:1.5rem}
 .others form{margin:0}
 .others a{padding:.25rem 0}
-.notice{margin:0 0 1.5rem;padding:.75rem 1rem;border-radius:.5rem;background:var(--soft)}
+.notice{margin:0 0 1.5rem;padding:.75rem 1rem;border-radius:.5rem;background:var(--soft);color:var(--onSoft)}
 .notice p,.notice ul{margin:0}
 .notice ul{padding-inline-start:1.25rem}
 .notice a{color:inherit}
