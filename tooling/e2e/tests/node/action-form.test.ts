@@ -209,16 +209,16 @@ const openSite = browserSite(files);
 
 async function openPots(context: TestContext, options?: { readonly javaScriptEnabled?: boolean }) {
   const { address, runtime, page } = await openSite(context, options);
-  const signIn = async (email: string) => {
-    await page.getByLabel(/email/iu).fill(email);
-    await page.keyboard.press("Enter");
-    await page.getByLabel("Code", { exact: true }).waitFor();
+  const signIn = async (email: string, tab = page) => {
+    await tab.getByLabel(/email/iu).fill(email);
+    await tab.keyboard.press("Enter");
+    await tab.getByLabel("Code", { exact: true }).waitFor();
     await runtime.settle();
     const [written = ""] =
       /^\d{4}\s\d{4}/u.exec((await runtime.emails()).at(-1)?.subject ?? "") ?? [];
-    await page.getByLabel("Code", { exact: true }).fill(written);
-    await page.keyboard.press("Enter");
-    await page.waitForURL(/\/(?:pots|later)/u);
+    await tab.getByLabel("Code", { exact: true }).fill(written);
+    await tab.keyboard.press("Enter");
+    await tab.waitForURL(/\/(?:pots|later)/u);
   };
   return { page, address, signIn, second: page.getByRole("region", { name: "Kiln 2" }) };
 }
@@ -260,13 +260,6 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await expect(page.getByLabel("Name")).toHaveAttribute("maxlength", "30");
 
   await second.getByLabel("Photo").setInputFiles(photo);
-  await second.getByLabel("Code").fill("a secret");
-  await send(second, "Celadon");
-  // A private value never waits in a browser, so the visitor stays here with it.
-  await expect(second.getByRole("alert")).toHaveText("Please sign in first.");
-  await expect(second.getByLabel("Code")).toHaveValue("a secret");
-
-  await second.getByLabel("Code").fill("");
   await send(second, "Celadon");
   const notice = page.getByRole("status");
   await expect(notice).toContainText("Sign in, and your pot is fired.");
@@ -306,6 +299,35 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await page.waitForURL(`${address}/`);
 }, 60_000);
 
+it("lets a guest sign in without leaving a private draft or a photo behind", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pots?term=summer`);
+  const link = second.getByRole("link", { name: /sign in/iu });
+  await expect(link).toHaveAttribute("target", "_blank");
+  await second.getByLabel("Photo").setInputFiles(photo);
+  await second.getByLabel("Code").fill("a secret");
+  await send(second, "Celadon");
+  await expect(second.getByRole("alert")).toBeVisible();
+  const stored = JSON.stringify(await page.context().storageState({ indexedDB: true }));
+  expect(stored).not.toContain("a secret");
+  expect(stored).not.toContain("pot.png");
+
+  const opened = page.waitForEvent("popup");
+  await link.click();
+  const tab = await opened;
+  await tab.waitForURL(/sign-in/u);
+  expect(new URL(tab.url()).searchParams.get("returnTo")).toBe("/pots?term=summer");
+  await signIn("ana@home.example", tab);
+  expect(await pots(tab)).toEqual([]);
+  await tab.close();
+
+  await expect(second.getByLabel("Code")).toHaveValue("a secret");
+  await expect(second.getByLabel("Large")).toBeChecked();
+  await second.getByRole("button", { name: "Fire it" }).click();
+  await expect(second.getByRole("article")).toBeVisible();
+  expect(await pots(page)).toEqual(["Celadon in Kiln 2 with a photo"]);
+}, 60_000);
+
 it("keeps the selected photo on the page when the browser runs out of storage", async (context) => {
   const { page, address, second } = await openPots(context);
   await page.goto(`${address}/pots`);
@@ -336,6 +358,7 @@ it("sends nothing by itself for the next person at the same computer", async (co
     await expect(second.getByRole("alert")).toHaveText(
       "You are signed in now. Look at this again, and send it.",
     );
+    await expect(second.getByRole("link")).toHaveCount(0);
     await expect(second.getByLabel("Glaze")).toHaveValue("Celadon");
     const chosen = second.getByLabel("Photo");
     expect(await chosen.evaluate((input: HTMLInputElement) => input.files?.length)).toBe(0);
@@ -363,6 +386,7 @@ it("sends nothing by itself for the next person at the same computer", async (co
   const kept = await waiting(page);
   expect(kept).toContain("glaze");
   expect(kept).not.toContain("password");
+  expect(kept).not.toContain("code");
   await page.getByRole("link", { name: "This wasn't me. Delete it." }).click();
   await expect(second.getByLabel("Glaze")).toHaveValue("");
   await expect.poll(() => waiting(page)).toEqual([]);
@@ -420,9 +444,12 @@ it("keeps what a query has shown, whichever answer comes last and also when one 
 
 it("works without JavaScript, and says what came of it once and in the right place", async (context) => {
   const { page, address, signIn, second } = await openPots(context, { javaScriptEnabled: false });
-  await page.goto(`${address}/pots`);
-  await send(second, "Celadon");
+  await page.goto(`${address}/pots?term=summer`);
+  await second.getByRole("link", { name: /sign in/iu }).click();
   await signIn("ana@home.example");
+  await expect(second.locator("form:target")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("?term=summer");
+  await expect(second.getByRole("link")).toHaveCount(0);
 
   await second.getByLabel("Code").fill("a secret");
   await send(second, "Soot");
@@ -448,6 +475,18 @@ it("works without JavaScript, and says what came of it once and in the right pla
   await expect(page.getByText("Broken")).toHaveCount(0);
   await send(second, "Go");
   expect(page.url()).toBe(`${address}/`);
+}, 60_000);
+
+it("returns a native submission to its page without promising to send it after sign-in", async (context) => {
+  const { page, address, signIn, second } = await openPots(context, { javaScriptEnabled: false });
+  await page.goto(`${address}/pots?term=summer&pakshi-go-on=old`);
+  await second.getByLabel("Code").fill("a secret");
+  await send(second, "Celadon");
+  expect(new URL(page.url()).searchParams.get("returnTo")).toBe("/pots?term=summer");
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await signIn("ana@home.example");
+  expect(await pots(page)).toEqual([]);
+  await expect(second.getByLabel("Code")).toHaveValue("");
 }, 60_000);
 
 it("refuses a form that another website sends", async (context) => {

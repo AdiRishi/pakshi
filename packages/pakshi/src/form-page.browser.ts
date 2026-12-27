@@ -1,8 +1,8 @@
 // What components need to know about their page, in the browser.
-import type { InputsOfForm } from "@repo/definition";
 import { languageInAddress, pickLanguage } from "@repo/definition/texts";
 import { formAnchor } from "@repo/definition/wire";
 
+import type { ActionDescription } from "./page/call.ts";
 import { siteInBrowser } from "./page/site-in-browser.ts";
 import type { OpenedForm, SentForm } from "./react/opened-form.ts";
 import { formPath, saysSent } from "./react/questions.ts";
@@ -101,11 +101,11 @@ export function openForm(
   {
     url = "",
     describe,
-  }: { readonly url?: string; readonly describe?: () => Promise<InputsOfForm> },
+  }: { readonly url?: string; readonly describe?: () => Promise<ActionDescription> },
   { id }: { readonly id: string; readonly fixed: string },
 ): OpenedForm | Promise<OpenedForm | null> {
   const written = document.getElementById(id)?.dataset["form"];
   if (written !== undefined) return JSON.parse(written);
   if (!describe) throw new Error("Only an action of this site has a form.");
-  return once(url, async () => ({ inputs: await describe(), posted: null, isDone: false }));
+  return once(url, async () => ({ ...(await describe()), posted: null, isDone: false }));
 }

@@ -27,9 +27,18 @@ export interface Served<Kind extends "action" | "query" = "action" | "query"> {
   readonly serve: (data: ValueObject | FormData | undefined) => Promise<Returned>;
 }
 
-/** On the server, a form also finds its inputs there. They aren't in `Served`, whose types a site gets. */
-export interface ServedWithInputs extends Served<"action"> {
+/** What an action tells its form, during server rendering or after navigation. */
+export interface ActionDescription {
   readonly inputs: InputsOfForm;
+  readonly signIn?: {
+    readonly at: string;
+    readonly first: string;
+    readonly hasPrivateOrFile: boolean;
+  };
+}
+
+export interface ServedWithInputs extends Served<"action"> {
+  readonly describeForm: () => ActionDescription;
 }
 
 /**

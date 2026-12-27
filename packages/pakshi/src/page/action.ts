@@ -1,4 +1,5 @@
 import type { Fields } from "@repo/definition";
+import { chooseLanguage, offline } from "@repo/definition/texts";
 import { isOnlyKept, isSentAfterwards, markOf } from "@repo/definition/wire";
 import type { Value, ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
@@ -10,6 +11,7 @@ import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
 import {
   about,
+  type ActionDescription,
   inputsOfAction,
   pageInput,
   type PageArgument,
@@ -25,7 +27,7 @@ import { goesOnFor, parts } from "./pack.ts";
 import { inputIn, unreadIn } from "./read-form.ts";
 import { sendFile } from "./send-file.ts";
 import { failed, refusedByPakshi, refusedBySite, Stopped, wordsFor } from "./stopped.ts";
-import { typedIn } from "./typed.ts";
+import { openInputs, typedIn } from "./typed.ts";
 import type {
   Action,
   ActionOptions,
@@ -38,7 +40,7 @@ import type {
   Refused,
   WrittenRefusals,
 } from "./types.ts";
-import { whoIsHere } from "./who-is-here.ts";
+import { isGuest, whoIsHere } from "./who-is-here.ts";
 
 type Written<I, R> = ActionOptions<I, R, WrittenRefusals, boolean>;
 
@@ -56,8 +58,10 @@ export interface Sent<R = Returned> {
   /** Where to sign in first. Nothing has run yet. */
   readonly signIn?: {
     readonly at: string;
-    /** Whether what was typed can wait in the browser, and the action is then done with it. */
+    /** Whether the values meet the privacy and size limits for browser storage. */
     readonly waits: boolean;
+    /** Only these inputs can be restored. */
+    readonly inputs: readonly string[];
     /** See `goesOnFor`. */
     readonly goesOnFor: string;
   };
@@ -138,6 +142,18 @@ export function action<I extends WrittenInput, R extends Returned>(
   const { input, signedIn = false, refusals = {}, limit, refresh = true, run } = options;
   const { fields, read: readInput } = pageInput(input);
   const inputs = inputsOfAction(fields, signedIn);
+  const restored = openInputs(fields);
+  const hasPrivateOrFile = Object.entries(inputs).some(
+    ([name, { type }]) => type === "file" || !restored.includes(name),
+  );
+
+  function describeForm(): ActionDescription {
+    const context = currentContext();
+    if (!signedIn || !isGuest(context)) return { inputs };
+    const { definition } = context.site;
+    const first = offline.in(chooseLanguage(context.reads, definition))("signInFirst");
+    return { inputs, signIn: { at: signInPath(definition), first, hasPrivateOrFile } };
+  }
 
   async function perform(
     context: Context,
@@ -158,15 +174,18 @@ export function action<I extends WrittenInput, R extends Returned>(
       if (account === null) {
         const sent = await notDone(refusedBySite(context, new Stopped("sign_in"), {}));
         const forWhom = goesOnAfter(context);
-        const words = wordsFor(context, "sign_in", refusals) ?? "";
-        const goesOn = forWhom !== goesOnFor.nobody;
-        context.newCookies.push({
-          kept: "waiting",
-          value: encodeURIComponent(goesOn ? isSentAfterwards + words : isOnlyKept),
-          seconds: secondsToSignIn,
-        });
+        const waits = canWait(fields, values);
+        if (waits && form && !context.posted && !form.has(parts.input)) {
+          const words = wordsFor(context, "sign_in", refusals) ?? "";
+          const goesOn = forWhom !== goesOnFor.nobody;
+          context.newCookies.push({
+            kept: "waiting",
+            value: encodeURIComponent(goesOn ? isSentAfterwards + words : isOnlyKept),
+            seconds: secondsToSignIn,
+          });
+        }
         const at = signInPath(context.site.definition);
-        return { ...sent, signIn: { at, waits: canWait(fields, values), goesOnFor: forWhom } };
+        return { ...sent, signIn: { at, waits, inputs: restored, goesOnFor: forWhom } };
       }
       if (limit) {
         const { file, name } = known;
@@ -216,9 +235,9 @@ export function action<I extends WrittenInput, R extends Returned>(
 
   const known: ServedWithInputs = {
     kind: "action",
-    inputs,
+    describeForm,
     async serve(data) {
-      if (data instanceof FormData && data.has(parts.describe)) return inputs;
+      if (data instanceof FormData && data.has(parts.describe)) return describeForm();
       const context = currentContext();
       const forWhom = data instanceof FormData ? data.get(parts.comeBack) : null;
       if (typeof forWhom === "string") return comeBack(context, forWhom);
@@ -233,7 +252,7 @@ export function action<I extends WrittenInput, R extends Returned>(
       const { answer } = sent;
       if (context.posted && data instanceof FormData) {
         context.posted.sent = sent;
-        context.posted.typed = typedIn(data, fields);
+        context.posted.typed = typedIn(data, restored);
       }
       return answer.ok && answer.value instanceof File ? sendFile(answer.value) : sent;
     },

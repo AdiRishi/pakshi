@@ -22,7 +22,7 @@ export interface UsedAction<I, V, C extends string> extends Outcome<V, C> {
  * Calls an action from a component, for something that isn't a form. `run` waits until the page has its
  * new data, so "Thank you" never stands above old rows. It follows `go`. An action with
  * `signedIn: true` sends somebody who isn't signed in to do that and back, and then they press again.
- * `<ActionForm>` keeps what they typed and goes on by itself, also with nothing in it but a button.
+ * Use `<ActionForm>` for a submission that can resume after sign-in.
  */
 export function useAction<I, V, C extends string>(action: Action<I, V, C>): UsedAction<I, V, C> {
   servedBy(action);

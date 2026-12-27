@@ -99,13 +99,6 @@ async function takeOut(): Promise<Waiting | undefined> {
 
 let cameBackFor: ReturnType<typeof takeOut> | undefined;
 
-/** This page without what the sign-in added to its address. */
-export function withoutGoOn({ href }: Location) {
-  const { pathname, searchParams, hash } = new URL(href);
-  searchParams.delete(goOnParameter);
-  return pathname + (searchParams.size ? `?${searchParams}` : "") + hash;
-}
-
 /**
  * Gives a form what waited for it, once. If somebody has done something on the page already, such as
  * opened a dialog with the form in it, nothing is sent any more that they don't send themselves.

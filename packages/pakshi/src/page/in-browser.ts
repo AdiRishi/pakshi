@@ -1,16 +1,15 @@
-import type { InputsOfForm } from "@repo/definition";
 import { cameFromHeader, pageHeader } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 import { isRedirect, type AnyRouter } from "@tanstack/react-router";
 
 import type { ComeBack, Sent } from "./action.ts";
-import { about, type Returned } from "./call.ts";
+import { about, type ActionDescription, type Returned } from "./call.ts";
 import { followRedirects } from "./follow-redirects.ts";
 import { keepHeads } from "./heads-in-browser.ts";
 import { leaveFor, moveOn } from "./move-on.ts";
 import { connectionBroke } from "./offline.ts";
 import { readAgain } from "./on-this-page.ts";
-import { pack, parts } from "./pack.ts";
+import { formPage, pack, parts } from "./pack.ts";
 import type { Shown } from "./query.ts";
 import { saveFile } from "./save-file.ts";
 import type { Answer } from "./types.ts";
@@ -73,13 +72,7 @@ const failed = (): Answer<never> => ({
   fields: {},
 });
 
-/** A form that can wait until somebody has signed in, because it shows what came of it afterwards. */
-export interface SentForm {
-  /** Its action, and what it adds to it. */
-  readonly known: string;
-  /** Without what the action doesn't know, which could be a password. */
-  readonly inputs: readonly (readonly [string, string | File])[];
-}
+export type FormAnswer = Sent["answer"] & { readonly signInAt?: string };
 
 let hasLooked = false;
 /** Each page looks once whether something is left that nobody comes back for. */
@@ -95,7 +88,7 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
   const { url } = serverFunction;
   lookOnce();
 
-  async function send(data: ValueObject | FormData, form?: SentForm): Promise<Sent["answer"]> {
+  async function send(data: ValueObject | FormData, form?: string): Promise<FormAnswer> {
     const router = await findRouter();
     const refresh = async (goTo: string | null) => {
       await moveOn(router, goTo);
@@ -127,11 +120,17 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
     if (goTo !== null || !keepsPage) await refresh(goTo);
     if (signIn) {
       const { at, waits, goesOnFor: forWhom } = signIn;
-      const waiting = form && { form: form.known, inputs: form.inputs, forWhom };
-      const back = waiting
-        ? waits && (await keep(waiting).catch(() => false as const))
-        : location.pathname + location.search;
-      if (back !== false) await leaveFor(`${at}?${new URLSearchParams({ returnTo: back })}`);
+      let returnTo = formPage(location.pathname + location.search);
+      if (form && data instanceof FormData) {
+        if (!waits) return { ...answer, signInAt: at };
+        const inputs = [...data].filter(
+          ([name]) => name === parts.values || signIn.inputs.includes(name),
+        );
+        const back = await keep({ form, inputs, forWhom }).catch(() => null);
+        if (!back) return { ...answer, signInAt: at };
+        returnTo = back;
+      }
+      await leaveFor(`${at}?${new URLSearchParams({ returnTo })}`);
     }
     return answer;
   }
@@ -140,8 +139,9 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
   async function describe() {
     const data = new FormData();
     data.set(parts.describe, "");
+    const headers = pageOf(await findRouter());
     // SAFETY: `serve` answers this in no other form.
-    return (await serverFunction({ data })) as InputsOfForm;
+    return (await serverFunction({ data, headers })) as ActionDescription;
   }
 
   /** Asks whether what a form kept for the sign-in goes on. */

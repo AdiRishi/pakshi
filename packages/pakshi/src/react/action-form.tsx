@@ -1,5 +1,5 @@
 import type { ValueObject } from "@repo/module/site";
-import { useRouter } from "@tanstack/react-router";
+import { useHydrated, useRouter } from "@tanstack/react-router";
 import {
   Fragment,
   use,
@@ -14,12 +14,12 @@ import {
 
 import { addressOfPage, openForm } from "#form-page";
 
-import type { Sent } from "../page/action.ts";
 import { holdsText } from "../page/holds-text.ts";
-import { formMissing } from "../page/offline.ts";
-import { actionParameter, hiddenText, parts as inputs } from "../page/pack.ts";
+import type { FormAnswer } from "../page/in-browser.ts";
+import { formMissing, signInTab } from "../page/offline.ts";
+import { actionParameter, formPage, hiddenText, parts as inputs } from "../page/pack.ts";
 import type { Action } from "../page/types.ts";
-import { takeBack, withoutGoOn } from "../page/waiting.ts";
+import { takeBack } from "../page/waiting.ts";
 import { type Filled, filledWith, formOf, putFiles } from "./filled.ts";
 import { type AnyFormParts, type FormChildren, partsOf } from "./form-parts.ts";
 import { rememberPlace } from "./keep-place.ts";
@@ -36,6 +36,34 @@ function addressFor(action: string) {
   const query = new URLSearchParams(search);
   query.set(actionParameter, action);
   return `${path}?${query}`;
+}
+
+function SignInFirst({
+  id,
+  offered,
+  requiredAt,
+}: {
+  readonly id: string;
+  readonly offered: OpenedForm["signIn"];
+  readonly requiredAt: string | undefined;
+}) {
+  const hydrated = useHydrated();
+  const at = requiredAt ?? offered?.at;
+  if (!at || (hydrated && !requiredAt && !offered?.hasPrivateOrFile)) return null;
+
+  const page = formPage(addressOfPage());
+  const returnTo = hydrated ? page : `${page}#${id}`;
+  return (
+    <p>
+      <a
+        href={`${at}?${new URLSearchParams({ returnTo })}`}
+        target={hydrated ? "_blank" : undefined}
+        rel="noopener"
+      >
+        {hydrated ? signInTab() : offered?.first}
+      </a>
+    </p>
+  );
 }
 
 /** Goes to the first input with a mistake, in the order of the page, or else back to the button. */
@@ -74,8 +102,9 @@ type ActionFormProps<I, V, C extends string, F extends Partial<I>> = Omit<
 
 /**
  * A form that runs an action. It works without JavaScript. On a mistake it keeps what the visitor typed,
- * says what is wrong with each input, and goes to the first one. If the visitor has to sign in first, it
- * goes on by itself afterwards.
+ * says what is wrong with each input, and goes to the first one. With JavaScript, the same tab can
+ * resume a submission after sign-in for up to 15 minutes. Private values and files over 10 MiB in
+ * total cannot wait. For those, or without JavaScript, use the sign-in link before filling it out.
  *
  * ```tsx
  * <ActionForm action={book} values={{ classId }} thanks="See you there!">
@@ -119,7 +148,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   const given = values as ValueObject | undefined;
   const fixed = given ? hiddenText(given) : "";
   const known = `${url} ${fixed}`;
-  const [answer, setAnswer] = useState<Sent["answer"] | null>(opened.posted?.answer ?? null);
+  const [answer, setAnswer] = useState<FormAnswer | null>(opened.posted?.answer ?? null);
   const [filled, setFilled] = useState<Filled | null>(
     opened.posted && { typed: opened.posted.typed, files: [] },
   );
@@ -129,7 +158,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   const thanked = useRef<HTMLDivElement>(null);
   const isBusy = useRef(false);
 
-  const [show] = useState(() => async (ask: () => Promise<Sent["answer"]>) => {
+  const [show] = useState(() => async (ask: () => Promise<FormAnswer>) => {
     // Two clicks can come before the button is off.
     if (isBusy.current) return;
     isBusy.current = true;
@@ -150,10 +179,10 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       if (!waiting) return;
       const { inputs: before, forWhom } = waiting;
       await show(async () => {
-        await router.navigate({ href: withoutGoOn(location), replace: true });
+        await router.navigate({ href: formPage(location.href), replace: true });
         const { goesOn, message } = await comeBack(forWhom);
         if (before.length) setFilled(filledWith(before, goesOn));
-        if (goesOn) return send(formOf(before), { known, inputs: before });
+        if (goesOn) return send(formOf(before), known);
         return { ok: false, code: "sign_in", message, fields: {} };
       });
     };
@@ -189,11 +218,10 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     pressed.current = submitter;
     const goBack = rememberPlace(submitter ?? event.currentTarget);
     const form = new FormData(event.currentTarget, submitter);
-    const kept = [...form].filter(([name]) => name === inputs.values || name in opened.inputs);
     if (send)
       show(async () => {
         if (holdsText(form, opened.inputs)) await sayTimeOpen(form);
-        return send(form, { known, inputs: kept });
+        return send(form, known);
       })
         // Its row can be gone by now, and then no effect of this form runs any more.
         .then(goBack)
@@ -230,6 +258,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       {/* A browser can have filled in the hidden one. After a refusal it's empty again. */}
       <OwnInputs key={answer ? "again" : "first"} />
       {given && <input type="hidden" name={inputs.values} value={fixed} />}
+      {!answer?.ok && <SignInFirst id={id} offered={opened.signIn} requiredAt={answer?.signInAt} />}
       {/* Inputs only look at their start when they are new. */}
       <Fragment key={filled ? "filled" : "empty"}>{content}</Fragment>
       <Unseen messages={unseen()} />

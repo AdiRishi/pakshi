@@ -1,7 +1,8 @@
 // What components need to know about their page, while the server renders it.
-import { type InputsOfForm, inputsOf, sentByVisitors } from "@repo/definition";
+import { inputsOf, sentByVisitors } from "@repo/definition";
 
 import { type Context, currentContext } from "./calling/context.ts";
+import type { ActionDescription } from "./page/call.ts";
 import type { OpenedForm, SentForm } from "./react/opened-form.ts";
 import { saysSent } from "./react/questions.ts";
 import { languageHere } from "./scope.ts";
@@ -45,9 +46,13 @@ const shownBy = new WeakMap<Context, string>();
 
 /** What the inputs of a form need from its fields, and what came of it if it was just sent. */
 export function openForm(
-  { url = "", inputs = {} }: { readonly url?: string; readonly inputs?: InputsOfForm },
+  {
+    url = "",
+    describeForm,
+  }: { readonly url?: string; readonly describeForm?: () => ActionDescription },
   { id, fixed }: { readonly id: string; readonly fixed: string },
 ): OpenedForm | Promise<OpenedForm | null> {
+  if (!describeForm) throw new Error("Only an action of this site has a form.");
   const context = currentContext();
   const { posted, done } = context;
   const isThisOne = posted
@@ -56,7 +61,7 @@ export function openForm(
   if (isThisOne && !shownBy.has(context)) shownBy.set(context, id);
   const isFirst = isThisOne && shownBy.get(context) === id;
   return {
-    inputs,
+    ...describeForm(),
     posted: isFirst && posted?.sent ? { typed: posted.typed, answer: posted.sent.answer } : null,
     isDone: isFirst && !posted,
   };

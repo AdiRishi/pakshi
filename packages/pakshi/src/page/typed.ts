@@ -29,10 +29,12 @@ const openFields = (fields: Fields): Fields =>
     }),
   );
 
+export const openInputs = (fields: Fields) => Object.keys(inputsOf(openFields(fields)));
+
 /** What may stand in the page again. Whoever sends something that the action doesn't know never sees it there. */
-export const typedIn = (form: FormData, fields: Fields): Typed =>
+export const typedIn = (form: FormData, names: readonly string[]): Typed =>
   Object.fromEntries(
-    Object.keys(inputsOf(openFields(fields)))
+    names
       .filter((name) => form.has(name))
       .map((name) => [name, form.getAll(name).filter((value) => typeof value === "string")]),
   );

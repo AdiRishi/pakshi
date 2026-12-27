@@ -1,3 +1,4 @@
+import { goOnParameter } from "@repo/definition/wire";
 import type { Value, ValueObject } from "@repo/module/site";
 
 /** The names of what a page sends beside, or in place of, the inputs of a form. No field has such a name. */
@@ -20,6 +21,14 @@ export const goesOnFor = { anybody: "anybody", nobody: "nobody", tooLate: "too l
 
 /** Where a form without JavaScript says which action it is for, in the address of its own page. */
 export const actionParameter = "pakshi-action";
+
+/** Keep the page's own parameters when returning without a pending submission. */
+export function formPage(address: string) {
+  const { pathname, searchParams, hash } = new URL(address, "https://site");
+  searchParams.delete(actionParameter);
+  searchParams.delete(goOnParameter);
+  return pathname + (searchParams.size ? `?${searchParams}` : "") + hash;
+}
 
 /** TanStack Start sends plain values by itself, and files only in a form. */
 export function pack(input: ValueObject): ValueObject | FormData {

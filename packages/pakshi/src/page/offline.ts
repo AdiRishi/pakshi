@@ -11,4 +11,5 @@ function inLanguageOfPage() {
 }
 
 export const connectionBroke = () => inLanguageOfPage()("broke");
+export const signInTab = () => inLanguageOfPage()("signInTab");
 export const formMissing = () => inLanguageOfPage()("formMissing");
