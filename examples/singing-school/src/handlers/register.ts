@@ -49,25 +49,29 @@ site.report("today", {
       daysOff.all({ where }),
       bookings.all({ where, include: { account: true }, orderBy: { who: "asc" } }),
     ]);
+    const byClass = Map.groupBy(places, (place) => place.classId);
     const rows = [];
     for (const weekly of timetable) {
-      const meeting = meetingOn(weekly, day);
-      if (!meeting) continue;
       const { id, title, minutes } = weekly;
-      const { starts, ends } = meeting;
-      const matches = (place: { classId: string; starts: Date }) =>
-        place.classId === id && +place.starts === +starts;
-      const calledOff = off.some(matches);
-      const session = { class: id, title, starts, minutes, places: weekly.places, calledOff };
-      const students = places.filter(matches);
-      if (!students.length) {
-        if (calledOff || (await site.system.data.lessons.left({ starts, ends })))
-          rows.push(session);
-        continue;
+      const session = (starts: Date) => ({
+        class: id,
+        title,
+        starts,
+        minutes,
+        places: weekly.places,
+        calledOff: off.some((dayOff) => dayOff.classId === id && +dayOff.starts === +starts),
+      });
+      const students = byClass.get(id) ?? [];
+      const meeting = meetingOn(weekly, day);
+      if (meeting && !students.some(({ starts }) => +starts === +meeting.starts)) {
+        const { starts, ends } = meeting;
+        const empty = session(starts);
+        if (empty.calledOff || (await site.system.data.lessons.left({ starts, ends })))
+          rows.push(empty);
       }
-      for (const { id: booking, who, account, timeZone, present, paymentId } of students) {
+      for (const { id: booking, starts, who, account, timeZone, present, paymentId } of students) {
         rows.push({
-          ...session,
+          ...session(starts),
           booking,
           student: who,
           bookedBy: account?.name === who ? null : account?.name,
@@ -86,10 +90,6 @@ site.action("bookings", "attendance", {
   confirm: "The student sees this in their room.",
   async run(call) {
     const { classId, starts } = call.record;
-    const weekly = await classes.get({ id: classId });
-    const meeting = weekly && meetingOn(weekly, site.today());
-    if (!meeting || +meeting.starts !== +starts)
-      return call.refuse("Choose a class on today's register.");
     if (await daysOff.get({ classId, starts }))
       return call.refuse("This class has been called off.");
     return markAttendance(site, bookings, call);

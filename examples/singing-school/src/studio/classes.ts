@@ -23,12 +23,12 @@ const row = z.object({
   currency: z.nullish(z.string()),
 });
 
-/** The rows of the report `today`, by class. A class without students has one row without a booking. */
+/** Bookings keep their time when staff move a class, so one class can meet twice today. */
 export const classesIn = ({ rows }: Report) =>
-  [...Map.groupBy(z.array(row).parse(rows), (one) => one.class).values()]
-    .flatMap(([first, ...others]) => {
+  [...Map.groupBy(z.array(row).parse(rows), (one) => `${one.class}:${+one.starts}`)]
+    .flatMap(([id, [first, ...others]]) => {
       if (!first) return [];
-      const { class: id, title, starts, minutes, places, calledOff } = first;
+      const { title, starts, minutes, places, calledOff } = first;
       const students = [first, ...others].flatMap(({ booking, student, ...rest }) =>
         booking && student ? [{ ...rest, booking, student }] : [],
       );

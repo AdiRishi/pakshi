@@ -112,3 +112,21 @@ it("leaves today's class empty when a singer booked next week's meeting", async 
     local.press("bookings", "attendance", place.id, { present: true }),
   ).rejects.toMatchObject({ code: "condition" });
 });
+
+it("keeps a paid singer on the original register when the school moves the class", async () => {
+  const { classId } = await publishClass("Choir", "2026-11-25");
+  const starts = inChennai(day, "18:30");
+  const singer = await student("lina");
+  const sale = await singer.run(() => book({ classId, starts, who: "Lina", timeZone }));
+  await local.pay(placeAfter(sale));
+
+  await local.publish("classes", { lastDay: "2026-11-25" }, { id: classId });
+  await publishClass("Choir", "2026-12-03");
+
+  const [row] = await register(classId);
+  expect(row).toMatchObject({ student: "Lina", starts, payment: "Paid" });
+  expect.assert(typeof row?.booking === "string");
+  await local.press("bookings", "attendance", row.booking, { present: true });
+  const room = await singer.run(() => openRoom({}));
+  expect(room.attendance).toMatchObject([{ who: "Lina", starts }]);
+});
