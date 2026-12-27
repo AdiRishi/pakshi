@@ -1,7 +1,7 @@
 import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { env } from "cloudflare:workers";
-import { defineSite, field, money, records, refused } from "pakshi";
+import { action, defineSite, field, money, query, records, refused } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll, assert, expect, it } from "vitest";
 
@@ -34,6 +34,10 @@ const thank = site.workflow("thank", {
   input: { email: field.text() },
   run: ({ input, step }) => step.do("thank", () => send(input.email, "Thank you")),
 });
+const patientEmail = "lia@clinic.example";
+export const thankPatient = action(() => thank.start({ email: patientEmail }, { id: "visit 2" }));
+export const visitSummary = query(() => thankPatient());
+
 let failures = 2;
 const bill = site.workflow("bill", {
   input: { email: field.text() },
@@ -75,6 +79,14 @@ afterAll(() => local.stop());
 const visitor = await local.visitor();
 const sentTo = async (email: string) =>
   (await local.emails()).flatMap(({ to, subject }) => (to === email ? [subject] : []));
+
+it("sends a thank-you after an action but never when a query calls it", async () => {
+  await visitor.run(() => expect.soft(visitSummary()).rejects.toThrow(/query.*action/i));
+  expect(await sentTo(patientEmail)).toEqual([]);
+
+  expect(await visitor.run(() => thankPatient())).toMatchObject({ ok: true });
+  expect(await sentTo(patientEmail)).toEqual(["Thank you"]);
+});
 
 it("sends a follow-up three days later, and not before", async () => {
   const email = "asha@clinic.example";

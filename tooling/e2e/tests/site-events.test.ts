@@ -1,6 +1,6 @@
 import { defineSite, field, records } from "pakshi";
 import { startTestSite } from "pakshi/testing";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, beforeEach, expect, it } from "vitest";
 
 const site = defineSite({
   name: "A school",
@@ -39,6 +39,9 @@ site.on("workshop.copied", {
 });
 const local = await startTestSite(site);
 afterAll(() => local.stop());
+beforeEach(() => {
+  heard.length = 0;
+});
 
 it("does what a page leaves for later, and an event with the same `once` a single time", async () => {
   const visitor = await local.visitor();
@@ -50,18 +53,18 @@ it("does what a page leaves for later, and an event with the same `once` a singl
   expect(heard.toSorted()).toEqual(["Clay on 2027-03-04", "Kiln on 2027-03-05"]);
 });
 
-it("sends an event together with what is written in a batch, or not at all", async () => {
+it("confirms only the workshop date whose batch succeeded", async () => {
   const visitor = await local.visitor();
-  const add = (title: string) =>
-    visitor.run(() =>
+  await visitor.run(async () => {
+    const add = (on: string) =>
       site.system.batch((data, { emit }) => {
-        emit("workshop.confirmed", { title, on: "2027-03-06" });
-        data.workshops.create({ title });
-      }),
-    );
-  await add("Raku");
-  await expect(add("Raku")).rejects.toMatchObject({ code: "duplicate" });
-  expect(heard.filter((title) => title.startsWith("Raku"))).toHaveLength(1);
+        emit("workshop.confirmed", { title: "Raku", on });
+        data.workshops.create({ title: "Raku" });
+      });
+    await add("2027-03-06");
+    await expect(add("2027-03-07")).rejects.toMatchObject({ code: "duplicate" });
+  });
+  expect(heard).toEqual(["Raku on 2027-03-06"]);
 });
 
 it("stops a handler that sets itself off again", async () => {
