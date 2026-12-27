@@ -1,5 +1,5 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
+import type { Json, WireRefusal } from "@repo/definition/wire";
 import {
   cloudflareDelivery,
   emailServiceLayer,
@@ -10,16 +10,19 @@ import {
 } from "@repo/email/runtime";
 import { noFiles } from "@repo/files/pretend";
 import { activityModule, attentionModule } from "@repo/kernel";
+import type { activity, attention } from "@repo/kernel/contract";
+import type { Output, StaffOperationsOf } from "@repo/module/contract";
 import type { Answer } from "@repo/module/host";
-import { Bucket } from "@repo/module/runtime";
+import { Bucket, type ServicesOf } from "@repo/module/runtime";
 import { codeFrom } from "@repo/testing/authenticator";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { onTestFinished, vi } from "vitest";
+import { assert, expect } from "vitest";
 
+import type { own, team } from "../src/contract/index.ts";
 import {
   answerSignIn,
   answerStaff,
@@ -40,6 +43,12 @@ declare global {
     }
   }
 }
+
+type StaffCall = StaffOperationsOf<typeof team | typeof own | typeof activity | typeof attention>;
+
+export const refused = (code: WireRefusal["code"]) => ({
+  refused: expect.objectContaining({ code }),
+});
 
 export const password = "correct horse battery";
 
@@ -66,7 +75,7 @@ function browserAt(
   answer: (request: Request) => Promise<Response>,
   cookies = new Map<string, string>(),
 ) {
-  async function send(path: string, body: string | FormData) {
+  async function send(path: string, body: string | FormData, role?: string) {
     const response = await answer(
       new Request(new URL(path, origin), {
         method: "POST",
@@ -74,6 +83,7 @@ function browserAt(
           "CF-Connecting-IP": address,
           Cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
           Origin: origin,
+          ...(role && { "Pakshi-Role": role }),
         },
         body,
       }),
@@ -90,6 +100,8 @@ function browserAt(
 
   const browser = {
     send,
+    preview: async (role: string, call: string) =>
+      (await send("/staff/call", JSON.stringify({ call, input: {} }), role)).json<Answer>(),
     /** The browser of somebody who has stolen the cookies. */
     stolenAt: (network: string) => browserAt(network, answer, new Map(cookies)),
     /** Asks as whoever is signed in. */
@@ -105,11 +117,11 @@ function browserAt(
         getsEmails: false,
       }),
     /** The value, for a call that has to work. */
-    get: async <Value>(call: string, input: Json = {}, code?: string) => {
+    get: async <Name extends StaffCall["_tag"]>(call: Name, input: Json = {}, code?: string) => {
       const answer = await browser.call(call, input, code);
       if (!("ok" in answer)) throw new Error(JSON.stringify(answer));
-      // SAFETY: The contract's own schema has just encoded it, and the test says which one it is.
-      return answer.ok as Value;
+      // SAFETY: The dispatcher encodes successful responses with the named operation's output schema.
+      return answer.ok as Output<StaffCall, Name>;
     },
   };
   return browser;
@@ -117,31 +129,33 @@ function browserAt(
 
 type Browser = Omit<ReturnType<typeof browserAt>, "stolenAt">;
 
-/** Connects an authenticator app, and gives a function that reads the newest code from it. */
 export async function connectApp(browser: Browser) {
-  const { address } = await browser.get<{ address: string }>("staff.connect_authenticator", {
+  const { address, recoveryCodes } = await browser.get("staff.connect_authenticator", {
     password,
   });
   await browser.get("staff.confirm_authenticator", { code: await codeFrom(address) });
-  return () => codeFrom(address);
+  return { read: () => codeFrom(address), recoveryCodes };
 }
 
 export const tokenOf = (url: string) => new URL(url).hash.slice(1);
 
-/** A mail service that takes nothing today. */
+/** The mail service refuses delivery to this address. */
 const refuse = () => {
-  throw Object.assign(new Error("No."), { code: "E_DAILY_LIMIT_EXCEEDED" });
+  throw Object.assign(new Error("No."), { code: "E_RECIPIENT_SUPPRESSED" });
 };
 
-/** A new site whose owner has signed in at `owner@birds.example`. */
-export async function openStudio({ sendsEmails = true, losesEmails = false } = {}) {
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
-  onTestFinished(() => void vi.useRealTimers());
+const mail = emailModule<never>(() => []);
+const staff = [staffModule, shopModule, activityModule, mail];
+const notices = attentionModule<ServicesOf<(typeof staff)[number]>>(staff);
+
+export async function openStaffSite({ sendsEmails = true, losesEmails = false } = {}) {
+  const clock = { now: Date.now() };
   const definition = sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site;
   const modules = await openModules({
     definition,
+    clock,
     modules: [
-      emailModule<never>(() => []),
+      mail,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       staffModule,
       shopModule,
@@ -161,21 +175,25 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
           ),
         ),
       ),
-    ...(losesEmails && { onFailedJob: () => undefined }),
   });
-  const { context, run, during, serve, settle, rows, release, prepare, activate } = modules;
-  const staff = [staffModule, shopModule, activityModule];
+  return { modules, clock, definition };
+}
+
+/** A new site whose owner has signed in at `owner@birds.example`. */
+export async function openStudio(options?: Parameters<typeof openStaffSite>[0]) {
+  const { modules, clock, definition } = await openStaffSite(options);
+  const { context, run, during, serve, settle, release, prepare, activate } = modules;
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(
       HttpRouter.add("POST", "/staff/sign-in", answerSignIn),
-      HttpRouter.add("POST", "/staff/call", answerStaff([...staff, attentionModule(staff)])),
+      HttpRouter.add("POST", "/staff/call", answerStaff([...staff, notices])),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
   );
   const serveRequest = serve(web.handler);
   /** As the Worker in front of the site's object asks it. */
   const answer = async (request: Request) => {
-    const body = await request.text();
+    const body = await request.arrayBuffer();
     return withMadeKeys((keys) => {
       const headers = new Headers(request.headers);
       headers.set(madeKeysHeader, keys);
@@ -188,16 +206,17 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
   /** What `pakshi owner` prints. */
   const linkFor = async (email: string, askedBy?: string) =>
     (await during(linkForOwner(email, askedBy))).url;
-  await owner.accept(await linkFor("owner@birds.example"), "Olga");
-  let app: Promise<() => Promise<string>> | undefined;
-  /** The next code that the owner's authenticator app shows, because each works once. */
+  expect(await owner.accept(await linkFor("owner@birds.example"), "Olga")).toEqual({ ok: null });
+  // Recovery codes let each owner approve several changes without moving Better Auth's global clock.
+  let codes: string[] | undefined;
   const ownersCode = async () => {
-    const read = await (app ??= connectApp(owner));
-    vi.setSystemTime(Date.now() + 30_000);
-    return read();
+    codes ??= [...(await connectApp(owner)).recoveryCodes];
+    const code = codes.pop();
+    assert.isDefined(code);
+    return code;
   };
   return {
-    inObject: modules.inObject,
+    clock,
     owner,
     ownersCode,
     release,
@@ -209,7 +228,7 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     removeOutside: async (emails: readonly string[]) => during(removeAddresses(emails)),
     openBrowser,
     settle,
-    rows,
+    queue: modules.queue,
     emails: async () => {
       await settle();
       return run(simulatedEmails(0));
@@ -217,14 +236,14 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     /** Invites somebody, who accepts in a browser of their own. */
     hire: async (role: string, name: string) => {
       const email = `${name.toLowerCase()}@birds.example`;
-      const link = await owner.get<{ url: string }>(
+      const link = await owner.get(
         "staff.invite",
         { email, role },
         role === "owner" ? await ownersCode() : undefined,
       );
       const browser = openBrowser();
-      await browser.accept(link.url, name);
-      const { id } = await browser.get<{ id: string }>("staff.me");
+      expect(await browser.accept(link.url, name)).toEqual({ ok: null });
+      const { id } = await browser.get("staff.me");
       return { browser, email, id };
     },
   };

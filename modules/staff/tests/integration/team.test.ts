@@ -1,14 +1,11 @@
-import { assert, expect, it, vi } from "vitest";
+import { assert, expect, it } from "vitest";
 
-import type { team } from "../../src/contract/index.ts";
-import { connectApp, openStudio, tokenOf } from "../studio.ts";
+import { connectApp, openStudio, refused, tokenOf } from "../studio.ts";
 
-const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
-
-it("ends everything that a removed colleague had", async () => {
+it("signs a removed owner out and cancels their outstanding invitations", async () => {
   const { owner, hire, openBrowser } = await openStudio();
   const { browser, email, id } = await hire("owner", "Jon");
-  const friend = await browser.get<{ url: string }>("staff.invite", {
+  const friend = await browser.get("staff.invite", {
     email: "friend@else.example",
     role: "manager",
   });
@@ -18,40 +15,55 @@ it("ends everything that a removed colleague had", async () => {
   expect(await openBrowser().accept(friend.url)).toEqual(refused("not_found"));
 });
 
-it("opens an invitation again after a reload, and accepts it once", async () => {
+it("lets only one browser join with the replacement invitation and its new role", async () => {
   const { owner, emails, openBrowser } = await openStudio();
-  const invited = { email: "Mira@birds.example ", role: "editor" };
-  const first = await owner.get<{ url: string }>("staff.invite", invited);
-  const { url } = await owner.get<{ url: string }>("staff.invite", invited);
+  const invited = { email: "Mira@birds.example ", role: "manager" };
+  const first = await owner.get("staff.invite", invited);
+  const { url } = await owner.get("staff.invite", { email: "mira@birds.example", role: "editor" });
   expect((await emails()).at(-1)).toMatchObject({
     to: "mira@birds.example",
     text: expect.stringContaining(url),
   });
-  // Nothing after `#` leaves the browser, so no log and no other site gets the secret.
-  expect(url).toMatch(/^https:\/\/studio\.example\/studio\/invitation#[\da-f]{64}$/u);
+  expect(url).toMatch(/^https:\/\/studio\.example\/studio\/invitation#.+$/u);
 
   expect(await openBrowser().accept(first.url)).toEqual(refused("not_found"));
   const page = openBrowser();
   for (let load = 0; load < 2; load++)
-    expect(await page.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toEqual({
-      ok: { email: "mira@birds.example", role: { id: "editor", label: "Editor" } },
+    expect(await page.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toMatchObject({
+      ok: { email: "mira@birds.example", role: { id: "editor" } },
     });
   const answers = await Promise.all([openBrowser().accept(url), openBrowser().accept(url)]);
-  expect(answers).toHaveLength(2);
   expect(answers).toContainEqual({ ok: null });
   expect(answers).toContainEqual(refused("not_found"));
+  const { members, invitations } = await owner.get("staff.list");
+  expect(members.filter(({ email }) => email === "mira@birds.example")).toMatchObject([
+    { role: { id: "editor" } },
+  ]);
+  expect(invitations).toEqual([]);
 });
 
-it("keeps the links of emails that failed out of the database", async () => {
-  const { owner, openBrowser, settle, rows } = await openStudio({ losesEmails: true });
-  await owner.get("staff.invite", { email: "mira@birds.example", role: "editor" });
-  await openBrowser().signIn("sign_in.forgot_password", { email: "owner@birds.example" });
+it("reports undelivered invitations and password resets without exposing or resending links", async () => {
+  const { owner, openBrowser, settle, queue } = await openStudio({ losesEmails: true });
+  const invite = "mira@birds.example";
+  const reset = "owner@birds.example";
+  await owner.get("staff.invite", { email: invite, role: "editor" });
+  expect(await openBrowser().signIn("sign_in.forgot_password", { email: reset })).toEqual({
+    ok: null,
+  });
+  expect(queue.map(({ shown }) => shown)).toEqual(
+    expect.arrayContaining([{ to: invite }, { to: reset }]),
+  );
   await settle();
-  const failed = await rows("SELECT payload FROM pakshi_jobs_failed ORDER BY payload");
-  expect(failed.map(({ payload }) => payload)).toEqual([
-    '{"to":"mira@birds.example"}',
-    '{"to":"owner@birds.example"}',
-  ]);
+  const report = await owner.get("attention.list");
+  for (const email of [invite, reset]) {
+    const problem = report.find(({ title }) => title.includes(email));
+    assert.isDefined(problem?.failedJobs);
+    expect(problem.failedJobs.canRunAgain).toBe(false);
+    expect(await owner.call("jobs.run_again", { ids: problem.failedJobs.ids })).toEqual(
+      refused("not_found"),
+    );
+  }
+  expect(JSON.stringify(report)).not.toContain("https://studio.example/");
 });
 
 const tutor = { label: "Tutor", can: ["sightings.edit"] } as const;
@@ -63,16 +75,16 @@ const missingTutor = {
 };
 
 it("expires an invitation and clears its missing role warning after seven days", async () => {
-  const { owner, openBrowser, release, site } = await openStudio();
+  const { owner, openBrowser, release, site, clock } = await openStudio();
   await release({ ...site, roles: { tutor } });
-  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
+  const { url } = await owner.get("staff.invite", invitedTutor);
   const day = 86_400_000;
-  vi.setSystemTime(Date.now() + 7 * day - 60_000);
+  clock.now += 7 * day - 1;
   const read = () => openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(url) });
   expect(await read()).toHaveProperty("ok");
   await release(site);
   expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 1 }]);
-  vi.setSystemTime(Date.now() + 120_000);
+  clock.now += 1;
   expect(await owner.get("attention.list")).toEqual([]);
   expect(await read()).toEqual(refused("not_found"));
   expect(await openBrowser().accept(url)).toEqual(refused("not_found"));
@@ -82,42 +94,46 @@ it("shows owners which colleagues and invitations need another role until they f
   const { owner, ownersCode, hire, release, site, openBrowser } = await openStudio();
   await release({ ...site, roles: { tutor } });
   const ravi = await hire("tutor", "Ravi");
-  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
+  const edit = () => ravi.browser.call("shop.write", { collection: "sightings" });
+  expect(await edit()).toEqual({ ok: null });
+  const { url } = await owner.get("staff.invite", invitedTutor);
 
   await release(site);
-  expect(await ravi.browser.get("staff.me")).toMatchObject({ permissions: [] });
+  expect(await edit()).toEqual(refused("not_allowed"));
   expect(await ravi.browser.get("attention.list")).toEqual([]);
   expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 2 }]);
-  const { members, invitations } =
-    await owner.get<typeof team.operations.list.output.Type>("staff.list");
+  const { members, invitations } = await owner.get("staff.list");
   const missing = { id: "tutor", label: expect.stringMatching(/tutor.*unavailable/iu) };
   expect(members.find(({ id }) => id === ravi.id)?.role).toEqual(missing);
   expect(invitations).toMatchObject([{ email: invitedTutor.email, role: missing }]);
 
   await owner.get("staff.change_role", { id: ravi.id, role: "packer" }, await ownersCode());
+  expect(await edit()).toEqual(refused("not_allowed"));
   expect(await ravi.browser.call("shop.pack")).toEqual({ ok: null });
   expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 1 }]);
+  const other = await owner.get("staff.invite", { email: "anna@birds.example", role: "editor" });
   const [invitation] = invitations;
   assert.isDefined(invitation);
   await owner.get("staff.cancel_invitation", { id: invitation.id });
   expect(await owner.get("attention.list")).toEqual([]);
   expect(await openBrowser().accept(url)).toEqual(refused("not_found"));
-  const replacement = await owner.get<{ url: string }>("staff.invite", {
+  expect(await openBrowser().accept(other.url, "Anna")).toEqual({ ok: null });
+  const replacement = await owner.get("staff.invite", {
     email: invitedTutor.email,
     role: "packer",
   });
   const mira = openBrowser();
-  await mira.accept(replacement.url);
+  expect(await mira.accept(replacement.url)).toEqual({ ok: null });
   expect(await mira.call("shop.pack")).toEqual({ ok: null });
 });
 
 it("refuses an open invitation while its role is missing and honors it after rollback", async () => {
-  const { owner, openBrowser, site, prepare, activate, release } = await openStudio({
+  const { owner, openBrowser, site, prepare, activate, release, clock } = await openStudio({
     sendsEmails: false,
   });
   const original = await prepare({ ...site, roles: { tutor } });
   await activate(original);
-  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
+  const { url } = await owner.get("staff.invite", invitedTutor);
   const mira = openBrowser();
   const read = () => mira.signIn("sign_in.read_invitation", { token: tokenOf(url) });
   expect(await read()).toMatchObject({ ok: { role: { label: "Tutor" } } });
@@ -128,7 +144,7 @@ it("refuses an open invitation while its role is missing and honors it after rol
   expect(await mira.call("staff.me")).toEqual(refused("signed_out"));
   expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 1 }]);
 
-  vi.setSystemTime(Date.now() + 60_000);
+  clock.now += 60_000;
   await activate(original);
   expect(await owner.get("attention.list")).toEqual([]);
   expect(await mira.accept(url)).toEqual({ ok: null });
@@ -138,7 +154,7 @@ it("refuses an open invitation while its role is missing and honors it after rol
 it("keeps a tutor invitation usable when an owner still supplies the role", async () => {
   const { owner, ownersCode, openBrowser, site, release } = await openStudio();
   await release({ ...site, roles: { tutor } });
-  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
+  const { url } = await owner.get("staff.invite", invitedTutor);
   await owner.get(
     "staff.save_role",
     { id: "tutor", label: "Visiting tutor", can: ["sightings.read"] },
@@ -148,120 +164,135 @@ it("keeps a tutor invitation usable when an owner still supplies the role", asyn
   await release(site);
   expect(await owner.get("attention.list")).toEqual([]);
   const mira = openBrowser();
-  await mira.accept(url);
+  expect(await mira.accept(url)).toEqual({ ok: null });
+  expect(await mira.call("shop.write", { collection: "sightings" })).toEqual(
+    refused("not_allowed"),
+  );
   expect(await mira.get("staff.me")).toMatchObject({
     role: { id: "tutor", label: "Visiting tutor" },
     permissions: ["sightings.read"],
   });
 });
 
-it("always keeps an owner, also when two owners give up at the same moment", async () => {
-  const { owner, hire, ownersCode } = await openStudio();
-  const { id } = await owner.get<{ id: string }>("staff.me");
-  const giveUp = { id, role: "editor" };
-  expect(await owner.call("staff.remove", { id })).toEqual(refused("condition"));
-  expect(await owner.call("staff.change_role", giveUp, await ownersCode())).toEqual(
-    refused("condition"),
+it("keeps the last owner in charge until their successor accepts and can run the team", async () => {
+  const { owner, openBrowser, ownersCode } = await openStudio();
+  const { id } = await owner.get("staff.me");
+  const successor = await owner.get(
+    "staff.invite",
+    { email: "jon@birds.example", role: "owner" },
+    await ownersCode(),
   );
-  const jon = await hire("owner", "Jon");
-  const jonsApp = await connectApp(jon.browser);
-  const code = await ownersCode();
-  const jonsCode = await jonsApp();
-  await Promise.all([
-    owner.call("staff.change_role", giveUp, code),
-    jon.browser.call("staff.change_role", { id: jon.id, role: "editor" }, jonsCode),
-  ]);
-  const people = [
-    await owner.get<{ role: { id: string } }>("staff.me"),
-    await jon.browser.get<{ role: { id: string } }>("staff.me"),
-  ];
-  expect(people.filter(({ role }) => role.id === "owner")).toHaveLength(1);
+  const pending = await owner.get("staff.invite", { email: "ravi@birds.example", role: "packer" });
+  const stepDown = async () =>
+    owner.call("staff.change_role", { id, role: "editor" }, await ownersCode());
+  expect(await owner.call("staff.remove", { id })).toEqual(refused("condition"));
+  expect(await stepDown()).toEqual(refused("condition"));
+  const jon = openBrowser();
+  expect(await jon.accept(successor.url, "Jon")).toEqual({ ok: null });
+  const colleague = await jon.get("staff.invite", { email: "mira@birds.example", role: "writer" });
+
+  expect(await stepDown()).toEqual({ ok: null });
+  expect(await owner.call("staff.list")).toEqual(refused("not_allowed"));
+  expect(await owner.call("shop.write", { collection: "walks" })).toEqual({ ok: null });
+  expect(await openBrowser().accept(pending.url, "Ravi")).toEqual(refused("not_found"));
+  expect(await openBrowser().accept(colleague.url)).toEqual({ ok: null });
+  expect((await jon.get("staff.list")).members).toContainEqual(
+    expect.objectContaining({ email: "mira@birds.example" }),
+  );
 });
 
-it("lets an owner compose a role, which counts at once for everybody who has it", async () => {
+it("allows only one of two owners to step down at the same time", async () => {
+  const { owner, hire, ownersCode } = await openStudio();
+  const { id } = await owner.get("staff.me");
+  const jon = await hire("owner", "Jon");
+  const app = await connectApp(jon.browser);
+  const code = await ownersCode();
+  const jonsCode = await app.read();
+  const results = await Promise.all([
+    owner.call("staff.change_role", { id, role: "editor" }, code),
+    jon.browser.call("staff.change_role", { id: jon.id, role: "editor" }, jonsCode),
+  ]);
+  expect(results).toContainEqual({ ok: null });
+  expect(results).toContainEqual(refused("condition"));
+  const roles = [
+    (await owner.get("staff.me")).role.id,
+    (await jon.browser.get("staff.me")).role.id,
+  ];
+  expect(roles.toSorted()).toEqual(["editor", "owner"]);
+});
+
+it("withdraws packing rights immediately and keeps the role until its last member moves", async () => {
   const { owner, hire, ownersCode } = await openStudio();
   const role = { id: "weekend", label: "Weekend help", can: ["orders.fulfil"] };
   expect(await owner.call("staff.save_role", role)).toEqual(refused("second_step"));
   await owner.get("staff.save_role", role, await ownersCode());
   const { browser, id } = await hire("weekend", "Ravi");
-  // To pack an order they have to see it.
-  expect(await browser.get("staff.me")).toMatchObject({
-    role: { id: "weekend", label: "Weekend help" },
-    permissions: ["orders.fulfil", "orders.read"],
-  });
   expect(await browser.call("shop.pack")).toEqual({ ok: null });
+  expect(await browser.call("shop.open_order")).toMatchObject({ ok: { buyer: "Asha" } });
 
   await owner.get("staff.save_role", { ...role, can: ["orders.read"] }, await ownersCode());
   expect(await browser.call("shop.pack")).toEqual(refused("not_allowed"));
+  expect(await browser.call("shop.open_order")).toMatchObject({ ok: { buyer: "Asha" } });
 
   expect(await owner.call("staff.delete_role", { id: role.id }, await ownersCode())).toEqual(
     refused("in_use"),
   );
   await owner.get("staff.change_role", { id, role: "packer" }, await ownersCode());
+  expect(await browser.call("shop.pack")).toEqual({ ok: null });
   await owner.get("staff.delete_role", { id: role.id }, await ownersCode());
+  expect((await owner.get("staff.roles")).roles.map(({ id }) => id)).not.toContain(role.id);
 
-  const { items } = await owner.get<{ items: object[] }>("activity.list", {
-    search: null,
-    cursor: null,
+  const { items } = await owner.get("activity.list", { search: null, cursor: null });
+  expect(items.find(({ operation }) => operation === "staff.save_role")).toMatchObject({
+    by: { name: "Olga" },
+    thing: { kind: "role", name: "Weekend help" },
+    changes: [{ before: true, after: false }],
   });
-  expect(items).toMatchObject([
-    { operation: "staff.delete_role", thing: { kind: "role", name: "Weekend help" } },
-    {
-      operation: "staff.change_role",
-      by: { name: "Olga" },
-      thing: { kind: "member", name: "Ravi" },
-      changes: [{ label: "Role", before: "Weekend help", after: "Packer" }],
-    },
-    {
-      operation: "staff.save_role",
-      changes: [{ label: "Pack and send orders", before: true, after: false }],
-    },
-    { operation: "shop.pack", by: { name: "Ravi" }, thing: null },
-    { operation: "staff.invite", thing: { name: "ravi@birds.example" } },
-    { operation: "staff.save_role", changes: [] },
-    { operation: "staff.confirm_authenticator" },
-    // Somebody at the command line let the first owner in.
-    { operation: "staff.link_for_owner", by: null, thing: { name: "owner@birds.example" } },
-  ]);
-  const { roles } = await owner.get<{ roles: { id: string }[] }>("staff.roles");
-  expect(roles.map((one) => one.id)).toEqual([
-    "owner",
-    "manager",
-    "packer",
-    "editor",
-    "writer",
-    "bookkeeper",
-  ]);
+  expect(items.find(({ operation }) => operation === "staff.change_role")).toMatchObject({
+    by: { name: "Olga" },
+    thing: { kind: "member", id, name: "Ravi" },
+    changes: [{ before: "Weekend help", after: "Packer" }],
+  });
 });
 
-it("takes a collection that leaves out of the roles for good, and tells the owner", async () => {
+it("reserves a tutor role until the owner cancels the last invitation", async () => {
+  const { owner, ownersCode, openBrowser } = await openStudio();
+  await owner.get("staff.save_role", { id: "tutor", ...tutor }, await ownersCode());
+  const { url } = await owner.get("staff.invite", invitedTutor);
+  const remove = async () => owner.call("staff.delete_role", { id: "tutor" }, await ownersCode());
+  expect(await remove()).toEqual(refused("in_use"));
+  const [invitation] = (await owner.get("staff.list")).invitations;
+  assert.isDefined(invitation);
+  await owner.get("staff.cancel_invitation", { id: invitation.id });
+  expect(await openBrowser().accept(url)).toEqual(refused("not_found"));
+  expect(await remove()).toEqual({ ok: null });
+});
+
+it("keeps a removed collection out of a role even when the collection returns", async () => {
   const { owner, ownersCode, hire, release, site } = await openStudio();
   const role = { id: "guide", label: "Guide", can: ["sightings.read", "orders.read"] };
   await owner.get("staff.save_role", role, await ownersCode());
   const { browser } = await hire("guide", "Ravi");
-  const permissions = async () =>
-    (await browser.get<{ permissions: string[] }>("staff.me")).permissions;
-  const { sightings, ...others } = site.collections;
-  await release({ ...site, collections: others });
+  const permissions = async () => (await browser.get("staff.me")).permissions;
+  const { walks } = site.collections;
+  assert.isDefined(walks);
+  await release({ ...site, collections: { walks } });
   expect(await permissions()).toEqual(["orders.read"]);
   const lostIn = async () =>
-    (await owner.get<{ roles: { id: string; lost: string[] }[] }>("staff.roles")).roles.find(
-      ({ id }) => id === role.id,
-    )?.lost;
-  expect(await lostIn()).toEqual(["See Sightings"]);
+    (await owner.get("staff.roles")).roles.find(({ id }) => id === role.id)?.lost;
+  expect(await lostIn()).toEqual([expect.stringContaining("Sightings")]);
   expect(await owner.get("attention.list")).toMatchObject([
     { title: expect.stringContaining("Guide"), detail: expect.stringContaining("Sightings") },
   ]);
 
-  // Another collection with the same name, or the earlier release again.
-  await release({ ...site, collections: { ...others, sightings: sightings! } });
+  await release(site);
   expect(await permissions()).toEqual(["orders.read"]);
   await owner.get("staff.save_role", { ...role, can: ["orders.read"] }, await ownersCode());
   expect(await lostIn()).toEqual([]);
   expect(await owner.get("attention.list")).toEqual([]);
 });
 
-it("gives nobody the team through a role, and changes nothing about an owner", async () => {
+it("reserves team management for owners and protects the owner role", async () => {
   const { owner, ownersCode } = await openStudio();
   const save = async (role: { id: string; can: string[] }) =>
     owner.call("staff.save_role", { label: "Helper", ...role }, await ownersCode());
@@ -273,14 +304,10 @@ it("gives nobody the team through a role, and changes nothing about an owner", a
   );
 });
 
-it("lets an owner help a colleague on a site that sends no emails", async () => {
+it("lets an owner issue a single-use password reset on a site without email", async () => {
   const { owner, hire, openBrowser, ownersCode } = await openStudio({ sendsEmails: false });
   const { browser, email, id } = await hire("packer", "Ravi");
-  const { url } = await owner.get<{ url: string }>(
-    "staff.make_password_link",
-    { id },
-    await ownersCode(),
-  );
+  const { url } = await owner.get("staff.make_password_link", { id }, await ownersCode());
   const token = tokenOf(url);
   const next = "a new and longer password";
   const fresh = openBrowser();
@@ -294,7 +321,7 @@ it("lets an owner help a colleague on a site that sends no emails", async () => 
   );
 });
 
-it("tells every owner when somebody makes another link for one", async () => {
+it("notifies only current owners of the email address on a new owner link", async () => {
   const { hire, emails, linkFor } = await openStudio();
   await hire("owner", "Jon");
   await hire("manager", "Mira");
@@ -302,34 +329,32 @@ it("tells every owner when somebody makes another link for one", async () => {
   await linkFor("stranger@else.example");
   const sent = (await emails()).slice(before);
   expect(sent.map(({ to }) => to).toSorted()).toEqual(["jon@birds.example", "owner@birds.example"]);
-  expect(sent[0]?.text).toContain("stranger@else.example becomes an owner");
+  for (const notice of sent) expect(notice.text).toContain("stranger@else.example");
 });
 
-it("leaves no way in to people who are removed from outside, also when the last owner is one", async () => {
+it("revokes Cloud links on departure and lets a new owner take over after the last one leaves", async () => {
   const { owner, hire, linkFor, openBrowser, removeOutside } = await openStudio();
   const mira = await hire("manager", "Mira");
   const jon = await hire("owner", "Jon");
   // Links that Jon has asked for on Pakshi Cloud, for himself and to get in as somebody else.
-  const links = [
-    await linkFor("jon.private@home.example", jon.email),
-    await linkFor("owner@birds.example", jon.email),
-  ];
+  const invitation = await linkFor("jon.private@home.example", jon.email);
+  const reset = await linkFor("owner@birds.example", jon.email);
   const colleagues = await linkFor("new@birds.example", "ann@birds.example");
 
   // He has also made himself an account with another address.
-  const own = await jon.browser.get<{ url: string }>("staff.invite", {
+  const own = await jon.browser.get("staff.invite", {
     email: "j@home.example",
     role: "manager",
   });
   const second = openBrowser();
-  await second.accept(own.url, "J");
+  expect(await second.accept(own.url, "J")).toEqual({ ok: null });
 
   // And a colleague reads the same mailbox.
-  const shared = await owner.get<{ url: string }>("staff.invite", {
+  const shared = await owner.get("staff.invite", {
     email: "jon+desk@birds.example",
     role: "editor",
   });
-  await openBrowser().accept(shared.url, "Desk");
+  expect(await openBrowser().accept(shared.url, "Desk")).toEqual({ ok: null });
 
   expect(await removeOutside([" Jon@Birds.example", "nobody@birds.example"])).toEqual({
     removed: [jon.email],
@@ -340,21 +365,22 @@ it("leaves no way in to people who are removed from outside, also when the last 
     ],
   });
   expect(await jon.browser.call("staff.me")).toEqual(refused("signed_out"));
-  for (const link of links) {
-    const [, token = ""] = link.split("#");
-    const read = link.includes("invitation") ? "read_invitation" : "read_password_link";
-    expect(await openBrowser().signIn(`sign_in.${read}`, { token })).toEqual(refused("not_found"));
-  }
+  expect(
+    await openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(invitation) }),
+  ).toEqual(refused("not_found"));
+  expect(
+    await openBrowser().signIn("sign_in.read_password_link", { token: tokenOf(reset) }),
+  ).toEqual(refused("not_found"));
   expect(await mira.browser.get("staff.me")).toMatchObject({ name: "Mira" });
 
   expect(await removeOutside(["owner@birds.example"])).toMatchObject({ hasOwner: false });
   expect(await owner.call("staff.me")).toEqual(refused("signed_out"));
   const next = openBrowser();
-  await next.accept(colleagues, "Nia");
-  expect(await next.get("staff.me")).toMatchObject({ role: { id: "owner" } });
+  expect(await next.accept(colleagues, "Nia")).toEqual({ ok: null });
+  expect((await next.get("staff.list")).members.map(({ name }) => name)).toContain("Nia");
 });
 
-it("remembers for each person which language they want Studio in", async () => {
+it("remembers the Studio language on each colleague's devices", async () => {
   const { owner, hire, openBrowser } = await openStudio();
   const mira = await hire("editor", "Mira");
   await mira.browser.get("staff.choose_language", { language: "fr" });

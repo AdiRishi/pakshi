@@ -1,3 +1,3 @@
-import { workerTests } from "@repo/testing/workers";
+import { moduleTests } from "@repo/testing/workers";
 
-export default workerTests({ miniflare: { r2Buckets: ["FILES"] } });
+export default moduleTests({ miniflare: { r2Buckets: ["FILES"] } });
