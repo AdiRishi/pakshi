@@ -217,7 +217,7 @@ it("stops writing to somebody who has left the team", async () => {
 const withReply = (revision: number) =>
   siteOf({
     ...site,
-    languages: ["en", "fr", "de"],
+    languages: ["en", "fr", "hi"],
     collections: {
       enquiries: {
         ...siteWith({ family, clay: { kind: "number", optional: true } }).collections["enquiries"]!,
@@ -279,12 +279,12 @@ it("uses the fallback language for the form reply, staff edits and formatted ans
     texts: { en: { opening: { from: null, to: "Welcome {name}, you requested {clay} grams." } } },
   });
   const email = "ada@home.example";
-  await send({ name: "Ada", clay: "1200", email }, "/de/contact");
+  await send({ name: "Ada", clay: "120000", email }, "/hi/contact");
   expect(await emailsTo(email)).toMatchObject([
     {
       subject: "Enquiry received",
       text: expect.stringContaining(
-        "Welcome Ada, you requested 1,200 grams.\n\nClay in grams\n1,200",
+        "Welcome Ada, you requested 120,000 grams.\n\nClay in grams\n120,000",
       ),
     },
   ]);
