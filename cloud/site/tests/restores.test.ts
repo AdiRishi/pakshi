@@ -226,33 +226,33 @@ const restoreEverything = async ({ visitor }: Invited) => {
 };
 
 it("tells the edge how many emails each site may send, and again after a restore", async () => {
-  const lena = await invite("lena");
+  const digest = await invite("digest");
   const { visitor: ada, by, id } = await openInstallation();
   const administrator = await by();
   await ada.run(() => limitAll(administrator, 500));
   const own = (emailsADay: number | null) =>
     ada.run(async () =>
-      limitOne(await openProjectFor({ id }, "lena-site", "administrator"), emailsADay),
+      limitOne(await openProjectFor({ id }, "digest-site", "administrator"), emailsADay),
     );
   await own(3000);
-  const before = { forAll: 500, sites: [{ name: "lena-site", emailsADay: 3000 }] };
+  const before = { forAll: 500, sites: [{ name: "digest-site", emailsADay: 3000 }] };
   expect(await readAtEdge()).toEqual(before);
   await own(null);
   expect(await readAtEdge()).toEqual({ forAll: 500, sites: [] });
 
-  await ada.run(() => site.system.data.projects.update(lena.projectId, { emailsADay: 3000 }));
-  await restoreEverything(lena);
+  await ada.run(() => site.system.data.projects.update(digest.projectId, { emailsADay: 3000 }));
+  await restoreEverything(digest);
   expect(await readAtEdge()).toEqual(before);
 });
 
 it("republishes saved email limits on the next comparison even without a restore", async () => {
-  const nora = await invite("nora");
-  await nora.visitor.run(async () => {
-    await site.system.data.projects.update(nora.projectId, { emailsADay: 7 });
+  const bulletin = await invite("bulletin");
+  await bulletin.visitor.run(async () => {
+    await site.system.data.projects.update(bulletin.projectId, { emailsADay: 7 });
     await markDifferences();
   });
   expect(await readAtEdge()).toMatchObject({
-    sites: expect.arrayContaining([{ name: "nora-site", emailsADay: 7 }]),
+    sites: expect.arrayContaining([{ name: "bulletin-site", emailsADay: 7 }]),
   });
 });
 
