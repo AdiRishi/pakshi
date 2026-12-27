@@ -1,4 +1,4 @@
-import { field, type Person } from "pakshi";
+import { field, type Person, type RecordOf } from "pakshi";
 
 import { site } from "../site";
 import { CHENNAI, hoursAfter, momentIn, timeIn, weekdayOf } from "../when";
@@ -49,6 +49,19 @@ export const sendCallLinks = site.workflow("call-links", {
 const howToReach = (person: Pick<Person, "name" | "phone"> | null | undefined) =>
   [person?.name ?? "Somebody", person?.phone ?? "no phone number"].join(", ");
 
+export function sendCancellation(
+  { id, timeZone, starts }: RecordOf<typeof site.data.bookings>,
+  to: string,
+  message: string,
+) {
+  return site.system.email.send({
+    to,
+    subject: `No class on ${momentIn(timeZone, starts)}`,
+    text: `${message} Choose another day here: ${site.url("/classes")}`,
+    once: `off:${id}`,
+  });
+}
+
 site.action("classes", "call-off", {
   label: "Call off one day",
   needs: "payments.refund",
@@ -78,14 +91,14 @@ site.action("classes", "call-off", {
 
     let told = 0;
     const toCall: string[] = [];
-    for (const { id, paymentId, account, timeZone, starts } of bookings) {
+    for (const booking of bookings) {
+      const { account, paymentId } = booking;
       if (account?.email) {
-        await site.system.email.send({
-          to: account.email,
-          subject: `No class on ${momentIn(timeZone, starts)}`,
-          text: `${why}\n\nYou get back what you paid with. Choose another day here: ${site.url("/classes")}`,
-          once: `off:${id}`,
-        });
+        await sendCancellation(
+          booking,
+          account.email,
+          `${why}\n\nYou get back what you paid with.`,
+        );
         told += 1;
       } else toCall.push(howToReach(account));
       if (paymentId) await site.system.payments.refund(paymentId);
