@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ResolverFactory } from "oxc-resolver";
-import { parseSync } from "vite";
+import { type Alias, parseSync } from "vite";
 
 import { textsOfRuntime } from "../bundled-runtime.ts";
 
@@ -14,9 +14,14 @@ const isTest = /\.(?:test|spec|d)\.\w+$/u;
 const looksLikeHandler =
   /\.\s*(?:on\(\s*["'][a-z]+\.\w+["']|(?:job|action|report|webhook|workflow)\(\s*["'])/u;
 
-export const appResolver = () =>
+export const appResolver = (alias: readonly Alias[] = []) =>
   new ResolverFactory({
     tsconfig: "auto",
+    alias: Object.fromEntries(
+      alias.flatMap(({ find, replacement }) =>
+        typeof find === "string" ? [[find, [replacement]]] : [],
+      ),
+    ),
     conditionNames: ["workerd", "import"],
     extensions: [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx"],
     extensionAlias: { ".js": [".js", ".ts"] },

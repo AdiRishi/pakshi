@@ -23,7 +23,7 @@ export default defineConfig({
 `;
 const main = `import { greet } from "../handlers/greet";
 
-export default { fetch: greet, async scheduled() {} } satisfies ExportedHandler;
+export default { fetch: greet, async scheduled() {} } satisfies ExportedHandler<Env>;
 `;
 const manifest = { type: "module", dependencies: { pakshi: "1.0.0" } };
 const binding = 'PAKSHI: bindings.worker({ worker: "orchard-runtime", props: { door: "site" } }),';
@@ -66,7 +66,7 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
   for (const change of ["plugins: [pakshi(), ...]", binding, imported, "nodejs_compat"])
     expect(stdout).toContain(change);
   expect(stdout).toContain(
-    "export default withPakshi({ fetch: greet, async scheduled() {} } satisfies ExportedHandler);",
+    "export default withPakshi({ fetch: greet, async scheduled() {} } satisfies ExportedHandler<Env>);",
   );
 });
 
@@ -129,10 +129,10 @@ it("refuses a binding to a named export on the correct Runtime", async () => {
   );
 });
 
-it("flags an unregistered handler and a commented-out wrapper", async () => {
+it("flags an unregistered handler and a wrapper imported but never called", async () => {
   const { pakshi, write } = await openApp({
     ...app,
-    "src/server/main.ts": `// withPakshi()\n${main}`,
+    "src/server/main.ts": `${imported}\n// withPakshi()\n${main}`,
   });
   await pakshi("add");
   // Nobody would hear why the emails of such a file never go out.
@@ -142,7 +142,7 @@ it("flags an unregistered handler and a commented-out wrapper", async () => {
   );
   const { stdout } = await pakshi("check");
   expect(stdout).toContain("Pakshi doesn't load src/handlers/emails.ts");
-  expect(stdout).toContain(imported);
+  expect(stdout).toContain("export default withPakshi(");
 });
 
 it("distinguishes aliases for the Pakshi site from aliases for the app's site configuration", async () => {
@@ -163,20 +163,6 @@ it("distinguishes aliases for the Pakshi site from aliases for the app's site co
   expect(generated).toContain('"./handlers/emails"');
   expect(generated).not.toContain("handlers/title");
   expect(generated).not.toContain("handlers/menu");
-});
-
-it("keeps the Worker handler types in the example printed by add", async () => {
-  const { pakshi } = await openApp({
-    ...app,
-    "src/server/main.ts": `export default {
-  fetch(request, env) {
-    return new Response(env.GREETING + request.url);
-  },
-} satisfies ExportedHandler<Env>;`,
-  });
-  const { code, stdout } = await pakshi("add");
-  expect(code).toBe(0);
-  expect(stdout).toContain("} satisfies ExportedHandler<Env>);");
 });
 
 it("refuses an app that isn't on Cloudflare, and writes nothing", async () => {

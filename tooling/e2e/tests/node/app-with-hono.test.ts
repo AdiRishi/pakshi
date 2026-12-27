@@ -92,10 +92,27 @@ it("checks an existing Vite app without rebuilding it or claiming the Worker ran
     join(app, "src/site.ts"),
     `${files["src/site.ts"]}\nconsole.log("Radio settings");`,
   );
+  await writeFile(
+    join(app, "src/worker.ts"),
+    `
+import { withPakshi as connect } from "@/pakshi.gen";
+const monitor = (worker) => ({ ...worker });
+const worker = monitor(connect({ fetch: () => new Response("radio") })) as ExportedHandler;
+export default worker;
+`,
+  );
+  await writeFile(
+    join(app, "vite.config.ts"),
+    `
+import { cloudflare } from "cloudflare-vite-plugin-1";
+import { pakshi } from "pakshi/vite";
+export default { plugins: [pakshi(), cloudflare()], resolve: { alias: { "@": import.meta.dirname + "/src" } } };`,
+  );
   const { stdout, stderr } = await command("check", "--json");
   expect(stderr).toContain("Radio settings");
   expect(JSON.parse(stdout)).toMatchObject({ problems: [], mode: "vite", smokeTested: false });
 
+  await writeFile(join(app, "src/worker.ts"), files["src/worker.ts"]);
   await rm(join(app, "src/site.ts"));
   await expect(command("check", "--json")).rejects.toMatchObject({
     code: 1,

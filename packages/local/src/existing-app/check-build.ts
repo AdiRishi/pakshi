@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { type ConfigEnv, loadConfigFromFile, type UserConfig } from "vite";
+import { type Alias, type ConfigEnv, loadConfigFromFile, type UserConfig } from "vite";
 
 import { checkApp } from "../describe.ts";
 import { hasOwnCloudflare, hasTanStack, pluginsIn } from "../installed-plugins.ts";
@@ -18,7 +18,8 @@ type FrameworkConfig = UserConfig & {
 };
 
 // Resolving the entire build would run configResolved and overwrite src/pakshi.gen.ts.
-async function framework(root: string, file: string, env: ConfigEnv, problems: Problem[]) {
+async function framework(root: string, file: string, env: ConfigEnv) {
+  const problems: Problem[] = [];
   const loaded = await loadConfigFromFile(env, join(root, file), root, "silent");
   const config: FrameworkConfig = loaded?.config ?? {};
   const astro = file.startsWith("astro.");
@@ -63,6 +64,8 @@ async function framework(root: string, file: string, env: ConfigEnv, problems: P
     });
   const alias = vite.resolve?.alias ?? [];
   return {
+    problems,
+    usesWorkerPlugin: astro || hasPakshi || cloudflare,
     alias: Array.isArray(alias)
       ? alias
       : Object.entries(alias).map(([find, replacement]) => ({ find, replacement })),
@@ -72,6 +75,7 @@ async function framework(root: string, file: string, env: ConfigEnv, problems: P
 
 interface AppBuild {
   readonly mode: "vite" | "astro" | "wrangler" | "external";
+  readonly alias: readonly Alias[];
   readonly howToStart: string;
   readonly problems: Problem[];
 }
@@ -79,12 +83,20 @@ interface AppBuild {
 export async function checkBuild(root: string, worker: AppWorker): Promise<AppBuild> {
   const problems: Problem[] = [];
   const file = [...astroFiles, ...viteFiles].find((name) => existsSync(join(root, name)));
+  let mode: AppBuild["mode"] = worker.format === "cf" ? "external" : "wrangler";
   let build;
   if (file) {
+    mode = file.startsWith("astro.") ? "astro" : "vite";
     try {
-      build = await framework(root, file, { command: "build", mode: "production" }, problems);
-      if (!problems.length)
-        await framework(root, file, { command: "serve", mode: "development" }, problems);
+      const production = await framework(root, file, { command: "build", mode: "production" });
+      const development = await framework(root, file, { command: "serve", mode: "development" });
+      // Wrangler can serve the Worker while Vite only builds browser assets.
+      if (worker.format !== "cf" && !production.usesWorkerPlugin && !development.usesWorkerPlugin)
+        mode = "wrangler";
+      else {
+        build = production;
+        problems.push(...(production.problems.length ? production.problems : development.problems));
+      }
     } catch (error) {
       problems.push({
         file,
@@ -116,22 +128,12 @@ export async function checkBuild(root: string, worker: AppWorker): Promise<AppBu
     }
   }
 
-  if (file)
-    return {
-      problems,
-      mode: file.startsWith("astro.") ? "astro" : "vite",
-      howToStart: "Start the app as usual. The terminal shows Studio's address.",
-    };
   const regenerate = "Make sure your build runs `npx pakshi generate` before bundling the Worker.";
-  if (worker.format === "cf")
-    return {
-      problems,
-      mode: "external",
-      howToStart: `${regenerate} Start the Worker and its Runtime with your own tools.`,
-    };
-  return {
-    problems,
-    mode: "wrangler",
-    howToStart: `${regenerate} Start the app and Studio together with \`npx pakshi dev\`.`,
-  };
+  const howToStart =
+    mode === "wrangler"
+      ? `${regenerate} Start the app and Studio together with \`npx pakshi dev\`.`
+      : mode === "external"
+        ? `${regenerate} Start the Worker and its Runtime with your own tools.`
+        : "Start the app as usual. The terminal shows Studio's address.";
+  return { problems, alias: build?.alias ?? [], mode, howToStart };
 }

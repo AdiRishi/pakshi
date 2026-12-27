@@ -57,7 +57,7 @@ it("checks the definition and generated wrapper when the owner runs the build ou
   await save("wrangler.json", JSON.stringify(wranglerConfig(name)));
   await save("pakshi.json", JSON.stringify({ name, ownTool: true }));
   await save(".gitignore", ".pakshi/");
-  await mkdir(join(app, "src"));
+  await mkdir(join(app, "src/handlers"), { recursive: true });
   await save("src/site.ts", siteWith("heading: field.text()"));
   await save("src/worker.ts", worker);
   const command = (...args: string[]) =>
@@ -66,7 +66,14 @@ it("checks the definition and generated wrapper when the owner runs the build ou
       env: siteEnv,
     });
   await command("generate");
+  await save("src/handlers/messages.ts", handler("record.text"));
+  await expect(command("check")).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining("pakshi generate"),
+  });
+  await command("generate");
   expect((await command("check")).stdout).toContain("pakshi generate");
+  await save("vite.config.ts", 'export default { base: "/player/" };');
   await save(
     "wrangler.json",
     JSON.stringify({ ...wranglerConfig(name), build: { command: "npx pakshi generate" } }),

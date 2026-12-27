@@ -73,7 +73,7 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | Message                                 | Action                                                                                    |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `Install Pakshi in the app first`       | Install both packages beside the Worker configuration and [run add](./existing-app.mdx).  |
-| `The binding PAKSHI lacks its props`    | Copy the service binding with `door: "site"` from `npx pakshi check`.                     |
+| `Set PAKSHI.props.door to "site"`       | Copy the service binding with `door: "site"` from `npx pakshi check`.                     |
 | `The app doesn't answer for Pakshi yet` | Check [withPakshi](./worker.mdx) in the Worker entry file.                                |
 | Sign-in serves the app homepage         | Send `/pakshi/*` to [the Worker](./existing-app.mdx) before static assets.                |
 | `Pass visitor to withPakshi`            | [Read the app's session](./app-users.mdx), or set `accounts.join` to use Pakshi accounts. |
