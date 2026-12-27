@@ -206,7 +206,8 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   ): void;
   /**
    * Adds a button to each record in Studio. In `run`, return a success message or call
-   * `refuse("This class is full.")` to tell staff why the action stopped.
+   * `refuse("Check the booking code.")` to tell staff why the action stopped.
+   * If a site operation refuses the change, Studio shows its reason automatically.
    */
   action<
     const N extends StudioCollection<S["data"]>,
