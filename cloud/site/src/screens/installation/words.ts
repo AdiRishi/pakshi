@@ -52,6 +52,8 @@ export const words = inLanguages({
     adoptDone: "The team can look after it now",
     team: "Team",
     missing: "Missing in Cloudflare",
+    runtimeMismatch: "The Runtime does not match the live release.",
+    deploymentPending: "The Runtime and site differ. Compare again when the deployment finishes.",
     behind: "The record says something else",
     behindLive: (release: number) => `Visitors get release ${release} of the platform`,
     behindNone: "Visitors get no site",
@@ -164,6 +166,9 @@ export const words = inLanguages({
     adoptDone: "L'équipe peut maintenant s'en occuper",
     team: "Équipe",
     missing: "Manque dans Cloudflare",
+    runtimeMismatch: "Le Runtime ne correspond pas à la version en ligne.",
+    deploymentPending:
+      "Le Runtime et le site diffèrent. Relancez la comparaison après le déploiement.",
     behind: "La fiche dit autre chose",
     behindLive: (release) => `Les visiteurs ont la version ${release} de la plateforme`,
     behindNone: "Les visiteurs ne trouvent aucun site",

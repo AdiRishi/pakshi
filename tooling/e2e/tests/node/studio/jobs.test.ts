@@ -686,7 +686,7 @@ it("puts a page into the menu of the website, below another entry", async () => 
   await page.getByRole("button", { name: "Actions for “Spring fair”" }).click();
   await page.getByRole("menuitem", { name: "Move below “Visit us”" }).click();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("The menu is online")).toBeVisible();
+  await expect(messagesOn(page).getByText("The menu is online")).toBeVisible();
   const shown = await visit("/");
   expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
 });

@@ -24,6 +24,7 @@ import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
 import { lookAt, seenIn } from "./look.ts";
 import { openRuntime } from "./runtime-client.ts";
+import { uploadOf } from "./runtime-script.ts";
 import { settingsOf, siteScript, uploadFiles, versionOf } from "./site-script.ts";
 import { edgeOf } from "./to-edge.ts";
 
@@ -50,9 +51,9 @@ export const addressOf = (name: string) =>
 
 /** What a project is now, for a record that should say the same. */
 export const findLive = Effect.fn("findLive")(function* (project: Project) {
-  const { site, mark } = yield* lookAt(project);
+  const { site, runtime, mark } = yield* lookAt(project);
   const preview = yield* findPreview(project);
-  return seenIn(site, mark, preview && (yield* addressOf(preview.name)));
+  return seenIn(site, runtime, mark, preview && (yield* addressOf(preview.name)));
 });
 
 /**
@@ -107,6 +108,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
     project: project.id,
     build,
     runtime: pakshi,
+    worker: uploadOf(runtime),
     release: yield* open().prepare(manifest.definition),
     format: manifest.definition.format,
     settings: settings.settings,

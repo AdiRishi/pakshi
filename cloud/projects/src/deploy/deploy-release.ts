@@ -1,17 +1,26 @@
 import { CloudflareError, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 
-import { hasObjects, type NewScript, type Script, uploadScript } from "../account/scripts.ts";
+import {
+  hasObjects,
+  type NewScript,
+  type Script,
+  scriptBusy,
+  uploadScript,
+} from "../account/scripts.ts";
 import { findRuntimeOf } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
-import { ProjectRefused } from "../outcome.ts";
+import { hasDomain } from "../claims.ts";
+import { checkLease } from "../lease.ts";
+import { Later, ProjectRefused } from "../outcome.ts";
 import { namesOf } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
-import { type Found, scriptsOf } from "./look.ts";
+import { type Found, lookAt, scriptsOf } from "./look.ts";
 import type { Deployment } from "./open-deployment.ts";
-import { isUpload, keptBy, readyToUpload, uploadOf } from "./runtime-script.ts";
+import { isUpload, keptBy, readyToUpload, runtimeSettingsOf, uploadOf } from "./runtime-script.ts";
 import { siteScript, uploadFiles } from "./site-script.ts";
-import { NoteRelease } from "./step.ts";
+import { NoteRelease, WantsOther } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
 
 /** Makes what a new Runtime is bound to. Its database comes with the script itself. */
@@ -75,31 +84,72 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   const kept = (yield* Effect.forEach(names, (name) => findRuntimeOf(project, name))).flatMap(
     (stored) => stored ?? [],
   );
-  const upload = yield* readyToUpload(project, runtime, runtimeSettings, kept, found.runtime);
-  yield* step("Uploading Pakshi's Runtime", upload(script));
-  // Some of Cloudflare's servers go on with the script from before for a few seconds.
+  const upload = yield* readyToUpload(
+    project,
+    script,
+    runtime,
+    runtimeSettings,
+    kept,
+    found.runtime,
+  );
+  yield* step("Uploading Pakshi's Runtime", uploadScript(script, upload));
   yield* open(runtime.version)
     .runs({ id: uploadOf(runtimeSettings.label) })
-    .pipe(
-      // The Worker in front of the object and the shell in it are new for everybody at once, and
-      // nothing tested them. If the object doesn't answer with them, the script from before comes back.
-      Effect.tapError(() => Effect.ignore(uploadBefore(deployment, found, script))),
-    );
+    .pipe(Effect.tapError(() => uploadBefore(deployment, found, script)));
 });
 
-/** Uploads the Runtime's script again as its label says that it was. */
-const uploadBefore = Effect.fnUntraced(function* (
-  { project, runtimeSettings }: Deployment,
-  { runtime: before }: Found,
+const uploadBefore = Effect.fn("uploadBefore")(function* (
+  { project, runtimeSettings, open, step }: Deployment,
+  { runtime: before, site }: Found,
   script: Script,
 ) {
   if (!before) return;
-  const [newest, ...others] = (yield* Effect.forEach([before.runtime, ...keptBy(before)], (name) =>
+  const { domain } = before.config;
+  if (domain !== null && !(yield* hasDomain(project, domain)))
+    return yield* new Later({
+      isTried: true,
+      reason: "The previous domain is no longer connected to this project.",
+    });
+  const settings = yield* runtimeSettingsOf(project, before);
+  const [newest, ...others] = yield* Effect.forEach([before.runtime, ...keptBy(before)], (name) =>
     findRuntimeOf(project, name),
-  )).flatMap((stored) => stored ?? []);
-  if (newest?.version !== before.runtime) return;
-  const settings = { bindings: runtimeSettings.bindings, label: before };
-  yield* (yield* readyToUpload(project, newest, settings, others, null))(script);
+  );
+  if (!isUpload(before, settings.label) || !newest || !others.every((version) => version !== null))
+    return yield* new Later({
+      isTried: true,
+      reason: "Pakshi couldn't reconstruct the previous Runtime and its settings.",
+    });
+  const upload = yield* readyToUpload(project, script, newest, settings, others, null);
+  const replace = Effect.gen(function* () {
+    const current = yield* lookAt(project);
+    if (current.site?.release !== site?.release)
+      return yield* new Later({ reason: "The live release changed during recovery." });
+    // A gateway can fail after Cloudflare accepted the upload.
+    if (current.runtime?.attempt === settings.label.attempt) return;
+    if (current.runtime?.attempt !== runtimeSettings.label.attempt)
+      return yield* new Later({ reason: "The Runtime changed during recovery." });
+    yield* checkLease(project);
+    yield* uploadScript(script, upload, "restore");
+  });
+  yield* step("Restoring the previous Runtime", replace).pipe(
+    Effect.retry({
+      while: (error) =>
+        error instanceof CloudflareError &&
+        (error.status === 502 || error.codes.includes(scriptBusy)),
+      times: 2,
+      schedule: Schedule.exponential("250 millis"),
+    }),
+    Effect.andThen(open(before.runtime).runs({ id: uploadOf(before) })),
+    Effect.mapError((error) =>
+      error instanceof WantsOther || error instanceof Later
+        ? error
+        : new Later({
+            isTried: true,
+            reason:
+              "The new Runtime failed and Pakshi couldn't confirm that the previous Runtime is running. Retry the deployment.",
+          }),
+    ),
+  );
 });
 
 /**
@@ -114,8 +164,10 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
 ) {
   const { manifest, runtime, runtimeSettings, open, step } = deployment;
   if (found.runtime && found.site) yield* finishLast(deployment, found);
-  if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
   const next = open(runtime.version);
+  if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
+  else if (found.site?.worker !== uploadOf(runtimeSettings.label))
+    yield* next.runs({ id: uploadOf(runtimeSettings.label) });
   return yield* step("Preparing the database", next.prepare(manifest.definition));
 });
 
@@ -165,6 +217,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     project: project.id,
     build: want.build,
     runtime: want.runtime,
+    worker: uploadOf(deployment.runtimeSettings.label),
     release,
     format: manifest.definition.format,
     settings: siteSettings.settings,

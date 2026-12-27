@@ -25,7 +25,7 @@ export class ProjectRefused extends Schema.TaggedError<
 /** This passes by itself, as a rule. The same call goes on from here in a minute. */
 export class Later extends Schema.TaggedError<Later, { readonly brand: unique symbol }>(
   "@repo/cloud-projects/Later",
-)("Later", { reason: Schema.String }) {
+)("Later", { reason: Schema.String, isTried: Schema.optionalKey(Schema.Literal(true)) }) {
   override get message() {
     return this.reason;
   }
@@ -56,7 +56,7 @@ const isPassing = (error: { readonly message: string }) =>
 const isTried = (error: { readonly message: string }) =>
   error instanceof NoAnswer ||
   error instanceof DefinitionRefused ||
-  (error instanceof ProjectRefused && error.isTried === true);
+  ((error instanceof ProjectRefused || error instanceof Later) && error.isTried === true);
 
 /** Puts the answer in the form that every call has. What is left fails, and only we can mend it. */
 export const outcomeOf = <Found extends object, E extends { readonly message: string }, R>(

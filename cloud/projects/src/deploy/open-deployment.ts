@@ -37,11 +37,9 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
   // A project keeps its search, because an earlier build can come back.
   const hasSearch = !!manifest.definition.search || found.runtime?.search === "yes";
   const runtimeSettings = yield* runtimeSettingsOf(project, {
-    version: runtime.version,
-    hasSearch,
-    domain: want.domain,
-    place: want.visitors,
-    secretsChange,
+    runtime: runtime.version,
+    ...(hasSearch && { search: "yes" }),
+    config: { domain: want.domain, place: want.visitors, secretsChange },
   });
   const open = yield* openRuntime(project);
   return {

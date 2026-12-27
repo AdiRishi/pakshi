@@ -12,6 +12,9 @@ import { site } from "../site";
 import { tellLimits } from "./limits";
 import { olderThanCloudflare, writeDown } from "./write-down";
 
+export const runtimeMismatch =
+  'The Runtime does not match the live release. Choose "Make it as recorded" to restore the recorded deployment.';
+
 /** What Cloudflare and the records don't agree about. It changes nothing. */
 async function compare() {
   const projects = [];
@@ -47,6 +50,7 @@ export type Difference =
       readonly name: string | null;
       readonly projectId: string | null;
     }
+  | { readonly kind: "runtime"; readonly name: string; readonly working: boolean }
   | { readonly kind: "missing"; readonly name: string; readonly things: readonly string[] }
   | {
       readonly kind: "behind";
@@ -71,11 +75,17 @@ function describeUnknown(unknown: Reconciled["unknown"]): readonly Difference[] 
 }
 
 export async function findDifferences(): Promise<readonly Difference[]> {
-  const { problems, unknown, missing, behind, otherPreviews } = await compare();
+  const { problems, unknown, missing, mismatched, behind, otherPreviews, records } =
+    await compare();
   return [
     ...problems.map((why): Difference => ({ kind: "problem", why })),
     ...describeUnknown(unknown),
     ...missing.map(({ name, things }): Difference => ({ kind: "missing", name, things })),
+    ...mismatched.map(({ id, name }): Difference => ({
+      kind: "runtime",
+      name,
+      working: records.get(id)?.run !== null,
+    })),
     ...behind.map(({ name, seen: { live, goesAt } }): Difference => ({
       kind: "behind",
       name,
@@ -91,12 +101,13 @@ export async function findDifferences(): Promise<readonly Difference[]> {
  * preview that its record doesn't know ends, because nobody could end it, and it reads live data.
  */
 export async function markDifferences() {
-  const [{ missing, behind, otherPreviews, records }] = await Promise.all([
+  const [{ missing, mismatched, behind, otherPreviews, records }] = await Promise.all([
     compare(),
     tellLimits(),
   ]);
   const troubles = new Map([
     ...behind.map(({ id }) => [id, olderThanCloudflare] as const),
+    ...mismatched.map(({ id }) => [id, runtimeMismatch] as const),
     ...missing.map(
       ({ id, things }) =>
         [

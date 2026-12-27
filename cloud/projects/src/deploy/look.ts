@@ -10,9 +10,11 @@ import {
   readRuntimeLabel,
   readSiteLabel,
   readSiteMark,
+  type RuntimeLabel,
   type SiteLabel,
   type SiteMark,
 } from "./labels.ts";
+import { uploadOf } from "./runtime-script.ts";
 
 /**
  * The three scripts of a project, each in a namespace of its own. The Runtime's script also has the
@@ -73,10 +75,12 @@ export type Found = Effect.Success<ReturnType<typeof lookAt>>;
 /** What the site's script says about a project, for a record that should say the same. */
 export const seenIn = (
   site: SiteLabel | null,
+  runtime: RuntimeLabel | null | undefined,
   mark: SiteMark | null,
   /** The address of its preview. */
   preview: string | null,
 ) => ({
+  mismatched: !!site && !!runtime && site.worker !== uploadOf(runtime),
   /** What visitors get. `null` for a site that isn't online. */
   live: site && {
     build: site.build,

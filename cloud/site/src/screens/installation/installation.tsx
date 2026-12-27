@@ -21,6 +21,7 @@ import { useState } from "react";
 import type { Difference } from "../../installation/reconcile";
 import {
   adoptSite,
+  bringInLine,
   compareNow,
   giveVersion,
   limitAllEmails,
@@ -33,6 +34,7 @@ import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Lines } from "../frame/lines";
 import { Page } from "../frame/page";
+import { words as siteWords } from "../site/words";
 import { orRefuseForm, orSay } from "../use-do";
 import { words } from "./words";
 
@@ -269,6 +271,8 @@ function Compare() {
   const { momentInside } = useFormat();
   const comparing = useAction(compareNow);
   const repairing = useAction(repairAll);
+  const making = useAction(bringInLine);
+  const site = useWords(siteWords);
   const [adopting, setAdopting] = useState<{ readonly name: string; readonly id: string }>();
   const found = comparing.value?.found;
   const compare = async () => {
@@ -290,6 +294,12 @@ function Compare() {
           title: one.name,
           detail: `${text.missing}: ${one.things.join(", ")}`,
           name: one.name,
+        };
+      case "runtime":
+        return {
+          title: one.name,
+          name: one.name,
+          detail: one.working ? text.deploymentPending : text.runtimeMismatch,
         };
       case "behind": {
         const now = one.release === null ? text.behindNone : text.behindLive(one.release);
@@ -345,6 +355,22 @@ function Compare() {
                   <p className="font-medium wrap-anywhere">{title}</p>
                   <p className="text-muted-foreground wrap-anywhere">{detail}</p>
                 </div>
+                {one.kind === "runtime" && !one.working && (
+                  <Button
+                    label={site.makeAgain}
+                    about={one.name}
+                    asks={{
+                      kind: "publish",
+                      question: site.makeAgainAsk(one.name),
+                      consequence: site.makeAgainWhy,
+                      confirm: site.makeAgain,
+                    }}
+                    onAction={async () => {
+                      await orSay(making.run)({ name: one.name });
+                      await compare();
+                    }}
+                  />
+                )}
                 {adopted && (
                   <Button label={text.adopt} about={title} onAction={() => setAdopting(adopted)} />
                 )}
