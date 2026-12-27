@@ -1,7 +1,17 @@
 import { handlerName } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { saveOutgoing, sendJob } from "@repo/module/host";
-import { Call, Database, hash, Jobs, Refusal, rowsOf, Site, tellSoon } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  hash,
+  Jobs,
+  Refusal,
+  rowsOf,
+  Site,
+  tellSoon,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Random from "effect/Random";
@@ -56,16 +66,16 @@ export const sendOwn = Effect.fnUntraced(function* ({
   yield* Effect.all(saving, { discard: true });
 });
 
-const readWaiting = rowsOf(
-  Schema.Struct({
-    webhook: Schema.String,
-    event: Schema.NullOr(Schema.String),
-    data: Schema.fromJsonString(Schema.Json),
-    tries: Schema.Int,
-    made_at: Schema.Int,
-    address: Schema.String,
-  }),
-);
+const Waiting = Schema.Struct({
+  revision: Schema.Int,
+  webhook: Schema.String,
+  event: Schema.NullOr(Schema.String),
+  data: Schema.fromJsonString(Schema.Json),
+  tries: Schema.Int,
+  made_at: Schema.Int,
+  address: Schema.String,
+});
+const readWaiting = rowsOf(Waiting);
 const Outcome = Schema.Struct({
   /** `null` if nobody answered. */
   status: Schema.NullOr(Schema.Int),
@@ -77,14 +87,21 @@ const Outcome = Schema.Struct({
 });
 const readOutcome = Schema.decodeUnknownEffect(Outcome);
 
-/** One try. The site's own code sends it, because the secret is there. */
-export const send = Effect.fnUntraced(function* ({ id }: typeof sendJob.payloadSchema.Type) {
+const beginAttempt = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
   const [message] =
-    yield* readWaiting(sql`SELECT m.webhook, m.event, m.data, m.tries, m.made_at, r.address
+    yield* readWaiting(sql`SELECT m.webhook, m.event, m.data, m.tries, m.made_at, r.address, r.revision
     FROM pakshi_outgoing m JOIN pakshi_receivers r ON r.name = m.webhook
-    WHERE m.id = ${id} AND m.state = 'waiting' AND m.data IS NOT NULL AND r.address IS NOT NULL`);
-  // It arrived or was dropped meanwhile.
+    WHERE m.id = ${id} AND m.state = 'waiting' AND r.address IS NOT NULL AND r.is_off = 0`);
+  if (!message) return;
+  const attemptId = crypto.randomUUID();
+  yield* sql`UPDATE pakshi_outgoing SET attempt_id = ${attemptId}, receiver_revision = ${message.revision}
+    WHERE id = ${id}`;
+  return { ...message, id, attemptId };
+}, transaction);
+
+export const send = Effect.fnUntraced(function* ({ id }: typeof sendJob.payloadSchema.Type) {
+  const message = yield* beginAttempt(id);
   if (!message) return;
   const { webhook, event, data, made_at: at, address } = message;
   const asked = (yield* Site).run(handlerName("provider", `webhooks.${webhook}`), {
@@ -94,7 +111,7 @@ export const send = Effect.fnUntraced(function* ({ id }: typeof sendJob.payloadS
     data,
     address,
   });
-  const { status, answer, problem, after } = yield* asked.pipe(
+  const outcome = yield* asked.pipe(
     Effect.flatMap(readOutcome),
     Effect.catchTags({
       // Such as a secret that nobody has given a value yet. It is tried like a service that is down.
@@ -103,12 +120,21 @@ export const send = Effect.fnUntraced(function* ({ id }: typeof sendJob.payloadS
       SchemaError: Effect.die,
     }),
   );
+  yield* finishAttempt(message, outcome);
+});
+
+const finishAttempt = Effect.fnUntraced(function* (
+  message: typeof Waiting.Type & { readonly id: string; readonly attemptId: string },
+  { status, answer, problem, after }: typeof Outcome.Type,
+) {
+  const { sql } = yield* Database;
+  const { webhook, id, revision, attemptId } = message;
   const now = yield* Clock.currentTimeMillis;
   const tries = message.tries + 1;
-  /** Not if it was dropped meanwhile. What the service said then may be about somebody who is erased. */
   const keep = (change: Statement<object>) =>
     sql`UPDATE pakshi_outgoing SET tries = ${tries}, tried_at = ${now}, status = ${status},
-      problem = ${problem}, ${change} WHERE id = ${id} AND state = 'waiting' RETURNING id`;
+      problem = ${problem}, ${change}
+      WHERE id = ${id} AND state = 'waiting' AND attempt_id = ${attemptId} RETURNING id`;
   if (status !== null && status >= 200 && status < 300) {
     yield* keep(sql`state = 'taken', data = NULL, answer = NULL`);
     return;
@@ -126,11 +152,13 @@ export const send = Effect.fnUntraced(function* ({ id }: typeof sendJob.payloadS
     );
     return;
   }
-  yield* keep(sql`state = 'failed', answer = NULL`);
+  if (!(yield* keep(sql`state = 'failed', answer = NULL`)).length) return;
   if (status === gone) {
-    yield* sql`UPDATE pakshi_receivers SET is_off = 1 WHERE name = ${webhook}`;
-    yield* sql`UPDATE pakshi_outgoing SET state = 'failed', answer = NULL, tried_at = ${now}
-      WHERE webhook = ${webhook} AND state = 'waiting'`;
+    const disabled = yield* sql`UPDATE pakshi_receivers SET is_off = 1
+      WHERE name = ${webhook} AND revision = ${revision} RETURNING name`;
+    if (disabled.length)
+      yield* sql`UPDATE pakshi_outgoing SET state = 'failed', answer = NULL, tried_at = ${now}
+        WHERE webhook = ${webhook} AND state = 'waiting'`;
   }
   yield* tellSoon;
-});
+}, transaction);
