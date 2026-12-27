@@ -13,6 +13,7 @@ import {
   isOneOf,
   rowsOf,
 } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -228,9 +229,12 @@ export const dismiss = Effect.fnUntraced(function* <Services>(
   ids: readonly string[],
 ) {
   const { sql } = yield* Database;
-  const these = JSON.stringify(yield* givenUp(modules, ids, false));
-  yield* sql`DELETE FROM pakshi_jobs_failed
-      WHERE id IN (SELECT value FROM json_each(${these}))`;
+  const these = isOneOf(sql, "id", yield* givenUp(modules, ids, false));
+  // A restored staff retry may have reached its destination without a receipt in the snapshot.
+  yield* sql`INSERT INTO pakshi_incoming (job_id, received_at)
+    SELECT id, ${yield* Clock.currentTimeMillis} FROM pakshi_jobs_failed
+    WHERE ${these} AND status = 'unconfirmed' ON CONFLICT DO NOTHING`;
+  yield* sql`DELETE FROM pakshi_jobs_failed WHERE ${these}`;
 });
 
 const readIds = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.String) }));

@@ -8,6 +8,7 @@ let isSlow = false;
 let older = 0;
 let asked = 0;
 const seen = [];
+const arrivals = [];
 let delivery;
 /** As the Runtime refused something that the button did, with the words that it has for staff. */
 const full = {
@@ -60,6 +61,7 @@ export default {
       return new Response();
     }
     if (pathname === "/seen") return Response.json(seen);
+    if (pathname === "/arrivals") return Response.json(arrivals);
     if (pathname === "/deploy") {
       ({ definitions: deployed, isSlow = false, older = 0 } = await request.json());
       seen.length = 0;
@@ -81,12 +83,13 @@ export default {
       failed = true;
       return Response.json({ failed: "Not yet." });
     }
-    if (handler === "provider:webhooks.crm" && delivery) {
+    if (delivery && (handler === "provider:webhooks.crm" || handler.endsWith(":arrived"))) {
       delivery.reply = Promise.withResolvers();
       delivery.received?.resolve();
       await delivery.reply.promise;
     }
     seen.push(handler);
+    if (handler === "webhook:arrived") arrivals.push(input.body.parcel);
     if (handler.endsWith(":broken")) return Response.json({ failed: "It is broken." });
     return Response.json({ ok: answers[handler]?.(input) ?? null });
   },

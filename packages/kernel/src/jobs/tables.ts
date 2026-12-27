@@ -47,14 +47,15 @@ export const jobsModule: Module = {
     // The clock makes them again. A job of the site that was due meanwhile doesn't run.
     without: ["pakshi_schedules"],
     afterwards: [
-      // The source may have handled these messages after the snapshot.
+      // The source may have delivered even a staff retry that still needed validation at the snapshot.
       `INSERT OR REPLACE INTO pakshi_jobs_failed
         (id, revision, name, payload, payload_version, can_run_again, status, attempts, error, failed_at, release, saved_at)
         SELECT j.id, j.revision, j.name, j.payload, j.payload_version, 1, 'unconfirmed', j.attempts,
           'Webhook outcome unknown after restore', CAST(unixepoch('subsec') * 1000 AS INTEGER),
-          j.release, i.received_at
-        FROM pakshi_jobs j JOIN pakshi_incoming i ON i.job_id = j.id`,
-      `DELETE FROM pakshi_jobs WHERE EXISTS (SELECT 1 FROM pakshi_incoming WHERE job_id = pakshi_jobs.id)`,
+          j.release, coalesce(i.received_at, j.saved_at)
+        FROM pakshi_jobs j LEFT JOIN pakshi_incoming i ON i.job_id = j.id
+        WHERE i.job_id IS NOT NULL OR (j.name = 'site.run' AND j.payload ->> 'handler' GLOB 'webhook:*')`,
+      `DELETE FROM pakshi_jobs WHERE id IN (SELECT id FROM pakshi_jobs_failed WHERE status = 'unconfirmed')`,
       // The site itself was doing these. What was planned for later still has to happen.
       `DELETE FROM pakshi_jobs WHERE state <> 'blocked_release'
         AND (due_at <= ${timeOfCopy} OR attempts > 0)`,

@@ -86,9 +86,11 @@ export class HandlerRegistry {
 
   /** For a message of another service or to one. It can have an object that looks like a value of Pakshi. */
   takesJson(handler: string) {
-    return [handlerName("webhook", ""), handlerName("provider", "webhooks.")].some((kind) =>
-      handler.startsWith(kind),
-    );
+    return [
+      handlerName("webhook", ""),
+      handlerName("webhookCheck", ""),
+      handlerName("provider", "webhooks."),
+    ].some((kind) => handler.startsWith(kind));
   }
 
   async run(handler: string, input: ValueObject) {

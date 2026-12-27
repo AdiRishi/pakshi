@@ -158,6 +158,7 @@ export type HandlerKind =
   | "tile"
   | "workflow"
   | "webhook"
+  | "webhookCheck"
   | "provider";
 
 /**
