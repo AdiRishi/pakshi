@@ -89,13 +89,22 @@ function EmailForm({ email, shown }: EmailFormProps) {
       }),
     ),
     save: async (_, changes) => {
-      const edited = languages.flatMap(({ language: tag, texts: own }) =>
+      const edited = languages.flatMap(({ language: tag, texts: own, pakshis }) =>
         places.flatMap((place) => {
           const spot = spotOf(tag, place);
           const sentence = changes[spot];
-          return sentence === undefined
-            ? []
-            : [{ spot, tag, place, from: own[place] ?? null, to: forEmail(sentence, values) }];
+          if (sentence === undefined) return [];
+          const required = place !== "note" || Boolean(pakshis.note?.trim());
+          return [
+            {
+              spot,
+              tag,
+              place,
+              required,
+              from: own[place] ?? null,
+              to: forEmail(sentence, values),
+            },
+          ];
         }),
       );
       const show = async (spot: string | undefined) => {
@@ -103,8 +112,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
         if (tag !== undefined && tag !== language)
           await navigate({ search: { language: tag }, ignoreBlocker: true });
       };
-      // Only the note can be empty.
-      const missing = edited.filter(({ place, to }) => place !== "note" && !to.trim());
+      const missing = edited.filter(({ required, to }) => required && !to.trim());
       if (missing.length) {
         await show(missing[0]?.spot);
         return {
