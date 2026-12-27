@@ -59,6 +59,27 @@ it.each(["shared", "different"])(
   },
 );
 
+it("restores the working Runtime without undoing a site secret change", async () => {
+  const shop = openShop();
+  const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });
+  await shop.setSecret("CRM_KEY", "original", ["CRM_KEY"]);
+  await shop.deploy(build("original"), "working");
+  const { earlier, readiness } = pauseReadiness(shop.account);
+  const attempt = earlier.deploy(build("new"), "broken shell");
+  const result = readiness.during(attempt, () => shop.setSecret("CRM_KEY", "rotated", ["CRM_KEY"]));
+  await expect.soft(result).rejects.toMatchObject({ _tag: "NoAnswer" });
+  expect(await shop.page()).toMatchObject({
+    page: "original",
+    release: 1,
+    secrets: { CRM_KEY: "rotated" },
+  });
+  expect(await shop.status()).toMatchObject({
+    release: 1,
+    runtime: shop.runtimeVersion("working"),
+    unfinished: false,
+  });
+});
+
 it("keeps a Runtime secret changed while an upgrade waits for readiness", async () => {
   const shop = openShop();
   const selling = buildOf("original", { payments: { currencies: { GBP: "stripe" } } });

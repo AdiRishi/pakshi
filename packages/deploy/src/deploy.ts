@@ -11,7 +11,11 @@ import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
 import { report } from "./progress.ts";
 import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
-import { RuntimeRecoveryConflict, SecretsMissing } from "./site/errors.ts";
+import {
+  RuntimeRecoveryConflict,
+  RuntimeRecoveryUnconfirmed,
+  SecretsMissing,
+} from "./site/errors.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
 import {
   filesOfRuntime,
@@ -26,7 +30,12 @@ import {
   siteBindings,
 } from "./site/versions/bindings.ts";
 import { writeLabel } from "./site/versions/label.ts";
-import { checkStillLive, replaceLive, uploadOverLive } from "./site/versions/replace-live.ts";
+import {
+  checkSameRelease,
+  checkStillLive,
+  replaceLive,
+  uploadOverLive,
+} from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
 import { switchTo } from "./site/versions/switch.ts";
 
@@ -78,19 +87,20 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
 /** How long a live Runtime may take to say which of its versions visitors get. */
 const patienceWithLive = "20 seconds";
 
-const restoreRuntime = Effect.fnUntraced(function* (
-  site: ClaimedWorker,
-  runtime: ClaimedWorker,
-  candidate: Version,
-) {
-  // Another release can already use this Runtime without changing its Worker ID.
-  yield* checkStillLive(site);
-  yield* replaceLive({ name: runtime.name, live: candidate }, runtime.live, { once: true });
-  // Cloudflare cannot check and switch atomically. Never repeat the write after a conflict.
-  yield* Effect.andThen(checkStillLive(site), checkStillLive(runtime)).pipe(
-    Effect.catchTag("SiteChanged", ({ worker }) => new RuntimeRecoveryConflict({ worker })),
-  );
-});
+const restoreRuntime = Effect.fnUntraced(
+  function* (site: ClaimedWorker, runtime: ClaimedWorker, candidate: Version) {
+    // Another release can already use this Runtime without changing its Worker ID.
+    yield* checkSameRelease(site);
+    yield* replaceLive({ name: runtime.name, live: candidate }, runtime.live, { once: true });
+    // Cloudflare cannot check and switch atomically. Never repeat the write after a conflict.
+    yield* Effect.andThen(checkSameRelease(site), checkStillLive(runtime)).pipe(
+      Effect.catchTag("SiteChanged", ({ worker }) => new RuntimeRecoveryConflict({ worker })),
+    );
+  },
+  Effect.catchTag("CloudflareError", (error) =>
+    error.status === 0 ? new RuntimeRecoveryUnconfirmed(error) : error,
+  ),
+);
 
 /**
  * Uploads a script for the Runtime Worker that has the new version beside the one that visitors
