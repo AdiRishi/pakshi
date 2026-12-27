@@ -305,6 +305,21 @@ it.each([false, true])("goes on with a backup that stopped anywhere (%s)", async
   expect(await readdir(join(folder, "files"))).toEqual(["files%2Fa", "files%2Fb"]);
 });
 
+it("keeps a conflicting destination photo private and leaves it untouched", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const copy = openShop(fakeAccount(), "copy");
+  const key = "copy-files/files/a";
+  copy.account.files.set(key, Buffer.from("stale"));
+
+  await expect(copy.restore(folder, buildOf("copy"))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  expect(await copy.page()).toBeNull();
+  expect(copy.account.files.get(key)).toEqual(Buffer.from("stale"));
+});
+
 it.each([false, true])("goes on with a restore that stopped anywhere (%s)", async (applied) => {
   const folder = await openFolder();
   const shop = await openBusyShop(5);

@@ -1,6 +1,6 @@
 import { createHash, hash } from "node:crypto";
 
-import { Migrations } from "@repo/definition/deployment-api";
+import { Migrations, Sha256 } from "@repo/definition/deployment-api";
 import { ownFolder } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -10,7 +10,6 @@ import * as Stream from "effect/Stream";
 
 import { FolderRefused } from "./errors.ts";
 
-const Sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const Bytes = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const Contents = Schema.Struct({ bytes: Bytes, sha256: Sha256 });
 export type Contents = typeof Contents.Type;

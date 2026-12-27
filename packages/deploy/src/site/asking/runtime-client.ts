@@ -47,7 +47,7 @@ export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
     erased: ask("check which accounts were erased", ({ backup }) => backup.erased()),
     /** The files that the site's records name now. */
     listFiles: ask("list the site's files", ({ backup }) => backup.listFiles()),
-    /** The keys of these files that the bucket has. */
+    /** What the bucket has at these keys, including any recorded checksums. */
     knownFiles: (keys: readonly string[]) =>
       ask("look for the files", ({ backup }) => backup.knownFiles({ payload: keys })),
     /** Saves a file on this computer. `false` if the bucket doesn't have it. */
@@ -62,13 +62,15 @@ export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
           return yield* download(response, path);
         }),
       ),
-    writeFile: (key: string, path: string) =>
+    writeFile: ({ key, sha256 }: { key: string; sha256: string }, path: string) =>
       Effect.gen(function* () {
         // Node reads it while it sends it.
         const content = yield* Effect.promise(() => openAsBlob(path));
-        yield* ask("save a file", ({ backup }) => backup.writeFile({ query: { key } }), {
-          body: HttpBody.raw(content),
-        });
+        return yield* ask(
+          "save a file",
+          ({ backup }) => backup.writeFile({ query: { key, sha256 } }),
+          { body: HttpBody.raw(content) },
+        );
       }),
   };
 }

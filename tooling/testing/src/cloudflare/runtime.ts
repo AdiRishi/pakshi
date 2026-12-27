@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { hash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
@@ -202,7 +202,11 @@ export async function fakeRuntime(
     return refuse("No restore into this site is under way.");
   const { pathname, searchParams } = new URL(request.url);
   const bucket = bindingOf(version, "FILES")?.bucket_name ?? "";
-  const file = `${bucket}/${searchParams.get("key")}`;
+  const receipt = (key: string, content: Uint8Array) => ({
+    key,
+    bytes: content.byteLength,
+    sha256: hash("sha256", content),
+  });
   switch (pathname) {
     case "/deploy/backup": {
       const supported = { migrations: { shop: 1 }, without: shopRules.without };
@@ -233,15 +237,25 @@ export async function fakeRuntime(
       const keys = await Schema.decodeUnknownPromise(Schema.Array(Schema.String))(
         await request.json(),
       );
-      return Response.json(keys.filter((key) => files.has(`${bucket}/${key}`)));
+      return Response.json(
+        keys.flatMap((key) => {
+          const content = files.get(`${bucket}/${key}`);
+          return content ? [receipt(key, content)] : [];
+        }),
+      );
     }
     case "/deploy/file": {
+      const key = searchParams.get("key") ?? "";
+      const file = `${bucket}/${key}`;
+      const stored = files.get(file);
       if (request.method === "GET")
-        return files.has(file)
-          ? new Response(Buffer.from(files.get(file) ?? []))
-          : new Response(null, { status: 410 });
-      files.set(file, new Uint8Array(await request.arrayBuffer()));
-      return Response.json({ key: searchParams.get("key") });
+        return stored ? new Response(Buffer.from(stored)) : new Response(null, { status: 410 });
+      if (stored) return Response.json(receipt(key, stored));
+      const content = new Uint8Array(await request.arrayBuffer());
+      const saved = receipt(key, content);
+      if (saved.sha256 !== searchParams.get("sha256")) return refuse("The checksum did not match.");
+      files.set(file, content);
+      return Response.json(saved);
     }
     case "/deploy/status":
       return Response.json({

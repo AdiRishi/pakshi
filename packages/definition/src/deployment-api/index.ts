@@ -9,5 +9,6 @@ export {
   LeftBehindSchema,
   LeftWebhook,
   Migrations,
+  Sha256,
 } from "./deployment.ts";
 export { SimulationApi } from "./simulation.ts";

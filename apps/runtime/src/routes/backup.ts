@@ -1,3 +1,4 @@
+import type { R2Object } from "@cloudflare/workers-types";
 import { erasedIds } from "@repo/accounts/runtime";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
 import { ownFolder } from "@repo/definition/hosting";
@@ -22,6 +23,12 @@ const listFiles = Effect.gen(function* () {
   return wantedFiles(storage, backupSource(storage).rules.files);
 });
 
+const receipt = ({ key, size, checksums }: R2Object) => ({
+  key,
+  bytes: size,
+  sha256: checksums.toJSON().sha256 ?? null,
+});
+
 const findKnown = Effect.fnUntraced(function* (keys: readonly string[]) {
   const { FILES } = yield* Bindings;
   const found = yield* Effect.forEach(
@@ -29,7 +36,7 @@ const findKnown = Effect.fnUntraced(function* (keys: readonly string[]) {
     (key) =>
       Effect.map(
         Effect.promise(() => FILES.head(key)),
-        (file) => (file ? [key] : []),
+        (file) => (file ? [receipt(file)] : []),
       ),
     { concurrency: 6 },
   );
@@ -45,6 +52,7 @@ const read = Effect.fnUntraced(function* (key: string) {
 
 const write = Effect.fnUntraced(function* (
   key: string,
+  sha256: string,
   request: HttpServerRequest.HttpServerRequest,
 ) {
   // The folder of a backup can come from anybody, and a file there would open the site for them.
@@ -52,8 +60,18 @@ const write = Effect.fnUntraced(function* (
     return yield* new OrderRefused({ refused: `No file of a site can be called ${key}.` });
   const { body } = yield* Effect.orDie(HttpServerRequest.toWeb(request));
   const { FILES } = yield* Bindings;
-  yield* Effect.promise(() => FILES.put(key, body));
-  return { key };
+  const unconfirmed = () =>
+    new OrderRefused({
+      refused: `Could not verify the upload of ${key}. Check the backup and retry the restore.`,
+    });
+  const created = yield* Effect.tryPromise({
+    try: () => FILES.put(key, body, { sha256, onlyIf: { etagDoesNotMatch: "*" } }),
+    catch: unconfirmed,
+  });
+  // R2 may have accepted an earlier attempt whose reply was lost.
+  const stored = created ?? (yield* Effect.promise(() => FILES.head(key)));
+  if (!stored) return yield* unconfirmed();
+  return receipt(stored);
 });
 
 export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls) =>
@@ -85,5 +103,5 @@ export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls)
     .handle("listFiles", () => listFiles)
     .handle("knownFiles", ({ payload }) => findKnown(payload))
     .handle("readFile", ({ query }) => read(query.key))
-    .handle("writeFile", ({ query, request }) => write(query.key, request)),
+    .handle("writeFile", ({ query, request }) => write(query.key, query.sha256, request)),
 );

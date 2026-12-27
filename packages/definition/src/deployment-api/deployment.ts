@@ -185,7 +185,12 @@ export const AboutRuntime = Schema.Struct({
   supported: Schema.Struct({ migrations: Migrations, without: Texts }),
 });
 
-const file = { query: { key: Schema.String } };
+export const Sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
+const FileReceipt = Schema.Struct({
+  key: Schema.String,
+  bytes: Schema.Int,
+  sha256: Schema.NullOr(Sha256),
+});
 
 const backup = HttpApiGroup.make("backup")
   .add(
@@ -203,17 +208,19 @@ const backup = HttpApiGroup.make("backup")
     HttpApiEndpoint.get("listFiles", "/backup/files", {
       success: Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int })),
     }).annotate(AlsoFor, ["backup"]),
-    /** Says which of these files the bucket has. */
+    /** The receipts for the requested keys that exist in the destination bucket. */
     HttpApiEndpoint.post("knownFiles", "/files/known", {
       payload: Texts,
-      success: Texts,
+      success: Schema.Array(FileReceipt),
     }).annotate(AlsoFor, ["restore"]),
     /** Answers with the bytes of the file, or with 410 if the bucket doesn't have it. */
-    HttpApiEndpoint.get("readFile", "/file", file).annotate(AlsoFor, ["backup"]),
-    /** Takes the bytes as the body, with their length, because R2 needs it. */
+    HttpApiEndpoint.get("readFile", "/file", { query: { key: Schema.String } }).annotate(AlsoFor, [
+      "backup",
+    ]),
+    /** Creates a file or returns the receipt for the object already there. */
     HttpApiEndpoint.put("writeFile", "/file", {
-      ...file,
-      success: Schema.Struct({ key: Schema.String }),
+      query: { key: Schema.String, sha256: Sha256 },
+      success: FileReceipt,
     }).annotate(AlsoFor, ["restore"]),
   )
   .prefix(deployPath)
