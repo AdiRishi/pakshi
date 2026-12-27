@@ -16,6 +16,7 @@
     "prepare": "effect-tsgo patch --typescript --oxlint",
     "sync:repos": "node tooling/packaging/src/vendor-effect.ts",
     "test": "turbo run test",
+    "test:case": "node tooling/testing/src/test-files.ts --case",
     "test:files": "node tooling/testing/src/test-files.ts",
     "typecheck": "turbo run typecheck"
   },
