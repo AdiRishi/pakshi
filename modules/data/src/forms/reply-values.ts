@@ -1,5 +1,6 @@
 import { labelOf, replyAddress, replyFields } from "@repo/definition";
 import { textIn, type Stored } from "@repo/fields";
+import * as Record from "effect/Record";
 
 import type { Collection } from "../schema/layout.ts";
 import type { clockOf } from "../titles/title.ts";
@@ -20,12 +21,7 @@ export const addressField = ({ definition, fields }: Collection) => {
 };
 
 export const valuesFor = ({ definition }: Collection): Readonly<Record<string, string>> =>
-  Object.fromEntries(
-    Object.entries(replyFields(definition.fields)).map(([name, field]) => [
-      name,
-      labelOf(name, field),
-    ]),
-  );
+  Record.map(replyFields(definition.fields), (field, name) => labelOf(name, field));
 
 /**
  * One without a value goes with the space before it, as in "Hello {name},". At the beginning of a
@@ -58,25 +54,20 @@ export function fillIn<Place extends string>(
   form: Collection,
   stored: Stored,
   clock: ReturnType<typeof clockOf>,
-): Readonly<Record<Place, string>> {
+) {
   const known = new Set(Object.values<string>(words).flatMap(addressesIn));
   const values = new Map<string, string>();
-  for (const name of Object.keys(valuesFor(form))) {
-    const field = form.definition.fields[name];
-    if (!field) continue;
+  for (const [name, field] of Object.entries(replyFields(form.definition.fields))) {
     const said = textIn(name, field, stored, { ...clock, nameOf: () => undefined }).trim();
     if (field.kind !== "text") for (const address of addressesIn(said)) known.add(address);
     if (field.kind !== "text" || canBeName.test(said)) values.set(name, said);
   }
   const fill = (valueOf: (name: string) => string) =>
-    // SAFETY: It has the same places.
-    Object.fromEntries(
-      Object.entries<string>(words).map(([place, said]) => [place, putInto(said, valueOf)]),
-    ) as Record<Place, string>;
+    Record.map(words, (said) => putInto(said, valueOf));
   const filled = fill((name) => values.get(name) ?? "");
   // Two answers beside each other can still make one.
   const isSafe = Object.values<string>(filled)
     .flatMap(addressesIn)
     .every((address) => known.has(address));
-  return isSafe ? filled : fill(() => "");
+  return { words: isSafe ? filled : fill(() => ""), values: Object.fromEntries(values) };
 }

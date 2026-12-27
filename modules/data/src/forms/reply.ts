@@ -1,6 +1,6 @@
-import { readerOf } from "@repo/definition/texts";
+import { readerOf, type Reader } from "@repo/definition/texts";
 import { inboxOf, isEmailAddress } from "@repo/definition/values";
-import { Email, withAddresses } from "@repo/email";
+import { Email, withAddresses, writeNamedReply } from "@repo/email";
 import { keyOf, textOf } from "@repo/fields";
 import { job } from "@repo/module/contract";
 import { Call, Database, Jobs, Limits, log } from "@repo/module/runtime";
@@ -22,6 +22,12 @@ export const replyJob = job("data.reply", {
   language: Schema.String,
 });
 
+const replyFor = Effect.fnUntraced(function* (form: Collection, language: string) {
+  const { reply } = form.definition;
+  if (reply === undefined) return yield* inLanguage((yield* settingsOf(form.name)).reply, language);
+  return { message: reply, language };
+});
+
 /** The statement that starts it, for the transaction that saves the answer. */
 export const replyLater = Effect.fnUntraced(function* (
   collection: Collection,
@@ -30,8 +36,7 @@ export const replyLater = Effect.fnUntraced(function* (
 ) {
   const { name } = collection;
   const { email } = (yield* Call).release.definition;
-  const { reply } = yield* settingsOf(name);
-  if (!email || !addressField(collection) || !(yield* inLanguage(reply, language))) return [];
+  if (!email || !addressField(collection) || !(yield* replyFor(collection, language))) return [];
   const payload = { collection: name, id, language };
   return [yield* (yield* Jobs).save(replyJob, payload, { key: id })];
 });
@@ -46,7 +51,7 @@ export const reply = Effect.fn("data.reply")(function* ({
 }: typeof replyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
   const form = yield* findForm(name);
-  const found = yield* inLanguage((yield* settingsOf(name)).reply, language);
+  const found = yield* replyFor(form, language);
   // Staff can have turned the replies off since.
   if (!found) return;
   const address = addressField(form);
@@ -68,14 +73,21 @@ export const reply = Effect.fn("data.reply")(function* ({
       "Somebody had enough automatic replies today, so this one stays here",
     );
   const { definition } = (yield* Call).release;
-  const clock = clockOf(readerOf(found.language, definition).locale, definition);
-  const { subject, text } = fillIn(found.words, form, stored, clock);
+  const fill = <Place extends string>(words: Readonly<Record<Place, string>>, reader: Reader) =>
+    fillIn(words, form, stored, clockOf(reader.locale, definition));
+  const letter =
+    "message" in found
+      ? yield* writeNamedReply(found.message, found.language, fill)
+      : plainReply(fill(found.words, readerOf(found.language, definition)).words, found.language);
   yield* (yield* Email).send({
     to,
-    subject: /[\p{L}\p{N}]/u.test(subject) ? subject : definition.name,
-    parts: [{ text: withAddresses(text) }],
-    language: found.language,
+    ...letter,
+    subject: /[\p{L}\p{N}]/u.test(letter.subject) ? letter.subject : definition.name,
     once: `data:reply:${id}`,
     secret: false,
   });
 });
+
+function plainReply({ subject, text }: { subject: string; text: string }, language: string) {
+  return { subject, parts: [{ text: withAddresses(text) }], language };
+}

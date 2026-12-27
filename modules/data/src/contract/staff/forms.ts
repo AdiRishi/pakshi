@@ -13,7 +13,7 @@ export const FormSettings = Schema.Struct({
   notify: Schema.NullOr(Schema.Union([Schema.Literal("staff"), Schema.Array(Schema.String)])),
   /** What a visitor reads after they have sent it. Without it, the page says what the site has. */
   thanks: inLanguages(Schema.String),
-  /** What Pakshi writes back to the visitor. Nothing if it has no language. */
+  /** The form reply staff wrote. Inactive while the form names a site message. */
   reply: inLanguages(Schema.Struct({ subject: Schema.String, text: Schema.String })),
 });
 
@@ -36,6 +36,8 @@ export const forms = contract("forms", {
         sendsEmails: Schema.Boolean,
         /** The question that asks for the visitor's address, or `null` if none does. */
         repliesTo: Schema.NullOr(Schema.String),
+        /** The active message in Emails. When null, staff control the reply here. */
+        siteReply: Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
         /** What can stand in the reply, as `{name}`. */
         values: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
         /** What stands in the reply, such as "{name}", and isn't in the form any more. Visitors read the reply without it. */

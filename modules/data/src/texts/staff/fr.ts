@@ -87,6 +87,8 @@ export const fr = translation<typeof en>()({
   "form.lostReader":
     "Personne ne reçoit d'e-mail pour les nouvelles réponses, car la dernière personne a quitté l'équipe.",
   "form.outdated": "La réponse automatique demande quelque chose que ce formulaire n'a plus.",
+  "form.siteReply":
+    "Ce formulaire utilise un message du site. Ouvrez les e-mails pour modifier la réponse.",
   "form.stray":
     "« {sign} » n'est pas une réponse de ce formulaire. Choisissez parmi celles ci-dessous.",
   gone: "Ce n'est plus là.",

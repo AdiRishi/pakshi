@@ -79,6 +79,7 @@ export const en = {
   "form.lostReader":
     "Nobody gets an email about new answers, because the last one has left the team.",
   "form.outdated": "The automatic reply asks for something that this form doesn't have any more.",
+  "form.siteReply": "This form uses a site message. Open Emails to change the reply.",
   "form.stray": '"{sign}" isn\'t an answer of this form. Choose one of those below.',
   gone: "This isn't there any more.",
   "job.notify": "Nobody got an email about something that a visitor sent",
