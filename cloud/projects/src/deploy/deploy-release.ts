@@ -196,8 +196,20 @@ export const orCantStart = Effect.mapError((error: Effect.Error<ReturnType<typeo
       })
     : error,
 );
-const uploadSite = (script: Script, content: NewScript) =>
-  orCantStart(uploadScript(script, content));
+const switchSite = (script: Script, content: NewScript) =>
+  orCantStart(uploadScript(script, content, "switch")).pipe(
+    Effect.mapError((error) => {
+      if (!(error instanceof CloudflareError)) return error;
+      if (error.codes.includes(scriptBusy))
+        return new Later({ reason: "Another upload is in progress." });
+      if (error.status === 0 || error.status >= 500)
+        return new Later({
+          reason:
+            "Cloudflare didn't confirm the switch. Pakshi Cloud will check which build visitors get before trying again.",
+        });
+      return error;
+    }),
+  );
 
 /** Uploads a release beside the live one, tests it there, and then gives it to visitors. */
 export const deployRelease = Effect.fn("deployRelease")(function* (
@@ -229,10 +241,12 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   const { script, rules } = yield* siteScript(project, manifest, siteSettings, label);
   yield* step(
     "Uploading the site",
-    uploadSite(scripts.siteCandidate, {
-      ...script,
-      assets: { proof: candidateFiles, workerFirst: false, rules },
-    }),
+    orCantStart(
+      uploadScript(scripts.siteCandidate, {
+        ...script,
+        assets: { proof: candidateFiles, workerFirst: false, rules },
+      }),
+    ),
   );
   const [files] = yield* step(
     "Testing the new release before visitors get it",
@@ -247,6 +261,9 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   yield* (yield* NoteRelease)(release);
   yield* step(
     "Switching visitors to the new release",
-    uploadSite(scripts.site, { ...script, assets: { proof: files, workerFirst: false, rules } }),
+    Effect.andThen(
+      checkLease(project),
+      switchSite(scripts.site, { ...script, assets: { proof: files, workerFirst: false, rules } }),
+    ),
   );
 });

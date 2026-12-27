@@ -200,45 +200,52 @@ async function leaveUnfinished(walks: Walks) {
   await walks.wantBuild(buildOf("compatible"));
 }
 
-it.each(["lost reply", "unfinished deployment", "delayed progress report"])(
-  "preserves the new owner's activation after takeover (%s)",
-  async (interruption) => {
-    const walks = await openWalks();
-    await walks.deploy(buildOf("original"));
-    await walks.wantBuild(buildOf("repair"));
-    if (interruption === "unfinished deployment") await leaveUnfinished(walks);
+it.each([
+  "lost switch reply",
+  "lost activation reply",
+  "unfinished deployment",
+  "delayed progress report",
+])("preserves the new owner's activation after takeover (%s)", async (interruption) => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("original"));
+  await walks.wantBuild(buildOf("repair"));
+  if (interruption === "unfinished deployment") await leaveUnfinished(walks);
 
-    let replaced = false;
-    const takeOver = async () => {
-      replaced = true;
-      walks.account.putObject(
-        "projects/walks-id/lease",
-        new TextEncoder().encode(JSON.stringify({ holder: "expired", until: 0 })),
-      );
-      await walks.deploy(buildOf("winner"));
-    };
-    const earlier = walks.cloudWith(async (input, init) => {
-      const request = new Request(input, init);
-      const response = await walks.account.fetch(request);
-      if (replaced) return response;
-      if (interruption === "unfinished deployment" && request.url.endsWith("/deploy/status"))
+  let replaced = false;
+  const takeOver = async () => {
+    replaced = true;
+    walks.account.putObject(
+      "projects/walks-id/lease",
+      new TextEncoder().encode(JSON.stringify({ holder: "expired", until: 0 })),
+    );
+    await walks.deploy(buildOf("winner"));
+  };
+  const earlier = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    const response = await walks.account.fetch(request);
+    if (replaced) return response;
+    if (interruption === "unfinished deployment" && request.url.endsWith("/deploy/status"))
+      await takeOver();
+    if (
+      (interruption === "lost activation reply" && request.url.endsWith("/deploy/activate")) ||
+      (interruption === "lost switch reply" &&
+        request.method === "PUT" &&
+        request.url.includes("/namespaces/sites/scripts/"))
+    ) {
+      await takeOver();
+      throw new TypeError("Connection reset");
+    }
+    return response;
+  });
+  const result = await earlier.converge(walks.project, {
+    ...walks.record,
+    wanted: async () => (replaced ? null : walks.record.wanted()),
+    report: async () => {
+      if (interruption === "delayed progress report" && (await walks.page())?.page === "repair")
         await takeOver();
-      if (interruption === "lost reply" && request.url.endsWith("/deploy/activate")) {
-        await takeOver();
-        throw new TypeError("Connection reset");
-      }
-      return response;
-    });
-    const result = await earlier.converge(walks.project, {
-      ...walks.record,
-      wanted: async () => (replaced ? null : walks.record.wanted()),
-      report: async () => {
-        if (interruption === "delayed progress report" && (await walks.page())?.page === "repair")
-          await takeOver();
-      },
-    });
-    expect(result.status).toBe("later");
-    expect(await walks.page()).toMatchObject({ page: "winner", release: 3 });
-    expect(walks.activated()).toBe(3);
-  },
-);
+    },
+  });
+  expect(result.status).toBe("later");
+  expect(await walks.page()).toMatchObject({ page: "winner", release: 3 });
+  expect(walks.activated()).toBe(3);
+});

@@ -36,9 +36,15 @@ it("reports a refused activation and lets a compatible build replace the pages a
   expect(await shop.status()).toMatchObject({ release: 3, unfinished: false });
 });
 
-it.each(["switch", "activation", "status"])(
-  "keeps the newer deployment active when the earlier rollback waits for the %s reply",
-  async (waiting) => {
+it.each([
+  { path: "/deploy/status", release: 2, lost: false, error: "SiteChanged" },
+  { path: "/deploy/activate", release: 1, lost: true, error: "NotActivated" },
+  { path: "/shop/deployments", release: 1, lost: false, error: "SiteChanged" },
+  { path: "/shop/deployments", release: 1, lost: true, error: "CloudflareError" },
+  { path: "/shop/deployments", release: 2, lost: true, error: "CloudflareError" },
+])(
+  "keeps a newer deployment when a reply for release $release is delayed ($path, lost=$lost)",
+  async ({ path, release, lost, error }) => {
     const shop = openShop();
     const { account } = shop;
     await shop.deploy(buildOf("first"));
@@ -49,26 +55,17 @@ it.each(["switch", "activation", "status"])(
       async fetch(input, init) {
         const request = new Request(input, init);
         const response = await account.fetch(request);
-        if (replaced) return response;
-        const delayed =
-          waiting === "switch"
-            ? request.method === "POST" &&
-              request.url.endsWith("/shop/deployments") &&
-              (await shop.page())?.release === 1
-            : request.url.endsWith(
-                waiting === "activation" ? "/deploy/activate" : "/deploy/status",
-              );
-        if (delayed) {
-          replaced = true;
-          await shop.deploy(buildOf("winner"));
-          if (waiting === "activation") throw new TypeError("Connection reset");
-        }
+        if (replaced || !request.url.endsWith(path)) return response;
+        if (path === "/shop/deployments" && request.method !== "POST") return response;
+        if ((await shop.page())?.release !== release) return response;
+        replaced = true;
+        await shop.deploy(buildOf("winner"));
+        if (lost) throw new TypeError("Connection reset");
         return response;
       },
     });
-    await expect(earlier.rollBack(waiting === "status" ? 2 : 1)).rejects.toMatchObject({
-      _tag: waiting === "activation" ? "NotActivated" : "SiteChanged",
-    });
+    const target = path === "/deploy/status" ? 2 : 1;
+    await expect(earlier.rollBack(target)).rejects.toMatchObject({ _tag: error });
     expect(await shop.page()).toMatchObject({ page: "winner", release: 3 });
     expect(await shop.status()).toMatchObject({ release: 3, unfinished: false });
   },

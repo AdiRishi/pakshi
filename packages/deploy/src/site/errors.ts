@@ -37,6 +37,12 @@ export class SiteChanged extends Schema.TaggedError<SiteChanged, { readonly bran
   }
 }
 
+export class SiteSwitchUnconfirmed extends CloudflareError {
+  override get message() {
+    return "Cloudflare didn't confirm which release visitors get. Run `npx pakshi status` after other deployments finish. If the deployment is unfinished, run `npx pakshi deploy` from the source you want live.";
+  }
+}
+
 export class RuntimeRecoveryUnconfirmed extends CloudflareError {
   override get message() {
     return "Cloudflare didn't confirm whether the previous Runtime is live. Run `npx pakshi status`. If the Runtime doesn't answer or the deployment is unfinished, run `npx pakshi deploy` with a working build.";
@@ -162,7 +168,7 @@ export class NotActivated extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/NotActivated")("NotActivated", { release: Schema.Int, reason: Schema.String }) {
   override get message() {
-    return `Visitors already get release ${this.release}. ${this.reason}`;
+    return `Pakshi switched visitors to release ${this.release}. ${this.reason}`;
   }
 }
 

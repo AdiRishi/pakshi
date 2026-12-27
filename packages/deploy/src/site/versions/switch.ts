@@ -7,7 +7,7 @@ import { type Version, versionHeader } from "../../cloudflare/workers.ts";
 import { report } from "../../progress.ts";
 import type { RuntimeClient } from "../asking/runtime-client.ts";
 import { openPage, testRelease, waitEverywhere } from "../asking/test-release.ts";
-import { NotActivated, type SiteChanged } from "../errors.ts";
+import { NotActivated, type SiteChanged, SiteSwitchUnconfirmed } from "../errors.ts";
 import type { ClaimedWorker } from "../finding/claim.ts";
 import { checkStillLive, replaceLive, testBesideLive } from "./replace-live.ts";
 
@@ -21,10 +21,11 @@ export const activateLive = Effect.fnUntraced(function* (
     Effect.mapError((error) => {
       if (error._tag === "DefinitionRefused")
         return new NotActivated({ release, reason: error.activationMessage });
-      const detail = error._tag === "NoAnswer" ? error.last : error.message;
+      const detail =
+        error._tag === "NoAnswer" ? `The last result was ${error.last}.` : error.message;
       return new NotActivated({
         release,
-        reason: `Pakshi couldn't confirm activation (${detail}). Run \`npx pakshi status\` before trying again.`,
+        reason: `Pakshi couldn't confirm activation. ${detail} Run \`npx pakshi status\` before trying again.`,
       });
     }),
   );
@@ -54,7 +55,11 @@ export const switchTo = Effect.fn("switchTo")(function* (
     }).pipe(Effect.andThen(connect)),
   );
   yield* report(`Switching visitors to release ${release}`);
-  yield* replaceLive(worker, version);
+  yield* replaceLive(worker, version, { once: true }).pipe(
+    Effect.catchTag("CloudflareError", (error) =>
+      error.status === 0 || error.status >= 500 ? new SiteSwitchUnconfirmed(error) : error,
+    ),
+  );
   yield* activateLive({ name: worker.name, live: version }, client, release);
   // Until the new release is everywhere, visitors get the one before, which is no reason to wait.
   if (label) return false;
