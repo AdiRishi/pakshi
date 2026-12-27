@@ -26,6 +26,17 @@ await local.press("attendance", "mark", "ana");
 // @ts-expect-error Even the test owner cannot press a button on a hidden record.
 await local.press("journals", "mark", "ana");
 
+school.report("register", {
+  label: "Register",
+  needs: "attendance.read",
+  columns: { canMark: field.boolean() },
+  rows({ staff }) {
+    // @ts-expect-error Hidden journals have no Studio permission.
+    staff.can("journals.read");
+    return [{ canMark: staff.can("attendance.edit") }];
+  },
+});
+
 school.tile("journal-count", {
   label: "Journals",
   needs: "any staff",

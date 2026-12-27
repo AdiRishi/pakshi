@@ -271,9 +271,10 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
     }) => Awaitable<void>,
   ): void;
   /**
-   * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.
-   * `needs` says who sees it, such as "payments.read" for sums, or "any staff". An amount in it stays
-   * hidden from whoever lacks "payments.read".
+   * Adds a report to Studio. Each time someone opens or exports it, `rows` receives the signed-in
+   * staff member. Studio shows the first 1,000 rows. The download includes all rows.
+   * `needs` controls access to the report. If the site takes payments, Pakshi hides amounts from
+   * staff who lack "payments.read".
    */
   report<const F extends Fields, const P extends string | readonly string[] = "any staff">(
     name: string,
@@ -282,7 +283,9 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
       help?: string;
       needs: P & NeedsOf<S, P>;
       columns: F;
-      rows: () => Awaitable<readonly New<F>[]>;
+      rows: (call: {
+        readonly staff: StaffMember<PermissionOf<S>>;
+      }) => Awaitable<readonly New<F>[]>;
     },
   ): void;
   /**

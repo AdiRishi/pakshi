@@ -51,7 +51,7 @@ export interface WrittenReport {
   readonly help?: string;
   readonly needs: string | readonly string[];
   readonly columns: Fields;
-  readonly rows: () => Awaitable<readonly ValueObject[]>;
+  readonly rows: (call: { readonly staff: StaffMember }) => Awaitable<readonly ValueObject[]>;
 }
 export interface WrittenTile {
   readonly label: string;
@@ -113,7 +113,6 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { listed } = registry;
   /** Those of the site and its extensions. They arrive as they were sent. */
   const own = scope.definition.events ?? {};
-  /** The Runtime sends the member of staff with each button and each tile. */
   const whoAsks = ({ staff }: ValueObject) =>
     // SAFETY: Nobody else can ask for these.
     staffMemberOf(scope, staff as Parameters<typeof staffMemberOf>[1]);
@@ -177,8 +176,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
 
     report(name: string, { label, help, needs, columns, rows }: WrittenReport) {
       const fields = fieldDefinitions(columns, extension);
-      registry.add("report", name, extension, async () =>
-        (await rows()).map((row) => encodeInput(name, fields, row)),
+      registry.add("report", name, extension, async (call) =>
+        (await rows({ staff: whoAsks(call) })).map((row) => encodeInput(name, fields, row)),
       );
       listed.reports.push({
         name: nameWithOwner(name, extension),
