@@ -99,6 +99,11 @@ async function openBuiltSite() {
   await node(site, "node_modules/vite/bin/vite.js", "build");
   expect(await nameOfBuild()).not.toBe("clinic");
   const said = await node(site, join(workspace, "apps/cli/dist/index.js"), "runtime");
+  expect(await nameOfBuild()).toBe("clinic");
+  expect(JSON.parse(await readFile(join(site, "pakshi.json"), "utf8"))).toMatchObject({
+    name: "clinic",
+    ownTool: true,
+  });
   const cf = join(workspace, "apps/cli/node_modules/cf/bin/cf");
   const check = (folder: string) =>
     node(join(site, folder), cf, "deploy", "--prebuilt", "--dry-run");

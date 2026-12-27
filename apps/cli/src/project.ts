@@ -6,6 +6,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 
@@ -80,11 +81,6 @@ export const ManifestFile = Schema.Struct({
 
 export type Manifest = typeof ManifestFile.Type;
 
-const readJson = <A>(name: string, schema: Schema.Codec<A, unknown>) =>
-  FileSystem.FileSystem.use((fs) => fs.readFileString(name)).pipe(
-    Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(schema))),
-  );
-
 const canAsk = Effect.gen(function* () {
   return !(yield* AsJson) && (yield* (yield* Stdio.Stdio).stdinIsTerminal);
 });
@@ -143,13 +139,61 @@ const askForCloudProject = Effect.gen(function* () {
   return { cloud: name };
 });
 
-export const saveProject = Effect.fnUntraced(function* (project: Project) {
+class ProjectChanged extends Schema.TaggedError<ProjectChanged, { readonly brand: unique symbol }>(
+  "@pakshi/cli/ProjectChanged",
+)("ProjectChanged", {}) {
+  override get message() {
+    return `${file} changed while Pakshi prepared the Runtime. Check the file and run \`npx pakshi runtime\` again before uploading.`;
+  }
+}
+
+const currentProject = FileSystem.FileSystem.use((fs) => fs.readFileString(file)).pipe(
+  Effect.catchIf(
+    (error) => error.reason._tag === "NotFound",
+    () => Effect.succeed(null),
+  ),
+);
+
+const ProjectFields = Schema.Record(Schema.String, Schema.Json);
+export type ProjectSource = {
+  readonly text: string;
+  readonly fields: typeof ProjectFields.Type;
+} | null;
+
+const projectText = (project: Project) => `${JSON.stringify(project, null, 2)}\n`;
+const saved = Console.error(`Saved in ${file}. Commit it, so that others deploy the same site.`);
+
+export const saveNewProject = Effect.fnUntraced(function* (project: Project) {
   const fs = yield* FileSystem.FileSystem;
-  yield* fs.writeFileString(file, `${JSON.stringify(project, null, 2)}\n`);
-  yield* Console.error(`Saved in ${file}. Commit it, so that others deploy the same site.`);
+  yield* fs.writeFileString(file, projectText(project), { flag: "wx" });
+  yield* saved;
 });
 
-/** Asks where the site goes, and keeps the answer in the project. */
+/** Only the build sees the new settings until the Runtime is ready. */
+export const stageOwnTool = Effect.fnUntraced(function* (site: OwnSite, source: ProjectSource) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* fs.makeTempDirectoryScoped({
+    directory: path.resolve("."),
+    prefix: ".pakshi-",
+  });
+  const staged = path.join(directory, file);
+  const mode = source === null ? undefined : (yield* fs.stat(file)).mode;
+  yield* fs.writeFileString(staged, projectText({ ...source?.fields, ...site, ownTool: true }), {
+    mode,
+  });
+  const check = Effect.gen(function* () {
+    if ((yield* currentProject) !== (source?.text ?? null)) return yield* new ProjectChanged();
+  });
+  const save = Effect.gen(function* () {
+    yield* check;
+    if (source === null) yield* fs.link(staged, file);
+    else yield* fs.rename(staged, file);
+    yield* saved;
+  });
+  return { directory, check, save };
+});
+
 const askForProject = Effect.fnUntraced(function* (packageName: string) {
   const isOnCloud = (yield* canAsk)
     ? yield* Prompt.run(
@@ -162,16 +206,14 @@ const askForProject = Effect.fnUntraced(function* (packageName: string) {
         }),
       )
     : yield* Effect.isSuccess(loginFile.read);
-  const project: Project = isOnCloud
-    ? yield* askForCloudProject
-    : yield* askForOwnSite(packageName);
-  yield* saveProject(project);
-  return project;
+  return isOnCloud ? yield* askForCloudProject : yield* askForOwnSite(packageName);
 });
 
 /** The package.json of the site in this folder. */
 export const readManifest = Effect.gen(function* () {
-  const manifest = yield* readJson("package.json", ManifestFile).pipe(
+  const fs = yield* FileSystem.FileSystem;
+  const manifest = yield* fs.readFileString("package.json").pipe(
+    Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(ManifestFile))),
     Effect.mapError(() => new NoSiteHere()),
   );
   if (!manifest.dependencies?.["pakshi"] && !manifest.devDependencies?.["pakshi"])
@@ -182,15 +224,14 @@ export const readManifest = Effect.gen(function* () {
 /** The site in this folder, and where it goes. */
 export const readProject = Effect.gen(function* () {
   const manifest = yield* readManifest;
-  return yield* readJson(file, Schema.Record(Schema.String, Schema.Json)).pipe(
-    // Not a union, whose error would name the mistakes for both.
-    Effect.flatMap((written): Effect.Effect<Project, Schema.SchemaError> =>
-      Schema.decodeUnknownEffect("cloud" in written ? OnCloud : OwnSite)(written),
-    ),
-    Effect.catchTags({
-      PlatformError: () => askForProject(manifest.name ?? ""),
-      SchemaError: ({ message }) =>
-        Effect.fail(new ProjectIncomplete({ reason: `${file} is wrong: ${message}.` })),
-    }),
-  );
-});
+  const text = yield* currentProject;
+  if (text === null) return { site: yield* askForProject(manifest.name ?? ""), source: null };
+  const fields = yield* Schema.decodeEffect(Schema.fromJsonString(ProjectFields))(text);
+  // Not a union, whose error would name the mistakes for both.
+  const site = yield* Schema.decodeUnknownEffect("cloud" in fields ? OnCloud : OwnSite)(fields);
+  return { site, source: { text, fields } };
+}).pipe(
+  Effect.catchTag("SchemaError", ({ message }) =>
+    Effect.fail(new ProjectIncomplete({ reason: `${file} is wrong: ${message}.` })),
+  ),
+);

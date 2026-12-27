@@ -16,10 +16,12 @@ export class BuildFailed extends Schema.TaggedError<BuildFailed, { readonly bran
 }
 
 /** Runs the `build` script of the site's package.json. Its output goes to standard error. */
-const runBuild = Effect.gen(function* () {
+const runBuild = Effect.fnUntraced(function* (project: string | undefined) {
   const spawner = yield* ChildProcessSpawner;
   const code = yield* spawner.exitCode(
     ChildProcess.make(process.execPath, ["--run", "build"], {
+      extendEnv: true,
+      env: { PAKSHI_BUILD_PROJECT: project },
       stdin: "ignore",
       stdout: 2,
       stderr: "inherit",
@@ -28,8 +30,14 @@ const runBuild = Effect.gen(function* () {
   if (code !== 0) return yield* new BuildFailed();
 });
 
-export const buildSite = Effect.fnUntraced(function* ({ again }: { readonly again: boolean }) {
-  if (again) yield* runBuild;
+export const buildSite = Effect.fnUntraced(function* ({
+  again,
+  project,
+}: {
+  readonly again: boolean;
+  readonly project?: string | undefined;
+}) {
+  if (again) yield* runBuild(project);
   return yield* readBuild(buildDirectory);
 });
 
