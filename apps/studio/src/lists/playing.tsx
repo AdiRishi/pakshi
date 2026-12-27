@@ -75,7 +75,7 @@ export function PlayingNow({ recordings, playing }: PlayingNowProps) {
   return (
     <section
       aria-label={text.playing}
-      className="bg-background border-border sticky bottom-0 z-20 grid items-center gap-x-6 gap-y-2 border-t py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_auto]"
+      className="bg-canvas border-border sticky bottom-0 z-20 grid items-center gap-x-6 gap-y-2 border-t py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_auto]"
     >
       <p className="min-w-0">
         <span className="block truncate font-semibold">

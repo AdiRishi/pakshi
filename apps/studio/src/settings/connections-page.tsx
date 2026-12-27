@@ -31,7 +31,7 @@ export function ConnectionsPage() {
   const attention = useQuery(attentionQuery);
   return (
     <Page title={text.pages.connections} back={useBackToSettings()}>
-      <div className="grid max-w-2xl gap-10">
+      <div className="grid max-w-2xl gap-4">
         {payments && <Payments />}
         {shop?.hasCouriers && <Couriers />}
         <Emails />

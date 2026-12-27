@@ -18,7 +18,7 @@ export function ManyWorks() {
     <>
       <Heard works={shown} />
       {shown.length > 0 && (
-        <div className="bg-background sticky top-(--frame-top) z-10 mx-auto grid max-h-[60dvh] w-full max-w-7xl gap-3 overflow-y-auto px-4 pt-5 pb-2 md:px-8 print:hidden">
+        <div className="bg-canvas sticky top-(--frame-top) z-10 mx-auto grid max-h-[60dvh] w-full max-w-7xl gap-3 overflow-y-auto px-4 pt-5 pb-2 md:px-8 print:hidden">
           {shown.map((work) => (
             <WorkNotice key={work.id} work={work} />
           ))}

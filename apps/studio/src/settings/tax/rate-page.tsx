@@ -86,7 +86,7 @@ function RatesPage({ place, kind }: RatesPageProps) {
         },
       }}
     >
-      <div className="grid max-w-3xl gap-8">
+      <div className="grid max-w-3xl gap-4">
         {kind && <Rates kind={kind} />}
         {kind ? (
           <Section title={kind.now ? text.newRate : text.firstRate} description={text.newRateWhy}>

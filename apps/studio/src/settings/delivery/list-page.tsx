@@ -27,7 +27,7 @@ export function DeliveriesPage() {
     <Page title={text.title} back={useBackToSettings()} mainAction={add}>
       <Loaded from={zones}>
         {(named) => (
-          <div className="grid max-w-3xl gap-8">
+          <div className="grid max-w-3xl gap-4">
             <Loaded from={deliveries}>{(all) => <Ways deliveries={all} zones={named} />}</Loaded>
             <Zones zones={named} />
             <WithCourier />

@@ -73,7 +73,7 @@ function OneApp({ receiver }: { receiver: Receiver }) {
           ],
         })}
     >
-      <div className="grid gap-10">
+      <div className="grid gap-4">
         <div className="grid max-w-lg gap-5">
           {isOff && <Notice tone="bad">{text.offWhy(name)}</Notice>}
           {isOwner ? (

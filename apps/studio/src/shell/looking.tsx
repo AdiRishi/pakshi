@@ -13,7 +13,7 @@ export function Looking() {
   const goBack = () =>
     goBackToOwn(`/studio/settings/roles/${encodeURIComponent(roleLookedAt() ?? "")}`);
   return (
-    <div className="bg-background sticky top-(--frame-top) z-10 mx-auto w-full max-w-7xl px-4 pt-5 pb-2 md:px-8 print:hidden">
+    <div className="bg-canvas sticky top-(--frame-top) z-10 mx-auto w-full max-w-7xl px-4 pt-5 pb-2 md:px-8 print:hidden">
       <Notice
         tone="waiting"
         title={text.looking(role.label)}

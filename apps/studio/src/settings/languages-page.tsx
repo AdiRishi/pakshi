@@ -62,7 +62,7 @@ export function LanguagesPage() {
     );
   return (
     <Page title={text.pages.languages} back={back}>
-      <div className="grid max-w-2xl gap-10">
+      <div className="grid max-w-2xl gap-4">
         {languages.map((language, at) => {
           const name = languageName(language);
           const rows = missing?.filter((one) => one.language === language);

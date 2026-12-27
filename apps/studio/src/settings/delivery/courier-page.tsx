@@ -38,7 +38,7 @@ export function CourierPage() {
       facts={<p className="max-w-prose text-pretty">{text.why}</p>}
       saving={{ done: text.done, note: text.note }}
     >
-      <div className="grid max-w-xl gap-10">
+      <div className="grid max-w-xl gap-4">
         <Loaded from={query}>
           {(couriers) => (
             <>
