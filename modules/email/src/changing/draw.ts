@@ -9,7 +9,10 @@ import { readOwnTexts } from "./texts.ts";
 
 /** An email as somebody could get it now. Without `own`, it has the words that staff have saved. */
 export const drawEmail = Effect.fnUntraced(function* <Services>(
-  kind: Template<Services>,
+  kind: Pick<
+    Template<Services>,
+    "id" | "labels" | "canChange" | "example" | "to" | "texts" | "defaults"
+  >,
   reader: Reader,
   own?: OwnTexts,
 ) {
