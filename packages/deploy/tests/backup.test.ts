@@ -305,6 +305,67 @@ it.each([false, true])("goes on with a backup that stopped anywhere (%s)", async
   expect(await readdir(join(folder, "files"))).toEqual(["files%2Fa", "files%2Fb"]);
 });
 
+it("keeps a copy private when a photo is erased during the final release check", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const copy = openShop(fakeAccount(), "copy");
+  const erased: string[] = [];
+  copy.account.before("/pakshi/release", async () => {
+    erased.push("files/a");
+  });
+  const build = buildOf("copy");
+  await expect(copy.restore(folder, build, erased)).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  expect(await copy.page()).toBeNull();
+  await expect(copy.restore(folder, build, erased)).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  expect(await copy.page()).toBeNull();
+
+  await expect(copy.deploy(build)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(await copy.page()).toBeNull();
+
+  const fresh = openShop(copy.account, "fresh");
+  expect(await fresh.restore(folder, build, erased)).toMatchObject({ erasedFiles: ["files/a"] });
+  expect(await fresh.page()).toMatchObject({ page: "copy" });
+  expect(copy.account.files.has("fresh-files/files/a")).toBe(false);
+  expect(copy.account.files.get("fresh-files/files/b")).toEqual(
+    new Uint8Array(Buffer.from("other")),
+  );
+});
+
+it.each(["set", "delete"])(
+  "keeps a refused restore private across a runtime secret %s until the owner resumes it",
+  async (change) => {
+    const shop = await openBusyShop(5);
+    const folder = await openFolder();
+    await shop.backUp(folder);
+    const copy = openShop(fakeAccount(), "copy");
+    const key = "STRIPE_SECRET_KEY";
+    if (change === "delete") await copy.setSecret(key, "old");
+    const broken = buildOf("copy", { payments: { currencies: { GBP: "strype" } } });
+    await expect(copy.restore(folder, broken, ["files/a"])).rejects.toThrow("strype");
+
+    if (change === "set") await copy.setSecret(key, "new");
+    else await copy.deleteSecret(key);
+    expect((await copy.listSecrets()).runtime).toEqual(change === "set" ? [key] : []);
+    const repaired = buildOf("copy");
+    await expect(copy.deploy(repaired)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+    expect(await copy.page()).toBeNull();
+
+    expect(await copy.restore(folder, repaired, ["files/a"])).toMatchObject({
+      erasedFiles: ["files/a"],
+    });
+    expect(await copy.page()).toMatchObject({ page: "copy" });
+    expect(copy.account.files.has("copy-files/files/a")).toBe(false);
+    expect(copy.account.files.get("copy-files/files/b")).toEqual(
+      new Uint8Array(Buffer.from("other")),
+    );
+  },
+);
+
 it("keeps a conflicting destination photo private and leaves it untouched", async () => {
   const shop = await openBusyShop(5);
   const folder = await openFolder();
@@ -489,6 +550,7 @@ it("restores a chosen night from its immutable object and names files already mi
       name: "pakshi_restores",
       sql: "CREATE TABLE pakshi_restores (id TEXT PRIMARY KEY, taken_at INTEGER, restored_at INTEGER)",
     },
+    { name: "pakshi_backups", sql: "CREATE TABLE pakshi_backups (source TEXT NOT NULL)" },
     { name: "photos", sql: "CREATE TABLE photos (key TEXT PRIMARY KEY, bytes INTEGER)" },
     {
       name: "pakshi_migrations",
@@ -504,7 +566,7 @@ it("restores a chosen night from its immutable object and names files already mi
     ],
     missing: ["files/lost"],
     version: "nightly",
-    migrations: { shop: 1 },
+    migrations: { shop: 1, backups: 1 },
     release: 1,
     takenAt: 12345,
     schema,
@@ -521,15 +583,18 @@ it("restores a chosen night from its immutable object and names files already mi
       },
       { name: "photos", columns: ["key", "bytes"] },
       { name: "pakshi_migrations", columns: ["module", "number", "checksum"] },
+      { name: "pakshi_backups", columns: ["source"] },
     ],
   });
   write("/first/records/0", [0, [1, JSON.stringify(build.definition), 1, 1, null]]);
   write("/first/records/1", [1, ["files/old", 4]]);
   write("/first/records/2", [1, ["files/lost", 2]]);
   write("/first/records/3", [2, ["shop", 1, "shop"]]);
+  write("/first/records/4", [2, ["backups", 1, "backups"]]);
+  write("/first/records/5", [3, ["original"]]);
   shop.account.files.set("shop-files/files/old", Buffer.from("then"));
   await expect(shop.backUp(folder, "2026-12-26")).rejects.toThrow("no complete backup");
-  write(".json", { id: "first", pages: 4 });
+  write(".json", { id: "first", pages: 6 });
   expect(await shop.backUp(folder, "2026-12-26")).toMatchObject({
     files: 1,
     takenAt: 12345,

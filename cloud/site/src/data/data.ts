@@ -1,4 +1,4 @@
-import { NotNow, Refused } from "@repo/cloud-contract";
+import { NotNow, Refused, type Restore } from "@repo/cloud-contract";
 import type { DoorPurpose } from "@repo/cloud-projects";
 
 import { noted } from "../deeds/note";
@@ -6,8 +6,10 @@ import { clearStudios } from "../handlers/clear-studios";
 import { handOut, type Asked } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
-import { type BuildTaken, openToChange, type Project } from "../projects/projects";
+import { openToChange, type Project } from "../projects/projects";
 import { restore, start } from "../projects/wanted";
+import { site } from "../site";
+import { failWith } from "./refusals";
 
 // What the `pakshi` command can't do itself with a project's data. See `data` in cloud/contract.
 
@@ -60,10 +62,7 @@ export async function exportDatabase(project: Asked, bookmark: string) {
 }
 
 /** Makes a project ready for the data of a backup. The site goes online after `finishRestore`. */
-export async function startRestore(
-  asked: Asked,
-  { build, commit, backup }: BuildTaken & { readonly backup: string },
-) {
+export async function startRestore(asked: Asked, { build, commit, backup }: Restore) {
   const project = await openToChange(asked);
   if (project.liveBuildId !== null)
     throw new Refused({
@@ -82,11 +81,25 @@ export async function startRestore(
   return { site, runtime };
 }
 
-export async function finishRestore(asked: Project) {
-  const { restoring } = await openToChange(asked);
+export async function finishRestore(asked: Project, { backup, build, commit }: Restore) {
+  const { restoring, wantedBuildId } = await openToChange(asked);
   // The answer to the same call can have been lost.
   if (restoring === null) return;
+  const target = await site.system.data.builds.get({
+    projectId: asked.id,
+    hash: build,
+    source: commit ?? "unavailable",
+  });
+  if (restoring !== backup || target?.id !== wantedBuildId)
+    throw new Refused({
+      reason:
+        "A different restore is in progress. Check the project and run the correct restore again.",
+    });
   // The backup can have somebody on the staff who was removed since.
-  await start(asked.id, { restoring: null, staffCheckedAt: neverChecked });
+  await start(
+    asked.id,
+    { restoring: null, restoredBackup: restoring, staffCheckedAt: neverChecked },
+    { if: { restoring, wantedBuildId } },
+  ).catch(failWith("The project changed. Check its status and retry the restore.", "condition"));
   await clearStudios.start({}, { id: crypto.randomUUID() });
 }

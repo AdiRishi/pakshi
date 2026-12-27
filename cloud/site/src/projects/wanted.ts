@@ -40,6 +40,7 @@ export async function start(
     readonly if?:
       | { readonly dataGoesAt: { readonly gt: Date } }
       | { readonly rewindId: null }
+      | { readonly restoring: string; readonly wantedBuildId: string | null }
       | { readonly refusedBuildId: string }
       | { readonly run: string | null; readonly wantedBy: string }
       | typeof atRest;
@@ -103,6 +104,7 @@ const want = (
         readonly wantedRuntime: string;
         /** The ID of the backup whose data comes first. Without one, a restore isn't wanted any more. */
         readonly restoring: string | null;
+        readonly restoredBackup: null;
         readonly staffCheckedAt?: Date;
         /** Another build can take a version that the one before couldn't. */
         readonly skippedRuntime: null;
@@ -125,7 +127,13 @@ const wantRelease = (
 ) =>
   want(
     projectId,
-    { restoring: null, ...release, skippedRuntime: null, skippedRuntimeWhy: null },
+    {
+      restoring: null,
+      restoredBackup: null,
+      ...release,
+      skippedRuntime: null,
+      skippedRuntimeWhy: null,
+    },
     saving,
   );
 

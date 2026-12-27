@@ -4,12 +4,12 @@ import * as Effect from "effect/Effect";
 
 import { buildSite } from "../build.ts";
 import { restoreOnCloud } from "../cloud/restore.ts";
-import { erasedSince, missingFiles } from "../erased.ts";
+import { missingFiles, readErasures } from "../erased.ts";
 import { readRuntime } from "../runtime.ts";
 import { withSiteOrProject } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
 
-export const restore = ({ folder, confirm }: { readonly folder: string; confirm: string | null }) =>
+export const restore = ({ folder }: { readonly folder: string }) =>
   withSiteOrProject(
     Effect.fnUntraced(function* ({ name, visitors = null, services = {} }) {
       const runtime = yield* readRuntime;
@@ -17,11 +17,11 @@ export const restore = ({ folder, confirm }: { readonly folder: string; confirm:
       const restored = yield* restoreSite(
         { name, visitors, build, runtime, services },
         folder,
-        erasedSince(folder, confirm),
+        readErasures,
       );
       return { ...restored, sourceProblem: null };
     }),
-    (project) => restoreOnCloud(project, buildSite({ again: true }), folder, confirm),
+    (project) => restoreOnCloud(project, buildSite({ again: true }), folder),
   ).pipe(
     Effect.map(
       ({

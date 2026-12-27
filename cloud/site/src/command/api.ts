@@ -279,7 +279,9 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
       onPlatform((project) => startRestore(project, payload)),
     )
     .handle("openRestoreDoor", () => onPlatform((project) => openDoor(project, "restore")))
-    .handle("finishRestore", () => onPlatform(finishRestore))
+    .handle("finishRestore", ({ payload }) =>
+      onPlatform((project) => finishRestore(project, payload)),
+    )
     .handle("rewind", ({ payload }) => onPlatform((project) => rewind(project, payload))),
 );
 

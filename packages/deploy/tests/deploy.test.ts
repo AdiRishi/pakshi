@@ -174,6 +174,10 @@ it("puts a site online without its payment keys, and connects them when they are
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
   expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
   expect(await shop.warnings(selling)).toEqual([]);
+
+  await shop.deleteSecret("STRIPE_SECRET_KEY");
+  expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
+  expect(await shop.warnings(selling)).toEqual([expect.stringContaining("STRIPE_SECRET_KEY")]);
 });
 
 /**

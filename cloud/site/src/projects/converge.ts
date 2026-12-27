@@ -137,6 +137,7 @@ async function finish(run: Run, project: RunningProject, outcome: Done) {
     ...(await noteLive(project.id, { ...wanted, release }, project.wantedBuild)),
     ...noRun,
     missingKeys,
+    restoredBackup: null,
     cantPay: missingKeys.length > 0,
     ...(isTheirs && { wantedDeed: null }),
   });
@@ -175,6 +176,7 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
     wantedBuildId: live.liveBuildId,
     wantedRuntime: live.liveRuntime,
     restoring: null,
+    restoredBackup: null,
     ...(!isOfRuntime
       ? { refusedBuildId: project.refusedBuildId ?? wantedBuild.id }
       : isTried

@@ -1,4 +1,4 @@
-import { restoringTable, readSchemaSql } from "@repo/definition/hosting";
+import { restoredTable, restoringTable, readSchemaSql } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -39,6 +39,23 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
     reason:
       "This site already has a database, and a restore never overwrites one. Choose another name in pakshi.json, or delete the site and its data with `npx pakshi destroy`.",
   });
+});
+
+/** A complete copy still waits for the restore command to check the source before launch. */
+export const checkRestoreLaunch = Effect.fnUntraced(function* <E, R>(
+  ask: AskDatabase<E, R>,
+  backup?: string,
+) {
+  const [[pending] = []] = yield* ask([
+    { sql: "SELECT 1 FROM sqlite_schema WHERE name = ?", params: [restoredTable] },
+  ]);
+  if (!pending) return;
+  if (backup === undefined)
+    return yield* new RestoreRefused({
+      reason:
+        "This site has data from an unfinished restore. Run `npx pakshi restore` again with the same folder to check erasures before going online.",
+    });
+  yield* readProgress(ask, backup);
 });
 
 /** Reads rows whose columns are known. Anything else is a mistake of ours. */

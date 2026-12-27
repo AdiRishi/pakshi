@@ -1,38 +1,100 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Cloudflare, Credentials } from "@repo/deploy";
+import { checkErasures, Cloudflare, Credentials } from "@repo/deploy";
 import { accountId, fakeAccount } from "@repo/testing/cloudflare";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { erasedSince } from "../src/erased.ts";
-import { AsJson } from "../src/output.ts";
+import { readErasures } from "../src/erased.ts";
+import { openFolder } from "./run-command.ts";
 
-it("asks before using only the folder's erasures when the original site is gone", async () => {
+const backup = {
+  account: "cloud.example",
+  site: "tea",
+  source: "original",
+  hasPeople: true,
+  files: 0,
+  missing: [],
+};
+
+async function computer(read: () => Effect.Success<ReturnType<typeof readErasures>>) {
+  const folder = await openFolder();
+  await folder.write(
+    "pakshi/login.json",
+    JSON.stringify({ site: "https://cloud.example", token: "test" }),
+  );
   const account = fakeAccount();
-  const source = {
-    account: accountId,
-    site: "retired",
-    source: "original",
-    takenAt: Date.UTC(2026, 11, 26),
-    hasPeople: true,
-    files: 0,
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const { hostname, pathname } = new URL(input instanceof Request ? input.url : input);
+    if (hostname === "cloud.example" && pathname.endsWith("/backup/erasures"))
+      return Response.json({ url: "https://tea.example", headers: {} });
+    if (hostname === "tea.example" && pathname === "/deploy/backup/erased")
+      return Response.json(read());
+    return account.fetch(input, init);
   };
-  const check = (confirm: string | null) =>
+  const services = Cloudflare.layer.pipe(
+    Layer.provideMerge(FetchHttpClient.layer),
+    Layer.provideMerge(NodeServices.layer),
+    Layer.provide(
+      Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(account.token)) }),
+    ),
+  );
+  return <A, E>(work: Effect.Effect<A, E, Layer.Success<typeof services>>) =>
     Effect.runPromise(
-      erasedSince(
-        "copy",
-        confirm,
-      )(source).pipe(
-        Effect.provideService(AsJson, true),
-        Effect.provide(Cloudflare.layer.pipe(Layer.provideMerge(FetchHttpClient.layer))),
-        Effect.provideService(FetchHttpClient.Fetch, account.fetch),
-        Effect.provideService(Credentials, { token: Effect.succeed(Redacted.make(account.token)) }),
-        Effect.provide(NodeServices.layer),
+      work.pipe(
+        Effect.provide(services),
+        Effect.provideService(FetchHttpClient.Fetch, fetch),
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromUnknown({ XDG_CONFIG_HOME: folder.path }),
+        ),
       ),
     );
-  await expect(check(null)).rejects.toThrow("erased since 2026-12-26T00:00:00.000Z");
-  await expect(check("retired")).resolves.toEqual({ accounts: [], files: [] });
+}
+
+const empty = { source: "original", accounts: [], files: [] };
+
+it("requires access to the original site only when the backup can restore people or files", async () => {
+  const run = await computer(() => empty);
+  const gone = { ...backup, account: accountId };
+  await expect(run(checkErasures(gone, readErasures))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  const { recheck } = await run(
+    checkErasures({ ...gone, source: null, hasPeople: false }, readErasures),
+  );
+  await run(recheck);
+});
+
+it("refuses an unidentified backup even if the current site reports no erasures", async () => {
+  const run = await computer(() => ({ ...empty, source: null }));
+  await expect(run(checkErasures({ ...backup, source: null }, readErasures))).rejects.toMatchObject(
+    { _tag: "RestoreRefused" },
+  );
+});
+
+it.each([null, "replacement"])("refuses a hosted source with identity %s", async (source) => {
+  const run = await computer(() => ({ ...empty, source }));
+  await expect(run(checkErasures(backup, readErasures))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+});
+
+it("checks file erasures even when every upload was missing at backup time", async () => {
+  const run = await computer(() => ({ ...empty, files: ["files/lost"] }));
+  const night = { ...backup, hasPeople: false, missing: ["files/lost"] };
+  const { erased } = await run(checkErasures(night, readErasures));
+  expect(erased.files).toEqual(["files/lost"]);
+});
+
+it("accepts a verified empty list but stops if an account was erased during the move", async () => {
+  const accounts: string[] = [];
+  const run = await computer(() => ({ ...empty, accounts }));
+  const { recheck } = await run(checkErasures(backup, readErasures));
+  await run(recheck);
+  accounts.push("guest");
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });

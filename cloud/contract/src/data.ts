@@ -16,6 +16,14 @@ const Door = Schema.Struct({
   url: Schema.String,
   headers: Schema.Record(Schema.String, Schema.String),
 });
+const Restore = Schema.Struct({
+  build: BuildId,
+  backup: Schema.String.check(Schema.isUUID()),
+  /** Where the source of the build was saved. */
+  commit: Schema.optionalKey(Commit),
+});
+export type Restore = typeof Restore.Type;
+
 const SecretNames = Schema.Struct({
   site: Schema.Array(Schema.String),
   runtime: Schema.Array(Schema.String),
@@ -77,12 +85,7 @@ export const data = HttpApiGroup.make("data")
      */
     HttpApiEndpoint.post("startRestore", "/restore", {
       params,
-      payload: Schema.Struct({
-        build: BuildId,
-        backup: Schema.String.check(Schema.isUUID()),
-        /** Where the source of the build was saved. */
-        commit: Schema.optionalKey(Commit),
-      }),
+      payload: Restore,
       /** The secrets that the project has. */
       success: SecretNames,
       error,
@@ -93,10 +96,11 @@ export const data = HttpApiGroup.make("data")
       error,
     }).annotate(NeedsRole, "lead"),
     /** All data is there, so the build of `startRestore` can go online. */
-    HttpApiEndpoint.post("finishRestore", "/restore/finish", { params, error }).annotate(
-      NeedsRole,
-      "lead",
-    ),
+    HttpApiEndpoint.post("finishRestore", "/restore/finish", {
+      params,
+      payload: Restore,
+      error,
+    }).annotate(NeedsRole, "lead"),
 
     /**
      * It returns at once, and `status` says how far it is. The command makes the ID, so that the same

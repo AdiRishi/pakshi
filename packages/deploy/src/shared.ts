@@ -3,7 +3,7 @@
  * nothing here may need files or DNS, as `index.ts` does.
  */
 export { RestoreRefused } from "./backup/errors.ts";
-export { readProgress } from "./backup/progress.ts";
+export { checkRestoreLaunch, readProgress } from "./backup/progress.ts";
 export { rewindDatabase } from "./backup/rewind.ts";
 export { BuildId, BuildManifest, encodeBuild, filesOf } from "./build/manifest.ts";
 export { fingerprint } from "./build/fingerprint.ts";

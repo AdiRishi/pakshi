@@ -1,8 +1,8 @@
 import { Refused } from "@repo/cloud-contract";
-import { fillSite, openBackup, secretsToSet, type SiteBuild } from "@repo/deploy";
+import { checkErasures, fillSite, openBackup, secretsToSet, type SiteBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
-import { erasedSince } from "../erased.ts";
+import { readErasures } from "../erased.ts";
 import { pack, upload } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";
@@ -16,22 +16,20 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   project: CloudProject,
   buildSite: Effect.Effect<SiteBuild, E, R>,
   folder: string,
-  confirm: string | null,
 ) {
   const { cloud, params } = project;
   // Before the build, which takes long, so that a wrong name or folder shows at once.
   yield* cloud.project.status({ params });
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
-  const erased = yield* erasedSince(folder, confirm)(backup.about);
+  const site = yield* Effect.flatMap(buildSite, pack);
+  const { erased, recheck } = yield* checkErasures(backup.about, readErasures);
   const {
     build,
     source: { commit, problem },
-  } = yield* upload(project, yield* Effect.flatMap(buildSite, pack));
-  const secrets = yield* cloud.data.startRestore({
-    params,
-    payload: { build, backup: id, ...(commit !== null && { commit }) },
-  });
+  } = yield* upload(project, site);
+  const payload = { build, backup: id, ...(commit !== null && { commit }) };
+  const secrets = yield* cloud.data.startRestore({ params, payload });
   const { refused, restoring } = yield* waitUntilDone(project, build);
   if (refused?.build === build) return yield* new Refused(refused);
   if (!restoring)
@@ -44,7 +42,8 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
     backup,
     erased,
   );
-  yield* cloud.data.finishRestore({ params });
+  yield* recheck;
+  yield* cloud.data.finishRestore({ params, payload });
   const { address, release } = yield* waitUntilLive(project, build);
   return {
     ...files,

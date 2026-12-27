@@ -1,4 +1,10 @@
-import { CloudflareError, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
+import {
+  checkRestoreLaunch,
+  CloudflareError,
+  createBucket,
+  createVectors,
+  findBucket,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
@@ -172,6 +178,8 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
   else if (found.site?.worker !== uploadOf(runtimeSettings.label))
     yield* next.runs({ id: uploadOf(runtimeSettings.label) });
+  if (found.runtime && !found.site)
+    yield* checkRestoreLaunch(next.askDatabase, deployment.want.restoredBackup);
   return yield* step("Preparing the database", next.prepare(manifest.definition));
 });
 

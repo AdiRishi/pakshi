@@ -1,13 +1,10 @@
 import * as Effect from "effect/Effect";
 
-import type { Account } from "../../cloudflare/account.ts";
-import type { Cloudflare } from "../../cloudflare/client.ts";
-import type { CloudflareFailure } from "../../cloudflare/errors.ts";
 import { type Version, versionHeader } from "../../cloudflare/workers.ts";
 import { report } from "../../progress.ts";
 import type { RuntimeClient } from "../asking/runtime-client.ts";
 import { openPage, testRelease, waitEverywhere } from "../asking/test-release.ts";
-import { NotActivated, type SiteChanged, SiteSwitchUnconfirmed } from "../errors.ts";
+import { NotActivated, SiteSwitchUnconfirmed } from "../errors.ts";
 import type { ClaimedWorker } from "../finding/claim.ts";
 import { checkStillLive, replaceLive, testBesideLive } from "./replace-live.ts";
 
@@ -35,12 +32,12 @@ export const activateLive = Effect.fnUntraced(function* (
  * Tests a version of the site at its real address, while no visitor gets it. Then visitors do, and
  * the Runtime follows. `false` if some of them can still get what was there before.
  */
-export const switchTo = Effect.fn("switchTo")(function* (
+export const switchTo = Effect.fn("switchTo")(function* <E = never, R = never>(
   worker: ClaimedWorker,
   { version, release }: { readonly version: Version; readonly release: number },
   client: Pick<RuntimeClient, "activate">,
   /** What has to be there before a visitor gets it, and needs the code of the new version. */
-  connect: Effect.Effect<void, CloudflareFailure | SiteChanged, Cloudflare | Account> = Effect.void,
+  connect: Effect.Effect<void, E, R> = Effect.void,
 ) {
   const { url, label } = worker;
   yield* report(`Testing release ${release} before visitors get it`);

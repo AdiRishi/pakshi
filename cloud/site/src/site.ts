@@ -190,6 +190,8 @@ export const site = defineSite({
         skippedRuntimeWhy: field.text({ optional: true }),
         /** The ID of a backup. The site goes online once all of its data is there. */
         restoring: field.text({ optional: true }),
+        /** The backup whose erasures the command checked for the wanted release. */
+        restoredBackup: field.text({ optional: true }),
         rewindId: field.reference({ to: "rewinds", optional: true }),
         // Its only preview: a build at an address of its own, until a time.
         previewAddress: field.text({ optional: true }),
