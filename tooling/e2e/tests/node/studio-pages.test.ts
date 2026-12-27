@@ -103,7 +103,7 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   await expect(inside.getByText("7 patients")).toBeVisible();
 }, 90_000);
 
-it("opens a form answer and reports malformed filters", async ({ onTestFinished }) => {
+it("shows the shift staff confirmed on the volunteer page", async ({ onTestFinished }) => {
   const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
   const folder = join(site, "src/studio");
   await mkdir(folder);
@@ -113,7 +113,31 @@ it("opens a form answer and reports malformed filters", async ({ onTestFinished 
     import { defineSite, field, form } from "pakshi";
     export const site = defineSite({
       name: "Food bank", timeZone: "Europe/London", languages: ["en-GB"],
-      data: { volunteers: form({ fields: { name: field.text(), message: field.text() } }) },
+      data: { volunteers: form({ fields: {
+        name: field.text(), message: field.text(),
+        shift: field.text({ optional: true, visitor: "hidden" }),
+      } }) },
+    });
+  `,
+  );
+  await mkdir(join(site, "src/handlers"));
+  await writeFile(
+    join(site, "src/handlers/shifts.ts"),
+    `
+    import { field } from "pakshi";
+    import { site } from "../site";
+    const { volunteers } = site.system.data;
+    site.action("volunteers", "assign", {
+      label: "Assign shift", needs: "volunteers.edit", when: { shift: null },
+      input: { shift: field.text() },
+      async run({ record, input }) { await volunteers.update(record.id, input); },
+    });
+    site.report("shifts", {
+      label: "Shifts", needs: "volunteers.read", columns: { assignment: field.text() },
+      async rows() {
+        return (await volunteers.all()).map(({ name, shift }) =>
+          ({ assignment: name + " on " + (shift ?? "standby") }));
+      },
     });
   `,
   );
@@ -123,12 +147,19 @@ it("opens a form answer and reports malformed filters", async ({ onTestFinished 
     import type { StudioPage } from "pakshi/studio";
     export default {
       label: "Offers", needs: "volunteers.read",
-      component({ ui, useList, openRecord }) {
+      component({ ui, useList, useReport, openRecord, openAction }) {
         const list = useList("volunteers", { where: { name: undefined } });
         const invalid = useList("volunteers", { where: { name: NaN } });
         return <>
+          <ui.Loaded from={useReport("shifts")}>
+            {({ rows }) => rows.map(row => row.assignment).join(", ")}
+          </ui.Loaded>
           <ui.Loaded from={list}>{({ items }) => items.map(({ id, title }) =>
-            <ui.Button key={id} label={title} onAction={() => openRecord("volunteers", id)} />
+            <div key={id}>
+              <ui.Button label={title} onAction={() => openRecord("volunteers", id)} />
+              <ui.Button label="Schedule" onAction={() =>
+                openAction("volunteers", id, "assign", { shift: "Friday morning" })} />
+            </div>
           )}</ui.Loaded>
           <ui.Loaded from={invalid}>{() => "Unexpected results"}</ui.Loaded>
         </>;
@@ -155,6 +186,15 @@ it("opens a form answer and reports malformed filters", async ({ onTestFinished 
   await menu.getByRole("link", { name: "Offers", exact: true }).click();
   const inside = page.frameLocator("main iframe");
   await expect(inside.getByRole("alert")).toContainText("Check the filters");
+  await expect(inside.getByText("Nora on standby")).toBeVisible();
+  await inside.getByRole("button", { name: "Schedule" }).click();
+  const review = page.getByRole("dialog", { name: "Assign shift" });
+  await expect(review).toContainText("Nora");
+  const shift = review.getByRole("textbox", { name: "Shift" });
+  await expect(shift).toHaveValue("Friday morning");
+  await shift.fill("Friday evening");
+  await review.getByRole("button", { name: "Assign shift" }).click();
+  await expect(inside.getByText("Nora on Friday evening")).toBeVisible();
   await inside.getByRole("button", { name: "Nora" }).click();
   await expect(page.getByRole("dialog", { name: "Nora" })).toContainText("Free on Fridays");
 }, 90_000);
