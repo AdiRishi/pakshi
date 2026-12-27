@@ -8,9 +8,10 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Access, type Period, type Reason } from "./access.ts";
+import { compareLater } from "./members.ts";
 import { itemsOf, type Item } from "./opens.ts";
 import { everyGrant } from "./shared.ts";
-import { compareJob, openAt } from "./union.ts";
+import { openAt } from "./union.ts";
 
 const readItems = rowsOf(Schema.Struct({ collection: Schema.String, entry: Schema.String }));
 
@@ -32,8 +33,7 @@ const closing = ({ until, closesAt, closesAs = "expired" }: Period) => ({
 
 /** The change, and the job that tells the site if it matters. */
 export const withNews = Effect.fnUntraced(function* (accountId: string, change: Statement<object>) {
-  const tell = yield* (yield* Jobs).save(compareJob, { accountId }, { key: accountId });
-  return [change, tell];
+  return [change, yield* compareLater(accountId)];
 });
 
 /** Saves grants. `again` says what a repeated one does. */
@@ -72,6 +72,7 @@ export const forgetGrants = Effect.fnUntraced(function* ({
   yield* batch([
     sql`DELETE FROM access_grants WHERE account_id = ${account}`,
     sql`DELETE FROM access_told WHERE account_id = ${account}`,
+    sql`DELETE FROM access_members WHERE account_id = ${account}`,
   ]);
 });
 
@@ -149,14 +150,8 @@ export const claimGrants = Effect.fnUntraced(function* ({
   readonly person: string | null;
 }) {
   if (!person) return;
-  const { sql, batch } = yield* Database;
-  yield* batch([
-    ...(yield* withNews(
-      account,
-      sql`UPDATE OR IGNORE access_grants SET account_id = ${account}
-      WHERE account_id = ${person}`,
-    )),
-    sql`DELETE FROM access_grants WHERE account_id = ${person}`,
-    sql`DELETE FROM access_told WHERE account_id = ${person}`,
-  ]);
+  const { sql } = yield* Database;
+  yield* sql`UPDATE OR IGNORE access_grants SET account_id = ${account} WHERE account_id = ${person}`;
+  yield* forgetGrants({ account: person });
+  yield* yield* compareLater(account);
 });

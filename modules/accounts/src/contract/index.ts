@@ -473,6 +473,16 @@ export const accounts = contract("accounts", {
       ),
       reads: true,
     }),
+    referencesChanged: hook({
+      says: "An account now points to different records, or a deleted record lost its references.",
+      input: {
+        subject: Schema.Union([
+          Schema.Struct({ account: Schema.String }),
+          Schema.Struct({ collection: Schema.String, id: Schema.String }),
+        ]),
+      },
+      output: Schema.Void,
+    }),
     joins: hook({
       says: "A member of staff lets somebody belong to these records. Name what that opens for them, and what a member of staff needs to see the same in Studio.",
       input: { collection: Schema.String, ids: Schema.Array(Schema.String) },

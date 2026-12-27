@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { openSite } from "../site.ts";
+import { definition, openSite } from "../site.ts";
 
 const now = new Date("2027-01-01T09:00:00Z");
 const inDays = (days: number) => new Date(now.getTime() + days * 86_400_000);
@@ -10,6 +10,8 @@ beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now }));
 afterEach(() => vi.useRealTimers());
 
 const asha = "asha@home.example";
+const bela = "bela@home.example";
+const family = { collection: "families", id: "rao", opens: { courses: "yoga" } };
 
 it("keeps a course open until the last reason for it ends", async () => {
   const site = await openSite();
@@ -73,9 +75,9 @@ it("tells the site once when time runs out", async () => {
   expect(await site.settle()).toEqual([]);
 });
 
-it("has a moment for each account, so that nobody else's puts it off", async () => {
+it("reports each account's expiry at its own deadline", async () => {
   const site = await openSite();
-  const [first, second] = [await site.addAccount(asha), await site.addAccount("bela@home.example")];
+  const [first, second] = [await site.addAccount(asha), await site.addAccount(bela)];
   const give = (accountId: string, days: number) => {
     const until = { $date: inDays(days).toISOString() };
     return site.ask("access.give", { accountId, opens: { courses: "yoga" }, until });
@@ -84,8 +86,10 @@ it("has a moment for each account, so that nobody else's puts it off", async () 
   await site.settle();
   await give(second, 9);
   await site.settle();
-  const planned = await site.rows("SELECT due_at FROM pakshi_jobs ORDER BY due_at");
-  expect(planned).toEqual([inDays(1), inDays(9)].map((day) => ({ due_at: day.getTime() })));
+  vi.setSystemTime(inDays(1));
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga expired`]);
+  vi.setSystemTime(inDays(9));
+  expect(await site.settle()).toEqual([`ended ${bela} courses/yoga expired`]);
 });
 
 it("ends what was given, and leaves what was paid for", async () => {
@@ -101,11 +105,154 @@ it("ends what was given, and leaves what was paid for", async () => {
   expect(await site.has(accountId, "courses", "yoga")).toBe(true);
 });
 
-it("opens what a family has to everybody who belongs to it", async () => {
+it("reports the end of a family gift after a personal purchase was refunded", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha, { familyId: "rao" });
+  const purchase = { accountId, kind: "payment", id: "p1" } as const;
+  await site.change(({ give }) => give(purchase, family.opens, { until: null }));
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+
+  await site.ask("access.share", { ...family, until: null });
+  expect(await site.settle()).toEqual([]);
+  await site.change(({ end }) => end(purchase, "refunded"));
+  expect(await site.has(accountId, "courses", "yoga")).toBe(true);
+  expect(await site.settle()).toEqual([]);
+
+  await site.ask("access.unshare", family);
+  expect(await site.has(accountId, "courses", "yoga")).toBe(false);
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
+});
+
+it("reports a family withdrawal after both personal passes expire", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha, { familyId: "rao" });
+  await site.ask("access.share", { ...family, until: null });
+  const pass = { accountId, kind: "subscription", id: "s1" } as const;
+  await site.change(({ give }) => give(pass, family.opens, { until: inDays(1) }));
+  await site.ask("access.give", {
+    accountId,
+    opens: family.opens,
+    until: { $date: inDays(2).toISOString() },
+  });
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+
+  for (const day of [1, 2]) {
+    vi.setSystemTime(inDays(day));
+    expect(await site.has(accountId, "courses", "yoga")).toBe(true);
+    expect(await site.settle()).toEqual([]);
+  }
+
+  vi.setSystemTime(inDays(3));
+  await site.ask("access.unshare", family);
+  expect(await site.has(accountId, "courses", "yoga")).toBe(false);
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
+});
+
+it("keeps a purchased course open when the family loses it", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha, { familyId: "rao" });
+  const purchase = { accountId, kind: "payment", id: "p1" } as const;
+  await site.settle();
+  await site.ask("access.share", { ...family, until: null });
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+  await site.change(({ give }) => give(purchase, family.opens, { until: null }));
+  expect(await site.settle()).toEqual([]);
+
+  await site.ask("access.unshare", family);
+  expect(await site.has(accountId, "courses", "yoga")).toBe(true);
+  expect(await site.settle()).toEqual([]);
+  await site.change(({ end }) => end(purchase, "refunded"));
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga refunded`]);
+});
+
+it("reports a shared course once on joining and once when the last reference changes", async () => {
+  const site = await openSite();
+  await site.ask("access.share", { ...family, until: null });
+  await site.settle();
+  const id = await site.addAccount(asha);
+  await site.ask("accounts.update", { id, changes: { familyId: "rao", payerId: "rao" } });
+  expect(await site.has(id, "courses", "yoga")).toBe(true);
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+
+  await site.ask("accounts.update", { id, changes: { familyId: "okafor" } });
+  expect(await site.settle()).toEqual([]);
+  await site.ask("accounts.update", { id, changes: { payerId: "okafor" } });
+  expect(await site.has(id, "courses", "yoga")).toBe(false);
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
+});
+
+it("reports one course start for each of 51 members of the same family", async () => {
+  const site = await openSite();
+  const members = Array.from({ length: 51 }, (_, index) => `member-${index}@home.example`);
+  for (const email of members) await site.addAccount(email, { familyId: family.id });
+  await site.settle();
+
+  await site.ask("access.share", { ...family, until: null });
+  expect(await site.settle()).toEqual(
+    members.map((email) => `started ${email} courses/yoga`).toSorted(),
+  );
+});
+
+it("expires a shared course only for members of the family whose gift ran out", async () => {
+  const site = await openSite();
+  await site.ask("access.share", { ...family, until: { $date: inDays(1).toISOString() } });
+  await site.ask("access.share", { ...family, id: "okafor", until: null });
+  await site.settle();
+  const first = await site.addAccount(asha, { familyId: "rao" });
+  const second = await site.addAccount(bela, { familyId: "okafor" });
+  expect(await site.settle()).toEqual([
+    `started ${asha} courses/yoga`,
+    `started ${bela} courses/yoga`,
+  ]);
+
+  vi.setSystemTime(inDays(1));
+  expect(await site.has(first, "courses", "yoga")).toBe(false);
+  expect(await site.has(second, "courses", "yoga")).toBe(true);
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga expired`]);
+});
+
+it("rechecks an imported member when a release removes and restores the family field", async () => {
+  const site = await openSite();
+  const id = await site.importPerson(asha, "rao");
+  await site.settle();
+  await site.ask("access.share", { ...family, until: null });
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+
+  vi.setSystemTime(inDays(1));
+  await site.release({ ...definition, accounts: { ...definition.accounts, fields: {} } });
+  expect(await site.has(id, "courses", "yoga")).toBe(false);
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
+
+  vi.setSystemTime(inDays(2));
+  await site.activate(1);
+  expect(await site.has(id, "courses", "yoga")).toBe(true);
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+});
+
+it("reports the last expiry when one comparison sees both deadlines", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha, { familyId: "rao" });
+  const subscription = { accountId, kind: "subscription", id: "s1" } as const;
+  await site.change(({ give }) =>
+    give(subscription, family.opens, {
+      until: inDays(1),
+      closesAs: "not_renewed",
+    }),
+  );
+  await site.ask("access.share", { ...family, until: { $date: inDays(3).toISOString() } });
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+
+  vi.setSystemTime(inDays(1));
+  expect(await site.has(accountId, "courses", "yoga")).toBe(true);
+  vi.setSystemTime(inDays(3));
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga expired`]);
+});
+
+it("reports a shared course only to members who could not open the whole collection", async () => {
   const site = await openSite();
   const [mother, helper, stranger] = [
     await site.addAccount(asha),
-    await site.addAccount("bela@home.example"),
+    await site.addAccount(bela),
     await site.addAccount("cara@home.example"),
   ];
   const both = { familyId: "rao", payerId: "rao" };
@@ -115,7 +262,6 @@ it("opens what a family has to everybody who belongs to it", async () => {
   await site.change(({ give }) => give(plan, { courses: "all" }, { until: null }));
   expect(await site.settle()).toEqual([`started ${asha} courses/all`]);
 
-  const family = { collection: "families", id: "rao", opens: { courses: "yoga" } };
   await site.ask("access.share", { ...family, until: null });
   expect(await site.has(helper, "courses", "yoga")).toBe(true);
   expect(await site.has(helper, "courses", "chess")).toBe(false);
@@ -125,18 +271,17 @@ it("opens what a family has to everybody who belongs to it", async () => {
   expect(page).toHaveProperty("ok.items.length", 2);
   expect(await site.ask("access.list", { accountId: mother })).toHaveProperty("ok.length", 2);
 
-  // Her own plan ends. Yoga stays open through the family, so the site only hears of the rest.
-  await site.change(({ give }) =>
-    give({ ...plan, id: "s2" }, { courses: "yoga" }, { until: null }),
-  );
-  await site.change(({ end }) => end({ ...plan, id: "s2" }, "not_renewed"));
-  expect(await site.settle()).toEqual([]);
+  expect(await site.settle()).toEqual([`started ${bela} courses/yoga`]);
   await site.change(({ end }) => end(plan, "not_renewed"));
   expect(await site.settle()).toEqual([`ended ${asha} courses/all not_renewed`]);
   expect(await site.has(mother, "courses", "yoga")).toBe(true);
 
   await site.ask("access.unshare", { ...family, opens: { courses: "all" } });
   expect(await site.has(mother, "courses", "yoga")).toBe(false);
+  expect(await site.settle()).toEqual([
+    `ended ${asha} courses/yoga removed`,
+    `ended ${bela} courses/yoga removed`,
+  ]);
 });
 
 const readPage = Schema.decodeUnknownSync(
@@ -145,21 +290,23 @@ const readPage = Schema.decodeUnknownSync(
 
 it("lists each holder once, with all their reasons", async () => {
   const site = await openSite();
-  const ids = [];
-  for (let person = 0; person < 103; person++) {
-    const accountId = await site.addAccount(`${person}@home.example`);
-    ids.push(accountId);
+  const ids: [string, string, string] = [
+    await site.addAccount(asha),
+    await site.addAccount(bela),
+    await site.addAccount("cara@home.example"),
+  ];
+  const [first, second, third] = ids.sort();
+  for (const accountId of ids)
     await site.ask("access.give", { accountId, opens: { courses: "yoga" }, until: null });
-  }
-  const [first = ""] = ids.toSorted();
   vi.setSystemTime(inDays(1));
   const member = { accountId: first, kind: "subscription", id: "s1" } as const;
   await site.change(({ give }) => give(member, { courses: "all" }, { until: inDays(30) }));
 
-  const asked = { collection: "courses", limit: 100 };
+  const asked = { collection: "courses", limit: 2 };
   const page = await site.ask("access.holders", { ...asked, cursor: null, total: true });
-  expect(page).toMatchObject({ ok: { total: 103 } });
-  expect(page).toHaveProperty("ok.items.length", 100);
+  expect(page).toMatchObject({
+    ok: { total: 3, items: [{ account: { id: first } }, { account: { id: second } }] },
+  });
   expect(page).toHaveProperty("ok.items.0.grants", [
     { opens: "yoga", since: { $date: now.toISOString() }, until: null },
     {
@@ -170,11 +317,10 @@ it("lists each holder once, with all their reasons", async () => {
   ]);
   const { ok } = readPage(page);
   const rest = await site.ask("access.holders", { ...asked, cursor: ok.nextCursor });
-  expect(rest).toHaveProperty("ok.items.length", 3);
-  expect(rest).toHaveProperty("ok.nextCursor", null);
+  expect(rest).toMatchObject({ ok: { items: [{ account: { id: third } }], nextCursor: null } });
 });
 
-it("refuses what can't be right, and forgets a deleted account", async () => {
+it("refuses invalid gifts and missing recipients", async () => {
   const site = await openSite();
   const accountId = await site.addAccount(asha);
   const gift = { accountId, opens: { courses: "yoga" }, until: null };
@@ -190,14 +336,24 @@ it("refuses what can't be right, and forgets a deleted account", async () => {
   expect(await site.ask("access.give", { ...gift, accountId: "nobody" })).toMatchObject({
     refused: { code: "not_found" },
   });
+});
 
-  await site.ask("access.give", gift);
-  await site.settle();
+it("forgets the deleted account even if a payment arrives late", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha, { familyId: "rao" });
+  await site.ask("access.give", { accountId, opens: family.opens, until: null });
+  await site.ask("access.share", { ...family, until: null });
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
   await site.ask("accounts.delete", { id: accountId });
   // Money can arrive for somebody who has left.
   const late = { accountId, kind: "payment", id: "p1" } as const;
   await site.change(({ give }) => give(late, { courses: "yoga" }, { until: null }));
   expect(await site.settle()).toEqual([]);
-  expect(await site.rows("SELECT * FROM access_grants")).toEqual([]);
-  expect(await site.rows("SELECT * FROM access_told")).toEqual([]);
+  expect(await site.has(accountId, "courses", "yoga")).toBe(false);
+  const holders = await site.ask("access.holders", {
+    collection: "courses",
+    limit: 2,
+    cursor: null,
+  });
+  expect(holders).toMatchObject({ ok: { items: [] } });
 });

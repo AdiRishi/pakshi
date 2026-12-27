@@ -14,14 +14,16 @@ export const migrations: Migrations = [
       ended INTEGER NOT NULL DEFAULT 0 CHECK (ended IN (0, 1)),
       PRIMARY KEY (account_id, collection, entry, kind, source)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX access_grants_holders ON access_grants (collection, account_id)`,
-    /* What the site has heard: that this is open, and until when that holds. Comparing it with the
-       grants gives the events. */
+    /* Once only a shared grant remains, an earlier refund no longer explains the eventual end. */
     `CREATE TABLE access_told (
       account_id TEXT NOT NULL, collection TEXT NOT NULL, entry TEXT NOT NULL, holds_until INTEGER,
+      has_direct INTEGER NOT NULL CHECK (has_direct IN (0, 1)),
       PRIMARY KEY (account_id, collection, entry)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX access_told_until ON access_told (holds_until) WHERE holds_until IS NOT NULL`,
-  ],
-  [
+    `CREATE TABLE access_members (
+      through TEXT NOT NULL, holder TEXT NOT NULL, account_id TEXT NOT NULL,
+      PRIMARY KEY (through, holder, account_id)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX access_members_account ON access_members (account_id)`,
     /* What a record holds for everybody whose account points at it. `through` is its collection. */
     `CREATE TABLE access_shared (
       through TEXT NOT NULL, holder TEXT NOT NULL, collection TEXT NOT NULL, entry TEXT NOT NULL,

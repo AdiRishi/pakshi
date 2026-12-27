@@ -26,7 +26,7 @@ import { StoredFields } from "../fields/values.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { needsInvitation } from "./may-sign-in.ts";
-import { checkJoins } from "./opens.ts";
+import { checkJoins, tellReferencesChanged } from "./opens.ts";
 import {
   cleanEmail,
   foldedPerson,
@@ -183,6 +183,7 @@ export const addPerson = Effect.fnUntraced(function* (
         joined_at: null,
       });
       yield* batch(statements);
+      yield* tellReferencesChanged({}, row);
       return { row, isNew: true };
     }),
   );

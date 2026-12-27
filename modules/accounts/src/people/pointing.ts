@@ -53,9 +53,10 @@ export const pointingOf = (definition: SiteDefinition): readonly Pointing[] =>
  */
 export function everyPointing(definition: SiteDefinition): string | null {
   const places = Object.entries(accountFields(definition)).flatMap(([name, field]) =>
-    field.kind === "reference" ? [[`$."${keyOf(name, field)}"`, field.to]] : [],
+    field.kind === "reference" ? [[`$."${keyOf(name, field)}"`, field.to] as const] : [],
   );
   if (!places.length) return null;
+  places.sort(([a], [b]) => a.localeCompare(b));
   const path = "place.value ->> 0";
   return `SELECT accounts.id AS account_id, place.value ->> 1 AS through, one.value AS holder
     FROM accounts CROSS JOIN json_each('${JSON.stringify(places)}') place

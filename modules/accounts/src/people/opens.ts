@@ -3,6 +3,7 @@ import type { Said } from "@repo/definition/texts";
 import { fallbackOf, holdsMoney, isNothing, type Stored, storedOr } from "@repo/fields";
 import { Call, mayDo, rightsBehind, staffRefusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Predicate from "effect/Predicate";
 
 import { accounts } from "../contract/index.ts";
@@ -69,4 +70,17 @@ export const checkJoins = Effect.fnUntraced(function* (before: Stored, next: Sto
     return ids.length ? tell(accounts, "joins", { collection: field.to, ids }) : Effect.succeed([]);
   });
   yield* refuseHidden(staff, "person.joinsMore", opened.flat(2));
+});
+
+export const tellReferencesChanged = Effect.fnUntraced(function* (
+  before: Stored,
+  { id, fields }: PersonRow,
+) {
+  const own = accountFields((yield* Call).release.definition);
+  const changed = Object.entries(own).some(
+    ([name, field]) =>
+      field.kind === "reference" &&
+      !Equal.equals(storedOr(name, field, before), storedOr(name, field, fields)),
+  );
+  if (changed) yield* tell(accounts, "referencesChanged", { subject: { account: id } });
 });

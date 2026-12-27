@@ -6,10 +6,18 @@ import { end, give, has, list, opened } from "./calls.ts";
 import { access } from "./contract/index.ts";
 import { claimGrants, copyGrants, forgetGrants, whatIsOpen } from "./grants.ts";
 import { listHolders } from "./holders.ts";
+import {
+  compareJob,
+  compareLater,
+  compareMembers,
+  compareMembersLater,
+  membersJob,
+  recheckReferences,
+} from "./members.ts";
 import { forgetShared, share, unshare, whatJoiningOpens } from "./shared.ts";
 import { migrations } from "./tables.ts";
 import { accessThing } from "./thing.ts";
-import { compare, compareExpired, compareExpiredJob, compareJob } from "./union.ts";
+import { compare, compareExpired, compareExpiredJob } from "./union.ts";
 
 const needsAccounts = Effect.gen(function* () {
   if ((yield* Call).release.definition.accounts) return;
@@ -28,6 +36,7 @@ const withAccounts =
 /** What each account may open, and why. */
 export const accessModule = defineModule(access, {
   migrations,
+  goesLive: recheckReferences,
   handlers: {
     has: withAccounts(has),
     opened,
@@ -42,6 +51,7 @@ export const accessModule = defineModule(access, {
   things: { access: accessThing },
   jobs: [
     doing(compareJob, ({ accountId }) => compare(accountId)),
+    doing(membersJob, compareMembers),
     doing(compareExpiredJob, () => compareExpired),
   ],
   answers: [
@@ -50,6 +60,12 @@ export const accessModule = defineModule(access, {
     answerTo(accounts, "copied", copyGrants),
     answerTo(accounts, "opens", whatIsOpen),
     answerTo(accounts, "joins", whatJoiningOpens),
+    answerTo(accounts, "referencesChanged", ({ subject }) =>
+      Effect.gen(function* () {
+        if ("account" in subject) yield* yield* compareLater(subject.account);
+        else yield* compareMembersLater(subject);
+      }),
+    ),
   ],
   // Each comparison plans the next one for the moment when something ends. This finds what got lost.
   schedules: (site) => (site.accounts ? [nightly(compareExpiredJob, site)] : []),
