@@ -28,6 +28,8 @@ export const migrations: Migrations = [
     `CREATE TABLE access_shared (
       through TEXT NOT NULL, holder TEXT NOT NULL, collection TEXT NOT NULL, entry TEXT NOT NULL,
       since INTEGER NOT NULL, until INTEGER,
+      closes_because TEXT NOT NULL DEFAULT 'expired' CHECK (
+        closes_because = 'expired' OR (closes_because = 'removed' AND until IS NOT NULL)),
       PRIMARY KEY (through, holder, collection, entry)) STRICT, WITHOUT ROWID`,
   ],
 ];
