@@ -1,8 +1,6 @@
-import { siteFormat } from "@repo/definition";
-import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
-import { openFolder } from "./run-command.ts";
+import { openFolder, writeBuild } from "./run-command.ts";
 
 const project = {
   account: "a".repeat(32),
@@ -27,27 +25,7 @@ async function openSite(build: string, settings = JSON.stringify(project)) {
 
 async function builtSite(build = "", settings?: string) {
   const folder = await openSite(build, settings);
-  const output = ".cloudflare/output/v1";
-  const files = {
-    "definition.json": JSON.stringify({
-      format: siteFormat,
-      name: "School",
-      timeZone: "Australia/Sydney",
-      languages: ["en"],
-      collections: {},
-      pages: {},
-      secrets: [],
-      handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
-    }),
-    [addedModulesFile]: noAddedModules,
-    "workers/default/worker.config.json": JSON.stringify({
-      compatibilityDate: "2026-12-01",
-      manifest: { mainModule: "index.js" },
-    }),
-    "workers/default/bundle/index.js": "export default {}",
-    "workers/default/assets/index.html": "School",
-  };
-  for (const [path, text] of Object.entries(files)) await folder.write(`${output}/${path}`, text);
+  await writeBuild(folder);
   return folder;
 }
 

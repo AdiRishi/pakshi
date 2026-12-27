@@ -51,7 +51,7 @@ const finishLogin = Effect.fnUntraced(function* ({ site, ...request }: LoginRequ
     ? [
         `${email} approved ${grant.access === "production" ? "builds, previews and production deployments" : "builds and previews"} for ${grant.project} only.`,
         `Use {"cloud":"${grant.project}"} in pakshi.json.`,
-        "Hosted previews currently use live data and are unavailable with this login.",
+        "Run `npx pakshi preview` to build and test the site before launch.",
       ].join(" ")
     : `This computer now has the Pakshi Cloud permissions of ${email}.`;
   return {

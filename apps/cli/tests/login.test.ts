@@ -157,7 +157,7 @@ it("keeps a deploy key from taking over a preview login", async () => {
   });
 });
 
-it("refuses production work and live data with preview access", async () => {
+it("refuses production deployments and plans with preview access", async () => {
   const { start, approve, finish, write, pakshi } = await computer();
   approve(await start(link), preview);
   await finish();
@@ -167,10 +167,10 @@ it("refuses production work and live data with preview access", async () => {
     code: 1,
     stderr: expect.stringContaining("production"),
   });
-  const limited = await pakshi("preview", "--json");
-  expect(limited.code).toBe(1);
-  expect(JSON.parse(limited.stdout)).toMatchObject({
-    error: { code: "Refused", message: expect.stringContaining("live data") },
+  const plan = await pakshi("deploy", "--dry-run", "--json");
+  expect(plan.code).toBe(1);
+  expect(JSON.parse(plan.stdout)).toMatchObject({
+    error: { code: "Refused", message: expect.stringContaining("production") },
   });
 });
 

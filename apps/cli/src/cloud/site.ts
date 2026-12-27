@@ -1,6 +1,7 @@
 import { openCloudSite, Refused } from "@repo/cloud-contract";
 import type { KnownError } from "@repo/deploy";
 import * as Config from "effect/Config";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type { HttpClientError } from "effect/http/HttpClientError";
@@ -58,15 +59,21 @@ export const explained = <A, E extends KnownError, R>(work: Effect.Effect<A, E, 
     ),
   );
 
-/**
- * For all work with the Cloud site. Each of its calls can be repeated, so it asks again if no answer
- * came or the server failed. Every other answer counts.
- */
+export const RetryCloudRequest = Context.Reference<boolean>("@pakshi/cli/RetryCloudRequest", {
+  defaultValue: () => true,
+});
+
+/** Retry temporary failures unless repeating the request would change the result. */
 export const talkingToCloud = <A, E extends KnownError, R>(work: Effect.Effect<A, E, R>) =>
   work.pipe(
     Effect.updateService(
       HttpClient.HttpClient,
-      HttpClient.retryTransient({ schedule: Schedule.exponential("500 millis"), times: 5 }),
+      HttpClient.retryTransient({
+        schedule: Schedule.exponential("500 millis").pipe(
+          Schedule.while(() => Effect.service(RetryCloudRequest)),
+        ),
+        times: 5,
+      }),
     ),
     explained,
   );
