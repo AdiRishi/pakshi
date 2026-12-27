@@ -35,19 +35,23 @@ try {
           ],
         }
       : await seedExample({ site, studio });
-  console.log(`
+  const showGuide = () =>
+    console.log(`
 ${title}
 
   Visitor      ${site}
-  Studio       ${studio}
+  Studio       ${studio} (owner)
   Test inbox   Read emails in this terminal. Payments are simulated.
 
 Try it
 
 ${steps.map((step, i) => `  ${i + 1}. ${step}`).join("\n")}
 
-Press Ctrl+C to stop. Run pnpm example ${name} again to reset.
+${process.stdin.isTTY ? "Press Enter to show these steps again. " : ""}Press Ctrl+C to stop.
+Run pnpm example ${name} again to reset.
 `);
+  showGuide();
+  if (process.stdin.isTTY) process.stdin.on("data", showGuide);
 } catch (error) {
   await server.close();
   console.error(`Could not start ${name}.\n`, error instanceof Error ? error.message : error);
