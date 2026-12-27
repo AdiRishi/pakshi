@@ -53,6 +53,19 @@ type Identity<S extends SiteDefinition> =
 export type AccountOf<S extends SiteDefinition> = Simplify<
   Omit<Identity<S>, "language" | Needed<S>> & Given<S> & AboutOf<S> & Read<AccountFields<S>, false>
 >;
+type StaffFields<S extends SiteDefinition> = KeptAs<"read" | "hidden", AccountFields<S>>;
+type InvitationDetails<S extends SiteDefinition> = Given<S> &
+  Omit<New<AccountFields<S>>, StaffFields<S>>;
+type InvitedAccount<S extends SiteDefinition> = Simplify<
+  PersonOf<S> & { readonly email: string } & Pick<AccountOf<S>, StaffFields<S> & keyof AccountOf<S>>
+>;
+export type AccountCreated<S extends SiteDefinition> =
+  | { readonly needsDetails: false; readonly account: AccountOf<S> }
+  | (UsesApp<S> extends true
+      ? never
+      : {} extends InvitationDetails<S>
+        ? never
+        : { readonly needsDetails: true; readonly account: InvitedAccount<S> });
 /** The same as the visitor sees it, for their own pages. What a page returns, they can read. */
 export type OwnAccountOf<S extends SiteDefinition> = Simplify<
   Omit<Identity<S>, "language" | Needed<S>> &
@@ -123,8 +136,7 @@ interface VisitorAccounts<S extends SiteDefinition> {
    * refused, and the email address has a page of its own, because the new one needs a code.
    */
   save(
-    changes: About<S> &
-      Omit<Changes<AccountFields<S>>, KeptAs<"read" | "hidden", AccountFields<S>>>,
+    changes: About<S> & Omit<Changes<AccountFields<S>>, StaffFields<S>>,
   ): Promise<OwnAccountOf<S>>;
   /** For a sign-in page of your own. Name it in `pages: { signIn: "/welcome" }`. */
   readonly signIn: SignIn;
@@ -152,10 +164,10 @@ export type AccountsSystem<S extends SiteDefinition> =
       }
     : Directory<S>;
 interface Directory<S extends SiteDefinition> {
-  /** An account by its ID or its email, or `null`. Somebody who only ordered has none. */
+  /** An account by ID or email, or `null` for guests and people missing required details. */
   get(who: { readonly id: string } | { readonly email: string }): Promise<AccountOf<S> | null>;
   /**
-   * One page of all accounts, the newest first. For who may open something, use
+   * One page of accounts with all required details, the newest first. For who may open something, use
    * `site.system.access.holders`.
    */
   list<const W extends AccountWhere<S>, T extends boolean = false, Many extends number = never>(
@@ -171,9 +183,10 @@ interface Directory<S extends SiteDefinition> {
     where?: W & Checked<W, AccountWhere<S>>;
   }): Everything<AccountOf<S>>;
   /**
-   * For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass
-   * your own required account fields too. If they have an account, you get that one, unchanged. If
-   * they only ordered before, they get an account, and these values fill in what is missing.
+   * Adds somebody by email so they can sign in later. Pass all required account fields.
+   * For guests, this fills in missing values. For an unfinished invitation, it fills in only
+   * missing required details. If any are still missing, the call fails with `invalid`.
+   * Complete accounts stay unchanged.
    */
   add(
     person: { readonly email: string } & Given<S> & About<S> & New<AccountFields<S>>,
@@ -194,7 +207,7 @@ interface Directory<S extends SiteDefinition> {
       isSomebodyElse?: boolean;
     },
   ): Promise<AccountOf<S>>;
-  /** Changes everything but the address, also what the person can't change themselves. */
+  /** Changes everything but the address. For an incomplete invitation, supply all missing details. */
   update(id: string, changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
   /**
    * Keeps somebody out, also if the site is open to their address, and signs them out everywhere.

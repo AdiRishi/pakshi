@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { endSession } from "../sessions/sessions.ts";
 import type { OfBrowser } from "./browser.ts";
-import { enter } from "./enter.ts";
+import { enter, type SignIn } from "./enter.ts";
 import { rememberPlaces } from "./places.ts";
 
 /** The ID by which a page of Pakshi knows this browser again. */
@@ -21,10 +21,11 @@ export const guestCookie = (guest: string): NewCookie => ({
  */
 export const goFurther = Effect.fnUntraced(function* (
   { language }: Pick<OfBrowser, "language">,
-  accountId: string,
+  attempt: SignIn,
   before: readonly (NewCookie | string)[] = [],
 ) {
-  const next = yield* enter(accountId, language.tag);
+  const { id: accountId } = attempt;
+  const next = yield* enter(attempt, language.tag);
   if (next !== "signed_in") return { next, cookies: before } as const;
   // The next one at this computer may be somebody else, and then nothing goes on by itself.
   const value = yield* Effect.promise(() => markOf(accountId));
@@ -46,5 +47,5 @@ export const arrive = Effect.fnUntraced(function* (
 ) {
   // The session that this browser had before can be that of somebody else.
   yield* endSession;
-  return yield* goFurther(browser, accountId, cookies);
+  return yield* goFurther(browser, { kind: "verified", id: accountId }, cookies);
 });

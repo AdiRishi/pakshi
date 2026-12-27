@@ -14,6 +14,7 @@ import { arrive } from "./arrive.ts";
 import { addressAfter, describedBy, ownSignInPage, pathOf, type OfBrowser } from "./browser.ts";
 import { progressAfter, sendCode, tooOften, useCode } from "./code.ts";
 import { readCode } from "./digits.ts";
+import { pendingRegistration } from "./enter.ts";
 import { goToGoogle } from "./google.ts";
 import { mayGoElsewhere } from "./limits.ts";
 import { listPasskeys } from "./passkeys.ts";
@@ -43,8 +44,10 @@ export const openSignIn = Effect.fnUntraced(function* ({
     ...(seen?.isNew ? [remember({ ...seen, isNew: false })] : []),
     ...(problem === null ? [] : [forget]),
   ];
+  const isSignedIn = (yield* findSession) !== null;
   return {
-    isSignedIn: (yield* findSession) !== null,
+    isSignedIn,
+    details: !isSignedIn && (yield* pendingRegistration) ? detailsAddress(returnTo.href) : null,
     returnTo: pathOf(returnTo),
     sentTo: seen && (seen.isNew ? seen.sentTo : shortened(seen.sentTo)),
     notForAll: seen?.notForAll ?? null,

@@ -3,11 +3,8 @@ import type { Json } from "@repo/definition/wire";
 import {
   checkLocked,
   fallbackOf,
-  inside,
   isNothing,
   keyOf,
-  needsValue,
-  problemAt,
   readGiven,
   refuseProblems,
   refuseUnseenAmounts,
@@ -15,21 +12,14 @@ import {
   type Stored,
   type Values,
 } from "@repo/fields";
-import { Call, Database, staffRefusal, tell } from "@repo/module/runtime";
+import { Call, Database, Refusal, staffRefusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accounts } from "../contract/index.ts";
-import {
-  aboutFields,
-  accountFields,
-  allOf,
-  isAsked,
-  personFields,
-  splitAbout,
-  type AccountFields,
-} from "../fields/kinds.ts";
+import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
+import { checkRequired } from "../fields/required.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import {
   addressTaken,
@@ -41,7 +31,7 @@ import {
   tellCreated,
   useFiles,
 } from "./create.ts";
-import { needsInvitation } from "./may-sign-in.ts";
+import { canSignIn, needsInvitation } from "./may-sign-in.ts";
 import { checkJoins, checkOpens, tellReferencesChanged } from "./opens.ts";
 import {
   changedTo,
@@ -70,32 +60,13 @@ type Change = Partial<
 >;
 
 /**
- * An account has a value for each required field, and a person without one can lack some. `asksLater`
- * leaves out what the site asks somebody when they first sign in.
- */
-const checkRequired = Effect.fnUntraced(function* (person: PersonRow, asksLater: boolean) {
-  const wanted: AccountFields = personFields((yield* Call).release.definition);
-  const stored = allOf(person);
-  yield* refuseProblems(
-    "accounts",
-    Object.entries(wanted).flatMap(([name, field]) =>
-      needsValue(field) &&
-      isNothing(storedOr(name, field, stored)) &&
-      !(asksLater && isAsked(field))
-        ? [problemAt(inside([], name, field), { is: "required" })]
-        : [],
-    ),
-  );
-});
-
-/**
  * Saves what `change` makes of a person as they are now. Nobody else changes them in between. If they
  * can sign in for the first time afterwards, the site hears of a new account.
  */
 export const savePerson = Effect.fnUntraced(function* <E, R>(
   id: string,
   change: (before: PersonRow) => Effect.Effect<Change, E, R>,
-  { asksLater = false }: { readonly asksLater?: boolean } = {},
+  account?: Changing["account"],
 ) {
   const { sql, batch, transaction } = yield* Database;
   return yield* transaction(
@@ -110,7 +81,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       // The block holds for the mailboxes that they had when it began.
       if (isTheirsNow && before.blocked_at !== null) return yield* refuseBlocked;
       if (isNew || isTheirsNow) yield* checkOpens(before);
-      if (isNew) yield* checkRequired(next, asksLater);
+      if (account) yield* checkRequired(next, account === "invite");
       if (isTheirsNow && before.email !== null)
         yield* tell(accounts, "readdressed", {
           ...ownerOf(before),
@@ -207,10 +178,7 @@ interface Changing {
   readonly version?: string | undefined;
   /** Another address, or `null` for none. */
   readonly email?: string | null | undefined;
-  /** Whether they can sign in from now on. */
-  readonly letIn?: boolean;
-  /** They can fill in what is missing themselves, when they first sign in. */
-  readonly asksLater?: boolean;
+  readonly account?: "invite" | "add" | "update";
   /** Keeps what is there already, unless it is only the default. */
   readonly onlyMissing?: boolean;
 }
@@ -219,7 +187,7 @@ interface Changing {
 export const updatePerson = Effect.fnUntraced(function* (
   id: string,
   changes: Values,
-  { version, email, letIn = false, asksLater = false, onlyMissing = false }: Changing = {},
+  { version, email, account, onlyMissing = false }: Changing = {},
 ) {
   const { definition } = (yield* Call).release;
   const own = accountFields(definition);
@@ -232,11 +200,19 @@ export const updatePerson = Effect.fnUntraced(function* (
     id,
     Effect.fnUntraced(function* (before) {
       yield* checkVersion(before, version);
+      if (account === "update" && (!before.may_sign_in || !(yield* canSignIn(before))))
+        return yield* new Refusal({
+          code: "not_found",
+          message: `${id} is somebody without an account.`,
+          fix: "Add them with site.system.accounts.add and their email address first, or let staff change them.",
+          says: forStaff.said("person.noAccount"),
+        });
       if (
         before.user_id !== null &&
         (email !== undefined || "name" in changes || "phone" in changes)
       )
         return yield* staffRefusal("invalid", forStaff.said("person.inApp"));
+      const letIn = account === "invite" || account === "add";
       if (letIn) {
         yield* asAccount(before);
         if (before.blocked_at !== null) return yield* refuseBlocked;
@@ -267,6 +243,6 @@ export const updatePerson = Effect.fnUntraced(function* (
         ...(email !== undefined && { email: yield* correctEmail(before, email) }),
       };
     }),
-    { asksLater },
+    account,
   );
 });

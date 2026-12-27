@@ -68,7 +68,7 @@ const SignedInRow = Schema.Struct({
 });
 export type SignedInRow = typeof SignedInRow.Type;
 
-/** Whether they have ever signed in, also with an address that they no longer have. */
+/** A verified address belongs to the visitor even while their first sign-in is unfinished. */
 export const hasSignedIn = ({ email_proven, joined_at }: PersonRow) =>
   email_proven || joined_at !== null;
 /** Whose things other modules look for. */

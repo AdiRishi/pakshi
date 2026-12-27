@@ -40,6 +40,10 @@ export const site = defineSite({
   },
   accounts: {
     join: "invited",
-    fields: { school: field.text(), userId: field.number({ optional: true }) },
+    fields: {
+      school: field.text(),
+      tier: field.text({ visitor: "read" }),
+      userId: field.number({ optional: true }),
+    },
   },
 });

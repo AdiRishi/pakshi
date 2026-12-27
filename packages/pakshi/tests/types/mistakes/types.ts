@@ -50,6 +50,23 @@ look(article?.authors);
 const owned = await food.system.data.referrals.list({ include: { account: true }, limit: 5 });
 // Somebody without an account has no address or lacks what a new account must have.
 is<Same<NonNullable<(typeof owned.items)[number]["account"]>["school"], string | null>>();
+food.on("account.created", {
+  name: "Check the invitation",
+  run({ account, needsDetails }) {
+    is<Same<typeof account.email, string>>();
+    look(account.tier.trim());
+    if (needsDetails) is<Same<typeof account.school, string | null>>();
+    else look(account.school.trim());
+  },
+});
+food.on("account.joined", {
+  name: "Welcome the school",
+  run: ({ account }) => look(account.school.trim()),
+});
+school.on("account.created", {
+  name: "No signup questions",
+  run: ({ needsDetails }) => is<Same<typeof needsDetails, false>>(),
+});
 school.on("access.ended", {
   name: "x",
   run: ({ reason, account }) => {

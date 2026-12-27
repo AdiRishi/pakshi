@@ -1,5 +1,4 @@
 import type { Reason, Stored } from "@repo/fields";
-import { Call } from "@repo/module/runtime";
 import {
   button,
   form as formTo,
@@ -14,28 +13,21 @@ import {
 import * as Effect from "effect/Effect";
 
 import { askFor, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
-import { type AccountFields, allOf, personFields, splitAbout } from "../fields/kinds.ts";
+import type { AccountFields } from "../fields/kinds.ts";
+import { missingFields } from "../fields/required.ts";
 import { readAnswered, type Faults } from "../fields/values.ts";
-import { savePerson } from "../people/change.ts";
-import { findPerson } from "../people/rows.ts";
-import { whoIsThere } from "../sessions/sessions.ts";
 import { goFurther } from "../sign-in/arrive.ts";
 import { addressAfter } from "../sign-in/browser.ts";
-import { missingFields } from "../sign-in/enter.ts";
+import { pendingRegistration } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
 import { lead, startAgain } from "./code.ts";
 import { detailsPath, signOutPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 
-/** Whoever has a session in this browser, and what the site still wants to know about them. */
-const findUnfinished = Effect.gen(function* () {
-  const accountId = yield* whoIsThere;
-  const person = accountId === null ? null : yield* findPerson(accountId);
-  if (!person) return null;
-  const { definition } = (yield* Call).release;
-  const fields = withLimits(missingFields(personFields(definition), allOf(person)));
-  return { person, fields, timeZone: definition.timeZone };
-}).pipe(Effect.orDie);
+const findUnfinished = Effect.map(
+  pendingRegistration,
+  (pending) => pending && { ...pending, fields: withLimits(pending.fields) },
+).pipe(Effect.orDie);
 
 type Unfinished = NonNullable<Effect.Success<typeof findUnfinished>>;
 
@@ -76,8 +68,14 @@ const showDetails = (
   return show(visit, { title: say("detailsTitle"), status: faults.size ? 422 : 200, body });
 };
 
-const goOnWith = Effect.fnUntraced(function* (visit: Visit, accountId: string, returnTo: string) {
-  return yield* lead(visit, yield* Effect.orDie(goFurther(visit, accountId)), returnTo);
+const goOnWith = Effect.fnUntraced(function* (
+  visit: Visit,
+  { id, version }: Unfinished["person"],
+  returnTo: string,
+  answers: Stored = {},
+) {
+  const result = yield* Effect.orDie(goFurther(visit, { kind: "details", id, version, answers }));
+  return yield* lead(visit, result, returnTo);
 });
 
 export const detailsRoutes = [
@@ -89,7 +87,7 @@ export const detailsRoutes = [
       const unfinished = yield* findUnfinished;
       if (!unfinished) return yield* startAgain(visit, href);
       if (!Object.keys(unfinished.fields).length)
-        return yield* goOnWith(visit, unfinished.person.id, href);
+        return yield* goOnWith(visit, unfinished.person, href);
       return yield* showDetails(visit, unfinished, href, { form: null, faults: new Map() });
     }),
   ),
@@ -110,11 +108,7 @@ export const detailsRoutes = [
       const wrong = new Map([...left, ...faults]);
       if (wrong.size) return yield* showDetails(visit, unfinished, href, { form, faults: wrong });
 
-      const next = splitAbout(stored);
-      yield* savePerson(person.id, ({ fields: before }) =>
-        Effect.succeed({ ...next.about, fields: { ...before, ...next.fields } }),
-      ).pipe(Effect.orDie);
-      return yield* goOnWith(visit, person.id, href);
+      return yield* goOnWith(visit, person, href, stored);
     }),
   ),
 ];

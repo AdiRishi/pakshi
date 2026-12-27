@@ -4,6 +4,7 @@ import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { requiredInSql } from "../fields/required.ts";
 import type { PersonRow } from "./rows.ts";
 
 type Known = Pick<PersonRow, "email" | "may_sign_in" | "is_exception" | "blocked_at">;
@@ -53,13 +54,17 @@ const isAtOneOf = (domains: readonly string[]) =>
       WHERE substr(accounts.email, -length(value) - 1) = '@' || value)`,
   );
 
-/** The same for everybody in `accounts` who has an account. */
+/** Accounts complete under this release, including those that have yet to sign in. */
 export const isAccount = Effect.gen(function* () {
   const { sql } = yield* Database;
   const join = yield* joinOf;
   if (join === "app") return sql`accounts.user_id IS NOT NULL`;
   const domains = domainsIn(join);
-  const has = sql`accounts.user_id IS NULL AND accounts.may_sign_in = 1 AND accounts.blocked_at IS NULL`;
+  const required = requiredInSql((yield* Call).release.definition, sql);
+  const has = sql.and([
+    sql`accounts.user_id IS NULL AND accounts.may_sign_in = 1 AND accounts.blocked_at IS NULL`,
+    ...required.map(({ missing }) => sql`NOT (${missing})`),
+  ]);
   if (!domains) return has;
   return sql`${has} AND (accounts.is_exception = 1 OR ${yield* isAtOneOf(domains)})`;
 });

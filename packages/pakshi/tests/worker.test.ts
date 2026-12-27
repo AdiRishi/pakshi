@@ -521,11 +521,19 @@ it("keeps in the address of the sign-in page where somebody came from", async ()
     expect(await from({ Referer: other })).toBeNull();
 });
 
-it("leads somebody who is signed in away from the sign-in page", async () => {
+it.each([
+  { isSignedIn: true, details: null, destination: "/notes" },
+  {
+    isSignedIn: false,
+    details: "/pakshi/sign-in/details?returnTo=%2Fnotes",
+    destination: "/pakshi/sign-in/details?returnTo=%2Fnotes",
+  },
+])("resumes sign-in at $destination", async ({ isSignedIn, details, destination }) => {
   const site = makeSite();
   const { visit } = openSite(site, {
     answer: () => ({
-      isSignedIn: true,
+      isSignedIn,
+      details,
       returnTo: "/notes",
       sentTo: null,
       problem: null,
@@ -539,7 +547,7 @@ it("leads somebody who is signed in away from the sign-in page", async () => {
     (thrown: Response) => thrown,
   );
   expect(redirect instanceof Response && redirect.headers.get("Location")).toBe(
-    "https://saanjh.example/notes",
+    `https://saanjh.example${destination}`,
   );
 });
 

@@ -334,6 +334,37 @@ it("refuses a release that needs something that accounts don't have", async () =
   });
 });
 
+it("asks a returning member for a phone required again after rollback without welcoming them twice", async () => {
+  const strict = { required: ["phone"] } as const;
+  const site = await openSite({ accounts: strict });
+  await site.deploy({});
+  const browser = site.browser();
+  await site.ask("accounts.add", { person: { email: asha }, invite: {} });
+  await signIn(site, browser, asha);
+  const visitor = visitorOf(browser);
+  const id = accountIn(await site.ask("accounts.current", {}, { visitor })).id;
+  const { joinedAt } = accountIn(await site.ask("accounts.open", { id }));
+  await site.deploy(strict);
+  expect(await site.ask("accounts.current", {}, { visitor })).toEqual({ ok: null });
+  expect(await site.currentId(visitor)).toBeNull();
+  expect(
+    await site.ask("accounts.add", {
+      person: { email: asha, phone: "+44 7700 900321" },
+      invite: null,
+    }),
+  ).toMatchObject({ refused: { code: "invalid", fields: ["phone"] } });
+  const details = await browser.open("/pakshi/account");
+  await browser.submit(details, "/pakshi/sign-in/details", { "field.phone": "+44 7700 900123" });
+  expect(await site.ask("accounts.current", {}, { visitor })).toMatchObject({
+    ok: { id, phone: "+447700900123" },
+  });
+  expect(await site.ask("accounts.open", { id })).toMatchObject({ ok: { joinedAt } });
+  expect(await site.events()).toMatchObject([
+    { name: "account.created", event: { needsDetails: false } },
+    { name: "account.joined", event: { account: { id } } },
+  ]);
+});
+
 it("checks a release again that visitors never got", async () => {
   const site = await openSite();
   const next = { fields: { school: { kind: "text" } } } as const;

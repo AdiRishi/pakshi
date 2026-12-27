@@ -4,20 +4,12 @@ import * as Effect from "effect/Effect";
 
 import type { accounts } from "../contract/index.ts";
 import { aboutFields, accountFields, isAsked } from "../fields/kinds.ts";
-import { forStaff } from "../texts/staff/index.ts";
+import { checkRequired, missingDetails } from "../fields/required.ts";
 import { updatePerson } from "./change.ts";
 import { addPerson, asAccount, refuseBlocked, writtenEmail } from "./create.ts";
 import { emailInvitation } from "./invitation.ts";
 import { canSignIn, isBlocked } from "./may-sign-in.ts";
-import {
-  describeOwn,
-  describeRow,
-  findAccount,
-  findPerson,
-  findPersonByEmail,
-  findCurrentAccount,
-  noAccount,
-} from "./rows.ts";
+import { describeOwn, describeRow, findPersonByEmail, findCurrentAccount } from "./rows.ts";
 
 type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof accounts, Name>;
 
@@ -29,18 +21,37 @@ const makeAccount = Effect.fnUntraced(function* (
   { person, isSomebodyElse = false }: Input<"add">,
   email: string,
 ) {
-  const known = yield* findPersonByEmail(email);
-  if (known?.may_sign_in && (yield* canSignIn(known))) return { row: known, isNew: false };
-  if (!isSomebodyElse && (yield* isBlocked(email))) return yield* refuseBlocked;
   const { email: _, ...values } = person;
+  const known = yield* findPersonByEmail(email);
+  if (known?.may_sign_in && (yield* canSignIn(known))) {
+    if (known.invited_at === null || known.joined_at !== null) {
+      yield* checkRequired(known);
+      return { row: known, isNew: false };
+    }
+    const missing = missingDetails((yield* Call).release.definition, known);
+    if (!Object.keys(missing).length) return { row: known, isNew: false };
+
+    const answers = Object.fromEntries(
+      Object.entries(values).filter(([name]) => Object.hasOwn(missing, name)),
+    );
+    const row = yield* updatePerson(known.id, answers, {
+      account: "update",
+      onlyMissing: true,
+      version: String(known.version),
+    });
+    return { row, isNew: false };
+  }
+  if (!isSomebodyElse && (yield* isBlocked(email))) return yield* refuseBlocked;
   if (known)
     return {
-      row: yield* updatePerson(known.id, values, { letIn: true, onlyMissing: true }),
+      row: yield* updatePerson(known.id, values, { account: "add", onlyMissing: true }),
       isNew: true,
     };
   const { row, isNew } = yield* addPerson(person, { needsEmail: true });
   // Somebody else may have added them meanwhile, also without an account.
-  return isNew ? { row, isNew } : { row: yield* updatePerson(row.id, {}, { letIn: true }), isNew };
+  return isNew
+    ? { row, isNew }
+    : { row: yield* updatePerson(row.id, {}, { account: "add" }), isNew };
 });
 
 export const addAccount = Effect.fnUntraced(function* (asked: Input<"add">) {
@@ -52,19 +63,8 @@ export const addAccount = Effect.fnUntraced(function* (asked: Input<"add">) {
   return yield* describeRow(account);
 });
 
-const noAccountYet = Effect.fnUntraced(function* (id: string) {
-  if (!(yield* findPerson(id))) return yield* noAccount(id);
-  return yield* new Refusal({
-    code: "not_found",
-    message: `${id} is somebody without an account.`,
-    fix: "Add them with site.system.accounts.add and their email address first, or let staff change them.",
-    says: forStaff.said("person.noAccount"),
-  });
-});
-
 export const updateAccount = Effect.fnUntraced(function* ({ id, changes }: Input<"update">) {
-  if (!(yield* findAccount(id))) return yield* noAccountYet(id);
-  return yield* describeRow(yield* updatePerson(id, changes));
+  return yield* describeRow(yield* updatePerson(id, changes, { account: "update" }));
 });
 
 /** What people change on a page of the site, about themselves. */

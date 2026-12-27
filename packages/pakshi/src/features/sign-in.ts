@@ -45,9 +45,8 @@ interface ReturnTo {
 /** Signs a visitor in on a page of your own. */
 export interface SignIn {
   /**
-   * What the page shows, for a query. Somebody who is signed in already goes on at once. The address of
-   * the page says where to, in `?returnTo=`. Whoever comes without that goes back to the page that they
-   * came from, or to `pages.afterSignIn`.
+   * What the page shows, for a query. Verified visitors resume any unfinished details. Signed-in
+   * visitors go straight to `?returnTo=`, the page they came from, or `pages.afterSignIn`.
    */
   open(options?: ReturnTo): Promise<OpenedSignIn>;
   /**
@@ -107,13 +106,14 @@ export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definitio
       const returnTo = given ?? new URL(page, originOf(context)).searchParams.get("returnTo");
       if (!returnTo && cameFrom !== null && own !== undefined && isElsewhere(cameFrom, own))
         throw rememberInAddress(own, cameFrom);
-      const { isSignedIn, cookies, ...opened } = await ask("accounts.open_sign_in", {
+      const { isSignedIn, details, cookies, ...opened } = await ask("accounts.open_sign_in", {
         browser: browserOf(context),
         signingIn: context.signingIn,
         waiting: context.waiting,
         returnTo: returnTo ?? cameFrom,
       });
       if (isSignedIn) throw leadOn(context, opened.returnTo);
+      if (details) throw leadOn(context, details);
       leave(cookies);
       return opened;
     },

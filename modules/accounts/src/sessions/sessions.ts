@@ -75,7 +75,7 @@ export const sessionCondition = Effect.gen(function* () {
   if (mine === null) return null;
   const { sql } = yield* Database;
   return sql`${mine} AND EXISTS (SELECT 1 FROM accounts
-    WHERE accounts.id = accounts_sessions.account_id AND ${yield* isAccount})`;
+    WHERE accounts.id = accounts_sessions.account_id AND accounts.joined_at IS NOT NULL AND ${yield* isAccount})`;
 });
 
 const readSession = Effect.fnUntraced(function* (mine: Fragment | null) {

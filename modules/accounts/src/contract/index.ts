@@ -164,6 +164,7 @@ export const accounts = contract("accounts", {
       },
       output: Schema.Struct({
         isSignedIn: Schema.Boolean,
+        details: Schema.NullOr(Schema.String),
         /** The page of the site that they go to afterwards, as a link has it. */
         returnTo: Schema.String,
         /** Where a code went. After the first time, it is shortened, as in "a…@home.example". */
@@ -267,7 +268,7 @@ export const accounts = contract("accounts", {
       reads: true,
     }),
     add: operation({
-      says: "Makes an account for somebody. If there is one with this email, it comes back unchanged.",
+      says: "Creates an account or fills in missing required details on a pending invitation. Complete accounts stay unchanged.",
       input: {
         /** `email`, perhaps `name`, `phone` and `language`, and the site's own fields. */
         person: Values,
