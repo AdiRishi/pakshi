@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import { accountsModule, Auth, signedInLayer } from "@repo/accounts/runtime";
 import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
@@ -33,7 +34,7 @@ declare global {
 const content: CollectionDefinition = { made: "content", fields: {} };
 const pointsAt = (to: string) =>
   ({ kind: "reference", to, visitor: "read", optional: true }) as const;
-const definition: SiteDefinition = {
+export const definition = {
   format: siteFormat,
   name: "A school",
   timeZone: "Asia/Kolkata",
@@ -67,7 +68,7 @@ const definition: SiteDefinition = {
     reports: [],
     workflows: [],
   },
-};
+} satisfies SiteDefinition;
 
 const readHeard = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -105,8 +106,12 @@ export async function openSite() {
   const { ask } = site;
   return {
     ask,
-    addAccount: async (email: string) => {
-      const answer = await ask("accounts.add", { person: { email }, invite: null });
+    release: site.release,
+    activate: site.activate,
+    importPerson: (email: string, familyId: string) =>
+      site.during(Accounts.use(({ bringIn }) => bringIn({ email, familyId }))),
+    addAccount: async (email: string, fields: { familyId?: string } = {}) => {
+      const answer = await ask("accounts.add", { person: { email, ...fields }, invite: null });
       const Added = Schema.Struct({ ok: Schema.Struct({ id: Schema.String }) });
       return Schema.decodeUnknownSync(Added)(answer).ok.id;
     },
@@ -129,7 +134,7 @@ export async function openSite() {
     },
     /** Runs the clock's jobs at the time that it is, and says what the site has heard since. */
     settle: async () => {
-      await site.tick();
+      await site.settle();
       return site.events
         .splice(0)
         .map(({ name, event }) => {
@@ -139,6 +144,5 @@ export async function openSite() {
         })
         .toSorted();
     },
-    rows: site.rows,
   };
 }

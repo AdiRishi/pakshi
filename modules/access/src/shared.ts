@@ -7,13 +7,9 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { access } from "./contract/index.ts";
+import { compareMembersLater } from "./members.ts";
 import { all, itemsOf } from "./opens.ts";
 import { checkTime } from "./time.ts";
-
-/*
- * What a record holds, such as a family. Everybody whose account points at it may open that, for as long
- * as they do. It is worked out when somebody asks, so nothing changes when people join or leave.
- */
 
 type Input<Name extends "share" | "unshare"> = InputOf<typeof access, Name>;
 
@@ -21,7 +17,7 @@ type Input<Name extends "share" | "unshare"> = InputOf<typeof access, Name>;
  * Every reason that somebody has now, their own and those of the records that they belong to, as a table
  * for a query. `through` and `holder` name such a record.
  */
-const own = `SELECT account_id, collection, entry, kind, since, until, closes_at,
+const own = `SELECT account_id, collection, entry, kind, since, until, closes_at, closes_because,
   NULL AS through, NULL AS holder FROM access_grants`;
 export const everyGrantText = Effect.map(Call, ({ release }) => {
   const pointing = everyPointing(release.definition);
@@ -29,7 +25,7 @@ export const everyGrantText = Effect.map(Call, ({ release }) => {
   // Two fields can point at the same family. The order of the joins keeps SQLite from going through
   // all accounts for each family.
   return `(${own} UNION ALL
-    SELECT DISTINCT account_id, collection, entry, 'gift', since, until, until, through, holder
+    SELECT DISTINCT account_id, collection, entry, 'gift', since, until, until, 'expired', through, holder
     FROM (${pointing}) CROSS JOIN access_shared USING (through, holder)) access_grants`;
 });
 export const everyGrant = Effect.gen(function* () {
@@ -68,6 +64,7 @@ export const share = Effect.fnUntraced(function* ({
     FROM json_each(${JSON.stringify(items)}) WHERE true
     ON CONFLICT DO UPDATE SET until = excluded.until,
       since = CASE WHEN until <= ${now} THEN excluded.since ELSE since END`;
+  yield* compareMembersLater({ collection, id });
 });
 
 export const unshare = Effect.fnUntraced(function* ({ collection, id, opens }: Input<"unshare">) {
@@ -77,6 +74,7 @@ export const unshare = Effect.fnUntraced(function* ({ collection, id, opens }: I
   yield* sql`DELETE FROM access_shared WHERE through = ${collection} AND holder = ${id}
     AND EXISTS (SELECT 1 FROM json_each(${JSON.stringify(items)})
       WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
+  yield* compareMembersLater({ collection, id });
 });
 
 const readOpen = rowsOf(Schema.Struct({ collection: Schema.String }));
@@ -101,12 +99,16 @@ export const whatJoiningOpens = Effect.fnUntraced(function* ({
   }));
 });
 
+const readRemoved = rowsOf(Schema.Struct({ holder: Schema.String }));
+
 /** Forgets what some records held, once they are gone for good. */
 export const forgetShared = Effect.fnUntraced(function* ({
   collection,
   ids,
 }: InputOf<typeof access, "forget">) {
   const { sql } = yield* Database;
-  yield* sql`DELETE FROM access_shared WHERE through = ${collection}
-    AND ${isOneOf(sql, "holder", ids)}`;
+  const removed = yield* readRemoved(sql`DELETE FROM access_shared WHERE through = ${collection}
+    AND ${isOneOf(sql, "holder", ids)} RETURNING holder`);
+  for (const id of new Set(removed.map(({ holder }) => holder)))
+    yield* compareMembersLater({ collection, id });
 });

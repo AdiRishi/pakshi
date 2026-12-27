@@ -42,7 +42,7 @@ import {
   useFiles,
 } from "./create.ts";
 import { needsInvitation } from "./may-sign-in.ts";
-import { checkJoins, checkOpens } from "./opens.ts";
+import { checkJoins, checkOpens, tellReferencesChanged } from "./opens.ts";
 import {
   changedTo,
   foldedPerson,
@@ -132,6 +132,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
         ...(yield* useFiles(id, fields)),
         ...(isNew ? yield* tellCreated(yield* asAccount(next)) : []),
       ]);
+      yield* tellReferencesChanged(before.fields, next);
       return next;
     }),
   );
