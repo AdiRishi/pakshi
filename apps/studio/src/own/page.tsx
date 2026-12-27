@@ -210,8 +210,10 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
       {action && (
         <RequestedAction
           request={action}
-          onDone={() => channel.current?.postMessage("refresh")}
-          onClose={() => setAction(undefined)}
+          onClose={() => {
+            setAction(undefined);
+            channel.current?.postMessage("refresh");
+          }}
         />
       )}
     </>

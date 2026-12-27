@@ -89,7 +89,7 @@ export interface StudioProps {
   openRecord(this: void, collection: RecordCollection, id: string): void;
   /**
    * Asks Studio to show a record action for staff to review and submit. Prefill text, number,
-   * boolean or single select fields. Studio refreshes the page's queries after a successful action.
+   * boolean or single select fields. Studio refreshes the page's queries when the dialog closes.
    */
   openAction(
     this: void,

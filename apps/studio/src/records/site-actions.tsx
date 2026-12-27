@@ -82,24 +82,23 @@ export function useSiteActions(options: Options): SiteActions {
   };
 }
 
-interface ActionFormProps extends Options {
+interface ActionDialogProps extends Options {
   action: SiteAction;
-  request?: { initial: Values; onDone: () => void };
+  initial?: Values;
   onClose: () => void;
 }
 
-export function ActionDialog({ action, request, onClose, ...options }: ActionFormProps) {
+export function ActionDialog({ action, initial, onClose, ...options }: ActionDialogProps) {
   const { collection, record, titles } = options;
   const { label, input } = action;
   const target = `${collection.label} · ${record.title || record.id}`;
-  const confirm = action.confirm ?? (request && target);
+  const consequence = action.confirm ?? (initial && target);
   const run = useRun(options);
   const form = useRecordForm({
     fields: input,
-    saved: { ...startsOf(input), ...request?.initial },
+    saved: { ...startsOf(input), ...initial },
     send: async (values) => {
       await run(action, values);
-      request?.onDone();
       onClose();
     },
   });
@@ -114,7 +113,7 @@ export function ActionDialog({ action, request, onClose, ...options }: ActionFor
       title={label}
       description={action.confirm === null ? undefined : target}
       submit={label}
-      needsPerson={confirm === undefined ? undefined : { kind: "send", consequence: confirm }}
+      needsPerson={consequence === undefined ? undefined : { kind: "send", consequence }}
     >
       <RecordFields
         collection={collection.name}

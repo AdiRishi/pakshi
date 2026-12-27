@@ -42,11 +42,10 @@ function canPrefill({ input }: Action, initial: ActionRequest["initial"]) {
 
 interface RequestedActionProps {
   request: ActionRequest;
-  onDone: () => void;
   onClose: () => void;
 }
 
-export function RequestedAction({ request, onDone, onClose }: RequestedActionProps) {
+export function RequestedAction({ request, onClose }: RequestedActionProps) {
   const { unavailable } = useWords(words);
   const { explain } = useUi();
   const collection = useCollection(request.collection);
@@ -85,7 +84,7 @@ export function RequestedAction({ request, onDone, onClose }: RequestedActionPro
       action={action}
       record={data.record}
       titles={data.titles}
-      request={{ initial, onDone }}
+      initial={initial}
       onClose={onClose}
     />
   );
