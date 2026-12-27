@@ -101,7 +101,10 @@ export function inbox() {
   const message = doing(confirm, ({ student }) => Effect.sync(() => void received.push(student)));
   const { run: send } = dispatcherOf([], [message]);
   const deliver = Effect.gen(function* () {
-    for (const job of yield* take) yield* runTaken(job, send);
+    for (const job of yield* take) {
+      assert.strictEqual(job.name, confirm._tag);
+      yield* runTaken(job, send);
+    }
   });
   return { received, deliver, send };
 }
