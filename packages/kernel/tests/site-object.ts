@@ -15,6 +15,4 @@ export class SiteObject extends DurableObject {}
 
 /** Runs something inside the object, where its database can be used. */
 export const inObject = <A>(work: (storage: SiteStorage) => A | Promise<A>) =>
-  runInDurableObject(env.OBJECT.get(env.OBJECT.idFromName("site")), (_, { storage }) =>
-    work(storage),
-  );
+  runInDurableObject(env.OBJECT.get(env.OBJECT.newUniqueId()), (_, { storage }) => work(storage));
