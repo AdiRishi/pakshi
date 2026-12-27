@@ -1,4 +1,5 @@
-import { chromium, expect } from "@playwright/test";
+import { chromium, expect, type Route } from "@playwright/test";
+import type { CallMessage } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { it, onTestFinished } from "vitest";
 
@@ -32,10 +33,7 @@ export const openHome = query(async () => (await site.data.home.get()).title);
 export const listCourses = query(async () =>
   (await site.data.courses.all({ orderBy: { title: "asc" } })).map(({ title }) => title).join(),
 );
-export const prepare = query(async () => {
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-  return null;
-});
+export const prepare = query(() => null);
 export const openCourse = query({
   input: { slug: field.text() },
   run: async ({ input }) => {
@@ -43,9 +41,8 @@ export const openCourse = query({
     return course?.title ?? notFound();
   },
 });
-/** Whoever changes to Hindi must not wait for the English one. */
 export const readSlowly = query(async () => {
-  if (site.language === "en") await new Promise((resolve) => setTimeout(resolve, 10_000));
+  if (site.language === "en") await site.data.courses.count();
   return "Slow in " + site.language;
 });
 export const say = action(async () => (await site.data.home.get()).title + " " + site.language);
@@ -150,7 +147,14 @@ export const Route = createFileRoute("/$language/feed")({
 };
 
 it("shows everything on a page in the language of its address, also while another page loads", async () => {
-  const { address, runtime } = await openBuiltSite(await buildSite(files));
+  const counting = Promise.withResolvers<void>();
+  const finishCount = Promise.withResolvers<void>();
+  const { address, runtime } = await openBuiltSite(await buildSite(files), async (body) => {
+    const { call }: CallMessage = JSON.parse(new TextDecoder().decode(body));
+    if (call !== "data.count") return;
+    counting.resolve();
+    await finishCount.promise;
+  });
   const staff = createStaffClient({ send: runtime.askAsStaff });
   const publish = async (
     collection: string,
@@ -234,25 +238,55 @@ it("shows everything on a page in the language of its address, also while anothe
 
   // A page still loads in English when somebody changes to Hindi.
   await page.goto(`${address}/en`, { waitUntil: "networkidle" });
-  const isLoading = page.waitForRequest("**/_serverFn/**");
+  const preparing = Promise.withResolvers<Route>();
+  await page.route("**/_serverFn/**", (route) => preparing.resolve(route), { times: 1 });
   await link("Raga in English").hover();
-  await isLoading;
+  const preload = await preparing.promise;
   await link("हिन्दी").click();
   await expect(title).toHaveText("स्वागत");
-  await link("Raga in English").click();
+  await expect(courses).toHaveText("राग");
+
+  // The click can start a fresh loader. Let the original preload ask for the course first.
+  const resumeClick = Promise.withResolvers<void>();
+  await page.route(preload.request().url(), async (route) => {
+    await resumeClick.promise;
+    await route.continue();
+  });
+  const raga = `${address}/en/courses/raga`;
+  try {
+    await link("Raga in English").click();
+    await expect(page).toHaveURL(raga);
+    const [course] = await Promise.all([
+      page.waitForRequest(/_serverFn.*raga/u),
+      preload.continue(),
+    ]);
+    const response = await course.response();
+    expect(await response?.text()).toContain("Raga");
+  } finally {
+    resumeClick.resolve();
+    await page.unrouteAll({ behavior: "wait" });
+  }
   await expect(title).toHaveText("Raga");
   await expect(courses).toHaveText("Breath,Raga");
+  await expect(page).toHaveTitle("Raga");
+  await expect(canonical).toHaveAttribute("href", raga);
 
   // Pakshi's own page goes on in the language of the page, and not in that of the browser.
   await link("Sign in").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.goBack({ waitUntil: "networkidle" });
 
-  const isAsked = page.waitForRequest("**/_serverFn/**");
-  await link("Slow in English").click();
-  await isAsked;
-  await link("Slow in Hindi").click();
-  await expect(title).toHaveText("Slow in hi");
+  // Hold English at the Runtime. Playwright routing disables the cache that can hold up Hindi.
+  try {
+    await link("Slow in English").click();
+    await expect(page).toHaveURL(`${address}/en/slow`);
+    await counting.promise;
+    await link("Slow in Hindi").click();
+    await expect(title).toHaveText("Slow in hi");
+    await expect(courses).toHaveText("राग");
+  } finally {
+    finishCount.resolve();
+  }
   expect(problems).toEqual([]);
 
   // Only a language of the site can stand there.
