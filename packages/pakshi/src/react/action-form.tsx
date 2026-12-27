@@ -41,20 +41,23 @@ function addressFor(action: string) {
 function SignInFirst({
   id,
   offered,
-  requiredAt,
+  answer,
 }: {
   readonly id: string;
   readonly offered: OpenedForm["signIn"];
-  readonly requiredAt: string | undefined;
+  readonly answer: FormAnswer | null;
 }) {
   const hydrated = useHydrated();
-  const at = requiredAt ?? offered?.at;
-  if (!at || (hydrated && !requiredAt && !offered?.hasPrivateOrFile)) return null;
+  const at = hydrated && answer ? answer.signInAt : offered?.at;
+  if (!at) return null;
 
+  const nativeOnly = !offered?.hasPrivateOrFile && !answer?.signInAt;
+  if (nativeOnly && hydrated) return null;
   const page = formPage(addressOfPage());
   const returnTo = hydrated ? page : `${page}#${id}`;
-  return (
-    <p>
+  const row = { gridColumn: "1 / -1" };
+  const link = (
+    <p style={row}>
       <a
         href={`${at}?${new URLSearchParams({ returnTo })}`}
         target={hydrated ? "_blank" : undefined}
@@ -63,6 +66,13 @@ function SignInFirst({
         {hydrated ? signInTab() : offered?.first}
       </a>
     </p>
+  );
+  return nativeOnly ? (
+    <noscript data-pakshi-sign-in="" style={row}>
+      {link}
+    </noscript>
+  ) : (
+    link
   );
 }
 
@@ -258,7 +268,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       {/* A browser can have filled in the hidden one. After a refusal it's empty again. */}
       <OwnInputs key={answer ? "again" : "first"} />
       {given && <input type="hidden" name={inputs.values} value={fixed} />}
-      {!answer?.ok && <SignInFirst id={id} offered={opened.signIn} requiredAt={answer?.signInAt} />}
+      {!answer?.ok && <SignInFirst id={id} offered={opened.signIn} answer={answer} />}
       {/* Inputs only look at their start when they are new. */}
       <Fragment key={filled ? "filled" : "empty"}>{content}</Fragment>
       <Unseen messages={unseen()} />

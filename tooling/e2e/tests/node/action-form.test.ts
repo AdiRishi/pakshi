@@ -306,7 +306,7 @@ it("lets a guest sign in without leaving a private draft or a photo behind", asy
   await expect(link).toHaveAttribute("target", "_blank");
   await second.getByLabel("Photo").setInputFiles(photo);
   await second.getByLabel("Code").fill("a secret");
-  await send(second, "Celadon");
+  await send(second, "Soot");
   await expect(second.getByRole("alert")).toBeVisible();
   const stored = JSON.stringify(await page.context().storageState({ indexedDB: true }));
   expect(stored).not.toContain("a secret");
@@ -324,8 +324,29 @@ it("lets a guest sign in without leaving a private draft or a photo behind", asy
   await expect(second.getByLabel("Code")).toHaveValue("a secret");
   await expect(second.getByLabel("Large")).toBeChecked();
   await second.getByRole("button", { name: "Fire it" }).click();
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  await expect(link).toHaveCount(0);
+  await send(second, "Celadon");
   await expect(second.getByRole("article")).toBeVisible();
   expect(await pots(page)).toEqual(["Celadon in Kiln 2 with a photo"]);
+}, 60_000);
+
+it("checks whether a guest still needs to sign in when returning to a form", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(address);
+  const potsLink = page.getByRole("link", { name: "Pots" });
+  await potsLink.click();
+  const link = second.getByRole("link", { name: /sign in/iu });
+  const opened = page.waitForEvent("popup");
+  await link.click();
+  const tab = await opened;
+  await signIn("ana@home.example", tab);
+  await tab.close();
+
+  await page.goBack();
+  await potsLink.click();
+  await expect(second.getByLabel("Glaze")).toBeVisible();
+  await expect(link).toHaveCount(0);
 }, 60_000);
 
 it("keeps the selected photo on the page when the browser runs out of storage", async (context) => {

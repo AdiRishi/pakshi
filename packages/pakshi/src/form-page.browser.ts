@@ -9,7 +9,12 @@ import { formPath, saysSent } from "./react/questions.ts";
 import { wayBack } from "./react/way-back.ts";
 
 type Asked = SentForm | OpenedForm;
-const asked = new Map<string, Promise<Asked | null>>();
+const questions = new Map<string, Promise<SentForm | null>>();
+const actions = new Map<string, Promise<OpenedForm | null>>();
+
+/** An action's description depends on who is signed in when the page opens. */
+export const forgetActionForms = () => actions.clear();
+
 /** In milliseconds, before each new try. */
 const pauses = [300, 1000, 3000];
 const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -26,23 +31,25 @@ async function askPatiently<Answer extends Asked>(ask: () => Promise<Answer>) {
   return null;
 }
 
-/**
- * Asks once, whoever needs it on whatever page. React forgets a component that waits before it was on
- * the page, and begins with it again. So it has to get the same promise each time, or it never ends.
- */
-function once<Answer extends Asked>(name: string, ask: () => Promise<Answer>) {
-  const known = asked.get(name) ?? askPatiently(ask);
+/** React needs the same promise each time it retries a suspended component before it mounts. */
+function once<Answer extends Asked>(
+  asked: Map<string, Promise<Answer | null>>,
+  name: string,
+  ask: () => Promise<Answer>,
+) {
+  const pending = asked.get(name);
+  if (pending) return pending;
+  const known = askPatiently(ask);
   asked.set(name, known);
   // Whoever comes to the page later asks again. Until then React may still begin with it again.
   known
     .then(async (answer) => {
       if (answer) return;
       await wait(10_000);
-      asked.delete(name);
+      if (asked.get(name) === known) asked.delete(name);
     })
     .catch(console.error);
-  // SAFETY: A name is only ever asked for in one way.
-  return known as Promise<Answer | null>;
+  return known;
 }
 
 /** The server wrote both into the form. Only after a navigation does the browser ask. */
@@ -51,7 +58,7 @@ export function sentForm(form: string): SentForm | Promise<SentForm | null> {
     `form[action="${CSS.escape(formPath(form))}"]`,
   );
   const written = rendered?.dataset["form"];
-  return written === undefined ? once(form, () => askFor(form)) : JSON.parse(written);
+  return written === undefined ? once(questions, form, () => askFor(form)) : JSON.parse(written);
 }
 
 async function askFor(form: string) {
@@ -107,5 +114,5 @@ export function openForm(
   const written = document.getElementById(id)?.dataset["form"];
   if (written !== undefined) return JSON.parse(written);
   if (!describe) throw new Error("Only an action of this site has a form.");
-  return once(url, async () => ({ ...(await describe()), posted: null, isDone: false }));
+  return once(actions, url, async () => ({ ...(await describe()), posted: null, isDone: false }));
 }
