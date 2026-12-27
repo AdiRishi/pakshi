@@ -170,19 +170,17 @@ export async function endPreview(asked: Asked, id: string) {
       data.previews.update(id, { until: site.now() }, { if: { projectId: asked.id } });
     }),
   );
-  await clear(asked, id);
+  await tryClear(asked, id);
 }
 
 type HostProject = Pick<Project, "id" | "name">;
 
-async function clear(project: HostProject, id: string) {
-  foundIn(await openPlatform().endPreview(project, id));
-  await site.system.data.previews.delete(id, { forever: true }).catch(ignore("not_found"));
-}
-
 async function tryClear(project: HostProject, id: string) {
   try {
-    await clear(project, id);
+    const outcome = await openPlatform().endPreview(project, id);
+    if (outcome.status === "later") return;
+    foundIn(outcome);
+    await site.system.data.previews.delete(id, { forever: true }).catch(ignore("not_found"));
   } catch (error) {
     console.error(`Couldn't end preview ${id} of ${project.name}. Cleanup will retry.`, error);
   }

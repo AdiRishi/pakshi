@@ -58,6 +58,7 @@ export const openSite = query({
       ...status,
       previews: reviews.map(({ preview, isLive, createdAt }) => ({
         ...preview,
+        createdAt,
         isLive,
         newerThanPreview:
           newer && newer.at > createdAt ? { release: newer.number, by: newer.by } : null,
