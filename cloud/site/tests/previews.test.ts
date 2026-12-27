@@ -1,4 +1,4 @@
-import { NoProject, Refused } from "@repo/cloud-contract";
+import { NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { addKey, endKey, listKeys } from "../src/command/keys";
@@ -156,6 +156,62 @@ it.each(["suspended", "deleted"])("ends every review when the project is %s", as
   expect([await read(first.address), await read(second.address)]).toEqual([null, null]);
 });
 
+it("warns that a withdrawn URL can still work while the host is busy and retries automatically", async () => {
+  const tea = await invite("busy-tea");
+  const { visitor, params, ask } = tea;
+  const browser = await show(tea, "one");
+  const cli = await show(tea, "one");
+  const selection = { name: params.project, id: browser.id };
+  before("/deploy/activate", async () => {
+    expect(await visitor.run(() => stopPreview(selection))).toMatchObject({
+      ok: true,
+      value: { pending: true },
+    });
+    await expect(
+      ask((cloud) => cloud.project.endPreview({ params: { ...params, preview: cli.id } })),
+    ).rejects.toThrow(NotNow);
+    expect(await visitor.run(() => publishPreview(selection))).toMatchObject({ ok: false });
+  });
+  const active = await show(tea, "two");
+  expect((await tea.status()).previews).toMatchObject([{ id: active.id }]);
+  await local.advance("6 minutes");
+  expect([
+    await read(browser.address),
+    await read(cli.address),
+    await read(active.address),
+  ]).toEqual([null, null, "two"]);
+});
+
+it("retries a handoff during provisioning without ending the new team's review", async () => {
+  const tea = await invite("handoff");
+  const next = await invite("new-owners");
+  const { params, ask } = tea;
+  await join(next, "handoff@example.com", "lead");
+  await tea.deploy("one");
+  const first = await show(tea, "two");
+  const build = await tea.upload("one");
+  // The host holds the project lease while it prepares this second review.
+  before("/deploy/activate", async () => {
+    await ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of new-owners" } }));
+  });
+  await expect(
+    ask((cloud) => cloud.project.preview({ params, payload: { build } })),
+  ).rejects.toThrow(Refused);
+  const old = { name: params.project, id: first.id };
+  expect(await next.visitor.run(() => publishPreview(old))).toMatchObject({ ok: false });
+  expect(await next.visitor.run(() => openPreviewLink(old))).toMatchObject({ ok: false });
+  expect(await next.ask((cloud) => cloud.project.previews({ params }))).toEqual([]);
+  const review = await next.ask((cloud) =>
+    cloud.project.preview({ params, payload: { build: first.build } }),
+  );
+  await local.advance("6 minutes");
+  expect([await read(first.address), await read(review.address), await tea.page()]).toEqual([
+    null,
+    "two",
+    "one",
+  ]);
+});
+
 it("retires a pending upload when the key that started it ends", async () => {
   const shop = await invite("withdrawing");
   const { visitor, params, projectId } = shop;
@@ -212,6 +268,9 @@ it("leaves a review running on its original Runtime through a production upgrade
   const { id } = await openRuntime(uma, version);
   const actor = await by();
   await ada.run(() => tryRuntime(actor, id, "uma-site"));
+  expect(await uma.visitor.run(() => openSite({ name: params.project }))).toMatchObject({
+    runtime: version,
+  });
   const to = new Date("2026-12-01T09:00Z");
   await outside({ history: to });
   await ask((cloud) => cloud.data.rewind({ params, payload: { id: crypto.randomUUID(), to } }));

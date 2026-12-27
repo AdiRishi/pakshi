@@ -222,7 +222,14 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("preview", ({ payload }) => onPlatform((project) => putPreview(project, payload)))
     .handle("previews", () => forProject(listPreviews))
     .handle("endPreview", ({ params }) =>
-      onPlatform((project) => endPreview(project, params.preview)),
+      onPlatform(async (project) => {
+        const { pending } = await endPreview(project, params.preview);
+        if (pending)
+          throw new NotNow({
+            reason:
+              "Pakshi withdrew this preview. Its URL may still work until the host removes it. Pakshi will retry automatically.",
+          });
+      }),
     )
     .handle("ownerLink", ({ payload }) =>
       onPlatform((project) => linkForOwner(project, payload.email)),
