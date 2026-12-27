@@ -1,3 +1,4 @@
+import { shopCollections } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
@@ -183,8 +184,15 @@ it("erases form answers and the copy waiting for a failed handler, without touch
   }
 });
 
-it("includes all 5,000 orders and their lines without exposing any order link", async () => {
+it("exports all 5,000 orders without private links after the site removes its shop", async () => {
   const { owner, id, version } = await openDesk();
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite({
+    ...site,
+    shop,
+    payments: { currencies: { GBP: "stripe" } },
+    collections: { ...site.collections, ...shopCollections(shop) },
+  });
   await rows(
     `WITH RECURSIVE orders(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM orders WHERE n<5000)
     INSERT INTO shop_orders (id, secret, link, number, status, language, return_to, came_from,
@@ -198,6 +206,7 @@ it("includes all 5,000 orders and their lines without exposing any order link", 
       quantity, price, amount, discount, value, taxes, unbilled_value, unbilled_taxes)
     SELECT 'line-'||number, id, 0, 'item', 'Songbook', '{}', '', 1, 1250, 1250, 0, 1250, '[]', 1250, '[]'
     FROM shop_orders`);
+  await openSite(site);
   const { data } = await owner.call("accounts.copy", { id, version });
   expect(data).toHaveProperty("shop.orders.length", 5000);
   expect(data).toHaveProperty("shop.orders.4999.lines.0.title", "Songbook");

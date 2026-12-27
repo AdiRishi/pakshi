@@ -2,6 +2,7 @@ import { shopCollections } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import {
+  activateRelease,
   advanceTo,
   listing,
   openAsColleague,
@@ -12,6 +13,7 @@ import {
   setPrices,
   siteOf,
 } from "../support/studio.ts";
+import { openDeployer } from "./deployer.ts";
 
 const shop = { deliverTo: ["GB"], fields: {} };
 const site = siteOf({
@@ -19,6 +21,25 @@ const site = siteOf({
   shop,
   collections: shopCollections(shop),
   roles: { reader: { label: "Reader", can: ["products.read"] } },
+});
+
+it("keeps the stock count when a site rolls back its first shop and reopens it", async () => {
+  const original = await openSite(siteOf({}));
+  const owner = await openAsOwner();
+  const store = await openSite(site);
+  await owner.call("stock.count", {
+    once: "opening",
+    changes: [{ product: "scarf", variant: "wool", revision: 0, from: 0, to: 6 }],
+  });
+
+  await activateRelease(original);
+  const { get } = await openDeployer();
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live: original });
+  await activateRelease(store);
+
+  expect(await owner.call("stock.of", { products: ["scarf"] })).toMatchObject([
+    { variant: "wool", onShelf: 6 },
+  ]);
 });
 
 it("puts a product into a category at once, unless something else in it waits", async () => {

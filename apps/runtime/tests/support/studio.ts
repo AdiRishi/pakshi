@@ -11,8 +11,12 @@ export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
 
 const asDeployer = async () => openDeployer(studioAddress);
-const deploy = async <Answer>(path: string, body: SiteDefinition | Json) =>
-  (await (await asDeployer()).post(path, JSON.stringify(body))).json<Answer>();
+async function deploy<Answer>(path: string, body: SiteDefinition | Json) {
+  const response = await (await asDeployer()).post(path, JSON.stringify(body));
+  if (!response.ok)
+    throw new Error(`${path} failed (${response.status}): ${await response.text()}`);
+  return response.json<Answer>();
+}
 
 /** Runs the jobs and emails that wait. */
 export const settle = async () => {
@@ -44,8 +48,11 @@ export const siteOf = (options: Partial<SiteDefinition>): SiteDefinition => ({
 
 export async function openSite(definition: SiteDefinition) {
   const { release } = await deploy<{ release: number }>("/deploy/prepare", definition);
-  await deploy("/deploy/activate", { release });
+  await activateRelease(release);
+  return release;
 }
+
+export const activateRelease = (release: number) => deploy("/deploy/activate", { release });
 
 /** What a browser asks on the site's own domain. The site passes it on. */
 export const onSite = (path: string, init?: RequestInit) =>
