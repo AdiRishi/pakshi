@@ -138,10 +138,9 @@ async function openFolder(cloud: string, redirect: string) {
 
 type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 
-/** Presses a button that asks first, and says yes to its question. */
-async function pressAndConfirm(page: Page, name: string | RegExp, yes = name) {
-  await page.getByRole("button", { name }).first().click();
-  await page.getByRole("alertdialog").getByRole("button", { name: yes }).click();
+async function pressAndConfirm(page: Page, name: string, role: "button" | "menuitem" = "button") {
+  await page.getByRole(role, { name }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name }).click();
 }
 
 async function choose(page: Page, label: string, option: string) {
@@ -226,10 +225,11 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   ]);
   await comeBack();
   await expect(page.getByRole("link", { name: hostname })).toBeVisible();
-  await pressAndConfirm(page, "Put it online");
+  await pressAndConfirm(page, "Publish this build");
   await expect(page.getByText("Release 2 has been online")).toBeVisible();
   expect(await pageOf()).toBe("Down the hill");
-  await pressAndConfirm(page, /^End it/u, "End it");
+  await page.getByRole("button", { name: /More for Build/u }).click();
+  await pressAndConfirm(page, "End the preview", "menuitem");
   await expect(page.getByRole("link", { name: hostname })).toBeHidden();
   expect(account.visit(hostname.split(".")[0] ?? "").status).toBe(404);
   const { answer: back } = await pakshi("rollback");
