@@ -10,18 +10,12 @@ Use the Node version in `.node-version` and the pnpm version in `package.json`.
 
 ```sh
 pnpm install
-pnpm compile
-cd examples/singing-school
-pnpm dev
+pnpm example singing-school
 ```
 
-The last command prints the addresses of the site and of Studio. A new site is empty. While `pnpm dev` runs, this fills it from a second terminal:
+Open the visitor and Studio links in the terminal. Try marking a student present as a tutor, then check the family's account. Press Ctrl+C and run the command again to reset the school.
 
-```sh
-for part in teaching courses classes concerts; do
-  pnpm pakshi import $part example-content/$part --local --publish
-done
-```
+[Choose another example](examples/README.md) or find the code and tests for a particular task.
 
 ## Check a change
 
