@@ -278,7 +278,7 @@ export const refundWasMarked = Effect.fnUntraced(function* ({
   // The bookkeeper may have a file with the marked one, so it stays on that day.
   yield* refunds.update(taken.id, { took, countsAt: marked.countsAt ?? taken.countsAt });
   yield* refunds.update(marked.id, { countsAt: null });
-  if (yield* refunds.restored(owed)) yield* holdRestored(owed);
+  if (found.restored) yield* holdRestored(owed);
   else yield* sendAgain(owed.id);
   yield* noLongerInDoubt(marked.id);
   yield* note(

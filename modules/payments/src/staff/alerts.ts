@@ -75,7 +75,7 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
   const { sql } = yield* Database;
   const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
-      EXISTS (SELECT 1 FROM payments_refunds r WHERE r.id = coalesce(a.alert ->> 'refund', a.alert ->> '$.owed.refund')
+      EXISTS (SELECT 1 FROM payments_refunds r WHERE r.id IN (a.alert ->> 'refund', a.alert ->> '$.owed.refund', a.alert ->> '$.marked.refund')
         AND r.generation <> (${restoreGeneration(sql)})) AS restored,
       coalesce(p.buyer_name, p.buyer_email, s.buyer_name, s.buyer_email) AS buyer, a.alert, a.at
     FROM payments_attention a LEFT JOIN payments p ON p.id = a.payment_id

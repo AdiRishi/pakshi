@@ -10,7 +10,7 @@ import { lookRefund, Providers, readTakenBack } from "../providers.ts";
 import { announceRefund } from "../receipts/announce.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { pausePlans, takenAlert, takenIsDecided } from "./decide.ts";
-import { isUnsent, linkToOurs, refundAlert, type Sent } from "./link.ts";
+import { isUnsent, linkToOurs, noLongerInDoubt, refundAlert, type Sent } from "./link.ts";
 import { laterRetry, record, sumOf, writeAnswer } from "./outcome.ts";
 import { putBack, reserveReturn, takeOut } from "./what-is-gone.ts";
 
@@ -157,14 +157,21 @@ const recoverRetry = Effect.fnUntraced(function* (
   }
 });
 
+// A held alternative looks settled while staff decide. A second return can still cover it.
 const restoredTransfer = Effect.fnUntraced(function* (attempt: Attempt, amount: Amount) {
   const { sql, refunds } = yield* Books;
   const candidates = yield* refunds.find(sql`attempt_id = ${attempt.id}
     AND generation <> (${restoreGeneration(sql)}) AND kind IN ('asked', 'undelivered')
     AND amount = ${amount.minorUnits}
-    AND (state IN ('asked', 'by_hand', 'failed') OR (state = 'done' AND counts_at IS NOT NULL))`);
+    AND (state IN ('asked', 'by_hand', 'failed') OR (state = 'done' AND counts_at IS NOT NULL)
+      OR id IN (SELECT alert ->> '$.marked.refund' FROM payments_attention
+        WHERE solved_at IS NULL AND alert ->> 'held' = 1))`);
   for (const row of candidates)
-    if (row.state !== "done" || row.name === (yield* manualRefundName(attempt.id, row.id)))
+    if (
+      row.state !== "done" ||
+      row.countsAt === null ||
+      row.name === (yield* manualRefundName(attempt.id, row.id))
+    )
       return row;
   return null;
 });
@@ -190,6 +197,7 @@ const checkTransfer = Effect.fnUntraced(function* (
   // Count the provider movement once. Keep the possible second transfer out of
   // the available balance until staff can check the independent bank record.
   const { took } = yield* reserveReturn(row.source, row.amount);
+  yield* noLongerInDoubt(row.id);
   yield* awaitDecision(row);
   yield* alertStaff(
     `match:${row.id}:${taken.id}`,

@@ -194,16 +194,10 @@ export const words = inLanguages({
         why: "The provider return is separate. Check the original refund if it is still open. No money will be sent.",
         saved: "Provider return recorded separately",
       },
-      sendNewer: {
-        action: "Send the newer refund",
-        title: "Send the newer refund now?",
-        why: "This assigns the provider return to the earlier request. Pakshi will send another refund for the same amount to cover the newer request.",
-        saved: "The newer refund is queued",
-      },
       verifyEarlier: {
         action: "Confirm the earlier request",
         title: "Was this the earlier refund?",
-        why: "The newer request will stay on hold after the restore. No money will be sent.",
+        why: "Check the newer request separately. No money will be sent.",
         saved: "The newer refund needs verification",
       },
       verifyMarked: {
@@ -461,16 +455,10 @@ export const words = inLanguages({
         why: "Le remboursement du prestataire est distinct. Vérifiez le remboursement initial s'il reste en attente. Aucun argent ne sera envoyé.",
         saved: "Remboursement du prestataire enregistré séparément",
       },
-      sendNewer: {
-        action: "Envoyer le nouveau remboursement",
-        title: "Envoyer le nouveau remboursement maintenant ?",
-        why: "Le remboursement du prestataire sera attribué à la demande initiale. Pakshi enverra un autre remboursement du même montant pour la nouvelle demande.",
-        saved: "Le nouveau remboursement est en attente d'envoi",
-      },
       verifyEarlier: {
         action: "Confirmer la demande initiale",
         title: "Était-ce le remboursement initial ?",
-        why: "La nouvelle demande restera en attente après la restauration. Aucun argent ne sera envoyé.",
+        why: "Vérifiez la nouvelle demande séparément. Aucun argent ne sera envoyé.",
         saved: "Le nouveau remboursement reste à vérifier",
       },
       verifyMarked: {

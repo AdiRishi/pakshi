@@ -126,7 +126,7 @@ export const fr = translation<typeof en>()({
   "alert.refund_unseen":
     "De l'argent doit revenir à l'acheteur, et quelqu'un doit s'en occuper. Ceux qui voient l'argent le trouvent sous Paiements.",
   "alert.refund_match":
-    "{provider} a remboursé {amount} sous la référence {taken}. Vérifiez le relevé bancaire. Est-ce le remboursement demandé le {moment} ou un remboursement distinct ? Pakshi n'en a compté qu'un pour le moment.",
+    "{provider} a remboursé {amount} sous la référence {taken}. Vérifiez le relevé bancaire. Est-ce le remboursement demandé le {moment} ou un remboursement distinct ?",
   "alert.refund_restored":
     "Pakshi ne peut pas confirmer si les {amount} ont été remboursés depuis la sauvegarde. Vérifiez les opérations chez le prestataire de paiement et sur le relevé bancaire avant tout remboursement. Ne marquez le remboursement comme effectué qu'après avoir vérifié le transfert.",
   "alert.refund_unclear":

@@ -109,10 +109,7 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
     if (asksWhichRefund) {
       if (!canRefund) return [];
       return heldRefund
-        ? [
-            settle(canTryAgain ? "sendNewer" : "verifyEarlier", text.earlier),
-            ...solve(about, text.newer),
-          ]
+        ? [settle("verifyEarlier", text.earlier), ...solve(about, text.newer)]
         : [
             settle(canTryAgain ? "wasMarked" : "verifyMarked", text.wasMarked),
             ...solve(about, text.wasOther),
@@ -193,12 +190,7 @@ function Settle({ way, about, payment, refund, onClose }: SettleProps) {
     save: async () => {
       if (way === "same" || way === "separate")
         await api.call("money.refund_was_marked", { about, match: way });
-      else if (
-        way === "wasMarked" ||
-        way === "verifyMarked" ||
-        way === "sendNewer" ||
-        way === "verifyEarlier"
-      )
+      else if (way === "wasMarked" || way === "verifyMarked" || way === "verifyEarlier")
         await api.call("money.refund_was_marked", { about });
       else if (way === "giveBack") await api.call("money.give_back", { payment });
       else
