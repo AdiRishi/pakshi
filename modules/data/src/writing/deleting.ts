@@ -1,3 +1,4 @@
+import { isOptional } from "@repo/definition";
 import { holdsMany } from "@repo/fields";
 
 import type { LeftApproved, SiteCollections } from "../schema/collections.ts";
@@ -151,8 +152,11 @@ function followOwn({ from, field, to }: Pointer): Step {
 
 function clear(pointer: Pointer, now: number): Step {
   const { from, field, to } = pointer;
+  const remaining = isOptional(field.field)
+    ? "nullif(json_group_array(value), '[]')"
+    : "json_group_array(value)";
   const value = holdsMany(field.field)
-    ? `(SELECT json_group_array(value) FROM json_each(${storedValue(field, "e")})
+    ? `(SELECT ${remaining} FROM json_each(${storedValue(field, "e")})
         WHERE value NOT IN ${deletedOf(to)})`
     : "NULL";
   const saved = isContent(from.definition)

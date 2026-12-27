@@ -123,15 +123,23 @@ it("restores reordered booking sections and their translations when staff show t
   });
 });
 
-it("shows the waitlist to visitors as soon as staff remove the last linked club", async () => {
+async function publishClubCourse(extraFields = 0) {
   const clubs = collection("records", { name: { kind: "text" } });
+  const notes = Object.fromEntries(
+    Array.from({ length: extraFields }, (_, i) => [
+      `note${i}`,
+      { kind: "text", optional: true } as const,
+    ]),
+  );
   const courses = collection(
     "content",
     {
-      clubIds: { kind: "reference", to: "clubs", many: true, optional: true },
+      ...notes,
+      clubIds: { kind: "reference", to: "clubs", many: true, optional: true, whenDeleted: "clear" },
+      booking: { kind: "text", optional: true },
       waitlist: { kind: "text", optional: true },
     },
-    { showIf: { waitlist: { clubIds: null } } },
+    { showIf: { booking: { clubIds: { not: null } }, waitlist: { clubIds: null } } },
   );
   const site = await openSite(siteOf({ clubs, courses }));
   const { id } = await site.create("clubs", { name: "Pottery" });
@@ -141,7 +149,7 @@ it("shows the waitlist to visitors as soon as staff remove the last linked club"
     language: "en",
     seo: null,
     revision: null,
-    values: { clubIds: [id], waitlist: "Join" },
+    values: { clubIds: [id], booking: "Book now", waitlist: "Join" },
   });
   const live = await site.staff("content.publish", {
     ...page,
@@ -150,6 +158,11 @@ it("shows the waitlist to visitors as soon as staff remove the last linked club"
   });
   const waiting = async () =>
     (await site.list("courses", { where: { waitlist: "Join" } }, visitor)).items;
+  return { site, page, id, live, waiting };
+}
+
+it("shows the waitlist to visitors as soon as staff remove the last linked club", async () => {
+  const { site, page, id, live, waiting } = await publishClubCourse();
   expect(await waiting()).toEqual([]);
 
   await site.staff("content.put_into", {
@@ -161,3 +174,28 @@ it("shows the waitlist to visitors as soon as staff remove the last linked club"
   });
   expect(await waiting()).toMatchObject([{ id: page.id, clubIds: null, waitlist: "Join" }]);
 });
+
+it.each([0, 100])(
+  "shows the waitlist after staff delete the last club and republish a course with %i other fields",
+  async (extraFields) => {
+    const { site, page, id, live, waiting } = await publishClubCourse(extraFields);
+    const online = () => site.get("courses", page.id, {}, visitor);
+    expect(await online()).toMatchObject({ clubIds: [id], booking: "Book now", waitlist: null });
+    const draft = await site.staff("content.save_draft", {
+      ...page,
+      language: "en",
+      seo: null,
+      revision: live.revision,
+      values: { waitlist: "Join July" },
+    });
+
+    await site.staff("records.delete", { collection: "clubs", id, forever: false });
+    expect(await online()).toMatchObject({ clubIds: null, booking: null, waitlist: "Join" });
+    expect(await waiting()).toMatchObject([{ id: page.id }]);
+
+    await site.staff("content.publish", { ...page, languages: ["en"], revision: draft.revision });
+    expect(await online()).toMatchObject({ clubIds: null, booking: null, waitlist: "Join July" });
+    const { items } = await site.list("courses", { where: { clubIds: null } }, visitor);
+    expect(items).toMatchObject([{ id: page.id, waitlist: "Join July" }]);
+  },
+);
