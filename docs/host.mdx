@@ -31,6 +31,14 @@ npx @pakshi/cli host
 
 The command sets up the directory, build storage, dispatch namespaces, engine, edge and management website. It connects routes and DNS and enables email from `mail.acme-sites.com`. If setup stops, repeat the same command with the same account and name. A certificate can take time. You may need to confirm the first administrator again.
 
+## Review Runtime modules for previews
+
+Before approval, review `.cloudflare/output/v1/added-modules.js` from the exact build. Check the module's startup code, jobs and dependencies for requests to live services.
+
+In hosted previews, the HTTP client that Pakshi supplies to installed modules returns a transport error without sending the request. Modules run as trusted code inside a Durable Object. Cloudflare's [outbound Worker](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/outbound-workers/) does not filter requests from that object. A module can still use `fetch` directly or supply its own client.
+
+If Pakshi refuses a preview because a module lacks preview support, update the module's `@pakshi/module` dependency and rebuild the site. Review the rebuilt file and verify its SHA-256 before approving it.
+
 ## Upgrade
 
 ```sh

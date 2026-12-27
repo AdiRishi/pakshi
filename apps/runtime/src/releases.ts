@@ -2,7 +2,13 @@ import { eraseAgain, erasedIds } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { removeErasedFiles } from "@repo/files/runtime";
-import { activateRelease, addRelease, findRelease, pretendReceivers } from "@repo/kernel";
+import {
+  activateRelease,
+  AddedModules,
+  addRelease,
+  findRelease,
+  pretendReceivers,
+} from "@repo/kernel";
 import { migrate } from "@repo/module/host";
 import { Database, log, Refusal, transaction, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -50,6 +56,8 @@ export const knownReleases = Effect.gen(function* () {
 
 /** Makes the tables that this version of the Runtime needs for a definition. */
 const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) {
+  const { fault } = yield* AddedModules;
+  if (fault) return yield* fault;
   const missing = definition && refuseMissing(definition);
   if (missing) return yield* missing;
   const bound = yield* Bindings;

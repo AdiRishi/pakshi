@@ -1,6 +1,6 @@
 {
 "number": 1,
-"why": "The first one. A module sends the parts of an email and names a permission when it writes to staff. An app can sign in its own users, who can have no email address. Each job declares its payload version. A restored subscription can report that renewal is held for buyer approval.",
+"why": "The first one. A module sends the parts of an email and names a permission when it writes to staff. An app can sign in its own users, who can have no email address. Each job declares its payload version. A restored subscription can report that renewal is held for buyer approval. Hosted previews require a module entry that disables the supplied HTTP client.",
 "parts": {
 "access.end": {"input":{"shape":{"type":"object","properties":{"accountId":{"type":"string"},"version":{"type":"string"},"opens":{"type":"object","additionalProperties":{"anyOf":[{"type":"string"},{"type":"array","items":{"type":"string"}}]}}},"required":["accountId","opens"],"additionalProperties":false},"names":{}},"output":{"shape":{"type":"null"},"names":{}}},
 "access.forget": {"input":{"shape":{"type":"object","properties":{"collection":{"type":"string"},"ids":{"type":"array","items":{"type":"string"}}},"required":["collection","ids"],"additionalProperties":false},"names":{}},"output":{"shape":{"type":"null"},"names":{}}},

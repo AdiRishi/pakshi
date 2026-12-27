@@ -59,7 +59,11 @@ const kernelOf = ({ bound, storage, key, begin }: Options) => {
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
     Modules.layer(modulesFor(bound), { areAll: true }),
-    AddedModules.layer(added, { storage, address: bound.SITE_ADDRESS }),
+    AddedModules.layer(added, {
+      storage,
+      address: bound.SITE_ADDRESS,
+      preview: mode === "preview",
+    }),
     Limits.layer(key),
     Settings.layer(mode === "preview" ? {} : settingValues(bound)),
     mode === "preview" ? Layer.provide(previewSite, site) : site,

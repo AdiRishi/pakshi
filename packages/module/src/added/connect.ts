@@ -4,6 +4,8 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import { HttpClientError, TransportError } from "effect/http/HttpClientError";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Scheduler from "effect/Scheduler";
@@ -47,8 +49,23 @@ const answerOf = <R>(work: Effect.Effect<Json, Refusal, R>) =>
     Effect.catch((refusal) => Effect.succeed<PlainAnswer>({ refused: encodeRefusal(refusal) })),
   );
 
+const previewHttp = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request) =>
+    Effect.fail(
+      new HttpClientError({
+        reason: new TransportError({
+          request,
+          description:
+            "Installed modules cannot send HTTP requests through Pakshi in a hosted preview.",
+        }),
+      }),
+    ),
+  ),
+);
+
 /** The engine's services, as far as such a module gets them, on top of what the Runtime gives. */
-const servicesOf = ({ storage, address }: AddedHost) => {
+const servicesOf = ({ storage, address }: AddedHost, http: typeof FetchHttpClient.layer) => {
   const onDatabase = Layer.effectContext(
     Effect.gen(function* () {
       const { sql } = yield* Database;
@@ -96,7 +113,7 @@ const servicesOf = ({ storage, address }: AddedHost) => {
   return Layer.mergeAll(
     onDatabase.pipe(Layer.provideMerge(Database.layer(storage))),
     Layer.succeed(Site, { address }),
-    FetchHttpClient.layer,
+    http,
     Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
   );
 };
@@ -159,26 +176,12 @@ const describe = (module: InstallableModule<GivenServices>): AddedModule => {
     if (!found) throw new Error(`${id} has no ${name}.`);
     return found;
   };
-  return {
-    id,
-    migrations,
-    operations: operations.map(({ name, about }) => ({ ...about, name })),
-    jobs: work.map(({ name, payloadVersion }) => ({ name, payloadVersion })),
-    hooks: answers.map(({ hook, after }) => ({ hook, after })),
-    backup: module.backup ?? null,
-    has: {
-      pages: pages !== undefined,
-      waits: waits !== undefined,
-      attention: attention !== undefined,
-    },
-    explainJob: module.explainJob ?? null,
-    schedules: (site) => {
-      const all = module.schedules?.(site) ?? [];
-      checkNames(id, "schedule", namesOf(all));
-      return all;
-    },
-    start: (host) => {
-      const services = Effect.runSync(Layer.buildWithScope(servicesOf(host), Scope.makeUnsafe()));
+  const start =
+    (http: typeof FetchHttpClient.layer): AddedModule["start"] =>
+    (host) => {
+      const services = Effect.runSync(
+        Layer.buildWithScope(servicesOf(host, http), Scope.makeUnsafe()),
+      );
       const clock = Effect.runSync(Clock.Clock);
       const during = <A, Waited>(
         call: PlainCall,
@@ -213,7 +216,27 @@ const describe = (module: InstallableModule<GivenServices>): AddedModule => {
             ? web.handler(request, contextOf(call, clock))
             : new Response("Not found", { status: 404 }),
       };
+    };
+  return {
+    id,
+    migrations,
+    operations: operations.map(({ name, about }) => ({ ...about, name })),
+    jobs: work.map(({ name, payloadVersion }) => ({ name, payloadVersion })),
+    hooks: answers.map(({ hook, after }) => ({ hook, after })),
+    backup: module.backup ?? null,
+    has: {
+      pages: pages !== undefined,
+      waits: waits !== undefined,
+      attention: attention !== undefined,
     },
+    explainJob: module.explainJob ?? null,
+    schedules: (site) => {
+      const all = module.schedules?.(site) ?? [];
+      checkNames(id, "schedule", namesOf(all));
+      return all;
+    },
+    start: start(FetchHttpClient.layer),
+    startInPreview: start(previewHttp),
   };
 };
 
