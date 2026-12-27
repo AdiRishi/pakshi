@@ -2350,13 +2350,14 @@ importers:
     publishDirectory: dist
 
   packages/pakshi-module:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
       '@repo/access':
         specifier: workspace:*
         version: link:../../modules/access
