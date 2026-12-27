@@ -9,6 +9,7 @@
     "cloud/engine": { "entry": ["src/worker.ts", "scripts/*.ts"] },
     "cloud/site": { "entry": ["src/handlers/*.ts"] },
     "examples/*": { "entry": ["src/handlers/*.ts", "src/studio/*.tsx", "tools/*.ts"] },
+    "tooling/testing": { "entry": ["src/one-case.ts"] },
     "tooling/e2e": {
       "entry": [
         "scripts/*.ts",

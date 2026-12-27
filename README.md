@@ -38,11 +38,19 @@ pnpm test
 
 ### Choose tests
 
-Run these commands at the repository root.
+Run these commands at the repository root. To run one Vitest case in Node or a Worker, give its file and full name.
+
+```sh
+pnpm test:case modules/access/tests/integration/access.test.ts 'removes all course gifts without revoking a purchase'
+```
+
+Use the expanded name for a parameterized row. Include suite names as in `suite > test`. If the name doesn't match, the command prints the available names. It fails on a missing, skipped or ambiguous case. Duplicate matches can run before Vitest reports the error.
+
+Worker line numbers can refer to transformed code. In Node, you can also select a declaration by its source line.
 
 | Scope                                             | Command                                                              |
 | ------------------------------------------------- | -------------------------------------------------------------------- |
-| One case, by the line where the test starts       | `pnpm test --filter=@repo/payments -- tests/unit/periods.test.ts:27` |
+| One Node declaration by source line               | `pnpm test --filter=@repo/payments -- tests/unit/periods.test.ts:27` |
 | All tests in the shop module                      | `pnpm test --filter=@repo/shop`                                      |
 | Order tests in payments and shop                  | `pnpm test:files orders.test.ts`                                     |
 | Unit test folders                                 | `pnpm test:files tests/unit/`                                        |
@@ -54,7 +62,7 @@ Run these commands at the repository root.
 
 `test:files` matches paths inside each package. For example, `pnpm test:files shop` finds files named after the shop but skips the tests in `modules/shop`. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails. Some tests live outside the level folders, so use `pnpm test` for the whole suite.
 
-Turbo includes the file filter in its cache key. A new filter can trigger recompilation. Repeating the same command can reuse the build. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
+Turbo includes the file and name filters in its cache key. A new filter can trigger recompilation. Repeating the same command can reuse the build. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
 
 Under Turbo, the simulated Runtime tests use the compiled Worker. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
 
