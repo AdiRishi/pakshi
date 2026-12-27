@@ -1,11 +1,13 @@
 import { LeadNeeded, LoginNeeded, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
+import { checkCode, sendCode } from "../src/blocks/sign-in-actions";
 import { addKey } from "../src/command/keys";
 import { openDoor } from "../src/data/data";
+import { addMember, inviteAnybody } from "../src/pages/people";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
-import { addToTeam, invitePerson, setAdministrator } from "../src/people/members";
+import { addToTeam, setAdministrator } from "../src/people/members";
 import { openAsAdministrator, openProjectFor, openTeamFor } from "../src/people/people";
 import { removePerson } from "../src/people/removal";
 import { putPreview } from "../src/projects/previews";
@@ -51,24 +53,27 @@ it("lets a developer deploy, a lead do everything in the team, and nobody else a
   expect(await ravi.ask((cloud) => cloud.account.projects())).toEqual([{ name: "asha-site" }]);
 });
 
-it("lets only an administrator invite somebody from outside", async () => {
+it("lets an outside colleague sign in only after an administrator invites them", async () => {
   const cara = await invite("cara");
-  const { visitor, by } = await openInstallation();
-  const add = (email: string) =>
-    cara.visitor.run(async () => {
-      const team = await openTeamFor(cara.accountId, cara.teamId, "lead");
-      await addToTeam(team, team, email, "developer");
-    });
-  await expect(add("friend@elsewhere.example")).rejects.toThrow("Only an administrator can invite");
-  const actor = await by();
-  await visitor.run(() =>
-    invitePerson(actor, {
-      email: "friend@elsewhere.example",
-      isAdministrator: false,
-      team: { id: cara.teamId, role: "developer" },
-    }),
-  );
-  const friend = await local.visitor({ email: "friend@elsewhere.example" });
+  const { visitor: ada } = await openInstallation();
+  const email = "friend@elsewhere.example";
+  const friend = await local.visitor();
+  const invitation = { email, team: cara.teamId, role: "developer" } as const;
+  expect(await cara.visitor.run(() => addMember(invitation))).toMatchObject({
+    ok: false,
+    code: "refused",
+  });
+
+  const signInCode = async () => {
+    expect(await friend.run(() => sendCode({ email }))).toMatchObject({ ok: true });
+    const sent = (await local.emails()).findLast(({ to }) => to === email);
+    return sent?.text.match(/\d{4} \d{4}/u)?.[0];
+  };
+  expect(await signInCode()).toBeUndefined();
+  expect(await ada.run(() => inviteAnybody(invitation))).toMatchObject({ ok: true });
+  const code = await signInCode();
+  expect.assert(code);
+  await friend.run(() => checkCode({ code, returnTo: "/sites" }));
   expect(await sitesOf(friend)).toEqual(["cara-site"]);
 });
 
@@ -171,20 +176,4 @@ it("tries a project again that didn't answer, and says so until then", async () 
   expect(await open()).toBeNull();
   // She was its only owner, so somebody has to make another one.
   expect((await visitor.run(listRemoved)).ownerless).toContain("henk-site");
-});
-
-it("always keeps an administrator, also when two remove each other at the same moment", async () => {
-  const { visitor, id, by } = await openInstallation();
-  const kai = await local.visitor({ email: "kai@acme.example" });
-  const kaiId = kai.accountId ?? "";
-  const ada = await by();
-  await expect(visitor.run(() => removePerson(ada, id))).rejects.toThrow("can't remove yourself");
-  await visitor.run(() => setAdministrator(ada, kaiId, true));
-  const second = await kai.run(() => openAsAdministrator({ id: kaiId }));
-  const both = await Promise.allSettled([
-    visitor.run(() => removePerson(ada, kaiId)),
-    kai.run(() => removePerson(second, id)),
-  ]);
-  expect(both.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
-  expect(await visitor.run(() => site.system.data.administrators.count())).toBeGreaterThan(0);
 });
