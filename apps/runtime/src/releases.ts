@@ -1,6 +1,7 @@
 import { eraseAgain, erasedIds } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
+import { removeErasedFiles } from "@repo/files/runtime";
 import { activateRelease, addRelease, findRelease } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
 import { Database, log, Refusal, transaction, rowsOf } from "@repo/module/runtime";
@@ -94,6 +95,7 @@ export const prepareRelease = Effect.fnUntraced(function* (
   yield* makeFit(definition);
   const rewind = yield* hasTable(rewindingTable);
   const restored = yield* hasTable(restoredTable);
+  if (restored) yield* removeErasedFiles;
   if (rewind || restored) {
     if (rewind) {
       const { sql } = yield* Database;
