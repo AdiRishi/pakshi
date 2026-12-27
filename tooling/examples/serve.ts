@@ -1,4 +1,6 @@
+import { createRequire } from "node:module";
 import { BoundSocket } from "node:net";
+import { dirname, resolve } from "node:path";
 
 import { createServer } from "vite";
 
@@ -10,10 +12,17 @@ function freePort() {
 }
 
 const name = process.argv[2];
-const server = await createServer({ clearScreen: false, server: { port: freePort() } });
+// TanStack reads the browser module through its real path outside this copy.
+const sdk = dirname(createRequire(resolve("package.json")).resolve("pakshi/browser"));
+const server = await createServer({
+  clearScreen: false,
+  server: { port: freePort(), fs: { allow: [process.cwd(), sdk] } },
+});
 try {
   await server.listen();
-  const site = `http://localhost:${server.config.server.port}`;
+  const address = server.resolvedUrls?.local[0];
+  if (!address) throw new Error("Vite didn't report the visitor address.");
+  const site = new URL(address).origin;
   const studio = await localStudio();
   const { title, steps } =
     name === "starter"
@@ -41,10 +50,6 @@ Press Ctrl+C to stop. Run pnpm example ${name} again to reset.
 `);
 } catch (error) {
   await server.close();
-  console.error(
-    `Could not start ${name}.
-`,
-    error instanceof Error ? error.message : error,
-  );
+  console.error(`Could not start ${name}.\n`, error instanceof Error ? error.message : error);
   process.exitCode = 1;
 }
