@@ -25,12 +25,12 @@ export interface Query<
 /** What `action` makes. Give it to `useAction` or `<ActionForm>`, or call it in a test. */
 export interface Action<
   Input,
-  Value,
+  Result,
   Codes extends string = never,
   _Advice extends string =
     "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.",
 > {
-  (...input: Args<Input>): Promise<Answer<Value, Codes>>;
+  (...input: Args<Input>): Promise<Answer<Result, Codes>>;
   readonly [kind]: "action";
 }
 
@@ -39,33 +39,44 @@ export interface Go {
   readonly [kind]: "go";
 }
 
-export type PageRefusalCode =
+type PageRefusalCode =
   | RefusalCode
   /** The visitor has to sign in first. */
   | "sign_in"
   /** Something broke, or the connection did. Only the browser gets it: in a test, the error is thrown. */
   | "failed";
 
-/** What an action answers: what `run` returned, or why it stopped. */
+export interface Refused<Codes extends string> {
+  readonly ok: false;
+  readonly code: PageRefusalCode | Codes;
+  /** For the visitor, in their language. */
+  readonly message: string;
+  /** What is wrong, by the name of the input. Empty when no input is to blame. */
+  readonly fields: { readonly [name: string]: string };
+}
+
+export type ActionValue<Result> = Exclude<Result, Go>;
+
+type WithValue<Value> = [Value] extends [never]
+  ? never
+  : { readonly ok: true; readonly go: null; readonly value: Value };
+
+interface Redirect {
+  readonly ok: true;
+  /** The destination the browser follows. */
+  readonly go: string;
+  readonly value: undefined;
+}
+
+// A generic caller can accept any result. A payment can return a more specific Go.
+type RedirectOf<Result> = Go extends Result ? Redirect : Result extends Go ? Redirect : never;
+
+/** A refusal, a redirect the browser follows, or the data returned by `run`. */
 export type Answer<
-  Value,
+  Result,
   Codes extends string = never,
-  _Advice extends string = "Check answer.ok first. Then it has a value, and otherwise a message.",
-> =
-  | {
-      readonly ok: true;
-      readonly value: Value;
-      /** Where the visitor goes now, or `null`. In the browser they are on their way already. */
-      readonly go: string | null;
-    }
-  | {
-      readonly ok: false;
-      readonly code: PageRefusalCode | Codes;
-      /** For the visitor, in their language. */
-      readonly message: string;
-      /** What is wrong, by the name of the input. Empty when no input is to blame. */
-      readonly fields: { readonly [name: string]: string };
-    };
+  _Advice extends string = "Check answer.ok, then answer.go. A redirect has no value.",
+> = WithValue<ActionValue<Result>> | RedirectOf<Result> | Refused<Codes>;
 
 /** One sentence for every language, or one for each: `{ en: "Too late.", fr: "Trop tard." }`. */
 export type WrittenRefusals = {

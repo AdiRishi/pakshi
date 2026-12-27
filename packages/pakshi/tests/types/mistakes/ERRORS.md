@@ -2452,7 +2452,7 @@ look<string>(await sendOne({ photo: new File([], "x"), glaze: "Celadon" }));
 ```
 
 ```text
-Argument of type 'Answer<string, "too_late", "Check answer.ok first. Then it has a value, and otherwise a message.">' is not assignable to parameter of type 'string'.
+Argument of type 'Answer<string, "too_late", "Check answer.ok, then answer.go. A redirect has no value.">' is not assignable to parameter of type 'string'.
 ```
 
 ## 306. The value before somebody looks whether it worked
@@ -2462,7 +2462,7 @@ look((await sendOne({ photo: new File([], "x"), glaze: "Celadon" })).value);
 ```
 
 ```text
-Property 'value' does not exist on type 'Answer<string, "too_late", "Check answer.ok first. Then it has a value, and otherwise a message.">'.
+Property 'value' does not exist on type 'Answer<string, "too_late", "Check answer.ok, then answer.go. A redirect has no value.">'.
 ```
 
 ## 307. A query without what it needs
@@ -2762,7 +2762,7 @@ useQuery(action(() => {}));
 ```
 
 ```text
-Argument of type 'Action<{}, void, never, "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.">' is not assignable to parameter of type 'Query<{}, Answer<void, never, "Check answer.ok first. Then it has a value, and otherwise a message.">, "useQuery reads a query. Run an action with useAction or …'.
+Argument of type 'Action<{}, void, never, "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.">' is not assignable to parameter of type 'Query<{}, Answer<void, never, "Check answer.ok, then answer.go. A redirect has no value.">, "useQuery reads a query. Run an action with useAction or <ActionForm…'.
 ```
 
 ## 316. An input that the action doesn't take

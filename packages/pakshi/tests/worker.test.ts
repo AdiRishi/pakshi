@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition/wire";
-import { action, content, defineSite, field, form, query, records } from "pakshi";
+import { action, content, defineSite, field, form, go, query, records } from "pakshi";
 import { serve, type SiteBindings } from "pakshi/worker";
 import { assert, expect, it, vi } from "vitest";
 
@@ -357,6 +357,29 @@ it("asks the Runtime once for a page with one query, and not at all before someb
   const signIn = await visit(() => mine()).catch((thrown: Response) => thrown);
   expect(signIn instanceof Response && signIn.headers.get("Location")).toContain("/pakshi/sign-in");
   expect(calls).toHaveLength(1);
+});
+
+it("gives a photo receipt, a destination or a refusal to the same action caller", async () => {
+  const { visit } = openSite(makeSite());
+  const upload = action({
+    input: { photo: field.image({ optional: true }) },
+    refusals: { needs_jpeg: "Please choose a JPEG." },
+    run: ({ input, refuse }) => {
+      if (!input.photo) return go("/thanks");
+      if (input.photo.type !== "image/jpeg") return refuse("needs_jpeg");
+      return { bytes: input.photo.size };
+    },
+  });
+  const submit = async (photo: File | null) => {
+    const { result } = await visit(() => upload({ photo }));
+    if (!result.ok) return result.code;
+    if (result.go !== null) return result.go;
+    return result.value.bytes;
+  };
+
+  expect(await submit(new File(["abc"], "bowl.jpg", { type: "image/jpeg" }))).toBe(3);
+  expect(await submit(null)).toBe("/thanks");
+  expect(await submit(new File(["abc"], "bowl.png", { type: "image/png" }))).toBe("needs_jpeg");
 });
 
 it("lets nothing private wait in the browser while somebody signs in", async () => {

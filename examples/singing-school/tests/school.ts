@@ -1,4 +1,4 @@
-import { money } from "pakshi";
+import { type Answer, type Go, money } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll } from "vitest";
 
@@ -67,10 +67,7 @@ export async function openSchool() {
 export const inChennai = (day: string, time: string) => new Date(`${day}T${time}+05:30`);
 
 /** Where an action leads, such as to the payment. */
-export function placeAfter(
-  answer: { ok: true; go: string | null } | { ok: false; message: string },
-) {
+export function placeAfter(answer: Answer<Go, string>) {
   if (!answer.ok) throw new Error(answer.message);
-  if (answer.go === null) throw new Error("It leads nowhere.");
   return answer.go;
 }

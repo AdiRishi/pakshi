@@ -14,11 +14,11 @@ import {
 
 import { addressOfPage, openForm } from "#form-page";
 
-import type { Returned } from "../page/call.ts";
+import type { Sent } from "../page/action.ts";
 import { holdsText } from "../page/holds-text.ts";
 import { formMissing } from "../page/offline.ts";
 import { actionParameter, hiddenText, parts as inputs } from "../page/pack.ts";
-import type { Action, Answer } from "../page/types.ts";
+import type { Action } from "../page/types.ts";
 import { takeBack, withoutGoOn } from "../page/waiting.ts";
 import { type Filled, filledWith, formOf, putFiles } from "./filled.ts";
 import { type AnyFormParts, type FormChildren, partsOf } from "./form-parts.ts";
@@ -29,8 +29,6 @@ import { OwnInputs, sayTimeOpen } from "./own-inputs.tsx";
 import { Paragraphs } from "./paragraphs.tsx";
 import { servedBy } from "./served.ts";
 import { Unseen } from "./unseen.tsx";
-
-type AnyAnswer = Answer<Returned, string>;
 
 /** The page of the form, with the action that a browser without JavaScript sends it to. */
 function addressFor(action: string) {
@@ -121,7 +119,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   const given = values as ValueObject | undefined;
   const fixed = given ? hiddenText(given) : "";
   const known = `${url} ${fixed}`;
-  const [answer, setAnswer] = useState<AnyAnswer | null>(opened.posted?.answer ?? null);
+  const [answer, setAnswer] = useState<Sent["answer"] | null>(opened.posted?.answer ?? null);
   const [filled, setFilled] = useState<Filled | null>(
     opened.posted && { typed: opened.posted.typed, files: [] },
   );
@@ -131,7 +129,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   const thanked = useRef<HTMLDivElement>(null);
   const isBusy = useRef(false);
 
-  const [show] = useState(() => async (ask: () => Promise<AnyAnswer>) => {
+  const [show] = useState(() => async (ask: () => Promise<Sent["answer"]>) => {
     // Two clicks can come before the button is off.
     if (isBusy.current) return;
     isBusy.current = true;
