@@ -18,12 +18,12 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
   const inPath = pathname.startsWith("/pakshi/checkout/") ? pathname.split("/")[3] : undefined;
   const secret = searchParams.get("checkout") ?? inPath;
   if (secret === undefined) return null;
+  const [country = ""] = (yield* shopOfSite).deliverTo;
   const { sql } = yield* Database;
   const [order] = yield* findOrders(sql`secret = ${secret} AND status = 'draft'`);
   if (!order) return yield* missing(`There is no open order at ${address}.`);
   const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
     WHERE order_id = ${order.id}`;
-  const [country = ""] = (yield* shopOfSite).deliverTo;
   const place = {
     line1: "1 Mill Street",
     line2: "",

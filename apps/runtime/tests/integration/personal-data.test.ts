@@ -85,6 +85,7 @@ it("gives only the person’s own records to someone allowed to download them", 
     person: { name: "Mira", email },
     records: { lessons: [{ fields: { topic: "Breathing" } }] },
   });
+  expect(data).not.toHaveProperty("shop");
   expect(JSON.stringify(data)).not.toContain(tutor);
   expect(JSON.stringify(data)).not.toMatch(/asha|other lesson|\$link|token|Neel/iu);
 });

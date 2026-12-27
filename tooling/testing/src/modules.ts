@@ -151,7 +151,10 @@ export async function openModules<Services, E>({
   };
 
   await run(
-    migrate([releasesModule, jobsModule, limitsModule, activityModule, webhooksModule, ...modules]),
+    migrate(
+      [releasesModule, jobsModule, limitsModule, activityModule, webhooksModule, ...modules],
+      "all",
+    ),
   );
 
   /**

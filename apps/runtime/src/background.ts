@@ -14,7 +14,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 import { calling, Host } from "./calling.ts";
-import { faultOfAdded, modules, whenLive } from "./modules.ts";
+import { faultOfAdded, installed, modules, whenLive } from "./modules.ts";
 
 const jobs = dispatcherOf(
   modules.flatMap(({ jobs }) => jobs ?? []),
@@ -33,7 +33,7 @@ export const startSchedules = calling(
   { actor: "business" },
   Effect.gen(function* () {
     const { definition } = (yield* Call).release;
-    const schedules = yield* Effect.forEach(modules, ({ id, schedules: say }) =>
+    const schedules = yield* Effect.forEach((yield* installed).parts, ({ id, schedules: say }) =>
       Effect.sync(() => say?.(definition) ?? []).pipe(
         // A module by another author must not stop the clock of all others.
         Effect.catchCause((cause) =>

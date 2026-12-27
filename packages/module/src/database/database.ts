@@ -40,6 +40,7 @@ export class Database extends Context.Service<
   {
     /** Builds statements, and runs the ones that you `yield*`. */
     readonly sql: SqlClient;
+    readonly hasModule: (id: string) => boolean;
     /**
      * Saves everything that `work` writes, or nothing of it if it fails. It runs in one go, so
      * nobody else reads or writes in between, and a rule is a read and an `if`. Work that would
@@ -85,6 +86,10 @@ export class Database extends Context.Service<
           });
         const database = Database.of({
           sql: client,
+          hasModule: (id) =>
+            storage.sql
+              .exec("SELECT 1 FROM pakshi_migrations WHERE module = ? AND number = 1", id)
+              .toArray().length > 0,
           transaction: (work) => inOneGo(storage, withTheLine(database, work)),
           batch: <const Statements extends readonly Statement<object>[]>(
             statements: Statements,

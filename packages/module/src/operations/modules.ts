@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import { Call } from "../calls/call.ts";
 import { Database, InTransaction } from "../database/database.ts";
 import type { Module } from "../module.ts";
-import type { Refusal } from "../refusal.ts";
+import { Refusal } from "../refusal.ts";
 import { checkNames, inTheirOrder, type Joined } from "./hook.ts";
 import { blaming, inOneGo } from "./in-one-go.ts";
 import {
@@ -62,12 +62,18 @@ export class Modules extends Context.Service<
     );
     if (areAll) checkNames(all, new Set(modules.map(({ id }) => id)));
     const answers = inTheirOrder(all);
-    const find = (name: string) => {
+    const optional = new Set(modules.filter(({ installWhen }) => installWhen).map(({ id }) => id));
+    const find = Effect.fnUntraced(function* (name: string) {
       const operation = operations.get(name);
-      return operation
-        ? Effect.succeed(operation)
-        : Effect.die(new Error(`No module here has the operation ${name}.`));
-    };
+      if (!operation)
+        return yield* Effect.die(new Error(`No module here has the operation ${name}.`));
+      if (optional.has(operation.module) && !(yield* Database).hasModule(operation.module))
+        return yield* new Refusal({
+          code: "invalid",
+          message: `This site doesn't use ${operation.module}.`,
+        });
+      return operation;
+    });
     return Layer.succeed(Modules, {
       ask: (name, input) =>
         Effect.flatMap(find(name), (operation) =>
@@ -85,7 +91,9 @@ export class Modules extends Context.Service<
               ),
         ),
       tell: (hook, input, how) =>
-        withServices<readonly unknown[], Services>(told(answers.get(hook) ?? [], input, how)),
+        withServices<readonly unknown[], Services>(
+          told(answers.get(hook) ?? [], input, how, optional),
+        ),
     });
   };
 }
@@ -122,11 +130,14 @@ const told = Effect.fnUntraced(function* <Services>(
   answers: readonly Joined<Services>[],
   input: Input,
   { reads, ...schemas }: Schemas & { readonly reads: boolean },
+  optional: ReadonlySet<string>,
 ) {
-  const [first] = answers;
+  const { hasModule } = yield* Database;
+  const installed = answers.filter(({ module }) => !optional.has(module) || hasModule(module));
+  const [first] = installed;
   if (!first) return [];
   const isInOneGo = !reads || (yield* InTransaction);
-  const all = Effect.forEach(answers, ({ module, hook, run }) => {
+  const all = Effect.forEach(installed, ({ module, hook, run }) => {
     const part = { module, doing: hook };
     // SAFETY: `tell` takes the input from the contract that this hook belongs to.
     const work = blaming(part, forTheBusiness(run(input as never, schemas))).pipe(
