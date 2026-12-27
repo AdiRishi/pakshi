@@ -3,6 +3,7 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { copyNight, workerCompatibility } from "@repo/definition/hosting";
+import type { Json } from "@repo/definition/wire";
 import {
   backUp,
   backupCalls,
@@ -48,7 +49,7 @@ const run = <A, E>(
   >,
 ) => Effect.runPromise(Effect.provide(effect, [NodeServices.layer, FetchHttpClient.layer]));
 
-async function openSchool() {
+async function openSchool(definition = school) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const address = "https://school.example";
@@ -92,6 +93,21 @@ async function openSchool() {
     leave: (key) => files.put(key, ""),
     send: fetch,
   });
+  async function ask(call: string, input: Json, session?: string) {
+    const reply = await client.fetch(address + "/call", {
+      method: "POST",
+      body: JSON.stringify({
+        call,
+        input,
+        actor: session ? "visitor" : "business",
+        visitor: session ? { session, guest: null, preview: null, address: null } : null,
+        extension: null,
+        run: null,
+        pressedBy: null,
+      }),
+    });
+    return reply.json();
+  }
   const door = {
     url,
     who: "Runtime",
@@ -100,7 +116,9 @@ async function openSchool() {
   return {
     deploy: { ...backupCalls(door), ...databaseCalls(door) },
     staff: createStaffClient({ send: runtime.askAsStaff }),
-    activate: () => runtime.use(school),
+    activate: () => runtime.use(definition),
+    runtime,
+    ask,
     files,
     get: (path: string) => client.fetch(address + path),
     async night() {
@@ -122,22 +140,11 @@ async function openSchool() {
         include: [],
         withPrivate: false,
       };
-      const reply = await client.fetch(address + "/call", {
-        method: "POST",
-        body: JSON.stringify({
-          call: "data.get",
-          input,
-          actor: "business",
-          visitor: null,
-          extension: null,
-          run: null,
-          pressedBy: null,
-        }),
-      });
+      const reply = await ask("data.get", input);
       const file = Schema.Struct({ $stored: Schema.Struct({ url: Schema.String }) });
       return Schema.decodeUnknownSync(
         Schema.Struct({ ok: Schema.Struct({ sheet: Schema.NullOr(file) }) }),
-      )(await reply.json()).ok.sheet;
+      )(reply).ok.sheet;
     },
   };
 }
@@ -213,9 +220,16 @@ async function downloadNight(source: Awaited<ReturnType<typeof openSchool>>, day
   return run(openBackup(folder));
 }
 
-async function staffedSchool() {
-  const source = await openSchool();
+async function registeredSchool(definition = school) {
+  const source = await openSchool(definition);
   await source.activate();
+  // Simulated sites skip the nightly backup registration.
+  await run(source.deploy.askDatabase([{ sql: "INSERT INTO pakshi_backups (began) VALUES (0)" }]));
+  return source;
+}
+
+async function staffedSchool() {
+  const source = await registeredSchool();
   await source.staff.call("staff.save_role", {
     id: "tutor",
     label: "Tutor",
@@ -223,8 +237,6 @@ async function staffedSchool() {
   });
   await run(
     source.deploy.askDatabase([
-      // Simulated sites skip the nightly backup registration.
-      { sql: "INSERT INTO pakshi_backups (began) VALUES (0)" },
       {
         sql: `INSERT INTO staff_users (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails)
               VALUES ('ada', 'Ada', 'ada@school.example', 1, 0, 0, 'owner', 1),
@@ -297,4 +309,149 @@ it("stops launch after an invitation is cancelled and restores the remaining tea
     { id: "developer", role: { id: "owner" } },
     { id: "lee", role: { id: "tutor" } },
   ]);
+});
+
+const classes: SiteDefinition = {
+  ...school,
+  collections: {
+    courses: { made: "records", fields: { name: { kind: "text" } } },
+    families: { made: "records", fields: { name: { kind: "text" } } },
+  },
+  accounts: {
+    join: "anyone",
+    signInWith: ["email"],
+    fields: {
+      families: { kind: "reference", to: "families", many: true, visitor: "read", optional: true },
+    },
+  },
+  email: { from: "hello@school.example" },
+  payments: { currencies: { GBP: "stripe" } },
+};
+
+async function moveClasses(source: Awaited<ReturnType<typeof openSchool>>) {
+  const fresh = await downloadNight(source, await source.night());
+  const { erased, recheck } = await run(
+    checkRestoreSource(fresh.about, () => source.deploy.erased),
+  );
+  const copy = await openSchool(classes);
+  await run(fillSite(copy.deploy, fresh, erased));
+  await run(recheck);
+  await copy.activate();
+  return copy;
+}
+
+it("keeps a purchased class without reopening a gift the owner ended after the snapshot", async () => {
+  const source = await registeredSchool(classes);
+  const { id: accountId } = await source.staff.call("accounts.create", {
+    person: { email: "ada@school.example" },
+    invite: false,
+  });
+  const session = await source.runtime.signIn(accountId);
+  const sale = await source.ask(
+    "payments.start",
+    {
+      title: "Pottery",
+      amount: { $money: [1200, "GBP"] },
+      returnTo: "/thanks",
+      cameFrom: "/",
+      buyer: { name: null, email: null, place: null },
+      taxCode: null,
+      times: null,
+      metadata: {},
+      creates: null,
+      opens: { courses: "pottery" },
+      until: null,
+      every: null,
+      first: null,
+      for: null,
+      once: null,
+    },
+    session,
+  );
+  const { ok } = Schema.decodeUnknownSync(
+    Schema.Struct({ ok: Schema.Struct({ url: Schema.String }) }),
+  )(sale);
+  await source.runtime.pay(ok.url, "paid");
+  await source.runtime.settle();
+  const gift = { accountId, opens: { courses: "all" } };
+  await source.staff.call("access.give", { ...gift, until: null });
+  const purchase = { collection: "courses", opens: "pottery", because: "payment" };
+  expect(await source.staff.call("access.list", { accountId })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining(purchase),
+      expect.objectContaining({ opens: "all", because: "gift" }),
+    ]),
+  );
+  const day = await source.night();
+  await source.staff.call("access.end", gift);
+  expect(await source.staff.call("access.list", { accountId })).toMatchObject([purchase]);
+  const old = await downloadNight(source, day);
+  await expect(
+    run(checkRestoreSource(old.about, () => source.deploy.erased)),
+  ).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  const copy = await moveClasses(source);
+  expect(await copy.staff.call("access.list", { accountId })).toMatchObject([purchase]);
+  const student = await copy.runtime.signIn(accountId);
+  expect(await copy.ask("access.has", { collection: "courses", id: "pottery" }, student)).toEqual({
+    ok: true,
+  });
+  expect(await copy.ask("access.has", { collection: "courses", id: "drawing" }, student)).toEqual({
+    ok: false,
+  });
+});
+
+async function shareClass(source: Awaited<ReturnType<typeof openSchool>>, id: string) {
+  const family = { collection: "families", id };
+  await source.staff.call("records.create", { ...family, values: { name: id } });
+  const shared = { ...family, opens: { courses: "pottery" } };
+  expect(await source.ask("access.share", { ...shared, until: null })).toEqual({ ok: null });
+  return shared;
+}
+
+it("refuses to restore a withdrawn family gift even when the members stay the same", async () => {
+  const source = await registeredSchool(classes);
+  const gift = await shareClass(source, "rao");
+  const { id, version } = await source.staff.call("accounts.create", {
+    person: { email: "asha@school.example", families: ["rao"] },
+    invite: false,
+  });
+  const old = await downloadNight(source, await source.night());
+  await source.staff.call("accounts.change", { id, version, values: { name: "Asha" } });
+  const read = () => source.deploy.erased;
+  const { recheck } = await run(checkRestoreSource(old.about, read));
+  await run(recheck);
+  expect(await source.ask("access.unshare", gift)).toEqual({ ok: null });
+  expect(await source.staff.call("access.list", { accountId: id })).toEqual([]);
+  await expect(run(checkRestoreSource(old.about, read))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+});
+
+it("stops launch if a student leaves one family and keeps both families' remaining access", async () => {
+  const source = await registeredSchool(classes);
+  await shareClass(source, "rao");
+  await shareClass(source, "lee");
+  const { id, version } = await source.staff.call("accounts.create", {
+    person: { email: "asha@school.example", families: ["rao", "lee"] },
+    invite: false,
+  });
+  const other = await source.staff.call("accounts.create", {
+    person: { email: "ben@school.example", families: ["rao"] },
+    invite: false,
+  });
+  const families = async (staff: StaffClient, accountId: string) =>
+    (await staff.call("access.list", { accountId }))
+      .flatMap(({ through }) => (through ? [through.id] : []))
+      .sort((a, b) => a.localeCompare(b));
+  expect(await families(source.staff, id)).toEqual(["lee", "rao"]);
+  const old = await downloadNight(source, await source.night());
+  const { recheck } = await run(checkRestoreSource(old.about, () => source.deploy.erased));
+  await source.staff.call("accounts.change", { id, version, values: { families: ["lee"] } });
+  expect(await families(source.staff, id)).toEqual(["lee"]);
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  const copy = await moveClasses(source);
+  expect(await families(copy.staff, id)).toEqual(["lee"]);
+  expect(await families(copy.staff, other.id)).toEqual(["rao"]);
 });
