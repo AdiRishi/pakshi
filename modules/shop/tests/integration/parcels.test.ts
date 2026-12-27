@@ -309,6 +309,22 @@ it("takes the parcel of a cancelled order into the stock without asking anybody"
   expect(await brokenRules(shop)).toEqual({});
 });
 
+it("counts an order once until staff decide about its last lost parcel", async () => {
+  const { shop, id, jumpers } = await sellThree();
+  const items = [{ line: jumpers, quantity: 2 }];
+  await shop.staff("orders.send", { id, items, tracking: "AB1" });
+  await shop.staff("orders.send", { id, tracking: "AB2" });
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+  await shop.staff("orders.report", { id, parcel: 2, state: "lost" });
+
+  const toDecide = async () => (await shop.staff("orders.waiting", {})).toDecide;
+  expect(await toDecide()).toBe(1);
+  await shop.staff("orders.send_again", { id, parcel: 1 });
+  expect(await toDecide()).toBe(1);
+  await shop.staff("orders.send_again", { id, parcel: 2 });
+  expect(await toDecide()).toBe(0);
+});
+
 it("cancels a lost parcel a single time, and not one that arrived meanwhile", async () => {
   const { shop, id, jumpers, order } = await sellThree();
   const items = [{ line: jumpers, quantity: 1 }];

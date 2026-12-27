@@ -1,7 +1,15 @@
 import { placeForm } from "@repo/addresses/world";
 import { readerOf, type Said } from "@repo/definition/texts";
-import { Call, Database, type ReadThing, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  type ReadThing,
+  rowsOf,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { listZones, writeZone } from "../delivery/rows.ts";
@@ -44,16 +52,19 @@ export const saveZone = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
   return null;
 });
 
+const readDelivery = rowsOf(Schema.Struct({ name: Schema.NullOr(Schema.String) }));
+
 export const deleteZone = Effect.fnUntraced(function* ({ id }: StaffInput<"shop.delete_zone">) {
   const { sql } = yield* Database;
   const [language] = (yield* Call).release.definition.languages;
-  const [used] = yield* sql<{
-    name: string;
-  }>`SELECT name ->> ${language} AS name FROM shop_deliveries
+  const [used] = yield* readDelivery(sql`SELECT name ->> ${language} AS name FROM shop_deliveries
     WHERE EXISTS (SELECT 1 FROM json_each(goes_to) WHERE value = ${id})
-      OR EXISTS (SELECT 1 FROM json_each(not_to) WHERE value = ${id})`;
+      OR EXISTS (SELECT 1 FROM json_each(not_to) WHERE value = ${id})`);
   if (used)
-    return yield* staffRefusal("condition", forStaff.said("zone.used", { delivery: used.name }));
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said("zone.used", { delivery: used.name ?? "" }),
+    );
   yield* sql`DELETE FROM shop_zones WHERE id = ${id}`;
   return null;
 }, transaction);

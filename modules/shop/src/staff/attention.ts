@@ -8,6 +8,7 @@ import {
   mayDo,
   type Modules,
   mostCounted,
+  rowsOf,
   type Waiting,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -19,7 +20,7 @@ import { parcelsThatWait } from "../orders/parcels.ts";
 import { findOrders } from "../orders/rows.ts";
 import { today } from "../stock/free.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { countUndecided, findQueues, needsBuyer } from "./list.ts";
+import { countUndecided, findQueues, needsBuyer, readCount } from "./list.ts";
 import { untaxedPlaces } from "./taxes.ts";
 
 /** Orders to send and to collect, and what nobody can buy yet because staff haven't counted it. */
@@ -29,8 +30,8 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
   const { sql } = yield* Database;
   const queues = mayDo(staff, "orders.fulfil") ? yield* findQueues : [];
   const [uncounted] = mayDo(staff, "stock.edit")
-    ? yield* sql<{ count: number }>`SELECT count(*) AS count FROM (SELECT 1 FROM shop_variants
-        WHERE on_sale = 1 AND stock IS NOT NULL AND counted = 0 LIMIT ${mostCounted})`
+    ? yield* readCount(sql`SELECT count(*) AS count FROM (SELECT 1 FROM shop_variants
+        WHERE on_sale = 1 AND stock IS NOT NULL AND counted = 0 LIMIT ${mostCounted})`)
     : [];
   const all: readonly Waiting[] = [
     {
@@ -117,6 +118,11 @@ const findParcels = Effect.gen(function* () {
   ];
 });
 
+const readProblems = rowsOf(
+  Schema.Struct({ noDelivery: Schema.BooleanFromBit, short: Schema.Int, late: Schema.Int }),
+);
+const readOrderNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
+
 /**
  * Why nobody can buy, what buyers have paid for and isn't there, parcels that didn't arrive, orders that
  * nobody paid in time, and couriers that don't answer.
@@ -125,17 +131,17 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
   if (!(yield* Call).release.definition.shop) return [];
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const [found] = yield* sql<{ noDelivery: number; short: number; late: number }>`SELECT
+  const [found] = yield* readProblems(sql`SELECT
     NOT EXISTS (SELECT 1 FROM shop_deliveries) AND EXISTS (SELECT 1 FROM shop_variants) AS "noDelivery",
     (SELECT count(*) FROM shop_expected WHERE received IS NULL AND day < ${yield* today}) AS late,
     (SELECT count(*) FROM (SELECT 1 FROM shop_variants v WHERE stock < 0 AND
       -stock > (SELECT coalesce(sum(units), 0) FROM shop_expected e
-        WHERE e.variant = v.id AND received IS NULL AND sells = 1) LIMIT ${mostCounted})) AS short`;
+        WHERE e.variant = v.id AND received IS NULL AND sells = 1) LIMIT ${mostCounted})) AS short`);
   // The clock has ended all others.
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
-  const erased = yield* checkRows(Schema.Struct({ number: Schema.Int }))(
-    yield* sql`SELECT number FROM shop_orders WHERE person_id IS NULL AND ${needsBuyer(sql)} ORDER BY number`,
+  const erased = yield* readOrderNumbers(
+    sql`SELECT number FROM shop_orders WHERE person_id IS NULL AND ${needsBuyer(sql)} ORDER BY number`,
   );
   const silent = yield* findSilent(now - hour);
   const untaxed = yield* untaxedPlaces.pipe(Effect.catchTag("Refusal", Effect.die));

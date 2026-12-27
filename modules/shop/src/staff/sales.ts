@@ -17,9 +17,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 
-import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { costOf, findOrders, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
+import { costOf, findOrders, itemsIn, LineRow, linesOf, statusOf } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { receipts, receiptsOf } from "./lines.ts";
@@ -43,6 +42,23 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
 });
 
 const mostThings = 50;
+const readSalesTotals = rowsOf(
+  Schema.Struct({
+    orders: Schema.Int,
+    total: Schema.Int,
+    refunded: Schema.Int,
+    delivery: Schema.Int,
+  }),
+);
+const readSoldItems = rowsOf(
+  Schema.Struct({
+    variant: Schema.String,
+    title: LineRow.fields.title,
+    options: LineRow.fields.options,
+    quantity: Schema.Int,
+    total: Schema.Int,
+  }),
+);
 
 /** The orders that count for a time. */
 const soldIn = (sql: SqlClient, from: number, until: number) =>
@@ -56,38 +72,26 @@ export const showSales = Effect.fn("shop.sales")(function* ({
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const sold = soldIn(sql, from, until);
-  const [sums] = yield* sql<{ orders: number; total: number; refunded: number; delivery: number }>`
+  const [sums] = yield* readSalesTotals(sql`
     SELECT count(DISTINCT id) AS orders, coalesce(sum(amount), 0) AS total,
       coalesce(sum(lost), 0) AS refunded,
       (SELECT coalesce(sum(value), 0) FROM shop_order_lines
         WHERE kind = 'delivery' AND order_id IN (SELECT id FROM shop_orders WHERE ${sold})) AS delivery
-    FROM (${receipts(sql, sold)})`;
+    FROM (${receipts(sql, sold)})`);
   // SQLite takes the title and the options from the row with the latest time, because a thing may
   // have had another name before.
-  const things = yield* sql<{
-    variant: string;
-    title: string;
-    options: string;
-    quantity: number;
-    total: number;
-  }>`SELECT l.variant, l.title, l.options, max(o.paid_at),
+  const soldItems = yield* readSoldItems(sql`SELECT l.variant, l.title, l.options, max(o.paid_at),
       sum(l.quantity - l.cancelled - l.returned) AS quantity, sum(l.unbilled_value + l.sent_value) AS total
     FROM (SELECT id, paid_at FROM shop_orders WHERE ${sold}) o
       JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
     GROUP BY l.variant HAVING sum(l.quantity - l.cancelled - l.returned) > 0
-    ORDER BY 5 DESC, 6 DESC LIMIT ${mostThings}`;
+    ORDER BY 5 DESC, 6 DESC LIMIT ${mostThings}`);
   return {
     orders: sums?.orders ?? 0,
     total: wireMoney(sums?.total ?? 0, currency),
     delivery: wireMoney(sums?.delivery ?? 0, currency),
     refunded: wireMoney(sums?.refunded ?? 0, currency),
-    things: things.map(({ variant, title, options, quantity, total }) => ({
-      variant,
-      title,
-      options: readOptions(options),
-      quantity,
-      total: wireMoney(total, currency),
-    })),
+    things: soldItems.map(({ total, ...item }) => ({ ...item, total: wireMoney(total, currency) })),
   };
 });
 

@@ -12,6 +12,7 @@ import {
   Database,
   forReader,
   type Refusal,
+  rowsOf,
   staffReader,
   staffRefusal,
   transaction,
@@ -111,10 +112,12 @@ interface Entry {
   readonly id: string;
 }
 
+const readRevision = rowsOf(Schema.Struct({ revision: Schema.String }));
+
 const pendingRevision = Effect.fnUntraced(function* ({ collection, id }: Entry) {
   const { sql } = yield* Database;
-  const [row] = yield* sql<{ revision: string }>`SELECT revision FROM shop_import_drafts
-    WHERE collection = ${collection} AND entry = ${id}`;
+  const [row] = yield* readRevision(sql`SELECT revision FROM shop_import_drafts
+    WHERE collection = ${collection} AND entry = ${id}`);
   return row?.revision;
 });
 
@@ -325,21 +328,19 @@ const priceVariants = Effect.fnUntraced(function* (
   return changes.length > 0;
 });
 
+const readImportedStock = rowsOf(
+  Schema.Struct({ variant: Schema.String, units: Schema.NullOr(Schema.Int) }),
+);
+
 /** Gives the sizes the stock that the file says, and answers for how many that was something else. */
 const countVariants = Effect.fnUntraced(function* (
   product: string,
   variants: readonly { readonly id: string; readonly stock?: number | null | undefined }[],
 ) {
   const { sql } = yield* Database;
-  const last = new Map(
-    (yield* sql<{
-      variant: string;
-      units: number | null;
-    }>`SELECT i.variant, i.units FROM shop_import_stock i
-      JOIN shop_variants v ON v.id = i.variant WHERE v.product = ${product}`).map(
-      ({ variant, units }) => [variant, units],
-    ),
-  );
+  const rows = yield* readImportedStock(sql`SELECT i.variant, i.units FROM shop_import_stock i
+    JOIN shop_variants v ON v.id = i.variant WHERE v.product = ${product}`);
+  const last = new Map(rows.map(({ variant, units }) => [variant, units]));
   const counts = variants.flatMap(({ id, stock }) =>
     stock === undefined || last.get(id) === stock ? [] : [{ variant: id, to: stock }],
   );
