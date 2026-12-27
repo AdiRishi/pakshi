@@ -6,12 +6,12 @@ import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { deeds } from "../deeds/kinds";
 import { listDeeds } from "../deeds/list";
 import { limitAll, readLimits } from "../installation/limits";
-import { findDifferences, writeDownAll } from "../installation/reconcile";
+import { findDifferences, runtimeMismatch, writeDownAll } from "../installation/reconcile";
 import { tellLeads } from "../installation/restores";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
-import { addFromCloudflare, lookAndWriteDown } from "../installation/write-down";
+import { addFromCloudflare, writeDown } from "../installation/write-down";
 import { openAsAdministrator, openProjectFor } from "../people/people";
-import { sitesDomain } from "../platform";
+import { foundIn, openPlatform, sitesDomain } from "../platform";
 import { followRecord } from "../projects/wanted";
 import { site } from "../site";
 
@@ -140,7 +140,10 @@ export const keepLive = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await lookAndWriteDown(await openProjectFor(account, input.name, "administrator"));
+      const { id, name } = await openProjectFor(account, input.name, "administrator");
+      const seen = foundIn(await openPlatform().findLive({ id, name }));
+      if (seen.mismatched) return refuse("refused", runtimeMismatch);
+      await writeDown({ id, name }, seen);
     }),
 });
 

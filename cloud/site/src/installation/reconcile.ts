@@ -12,6 +12,9 @@ import { site } from "../site";
 import { tellLimits } from "./limits";
 import { olderThanCloudflare, writeDown } from "./write-down";
 
+export const runtimeMismatch =
+  'The Runtime does not match the live release. Choose "Make it as recorded" to restore the recorded deployment.';
+
 /** What Cloudflare and the records don't agree about. It changes nothing. */
 async function compare() {
   const projects = [];
@@ -104,13 +107,7 @@ export async function markDifferences() {
   ]);
   const troubles = new Map([
     ...behind.map(({ id }) => [id, olderThanCloudflare] as const),
-    ...mismatched.map(
-      ({ id }) =>
-        [
-          id,
-          'The Runtime does not match the live release. Choose "Make it as recorded" to restore the recorded deployment.',
-        ] as const,
-    ),
+    ...mismatched.map(({ id }) => [id, runtimeMismatch] as const),
     ...missing.map(
       ({ id, things }) =>
         [

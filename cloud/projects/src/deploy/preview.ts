@@ -51,9 +51,9 @@ export const addressOf = (name: string) =>
 
 /** What a project is now, for a record that should say the same. */
 export const findLive = Effect.fn("findLive")(function* (project: Project) {
-  const { site, mark } = yield* lookAt(project);
+  const { site, runtime, mark } = yield* lookAt(project);
   const preview = yield* findPreview(project);
-  return seenIn(site, mark, preview && (yield* addressOf(preview.name)));
+  return seenIn(site, runtime, mark, preview && (yield* addressOf(preview.name)));
 });
 
 /**

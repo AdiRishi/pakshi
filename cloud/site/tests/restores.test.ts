@@ -6,7 +6,7 @@ import { limitAll, limitOne } from "../src/installation/limits";
 import { findDifferences, markDifferences, writeDownAll } from "../src/installation/reconcile";
 import { tellLeads } from "../src/installation/restores";
 import { addFromCloudflare } from "../src/installation/write-down";
-import { bringInLine, compareNow, repairAll } from "../src/pages/installation";
+import { bringInLine, compareNow, keepLive, repairAll } from "../src/pages/installation";
 import { openSite } from "../src/pages/site";
 import { openProjectFor } from "../src/people/people";
 import { site } from "../src/site";
@@ -197,7 +197,12 @@ it("repairs a mismatched Runtime through the administrator's deployment action",
   };
   expect(await differences()).toEqual([{ kind: "runtime", name, working: false }]);
   expect(await visitor.run(() => repairAll())).toMatchObject({ ok: true });
+  const keep = await visitor.run(() => keepLive({ name }));
   expect((await visitor.run(() => openSite({ name }))).trouble).toContain("Make it as recorded");
+  expect(keep).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("Make it as recorded"),
+  });
   expect(await visitor.run(() => bringInLine({ name }))).toMatchObject({ ok: true });
   await local.advance("0 minutes");
   expect(await readWorker(status)).toBe(current);

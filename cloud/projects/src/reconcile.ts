@@ -12,7 +12,6 @@ import { listClaims } from "./claims.ts";
 import { readOwner, readRuntimeLabel, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
 import { type Seen, seenIn } from "./deploy/look.ts";
 import { addressOf } from "./deploy/preview.ts";
-import { uploadOf } from "./deploy/runtime-script.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project } from "./platform.ts";
 import { listSourceOwners } from "./source.ts";
@@ -145,8 +144,7 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
     return {
       name,
       owner,
-      seen: seenIn(site, readSiteMark(tags), previews.get(owner) ?? null),
-      mismatched: !!site && !!runtime && site.worker !== uploadOf(runtime),
+      seen: seenIn(site, runtime, readSiteMark(tags), previews.get(owner) ?? null),
     };
   });
   const byName = new Map(projects.map(({ name, id }) => [name, id]));
@@ -197,14 +195,13 @@ export const reconcile = Effect.fn("reconcile")(function* (
     const project = owner === null ? undefined : byId.get(owner);
     return !!project && (!named.has(kind) || project.name === name);
   };
-  const sitesByOwner = new Map(sites.map((site) => [site.owner, site]));
+  const seenByOwner = new Map(sites.map(({ owner, seen }) => [owner, seen]));
   const mismatched = projects.flatMap(({ id, name }) =>
-    sitesByOwner.get(id)?.mismatched ? [{ id, name }] : [],
+    seenByOwner.get(id)?.mismatched ? [{ id, name }] : [],
   );
   const behind = projects.flatMap(({ id, name, wanted }) => {
-    const site = sitesByOwner.get(id);
-    if (!site || site.mismatched) return [];
-    const { seen } = site;
+    const seen = seenByOwner.get(id);
+    if (!seen || seen.mismatched) return [];
     // One that never was online only misses its site.
     if (!seen.live && !seen.known && wanted.state === "online") return [];
     return isAsWanted(wanted, seen) ? [] : [{ id, name, seen }];
