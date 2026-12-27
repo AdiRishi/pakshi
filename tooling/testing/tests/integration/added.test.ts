@@ -98,6 +98,12 @@ const wishes = contract("acme-wishes", {
       output: Schema.Struct({ left: Schema.Int }),
       who: { staff: { can: "any staff" }, business: true },
     }),
+    due: operation({
+      says: "Give the return date for a loan.",
+      input: { borrowed: Schema.Date },
+      output: Schema.DateFromString,
+      reads: true,
+    }),
     leaflet: operation({
       says: "Prints something about all wishes.",
       input: { inside: Schema.Boolean },
@@ -131,6 +137,7 @@ const wishesModule: Module<GivenServices> = defineModule(wishes, {
       yield* yield* (yield* Jobs).save(remindJob, { book });
       return { left: yield* countWishes };
     }),
+    due: ({ borrowed }) => Effect.succeed(new Date(borrowed.getTime() + 7 * 86_400_000)),
     leaflet: ({ inside }) =>
       inside
         ? Effect.flatMap(Database, ({ transaction }) => transaction(ask(books, "print", {})))
@@ -238,6 +245,12 @@ it("lets it join in at a hook, and undoes everything if it refuses or waits ther
   atHook = Effect.void;
   await call("books.lose", { book: "Middlemarch" });
   expect(await wishesNow()).toContainEqual({ book: "Middlemarch of 1970" });
+});
+
+it("passes dates both ways when a built-in module asks an installed module", async () => {
+  const library = await openLibrary();
+  const due = await library.during(ask(wishes, "due", { borrowed: new Date("2027-03-28") }));
+  expect(due).toEqual(new Date("2027-04-04"));
 });
 
 it("waits for what takes a while, and never inside a transaction", async () => {
