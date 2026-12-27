@@ -61,8 +61,7 @@ export const fr = translation<typeof en>()({
   back: "Revenir sans payer",
   changed:
     "Les montants ont changé depuis que vous avez ouvert cette page. Vérifiez-les à nouveau.",
-  tryLater:
-    "La page de paiement est injoignable pour le moment, et rien n'a été débité. Réessayez dans quelques minutes.",
+  tryLater: "La page de paiement est injoignable pour le moment. Réessayez dans quelques minutes.",
   gone: "Ce n'est plus disponible",
   goneWhy: "Quelqu'un d'autre a été plus rapide, ou c'est annulé. Rien n'a été débité.",
   goneBack: "Revenir au site",

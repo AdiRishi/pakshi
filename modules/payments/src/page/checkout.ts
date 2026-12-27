@@ -31,12 +31,14 @@ export const checkoutFor = Effect.fnUntraced(function* (
     id,
     amount,
     expiresAt,
+    quotedAt,
     keepsCard,
     language: tag,
   }: {
     readonly id: string;
     readonly amount: Amount;
     readonly expiresAt: number;
+    readonly quotedAt?: number;
     readonly keepsCard: boolean;
     readonly language: string;
   },
@@ -49,6 +51,7 @@ export const checkoutFor = Effect.fnUntraced(function* (
     buyer: { email: buyerEmail, name: buyerName },
     returnUrl: new URL(`/pakshi/pay/${secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),
+    ...(quotedAt !== undefined && { quotedAt }),
     language: language.tag,
     agreement:
       keepsCard && every !== null

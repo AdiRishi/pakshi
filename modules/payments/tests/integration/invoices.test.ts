@@ -2,7 +2,7 @@ import { invoices } from "@repo/invoices/contract";
 import { ask } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
-import { browserOf } from "../people.ts";
+import { browserOf, createRecord } from "../people.ts";
 import { documentsOf, jaipur, openSchool, saveIssuer, school, vat, withTax } from "../school.ts";
 import { definition, mira, money, openSite } from "../site.ts";
 
@@ -277,5 +277,22 @@ it("asks a buyer of a French business for their name and address, which they can
   });
   expect(await documentsOf(site, second.id)).toMatchObject([
     { buyer: { name: "Paul Roy", place: { line1: "", country: "FR" } } },
+  ]);
+});
+
+it("identifies a lost annual checkout by its invoice after the buyer switched offers", async () => {
+  const site = await openSchool();
+  const asha = browserOf(site, "asha");
+  const stay = await createRecord(site, "stays", { name: "Asha" });
+  const plan = { for: { stays: stay }, email: "asha@home.example" };
+  const restore = await site.backUp();
+  await asha.start({ ...plan, every: "month", amount: 1200 });
+  const id = await asha.buy({ ...plan, title: "Annual membership", every: "year", amount: 12_000 });
+  await restore();
+  await site.hourly();
+  await site.job("invoices.catch_up", {});
+  expect(await documentsOf(site, id)).toMatchObject([{ number: "INV-0001", gross: 12_000 }]);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { title: "Annual membership, asha@home.example", words: expect.stringContaining("INV-0001") },
   ]);
 });

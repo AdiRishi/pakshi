@@ -232,21 +232,23 @@ const findPaid = Effect.fnUntraced(function* (
     );
     const lost = left.filter(({ id }) => !known.has(id));
     const meanings = lost.length ? yield* namesOfWhatIsOpen : new Map<string, Meaning>();
-    const found = lost.flatMap((one) => {
+    const recovered = new Set<string>();
+    for (const one of lost) {
       const meaning = meanings.get(one.id);
-      return meaning ? [writeDownAgain(name, provider, one, meaning)] : [];
-    });
-    for (const one of found.slice(0, room)) {
-      const id = yield* one;
-      yield* apart(provider, id, settleJob, settle(id));
+      if (!meaning) continue;
+      if (room === 0) return false;
+      const outcome = yield* writeDownAgain(name, provider, one, meaning);
+      if (outcome === "changed") return false;
+      if (outcome === "unverified") continue;
+      recovered.add(one.id);
+      room--;
+      yield* apart(provider, one.id, settleJob, settle(one.id));
     }
-    room -= found.length;
-    if (room < 0) return false;
     yield* lookAtUnpaid(provider, [...known.values()], room);
-    left = lost.filter(({ id }) => !meanings.has(id));
-    if (!found.length) break;
+    left = lost.filter(({ id }) => !recovered.has(id));
+    if (!recovered.size)
+      return yield* reportUnknown(name, provider, left, takenBack, room, meanings);
   }
-  return yield* reportUnknown(name, provider, left, takenBack, room);
 });
 
 /**
@@ -280,12 +282,13 @@ interface Meaning {
   readonly about: "checkout" | "charge";
   /** The ID of the payment. */
   readonly payment: string;
+  readonly terms: string;
   /** The subscription whose next period it pays for, if nobody was asked for that yet. */
   readonly plan: string | null;
   readonly number: number;
 }
 
-const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readOffers = rowsOf(Schema.Struct({ id: Schema.String, terms: Schema.String }));
 const readTries = rowsOf(
   Schema.Struct({
     payment: Schema.String,
@@ -298,7 +301,7 @@ const readTries = rowsOf(
 const namesOfWhatIsOpen = Effect.gen(function* () {
   const { sql, subscriptions } = yield* Books;
   const all = yield* names;
-  const open = yield* readIds(sql`SELECT id FROM payments
+  const open = yield* readOffers(sql`SELECT id, terms FROM payments
     WHERE state IN ('open', 'waiting', 'processing')`);
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
@@ -308,15 +311,15 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
     GROUP BY payment_id, kind`);
   const known = new Map(tries.map(({ payment, kind, count }) => [`${kind} ${payment}`, count]));
   const candidates = [
-    ...open.map(({ id }) => ({ payment: id, plan: null })),
+    ...open.map(({ id, terms }) => ({ payment: id, terms, plan: null })),
     ...(yield* Effect.forEach(plans, (one) =>
-      Effect.map(nextPaymentId(all, one), (payment) => ({ payment, plan: one.id })),
+      Effect.map(nextPaymentId(all, one), (payment) => ({ payment, terms: payment, plan: one.id })),
     )),
   ];
   const meanings = new Map<string, Meaning>();
   for (const candidate of candidates)
     for (const { name, ...one } of yield* all.triesOf(
-      candidate.payment,
+      candidate.terms,
       // A try gets the number of those before it.
       (about) => known.get(`${about} ${candidate.payment}`) ?? 0,
     ))
@@ -338,12 +341,13 @@ const readMeaning = Effect.fnUntraced(function* ({ payment: id, plan }: Meaning)
 const writeDownAgain = Effect.fnUntraced(function* (
   providerName: string,
   provider: PaymentProvider,
-  { id, reference, amount, email, payment: theirs }: Paid,
+  { id, reference, email, payment: theirs, quotedAt }: Paid,
   meaning: Meaning,
 ) {
   const { payments, subscriptions, attempts, note, alertOnce } = yield* Books;
   const { about, number } = meaning;
   const { payment: found, isNew, renews } = yield* readMeaning(meaning);
+  if (found.terms !== meaning.terms) return "changed" as const;
   const { accountId, guest, language } = found;
   // Only the bank knows who paid. A browser of its own says that the business didn't write the address.
   const browser = guest ?? (found.subscriptionId === null ? crypto.randomUUID() : null);
@@ -360,11 +364,19 @@ const writeDownAgain = Effect.fnUntraced(function* (
         };
   const payment = asPaidBy(found, payer);
   const now = yield* Clock.currentTimeMillis;
-  const shown =
-    payment.every !== null && payment.subscriptionId === null
-      ? yield* offerFor(payment, now)
-      : null;
-  const deal = shown?.kind === "offer" ? shown.offer.deal : payment.deal;
+  let deal = payment.deal;
+  if (payment.every !== null && payment.subscriptionId === null) {
+    // The buyer can pay later. Only the quote time determines the credit for unused time.
+    if (quotedAt === undefined || quotedAt < payment.createdAt || quotedAt > now)
+      return "unverified" as const;
+    const shown = yield* offerFor(payment, quotedAt);
+    if (shown.kind !== "offer") return "unverified" as const;
+    deal = shown.offer.deal;
+  }
+  const amount = {
+    minorUnits: deal?.waits && payment.subscriptionId === null ? 0 : (deal?.due ?? payment.amount),
+    currency: payment.currency,
+  };
   const one = yield* subscriptions.one(payment.subscriptionId);
   const asked =
     about === "charge"
@@ -379,6 +391,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
           id,
           amount,
           expiresAt: now,
+          ...(quotedAt !== undefined && { quotedAt }),
           keepsCard: payment.every !== null,
           language: payment.language,
         });
@@ -429,7 +442,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
         email: payment.buyerEmail,
       },
     );
-  return id;
+  return "recovered" as const;
 }, transaction);
 
 const readAbout = rowsOf(Schema.Struct({ about: Schema.String }));
@@ -444,6 +457,7 @@ const reportUnknown = Effect.fnUntraced(function* (
   paid: readonly Paid[],
   takenBack: History["takenBack"],
   room: number,
+  meanings: ReadonlyMap<string, Meaning>,
 ) {
   const { sql } = yield* Books;
   const told = new Set(
@@ -464,6 +478,7 @@ const reportUnknown = Effect.fnUntraced(function* (
       provider,
       one,
       isTouched ? yield* goneOf(provider, payment) : intact,
+      meanings.get(one.id)?.payment ?? null,
     );
   }
   return news.length <= room;
@@ -480,13 +495,17 @@ const goneOf = Effect.fnUntraced(function* (provider: PaymentProvider, payment: 
 type UnknownMoney = Extract<Alert, { readonly _tag: "unknown_money" }>;
 type Gone = Effect.Success<ReturnType<typeof goneOf>>;
 
-const saveUnknown = Effect.fnUntraced(function* ({ back, isDisputed }: Gone, known: UnknownMoney) {
+const saveUnknown = Effect.fnUntraced(function* (
+  { back, isDisputed }: Gone,
+  known: UnknownMoney,
+  payment: string | null = null,
+) {
   const { alertStaff, solved } = yield* Books;
   const about = aboutUnknown(known.reference);
   const { amount } = known;
   yield* alertStaff(
     about,
-    {},
+    { payment },
     {
       ...Struct.omit(known, ["back", "isDisputed"]),
       ...(back > 0 && { back: { ...amount, minorUnits: back } }),
@@ -522,6 +541,7 @@ const tellOfUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   { id, amount, email, payment }: Paid,
   gone: Gone,
+  paymentId: string | null,
 ) {
   const { sql, subscriptions, note } = yield* Books;
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND renews = 1
@@ -530,12 +550,16 @@ const tellOfUnknown = Effect.fnUntraced(function* (
     yield* saveSubscription(one.id, { needsBuyer: true });
     yield* note({ subscription: one.id }, { _tag: "needs_buyer" });
   }
-  yield* saveUnknown(gone, {
-    _tag: "unknown_money",
-    amount,
-    provider: provider.name,
-    email,
-    reference: id,
-    ...(payment !== null && { at: { provider: name, payment } }),
-  });
+  yield* saveUnknown(
+    gone,
+    {
+      _tag: "unknown_money",
+      amount,
+      provider: provider.name,
+      email,
+      reference: id,
+      ...(payment !== null && { at: { provider: name, payment } }),
+    },
+    paymentId,
+  );
 }, transaction);

@@ -129,3 +129,18 @@ it("tells the site of a payment that the shop says nothing about", async () => {
     { name: "payment.paid", event: { payment: { title: "The deposit" } } },
   ]);
 });
+
+it("honours a paid order when the buyer corrects their email before the bank replies", async () => {
+  const { site, sell, stall, latest } = await openMarket();
+  const asha = browserOf(site, null, "guest-1");
+  const first = await sell("deposit", 3000);
+  const checkout = asha.checkoutIn(await asha.agree(first.url));
+  if (!checkout) throw new Error("Missing order checkout");
+  await site.bank.pay(checkout);
+  stall.email = "asha@work.example";
+  const resumed = await sell("deposit", 3000);
+  await site.advance(day);
+  expect(await site.bank.refunds()).toEqual([]);
+  expect(latest()).toMatchObject([{ id: first.id, state: "paid", amount: 3000 }]);
+  expect(resumed.url).toContain("/thanks");
+});

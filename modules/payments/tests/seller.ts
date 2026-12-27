@@ -23,7 +23,7 @@ const market = contract("market", {
 export async function openMarket() {
   const order = "order-1";
   const heard: (readonly OrderPayment[])[] = [];
-  const stall = { isEmpty: false, breaksWith: 0 };
+  const stall = { isEmpty: false, breaksWith: 0, email: "asha@home.example" };
   const seller = defineModule(market, {
     migrations: [],
     handlers: {
@@ -34,7 +34,7 @@ export async function openMarket() {
           title: `The ${once}`,
           amount: minorUnits,
           currency: "GBP",
-          buyer: { accountId: null, guest: null, name: "Asha", email: "asha@home.example" },
+          buyer: { accountId: null, guest: null, name: "Asha", email: stall.email },
           language: "en-GB",
           returnTo: "/thanks",
           cameFrom: "/market",

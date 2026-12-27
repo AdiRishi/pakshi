@@ -61,8 +61,7 @@ export const mfe = translation<typeof en>()({
   back: "Retourne san peye",
   changed:
     "Bann montan finn sanze depi ki ou finn ouver sa paz-la. Get zot ankor enn fwa, silvouple.",
-  tryLater:
-    "Paz peyman pa pe ouver pou lemoman, ek nou pa finn pran okenn larzan. Sey ankor dan detrwa minit, silvouple.",
+  tryLater: "Paz peyman pa pe ouver pou lemoman. Sey ankor dan detrwa minit, silvouple.",
   gone: "Sa nepli disponib",
   goneWhy: "Enn lot dimounn finn pli vit, ouswa li finn anile. Nou pa finn pran okenn larzan.",
   goneBack: "Retourn lor sit-la",

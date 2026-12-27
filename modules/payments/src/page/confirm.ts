@@ -7,6 +7,7 @@ import * as Equal from "effect/Equal";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Attempt, type Deal, type Payer, type Payment } from "../books/rows.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Entrance, PaymentProvider } from "../provider/index.ts";
@@ -56,7 +57,7 @@ export type Confirmed =
 
 /** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
 export const confirm = Effect.fnUntraced(function* (
-  { id, currency }: Payment,
+  { id, currency, terms }: Payment,
   answer: Confirmation,
 ) {
   const name = yield* providerNameFor(currency);
@@ -76,6 +77,8 @@ export const confirm = Effect.fnUntraced(function* (
         attempt.kind === "charge" || !isThere || attempt.state === "processing"
           ? yield* settle(attempt.id)
           : yield* close(attempt);
+      if (outcome === "processing" && attempt.terms !== terms)
+        return { next: "try_later" } as const;
       if (outcome !== "failed" || isAgain) return { next: nextAfter(outcome) } as const;
     }
   }).pipe(
@@ -91,7 +94,8 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
   const now = yield* Clock.currentTimeMillis;
   const found = yield* (yield* Books).payments.one(id);
   if (!found || found.state === "closed") return { next: "gone" } as const;
-  if (found.state !== "open") return { next: "wait" } as const;
+  if (found.state !== "open" || (yield* uncountedOf([id])).has(id))
+    return { next: "wait" } as const;
   const payment = asPaidBy(found, payer);
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
@@ -148,13 +152,15 @@ const prepare = Effect.fnUntraced(function* (
   if (checkouts.filter(({ createdAt }) => createdAt > now - triesWithin).length >= mostTries)
     return { next: "too_often" } as const;
   const number = checkouts.length;
-  const id = yield* nameFor("checkout", payment.id, number);
+  const id = yield* nameFor("checkout", payment.terms, number);
+  const startsPlan = payment.every !== null && payment.subscriptionId === null;
   const { currency } = payment;
   const expiresAt = now + pageStaysFor;
   const asked = yield* checkoutFor(payment, {
     id,
     amount: { minorUnits: amount, currency },
     expiresAt,
+    ...(startsPlan && { quotedAt: offer.at }),
     keepsCard,
     language: payer.language,
   });

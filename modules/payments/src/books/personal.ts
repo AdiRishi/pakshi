@@ -88,6 +88,9 @@ export const forgetBuyer = Effect.fnUntraced(function* (who: Subject) {
     OR subscription_id IN (SELECT id FROM payments_subscriptions WHERE ${mine})`;
   const payer = paidBy(sql, who);
   const addresses = addressesOf(sql, who);
+  yield* sql`UPDATE payments_terms SET account_id = NULL, buyer_email = NULL
+    WHERE payment_id IN (SELECT id FROM payments WHERE ${mine})
+      OR account_id = ${who.account} OR lower(buyer_email) IN (${addresses})`;
   yield* sql`UPDATE payments_attempts SET
     asked = CASE WHEN state = 'paid' OR asked = 'null' THEN 'null'
       ELSE json_set(asked, '$.buyer.name', NULL, '$.buyer.email', NULL) END,

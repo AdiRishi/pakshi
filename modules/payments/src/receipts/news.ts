@@ -59,6 +59,7 @@ const News = Schema.Struct({
   details: Schema.fromJsonString(
     Schema.Struct({
       amount: Schema.optionalKey(Schema.Int),
+      terms: Schema.optionalKey(Schema.String),
       refunded: Schema.optionalKey(Schema.Int),
       first: Schema.optionalKey(Schema.Boolean),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
@@ -92,7 +93,9 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
   const { sql, payments, subscriptions } = yield* Books;
   const [news] = yield* readNews(sql`SELECT * FROM payments_news WHERE id = ${id}`);
   if (!news || news.told_at !== null) return;
-  const payment = yield* payments.one(news.payment_id);
+  const current = yield* payments.one(news.payment_id);
+  const payment =
+    current && news.details.terms ? yield* payments.offered(current, news.details.terms) : current;
   const one = yield* subscriptions.one(news.subscription_id);
   const subject = { news, payment, one, document: yield* findDocument(news, payment) };
   // The email service sends each of these once, so a crash after it repeats nothing.

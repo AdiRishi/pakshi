@@ -16,7 +16,10 @@ import type { Reason } from "./reason.ts";
 export type { Agreement, Amount, Refund, SavedMethod, TakenBack };
 
 /** Our own providers learn the address for their notices when a release goes live, or never. */
-export type Checkout = Omit<OutsideCheckout, "noticesUrl">;
+export type Checkout = Omit<OutsideCheckout, "noticesUrl"> & {
+  /** The instant used to price the offer, in milliseconds since 1970. */
+  readonly quotedAt?: number;
+};
 export type Charge = Omit<OutsideCharge, "noticesUrl">;
 
 export interface Opened {
@@ -87,6 +90,8 @@ export interface History {
     /** As in `Opened`. */
     readonly reference: string | null;
     readonly amount: Amount;
+    /** The quote instant saved with the checkout, if the provider retains it. */
+    readonly quotedAt?: number;
     /** Who paid, if the provider says so. */
     readonly email: string | null;
     /** The payment, by `Standing.reference`, if the provider says so. */

@@ -120,7 +120,7 @@ const oweAgain = Effect.fnUntraced(function* (
     price: payment.amount,
     firstPrice: null,
     credit: 0,
-    terms: 0,
+    terms: id,
     refunded: 0,
     goods: null,
     creates: [],

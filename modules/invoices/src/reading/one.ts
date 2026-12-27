@@ -42,8 +42,9 @@ export const issuedBetween = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const found = yield* findStored(sql`issued_at BETWEEN ${from} AND ${until}
     AND source = ${source} AND kind = 'invoice'`);
-  return found.map(({ content: { sourceId, document } }) => ({
+  return found.map(({ content: { sourceId, sourceAttempt, document } }) => ({
     sourceId,
+    sourceAttempt: sourceAttempt ?? null,
     number: document.number,
     title: document.lines.map(({ title }) => title).join(", "),
     buyer: document.buyer.name,

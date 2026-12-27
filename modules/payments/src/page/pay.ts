@@ -424,13 +424,13 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
   if (yield* wentBackAtOnce(latest))
     return yield* message(visit, say("tooLate"), say("tooLateWhy"));
   if (latest.state !== "open") return yield* instead(visit, latest);
-  if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
   if (yield* isArrived(latest))
     return yield* show(visit, {
       title: say("arrived"),
       refreshAfter: 15,
       body: html`<p class="lead" role="status">${say("arrivedWhy")}</p>`,
     });
+  if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
   return yield* show(visit, {
     title: say("waiting"),
     refreshAfter: waitsFor > patience ? 15 : 3,

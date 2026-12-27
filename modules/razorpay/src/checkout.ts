@@ -6,6 +6,7 @@ import {
   ProviderUnclear,
   type Standing,
 } from "@repo/payments/provider";
+import { quoteMetadata } from "@repo/payments/provider-tools";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -107,7 +108,7 @@ export function checkouts(
 
       const known = yield* order.make(id, amount, {
         payment: takeLatePayments,
-        notes: { pakshi_checkout: id },
+        notes: { pakshi_checkout: id, ...quoteMetadata(checkout) },
         ...(agreement && {
           ...mandateFor(checkout, agreement),
           customer_id: yield* customerFor(api, buyer),

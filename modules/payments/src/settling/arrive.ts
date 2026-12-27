@@ -85,7 +85,8 @@ export const deliver = Effect.fnUntraced(function* (
   if (arrived && arrived.attempt.terms !== found.terms)
     return yield* new NotAsAgreed({ because: "terms_changed" });
   const payer = arrived?.attempt.payer ?? null;
-  const bought = asPaidBy(found, payer);
+  if (!arrived) yield* payments.pinTerms(found.id);
+  const bought = asPaidBy(yield* payments.offered(found), payer);
   const forAnother = isForAnother(bought, payer);
   const payment = yield* withAccount(bought);
 
@@ -284,6 +285,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
     yield* doAt(sendRefundJob, id);
     yield* announce("came_too_late", [attempt.id], about, {
       amount,
+      terms: attempt.terms,
       to: attempt.payer?.email ?? null,
     });
   }

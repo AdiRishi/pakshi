@@ -1,4 +1,5 @@
 import type { History } from "@repo/payments/provider";
+import { quoteTime } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -28,7 +29,16 @@ export const history = (api: StripeApi) =>
         const name = metadata?.["pakshi_checkout"];
         if (name === undefined || status !== "complete") return [];
         const amount = ours(amount_total ?? 0, (currency ?? "").toUpperCase());
-        return [{ id: name, reference: id, amount, email: buyer?.email ?? null, payment }];
+        return [
+          {
+            id: name,
+            reference: id,
+            amount,
+            email: buyer?.email ?? null,
+            payment,
+            ...quoteTime(metadata?.["pakshi_quoted_at"]),
+          },
+        ];
       }),
       ...payments.flatMap(({ id: payment, status, metadata, amount, currency }) => {
         const name = metadata?.["pakshi_charge"];

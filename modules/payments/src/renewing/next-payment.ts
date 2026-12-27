@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { names, type Names } from "../books/names.ts";
-import { recordOf, type Payment, type Subscription } from "../books/rows.ts";
+import { recordOf, recurringTerms, type Payment, type Subscription } from "../books/rows.ts";
 import { comingPeriod, hasBegun } from "../rules/renewals.ts";
 import { siteTimeZone } from "../site.ts";
 
@@ -36,23 +36,18 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     purchase: null,
     extension: one.extension,
     secret: newSecret(20),
-    title: one.title,
-    taxCode: one.taxCode,
-    price: one.price,
+    ...recurringTerms(one),
     firstPrice: null,
     amount: one.price,
-    currency: one.currency,
     credit: 0,
-    terms: 0,
+    terms: id,
     refunded: 0,
     goods: null,
     bill: null,
     creates: [],
     heldUntil: null,
-    opens: one.opens,
     opensUntil: null,
     every: one.every,
-    times: one.times,
     forCollection: record?.collection ?? null,
     forId: record?.id ?? null,
     once: one.once,

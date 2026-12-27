@@ -315,3 +315,24 @@ it("gets further with each reading, however many payouts there are a day", async
   const { until } = await connection.run(payouts({ since: new Date(dayOf(0)), beyond }));
   expect(until).toEqual(new Date(dayOf(4)));
 });
+
+it("preserves the quoted time in Stripe history even beside malformed metadata", async () => {
+  const company = new PretendStripe();
+  const { run } = new Connection(company);
+  const provider = withKey(key);
+  if (!provider.history) throw new Error("Expected Stripe payment history");
+  const quotedAt = Date.parse("2026-12-25T09:45:00.123Z");
+  const valid = checkoutOf("GBP", { quotedAt });
+  const other = checkoutOf("GBP");
+  for (const checkout of [valid, other]) {
+    await run(provider.open(checkout));
+    company.pay(checkout.id);
+  }
+  const session = company.sessions[1];
+  if (!session) throw new Error("Missing second session");
+  session.metadata["pakshi_quoted_at"] = "invalid";
+  const { paid } = await run(provider.history(now));
+  expect(paid.find(({ id }) => id === valid.id)?.quotedAt).toBe(quotedAt);
+  expect(paid.find(({ id }) => id === other.id)).toMatchObject({ amount: other.amount });
+  expect(paid.find(({ id }) => id === other.id)?.quotedAt).toBeUndefined();
+});
