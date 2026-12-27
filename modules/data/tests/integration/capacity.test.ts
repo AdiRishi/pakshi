@@ -4,7 +4,7 @@ import { watched } from "@repo/testing/watched-storage";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { type RecordName, records } from "../../src/contract/index.ts";
+import { type Change, type RecordName, records, type Row } from "../../src/contract/index.ts";
 import { randomFrom } from "../random.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -194,7 +194,7 @@ it.each([...alone, ...together])(
   },
 );
 
-it("lets two people exchange places, and keeps bookings when staff lower the number", async () => {
+async function fullClasses() {
   const site = await openSite(
     siteOf({
       classes: collection("records", { places: { kind: "number" } }),
@@ -211,32 +211,46 @@ it("lets two people exchange places, and keeps bookings when staff lower the num
   const evening = await make("classes", { places: 3 });
   const asha = await make("bookings", { classId: morning, people: 3 });
   const tom = await make("bookings", { classId: evening, people: 3 });
-  const move = (id: string, classId: string) =>
-    ({
-      change: "update",
-      collection: "bookings",
-      id,
-      values: { classId },
-      if: null,
-    }) as const;
+  return { site, morning, evening, asha, tom };
+}
 
-  await expect(site.write([move(asha, evening)])).rejects.toMatchObject({
+const editBooking = (id: string, values: Row): Change => ({
+  change: "update",
+  collection: "bookings",
+  id,
+  values,
+  if: null,
+});
+
+it("rolls back a transfer into a full class but lets two full classes swap bookings", async () => {
+  const { site, morning, evening, asha, tom } = await fullClasses();
+  const before = await site.list("bookings");
+  const transfer = editBooking(asha, { classId: evening });
+  await expect(site.write([editBooking(asha, { people: 2 }), transfer])).rejects.toMatchObject({
     code: "full",
     collection: "bookings",
     fields: ["classId"],
-    fix: expect.stringContaining("classes.places"),
   });
-  await site.write([move(asha, evening), move(tom, morning)]);
+  expect(await site.list("bookings")).toEqual(before);
 
+  await site.write([transfer, editBooking(tom, { classId: morning })]);
+  expect(await site.get("bookings", asha)).toMatchObject({ classId: evening, people: 3 });
+  expect(await site.get("bookings", tom)).toMatchObject({ classId: morning, people: 3 });
+});
+
+it("lets overbooked classes reduce their numbers but refuses an increase", async () => {
+  const { site, morning, evening, asha, tom } = await fullClasses();
   await site.update("classes", morning, { places: 1 });
   await site.update("classes", evening, { places: 1 });
   expect(await site.left("bookings", { classId: morning })).toBe(0);
   await site.update("bookings", tom, { people: 2 });
   await site.write([
-    move(asha, morning),
-    move(tom, evening),
-    { ...move(asha, morning), values: { people: 2 } },
+    editBooking(asha, { classId: evening }),
+    editBooking(tom, { classId: morning }),
+    editBooking(asha, { people: 2 }),
   ]);
+  expect(await site.get("bookings", asha)).toMatchObject({ classId: evening, people: 2 });
+  expect(await site.get("bookings", tom)).toMatchObject({ classId: morning, people: 2 });
   await expect(site.update("bookings", tom, { people: 3 })).rejects.toMatchObject({ code: "full" });
   await expect(site.update("bookings", tom, { people: 0 })).rejects.toMatchObject({
     code: "out_of_range",
@@ -278,12 +292,19 @@ it("says which of several rules is full, and what is left by one of them", async
   await expect(site.create("guests", { byBus: true })).rejects.toMatchObject({
     code: "full",
     rule: "bus",
-    message: `There isn't enough room in Guests for "Bus".`,
+    fields: [],
   });
   await expect(site.create("guests", { tableId })).rejects.toMatchObject({
     code: "full",
     rule: "tables",
-    message: `There isn't enough room in Guests for this "Table".`,
+    fields: ["tableId"],
+  });
+
+  await site.create("guests", { byBus: false });
+  await site.create("guests", { byBus: false });
+  await expect(site.create("guests", { byBus: false })).rejects.toMatchObject({
+    code: "full",
+    rule: "barn",
   });
 });
 
@@ -386,14 +407,31 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
   await site.create("bookings", { ...place, email: "c@x.com" });
 });
 
-it("gives buyers the place that they held, also when staff have lowered the number", async () => {
-  const classes = collection("records", { places: { kind: "number" } });
-  const bookings = collection(
+const school = siteOf({
+  classes: collection("records", { places: { kind: "number" } }),
+  bookings: collection(
     "records",
-    { classId: { kind: "reference", to: "classes" } },
+    { classId: { kind: "reference", to: "classes" }, note: { kind: "text", optional: true } },
     { capacity: [{ max: { classId: "places" } }] },
-  );
-  const site = await openSite(siteOf({ classes, bookings }));
+  ),
+});
+
+it("keeps both students and lets staff edit a note after a two-place class drops to one", async () => {
+  const site = await openSite(school);
+  const { id: classId } = await site.create("classes", { places: 2 });
+  const asha = await site.create("bookings", { classId });
+  const tom = await site.create("bookings", { classId });
+
+  await site.update("classes", classId, { places: 1 });
+  await site.update("bookings", asha.id, { note: "Bring an apron" });
+
+  expect(await site.get("bookings", asha.id)).toMatchObject({ classId, note: "Bring an apron" });
+  expect(await site.get("bookings", tom.id)).toEqual(tom);
+  await expect(site.create("bookings", { classId })).rejects.toMatchObject({ code: "full" });
+});
+
+it("gives buyers the place that they held, also when staff have lowered the number", async () => {
+  const site = await openSite(school);
   const { id: classId } = await site.create("classes", { places: 2 });
   await site.create("bookings", { classId });
   const buy = (id: string) => [
