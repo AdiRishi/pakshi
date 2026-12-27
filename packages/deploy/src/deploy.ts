@@ -97,9 +97,7 @@ const restoreRuntime = Effect.fnUntraced(
       Effect.catchTag("SiteChanged", ({ worker }) => new RuntimeRecoveryConflict({ worker })),
     );
   },
-  Effect.catchTag("CloudflareError", (error) =>
-    error.status === 0 ? new RuntimeRecoveryUnconfirmed(error) : error,
-  ),
+  Effect.catchTag("CloudflareError", (error) => new RuntimeRecoveryUnconfirmed(error)),
 );
 
 /**
