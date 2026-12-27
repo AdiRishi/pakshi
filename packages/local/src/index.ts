@@ -4,7 +4,7 @@ export { develop } from "./develop.ts";
 export { developWithWrangler, writeGenerated } from "./with-wrangler.ts";
 export { runtimeWorker, studioFiles } from "./bundled-runtime.ts";
 export { freePort } from "./free-port.ts";
-export { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
+export { simulatedRuntime, startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 export type { Terminal } from "./beside.ts";
 export { buildAddedModules, definitionOf } from "./added-modules.ts";
 export { findProblems, type Problem } from "./existing-app/find-problems.ts";

@@ -60,9 +60,9 @@ export class Files extends Context.Service<
     ) => Effect.Effect<ReadableStream<Uint8Array> | undefined>;
     /**
      * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
-     * uses any more is deleted a day later. An unknown ID stops the batch with `RuleBroken` of the
-     * kind "foreign". `addresses` are public addresses of files that somebody wrote, and one that
-     * opens nothing counts for nothing.
+     * uses any more is deleted a day later. Restored references to erased uploads are ignored.
+     * Other unknown IDs stop the batch with `RuleBroken` of the kind "foreign". `addresses` are
+     * public addresses of files. An address that opens nothing counts for nothing.
      */
     readonly use: (
       owner: FileOwner,

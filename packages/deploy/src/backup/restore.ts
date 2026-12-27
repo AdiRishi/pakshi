@@ -27,7 +27,7 @@ import {
   openFolder,
   readBackup,
 } from "./folder.ts";
-import { type AskDatabase, readProgress } from "./progress.ts";
+import { type AskDatabase, readAs, readProgress } from "./progress.ts";
 import {
   insertRows,
   otherStatements,
@@ -279,6 +279,22 @@ export interface Erasures {
   readonly files: readonly string[];
 }
 
+const rememberErasures = Effect.fnUntraced(function* <E, R>(
+  ask: AskDatabase<E, R>,
+  table: "accounts_erased" | "files_erased",
+  ids: readonly string[],
+) {
+  for (let i = 0; i < ids.length; i += 1000)
+    yield* ask([
+      {
+        sql: `INSERT OR IGNORE INTO ${table} SELECT value FROM json_each(?)`,
+        params: [JSON.stringify(ids.slice(i, i + 1000))],
+      },
+    ]);
+});
+
+const readErasedFiles = readAs(Schema.Tuple([Schema.String]));
+
 /** Puts the records and the files of a backup into a new site. It can stop anywhere and run again. */
 export const fillSite = Effect.fn("fillSite")(
   function* <E extends KnownError, R>(
@@ -299,24 +315,31 @@ export const fillSite = Effect.fn("fillSite")(
       progress.kind === "whole"
         ? null
         : yield* loadDatabase(ask, checked.local, backup.about.id, supported.without, progress);
-    const removed = new Set(erased.files);
+    const removed = new Set([...backup.about.erasedFiles, ...erased.files]);
+    if ("files" in backup.about.migrations) {
+      const ids = [...removed]
+        .filter((key) => key.startsWith("files/"))
+        .map((key) => key.slice("files/".length));
+      yield* rememberErasures(ask, "files_erased", ids);
+      // A retry can have less evidence than an earlier attempt.
+      if (progress.kind !== "empty") {
+        const [rows] = yield* ask([{ sql: "SELECT id FROM files_erased" }]);
+        for (const [id] of yield* readErasedFiles(rows)) removed.add("files/" + id);
+      }
+    }
     const erasedFiles = [...backup.about.erasedFiles];
     const available = [];
     for (const file of checked.files) {
       if (removed.has(file.key)) erasedFiles.push(file.key);
       else available.push(file);
     }
-    yield* uploadFiles(runtime, backup.at, available, [...erasedFiles, ...backup.about.missing]);
-    if (backup.about.hasPeople) {
-      const ids = erased.accounts;
-      for (let i = 0; i < ids.length; i += 1000)
-        yield* ask([
-          {
-            sql: "INSERT OR IGNORE INTO accounts_erased SELECT value FROM json_each(?)",
-            params: [JSON.stringify(ids.slice(i, i + 1000))],
-          },
-        ]);
+    const missing = [];
+    for (const key of backup.about.missing) {
+      if (removed.has(key)) erasedFiles.push(key);
+      else missing.push(key);
     }
+    yield* uploadFiles(runtime, backup.at, available, [...erasedFiles, ...missing]);
+    if (backup.about.hasPeople) yield* rememberErasures(ask, "accounts_erased", erased.accounts);
     if (last !== null) {
       const { id } = backup.about;
       yield* ask([
@@ -331,10 +354,7 @@ export const fillSite = Effect.fn("fillSite")(
         { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
       ]);
     }
-    return {
-      erasedFiles,
-      missing: backup.about.missing,
-    };
+    return { erasedFiles, missing };
   },
   Effect.scoped,
   Effect.catchTag("PlatformError", unreadable),

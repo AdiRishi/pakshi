@@ -1,4 +1,5 @@
-import type { Database } from "@repo/module/runtime";
+import { Database, transaction } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import type { Fragment, Statement } from "effect/sql/Statement";
 
 type Sql = Database["Service"]["sql"];
@@ -30,3 +31,15 @@ export const forgetFiles = (
     sql`DELETE FROM files WHERE ${which}`,
   ];
 };
+
+/** A restored record can still name a file erased after the snapshot. Its bytes were never copied. */
+export const removeErasedFiles = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const erased = sql`SELECT id FROM files_erased`;
+  const gone = sql`SELECT id FROM files WHERE object IN (${erased})`;
+  yield* sql`DELETE FROM files_moved WHERE public_id IN
+    (SELECT public_id FROM files_former WHERE object IN (${erased}))`;
+  yield* sql`DELETE FROM files_former WHERE object IN (${erased}) OR file_id IN (${gone})`;
+  yield* sql`DELETE FROM files_used WHERE file_id IN (${gone})`;
+  yield* sql`DELETE FROM files WHERE object IN (${erased})`;
+}).pipe(transaction);

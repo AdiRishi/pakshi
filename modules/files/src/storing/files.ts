@@ -129,8 +129,10 @@ const make = Effect.gen(function* () {
       if (!ids.length && !addresses.length) return [release];
       return [
         release,
+        // Restored fields can still name erased uploads. A replacement keeps the original file ID.
         sql`INSERT INTO files_used (file_id, collection, owner_id, is_weak)
-          SELECT id, ${collection}, ${owner}, ${Number(isWeak)} FROM (${named}) WHERE true
+          SELECT id, ${collection}, ${owner}, ${Number(isWeak)} FROM (${named})
+          WHERE id NOT IN (SELECT id FROM files_erased) OR id IN (SELECT id FROM files)
           ON CONFLICT DO NOTHING`,
         sql`INSERT INTO files_had (file_id, collection) SELECT file_id, collection FROM files_used
           WHERE collection = ${collection} AND owner_id = ${owner} ON CONFLICT DO NOTHING`,
