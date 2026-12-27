@@ -330,7 +330,10 @@ export const Refund = Schema.Struct({
   state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand"]),
   /** Our name for it at the provider. A new try after a bank refused has a new one. */
   name: Schema.String,
-  /** Looks since it was last asked for. The time between them grows with it. */
+  /**
+   * Unanswered checks while sending. Once done, zero for routine checks or the attempt
+   * number starting at one when a notice or restore calls for verification.
+   */
   tries: Schema.Int,
   /** How often a bank refused it or sent it back. */
   failures: Schema.Int,
