@@ -10,8 +10,10 @@ import {
 import * as Effect from "effect/Effect";
 
 import { jsonObject, listObjects } from "../account/bucket.ts";
+import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
-import { findFile, readFile } from "./store.ts";
+import { readRuntimeAdditions } from "./runtime-additions.ts";
+import { findFile } from "./store.ts";
 
 const folder = "runtimes/";
 const filesEnding = ".files.json";
@@ -70,34 +72,31 @@ const withModules = (runtime: Stored, hash: string | null, added: string) => {
 };
 export type ProjectRuntime = ReturnType<typeof withModules>;
 
-const asText = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-
-/** The Runtime that a build of a project needs. */
-export const runtimeForBuild = Effect.fnUntraced(function* (
+/** A retained version has only a short suffix. A new build also names the exact file. */
+export const runtimeOfVersion = Effect.fnUntraced(function* (
   project: Project,
   version: string,
-  { added }: BuildManifest,
+  expectedHash?: string | null,
 ) {
-  const runtime = yield* readRuntime(version);
-  if (!added) return withModules(runtime, null, noAddedModules);
-  const code = asText(yield* readFile(project, added.hash));
-  return withModules(runtime, added.hash, code);
-});
-
-/** A version that the project's script has, by its whole name. `null` if its files are gone. */
-export const findRuntimeOf = Effect.fnUntraced(function* (project: Project, version: string) {
   const { pakshi, added } = partsOfVersion(version);
   const runtime = yield* findRuntime(pakshi);
-  if (!runtime) return null;
+  if (!runtime)
+    return yield* new ProjectRefused({
+      reason: `Pakshi Cloud needs Runtime ${pakshi}. Ask the operator to restore it before deploying.`,
+    });
   if (added === null) return withModules(runtime, null, noAddedModules);
   const hash = yield* findFile(project, added);
-  if (hash === null) return null;
-  const code = yield* readFile(project, hash).pipe(
-    Effect.map(asText),
-    Effect.catchTag("ProjectRefused", () => Effect.succeed(null)),
-  );
-  return code === null ? null : withModules(runtime, hash, code);
+  if (!hash || (expectedHash !== undefined && hash !== expectedHash))
+    return yield* new ProjectRefused({
+      reason: `Pakshi Cloud needs the modules for Runtime ${version}. Upload that build again.`,
+    });
+  return withModules(runtime, hash, yield* readRuntimeAdditions(project, hash));
 });
+
+export const runtimeForBuild = (project: Project, version: string, { added }: BuildManifest) => {
+  const hash = added?.hash ?? null;
+  return runtimeOfVersion(project, versionWith(version, hash), hash);
+};
 
 /** The formats of a build with which a version works. */
 export const findFormats = Effect.fn("findFormats")(function* (version: string) {

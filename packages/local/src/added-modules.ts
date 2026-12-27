@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { SiteDefinition } from "@repo/definition";
-import { addedProtocol, fromPakshi, noAddedModules } from "@repo/definition/hosting";
+import { fromPakshi, studioPagesModule } from "@repo/definition/hosting";
 import { type Alias, build, type Plugin, runnerImport } from "vite";
 
 import { pagesOfApp } from "./studio-menu.ts";
@@ -87,16 +87,10 @@ export async function buildAddedModules(
 ): Promise<AddedModulesBuild> {
   const { pages, sources } = await studioPages(root, definition);
   const added = definition.modules ?? {};
-  const studio = `studioPages:Object.fromEntries(${JSON.stringify(pages)})`;
   const files = Object.values(added).map((one) => runtimeOf(root, one));
   const [first] = files;
-  if (first === undefined)
-    return {
-      code: pages.length
-        ? `export default { protocol: ${addedProtocol}, modules: [], ${studio} };\n`
-        : noAddedModules,
-      sources,
-    };
+  if (first === undefined) return { code: studioPagesModule(pages), sources };
+  const studio = `studioPages:Object.fromEntries(${JSON.stringify(pages)})`;
   const names = files.map((_, index) => `module${index}`);
   const code = [
     `import { connect } from "${connect}";`,

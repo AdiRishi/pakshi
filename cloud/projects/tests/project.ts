@@ -79,9 +79,10 @@ export type Engine = ReturnType<typeof openEngine>;
 /** The project "walks", and what the Cloud site does with it. */
 export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id", name = "walks") {
   const project = { id, name };
+  let settings = installation;
   const cloudWith = (fetch: typeof globalThis.fetch, note = "first") =>
     openEngine({
-      installation,
+      installation: settings,
       account: accountId,
       token: account.token,
       ...bindingsOver(fetch),
@@ -89,7 +90,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       fetch,
       clock: account.clock,
     });
-  const cloud = cloudWith(account.fetch);
+  let cloud = cloudWith(account.fetch);
   // Each one stores its own.
   await cloud.listRuntimes();
   await cloudWith(account.fetch, "second").listRuntimes();
@@ -124,7 +125,13 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
   return {
     account,
     project,
-    cloud,
+    get cloud() {
+      return cloud;
+    },
+    approveRuntimeAdditions(...hashes: string[]) {
+      settings = { ...installation, approvedRuntimeAdditions: hashes };
+      cloud = cloudWith(account.fetch);
+    },
     cloudWith,
     converge,
     record,

@@ -2,7 +2,7 @@ import { Commit } from "@repo/cloud-contract";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { type Engine, Wanted } from "@repo/cloud-projects";
-import { BuildId, BuildManifest, SecretName } from "@repo/deploy/shared";
+import { BuildId, BuildManifest, FileHash, SecretName } from "@repo/deploy/shared";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -22,7 +22,6 @@ const Limits = Schema.Struct({
   forAll: EmailsADay,
   sites: Schema.Array(Schema.Struct({ name: Name, emailsADay: EmailsADay })),
 });
-const Hash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const Hostname = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$/u),
 );
@@ -60,7 +59,7 @@ const door = {
   uploadFile: [
     Project,
     BuildId,
-    Schema.Struct({ hash: Hash, body: Schema.instanceOf(ReadableStream) }),
+    Schema.Struct({ hash: FileHash, body: Schema.instanceOf(ReadableStream) }),
   ],
   putPreview: [Project, BuildId, Schema.Struct({ claim: Callback, note: Callback })],
   endPreview: [Project, Schema.optional(Callback)],

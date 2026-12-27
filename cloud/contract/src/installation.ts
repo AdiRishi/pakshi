@@ -1,8 +1,10 @@
-import { Hostname } from "@repo/deploy/shared";
+import { FileHash, Hostname } from "@repo/deploy/shared";
 import * as Schema from "effect/Schema";
 
 /** The engine settings that `pakshi host` writes. */
 export const Installation = Schema.Struct({
+  /** Full SHA-256 hashes of added-modules.js files reviewed by the operator. */
+  approvedRuntimeAdditions: Schema.optionalKey(Schema.Array(FileHash)),
   /** Starts the names of all data of the projects. */
   prefix: Schema.String,
   /** The name of the edge Worker. */

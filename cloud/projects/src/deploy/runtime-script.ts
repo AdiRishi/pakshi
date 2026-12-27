@@ -12,7 +12,7 @@ import {
 import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
-import { findRuntimeOf, type ProjectRuntime } from "../builds/runtimes.ts";
+import type { ProjectRuntime } from "../builds/runtimes.ts";
 import { folderOf } from "../builds/store.ts";
 import { namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
@@ -83,12 +83,11 @@ export const keptBy = ({ keeps = "" }: RuntimeLabel) => keeps.split("|").filter(
  * of the version `before` stay.
  */
 export const readyToUpload = Effect.fnUntraced(function* (
-  project: Project,
   target: Script,
   runtime: ProjectRuntime,
   { bindings, label }: RuntimeSettings,
   kept: readonly ProjectRuntime[],
-  before: RuntimeLabel | null,
+  before: ProjectRuntime | null,
 ) {
   const files = yield* runtime.readFiles;
   const keptModules = yield* Effect.forEach(kept, ({ readFiles }) =>
@@ -99,10 +98,7 @@ export const readyToUpload = Effect.fnUntraced(function* (
     ? [
         ...new Map(kept.flatMap(({ studio }) => studio).map((file) => [file.path, file])).values(),
       ].filter(({ path }) => !replaced.has(path))
-    : filesToKeep(
-        (before && (yield* findRuntimeOf(project, before.runtime)))?.studio ?? [],
-        runtime.studio,
-      );
+    : filesToKeep(before?.studio ?? [], runtime.studio);
   const script = runtimeScript(keptModules.flat(), runtime.version, files.modules);
   const keeps = kept.map(({ version }) => version).join("|");
   const { proof } = yield* uploadAssets(

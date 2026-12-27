@@ -65,7 +65,11 @@ export const readBuild = Effect.fn("readBuild")(function* (project: Project, bui
 
 /** The hash of the file whose hash begins like this, or `null`. */
 export const findFile = Effect.fnUntraced(function* (project: Project, beginning: string) {
-  const [found] = yield* listObjects(fileKey(project, beginning));
+  const [found, other] = yield* listObjects(fileKey(project, beginning));
+  if (other)
+    return yield* new ProjectRefused({
+      reason: `Several files match Runtime version suffix ${beginning}. Ask the operator to resolve the ambiguity before deploying.`,
+    });
   return found ? beginning + found.key : null;
 });
 

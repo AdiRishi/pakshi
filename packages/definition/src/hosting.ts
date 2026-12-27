@@ -52,6 +52,8 @@ export {
   noAddedModules,
   protocolReasons,
   releasedProtocol,
+  studioPagesJson,
+  studioPagesModule,
 } from "./hosting/added-modules.ts";
 export { ownBindings } from "./hosting/own-bindings.ts";
 export {

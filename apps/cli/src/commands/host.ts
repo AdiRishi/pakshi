@@ -18,7 +18,7 @@ import {
   readBuild,
   setSecret,
 } from "@repo/deploy";
-import { at, call } from "@repo/deploy/shared";
+import { at, call, FileHash } from "@repo/deploy/shared";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -108,7 +108,10 @@ const giveLink = Effect.fnUntraced(function* (website: string, address: string, 
   };
 });
 
-type Action = { kind: "host" } | { kind: "admin"; email: string } | { kind: "token" };
+type Action =
+  | { kind: "host"; approvals: readonly string[] | null }
+  | { kind: "admin"; email: string }
+  | { kind: "token" };
 
 const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: Redacted.Redacted) {
   const { account, zones } = yield* zonesOfToken;
@@ -203,6 +206,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
           prepareHosted(folder, values, {
             account,
             prefix,
+            approvedRuntimeAdditions: action.approvals ?? saved?.approvedRuntimeAdditions ?? [],
             directory: directoryId,
             sitesDomain,
             domainsZone: domain.domainsZone,
@@ -293,7 +297,22 @@ const command = Effect.fnUntraced(function* (name: string, action: Action) {
   );
 });
 
-export const host = ({ name }: { name: string }) => command(name, { kind: "host" });
+export const host = Effect.fnUntraced(function* ({
+  name,
+  approvedRuntimeAdditions: list = null,
+}: {
+  name: string;
+  approvedRuntimeAdditions?: string | null;
+}) {
+  if (list === null) return yield* command(name, { kind: "host", approvals: null });
+  const approvals = list === "none" ? [] : list.toLowerCase().split(/\s*,\s*/u);
+  if (!Schema.is(Schema.Array(FileHash))(approvals))
+    return yield* new HostError({
+      message:
+        "Give --approved-runtime-additions the full SHA-256 hashes of reviewed added-modules.js files, separated by commas, or none to clear approvals.",
+    });
+  return yield* command(name, { kind: "host", approvals });
+});
 export const recover = ({ name, email }: { name: string; email: string }) =>
   command(name, { kind: "admin", email });
 export const replaceToken = ({ name }: { name: string }) => command(name, { kind: "token" });
