@@ -217,13 +217,13 @@ interface PageTabsProps {
 export const PageTabs = ({ label, links }: PageTabsProps) => (
   <nav
     aria-label={label}
-    className="mb-4 flex [scrollbar-width:none] gap-5 overflow-x-auto shadow-[inset_0_-1px_var(--ui-border)]"
+    className="mb-4 flex [scrollbar-width:none] gap-1 overflow-x-auto shadow-[inset_0_-1px_var(--ui-border)]"
   >
     {links.map((tab) => (
       <PlainLink
         key={tab.label}
         link={tab.link}
-        className="text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground rounded-none border-b-2 border-transparent py-2 font-medium whitespace-nowrap"
+        className="text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground rounded-none border-b-2 border-transparent px-2 py-2 font-medium whitespace-nowrap focus-visible:-outline-offset-2"
       >
         {tab.label}
       </PlainLink>
