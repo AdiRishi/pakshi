@@ -114,7 +114,7 @@ const readAbout = Effect.fnUntraced(function* ({ folder, about }: BackupFolder) 
   if (digestOf(manifest) !== sha256 || new Set(keys).size !== keys.length)
     return yield* new FolderRefused({
       folder,
-      detail: "has a damaged backup.json. Download the backup again.",
+      detail: "has a damaged backup.json. Make a new backup in another folder.",
     });
   return { ...splitManifest(manifest), sha256 };
 });
