@@ -1,4 +1,4 @@
-import { money, refused } from "pakshi";
+import { money, type RecordOf, refused } from "pakshi";
 
 import { type Buyer, settleCurrency, type Pays } from "./buyers";
 import { isMemberAt, readMembership, type Membership } from "./membership";
@@ -19,6 +19,14 @@ const overlap = (one: Period, two: Period) => one.starts < two.ends && two.start
 /** An hour before, the link goes out, so nobody can book after that. */
 const soonest = () => hoursAfter(site.now(), 1);
 
+export function meetsOn(weekly: RecordOf<typeof site.data.classes>, day: string) {
+  return (
+    weekdayOf(day) === weekly.weekday &&
+    day >= weekly.firstDay &&
+    (!weekly.lastDay || day <= weekly.lastDay)
+  );
+}
+
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
 async function listMeetings(currency: Pays = "INR") {
   const [classes, daysOff] = await Promise.all([
@@ -29,12 +37,7 @@ async function listMeetings(currency: Pays = "INR") {
   return classes
     .flatMap((weekly) =>
       days
-        .filter(
-          (day) =>
-            weekdayOf(day) === weekly.weekday &&
-            day >= weekly.firstDay &&
-            (!weekly.lastDay || day <= weekly.lastDay),
-        )
+        .filter((day) => meetsOn(weekly, day))
         .map((day) => {
           const starts = site.at(day, weekly.time);
           return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };

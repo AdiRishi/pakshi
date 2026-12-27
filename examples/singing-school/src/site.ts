@@ -1,4 +1,4 @@
-import { bookingFields, groupBookings } from "@example/booking";
+import { bookingFields, bookingPermissions, groupBookings } from "@example/booking";
 import { content, defineSite, field, records, single } from "pakshi";
 
 import { CHENNAI, weekdays } from "./when";
@@ -40,6 +40,24 @@ export const site = defineSite({
     },
   },
   payments: { currencies: { INR: "razorpay", GBP: "stripe" }, currencyFrom: "paysIn" },
+  permissions: {
+    ...bookingPermissions,
+    "register.payments": "See how a place was paid for",
+  },
+  roles: {
+    tutor: {
+      label: "Tutor",
+      can: ["bookings.read", "register.read", "register.mark", "register.payments"],
+    },
+    observer: { label: "Observer", can: ["register.read"] },
+  },
+  studio: {
+    names: { people: "Students" },
+    byRole: {
+      tutor: { opensOn: { page: "today" }, menu: [{ page: "today" }] },
+      observer: { opensOn: { page: "today" }, menu: [{ page: "today" }] },
+    },
+  },
   pages: {
     signIn: "/come-in",
     account: "/you/details",
