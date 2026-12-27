@@ -1,4 +1,3 @@
-import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
 import { listDeeds } from "../src/deeds/list";
@@ -11,7 +10,7 @@ import { removeAddress } from "../src/people/removal";
 import { connectDomain } from "../src/projects/domains";
 import { saveSecrets } from "../src/projects/secrets";
 import { site } from "../src/site";
-import { before, invite, join, local, openInstallation, sitesOf } from "./cloud";
+import { before, changeAddress, invite, join, local, openInstallation, sitesOf } from "./cloud";
 
 const {
   visitor: ada,
@@ -21,22 +20,6 @@ const {
   findRemoved,
   linesAbout,
 } = await openInstallation();
-
-/** Gives an account another address on Pakshi's own page, with the code that goes there. */
-async function changeAddress(visitor: TestVisitor, email: string) {
-  const origin = await visitor.run(async () => new URL(site.url("/")).origin);
-  const post = (path: `/${string}`, body: Record<string, string>) =>
-    visitor.fetch(path, {
-      method: "POST",
-      body: new URLSearchParams(body),
-      headers: { Origin: origin },
-    });
-  await post("/pakshi/account/email", { email });
-  await local.advance("0 minutes");
-  const sent = (await local.emails()).findLast(({ to }) => to === email);
-  const code = /\d{4} \d{4}/u.exec(sent?.text ?? "")?.[0] ?? "";
-  await post("/pakshi/account/email/code", { email, code });
-}
 
 it("keeps somebody out who comes with another address of their mailbox, or after their account was erased", async () => {
   // As long as there is one team, a newcomer gets into it.
