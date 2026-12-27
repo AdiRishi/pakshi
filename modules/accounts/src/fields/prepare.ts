@@ -25,10 +25,7 @@ const indexPeople = Effect.gen(function* () {
 const readCount = rowsOf(Schema.Struct({ accounts: Schema.Int }));
 const encodeFields = Schema.encodeEffect(Schema.fromJsonString(FieldsSchema));
 
-/**
- * Refuses a release that promises a value which some accounts don't have. If visitors saw a release
- * with the same fields, it goes through, because going back to it is how somebody repairs a site.
- */
+// Rollback must stay possible. Invited customers can answer visitor questions at first sign-in.
 export const prepareAccounts = Effect.fn("accounts.prepare")(
   function* (site: SiteDefinition) {
     yield* checkFields(site);
