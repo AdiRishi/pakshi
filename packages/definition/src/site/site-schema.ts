@@ -79,6 +79,8 @@ export const Collection = Schema.Struct({
   staffQuestions: optional(Schema.Boolean),
   /** "staff", or the addresses that hear about each new entry of a form. */
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
+  /** A form's automatic reply, by name in email.messages. */
+  reply: optional(Name),
 });
 
 /** One text for every language, or one for each. */

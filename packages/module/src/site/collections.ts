@@ -71,6 +71,7 @@ export interface CollectionOptions {
   readonly views?: readonly RecordsView[];
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
+  readonly reply?: string;
   readonly retain?: Retain;
 }
 
@@ -474,6 +475,7 @@ export function form<
   const F extends Fields,
   const Q extends boolean = false,
   const T extends "staff" | readonly string[] = never,
+  const R extends string = never,
 >(options: {
   label?: string;
   /**
@@ -498,6 +500,13 @@ export function form<
   /** Who gets an email about each one. It needs `email` in the definition. */
   notify?: T;
   /**
+   * Send one automatic reply using this name in email.messages. Its example keys name short,
+   * non-private visitor fields. Use numbers for number fields and strings for the rest.
+   * Staff edit this message in Emails. Removing reply reactivates any earlier form reply.
+   * Use a handler only for separate messages.
+   */
+  reply?: R;
+  /**
    * How long a record is kept after it was made, as in "1 year" or "90 days". Pakshi then deletes
    * it for good, with its files, in the night. Use it for what you promised to forget.
    */
@@ -515,7 +524,7 @@ export function form<
   false
 > & {
   readonly notifies: [T] extends [never] ? false : true;
-};
+} & ([R] extends [never] ? {} : { readonly reply: R });
 export function form(options: Written) {
   return { ...options, made: "form" } as const;
 }

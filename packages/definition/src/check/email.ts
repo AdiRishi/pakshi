@@ -1,4 +1,5 @@
-import type { SiteDefinition } from "../site/site.ts";
+import { replyAddress, replyFields } from "../fields/fields.ts";
+import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
 import type { Value } from "../texts/said.ts";
 
 /** The first braces that hold no value of this email. Its reader would see them as they are. */
@@ -8,6 +9,35 @@ export const strayBraces = (text: string, labels: Readonly<Record<string, Value>
       Object.hasOwn(labels, name) ? "" : whole,
     ),
   )?.[0];
+
+export function checkReply(
+  name: string,
+  { made, reply, fields }: CollectionDefinition,
+  { email }: Pick<SiteDefinition, "email">,
+) {
+  if (reply === undefined) return [];
+  const path = `${name}.reply`;
+  if (made !== "form") return [`Only a form can send a reply. Remove ${path}.`];
+  const messages = email?.messages ?? {};
+  const message = Object.hasOwn(messages, reply) ? messages[reply] : undefined;
+  if (!message) return [`${path} names "${reply}". Declare it in email.messages.`];
+  const problems: string[] = [];
+  if (replyAddress(fields) === undefined)
+    problems.push(`${path} needs a non-private email address from the visitor.`);
+  const available = replyFields(fields);
+  for (const [key, sample] of Object.entries(message.example)) {
+    const field = available[key];
+    if (!Object.hasOwn(available, key) || !field)
+      problems.push(
+        `${path} cannot use "${key}" in "${reply}". Choose a short, non-private visitor answer.`,
+      );
+    else if ((field.kind === "number") !== (typeof sample === "number"))
+      problems.push(
+        `${path} needs a ${field.kind === "number" ? "number" : "string"} for email.messages.${reply}.example.${key}.`,
+      );
+  }
+  return problems;
+}
 
 export function checkEmails({ email, languages }: Pick<SiteDefinition, "email" | "languages">) {
   const problems: string[] = [];

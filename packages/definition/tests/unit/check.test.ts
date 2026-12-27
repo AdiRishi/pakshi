@@ -398,3 +398,30 @@ it("refuses a translation that drops a protected email fact or uses an unknown v
     ]),
   );
 });
+
+it("refuses a form reply that could expose private or staff answers or reach the wrong address", () => {
+  const fields = {
+    email: { kind: "text", format: "email", private: true },
+    owner: { kind: "text", format: "email", visitor: "hidden", optional: true },
+    notes: { kind: "text", private: true },
+    decision: { kind: "text", visitor: "hidden", optional: true },
+    places: { kind: "number" },
+  } as const;
+  const received = {
+    title: "Enquiry received",
+    when: "A student sends an enquiry.",
+    revision: 1,
+    editable: [],
+    example: { notes: "Message", decision: "Yes", places: "two" },
+    defaults: { en: { subject: "Received", heading: "Thanks", opening: "Hello", facts: {} } },
+  };
+  const form = { made: "form", fields, reply: "received" } as const;
+  const problems = checkDefinition(
+    siteOf(
+      { enquiries: form, applications: { ...form, reply: "missing" } },
+      { languages: ["en"], email: { from: "hello@school.example", messages: { received } } },
+    ),
+  );
+  for (const part of ["email address", "notes", "decision", "places", "missing"])
+    expect(problems).toContainEqual(expect.stringContaining(part));
+});
