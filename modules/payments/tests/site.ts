@@ -21,7 +21,6 @@ import {
   Refusal,
   type Staff,
 } from "@repo/module/runtime";
-import { backUpSite } from "@repo/testing/back-up";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
@@ -376,13 +375,7 @@ export async function openSite({ definition: site = definition, bankIs, seller }
     settleDown: settle,
     fetchPage,
     /** Copies the site's database, and gives back what puts the copy in its place. */
-    backUp: async () => {
-      const restore = await backUpSite(clock, ["pretend_bank"]);
-      return async () => {
-        queue.length = 0;
-        await restore();
-      };
-    },
+    backUp: () => opened.backUp(["pretend_bank"]),
     rows,
   };
 }

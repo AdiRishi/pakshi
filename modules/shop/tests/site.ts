@@ -49,7 +49,6 @@ import {
   paymentRoutes,
   paymentsModule,
 } from "@repo/payments/runtime";
-import { backUpSite } from "@repo/testing/back-up";
 import { openModules } from "@repo/testing/modules";
 import { watched } from "@repo/testing/watched-storage";
 import { env } from "cloudflare:workers";
@@ -409,13 +408,7 @@ export async function openShop({
     settle,
     runJob: site.runJob,
     /** Copies the site's database, and gives back what puts the copy in its place. The bank forgets nothing. */
-    backUp: async () => {
-      const restore = await backUpSite(clock, ["pretend_bank"]);
-      return async () => {
-        site.queue.length = 0;
-        await restore();
-      };
-    },
+    backUp: () => site.backUp(["pretend_bank"]),
     /** What Studio's first page says about the shop. */
     attention: async () => {
       const items = await during(shopModule.attention ?? Effect.succeed([]));

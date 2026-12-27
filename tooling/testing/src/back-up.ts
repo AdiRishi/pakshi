@@ -1,11 +1,15 @@
-import { inObject } from "./site-object.ts";
+import type { openObject } from "./site-object.ts";
 
 /**
  * Copies the site's database, and gives back what puts the copy in its place. `except` names the tables
  * of whoever is outside, such as a bank, who remembers everything.
  */
-export async function backUpSite(clock: { readonly now: number }, except: readonly string[]) {
-  const takenAt = clock.now;
+export async function backUpSite(
+  inObject: ReturnType<typeof openObject>,
+  now: () => number,
+  except: readonly string[],
+) {
+  const takenAt = now();
   const saved = await inObject(({ sql }) =>
     sql
       .exec<{ name: string }>(
@@ -36,7 +40,7 @@ export async function backUpSite(clock: { readonly now: number }, except: readon
           "INSERT INTO pakshi_restores VALUES (?, ?, ?)",
           crypto.randomUUID(),
           takenAt,
-          clock.now,
+          now(),
         );
       }),
     );

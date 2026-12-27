@@ -172,14 +172,14 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
   );
-  const inObject = serve(web.handler);
+  const serveRequest = serve(web.handler);
   /** As the Worker in front of the site's object asks it. */
   const answer = async (request: Request) => {
     const body = await request.text();
     return withMadeKeys((keys) => {
       const headers = new Headers(request.headers);
       headers.set(madeKeysHeader, keys);
-      return inObject(new Request(request.url, { method: "POST", headers, body }));
+      return serveRequest(new Request(request.url, { method: "POST", headers, body }));
     });
   };
   const openBrowser = ({ address = "203.0.113.5" } = {}) => browserAt(address, answer);
@@ -197,6 +197,7 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     return read();
   };
   return {
+    inObject: modules.inObject,
     owner,
     ownersCode,
     release,

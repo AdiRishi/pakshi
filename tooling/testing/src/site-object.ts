@@ -15,8 +15,10 @@ export class SiteObject extends DurableObject {}
 
 export default { fetch: () => new Response(null, { status: 404 }) };
 
-/** Runs something inside the site's object, where its database can be used. */
-export const inObject = <A>(work: (storage: SiteStorage) => A | Promise<A>) =>
-  runInDurableObject(env.OBJECT.get(env.OBJECT.idFromName("site")), (_, { storage }) =>
-    work(storage),
-  );
+/** Opens a fresh site and runs each callback inside its object. */
+export function openObject() {
+  const id = env.OBJECT.newUniqueId();
+  // A stub belongs to its caller. A module can call back into the site from inside the object.
+  return <A>(work: (storage: SiteStorage) => A | Promise<A>) =>
+    runInDurableObject(env.OBJECT.get(id), (_, { storage }) => work(storage));
+}
