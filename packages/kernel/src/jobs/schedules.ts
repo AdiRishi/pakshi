@@ -11,8 +11,7 @@ const Known = Schema.Struct({
   next_at: Schema.Int,
 });
 
-/** When a schedule runs next. It fails with a sentence if nobody can say. */
-export const nextRun = Effect.fnUntraced(function* (
+const nextRun = Effect.fnUntraced(function* (
   { cron, timeZone }: Pick<Schedule, "cron" | "timeZone">,
   after: number,
 ) {
