@@ -180,7 +180,7 @@ const describe = (module: Module<GivenServices>): AddedModule => {
     id,
     migrations,
     operations: operations.map(({ name, about }) => ({ ...about, name })),
-    jobs: work.map(({ name }) => name),
+    jobs: work.map(({ name, payloadVersion }) => ({ name, payloadVersion })),
     hooks: answers.map(({ hook, after }) => ({ hook, after })),
     backup: module.backup ?? null,
     has: {

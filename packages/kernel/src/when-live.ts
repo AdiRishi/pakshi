@@ -1,6 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { decodeInput, job } from "@repo/module/contract";
+import { payloadVersion } from "@repo/module/host";
 import { Call, Jobs, type Module } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -13,6 +14,7 @@ export function whenLiveOf<Services>(modules: readonly Module<Services>[]) {
   const interested = modules.filter(({ whenLive }) => whenLive);
   return {
     job: liveJob._tag,
+    payloadVersion: payloadVersion(liveJob.payloadSchema),
     /** For the batch that makes a release live, in the place of `before`. */
     save: Effect.fnUntraced(function* (before: SiteDefinition | undefined) {
       const jobs = yield* Jobs;

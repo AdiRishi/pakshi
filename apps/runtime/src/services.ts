@@ -33,7 +33,7 @@ import { Bindings, type Bound, settingValues } from "./bindings.ts";
 import { Releases } from "./calling.ts";
 import { delivery } from "./delivery.ts";
 import { localTools } from "./local.ts";
-import { modules } from "./modules.ts";
+import { jobVersions, modules } from "./modules.ts";
 import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
 import { online, wholeErrors } from "./watching.ts";
@@ -64,7 +64,11 @@ const kernelOf = ({ bound, storage, key, begin }: Options, local: ReturnType<typ
     Events.layer.pipe(
       Layer.provideMerge(
         // A test and a developer's computer do the jobs themselves.
-        Jobs.layer({ secret: deriveKey(key, "jobs"), begin: local ? null : begin }),
+        Jobs.layer({
+          versions: jobVersions,
+          secret: deriveKey(key, "jobs"),
+          begin: local ? null : begin,
+        }),
       ),
     ),
     FetchHttpClient.layer,

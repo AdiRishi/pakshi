@@ -5,6 +5,7 @@ export const jobMigrations: Migrations = [
   [
     `CREATE TABLE pakshi_jobs (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload)),
+      payload_version TEXT NOT NULL CHECK (length(payload_version) > 0),
       secret TEXT, revision TEXT NOT NULL, release INTEGER, saved_at INTEGER,
       state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'running', 'blocked_release')),
       due_at INTEGER, lease_until INTEGER,
@@ -22,6 +23,7 @@ export const jobMigrations: Migrations = [
     `CREATE TABLE pakshi_jobs_failed (
       id TEXT PRIMARY KEY, revision TEXT NOT NULL, name TEXT NOT NULL,
       payload TEXT NOT NULL CHECK (json_valid(payload)),
+      payload_version TEXT NOT NULL CHECK (length(payload_version) > 0),
       can_run_again INTEGER NOT NULL CHECK (can_run_again IN (0, 1)),
       status TEXT NOT NULL CHECK (status IN ('retrying', 'failed', 'unconfirmed')),
       attempts INTEGER NOT NULL CHECK (attempts > 0 OR (attempts = 0 AND status = 'unconfirmed')),
@@ -47,8 +49,8 @@ export const jobsModule: Module = {
     afterwards: [
       // The source may have handled these messages after the snapshot.
       `INSERT OR REPLACE INTO pakshi_jobs_failed
-        (id, revision, name, payload, can_run_again, status, attempts, error, failed_at, release, saved_at)
-        SELECT j.id, j.revision, j.name, j.payload, 1, 'unconfirmed', j.attempts,
+        (id, revision, name, payload, payload_version, can_run_again, status, attempts, error, failed_at, release, saved_at)
+        SELECT j.id, j.revision, j.name, j.payload, j.payload_version, 1, 'unconfirmed', j.attempts,
           'Webhook outcome unknown after restore', CAST(unixepoch('subsec') * 1000 AS INTEGER),
           j.release, i.received_at
         FROM pakshi_jobs j JOIN pakshi_incoming i ON i.job_id = j.id`,

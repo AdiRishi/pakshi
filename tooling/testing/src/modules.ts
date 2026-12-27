@@ -90,6 +90,7 @@ const readSaved = Schema.decodeUnknownSync(
     id: Schema.String,
     name: Schema.String,
     payload: Schema.fromJsonString(Schema.Json),
+    payload_version: Schema.String,
     secret: Schema.NullOr(Schema.String),
   }),
 );
@@ -179,10 +180,11 @@ export async function openModules<Services, E>({
     for (const row of due.toSorted(
       (one, other) => Number(one["due_at"]) - Number(other["due_at"]),
     )) {
-      const { id, name, payload, secret } = readSaved(row);
+      const { id, name, payload, secret, payload_version } = readSaved(row);
       // The Runtime has a module for it, which looks at all others.
       if (name === tellJob._tag) continue;
       queue.push({
+        payloadVersion: payload_version,
         id,
         name,
         payload: secret === null ? payload : openSecret(secret),

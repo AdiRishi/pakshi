@@ -145,8 +145,8 @@ it("lets the nine others go on when one job always ends the object", async () =>
 it("holds up no job of Pakshi for the site's own code that was cut off", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();
-  await kitchen.rows(`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
-    SELECT 'handler ' || value, 'site.run', '{}', 0, value FROM json_each('[1,2,3,4,5,6,7,8]')`);
+  await kitchen.rows(`INSERT INTO pakshi_jobs (id, name, payload, payload_version, due_at, revision)
+    SELECT 'handler ' || value, 'site.run', '{}', 'v1', 0, value FROM json_each('[1,2,3,4,5,6,7,8]')`);
   expect(await kitchen.take()).toHaveLength(8);
   // The object ends, and each of the eight waits a while.
   later(61);

@@ -29,6 +29,7 @@ type ServicesOf<Done> = {
  * for the services of a handler that ends with a generic function.
  */
 interface AnyWork {
+  readonly payloadVersion: string;
   readonly name: string;
   readonly run: object;
 }
@@ -93,7 +94,7 @@ export function defineModule<Name extends string, Services>(
   }: Parts<
     Services,
     Readonly<Record<Name, Handler<AnyOperation, Services>>>,
-    readonly Runnable<Services>[],
+    NonNullable<Module<Services>["work"]>,
     readonly HookAnswer<Services>[],
     Pages<Services>
   >,

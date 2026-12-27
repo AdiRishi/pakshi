@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { payloadVersion, runHandler } from "@repo/module/host";
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
@@ -23,6 +24,7 @@ const seen = async () => (await env.SITE.fetch("https://site/seen")).json<string
 /** An alarm rings a second later at the earliest. */
 const soon = <Result>(check: () => Promise<Result>) => vi.waitFor(check, { timeout: 8000 });
 
+const siteJobVersion = payloadVersion(runHandler.payloadSchema);
 const often = siteOf({
   handlers: {
     events: ["form.submitted"].map((event) => ({ event, name: "Hear it" })),
@@ -78,8 +80,8 @@ it("does at once what a rewind or a restore has left as due since ever", async (
   await settled();
   const before = (await seen()).length;
   const { post } = await openDeployer();
-  const job = `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
-    VALUES ('ever', 'site.run', '{"handler":"job:often","input":{}}', 0, 'r')`;
+  const job = `INSERT INTO pakshi_jobs (id, name, payload_version, payload, due_at, revision)
+    VALUES ('ever', 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', 0, 'r')`;
   await post("/deploy/database", JSON.stringify({ batch: [{ sql: job }] }));
   await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
 });
@@ -91,8 +93,8 @@ it("does what is long overdue, also while somebody visits all the time", async (
   await rows("UPDATE pakshi_schedules SET next_at = ?", Date.now() + 3_600_000);
   const before = (await seen()).length;
   await rows(
-    `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
-      SELECT 'late ' || value, 'site.run', '{"handler":"job:often","input":{}}', ?, value
+    `INSERT INTO pakshi_jobs (id, name, payload_version, payload, due_at, revision)
+      SELECT 'late ' || value, 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', ?, value
       FROM json_each(?)`,
     Date.now() - 120_000,
     JSON.stringify(Array.from({ length: 60 }, (_, index) => index)),
@@ -111,8 +113,8 @@ it("comes back for a job whose object ended during it, whoever visits first", as
   await settled();
   await rows("UPDATE pakshi_schedules SET next_at = ?", Date.now() + 3_600_000);
   await rows(
-    `INSERT INTO pakshi_jobs (id, name, payload, lease_until, attempts, revision, state)
-      VALUES ('cut off', 'site.run', '{"handler":"job:often","input":{}}', ?, 1, 'r', 'running')`,
+    `INSERT INTO pakshi_jobs (id, name, payload_version, payload, lease_until, attempts, revision, state)
+      VALUES ('cut off', 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', ?, 1, 'r', 'running')`,
     Date.now() + 40_000,
   );
   await runInDurableObject(object(), (_, state) => state.abort("It ends.")).catch(() => undefined);

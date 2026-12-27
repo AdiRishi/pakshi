@@ -109,12 +109,12 @@ const complete = Effect.fnUntraced(function* (
   const sameRevision = sql`pakshi_jobs_failed.revision = excluded.revision`;
   const forgotten = sql`(${sameRevision} AND pakshi_jobs_failed.is_forgotten)`;
   yield* sql`INSERT INTO pakshi_jobs_failed (
-      id, revision, name, payload, can_run_again, status, attempts, error, says, request,
+      id, revision, name, payload, payload_version, can_run_again, status, attempts, error, says, request,
       failed_at, release, saved_at)
-    VALUES (${id}, ${revision}, ${name}, ${kept}, ${canRetry}, ${outcome.status}, ${attempts},
+    VALUES (${id}, ${revision}, ${name}, ${kept}, ${message.payloadVersion}, ${canRetry}, ${outcome.status}, ${attempts},
       ${outcome.error}, ${says}, ${request}, ${now}, ${release}, ${savedAt})
     ON CONFLICT (id) DO UPDATE SET
-      revision = excluded.revision, status = excluded.status, failed_at = excluded.failed_at,
+      payload_version = excluded.payload_version, revision = excluded.revision, status = excluded.status, failed_at = excluded.failed_at,
       attempts = excluded.attempts, request = excluded.request,
       release = excluded.release, saved_at = excluded.saved_at,
       error = iif(${forgotten}, '', excluded.error),
