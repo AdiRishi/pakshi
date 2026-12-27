@@ -1,8 +1,7 @@
 import { cp, lstat, mkdir, readdir, symlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-/** Share the installed packages. Vite and Pakshi must have their own cache and data. */
-export async function copyExample(source: string, destination: string) {
+export async function copySource(source: string, destination: string) {
   await cp(source, destination, {
     recursive: true,
     async filter(path) {
@@ -12,6 +11,11 @@ export async function copyExample(source: string, destination: string) {
       return !(await lstat(path)).isSymbolicLink();
     },
   });
+}
+
+/** Share the installed packages. Vite and Pakshi must have their own cache and data. */
+export async function copyExample(source: string, destination: string) {
+  await copySource(source, destination);
   const installed = join(source, "node_modules");
   const packages = join(destination, "node_modules");
   await mkdir(packages);

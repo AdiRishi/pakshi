@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@example/booking": "workspace:*",
     "@example/singing-school": "workspace:*",
     "@pakshi/cli": "workspace:*",
     "@pakshi/module": "workspace:*",
@@ -17,6 +18,7 @@
     "@repo/cloud-site": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/deploy": "workspace:*",
+    "@repo/examples": "workspace:*",
     "@repo/local": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/staff-client": "workspace:*",

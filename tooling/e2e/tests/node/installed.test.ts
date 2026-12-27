@@ -12,14 +12,16 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
+import { expect } from "@playwright/test";
 import { workerCompatibility } from "@repo/definition/hosting";
 import { builtWorker } from "@repo/local";
 import { Miniflare } from "miniflare";
-import { aroundAll, expect, it } from "vitest";
+import { aroundAll, it } from "vitest";
 import zod from "zod/package.json" with { type: "json" };
 
 import { openBuiltSite } from "./built-site";
 import { type OnCleanup, siteEnv as env, startDevWithCleanup, workspace } from "./dev-server";
+import { openExample } from "./example";
 
 const run = promisify(execFile);
 const canary = "secret-that-must-stay-on-this-computer";
@@ -62,6 +64,7 @@ site.workflow("remind", { input: {}, run: async () => void z.string() });
 `;
 
 let starter: string;
+let example: (name: string) => ReturnType<typeof openExample>;
 
 /** Makes a site as `npm create pakshi` does, with the packages as npm would get them. */
 aroundAll(async (runSuite) => {
@@ -82,12 +85,15 @@ aroundAll(async (runSuite) => {
     const { filename }: { filename: string } = JSON.parse(stdout);
     return filename;
   };
-  const [create, pakshi, cli, module] = await Promise.all([
+  const [create, pakshi, cli, module, booking] = await Promise.all([
     pack("apps/create-pakshi"),
     pack("packages/pakshi"),
     pack("apps/cli"),
     pack("packages/pakshi-module"),
+    pack("examples/booking"),
   ]);
+  example = (name) =>
+    openExample(folder.path, name, { pakshi, "@pakshi/cli": cli, "@example/booking": booking });
   await run("tar", ["-xf", create], { cwd: folder.path });
   starter = join(folder.path, "My Club");
   await run(process.execPath, ["package/index.js", starter, "--no-install"], {
@@ -309,3 +315,75 @@ it.for([
     expect(absent.status).toBe(404);
   },
 );
+
+it("keeps the other guest's dinner when a family changes an RSVP", async () => {
+  const { page, invitation } = await example("wedding");
+  await page.goto(invitation("/invitation/"), { waitUntil: "networkidle" });
+  await expect(page.getByText("Trout", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Change our answers" }).click();
+  await page.getByRole("radio", { name: /^Vegan/u }).check();
+  await page.getByRole("button", { name: "Send our answers" }).click();
+  await expect(page.getByText("Thank you! We have your answers.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Vegan", { exact: true })).toBeVisible();
+  await expect(page.getByText("Children's dinner", { exact: true })).toBeVisible();
+}, 120_000);
+
+it("publishes the newspaper alert in both editions", async () => {
+  const { page, studio } = await example("newspaper");
+  await page.goto("/en");
+  const alert = page.getByRole("link", { name: /^Port Louis gives priority/u });
+  await expect(alert).toHaveCount(0);
+  await page.goto(studio);
+  await page
+    .getByRole("navigation", { name: "Menu" })
+    .getByRole("link", { name: "Ligne rouge" })
+    .click();
+  await page.getByText("Show English too").click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: /^English/u }).check();
+  await dialog.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("It's online")).toBeVisible();
+  await page.goto("/en");
+  await alert.click();
+  await expect(
+    page.getByRole("heading", { name: "The port reopens with nineteen ships waiting" }),
+  ).toBeVisible();
+  await page.goto("/fr");
+  await expect(page.getByRole("link", { name: /^Port-Louis donne la priorité/u })).toBeVisible();
+}, 120_000);
+
+it("shows the last tins as gone after a volunteer packs and delivers a parcel", async () => {
+  const { page, signIn } = await example("food-bank");
+  await signIn("/sign-in", "ravi@example.com");
+  await page.goto("/work", { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: /Sam Pascoe/u }).click();
+  await page.getByRole("button", { name: /^Packed:/u }).click();
+  await expect(page.getByText(/1 packed for the vans/u)).toBeVisible();
+  await page.getByRole("link", { name: /Van 1/u }).click();
+  await page.getByRole("button", { name: "Delivered" }).click();
+  await expect(page.getByText("0 of 1 still to deliver")).toBeVisible();
+  await page.goto("/");
+  await expect(page.locator("body")).toContainText("Tinned tuna, 145 g, none left");
+}, 120_000);
+
+it("shows a tutor's attendance mark to the student's family", async () => {
+  const { page, signIn, invitation, browser } = await example("singing-school");
+  await signIn("/come-in", "meena@example.com");
+  await page.goto("/you");
+  const mark = page.getByText("Tara was marked present");
+  await expect(mark).toHaveCount(0);
+  const tutor = await browser.newPage();
+  await tutor.goto(invitation("/studio/invitation"));
+  await tutor.getByLabel("Your name").fill("Asha");
+  await tutor.getByLabel("Choose a password").fill("lesson with Tara");
+  await tutor.getByRole("button", { name: "Get started" }).click();
+  const register = tutor.frameLocator("iframe");
+  await register.locator("label").filter({ hasText: "Small voices" }).click();
+  await register.getByRole("button", { name: /Mark present: Tara/u }).click();
+  await tutor.getByRole("button", { name: "Save attendance" }).click();
+  await expect(register.getByRole("button", { name: /Undo: Tara/u })).toBeVisible();
+  await page.reload();
+  await expect(mark).toBeVisible();
+}, 120_000);
