@@ -243,6 +243,11 @@ it("withdraws packing rights immediately and keeps the role until its last membe
   expect((await owner.get("staff.roles")).roles.map(({ id }) => id)).not.toContain(role.id);
 
   const { items } = await owner.get("activity.list", { search: null, cursor: null });
+  expect(items.find(({ operation }) => operation === "staff.save_role")).toMatchObject({
+    by: { name: "Olga" },
+    thing: { kind: "role", name: "Weekend help" },
+    changes: [{ before: true, after: false }],
+  });
   expect(items.find(({ operation }) => operation === "staff.change_role")).toMatchObject({
     by: { name: "Olga" },
     thing: { kind: "member", id, name: "Ravi" },
