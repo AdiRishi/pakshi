@@ -443,3 +443,8 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
     }
   }
 }
+
+/* Above the bars that save and that act on several rows. */
+[data-slot="toast-region"][data-side="bottom"] {
+  bottom: calc(6.75rem + var(--keyboard-inset, 0px));
+}

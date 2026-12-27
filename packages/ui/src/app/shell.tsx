@@ -7,17 +7,11 @@ import {
 } from "@ui-sdk/react/drawer";
 import clsx from "clsx";
 import { Menu } from "lucide-react";
-import {
-  Fragment,
-  useState,
-  useSyncExternalStore,
-  type ComponentProps,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { Fragment, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "./context.ts";
+import { useIsWide } from "./use-is-wide.ts";
 
 export interface Place {
   readonly label: string;
@@ -48,13 +42,6 @@ interface ShellProps {
   children: ReactNode;
 }
 
-const wide = () => matchMedia("(width >= 48rem)");
-const onWidth = (listener: () => void) => {
-  const query = wide();
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-};
-
 /**
  * The frame around every page: the menu beside it, or behind a button on a phone. What stays on the
  * screen while somebody scrolls stands at `--frame-top`, below the frame.
@@ -63,11 +50,7 @@ export function Shell({ brand, home, site, search, menu, account, children }: Sh
   const { texts } = useUi();
   const [isOpen, setIsOpen] = useState(false);
   // It is there once, because it listens for a key.
-  const isWide = useSyncExternalStore(
-    onWidth,
-    () => wide().matches,
-    () => true,
-  );
+  const isWide = useIsWide();
   const name = (
     <PlainLink
       link={home}

@@ -8,6 +8,7 @@ import { Questions } from "../actions/question.tsx";
 import { colorScheme } from "./color-scheme.ts";
 import { UiContext, type UiSettings } from "./context.ts";
 import { inBackground } from "./in-background.ts";
+import { useIsWide } from "./use-is-wide.ts";
 
 /**
  * Stands once around an app. It has the language, the clock and the words for every component, and
@@ -30,6 +31,7 @@ export function UiProvider({ children, ...settings }: UiSettings & { children: R
       stop?.();
     };
   }, []);
+  const isWide = useIsWide();
   return (
     <UiContext value={settings}>
       <Preferences preferences={[colorScheme]} className="contents">
@@ -37,8 +39,8 @@ export function UiProvider({ children, ...settings }: UiSettings & { children: R
         <Questions />
         <OverlayHost
           toast={{
-            // The buttons that save and act on several rows stand at the bottom.
-            side: "top",
+            // On a phone the way back and the menu are at the top, and nothing is beside them.
+            side: isWide ? "top" : "bottom",
             align: "center",
             "aria-label": texts.messages,
             pendingAnnouncement: texts.working,
