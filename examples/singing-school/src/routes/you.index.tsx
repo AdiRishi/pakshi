@@ -19,7 +19,7 @@ export const Route = createFileRoute("/you/")({
 });
 
 function Room() {
-  const { name, waitsFor, visits, courses, membership } = Route.useLoaderData();
+  const { name, waitsFor, visits, attendance, courses, membership } = Route.useLoaderData();
   const [said, setSaid] = useState<string>();
   return (
     <main className="page grid gap-14 py-12">
@@ -52,6 +52,20 @@ function Room() {
           </p>
         )}
       </section>
+
+      {attendance.length > 0 && (
+        <section>
+          <h2>Recent attendance</h2>
+          <ul className="border-ink/20 divide-ink/20 mt-4 divide-y border-y">
+            {attendance.map(({ id, title, who, starts }) => (
+              <li key={id} className="py-3">
+                <strong>{who} was marked present</strong> for {title} on <Day at={starts} />,{" "}
+                <Time at={starts} />.
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <h2>Your courses</h2>
