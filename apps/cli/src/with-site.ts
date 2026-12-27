@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { type CloudProject, onProject } from "./cloud/site.ts";
-import { type OwnSite, readProject } from "./project.ts";
+import { type OwnSite, type ProjectSource, readProject, saveNewProject } from "./project.ts";
 import { SignInLayer } from "./sign-in.ts";
 
 const CloudflareLayer = Cloudflare.layer.pipe(
@@ -16,10 +16,10 @@ const CloudflareLayer = Cloudflare.layer.pipe(
   Layer.provideMerge(FetchHttpClient.layer),
 );
 
-type Work<A, E, R> = (site: OwnSite) => Effect.Effect<A, E, R | Account | Cloudflare | HttpClient>;
+type Work<A, E, R> = Effect.Effect<A, E, R | Account | Cloudflare | HttpClient>;
 
-const inAccount = <A, E, R>(work: Work<A, E, R>, site: OwnSite) =>
-  Effect.provideService(work(site), Account, { id: site.account });
+const inAccount = <A, E, R>(site: OwnSite, work: Work<A, E, R>) =>
+  Effect.provideService(work, Account, { id: site.account });
 
 export const forCommand = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   work.pipe(
@@ -33,13 +33,14 @@ export const forCommand = <A, E, R>(work: Effect.Effect<A, E, R>) =>
  * `onCloud` for a project on Pakshi Cloud.
  */
 export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
-  own: Work<A, E, R>,
+  own: (site: OwnSite) => Work<A, E, R>,
   onCloud: (project: CloudProject) => Effect.Effect<A2, E2, R2 | HttpClient>,
 ) =>
   forCommand(
     Effect.gen(function* () {
-      const site = yield* readProject;
-      if ("account" in site) return yield* inAccount(own, site);
+      const { site, source } = yield* readProject;
+      if (source === null) yield* saveNewProject(site);
+      if ("account" in site) return yield* inAccount(site, own(site));
       return yield* onProject(site.cloud, onCloud);
     }),
   );
@@ -49,12 +50,15 @@ class NotOnCloud extends Schema.TaggedError<NotOnCloud, { readonly brand: unique
 )("NotOnCloud", { message: Schema.String }) {}
 
 /** For a command that a project on Pakshi Cloud doesn't have yet. `otherwise` is what it says there. */
-export const withOwnSite = <A, E, R>(own: Work<A, E, R>, otherwise: string) =>
+export const withOwnSite = <A, E, R>(
+  own: (site: OwnSite, source: ProjectSource) => Work<A, E, R>,
+  otherwise: string,
+) =>
   forCommand(
     Effect.gen(function* () {
-      const site = yield* readProject;
+      const { site, source } = yield* readProject;
       if (!("account" in site)) return yield* new NotOnCloud({ message: otherwise });
-      return yield* inAccount(own, site);
+      return yield* inAccount(site, own(site, source));
     }),
   );
 
