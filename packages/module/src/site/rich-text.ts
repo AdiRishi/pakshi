@@ -7,33 +7,43 @@ export type RichTextMark =
   | { readonly type: "bold" | "italic" }
   | { readonly type: "link"; readonly attrs: { readonly href: string } };
 
-type Holder<Type extends string> = {
+type StoredBlocks = Record<string, ValueObject>;
+
+type Holder<Type extends string, Blocks extends object> = {
   readonly type: Type;
-  readonly content?: readonly RichTextNode[];
+  readonly content?: readonly RichTextNode<Blocks>[];
 };
 
 /** One part of a formatted text, as TipTap keeps it. */
-export type RichTextNode =
-  | Holder<"paragraph" | "blockquote" | "bulletList" | "listItem" | "table" | "tableRow">
-  | (Holder<"tableHeader" | "tableCell"> & {
+export type RichTextNode<Blocks extends object = StoredBlocks> =
+  | Holder<"paragraph" | "blockquote" | "bulletList" | "listItem" | "table" | "tableRow", Blocks>
+  | (Holder<"tableHeader" | "tableCell", Blocks> & {
       readonly attrs?: { readonly colspan?: number; readonly rowspan?: number };
     })
-  | (Holder<"heading"> & { readonly attrs: { readonly level: 2 | 3 } })
-  | (Holder<"orderedList"> & { readonly attrs?: { readonly start?: number } })
+  | (Holder<"heading", Blocks> & { readonly attrs: { readonly level: 2 | 3 } })
+  | (Holder<"orderedList", Blocks> & { readonly attrs?: { readonly start?: number } })
   | { readonly type: "text"; readonly text: string; readonly marks?: readonly RichTextMark[] }
   | { readonly type: "hardBreak" | "horizontalRule" }
   | { readonly type: "image"; readonly attrs: { readonly image: StoredImage } }
-  | RichTextBlock;
+  | RichTextBlock<Blocks>;
 
 /** One of the field's own `blocks`, between two paragraphs. */
-interface RichTextBlock {
+interface RichTextBlock<Blocks extends object> {
   readonly type: "block";
-  readonly attrs: { readonly id: string; readonly block: string; readonly values: ValueObject };
+  readonly attrs: {
+    [K in keyof Blocks]: {
+      readonly id: string;
+      readonly block: K;
+      readonly values: Omit<Blocks[K], "id">;
+    };
+  }[keyof Blocks];
 }
 
-export type RichTextDocument = Holder<"doc">;
+export type RichTextDocument<Blocks extends object = StoredBlocks> = Holder<"doc", Blocks>;
 
 /** What a `RichTextValue` really holds. */
-export interface StoredRichText extends RichTextValue {
-  readonly document: RichTextDocument;
+export interface StoredRichText<
+  Blocks extends object = StoredBlocks,
+> extends RichTextValue<Blocks> {
+  readonly document: RichTextDocument<Blocks>;
 }

@@ -17,8 +17,10 @@ type ValueOf<X, P extends boolean> =
           : never;
 
 /** What a page gets for each part inside a text. Plain values, so that it can go to the browser. */
+export type RenderedBlock<Values> = Simplify<{ readonly id: string } & Values>;
+
 export type BlockValues<B extends Record<string, Fields>> = {
-  readonly [K in keyof B]: Simplify<{ readonly id: string } & Read<B[K], false>>;
+  readonly [K in keyof B]: RenderedBlock<Read<B[K], false>>;
 };
 
 /** A transcript is long, so only `get` brings it. */

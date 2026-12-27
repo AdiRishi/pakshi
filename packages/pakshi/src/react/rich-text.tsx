@@ -1,35 +1,44 @@
 import { isSafeLink } from "@repo/definition/wire";
-import type { RichTextMark, RichTextNode, StoredRichText, RichTextValue } from "@repo/module/site";
+import type {
+  RenderedBlock,
+  RichTextMark,
+  RichTextNode,
+  RichTextValue,
+  Simplify,
+  StoredRichText,
+} from "@repo/module/site";
 import { Fragment, type ReactNode } from "react";
 
 import { Image } from "./image.tsx";
 
+type Renderers<Blocks extends object> = {
+  readonly [K in keyof Blocks]: (block: RenderedBlock<Omit<Blocks[K], "id">>) => ReactNode;
+};
+
 /** Shows formatted text. If the field has `blocks`, say how each one looks. */
-export function RichText<Blocks extends object>(
-  props: { value: RichTextValue<Blocks>; className?: string } & ({} extends Blocks
-    ? { blocks?: undefined }
-    : { blocks: { readonly [K in keyof Blocks]: (block: Blocks[K]) => ReactNode } }),
-): ReactNode;
-export function RichText({ value, className, blocks = {} }: WrittenProps) {
-  // SAFETY: Only Pakshi makes a RichTextValue, and it always holds the document.
-  const { document } = value as StoredRichText;
+export function RichText<Blocks extends object>({
+  value,
+  className,
+  blocks,
+}: { value: RichTextValue<Blocks>; className?: string } & ({} extends Blocks
+  ? { blocks?: undefined }
+  : { blocks: Simplify<Renderers<Blocks>> })): ReactNode {
+  // SAFETY: Pakshi keeps the document on every rich text value but hides it from site code.
+  const { document } = value as StoredRichText<Blocks>;
   return <div className={className}>{showAll(document.content, blocks)}</div>;
 }
 
-interface Blocks {
-  readonly [name: string]: (block: never) => ReactNode;
-}
-interface WrittenProps {
-  readonly value: RichTextValue;
-  readonly className?: string;
-  readonly blocks?: Blocks | undefined;
-}
-
-const showAll = (nodes: readonly RichTextNode[] = [], blocks: Blocks) =>
-  // Nothing moves inside a text that is only shown, so the place of a node is its name.
+const showAll = <Blocks extends object>(
+  nodes: readonly RichTextNode<Blocks>[] = [],
+  blocks?: Renderers<Blocks>,
+) =>
+  // Nodes stay in place in a read-only document, so their positions are stable keys.
   nodes.map((node, place) => <Fragment key={place}>{show(node, blocks)}</Fragment>);
 
-function show(node: RichTextNode, blocks: Blocks): ReactNode {
+function show<Blocks extends object>(
+  node: RichTextNode<Blocks>,
+  blocks?: Renderers<Blocks>,
+): ReactNode {
   switch (node.type) {
     case "text":
       return (node.marks ?? []).reduce(showMark, node.text);
@@ -41,8 +50,7 @@ function show(node: RichTextNode, blocks: Blocks): ReactNode {
       return <Image image={node.attrs.image} />;
     case "block": {
       const { id, block, values } = node.attrs;
-      // SAFETY: The compiler asked for each block of this field, with these values.
-      return blocks[block]?.({ id, ...values } as never);
+      return blocks?.[block]?.({ ...values, id });
     }
     case "heading": {
       const Heading = `h${node.attrs.level}` as const;

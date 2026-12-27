@@ -45,6 +45,7 @@ export type {
 export type {
   Simplify,
   BlockValues,
+  RenderedBlock,
   Read,
   Filled,
   New,

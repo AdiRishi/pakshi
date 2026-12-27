@@ -582,10 +582,27 @@ const magazine = defineSite({
   },
 });
 const tale = (await magazine.data.stories.get({ id: "id" }))!;
+is<Same<Extract<keyof typeof tale.body, "document">, never>>();
 look(
   RichText({
     value: tale.body,
-    blocks: { quote: ({ words, who }) => who ?? words, film: ({ label, url }) => label + url },
+    blocks: {
+      quote: (quote) => {
+        is<
+          Same<
+            typeof quote,
+            { readonly id: string; readonly words: string; readonly who: string | null }
+          >
+        >();
+        return quote.who ?? quote.words;
+      },
+      film: (film) => {
+        is<
+          Same<typeof film, { readonly id: string; readonly label: string; readonly url: string }>
+        >();
+        return film.label + film.url;
+      },
+    },
   }),
 );
 look(tale.parts.map((part) => (part.type === "fact" ? part.text : part.image.url)));

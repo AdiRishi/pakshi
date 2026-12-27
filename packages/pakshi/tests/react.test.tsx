@@ -30,7 +30,10 @@ const site = defineSite({
         photo: field.image(),
         price: field.money({ currency: "MUR" }),
         body: field.richText({
-          blocks: { quote: { words: field.text(), said: field.datetime() } },
+          blocks: {
+            quote: { words: field.text(), said: field.datetime() },
+            rainfall: { millimetres: field.number() },
+          },
         }),
       },
     }),
@@ -101,6 +104,10 @@ const article = {
               values: { words: "Stay in.", said: { $date: "2026-02-14T09:00:00.000Z" } },
             },
           },
+          {
+            type: "block",
+            attrs: { id: "b2", block: "rainfall", values: { millimetres: 120 } },
+          },
         ],
       },
     },
@@ -142,7 +149,10 @@ it("shows an article from the server, with its data in a form that the browser c
         <Image image={entry.photo} priority />
         <RichText
           value={entry.body}
-          blocks={{ quote: ({ words, said }) => <q>{`${words} ${said.getUTCFullYear()}`}</q> }}
+          blocks={{
+            quote: ({ id, words, said }) => <q id={id}>{`${words} ${said.getUTCFullYear()}`}</q>,
+            rainfall: ({ id, millimetres }) => <aside id={id}>{`${millimetres} mm`}</aside>,
+          }}
         />
         <b>{entry.price.text}</b>
       </>
@@ -169,7 +179,7 @@ it("shows an article from the server, with its data in a form that the browser c
   expect(html).toMatch(
     /<table><tbody><tr><th[^>]*><p>Wind<\/p><\/th><td><p>90 km\/h<\/p><\/td><\/tr>/u,
   );
-  expect(html).toContain("<q>Stay in. 2026</q>");
+  expect(html).toContain('<q id="b1">Stay in. 2026</q><aside id="b2">120 mm</aside>');
   expect(html).toMatch(/<b>Rs\s?25\.00<\/b>/u);
   // What the browser gets to start from.
   expect(html).toContain("minorUnits:2500");
