@@ -1,35 +1,41 @@
 import { isSafeLink } from "@repo/definition/wire";
-import type { RichTextMark, RichTextNode, StoredRichText, RichTextValue } from "@repo/module/site";
+import type {
+  RenderedBlock,
+  RichTextMark,
+  RichTextNode,
+  RichTextValue,
+  Simplify,
+} from "@repo/module/site";
 import { Fragment, type ReactNode } from "react";
 
 import { Image } from "./image.tsx";
 
+type Renderers<Blocks extends object> = {
+  readonly [K in keyof Blocks]: (block: RenderedBlock<Omit<Blocks[K], "id">>) => ReactNode;
+};
+
 /** Shows formatted text. If the field has `blocks`, say how each one looks. */
-export function RichText<Blocks extends object>(
-  props: { value: RichTextValue<Blocks>; className?: string } & ({} extends Blocks
-    ? { blocks?: undefined }
-    : { blocks: { readonly [K in keyof Blocks]: (block: Blocks[K]) => ReactNode } }),
-): ReactNode;
-export function RichText({ value, className, blocks = {} }: WrittenProps) {
-  // SAFETY: Only Pakshi makes a RichTextValue, and it always holds the document.
-  const { document } = value as StoredRichText;
-  return <div className={className}>{showAll(document.content, blocks)}</div>;
+export function RichText<Blocks extends object>({
+  value,
+  className,
+  blocks,
+}: { value: RichTextValue<Blocks>; className?: string } & ({} extends Blocks
+  ? { blocks?: undefined }
+  : { blocks: Simplify<Renderers<Blocks>> })): ReactNode {
+  if (!value.document)
+    throw new TypeError("Use formatted text from a field, markdown() or html().");
+  return <div className={className}>{showAll(value.document.content, blocks)}</div>;
 }
 
-interface Blocks {
-  readonly [name: string]: (block: never) => ReactNode;
-}
-interface WrittenProps {
-  readonly value: RichTextValue;
-  readonly className?: string;
-  readonly blocks?: Blocks | undefined;
-}
+const showAll = <Blocks extends object>(
+  nodes: readonly RichTextNode<Blocks>[] = [],
+  blocks?: Renderers<Blocks>,
+) => nodes.map((node, place) => <Fragment key={place}>{show(node, blocks)}</Fragment>);
 
-const showAll = (nodes: readonly RichTextNode[] = [], blocks: Blocks) =>
-  // Nothing moves inside a text that is only shown, so the place of a node is its name.
-  nodes.map((node, place) => <Fragment key={place}>{show(node, blocks)}</Fragment>);
-
-function show(node: RichTextNode, blocks: Blocks): ReactNode {
+function show<Blocks extends object>(
+  node: RichTextNode<Blocks>,
+  blocks?: Renderers<Blocks>,
+): ReactNode {
   switch (node.type) {
     case "text":
       return (node.marks ?? []).reduce(showMark, node.text);
@@ -41,8 +47,7 @@ function show(node: RichTextNode, blocks: Blocks): ReactNode {
       return <Image image={node.attrs.image} />;
     case "block": {
       const { id, block, values } = node.attrs;
-      // SAFETY: The compiler asked for each block of this field, with these values.
-      return blocks[block]?.({ id, ...values } as never);
+      return blocks?.[block]?.({ ...values, id });
     }
     case "heading": {
       const Heading = `h${node.attrs.level}` as const;

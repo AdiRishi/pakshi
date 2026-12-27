@@ -1,10 +1,8 @@
-declare const inside: unique symbol;
-declare const insideNames: unique symbol;
+import type { RichTextDocument } from "./rich-text.ts";
+
 /** Text with headings, links, lists and pictures. Show it with `<RichText value={...} />`. */
 export interface RichTextValue<Blocks extends object = {}> {
-  readonly [inside]?: Blocks;
-  /** A text with blocks isn't a plain one, so that a component can't drop them without a word. */
-  readonly [insideNames]?: keyof Blocks;
+  readonly document?: RichTextDocument<Blocks>;
   readonly type: "rich-text";
   /** The same words without formatting, for feeds, search and descriptions. */
   readonly plain: string;
