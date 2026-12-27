@@ -304,7 +304,7 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale, replacing: Paymen
   if (!sale.for) return;
   const { sql } = yield* Books;
   const [other] = yield* readCurrency(sql`SELECT currency FROM payments
-    WHERE state IN ('open', 'processing', 'paid') AND id IS NOT ${replacing?.id ?? null}
+    WHERE state <> 'closed' AND id IS NOT ${replacing?.id ?? null}
       AND currency <> ${sale.amount.currency} AND ${moneyOf(sql, sale.for)} LIMIT 1`);
   if (other)
     return yield* invalid(

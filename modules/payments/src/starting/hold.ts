@@ -57,7 +57,6 @@ export const prepareHold = Effect.fnUntraced(function* (
 
 /** Closes other payments of this buyer that hold places in the same collections. */
 export const releaseOthers = Effect.fnUntraced(function* (payment: Payment, buyer: KnownBuyer) {
-  if (!payment.creates.length) return false;
   const { sql, payments } = yield* Books;
   const others = (yield* payments.find(sql`state = 'open' AND id <> ${payment.id}
     AND (account_id = ${buyer.accountId} OR guest = ${buyer.guest})

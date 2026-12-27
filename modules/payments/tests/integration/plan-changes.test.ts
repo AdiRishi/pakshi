@@ -176,6 +176,23 @@ it("offers to stop a plan for what somebody owns by now, and charges nothing", a
   expect(await charged(site)).toEqual([3000, 9000]);
 });
 
+it("keeps a stay's deposit in the currency of a plan that starts next month", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const record = { stays: await createRecord(site, "stays", { name: "Asha" }) };
+  await asha.buy(club);
+  const plan = await asha.buy({ ...club, for: record, email: "asha@home.example" });
+  expect(await site.call("payments.list", { record })).toEqual([]);
+
+  const deposit = { for: record, once: "deposit", title: "Deposit" };
+  await expect(asha.start({ ...deposit, amount: 900_000, currency: "INR" })).rejects.toMatchObject({
+    code: "invalid",
+  });
+  await asha.buy({ ...deposit, amount: 9000, currency: "GBP" });
+  await site.advanceTo(at("2027-04-11T09:00"));
+  expect(await asha.payment(plan)).toMatchObject({ status: "paid", amount: money(1200) });
+});
+
 it("hands a record from one buyer to another at the end of what is paid", async () => {
   const site = await openSite();
   const locker = await createRecord(site, "lockers", { number: 7 });
