@@ -4,7 +4,7 @@ import { withOwnLabels } from "../../src/index.ts";
 
 const list = (label: string) => ({ made: "records", label, fields: {} }) as const;
 
-it("tells the lists of extensions apart from others with the same name", () => {
+it("qualifies only conflicting extension labels in Studio", () => {
   const collections = withOwnLabels({
     notes: list("Notes"),
     letters: list("Letters"),
@@ -12,11 +12,11 @@ it("tells the lists of extensions apart from others with the same name", () => {
     "dance/steps": list("Lines"),
     "dance/rows": list("Lines"),
   });
-  expect(Object.values(collections).map(({ label }) => label)).toEqual([
-    "Notes",
-    "Letters",
-    "notes (Pakshi music)",
-    "Lines (Dance, Steps)",
-    "Lines (Dance, Rows)",
-  ]);
+  expect(collections).toMatchObject({
+    notes: { label: "Notes" },
+    letters: { label: "Letters" },
+    "pakshi-music/notes": { label: "notes (Pakshi music)" },
+    "dance/steps": { label: "Lines (Dance, Steps)" },
+    "dance/rows": { label: "Lines (Dance, Rows)" },
+  });
 });

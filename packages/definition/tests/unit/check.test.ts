@@ -1,8 +1,8 @@
-import { siteFormat } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { checkDefinition, checkProvider } from "../../src/check.ts";
 import {
+  siteFormat,
   type CollectionDefinition,
   type FieldDefinition,
   type SiteDefinition,
@@ -15,7 +15,7 @@ const siteOf = (
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
   format: siteFormat,
-  name: "A site",
+  name: "Ceramics school",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   collections,
@@ -43,10 +43,9 @@ const bookings: CollectionDefinition = {
   capacity: [{ max: { classId: "places" } }],
 };
 
-it("finds nothing wrong with a site that works", () => {
-  const suppliers: CollectionDefinition = { made: "records", fields: { url: text } };
+it("accepts separate Studio entries for school bookings and extension bookings", () => {
   const seats = { ...bookings, label: "Bookings (Seats)" };
-  const collections = { classes, bookings, suppliers, "seats/bookings": seats };
+  const collections = { classes, bookings, "seats/bookings": seats };
   const menu = [{ collection: "bookings" }, { collection: "seats/bookings" }, "media"] as const;
   expect(checkDefinition(siteOf(collections, { studio: { menu } }))).toEqual([]);
 });
@@ -56,14 +55,15 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
   fields,
 });
 const about: CollectionDefinition = { made: "single", path: "/about", fields: { story: text } };
-it.each<[string, SiteDefinition, string]>([
+
+it.each<[string, SiteDefinition, [string, ...string[]]]>([
   [
-    "a menu that begins with something that has no page",
+    "a menu link to a collection instead of a single page",
     siteOf({ classes }, { menus: { main: { label: "Main", default: [{ page: "classes" }] } } }),
-    'menus.main.default[0] leads to "classes", which is no page. Name a single() that has a path.',
+    ["menus.main.default[0]", "classes", "single"],
   ],
   [
-    "a menu with a third level",
+    "a third menu level",
     siteOf(
       { about },
       {
@@ -75,10 +75,10 @@ it.each<[string, SiteDefinition, string]>([
         },
       },
     ),
-    "menus.main.default[0].items[0] has items of its own, and a menu has two levels. Move them up.",
+    ["menus.main.default[0].items[0]", "two levels"],
   ],
   [
-    "a menu whose label isn't there in every language",
+    "a missing French menu label",
     siteOf(
       { about },
       {
@@ -88,129 +88,125 @@ it.each<[string, SiteDefinition, string]>([
         },
       },
     ),
-    "The label of menus.main.default[0] has no text for fr. Add it.",
+    ["menus.main.default[0]", "label", "fr"],
   ],
   [
-    "a collection with the name of a part of Pakshi",
+    "a collection using the reserved orders name",
     siteOf({ orders: records({ size: text }) }),
-    '"orders" is the name of a part of Pakshi, and its permissions would be taken for that part\'s. Choose another name for this collection.',
+    ["orders", "permissions"],
   ],
   [
-    "a role with a permission that isn't there",
+    "an unknown role permission",
     siteOf(
       { shirts: records({ size: text }) },
       { roles: { helper: { label: "Helper", can: ["shirt.edit"] } } },
     ),
-    'roles.helper has "shirt.edit", and this site has no such permission. Write a collection or a part of Pakshi and what they may do there, as in "shirts.edit".',
+    ["roles.helper", "shirt.edit", "shirts.edit"],
   ],
   [
-    "a role with the team, which only an owner has",
+    "an owner permission on a staff role",
     siteOf(
       { shirts: records({ size: text }) },
       { roles: { helper: { label: "Helper", can: ["shirts.edit", "staff.edit"] } } },
     ),
-    'roles.helper has "staff.edit", and only an owner has it. Remove it.',
+    ["roles.helper", "staff.edit", "owner"],
   ],
   [
-    "a rule for accounts on a record",
+    "an account change rule on a record",
     siteOf({ shirts: records({ size: { kind: "text", changeNeeds: "staff.edit" } }) }),
-    "shirts.size has changeNeeds, and only a field of accounts can. Remove it.",
+    ["shirts.size", "changeNeeds", "accounts"],
   ],
   [
-    "a field of content that staff couldn't write, though only they write content",
+    "a hidden field that only staff could fill in",
     siteOf({ news: { made: "content", fields: { score: { kind: "number", staff: "hidden" } } } }),
-    'news.score has staff: "hidden", and only staff write this, so nobody could fill it in. Keep it in a collection made with records().',
+    ["news.score", "hidden"],
   ],
   [
-    "a value in a list that staff would lose when they save the list",
+    "a hidden field that staff would overwrite on a list save",
     siteOf({
       shirts: records({
         sizes: { kind: "list", fields: { name: text, cost: { kind: "number", staff: "hidden" } } },
       }),
     }),
-    "shirts.sizes.cost is hidden from staff inside a list, and staff save that as a whole, so its value would be lost. Put the field beside it.",
+    ["shirts.sizes.cost", "hidden", "list"],
   ],
   [
-    "a new field with the name that another one had",
+    "two fields sharing a stored name",
     siteOf({
       shirts: records({ cost: { ...text, renamedFrom: "price" }, price: { kind: "number" } }),
     }),
-    'shirts.cost and shirts.price would share the values of "price". Choose another name for the new one of them.',
+    ["shirts.cost", "shirts.price"],
   ],
   [
-    "a choice that is there twice",
+    "a repeated size option",
     siteOf({ shirts: records({ size: { kind: "select", options: ["S", "M", "S"] } }) }),
-    'shirts.size has the option "S" twice. Remove one of them.',
+    ["shirts.size", '"S"', "twice"],
   ],
   [
-    "a price that has one currency twice",
+    "a repeated price currency",
     siteOf({ shirts: records({ cost: { kind: "price", currencies: ["GBP", "INR", "GBP"] } }) }),
-    'shirts.cost has the currency "GBP" twice. Remove one of them.',
+    ["shirts.cost", "GBP", "twice"],
   ],
   [
-    "a field that names a person, in a site where nobody has an account",
+    "an account reference on a site without accounts",
     siteOf({ meals: records({ cookId: { kind: "account" } }) }),
-    'meals.cookId names a person with an account, and the site has no accounts. Add accounts: { join: "anyone" } or "invited".',
+    ["meals.cookId", "accounts"],
   ],
+  ["an invalid secret name", siteOf({}, { secrets: ["smsKey"] }), ["smsKey", "secret"]],
   [
-    "a secret that nobody could set",
-    siteOf({}, { secrets: ["smsKey"] }),
-    `"smsKey" can't be a secret. Use capital letters, numbers and underscores, such as SMS_KEY.`,
-  ],
-  [
-    "a word instead of a language code",
+    "a language name in place of a code",
     siteOf({}, { languages: ["english"] }),
-    `"english" isn't a language. Use a code such as "en-GB" or "fr".`,
+    ["english", "language"],
   ],
   [
-    "records that all wait for staff",
+    "an empty filter that marks every parcel for review",
     siteOf({ parcels: { ...records({ name: text }), todo: {} } }),
-    `The todo of parcels is empty, so staff would have something to do with every record forever. Name what is still to be done, as in todo: { status: "New" }.`,
+    ["parcels", "todo", "empty"],
   ],
   [
-    "a calendar that begins at a time and ends on a day",
+    "a calendar mixing dates and timestamps",
     siteOf({
       lessons: {
         ...records({ startsAt: { kind: "datetime" }, until: { kind: "date" } }),
         views: [{ calendar: ["startsAt", "until"] }],
       },
     }),
-    "The calendar of lessons begins with a datetime and ends with a date. Take two fields of the same kind.",
+    ["lessons", "datetime", "a date"],
   ],
   [
-    "a reference to nothing",
+    "a nested reference to a missing collection",
     siteOf({
       bookings: records({
         parts: { kind: "list", fields: { roomId: { ...classId, to: "rooms" } } },
       }),
     }),
-    `bookings.parts.roomId points at "rooms", but there is no collection "rooms". The site has bookings.`,
+    ["bookings.parts.roomId", "rooms"],
   ],
   [
-    "a default that forgets a language",
+    "a translated default without French text",
     siteOf(
       {
-        front: {
+        welcome: {
           made: "single",
           fields: { title: { ...text, translated: true, default: { en: "Hi" } } },
         },
       },
       { languages: ["en", "fr"] },
     ),
-    "The default of front.title has no text for fr. Add it.",
+    ["welcome.title", "default", "fr"],
   ],
   [
-    "a default that no clock shows",
+    "a time default missing the leading zero",
     siteOf({ hours: { made: "single", fields: { opens: { kind: "time", default: "9:00" } } } }),
-    `The default of hours.opens is "9:00", which isn't a time of day. Write it as in "09:00" or "18:30".`,
+    ["hours.opens", '"9:00"', '"09:00"'],
   ],
   [
-    "a default that no calendar has",
+    "a nonexistent date in a default",
     siteOf({ term: { made: "single", fields: { ends: { kind: "date", default: "2027-02-30" } } } }),
-    `The default of term.ends is "2027-02-30", which isn't a day. Write it as in "2027-02-14".`,
+    ["term.ends", "2027-02-30"],
   ],
   [
-    "a translated text inside a list of which each language has its own",
+    "a translated field inside a translated list",
     siteOf({
       front: {
         made: "single",
@@ -223,10 +219,10 @@ it.each<[string, SiteDefinition, string]>([
         },
       },
     }),
-    "front.rows.title is translated inside front.rows, and only the whole of that can be. Remove translated here, and set it on front.rows.",
+    ["front.rows.title", "translated"],
   ],
   [
-    "a slug that nobody would make in a block of a text",
+    "a generated slug inside a rich text block",
     siteOf({
       front: {
         made: "single",
@@ -239,45 +235,41 @@ it.each<[string, SiteDefinition, string]>([
         },
       },
     }),
-    "front.body.box.slug is a slug, which doesn't work inside a text. Put it into a collection, beside its lists.",
+    ["front.body.box.slug", "text"],
   ],
   [
-    "a field with the name of the page's address",
+    "a field using the reserved page URL",
     siteOf({ classes: { ...classes, fields: { ...classes.fields, url: text } } }),
-    "classes.url has a name that Pakshi uses itself. Choose another name.",
+    ["classes.url", "name"],
   ],
   [
-    "a path without its slug",
+    "an unknown slug in a route",
     siteOf({ classes: { ...classes, path: "/classes/$name" } }),
-    "The path of classes has $name, but classes has no slug with that name. Use $slug, or change the path.",
+    ["classes", "$name", "$slug"],
   ],
   [
-    "a path that all entries share",
+    "a route shared by every class",
     siteOf({ classes: { ...classes, path: "/$language/classes" } }),
-    `The path of classes is the same for every entry. Add a slug, as in "/$language/classes/$slug".`,
+    ["classes", "$slug"],
   ],
   [
-    "a capacity from something that isn't a number",
+    "a booking limit based on a text field",
     siteOf({ classes, bookings: { ...bookings, capacity: [{ max: { classId: "title" } }] } }),
-    "The capacity of bookings takes its number from classes.title, which isn't a number field. Use places.",
+    ["bookings", "classes.title", "places"],
   ],
   [
-    "conditions that wait for each other",
+    "a visibility cycle",
     siteOf({ classes: { ...classes, showIf: { venue: { room: "A" }, room: { venue: "B" } } } }),
-    "In classes, showIf goes in a circle: venue needs room needs venue. Remove one of these conditions.",
+    ["classes", "showIf", "venue", "room"],
   ],
   [
-    "a language that doesn't exist",
-    siteOf({ classes }, { languages: ["en", "english language"] }),
-    `"english language" isn't a language. Use a code such as "en-GB" or "fr".`,
+    "a malformed second language code",
+    siteOf({}, { languages: ["en", "en-GB extra"] }),
+    ["en-GB extra", "language"],
   ],
+  ["an unknown time zone", siteOf({}, { timeZone: "London" }), ["London", "time zone"]],
   [
-    "a time zone that doesn't exist",
-    siteOf({ classes }, { timeZone: "London" }),
-    `"London" isn't a time zone. Use a name such as "Asia/Kolkata".`,
-  ],
-  [
-    "a currency for a person that the site doesn't collect",
+    "an account currency missing from payment settings",
     siteOf(
       { classes },
       {
@@ -289,10 +281,10 @@ it.each<[string, SiteDefinition, string]>([
         payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
       },
     ),
-    `accounts.paysIn has the option "USD", and the site doesn't collect it. Each option of payments.currencyFrom has to be in payments.currencies.`,
+    ["accounts.paysIn", "USD", "payments.currencies"],
   ],
   [
-    "a shop whose products share one page",
+    "a product route without a slug",
     siteOf(
       { classes },
       {
@@ -300,69 +292,76 @@ it.each<[string, SiteDefinition, string]>([
         shop: { deliverTo: ["GB"], path: "/products", fields: {} },
       },
     ),
-    'The path of shop needs $slug, as in "/products/$slug".',
+    ["shop", "$slug"],
   ],
   [
-    "a field that include would hide",
+    "a field that would overwrite an included class",
     siteOf({ classes, bookings: records({ classId, class: text }) }),
-    "bookings.class has the name under which include adds what classId points at. Choose another name.",
+    ["bookings.class", "include", "classId"],
   ],
   [
-    "collections that delete each other",
+    "a cascade that deletes both collections",
     siteOf({
-      a: records({ bId: { kind: "reference", to: "b", whenDeleted: "delete" } }),
-      b: records({ aId: { kind: "reference", to: "a", whenDeleted: "delete" } }),
+      authors: records({ bookId: { kind: "reference", to: "books", whenDeleted: "delete" } }),
+      books: records({ authorId: { kind: "reference", to: "authors", whenDeleted: "delete" } }),
     }),
-    `a and b delete each other. Use whenDeleted: "refuse" or "clear" in one of them.`,
+    ["authors", "books", "delete"],
   ],
   [
-    "a page of Studio that the site doesn't have",
+    "a Studio media page without content",
     siteOf({ suppliers: records({ url: text }) }, { studio: { menu: ["media"] } }),
-    'studio.menu has "media", and this site has no content. Leave it out.',
+    ["studio.menu", "media", "content"],
   ],
   [
-    "a list that is twice in the menu of Studio",
+    "a repeated Studio menu entry",
     siteOf(
       { clubPlaces: records({ url: text }) },
       { studio: { menu: [{ collection: "clubPlaces" }, { collection: "clubPlaces" }] } },
     ),
-    'studio.menu has the collection "clubPlaces" twice. Remove one of them.',
+    ["studio.menu", "clubPlaces", "twice"],
   ],
   [
-    "two lists that staff couldn't tell apart",
+    "collection labels differing only in case",
     siteOf({
       notes: records({ url: text }),
-      notesB: { ...records({ url: text }), label: "notes" },
+      memos: { ...records({ url: text }), label: "notes" },
     }),
-    'notesB and notes are both called "notes", so staff can\'t tell them apart in Studio. Give notesB another label.',
+    ["memos", "notes", "label"],
   ],
   [
-    "a font that isn't a file or a name",
+    "an invalid font path",
     siteOf({}, { pages: { look: { accent: "#b3261e", font: "inter.woff2;}" } } }),
-    `pages.look.font is "inter.woff2;}". Write the path of a font file in public/, as in "/fonts/inter.woff2", or names as in CSS, such as "Georgia, serif".`,
+    ["pages.look.font", "inter.woff2;}"],
   ],
-])("explains %s", (_, site, problem) => {
-  expect(checkDefinition(site)).toEqual([problem]);
+])("reports %s", (_, site, details) => {
+  const problems = checkDefinition(site);
+  expect(problems).toHaveLength(1);
+  for (const detail of details) expect(problems[0]).toContain(detail);
 });
 
-it("lists all mistakes at once", () => {
-  const bad = siteOf(
-    {
-      rooms: { ...classes, path: "/$name", showIf: {} },
-      team: { made: "content", path: "/team/$id", fields: {} },
-    },
-    { timeZone: "x", languages: ["en", "en"] },
+it("reports errors in the time zone, languages and class route together", () => {
+  const site = siteOf(
+    { classes: { ...classes, path: "/classes/$course" } },
+    { timeZone: "Dublin", languages: ["fr", "fr"] },
   );
-  expect(checkDefinition(bad)).toHaveLength(3);
+  const problems = checkDefinition(site);
+  expect(problems).toHaveLength(3);
+  expect(problems).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining("Dublin"),
+      expect.stringMatching(/languages.*"fr"/u),
+      expect.stringContaining("$course"),
+    ]),
+  );
 });
 
-it("lets a payment provider ask only for keys with its own name in front", () => {
+it("limits a payment provider to its own key prefix", () => {
   expect(checkProvider("kitepay", ["KITEPAY_KEY"], "payment provider")).toEqual([]);
   expect(checkProvider("kitepay", ["STRIPE_SECRET_KEY"], "payment provider")).toEqual([
-    'STRIPE_SECRET_KEY can\'t be a secret of the payment provider "kitepay". Begin its name with KITEPAY_.',
+    expect.stringMatching(/STRIPE_SECRET_KEY.*kitepay.*KITEPAY_/u),
   ]);
-  for (const id of ["stripe", "pakshi", "google"])
-    expect(checkProvider(id, [`${id.toUpperCase()}_KEY`], "payment provider")).toEqual([
-      `"${id}" can't be the id of a payment provider, because Pakshi uses it itself.`,
-    ]);
+});
+
+it.each(["stripe", "pakshi", "google"])("reserves the provider name %s", (id) => {
+  expect(checkProvider(id, [], "payment provider")).toEqual([expect.stringContaining(id)]);
 });

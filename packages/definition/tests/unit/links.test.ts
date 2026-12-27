@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { isSafeLink } from "../../src/wire.ts";
 
 test.each(["https://example.com", "/news", "/", "#part", "mailto:a@b.example", "tel:+44123"])(
-  "lets a text link to %j",
+  "accepts a rich text link to %j",
   (address) => expect(isSafeLink(address)).toBe(true),
 );
 
@@ -14,4 +14,4 @@ test.each([
   "/\\evil.example",
   "/\t/evil.example",
   "/\n/evil",
-])("never lets a text link to %j", (address) => expect(isSafeLink(address)).toBe(false));
+])("rejects a rich text link to %j", (address) => expect(isSafeLink(address)).toBe(false));
