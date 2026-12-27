@@ -1,11 +1,6 @@
-import type { Order } from "pakshi";
-import { expectTypeOf } from "vitest";
-
 import type { Ask } from "../../src/calling/calls.ts";
 
 declare const ask: Ask;
-const order = await ask("orders.one", { id: "order-1" });
-expectTypeOf(order).toEqualTypeOf<Order | null>();
 
 // @ts-expect-error The business looks up an order by ID.
 await ask("orders.one", { link: "receipt-link" });

@@ -48,6 +48,8 @@ class RuntimeUnreachable extends Error {
 
 export function callerOf({ extension, actor, signInPath }: Caller) {
   function ask(added: AddedOperation, input: JsonObject): Promise<Value>;
+  // SAFETY: The Runtime encodes each built-in reply with that call's success schema.
+  // TypeScript cannot check that decode returns the corresponding Answer<Name>.
   function ask<const Name extends Tag<SiteCall>>(
     call: Name,
     input: Input<SiteCall, Name>,
@@ -58,16 +60,15 @@ export function callerOf({ extension, actor, signInPath }: Caller) {
     input: JsonObject,
     files: readonly File[] = [],
   ): Promise<Value | void> {
-    const call = typeof name === "string" ? name : `${name.module.id}.${name.operation}`;
     const context = currentContext();
     if (actor === "visitor" && !context.visitor)
       throw new Error(
-        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(call, input, extension)}.`,
+        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(name, input, extension)}.`,
       );
     const answer = await send(
       context,
       {
-        call,
+        call: typeof name === "string" ? name : `${name.module.id}.${name.operation}`,
         input,
         visitor: context.visitor,
         extension,
@@ -92,8 +93,13 @@ export function callerOf({ extension, actor, signInPath }: Caller) {
 }
 
 /** Such as `site.system.data.bookings`, for whoever reaches a call from a handler. */
-function onSystem(call: string, input: JsonObject, extension: string | null) {
+function onSystem(
+  call: Tag<SiteCall> | AddedOperation,
+  input: JsonObject,
+  extension: string | null,
+) {
   const system = extension === null ? "site.system" : "own.system";
+  if (typeof call !== "string") return `${system}.modules`;
   const [module = ""] = call.split(".");
   // Only `data.write` has a list of them.
   const changes = call === "data.write" && Array.isArray(input.changes) ? input.changes : [];
