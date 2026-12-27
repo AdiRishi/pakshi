@@ -11,6 +11,7 @@ type Source = Pick<
   | "source"
   | "staffRevision"
   | "accessRevision"
+  | "blockRevision"
   | "hasPeople"
   | "files"
   | "missing"
@@ -49,8 +50,13 @@ export const checkRestoreSource = Effect.fnUntraced(function* <E extends KnownEr
       return yield* new RestoreRefused({
         reason: `Pakshi couldn't match ${site} to the source of this backup. Check the original site and use a backup from that site before going online.`,
       });
+    if (hasPeople && found.blockRevision === undefined)
+      return yield* new RestoreRefused({
+        reason: `Pakshi couldn't check account blocks on ${site}. Update the Runtime on the original site and retry the restore.`,
+      });
     const staffChanged = staffRevision !== null && found.staffRevision !== staffRevision;
-    if (staffChanged || found.accessRevision !== accessRevision)
+    const blocksChanged = hasPeople && found.blockRevision !== backup.blockRevision;
+    if (staffChanged || blocksChanged || found.accessRevision !== accessRevision)
       return yield* new RestoreRefused({
         reason: `${staffChanged ? "Staff" : "Account"} access on ${site} has changed since this backup. Keep the destination private. Pause writes on ${site}, make a new backup and restore it into an empty site. Keep writes paused until the new site is live.`,
       });

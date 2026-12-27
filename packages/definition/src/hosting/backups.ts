@@ -45,22 +45,36 @@ const memberships = `WITH fields AS (
       WHERE through = substr(kind, instr(kind, ':') + 1) AND holder = member.value)
   ORDER BY fields.id, fields.key, member.value`;
 
-export function accessRevision(
-  read: (sql: string) => Iterable<{ entry: string }>,
-  hash: { update(text: string): void; digest(encoding: "hex"): string },
-) {
-  let hasDirect = false;
-  for (const { entry } of read(direct)) {
-    hasDirect = true;
+type Entries = Iterable<{ entry: string }>;
+type ReadEntries = (sql: string) => Entries;
+type RevisionHash = { update(text: string): void; digest(encoding: "hex"): string };
+
+function hashEntries(hash: RevisionHash, entries: Entries) {
+  let found = false;
+  for (const { entry } of entries) {
+    found = true;
     hash.update(entry);
   }
-  let hasShared = false;
-  for (const { entry } of read(shared)) {
-    hasShared = true;
-    hash.update(entry);
-  }
-  if (hasShared) for (const { entry } of read(memberships)) hash.update(entry);
+  return found;
+}
+
+export function accessRevision(read: ReadEntries, hash: RevisionHash) {
+  const hasDirect = hashEntries(hash, read(direct));
+  const hasShared = hashEntries(hash, read(shared));
+  if (hasShared) hashEntries(hash, read(memberships));
   return hasDirect || hasShared ? hash.digest("hex") : null;
+}
+
+// A blocked person can have no address or several current and former inboxes.
+const blockedPeople = `SELECT json_array('block', id, blocked_at) AS entry
+  FROM accounts WHERE blocked_at IS NOT NULL ORDER BY id`;
+const blockedInboxes = `SELECT json_array('inbox', inbox, account_id) AS entry
+  FROM accounts_blocked_inboxes ORDER BY inbox, account_id`;
+
+export function blockRevision(read: ReadEntries, hash: RevisionHash) {
+  if (!hashEntries(hash, read(blockedPeople))) return null;
+  hashEntries(hash, read(blockedInboxes));
+  return hash.digest("hex");
 }
 
 /** Everything that doesn't belong to Cloudflare or SQLite. */

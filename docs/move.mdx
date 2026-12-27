@@ -34,7 +34,7 @@ The restore builds the site and puts it online. If interrupted, repeat it with t
 
 Keep writes paused through launch. For a backup with people or files, including missing files, Pakshi checks the original site's erasure list before copying data and again before launch. If the source is unavailable or doesn't match the backup, Pakshi stops. Restore access to the original site and repeat the restore. If an erased upload already reached the destination, keep it private and restore into a new, empty site.
 
-Pakshi also checks access at both points. It stops if staff assignments, invitations, or permissions saved in Studio for an assigned role have changed. It also stops if a direct grant, shared grant, or membership that carries access has changed.
+Pakshi also checks access at both points. It stops if staff assignments, invitations, or permissions saved in Studio for an assigned role have changed. It also stops if account blocks, direct grants, shared grants, or memberships that carry access have changed. If the original Runtime can't report account blocks, update it before moving people.
 
 If access changed, keep the destination private. With writes still paused, take a new backup and restore it into an empty site. Check the staff roles and account reference fields in the build you plan to launch.
 

@@ -205,6 +205,7 @@ const backup = HttpApiGroup.make("backup")
         source: Schema.NullOr(Schema.String),
         staffRevision: Schema.NullOr(Sha256),
         accessRevision: Schema.NullOr(Sha256),
+        blockRevision: Schema.optionalKey(Schema.NullOr(Sha256)),
         accounts: Texts,
         files: Texts,
       }),

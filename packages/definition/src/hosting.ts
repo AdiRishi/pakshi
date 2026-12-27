@@ -76,6 +76,7 @@ export {
   readSchemaSql,
   readStaffGrantsSql,
   accessRevision,
+  blockRevision,
   staffRevision,
   keptNights,
   keepObjects,
