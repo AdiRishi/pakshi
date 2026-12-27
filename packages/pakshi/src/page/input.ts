@@ -39,11 +39,11 @@ export type FieldsOf<I> = I extends Fields ? I : {};
 /** A file is still on its way: a collection saves it, and then it has an address. */
 type Given<X> = X extends { readonly kind: "file" | "image" }
   ? File
-  : X extends ListField<infer F, any, any>
+  : X extends ListField<infer F>
     ? readonly ({ readonly id: string } & InputOf<F>)[]
-    : X extends GroupField<infer F, any, any>
+    : X extends GroupField<infer F>
       ? InputOf<F>
-      : X extends Field<any, infer V, any, any, any, any>
+      : X extends Field<string, infer V, unknown>
         ? V
         : never;
 

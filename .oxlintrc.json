@@ -151,10 +151,6 @@
   },
   "overrides": [
     {
-      "files": ["packages/module/src/site/**", "packages/pakshi/src/**"],
-      "rules": { "typescript/no-explicit-any": "off" }
-    },
-    {
       "files": ["**/tests/**"],
       "rules": {
         "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }]

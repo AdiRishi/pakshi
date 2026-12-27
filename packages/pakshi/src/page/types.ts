@@ -113,7 +113,7 @@ interface OtherNames {
   /** @deprecated */ validator?: Problem<"Describe the input with field, as in { input: { slug: field.text() }, run: ... }. Pakshi checks it.">;
 }
 
-type Later = PromiseLike<any> | AsyncIterable<any> | ReadableStream;
+type Later = PromiseLike<unknown> | AsyncIterable<unknown> | ReadableStream<unknown>;
 type IsAny<T> = 0 extends 1 & T ? true : false;
 /** The names under which an answer has something that isn't there yet, a few steps deep. */
 type LaterIn<T, Steps extends 0[] = [0, 0, 0]> = Steps extends [0, ...infer Rest extends 0[]]

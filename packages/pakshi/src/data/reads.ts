@@ -14,6 +14,7 @@ import type {
   Problem,
   Read,
   ReadOne,
+  Rule,
   Scalar,
   Say,
   Simplify,
@@ -34,14 +35,14 @@ export type Page<T, Total extends boolean = false> = {
  */
 export interface Everything<T> extends AsyncIterable<T>, PromiseLike<readonly T[]> {}
 
+export type FieldsOf<C> = C extends Collection ? C["fields"] : never;
+
 /** The currencies that the prices of a site are in. A read in any other one would find no amount. */
 export type PricedIn<D extends Collections> = {
-  [N in keyof D]: D[N] extends Collection<any, infer F, any, any>
+  [N in keyof D]: D[N] extends Collection<Collection["made"], infer F>
     ? {
-        [K in keyof F]: F[K] extends Field<"price", infer Value, any, any, any, any, any, any>
-          ? Value extends { readonly currency: infer Cur }
-            ? Cur
-            : never
+        [K in keyof F]: F[K] extends Field<"price", { readonly currency: infer Cur }, unknown>
+          ? Cur
           : never;
       }[keyof F]
     : never;
@@ -154,7 +155,6 @@ export type With<
   : [I, S] extends [never, never]
     ? ReadOne<C, false, L, Whole>
     : Added<Selected<ReadOne<C, false, L, Whole>, S>, All, I>;
-type FieldsOf<C> = C extends Collection<any, infer F, any, any> ? F : never;
 type TimePart = "day" | "week" | "month" | "year";
 type Moment<M, F extends Fields> =
   | { [K in keyof F]: F[K] extends { kind: "date" | "datetime" } ? K : never }[keyof F]
@@ -163,7 +163,7 @@ type Moment<M, F extends Fields> =
 type Grouping<F extends Fields> = {
   [K in Scalar<F>]: F[K]["kind"] extends "money" | "datetime"
     ? never
-    : F[K] extends Field<any, infer V, any, any, any, any>
+    : F[K] extends Field<string, infer V, unknown>
       ? V extends readonly unknown[]
         ? never
         : K
@@ -171,7 +171,7 @@ type Grouping<F extends Fields> = {
 }[Scalar<F>];
 /** What `by` takes: a field, or a part of a day or a moment. */
 type By<C, Hidden> =
-  C extends Collection<infer M, infer F, any, infer O>
+  C extends Collection<infer M, infer F, readonly Rule[], infer O>
     ? | Exclude<Grouping<F> | (O extends true ? "accountId" : never), Hidden>
       | { readonly [K in TimePart]?: Exclude<Moment<M, F>, Hidden> }
     : never;
@@ -185,7 +185,7 @@ type NamedBy<C, Group> = Group extends keyof FieldsOf<C>
     : { readonly [K in keyof Group]-?: string | null };
 type GroupOf<C, B> = B extends readonly (infer Group)[] ? Joined<NamedBy<C, Group>> : unknown;
 type Summed<X> =
-  X extends Field<"money", infer V, any, any, any, any>
+  X extends Field<"money", infer V, unknown>
     ? V
     : X extends { kind: "amount" }
       ? readonly Money[]
