@@ -1,15 +1,16 @@
 import { type PressedBy, shopCollections, type SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type { activity } from "@repo/kernel/contract";
 import type { InputOf } from "@repo/module/contract";
 import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
 import { expect, it } from "vitest";
 
-import { inDatabase } from "../support/database.ts";
+import { jobVersions } from "../../src/modules.ts";
+import { inDatabase, rows } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
-  deliverJob,
   handlersSeen,
   openAsColleague,
   openAsOwner,
@@ -298,6 +299,22 @@ it("forgets an email to somebody without an account with their record, or an acc
     JSON.stringify(await inDatabase((sql) => sql.exec("SELECT * FROM pakshi_activity").toArray())),
   ).not.toMatch(/ravi|mira/iu);
 });
+
+async function deliverJob(job: {
+  readonly id: string;
+  readonly name: string;
+  readonly payload: Json;
+}) {
+  await rows(
+    `INSERT INTO pakshi_jobs (id, name, payload, payload_version, due_at, revision) VALUES (?, ?, ?, ?, 0, ?)`,
+    job.id,
+    job.name,
+    JSON.stringify(job.payload),
+    jobVersions.get(job.name) ?? null,
+    crypto.randomUUID(),
+  );
+  await settle();
+}
 
 const failToSend = (id: string, to: string) =>
   deliverJob({
