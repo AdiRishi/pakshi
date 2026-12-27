@@ -49,6 +49,7 @@ const claim = Effect.fnUntraced(function* (
     sql`UPDATE OR IGNORE accounts_in_groups SET account_id = ${account} WHERE account_id = ${person}`,
     ...(yield* moveHistory(person, account)),
     (yield* Files).forget("accounts", [person]),
+    sql`INSERT INTO accounts_merged_guests (guest_id, account_id) VALUES (${person}, ${account})`,
     sql`DELETE FROM accounts WHERE id = ${person}`,
   ]);
 });

@@ -19,6 +19,7 @@ export const migrations: Migrations = [
       is_exception INTEGER NOT NULL DEFAULT 0 CHECK (is_exception IN (0, 1)), blocked_at INTEGER,
       joined_at INTEGER, invited_at INTEGER, unfinished_since INTEGER,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+      folded TEXT NOT NULL DEFAULT '{}',
       CHECK (may_sign_in = 0 OR email IS NOT NULL OR user_id IS NOT NULL)) STRICT`,
     "CREATE UNIQUE INDEX accounts_address ON accounts (email) WHERE user_id IS NULL",
     "CREATE INDEX accounts_by_email ON accounts (email)",
@@ -27,6 +28,12 @@ export const migrations: Migrations = [
     `CREATE TABLE accounts_former_addresses (
       account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
       address TEXT NOT NULL, PRIMARY KEY (account_id, address)) STRICT, WITHOUT ROWID`,
+    "CREATE INDEX accounts_former_by_address ON accounts_former_addresses (address)",
+    `CREATE TABLE accounts_merged_guests (
+      guest_id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      CHECK (guest_id <> account_id)) STRICT, WITHOUT ROWID`,
+    "CREATE INDEX accounts_merged_guests_of ON accounts_merged_guests (account_id)",
     /* The mailboxes of whoever is blocked. One has many addresses, and none makes a new account. */
     `CREATE TABLE accounts_blocked_inboxes (
       inbox TEXT NOT NULL,
@@ -57,8 +64,6 @@ export const migrations: Migrations = [
       expires_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT`,
     `CREATE INDEX accounts_codes_for ON accounts_codes (identifier)`,
     `CREATE INDEX accounts_codes_expire ON accounts_codes (expires_at)`,
-  ],
-  [
     /*
      * Better Auth writes these too. `made` says in JSON where a passkey was made, so both are one
      * write. The key is the public one, so nobody can sign in with a copy of the database.
@@ -69,10 +74,6 @@ export const migrations: Migrations = [
       credential_id TEXT NOT NULL UNIQUE, counter INTEGER NOT NULL, device_type TEXT NOT NULL,
       backed_up INTEGER NOT NULL, transports TEXT, created_at TEXT NOT NULL, aaguid TEXT) STRICT`,
     `CREATE INDEX accounts_passkeys_of ON accounts_passkeys (account_id)`,
-  ],
-  /* An import asks for each row who had its address before. */
-  ["CREATE INDEX accounts_former_by_address ON accounts_former_addresses (address)"],
-  [
     /* Marks of the browsers and networks from which somebody has signed in. Whoever comes from one of
        them still gets a code after strangers have asked for too many. */
     `CREATE TABLE accounts_places (
@@ -87,8 +88,6 @@ export const migrations: Migrations = [
       asked_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_open_codes_asked_at ON accounts_open_codes (asked_at)`,
     `CREATE INDEX accounts_open_codes_mark ON accounts_open_codes (mark)`,
-  ],
-  [
     /* Staff make them, such as "Wholesale". */
     `CREATE TABLE accounts_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE accounts_in_groups (
@@ -96,11 +95,8 @@ export const migrations: Migrations = [
       account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
       PRIMARY KEY (group_id, account_id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_in_groups_of ON accounts_in_groups (account_id)`,
-  ],
-  [
-    "ALTER TABLE accounts ADD COLUMN folded TEXT NOT NULL DEFAULT '{}'",
     "CREATE INDEX accounts_to_index ON accounts (id) WHERE folded = '{}'",
     ...textIndex("accounts"),
+    "CREATE TABLE accounts_erased (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID",
   ],
-  ["CREATE TABLE accounts_erased (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID"],
 ];

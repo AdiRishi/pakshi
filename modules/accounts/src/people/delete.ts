@@ -14,6 +14,22 @@ export const rememberJob = job("accounts.remember_erasure", { id: Schema.String 
 export const rememberErasure = ({ id }: typeof rememberJob.payloadSchema.Type) =>
   Bucket.use((bucket) => Effect.asVoid(Effect.promise(() => bucket.put(erasedAccounts + id, ""))));
 
+const readIds = rowsOf(rememberJob.payloadSchema);
+
+/** A backup can predate the merge and still identify the person by a guest ID. */
+const recordErasure = Effect.fnUntraced(function* (accountId: string) {
+  const { sql } = yield* Database;
+  const erased = yield* readIds(sql`INSERT OR IGNORE INTO accounts_erased (id)
+    SELECT ${accountId} UNION ALL
+    SELECT guest_id FROM accounts_merged_guests WHERE account_id = ${accountId}
+    RETURNING id`);
+  const jobs = yield* Jobs;
+  return [
+    ...(yield* Effect.forEach(erased, (person) => jobs.save(rememberJob, person))),
+    ...(yield* (yield* Events).save("account.deleted", { accountId })),
+  ];
+});
+
 /** Deletes a person and everything that belongs to them, and tells the site. */
 const erase = Effect.fn("erase")(function* (
   id: string,
@@ -35,23 +51,14 @@ const erase = Effect.fn("erase")(function* (
         sql`DELETE FROM accounts_codes WHERE identifier IN
           (SELECT ${codePrefix("sign-in")} || value FROM (${addresses}))
           OR instr(identifier, ${`${codePrefix("change-email")}${id.toLowerCase()} `}) = 1`,
-        // Their sessions go with it, and what Google calls them.
+        ...(restoring ? [] : yield* recordErasure(id)),
         sql`DELETE FROM accounts WHERE id = ${id}`,
-        ...(restoring
-          ? []
-          : [
-              sql`INSERT OR IGNORE INTO accounts_erased VALUES (${id})`,
-              yield* (yield* Jobs).save(rememberJob, { id }),
-              ...(yield* (yield* Events).save("account.deleted", { accountId: id })),
-            ]),
       ]);
     }),
   );
 });
 
 export const deleteAccount = (id: string, version?: string) => erase(id, version, false);
-
-const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /** The deletion job can still be waiting for R2 when a command asks. */
 export const erasedIds = Effect.gen(function* () {
@@ -75,6 +82,8 @@ export const erasedIds = Effect.gen(function* () {
 /** Runs the same hooks as an erasure, without telling the site's code a second time. */
 export const eraseAgain = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const people = yield* readIds(sql`SELECT id FROM accounts_erased INNER JOIN accounts USING (id)`);
+  // Before verification, an app profile can share the guest's address but cannot erase purchases by email.
+  const people = yield* readIds(sql`SELECT id FROM accounts_erased INNER JOIN accounts USING (id)
+    ORDER BY accounts.user_id IS NULL`);
   for (const person of people) yield* erase(person.id, undefined, true);
 });
