@@ -2,10 +2,8 @@ import { organization } from "@repo/cloud-contract/organization";
 import { isEmailAddress, isEmailDomain } from "@repo/definition/values";
 import { Hostname } from "@repo/deploy";
 import { Prompt } from "effect/cli";
-import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
@@ -15,42 +13,6 @@ import { Organization } from "../hosted-workers.ts";
 export class HostError extends Schema.TaggedError<HostError, { readonly brand: unique symbol }>(
   "@pakshi/cli/HostError",
 )("HostError", { message: Schema.String, advice: Schema.optionalKey(Schema.String) }) {}
-
-const permissions = [
-  "Workers Scripts",
-  "Workers KV Storage",
-  "Workers R2 Storage",
-  "Vectorize",
-  "Artifacts",
-  "Email Sending",
-  "Workers Routes",
-  "DNS",
-  "SSL and Certificates",
-];
-const reads = ["Workers Observability", "Zone"];
-
-export const tokenFor = Effect.fnUntraced(function* (name: string) {
-  const token = yield* Config.Redacted("CLOUDFLARE_API_TOKEN").pipe(Config.withDefault(null));
-  if (token && Redacted.value(token).trim()) return token;
-  const groups = [...permissions, ...reads].map((title) => ({
-    key: title.toLowerCase().replaceAll(" ", "_"),
-    type: reads.includes(title) ? "read" : "edit",
-  }));
-  const link = `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify(groups))}&name=${name}`;
-  yield* Console.error(
-    [
-      "Create an account token for Pakshi. Limit its zone permissions to the domain you will use.",
-      link,
-      `Allow edits to ${permissions.join(", ")}. Allow reads of ${reads.join(" and ")}.`,
-      "Only the engine keeps the token. Set CLOUDFLARE_API_TOKEN to run the command without typing it again.",
-    ].join("\n"),
-  );
-  if (!(yield* (yield* Stdio.Stdio).stdinIsTerminal))
-    return yield* new HostError({ message: "Set CLOUDFLARE_API_TOKEN and run the command again." });
-  const secret = yield* Prompt.run(Prompt.Hidden({ message: "Cloudflare account token" }));
-  if (!Redacted.value(secret)) return yield* new HostError({ message: "The token was empty." });
-  return secret;
-});
 
 export const questions = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio;

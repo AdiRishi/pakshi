@@ -26,8 +26,15 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { checkAccount, installed, createDirectory, zonesOfToken } from "../host/account.ts";
-import { checkDomain } from "../host/domain.ts";
+import { engineToken, hostAccess, type HostAccess } from "../host/access.ts";
+import {
+  checkAccount,
+  checkWebsite,
+  installed,
+  createDirectory,
+  zonesOfToken,
+} from "../host/account.ts";
+import { checkDomain, hostingDomain } from "../host/domain.ts";
 import {
   administrator,
   askDomains,
@@ -35,7 +42,6 @@ import {
   confirm,
   HostError,
   questions,
-  tokenFor,
 } from "../host/questions.ts";
 import { prepareHosted } from "../hosted.ts";
 import type { Answer } from "../output.ts";
@@ -43,12 +49,17 @@ import { readRuntime } from "../runtime.ts";
 import { cf } from "../sign-in.ts";
 
 const { HOME, PATH } = process.env;
-const publish = (folder: string, account: string, token: Redacted.Redacted, first: boolean) =>
+const publish = (
+  folder: string,
+  account: string,
+  installer: Redacted.Redacted,
+  secret?: Redacted.Redacted,
+) =>
   Effect.tryPromise({
     try: async (signal) => {
       const args = [cf, "deploy", "--prebuilt"];
-      if (first) {
-        await writeFile(join(folder, "engine.env"), "TOKEN=$CLOUDFLARE_API_TOKEN\n");
+      if (secret) {
+        await writeFile(join(folder, "engine.env"), "TOKEN=$PAKSHI_ENGINE_TOKEN\n");
         args.push("--secrets-file", "engine.env");
       }
       await promisify(execFile)(process.execPath, args, {
@@ -58,14 +69,21 @@ const publish = (folder: string, account: string, token: Redacted.Redacted, firs
           HOME,
           PATH,
           CI: "1",
+          XDG_CONFIG_HOME: folder,
+          XDG_CACHE_HOME: folder,
           CLOUDFLARE_ACCOUNT_ID: account,
-          CLOUDFLARE_API_TOKEN: Redacted.value(token),
+          CLOUDFLARE_API_TOKEN: Redacted.value(installer),
+          ...(secret && { PAKSHI_ENGINE_TOKEN: Redacted.value(secret) }),
         },
       });
     },
     catch: () =>
       new HostError({
-        message: `Cloudflare couldn't publish the ${basename(folder)}. Check the token and the account's Workers for Platforms and R2 subscriptions.`,
+        message: `Cloudflare couldn't confirm publication of the ${basename(folder)}. Check your permissions and the account's Workers for Platforms and R2 subscriptions.`,
+        ...(secret && {
+          advice:
+            "Check the engine's TOKEN secret before retrying. Keep the new token if it may already be in use.",
+        }),
       }),
   });
 
@@ -113,8 +131,8 @@ type Action =
   | { kind: "admin"; email: string }
   | { kind: "token" };
 
-const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: Redacted.Redacted) {
-  const { account, zones } = yield* zonesOfToken;
+const run = Effect.fnUntraced(function* (prefix: string, action: Action, access: HostAccess) {
+  const { account, zones } = yield* zonesOfToken(access.kind === "browser");
   const work = Effect.gen(function* () {
     yield* Console.error(`Checking ${prefix} in Cloudflare account ${account}.`);
     const saved = yield* installed(prefix);
@@ -130,10 +148,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
       yield* Console.error("The saved sign-in domains include an invalid email domain.");
       values = { ...values, domains: yield* askDomains(ask) };
     }
-    const [{ directory, website, live, main }, domain] = yield* Effect.all(
-      [checkAccount(prefix, saved), checkDomain(zones, sitesDomain, prefix, !!saved)],
-      { concurrency: 2 },
-    );
+    const domain = yield* hostingDomain(zones, sitesDomain);
     if (saved && saved.domainsZone !== domain.domainsZone)
       return yield* new HostError({
         message:
@@ -141,21 +156,46 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
       });
     const address = `https://${domain.hostname}`;
     const engine = `${prefix}-engine`;
+    const target = `Installation ${prefix}, Cloudflare account ${account}, zone ${domain.zone.name} ${domain.zone.id}.`;
+    const approve = (what: string) => confirm(ask, prefix, `${target}\n${what}`);
+    const tokenUse =
+      access.kind === "browser"
+        ? [
+            "Create an account token for the engine to edit Workers Scripts, R2, Vectorize and Artifacts and read Workers Observability.",
+            ...(domain.domainsZone
+              ? [`Allow it to edit SSL and Certificates for ${sitesDomain}.`]
+              : []),
+          ].join("\n")
+        : "Store the supplied account token in the engine.";
     if (action.kind === "token") {
-      yield* confirm(ask, prefix, `Give ${engine} this new token for ${address}.`);
+      if (access.kind === "account")
+        yield* Effect.all(
+          [
+            checkAccount(prefix, saved),
+            checkWebsite(prefix, true),
+            checkDomain(domain, prefix, true),
+          ],
+          { concurrency: 3 },
+        );
+      yield* approve(`Replace the account token for ${engine} at ${address}.\n${tokenUse}`);
+      const token = yield* engineToken(access, engine, domain.domainsZone);
       yield* call({
         doing: "replace the engine's token",
         permission: "Workers Scripts: Edit",
         method: "PUT",
         path: at`/accounts/${account}/workers/scripts/${engine}/secrets`,
         body: { type: "secret_text", name: "TOKEN", text: Redacted.value(token) },
-        answer: Schema.Unknown,
+        once: true,
+        answer: Schema.Struct({
+          name: Schema.Literal("TOKEN"),
+          type: Schema.Literal("secret_text"),
+        }),
       }).pipe(
         Effect.mapError(
           () =>
             new HostError({
-              message:
-                "Cloudflare didn't confirm the replacement. Keep the old token and try again.",
+              message: "Cloudflare didn't confirm the replacement. Keep both tokens.",
+              advice: `Run \`npx @pakshi/cli host token --name ${prefix}\` again and test the replacement before revoking either token.`,
             }),
         ),
       );
@@ -165,6 +205,12 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
       };
     }
 
+    if (saved && !saved.hasToken && action.kind === "host")
+      return yield* new HostError({
+        message: "The engine's TOKEN secret is missing.",
+        advice: `Run \`npx @pakshi/cli host token --name ${prefix}\` before continuing.`,
+      });
+    const { website, live, main } = yield* checkWebsite(prefix, !!saved);
     let admin: string | null = null;
     if (action.kind === "admin") {
       if (!live || main !== address)
@@ -175,12 +221,21 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
       admin = yield* administrator(action.email);
     } else if (!live || main !== address)
       admin = yield* administrator(yield* ask("What is the first administrator's email address?"));
+    const setup =
+      action.kind === "host"
+        ? yield* Effect.all(
+            {
+              directory: checkAccount(prefix, saved),
+              domain: checkDomain(domain, prefix, !!saved),
+            },
+            { concurrency: 2 },
+          )
+        : null;
     if (!saved) {
-      yield* confirm(
-        ask,
-        prefix,
+      yield* approve(
         [
           `Install Pakshi for ${values.name} at ${address}. ${admin} will be an administrator.`,
+          tokenUse,
           `Cloudflare will host the sites, Studio, storage and email under ${sitesDomain}. Charges can apply.`,
           domain.domainsZone
             ? "Use this zone only for Pakshi. All customer domains will go to the edge."
@@ -189,8 +244,11 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
         ].join("\n"),
       );
     }
+    if (saved && !admin && access.kind === "browser")
+      yield* approve(`Update ${address} and keep the current engine token.`);
     if (admin && saved) {
-      yield* confirm(ask, prefix, `Make ${admin} an administrator of ${address}.`);
+      const operation = action.kind === "admin" ? "Make" : "Resume installation and make";
+      yield* approve(`${operation} ${admin} an administrator of ${address}.`);
       if (live)
         yield* setSecret(
           website,
@@ -198,8 +256,8 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
           ["ADMINISTRATOR"],
         );
     }
-    if (action.kind === "host") {
-      const directoryId = directory ?? (yield* createDirectory(prefix));
+    if (action.kind === "host" && setup) {
+      const directoryId = setup.directory ?? (yield* createDirectory(prefix));
       const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
       const prepared = yield* Effect.tryPromise({
         try: () =>
@@ -219,11 +277,12 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
       });
       const build = yield* readBuild(prepared.site);
       yield* Console.error("Publishing the engine and preparing storage for the projects.");
-      yield* publish(prepared.engine, account, token, !saved);
+      const secret = saved ? undefined : yield* engineToken(access, engine, domain.domainsZone);
+      yield* publish(prepared.engine, account, access.token, secret);
       yield* Console.error("Publishing the edge that answers for sites and Studio.");
-      yield* publish(prepared.edge, account, token, false);
+      yield* publish(prepared.edge, account, access.token);
       yield* Console.error(`Connecting the addresses and enabling email from mail.${sitesDomain}.`);
-      yield* domain.connect;
+      yield* setup.domain.connect;
       yield* Console.error(`Publishing the website for ${values.name}.`);
       if (!live && admin) {
         for (const [name, value] of Object.entries({
@@ -277,18 +336,20 @@ const command = Effect.fnUntraced(function* (name: string, action: Action) {
     return yield* new HostError({
       message: "Use 1 to 17 lowercase letters or digits for the installation name.",
     });
-  const token = yield* tokenFor(name);
-  return yield* run(name, action, token).pipe(
+  const access = yield* hostAccess(action.kind);
+  const { token } = access;
+  return yield* run(name, action, access).pipe(
     Effect.scoped,
     Effect.provideService(Progress, (step) => Console.error(`${step} ...`)),
     Effect.provide(Cloudflare.layer),
     Effect.provideService(Credentials, { token: Effect.succeed(token) }),
     Effect.provide(FetchHttpClient.layer),
     Effect.mapError((error) => {
+      const subject = access.kind === "browser" ? "Cloudflare sign-in" : "account token";
       let reason = error.message;
       if (error._tag === "PermissionMissing")
-        reason = `The account token needs "${error.permission}" to ${error.doing}.`;
-      if (error._tag === "SignInNeeded") reason = `${error.reason} Check the account token.`;
+        reason = `The ${subject} needs "${error.permission}" to ${error.doing}.`;
+      if (error._tag === "SignInNeeded") reason = `${error.reason} Check the ${subject}.`;
       const advice = error instanceof HostError ? error.advice : undefined;
       return new HostError({
         message: `${reason.replaceAll(Redacted.value(token), "[hidden]")} ${advice ?? "Run the same command again to continue."}`,

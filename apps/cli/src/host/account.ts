@@ -9,6 +9,7 @@ import {
   lookAtSite,
 } from "@repo/deploy";
 import { at, call, findBucket, listVectors, orNull, requestIn } from "@repo/deploy/shared";
+import { Prompt } from "effect/cli";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -19,26 +20,51 @@ import { HostError } from "./questions.ts";
 const Zone = Schema.Struct({
   id: AccountId,
   name: Hostname,
-  account: Schema.Struct({ id: AccountId }),
+  account: Schema.Struct({ id: AccountId, name: Schema.optionalKey(Schema.String) }),
 });
 
-export const zonesOfToken = Effect.gen(function* () {
+export const zonesOfToken = Effect.fnUntraced(function* (interactive: boolean) {
   const id = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(null));
-  const zones = yield* call({
-    doing: "find the active zone for Pakshi",
-    permission: "Zone: Read",
-    method: "GET",
-    path: at`/zones`,
-    query: { status: "active", per_page: "50", ...(id && { "account.id": id }) },
-    answer: Schema.Array(Zone),
-  });
-  const account = zones[0]?.account.id;
-  if (!account || (id && id !== account) || zones.some((zone) => zone.account.id !== account))
-    return yield* new HostError({
-      message:
-        "Give the token access to one active zone in one account. Set CLOUDFLARE_ACCOUNT_ID to choose an account.",
+  const zones: (typeof Zone.Type)[] = [];
+  for (let page = 1; ; page++) {
+    const found = yield* call({
+      doing: "find the active zone for Pakshi",
+      permission: "Zone: Read",
+      method: "GET",
+      path: at`/zones`,
+      query: {
+        status: "active",
+        page: String(page),
+        per_page: "50",
+        ...(id && { "account.id": id }),
+      },
+      answer: Schema.Array(Zone),
     });
-  return { account, zones };
+    zones.push(...found);
+    if (found.length < 50) break;
+  }
+  const accounts = new Map(zones.map(({ account }) => [account.id, account.name]));
+  const first = zones[0];
+  if (!first || (id && !accounts.has(id)))
+    return yield* new HostError({
+      message: "Your Cloudflare sign-in has no active zone in the selected account.",
+    });
+  let account = id || first.account.id;
+  if (!id && accounts.size > 1) {
+    if (!interactive)
+      return yield* new HostError({ message: "Set CLOUDFLARE_ACCOUNT_ID to choose one account." });
+    account = yield* Prompt.run(
+      Prompt.Select({
+        message: "Which Cloudflare account will host Pakshi?",
+        choices: Array.from(accounts, ([value, name]) => ({
+          title: name ?? value,
+          value,
+          description: value,
+        })),
+      }),
+    );
+  }
+  return { account, zones: zones.filter((zone) => zone.account.id === account) };
 });
 
 export const occupied = (name: string) =>
@@ -48,6 +74,7 @@ export const occupied = (name: string) =>
 
 const Binding = Schema.Struct({
   name: Schema.String,
+  type: Schema.optionalKey(Schema.String),
   text: Schema.optionalKey(Schema.String),
   json: Schema.optionalKey(Schema.Unknown),
 });
@@ -78,7 +105,7 @@ export const installed = Effect.fnUntraced(function* (prefix: string) {
     bindings.get("ORGANIZATION")?.json,
   ).pipe(Effect.mapError(() => occupied(worker)));
   if (bindings.get("ACCOUNT")?.text !== (yield* Account).id) return yield* occupied(worker);
-  return { ...saved, values };
+  return { ...saved, values, hasToken: bindings.get("TOKEN")?.type === "secret_text" };
 });
 
 const Directory = Schema.Struct({ id: Schema.String, title: Schema.String });
@@ -94,6 +121,18 @@ export const createDirectory = Effect.fnUntraced(function* (name: string) {
   })).id;
 });
 
+export const checkWebsite = Effect.fnUntraced(function* (prefix: string, updating: boolean) {
+  const website = `${prefix}-website`;
+  const site = yield* lookAtSite(website);
+  yield* checkOwner(site);
+  if (!updating && (site.site || site.runtime)) return yield* occupied(website);
+  return {
+    website,
+    live: !!site.site?.label,
+    main: site.runtime?.live?.bindings?.find((binding) => binding.name === addressBinding)?.text,
+  };
+});
+
 export const checkAccount = Effect.fnUntraced(function* (
   prefix: string,
   saved: Effect.Success<ReturnType<typeof installed>>,
@@ -101,10 +140,9 @@ export const checkAccount = Effect.fnUntraced(function* (
   const { id } = yield* Account;
   const { edge, sites, runtimes, siteCandidates, previews, builds } = namesFor(prefix);
   const website = `${prefix}-website`;
-  const { worker, site, spaces, bucket, workflows, backups, directories } = yield* Effect.all(
+  const { worker, spaces, bucket, workflows, backups, directories } = yield* Effect.all(
     {
       worker: settings(edge),
-      site: lookAtSite(website),
       spaces: call({
         doing: "check Workers for Platforms",
         permission: "Workers Scripts: Edit",
@@ -135,8 +173,6 @@ export const checkAccount = Effect.fnUntraced(function* (
     },
     { concurrency: 5 },
   );
-  yield* checkOwner(site);
-  if (!saved && (site.site || site.runtime)) return yield* occupied(website);
   if (worker && (!saved || worker.get("INSTALLATION")?.text !== prefix))
     return yield* occupied(edge);
   if (backups && !saved) return yield* occupied(`${prefix}-backups`);
@@ -165,10 +201,5 @@ export const checkAccount = Effect.fnUntraced(function* (
     );
     if (conflict) return yield* occupied(conflict.namespace_name);
   }
-  return {
-    directory,
-    website,
-    live: !!site.site?.label,
-    main: site.runtime?.live?.bindings?.find((binding) => binding.name === addressBinding)?.text,
-  };
+  return directory;
 });

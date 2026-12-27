@@ -52,6 +52,7 @@ export const at = (texts: TemplateStringsArray, ...parts: readonly (string | Api
 
 /** What the API token needs, in the words of Cloudflare's dashboard. */
 export type Permission =
+  | "Account API Tokens: Edit"
   | "Account Settings: Read"
   | "Artifacts: Edit"
   | "DNS: Edit"
