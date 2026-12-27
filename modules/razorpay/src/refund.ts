@@ -26,12 +26,6 @@ function standingOf({
   return { state: "processing" };
 }
 
-/** Razorpay deducts a dispute when it is lost, and for some banks when it starts. */
-const deducted = ({ status, amount, amount_deducted }: typeof objects.Dispute.Type) => {
-  if (status === "won" || status === "closed") return 0;
-  return amount_deducted || (status === "lost" ? amount : 0);
-};
-
 const ourName = ({ notes }: typeof objects.Refund.Type) => objects.ourNotes(notes).pakshi_refund;
 
 /** Razorpay can't look for the disputes of one payment, so this reads all since it was made. */
@@ -106,26 +100,35 @@ export function refunds(api: RazorpayApi) {
         { concurrency: "unbounded" },
       );
       const processed = sentBack.filter(({ status }) => status === "processed");
-      const taken = disputes.filter(
-        (dispute) =>
-          (deducted(dispute) > 0 || dispute.status === "won") &&
-          // Razorpay can write a lost dispute down as a refund too, and it took the money once:
-          // https://razorpay.com/docs/payments/refunds/auto-refunds#identify-auto-refunds
-          !processed.some(
+      const taken = processed.map((one) =>
+        entry(ourName(one) ?? one.id, "refund", one.amount, one),
+      );
+      for (const dispute of disputes) {
+        const { id, status, amount, currency, amount_deducted, base_currency } = dispute;
+        if (status === "won") {
+          taken.push(entry(id, "dispute", amount, dispute, "won"));
+          continue;
+        }
+        const lost = status === "lost";
+        if (status === "closed" || (!lost && !amount_deducted)) continue;
+
+        // Razorpay debits the merchant in base_currency, even when the buyer paid in another currency.
+        const units = base_currency === currency && amount_deducted ? amount_deducted : amount;
+        // Razorpay can also report a lost dispute as a refund.
+        if (
+          lost &&
+          processed.some(
             (refund) =>
               ourName(refund) === undefined &&
-              refund.amount === deducted(dispute) &&
+              refund.currency === currency &&
+              refund.amount === units &&
               refund.created_at >= dispute.created_at,
-          ),
-      );
-      return [
-        ...processed.map((one) => entry(ourName(one) ?? one.id, "refund", one.amount, one)),
-        ...taken.map((one) => {
-          const { id, status, amount } = one;
-          const isDecided = status === "won" || status === "lost";
-          return entry(id, "dispute", deducted(one) || amount, one, isDecided ? status : null);
-        }),
-      ];
+          )
+        )
+          continue;
+        taken.push(entry(id, "dispute", units, dispute, lost ? "lost" : null));
+      }
+      return taken;
     }),
   };
 }

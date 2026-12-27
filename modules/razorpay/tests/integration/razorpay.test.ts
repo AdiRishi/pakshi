@@ -234,6 +234,35 @@ it("refunds once, and counts a lost dispute once", async () => {
   );
 });
 
+it("counts a sterling dispute once when Razorpay debits the merchant in rupees", async () => {
+  const razorpay = new PretendRazorpay();
+  const { run } = new Connection(razorpay);
+  const checkout = checkoutOf("GBP");
+  await run(provider.open(checkout));
+  razorpay.pay(checkout.id);
+  const paid = await run(provider.look(checkout));
+  if (paid?.state !== "paid") throw new Error("Expected a paid order.");
+
+  const claim = { amount: 300, currency: "GBP", created_at: now.getTime() / 1000 };
+  const dispute = {
+    ...claim,
+    id: "disp_1",
+    payment_id: paid.reference,
+    status: "open",
+    base_currency: "INR",
+    amount_deducted: 33_000,
+  };
+  razorpay.disputes.push(dispute);
+  const taken = () => run(provider.takenBack(paid.reference));
+  const amount = { minorUnits: 300, currency: "GBP" };
+  expect(await taken()).toMatchObject([{ why: "dispute", amount, decided: null }]);
+
+  dispute.status = "lost";
+  expect(await taken()).toMatchObject([{ why: "dispute", amount, decided: "lost" }]);
+  razorpay.refunds.push({ ...claim, id: "rfnd_1", status: "processed", notes: [] });
+  expect(await taken()).toMatchObject([{ why: "refund", amount }]);
+});
+
 it("reads who a notice is about", async () => {
   const { run } = new Connection(new PretendRazorpay());
   const about = async (payload: Payload) => run(provider.readNotice(await signed(payload)));
