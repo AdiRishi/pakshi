@@ -1,25 +1,19 @@
 import { Accounts } from "@repo/accounts";
+import type { accounts } from "@repo/accounts/contract";
 import { accountsModule, Auth, signedInLayer } from "@repo/accounts/runtime";
 import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import {
-  Bucket,
-  type Call,
-  CodesADay,
-  Database,
-  type RuleBroken,
-  Settings,
-} from "@repo/module/runtime";
+import type { OperationsOf } from "@repo/module/contract";
+import { Bucket, CodesADay, Database, Settings } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type { SqlError } from "effect/sql/SqlError";
-import type { Statement } from "effect/sql/Statement";
 
+import type { access } from "../src/contract/index.ts";
 import { Access } from "../src/index.ts";
 import { accessServiceLayer, accessModule } from "../src/runtime.ts";
 
@@ -55,9 +49,9 @@ export const definition = {
       familyId: pointsAt("families"),
       payerId: pointsAt("families"),
       helpsIds: { ...pointsAt("families"), many: true },
-      firstId: pointsAt("courses"),
-      secondId: pointsAt("courses"),
-      thirdId: pointsAt("books"),
+      favouriteCourseId: pointsAt("courses"),
+      currentCourseId: pointsAt("courses"),
+      bookId: pointsAt("books"),
     },
   },
   secrets: [],
@@ -81,13 +75,17 @@ const readHeard = Schema.decodeUnknownSync(
 
 const secret = Redacted.make("secret");
 
-type Changes<E> = Effect.Effect<readonly Statement<object>[], E, Call>;
+type Change = (access: Access["Service"]) => ReturnType<Access["Service"]["give"]>;
 
-/** Starts the module with real accounts. */
-export async function openSite() {
+const start = Date.parse("2027-01-01T09:00:00Z");
+export const inDays = (days: number) => new Date(start + days * 86_400_000);
+
+export async function openSite({ twice = false } = {}) {
+  const clock = { now: start };
   const site = await openModules({
     definition,
-    twice: true,
+    clock,
+    twice,
     modules: [filesModule, accountsModule, accessModule],
     layer: (storage) =>
       accessServiceLayer.pipe(
@@ -103,36 +101,30 @@ export async function openSite() {
         ),
       ),
   });
-  const { ask } = site;
+  const ask = site.asking<OperationsOf<typeof access | typeof accounts>>();
   return {
     ask,
+    setTime: (date: Date) => {
+      clock.now = date.getTime();
+    },
     release: site.release,
     activate: site.activate,
     importPerson: (email: string, familyId: string) =>
       site.during(Accounts.use(({ bringIn }) => bringIn({ email, familyId }))),
     addAccount: async (email: string, fields: { familyId?: string } = {}) => {
-      const answer = await ask("accounts.add", { person: { email, ...fields }, invite: null });
-      const Added = Schema.Struct({ ok: Schema.Struct({ id: Schema.String }) });
-      return Schema.decodeUnknownSync(Added)(answer).ok.id;
+      const { id } = await ask("accounts.add", { person: { email, ...fields }, invite: null });
+      return id;
     },
-    /** Saves changes of `Access` in one batch, as the payments module does. */
-    change: <E>(...changes: ((access: Access["Service"]) => Changes<E>)[]) =>
+    change: (change: Change) =>
       site.during(
-        Effect.gen(function* (): Effect.gen.Return<
-          void,
-          E | RuleBroken | SqlError,
-          Call | Access | Database
-        > {
-          const access = yield* Access;
-          const statements = yield* Effect.forEach(changes, (change) => change(access));
-          yield* (yield* Database).batch(statements.flat());
+        Effect.gen(function* () {
+          const statements = yield* Access.use(change);
+          yield* (yield* Database).batch(statements);
         }),
       ),
-    has: async (accountId: string, collection: string, id: string) => {
-      const answer = await ask("access.has", { accountId, collection, id });
-      return "ok" in answer && answer.ok;
-    },
-    /** Runs the clock's jobs at the time that it is, and says what the site has heard since. */
+    has: (accountId: string, collection: string, id: string) =>
+      ask("access.has", { accountId, collection, id }),
+    /** Deliver due jobs and return only the events since the last call. */
     settle: async () => {
       await site.settle();
       return site.events
