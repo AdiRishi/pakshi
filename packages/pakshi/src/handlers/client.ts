@@ -7,6 +7,7 @@ import type { StepPlace } from "../calling/cloudflare-workflows.ts";
 import {
   currentContext,
   isInCheck,
+  isInQuery,
   originOf,
   runAsCheck,
   workflowsOf,
@@ -284,6 +285,10 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
               `A site.check() only looks, so it can't start the workflow ${name}. Start it in site.on(), once the entry is saved.`,
             );
           if (context.onlyLooks) throw previewRedirect(context);
+          if (isInQuery())
+            throw new Error(
+              `A query can run every time the page loads, so it can't start the workflow "${name}". Start it in an action() or a site.on() handler.`,
+            );
           const params = {
             workflow,
             inputVersion: await inputVersion(),
