@@ -46,7 +46,7 @@ export async function removePerson(by: By, person: string) {
   const known = await site.system.data.removals.get({ person });
   if (known) {
     await save(by, (data) => data.removals.update(known.id, { blockedAt: null, stoppedAt: null }));
-    return goOn(known.id);
+    return startRemoval(known.id);
   }
   const account = await site.system.accounts.get({ id: person });
   if (!account) throw hasChanged();
@@ -118,17 +118,20 @@ async function remove(
     );
     noteIn(data, by.actor, { what: "person.removed", about: email });
   });
-  await goOn(id);
+  await startRemoval(id);
 }
 
-/** What takes seconds is done when the page answers. The workflow does the rest, and all that failed. */
-async function goOn(id: string) {
+async function startRemoval(id: string) {
+  await tryFinishRemoval(id);
+  await clearStudios.start({}, { id: crypto.randomUUID() });
+}
+
+async function tryFinishRemoval(id: string) {
   try {
     await finishRemoval(id);
   } catch (error) {
-    console.error("A removal goes on in a moment.", error);
+    console.error("A removal couldn't finish. The next cleanup will retry it.", error);
   }
-  await clearStudios.start({}, { id: crypto.randomUUID() });
 }
 
 /** Those whose previews end, or `null` for all. */
@@ -154,11 +157,7 @@ async function finishRemoval(id: string) {
 export async function finishRemovals() {
   const open = { or: [{ blockedAt: null }, { stoppedAt: null }] };
   for (const { id } of await site.system.data.removals.all({ where: open }))
-    try {
-      await finishRemoval(id);
-    } catch (error) {
-      console.error("A removal couldn't go on.", error);
-    }
+    await tryFinishRemoval(id);
 }
 
 /** Blocks an account, or gives `null` if somebody has erased it. */
@@ -248,7 +247,7 @@ export async function keepOut({ id, email }: { readonly id: string; readonly ema
       accounts: [...removal.accounts, { account: id }],
       blockedAt: null,
     });
-    await goOn(removal.id);
+    await tryFinishRemoval(removal.id);
     return true;
   }
   return false;
