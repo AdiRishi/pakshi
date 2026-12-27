@@ -217,7 +217,7 @@ it("keeps a course for somebody who has never signed in and whose bill another o
   ]);
 });
 
-it("moves a guest's paid access only after the app verifies their address", async () => {
+it("keeps a guest's paid course and notes on the existing app account after verification", async () => {
   await openSite({
     ...stable,
     pages: { signIn: "/login" },
@@ -228,37 +228,56 @@ it("moves a guest's paid access only after the app verifies their address", asyn
     (await askAsSite("access.has", { collection: "courses", id: "art" }, null, who)).json();
   expect(await canOpen(user)).toEqual({ ok: false });
   const { ok } = await startPlace({
+    title: "Riding course",
     every: null,
     opens: { courses: "all" },
     buyer: { name: "Ines", email: user.email, place: null },
   });
-  const deployer = await openDeployer(studioAddress);
-  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
-  expect(await canOpen(user)).toEqual({ ok: false });
+  assert.isDefined(ok);
   const staff = await openAsOwner();
+  await staff.call("money.record", {
+    payment: ok.id,
+    way: "cash",
+    day: new Date().toISOString().slice(0, 10),
+    buyer: null,
+  });
+  expect(await canOpen(user)).toEqual({ ok: false });
   const people = async () =>
     (await staff.call("accounts.list", { search: user.email, cursor: null })).items;
-  const guest = (await people()).find((who) => !who.hasAccount);
-  const about = { kind: "person", collection: null, id: guest?.id ?? "" } as const;
-  const { version } = await staff.call("accounts.open", { id: about.id });
+  const matches = await people();
+  const guest = matches.find((who) => !who.hasAccount);
+  const account = matches.find((who) => who.userId === user.id);
+  assert.isDefined(guest);
+  assert.isDefined(account);
+  const about = { kind: "person", collection: null, id: guest.id } as const;
+  const { version } = await staff.call("accounts.open", { id: guest.id });
   await staff.call("accounts.change", {
-    id: about.id,
+    id: guest.id,
     version,
     values: { school: "École du Nord" },
   });
-  await staff.call("notes.write", { about, text: "Collects the course book on Monday." });
+  const text = "Collects the course book on Monday.";
+  await staff.call("notes.write", { about, text });
+
   const verified = { ...user, emailVerified: true };
   expect(await canOpen(verified)).toEqual({ ok: true });
-  const [member] = await people();
+  expect(await people()).toMatchObject([{ id: account.id }]);
+  const member = await staff.call("accounts.open", { id: account.id });
+  const { data } = await staff.call("accounts.copy", { id: account.id, version: member.version });
+  expect(data).toMatchObject({
+    payments: [{ id: ok.id, title: "Riding course", state: "paid", amount: 1000, currency: "GBP" }],
+    access: [{ collection: "courses", entry: "all", kind: "payment" }],
+    notes: [{ text }],
+  });
   const atSchool = await staff.call("accounts.list", {
     search: "USER_INES",
     where: { school: { contains: "ecole" } },
     cursor: null,
   });
-  expect(atSchool.items).toMatchObject([{ id: member?.id }]);
-  expect(
-    await staff.call("notes.list", { about: { ...about, id: member?.id ?? "" } }),
-  ).toMatchObject([{ text: "Collects the course book on Monday." }]);
+  expect(atSchool.items).toMatchObject([{ id: account.id }]);
+  expect(await staff.call("notes.list", { about: { ...about, id: account.id } })).toMatchObject([
+    { text },
+  ]);
   expect(await canOpen({ ...verified, id: "user_other" })).toEqual({ ok: false });
   expect(await canOpen({ ...verified, email: "new@home.example" })).toEqual({ ok: true });
 });
