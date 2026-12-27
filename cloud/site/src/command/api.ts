@@ -1,4 +1,5 @@
 import {
+  AllowsProjectLogin,
   CloudApi,
   CommandTooOld,
   CurrentCaller,
@@ -7,6 +8,7 @@ import {
   DeployKeyRefused,
   FromCommand,
   type GitUse,
+  isAllowed,
   LeadNeeded,
   LoginNeeded,
   NeedsRole,
@@ -53,7 +55,7 @@ import { askGit, findSource, openSource } from "../projects/source";
 import { cancelOffer, transferProject } from "../projects/transfer";
 import { deleteProject, deploy, rewind, rollBack } from "../projects/wanted";
 import { noteUse, openCaller } from "./keys";
-import { endLogin, finishLogin } from "./logins";
+import { describeGrant, endLogin, finishLogin } from "./logins";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
 
@@ -90,12 +92,23 @@ const fromCommand = Layer.succeed(
 const withLogin = Layer.succeed(
   WithLogin,
   WithLogin.of({
-    login: Effect.fnUntraced(function* (call, { credential }) {
+    login: Effect.fnUntraced(function* (call, { credential, endpoint }) {
       const caller = yield* answer(
         () => openCaller(Redacted.value(credential)),
         LoginNeeded,
         DeployKeyRefused,
       );
+      if ("grant" in caller && caller.grant) {
+        const access = Context.get(endpoint.annotations, AllowsProjectLogin);
+        if (access === null)
+          return yield* new Refused({
+            reason: "This command isn't available with a project login.",
+          });
+        if (access === "production" && caller.grant.access !== "production")
+          return yield* new Refused({
+            reason: `This login can only build and preview ${caller.grant.project}. Deploying to production needs separate approval.`,
+          });
+      }
       return yield* Effect.provideService(call, CurrentCaller, caller);
     }),
   }),
@@ -120,6 +133,15 @@ const onProject = Layer.succeed(
       const caller = yield* CurrentCaller;
       const { project = "" } = yield* HttpRouter.params;
       const needed = Context.get(endpoint.annotations, NeedsRole);
+      if ("grant" in caller && caller.grant) {
+        const { target } = caller.grant;
+        if (target.name !== project) return yield* new NoProject({ project });
+        if (!isAllowed(target.role, needed)) return yield* new LeadNeeded();
+        return yield* Effect.provideService(call, CurrentProject, {
+          ...target,
+          consent: { login: caller.login, ownership: target.ownership },
+        });
+      }
       const found = yield* answer(
         () => openProjectFor("keyId" in caller ? caller : caller.account, project, needed),
         NoProject,
@@ -141,9 +163,16 @@ const account = HttpApiBuilder.group(CloudApi, "account", (calls) =>
     .handle("logout", () =>
       Effect.flatMap(CurrentPerson, ({ login }) => answer(() => endLogin(login))),
     )
-    .handle("me", () => Effect.map(CurrentPerson, ({ account: { email } }) => ({ email })))
+    .handle("me", () =>
+      Effect.map(CurrentPerson, ({ account: { email }, grant }) => ({
+        email,
+        grant: describeGrant(grant),
+      })),
+    )
     .handle("projects", () =>
-      Effect.flatMap(CurrentPerson, ({ account }) => answer(() => listProjects(account.id))),
+      Effect.flatMap(CurrentPerson, ({ account, grant }) =>
+        answer(async () => (grant ? [{ name: grant.project }] : listProjects(account.id))),
+      ),
     ),
 );
 

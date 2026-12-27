@@ -58,7 +58,27 @@ export async function listProjects(accountId: string) {
 const shownReleases = 10;
 
 /** What `pakshi status` says. The page of a site has its releases elsewhere. */
-export async function readStatus(project: Project): Promise<ProjectStatus> {
+export async function readStatus(project: Asked): Promise<ProjectStatus> {
+  if (project.consent) {
+    const status = await readState(project);
+    return {
+      name: status.name,
+      address: status.address,
+      studio: status.studio,
+      visitors: status.visitors,
+      dataGoesAt: status.dataGoesAt,
+      live: status.live,
+      working: status.working,
+      refused: status.refused,
+      restoring: status.restoring,
+      missingKeys: status.missingKeys,
+      takenOffline: status.takenOffline && { by: null, why: null },
+      rewind: null,
+      preview: null,
+      notices: [],
+      earlier: [],
+    };
+  }
   const [status, { items }, isKept] = await Promise.all([
     readState(project),
     listReleases(project.id),

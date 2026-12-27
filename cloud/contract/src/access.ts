@@ -11,7 +11,7 @@ import {
   NoProject,
   Refused,
 } from "./errors.ts";
-import type { TeamRole } from "./roles.ts";
+import type { Role, TeamRole } from "./roles.ts";
 
 /** Every call. One from a command that is too old is refused, and one that has a mistake in it. */
 export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
@@ -19,9 +19,30 @@ export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
   { error: [CommandTooOld, Refused] },
 ) {}
 
+export const projectAccess = ["preview", "production"] as const;
+export const ProjectGrant = Schema.Struct({
+  project: Schema.String,
+  access: Schema.Literals(projectAccess),
+});
+export type ProjectGrant = typeof ProjectGrant.Type;
+
+/** A project login can only use endpoints that opt in. */
+export const AllowsProjectLogin = Context.Reference<ProjectGrant["access"] | null>(
+  "@repo/cloud-contract/AllowsProjectLogin",
+  { defaultValue: () => null },
+);
+
 /** Somebody with the login of a computer. */
 export interface Person {
   readonly login: string;
+  readonly grant:
+    | (ProjectGrant & {
+        readonly target: typeof CurrentProject.Service & {
+          readonly role: Exclude<Role, "deployer">;
+          readonly ownership: number;
+        };
+      })
+    | null;
   readonly account: { readonly id: string; readonly email: string };
 }
 /** A CI with a key that belongs to one project. */
@@ -44,7 +65,7 @@ export class WithLogin extends HttpApiMiddleware.Service<WithLogin, { provides: 
   {
     requiredForClient: true,
     security: { login: HttpApiSecurity.bearer },
-    error: [LoginNeeded, DeployKeyRefused],
+    error: [LoginNeeded, DeployKeyRefused, Refused],
   },
 ) {}
 
@@ -82,6 +103,7 @@ export class CurrentProject extends Context.Service<
     readonly offerId: string | null;
     readonly actor: Actor;
     readonly right: Right;
+    readonly consent?: { readonly login: string; readonly ownership: number };
   }
 >()("@repo/cloud-contract/CurrentProject") {}
 

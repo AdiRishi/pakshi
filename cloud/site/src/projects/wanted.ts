@@ -73,6 +73,7 @@ export const by =
   (project: Asked, what: DeedKind, deed: { about?: string; state?: "began"; id?: string } = {}) =>
   (data: BatchOf<typeof site.system>) => {
     onlyWith(data, project.right);
+    if (project.consent) data.logins.update(project.consent.login, { usedAt: site.now() });
     noteIn(data, project.actor, { what, project, ...deed });
   };
 type Saving = NonNullable<Parameters<typeof start>[2]>;
@@ -296,10 +297,22 @@ async function takeBuild(
  */
 export async function deploy(asked: Asked, taken: BuildSelection) {
   const project = await openToChange(asked);
+  if (asked.consent && (project.restoring || project.rewindId))
+    throw new Refused({
+      reason: `Wait until the team finishes recovering ${project.name} before deploying.`,
+    });
   await limitDeployments(asked);
   const buildId = await takeBuild(project, taken, asked.actor);
+  const allowed = asked.consent && {
+    teamId: asked.teamId,
+    ownership: asked.consent.ownership,
+    takenOffline: false,
+    dataGoesAt: null,
+    restoring: null,
+    rewindId: null,
+  };
   await asLongAsAllowed(asked, () =>
-    wantBuild(project, buildId, wantedFrom(asked, "site.deployed")),
+    wantBuild(project, buildId, wantedFrom(asked, "site.deployed"), allowed),
   );
 }
 

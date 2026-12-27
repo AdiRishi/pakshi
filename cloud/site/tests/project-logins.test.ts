@@ -1,0 +1,192 @@
+import {
+  connectAddress,
+  LoginNeeded,
+  NoProject,
+  type ProjectGrant,
+  Refused,
+} from "@repo/cloud-contract";
+import type { TestVisitor } from "pakshi/testing";
+import { expect, it } from "vitest";
+
+import { connection } from "../src/command/connection";
+import {
+  connectProject,
+  disconnectComputer,
+  openComputers,
+  openProjectConnection,
+} from "../src/pages/frame";
+import { addMember, openTeam, takeOut } from "../src/pages/people";
+import { commandOf, invite, join, local, upload } from "./cloud";
+
+async function requestLogin(visitor: TestVisitor, project: string) {
+  const secret = crypto.randomUUID();
+  const link = connectAddress("https://site.test", { secret, project, hostname: "Workshop" });
+  const request = connection.parse(Object.fromEntries(new URL(link).searchParams));
+  if (request.project !== project) throw new Error("Missing project on approval page");
+  const { team, ...target } = await visitor.run(() => openProjectConnection({ project }));
+  const approve = (access?: ProjectGrant["access"]) =>
+    visitor.run(() => connectProject({ ...request, ...target, ...(access && { access }) }));
+  const finish = commandOf(await local.visitor());
+  return {
+    team,
+    approve,
+    finish: (code: string, name?: string) =>
+      finish((cloud) =>
+        cloud.login.finish({ payload: { secret, code, ...(name && { project: name }) } }),
+      ),
+  };
+}
+
+async function connect(visitor: TestVisitor, project: string, access?: ProjectGrant["access"]) {
+  const request = await requestLogin(visitor, project);
+  const code = await request.approve(access);
+  if (!code.ok) throw new Error(code.message);
+  const login = await request.finish(code.value, project);
+  return { grant: login.grant, ask: commandOf(await local.visitor(), login.token) };
+}
+
+it("defaults to building one project without deploying or previewing live data", async () => {
+  const tea = await invite("tea");
+  const { visitor, params } = tea;
+  await tea.deploy("one");
+  const { grant, ask } = await connect(visitor, params.project);
+  expect(grant).toEqual({ project: "tea-site", access: "preview" });
+  const build = await upload(ask, params, "two");
+  expect(await ask((cloud) => cloud.source.open({ params }))).toEqual({ newest: null });
+  const command = { params, payload: { build } };
+  await expect(ask((cloud) => cloud.project.deploy(command))).rejects.toThrow(Refused);
+  await expect(ask((cloud) => cloud.project.preview(command))).rejects.toThrow(Refused);
+  await expect(ask((cloud) => cloud.project.status({ params }))).rejects.toThrow(Refused);
+  expect(await tea.page()).toBe("one");
+});
+
+it("lets a developer publish the approved project and disconnect just that computer", async () => {
+  const tea = await invite("chamomile");
+  const { params } = tea;
+  const developer = await join(tea, "bea@example.com", "developer");
+  const { visitor } = developer;
+  const { ask } = await connect(visitor, params.project, "production");
+  const build = await upload(ask, params, "one");
+  await ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await local.advance("0 minutes");
+  expect(await tea.page()).toBe("one");
+  expect(await ask((cloud) => cloud.project.status({ params }))).toMatchObject({ live: { build } });
+  const { computers } = await visitor.run(() => openComputers());
+  const scoped = computers.find(({ computer }) => computer === "Workshop");
+  expect(scoped?.grant).toEqual({ project: "chamomile-site", access: "production" });
+  if (!scoped) throw new Error("Missing project login");
+  await visitor.run(() => disconnectComputer({ id: scoped.id }));
+  await expect(ask((cloud) => cloud.account.me())).rejects.toThrow(LoginNeeded);
+  expect(await developer.ask((cloud) => cloud.account.me())).toEqual({
+    email: "bea@example.com",
+    grant: null,
+  });
+});
+
+it("keeps the rest of a lead's work out of a production login", async () => {
+  const tea = await invite("oolong");
+  const other = await invite("coffee");
+  const { params, visitor } = tea;
+  await join(other, "oolong@example.com", "lead");
+  expect(await tea.ask((cloud) => cloud.account.projects())).toEqual([
+    { name: "coffee-site" },
+    { name: "oolong-site" },
+  ]);
+  const build = await tea.deploy("one");
+  const second = await tea.upload("two");
+  const commit = "b".repeat(40);
+  await tea.ask((cloud) => cloud.project.deploy({ params, payload: { build: second, commit } }));
+  await local.advance("0 minutes");
+  const source = { params, payload: { release: null } };
+  expect((await tea.ask((cloud) => cloud.source.find(source))).commit).toBe(commit);
+  const preview = await tea.ask((cloud) => cloud.project.preview({ params, payload: { build } }));
+  expect((await tea.status()).preview?.address).toBe(preview.address);
+  const { ask } = await connect(visitor, params.project, "production");
+  expect(await ask((cloud) => cloud.project.status({ params }))).toMatchObject({
+    live: { release: 2 },
+    preview: null,
+    earlier: [],
+  });
+  expect(await ask((cloud) => cloud.account.projects())).toEqual([{ name: "oolong-site" }]);
+  await expect(ask((cloud) => cloud.project.status({ params: other.params }))).rejects.toThrow(
+    NoProject,
+  );
+  await expect(
+    ask((cloud) => cloud.project.ownerLink({ params, payload: { email: "oolong@example.com" } })),
+  ).rejects.toThrow(Refused);
+  await expect(
+    ask((cloud) => cloud.project.rollBack({ params, payload: { release: null } })),
+  ).rejects.toThrow(Refused);
+  await expect(ask((cloud) => cloud.data.planBackup({ params }))).rejects.toThrow(Refused);
+  await expect(ask((cloud) => cloud.secrets.list({ params }))).rejects.toThrow(Refused);
+  await expect(ask((cloud) => cloud.source.find(source))).rejects.toThrow(Refused);
+});
+
+it("finishes a project request only for the name on its approval page", async () => {
+  const { visitor, params } = await invite("green");
+  const request = await requestLogin(visitor, params.project);
+  const code = await request.approve();
+  if (!code.ok) throw new Error(code.message);
+  await expect(request.finish(code.value)).rejects.toThrow(Refused);
+  await expect(request.finish(code.value, "black-site")).rejects.toThrow(Refused);
+  const { token } = await request.finish(code.value, params.project);
+  const ask = commandOf(await local.visitor(), token);
+  expect(await ask((cloud) => cloud.account.me())).toEqual({
+    email: "green@example.com",
+    grant: { project: "green-site", access: "preview" },
+  });
+  await ask((cloud) => cloud.account.logout());
+  await expect(ask((cloud) => cloud.account.me())).rejects.toThrow(LoginNeeded);
+});
+
+it("ends outstanding approvals and logins even when a project moves back to the same team", async () => {
+  const { visitor, params, ask } = await invite("jasmine");
+  const other = await invite("orchard");
+  await join(other, "jasmine@example.com", "lead");
+  const review = await requestLogin(visitor, params.project);
+  expect(review.team).toBe("Team of jasmine");
+  const pending = await requestLogin(visitor, params.project);
+  const code = await pending.approve("production");
+  if (!code.ok) throw new Error(code.message);
+  const login = await connect(visitor, params.project, "production");
+  const move = (team: string) =>
+    ask((cloud) => cloud.transfer.start({ params, payload: { team } }));
+  expect((await move("Team of orchard")).hasMoved).toBe(true);
+  await expect(login.ask((cloud) => cloud.project.status({ params }))).rejects.toThrow(LoginNeeded);
+  expect((await move("Team of jasmine")).hasMoved).toBe(true);
+  expect((await review.approve()).ok).toBe(false);
+  await expect(pending.finish(code.value, params.project)).rejects.toThrow(Refused);
+  await expect(login.ask((cloud) => cloud.account.projects())).rejects.toThrow(LoginNeeded);
+  expect((await connect(visitor, params.project)).grant?.project).toBe("jasmine-site");
+});
+
+it("does not restore a project login when a former member rejoins", async () => {
+  const tea = await invite("mint");
+  const { visitor, teamId: team, params } = tea;
+  const email = "sam@example.com";
+  const developer = await join(tea, email, "developer");
+  const login = await connect(developer.visitor, params.project);
+  const { members } = await visitor.run(() => openTeam({ id: team }));
+  const member = members.find((one) => one.email === email);
+  if (!member) throw new Error("Missing team member");
+  expect((await visitor.run(() => takeOut({ team, id: member.id }))).ok).toBe(true);
+  const me = () => login.ask((cloud) => cloud.account.me());
+  await expect(me()).rejects.toThrow(LoginNeeded);
+  expect((await visitor.run(() => addMember({ team, email, role: "developer" }))).ok).toBe(true);
+  await expect(me()).rejects.toThrow(LoginNeeded);
+  expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([{ name: "mint-site" }]);
+});
+
+it("keeps an operator's pending restore in place when a project login asks to deploy", async () => {
+  const tea = await invite("rose");
+  const { params } = tea;
+  const login = await connect(tea.visitor, params.project, "production");
+  const build = await tea.upload("one");
+  const backup = crypto.randomUUID();
+  await tea.ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+  await local.advance("0 minutes");
+  await expect(
+    login.ask((cloud) => cloud.project.deploy({ params, payload: { build } })),
+  ).rejects.toThrow(Refused);
+  expect((await tea.status()).restoring).toBe(true);
+});

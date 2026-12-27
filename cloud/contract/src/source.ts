@@ -2,7 +2,14 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
-import { apiPath, OnProject, params, projectPath, WithLogin } from "./access.ts";
+import {
+  AllowsProjectLogin,
+  apiPath,
+  OnProject,
+  params,
+  projectPath,
+  WithLogin,
+} from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
 
@@ -60,7 +67,9 @@ export const source = HttpApiGroup.make("source")
         newest: Schema.NullOr(Schema.Struct({ commit: Commit, text: Schema.String })),
       }),
       error,
-    }).annotate(NeedsRole, "deployer"),
+    })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
     /** What a release was built from, or for `null` the live one. */
     HttpApiEndpoint.post("find", "/source/find", {
       params,
@@ -68,14 +77,12 @@ export const source = HttpApiGroup.make("source")
       success: Schema.Struct({ release: Schema.Int, isLive: Schema.Boolean, commit: Commit }),
       error,
     }).annotate(NeedsRole, "developer"),
-    HttpApiEndpoint.get("startSaving", `${gitPath("save")}/info/refs`, { params, error }).annotate(
-      NeedsRole,
-      "deployer",
-    ),
-    HttpApiEndpoint.post("save", `${gitPath("save")}/git-receive-pack`, { params, error }).annotate(
-      NeedsRole,
-      "deployer",
-    ),
+    HttpApiEndpoint.get("startSaving", `${gitPath("save")}/info/refs`, { params, error })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
+    HttpApiEndpoint.post("save", `${gitPath("save")}/git-receive-pack`, { params, error })
+      .annotate(NeedsRole, "deployer")
+      .annotate(AllowsProjectLogin, "preview"),
     HttpApiEndpoint.get("startReading", `${gitPath("read")}/info/refs`, { params, error }).annotate(
       NeedsRole,
       "developer",

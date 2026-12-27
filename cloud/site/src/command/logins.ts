@@ -1,9 +1,18 @@
 import { randomBytes, randomInt } from "node:crypto";
 
-import { hashOf, LoginNeeded, Refused } from "@repo/cloud-contract";
+import {
+  hashOf,
+  LoginNeeded,
+  loginRequest,
+  type Person,
+  type ProjectGrant,
+  Refused,
+} from "@repo/cloud-contract";
+import type { RecordOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
+import { findStanding, onlyWith } from "../people/people";
 import { site } from "../site";
 import { isNewUse } from "./uses";
 
@@ -22,12 +31,48 @@ const newCode = () =>
 const readCode = (typed: string) => typed.toUpperCase().replaceAll(/[^A-Z]/gu, "");
 
 const over = () =>
-  new Refused({ reason: "This code doesn't work any more. Run `npx pakshi login` again." });
+  new Refused({ reason: "This code doesn't work any more. Run the original login command again." });
+
+// A console that predates project grants must never find one as an account login.
+const projectPrefix = "pakshi_project_";
+const loginHash = (token: string) =>
+  token.startsWith(projectPrefix) ? `project-${hashOf(token)}` : hashOf(token);
+
+type Login = RecordOf<typeof site.system.data.logins>;
+
+export const describeGrant = (grant: ProjectGrant | null) =>
+  grant && { project: grant.project, access: grant.access };
+
+async function identify({ accountId, grant }: Pick<Login, "accountId" | "grant">) {
+  if (!grant) {
+    const account = await site.system.accounts.get({ id: accountId });
+    return account && { account: { id: accountId, email: account.email }, grant: null };
+  }
+
+  const { project, projectId: id, teamId, ownership, rightId, access } = grant;
+  const [found, standing] = await Promise.all([
+    site.system.data.projects.get({ id }),
+    findStanding(accountId, teamId),
+  ]);
+  if (
+    found?.name !== project ||
+    found.teamId !== teamId ||
+    found.ownership !== ownership ||
+    found.dataGoesAt ||
+    standing?.right.id !== rightId
+  )
+    return null;
+  return {
+    account: { id: accountId, email: standing.actor.email },
+    grant: { project, access, target: { ...found, ...standing } },
+  };
+}
 
 /** The visitor lets a computer act for them, and gets the code that proves it to that computer. */
 export async function allowComputer(asked: {
   readonly request: string;
   readonly computer: string;
+  readonly grant?: Login["grant"];
 }) {
   const code = newCode();
   await site.data.loginRequests
@@ -38,7 +83,7 @@ export async function allowComputer(asked: {
     })
     .catch(
       failWith(
-        "This link was used already. Run `npx pakshi login` again for a new one.",
+        "This link was used already. Run the original login command again for a new one.",
         "duplicate",
       ),
     );
@@ -49,14 +94,16 @@ export async function allowComputer(asked: {
 export async function finishLogin({
   secret,
   code,
+  project,
 }: {
   readonly secret: string;
+  readonly project?: string;
   readonly code: string;
 }) {
-  const asked = await site.system.data.loginRequests.get({ request: hashOf(secret) });
-  const account = asked && (await site.system.accounts.get({ id: asked.accountId }));
-  if (!account || asked.until < site.now()) throw over();
-  const { id: accountId, email } = account;
+  const asked = await site.system.data.loginRequests.get({
+    request: loginRequest(secret, project),
+  });
+  if (!asked || asked.until < site.now() || asked.grant?.project !== project) throw over();
   // Before the look at the code, so that several guesses at once all count.
   await site.system.data.loginRequests
     .update(asked.id, { tries: { add: 1 } })
@@ -66,39 +113,61 @@ export async function finishLogin({
       reason: "This isn't the code on the page. Look again, and type it once more.",
     });
 
-  const token = `pakshi_login_${randomBytes(32).toString("base64url")}`;
-  const { computer } = asked;
+  const { computer, grant } = asked;
+  const token = (grant ? projectPrefix : "pakshi_login_") + randomBytes(32).toString("base64url");
+  const person = await identify(asked);
+  if (!person) throw over();
+  const { id: accountId, email } = person.account;
+  const target = person.grant?.target;
   await site.system
     .batch((data) => {
+      if (target) {
+        onlyWith(data, target.right);
+        const { id, teamId, ownership } = target;
+        data.projects.update(id, { teamId }, { if: { teamId, ownership, dataGoesAt: null } });
+      }
       data.loginRequests.delete(asked.id, { forever: true });
       data.logins.create({
         accountId,
-        hash: hashOf(token),
+        hash: loginHash(token),
         computer,
+        grant,
         usedAt: site.now(),
       });
       const actor = { accountId, email, deployKey: null };
       noteIn(data, actor, { what: "computer.connected", about: computer });
     })
-    .catch(failWith(over, "not_found"));
+    .catch(failWith(over, "not_found", "condition"));
+  const permission =
+    grant?.access === "production"
+      ? "build, preview and deploy to production"
+      : "build and preview";
+  const scope = grant
+    ? `It can ${permission} for ${grant.project} only.`
+    : "It can deploy the websites of your teams, and where you are a lead also change their domains and delete them.";
   await site.system.email.send({
     to: email,
-    subject: `${computer} can now deploy your websites`,
-    text: `Somebody signed in with the \`pakshi\` command on ${computer}. It can do there what you can: deploy the websites of your teams, and where you are a lead also change their domains and delete them.\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
+    subject: grant
+      ? `${computer} can now work on ${grant.project}`
+      : `${computer} can now deploy your websites`,
+    text: `Somebody signed in with the \`pakshi\` command on ${computer}. ${scope}\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
   });
-  return { token, email };
+  return { token, email, grant: describeGrant(grant) };
 }
 
 const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
 
-export async function openLogin(token: string) {
-  const login = await site.system.data.logins.get({ hash: hashOf(token) });
-  // The account that comes with a login says nothing about whether it may still sign in.
-  const account = login && (await site.system.accounts.get({ id: login.accountId }));
-  if (!account || isOver(login.usedAt)) throw new LoginNeeded();
+export async function openLogin(token: string): Promise<Person> {
+  const login = await site.system.data.logins.get({ hash: loginHash(token) });
+  if (!login || isOver(login.usedAt) || token.startsWith(projectPrefix) !== (login.grant !== null))
+    throw new LoginNeeded();
+  const person = await identify(login);
+  if (!person) throw new LoginNeeded();
   if (isNewUse(login.usedAt))
-    await site.system.data.logins.update(login.id, { usedAt: site.now() });
-  return { login: login.id, account: { id: account.id, email: account.email } };
+    await site.system.data.logins
+      .update(login.id, { usedAt: site.now() })
+      .catch(failWith(() => new LoginNeeded(), "not_found"));
+  return { login: login.id, ...person };
 }
 
 export const endLogin = (id: string) => site.system.data.logins.delete(id, { forever: true });

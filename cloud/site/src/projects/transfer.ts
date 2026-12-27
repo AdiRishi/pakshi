@@ -122,7 +122,7 @@ async function moveProject(
     onlyWith(data, senderRight);
     data.projects.update(
       id,
-      { teamId: team.id, ...noOffer, ...previewIsOver() },
+      { teamId: team.id, ownership: { add: 1 }, ...noOffer, ...previewIsOver() },
       { if: { teamId: from, version, offerId } },
     );
     for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
