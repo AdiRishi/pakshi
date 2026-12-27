@@ -20,6 +20,7 @@ const shop = contract("shop", {
       // Only work that waits saves in steps. Anything else is one transaction, and saves all or nothing.
       waits: true,
     }),
+    publish: operation({ ...nothing, who: { staff: { can: "website.publish" } } }),
     write: operation({
       ...nothing,
       input: { collection: Schema.String },
@@ -35,7 +36,12 @@ const shop = contract("shop", {
     add_photo: operation({
       says: "Keeps a photo.",
       input: { photo: Schema.Struct({ $file: Schema.Int }) },
-      output: Schema.Struct({ photo: Schema.String, by: Schema.String }),
+      output: Schema.Struct({
+        photo: Schema.String,
+        bytes: Schema.Int,
+        by: Schema.String,
+        actor: Schema.String,
+      }),
       who: { staff: { can: "any staff" } },
     }),
   },
@@ -46,6 +52,7 @@ const did = {
   "did.shop.count": "Counted",
   "did.shop.pack": "Packed",
   "did.shop.refund": "Gave money back",
+  "did.shop.publish": "Published a walk",
   "did.shop.write": "Wrote",
 };
 staffTexts("shop.staff", { en: did, fr: did });
@@ -64,11 +71,13 @@ export const shopModule = defineModule(shop, {
       }
     }),
     write: done,
+    publish: done,
     open_order: () =>
       Effect.succeed({ buyer: "Asha", lines: [{ $money: [1250, "GBP"] }] as const }),
     add_photo: Effect.fnUntraced(function* ({ photo }) {
-      const { files, staff } = yield* Call;
-      return { photo: files[photo.$file]?.name ?? "", by: staff?.name ?? "" };
+      const { files, staff, actor } = yield* Call;
+      const file = files[photo.$file];
+      return { photo: file?.name ?? "", bytes: file?.size ?? 0, actor, by: staff?.name ?? "" };
     }),
   },
 });
