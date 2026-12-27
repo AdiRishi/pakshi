@@ -49,7 +49,12 @@ export function Overview() {
       <div className="grid min-w-0 gap-4">
         <Now />
         {site.preview && !isOffline && <Preview />}
-        {isNew && <Start />}
+        {isNew && (
+          <>
+            <StartAgent />
+            <Start />
+          </>
+        )}
         {live?.hasSource && !isOffline && (
           <Section title={text.elsewhere} description={text.elsewhereWhy}>
             <CopyText text={`npx @pakshi/cli pull ${name}`} label={text.copyCommand} />
@@ -376,22 +381,38 @@ function Preview() {
   );
 }
 
-function Start() {
+function StartAgent() {
   const { name } = useSite();
+  const { address } = useMe();
+  const text = useWords(words);
+  return (
+    <Section title={text.agent} description={text.agentWhy}>
+      <CopyText
+        text={`npx pakshi login --project ${address}/sites/${name}`}
+        label={text.copyCommand}
+      />
+      <p>{text.agentAccess}</p>
+      <p className="text-muted-foreground">{text.ownerLater}</p>
+    </Section>
+  );
+}
+
+function Start() {
+  const { name, isLead } = useSite();
   const text = useWords(words);
   return (
     <Section title={text.start} description={text.startWhy}>
-      <ol className="grid max-w-xl gap-4">
-        <li className="grid gap-1.5">
+      <ol className="grid max-w-xl grid-cols-[minmax(0,1fr)] gap-4">
+        <li className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <p>{text.startLogin}</p>
           <LoginCommand label={text.copyCommand} />
         </li>
-        <li className="grid gap-1.5">
+        <li className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <p>{text.startDeploy(name)}</p>
           <CopyText text="npx pakshi deploy" label={text.copyCommand} />
         </li>
       </ol>
-      <p className="text-muted-foreground">{text.startOwner}</p>
+      <p className="text-muted-foreground">{isLead ? text.startOwner : text.ownerLater}</p>
     </Section>
   );
 }

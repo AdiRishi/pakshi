@@ -99,3 +99,21 @@ it("shows on the account what each computer may do, and where", async () => {
   expect(text).toMatch(/Workshop Only anise-site: build, preview and deploy to production Last/u);
   expect(text).toMatch(/anise&#x27;s laptop All your sites/u);
 });
+
+it("gives the agent of a new site a command for that site, on the page of the site", async () => {
+  const { visitor } = await invite("fennel");
+  const { text } = await open(visitor, "/sites/fennel-site");
+  const [, link = ""] = /npx pakshi login --project (\S+)/u.exec(text) ?? [];
+  expect(new URL(link).protocol).toBe("https:");
+  expect((await open(visitor, new URL(link).pathname)).text).toContain(link);
+});
+
+it("promises a way into Studio only to whoever the first deployment gives one", async () => {
+  const cumin = await invite("cumin");
+  const { visitor: developer } = await join(cumin, "dill@example.com", "developer");
+  const promise = "you become the owner of Studio";
+  expect((await open(cumin.visitor, "/sites/cumin-site")).text).toContain(promise);
+  const { text } = await open(developer, "/sites/cumin-site");
+  expect(text).toContain("a lead can make the link");
+  expect(text).not.toContain(promise);
+});

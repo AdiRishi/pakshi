@@ -22,7 +22,7 @@ export function Account() {
   const choosing = useAction(chooseLanguage);
   return (
     <Page title={text.title}>
-      <div className="grid max-w-xl gap-4">
+      <div className="grid max-w-xl grid-cols-[minmax(0,1fr)] gap-4">
         <Section title={text.computers} description={text.computersWhy(loginDays)}>
           {computers.length ? (
             <Lines>
@@ -55,7 +55,7 @@ export function Account() {
               })}
             </Lines>
           ) : (
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
               <p>{text.none}</p>
               <LoginCommand label={text.copyCommand} />
             </div>
