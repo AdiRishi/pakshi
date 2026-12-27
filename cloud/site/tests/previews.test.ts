@@ -15,6 +15,7 @@ import {
   undoDeletion,
 } from "../src/pages/site";
 import { endPreview } from "../src/projects/previews";
+import { deploy } from "../src/projects/wanted";
 import { site } from "../src/site";
 import {
   before,
@@ -66,7 +67,9 @@ it("keeps two reviews open before launch and publishes exactly the selected one"
     isKnown: true,
     values: [],
   });
-  expect(await visitor.run(() => publishPreview(selection))).toMatchObject({ ok: true });
+  expect(await visitor.run(() => publishPreview({ ...selection, replaces: null }))).toMatchObject({
+    ok: true,
+  });
   await local.advance("0 minutes");
   expect(await tea.page()).toBe("one");
   expect(await visitor.run(() => openSite({ name }))).toMatchObject({
@@ -85,7 +88,7 @@ it("keeps two reviews open before launch and publishes exactly the selected one"
 });
 
 it("gives a signed-in teammate the selected Studio and inbox only while the review is open", async () => {
-  const tea = await invite("teashop");
+  const tea = await invite("reviewer-tea");
   const { visitor } = await join(tea, "reviewer@example.com", "developer");
   const other = await invite("another-shop");
   const { id, studio } = await show(tea, "shop");
@@ -102,7 +105,9 @@ it("gives a signed-in teammate the selected Studio and inbox only while the revi
   expect(await other.visitor.run(() => readPreviewEmails({ ...wrong, skip: 0 }))).toMatchObject({
     ok: false,
   });
-  expect(await other.visitor.run(() => publishPreview(wrong))).toMatchObject({ ok: false });
+  expect(await other.visitor.run(() => publishPreview({ ...wrong, replaces: null }))).toMatchObject(
+    { ok: false },
+  );
   await expect(
     other.ask((cloud) => cloud.project.endPreview({ params: { ...other.params, preview: id } })),
   ).rejects.toThrow(NoProject);
@@ -111,21 +116,80 @@ it("gives a signed-in teammate the selected Studio and inbox only while the revi
   expect(await visitor.run(() => readPreviewEmails({ ...selection, skip: 0 }))).toMatchObject({
     ok: false,
   });
-  expect(await visitor.run(() => publishPreview(selection))).toMatchObject({ ok: false });
+  expect(await visitor.run(() => publishPreview({ ...selection, replaces: null }))).toMatchObject({
+    ok: false,
+  });
   expect((await tea.status()).live).toBeNull();
 });
 
-it("checks production settings before publishing a shop that worked in simulation", async () => {
+it("keeps a colleague's release live until the reviewer approves replacing it", async () => {
+  const tea = await invite("stale-question");
+  const { visitor, params } = tea;
+  const { id } = await show(tea, "two");
+  const publish = (replaces: number | null) =>
+    visitor.run(() => publishPreview({ name: params.project, id, replaces }));
+  await tea.deploy("one");
+  expect(await publish(null)).toMatchObject({ ok: false });
+  expect(await tea.page()).toBe("one");
+
+  const build = await tea.upload("one");
+  await tea.ask((cloud) =>
+    cloud.project.deploy({ params, payload: { build, commit: "a".repeat(40) } }),
+  );
+  await local.advance("0 minutes");
+  expect(await publish(1)).toMatchObject({ ok: false });
+  expect((await tea.status()).live).toMatchObject({ release: 2, build });
+  expect(await publish(2)).toMatchObject({ ok: true });
+  expect(await tea.page()).toBe("two");
+});
+
+it("does not interrupt a deployment that started while a publish question was open", async () => {
+  const tea = await invite("still-deploying");
+  const { id } = await show(tea, "two");
+  const project = await tea.opened();
+  let failure: unknown;
+  before("/deploy/prepare", async () => {
+    try {
+      await deploy(project, { preview: id, replaces: null });
+    } catch (error) {
+      failure = error;
+    }
+  });
+  await tea.deploy("one");
+  expect(failure).toBeInstanceOf(Refused);
+  expect(await tea.page()).toBe("one");
+});
+
+it("accepts only one of two simultaneous approvals for the first launch", async () => {
+  const tea = await invite("joint-launch");
+  const colleague = await join(tea, "other-reviewer@example.com", "developer");
+  const first = await show(tea, "one");
+  const second = await show(tea, "two");
+  const name = tea.params.project;
+  const [a, b] = await Promise.all([
+    tea.visitor.run(() => publishPreview({ name, id: first.id, replaces: null })),
+    colleague.visitor.run(() => publishPreview({ name, id: second.id, replaces: null })),
+  ]);
+  expect(a.ok).not.toBe(b.ok);
+  expect(await tea.page()).toBe(a.ok ? "one" : "two");
+});
+
+it("allows a corrected preview after refusing one with missing production settings", async () => {
   const tea = await invite("simulated-shop");
   const { id, address, build } = await show(tea, "shop");
   const selection = { name: tea.params.project, id };
-  await tea.visitor.run(() => publishPreview(selection));
+  await tea.visitor.run(() => publishPreview({ ...selection, replaces: null }));
   await local.advance("0 minutes");
   expect(await tea.status()).toMatchObject({
     live: null,
     refused: { build, reason: expect.stringContaining("WEATHER_KEY") },
   });
   expect(await read(address)).toBe("shop");
+  const fixed = await show(tea, "one");
+  await tea.visitor.run(() =>
+    publishPreview({ name: tea.params.project, id: fixed.id, replaces: null }),
+  );
+  expect(await tea.page()).toBe("one");
 });
 
 it("expires a review after its week, without ending a newer one", async () => {
@@ -221,7 +285,9 @@ it("withdraws review access during a production deployment and reports pending c
   expect(pending).toBe(true);
   expect(cliFailure).toBeInstanceOf(NotNow);
   const selection = { name: params.project, id: browser.id };
-  expect(await visitor.run(() => publishPreview(selection))).toMatchObject({ ok: false });
+  expect(await visitor.run(() => publishPreview({ ...selection, replaces: 1 }))).toMatchObject({
+    ok: false,
+  });
   expect([await read(browser.address), await read(cli.address)]).toEqual([null, null]);
   expect((await tea.status()).previews).toMatchObject([{ id: active.id }]);
   await local.advance("6 minutes");
@@ -243,7 +309,9 @@ it("retries a handoff during provisioning without ending the new team's review",
     ask((cloud) => cloud.project.preview({ params, payload: { build } })),
   ).rejects.toThrow(Refused);
   const old = { name: params.project, id: first.id };
-  expect(await next.visitor.run(() => publishPreview(old))).toMatchObject({ ok: false });
+  expect(await next.visitor.run(() => publishPreview({ ...old, replaces: 1 }))).toMatchObject({
+    ok: false,
+  });
   expect(await next.visitor.run(() => openPreviewLink(old))).toMatchObject({ ok: false });
   expect(await next.ask((cloud) => cloud.project.previews({ params }))).toEqual([]);
   const review = await next.ask((cloud) =>

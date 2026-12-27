@@ -2,6 +2,7 @@ import { NotNow, NoProject, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
+import { failWith } from "../data/refusals";
 import { findBookmark } from "../data/rewinds";
 import type { DeedKind } from "../deeds/kinds";
 import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
@@ -17,7 +18,7 @@ import { emailOffline } from "./offline-email";
 import { retiringPreviews, reviewedBuild, week } from "./previews";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
-import { findKept, listReleases } from "./releases";
+import { findKept, findNewest, listReleases } from "./releases";
 import { noOffer } from "./transfer";
 
 /**
@@ -43,6 +44,8 @@ export async function start(
           readonly dataGoesAt: null;
           readonly restoring?: null;
           readonly rewindId?: null;
+          readonly run?: null;
+          readonly liveBuildId?: string | null;
         }
       | { readonly run: string | null; readonly wantedBy: string }
       | typeof atRest;
@@ -286,12 +289,28 @@ export async function wantBuild(
   if (from.wantedDeed) await endDeed(project.wantedDeed, "failed");
 }
 
+interface PreviewApproval {
+  readonly preview: string;
+  readonly replaces: number | null;
+}
+
+async function checkApproval({ id, name, run, liveBuildId }: OpenProject, replaces: number | null) {
+  if (run !== null)
+    throw new Refused({
+      reason: `A change to ${name} is in progress. Wait for it to finish, then check the preview again.`,
+    });
+  if (liveBuildId === null && replaces === null) return;
+  const current = liveBuildId === null ? null : await findNewest(id, liveBuildId);
+  if (current?.number !== replaces)
+    throw new Refused({
+      reason: current
+        ? `Release ${current.number} is now live. Review it before publishing this preview.`
+        : `${name} no longer has a live release. Check the preview again before publishing.`,
+    });
+}
+
 /** Save the exact source and the production decision together, while the review is still open. */
-async function requestRelease(
-  asked: Asked,
-  taken: BuildTaken | { readonly preview: string },
-  backup?: string,
-) {
+async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval, backup?: string) {
   const project = await openToChange(asked);
   const reviewing = "preview" in taken;
   const scoped = asked.credential && "login" in asked.credential && asked.credential.scoped;
@@ -299,6 +318,7 @@ async function requestRelease(
     throw new Refused({
       reason: `Wait until the team finishes recovering ${project.name} before deploying.`,
     });
+  if (reviewing) await checkApproval(project, taken.replaces);
   if (!backup) await limitDeployments(asked);
   const build = reviewing
     ? (await reviewedBuild(asked, taken.preview)).build
@@ -311,8 +331,9 @@ async function requestRelease(
     takenOffline: false,
     dataGoesAt: null,
     ...((reviewing || scoped) && { restoring: null, rewindId: null }),
+    ...(reviewing && { run: null, liveBuildId: project.liveBuildId }),
   };
-  await asLongAsAllowed(asked, () =>
+  const submit = () =>
     wantBuild(
       project,
       build.id,
@@ -340,11 +361,18 @@ async function requestRelease(
         },
       },
       allowed,
+    );
+  if (!reviewing) return asLongAsAllowed(asked, submit);
+  await submit().catch(
+    failWith(
+      `${project.name} changed. Reload the page and check the preview again.`,
+      "condition",
+      "not_found",
     ),
   );
 }
 
-export const deploy = (asked: Asked, taken: BuildTaken | { readonly preview: string }) =>
+export const deploy = (asked: Asked, taken: BuildTaken | PreviewApproval) =>
   requestRelease(asked, taken);
 
 /**

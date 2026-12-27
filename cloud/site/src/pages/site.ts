@@ -184,11 +184,11 @@ export const planPreview = query({
 
 export const publishPreview = action({
   signedIn: true,
-  input: selection,
+  input: { ...selection, replaces: field.number({ optional: true, min: 1 }) },
   refusals,
-  run: ({ input: { name, id }, account, refuse }) =>
+  run: ({ input: { name, id, replaces }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      deploy(await openProjectFor(account, name, "developer"), { preview: id }),
+      deploy(await openProjectFor(account, name, "developer"), { preview: id, replaces }),
     ),
 });
 
