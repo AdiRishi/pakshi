@@ -1,4 +1,4 @@
-import { expect, it, type TestContext } from "vitest";
+import { assert, expect, it, type TestContext } from "vitest";
 
 import { openRuntimes } from "./two-runtimes";
 
@@ -83,6 +83,29 @@ it("keeps the Runtime of the live release, however many others are prepared", as
   await activate(added);
   for (let others = 0; others < 25; others += 1) await prepare("second", true);
   expect(await ask(added)).toBe("second");
+});
+
+it("lets staff retry a queued delivery after a removed module returns", async (context) => {
+  const site = await openRuntimes(
+    context,
+    { first: true, removed: false, back: true },
+    { manualJobs: true },
+  );
+  const first = await site.prepare("first", true);
+  await site.activate(first);
+  expect(await site.ask(first, "queue")).toBe("first");
+  await site.activate(await site.prepare("removed", false));
+  await site.settle();
+  const problem = (await site.staff.call("attention.list", {})).find((item) => item.failedJobs);
+  assert.isDefined(problem?.failedJobs);
+  expect(problem.detail).toContain("acme-follow.tell");
+  expect(problem.failedJobs.canRunAgain).toBe(true);
+
+  const back = await site.prepare("back", true);
+  await site.activate(back);
+  await site.staff.call("jobs.run_again", { ids: problem.failedJobs.ids });
+  await site.settle();
+  expect(await site.ask(back, "deliveries")).toEqual([{ runtime: "back", release: back }]);
 });
 
 it("holds a pending job during rollback and runs it once when the module returns", async (context) => {

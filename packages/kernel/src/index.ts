@@ -10,6 +10,7 @@ export { findModule } from "./finding/find.ts";
 export { deliver } from "./jobs/deliver.ts";
 export {
   isOfLaterRelease,
+  jobUnavailable,
   leaveToRelease,
   releaseOf,
   type Rooms,

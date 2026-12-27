@@ -31,6 +31,8 @@ export const fr = translation<typeof en>()({
   "job.loop":
     "Cela se relançait sans fin, et Pakshi l'a arrêté. La personne qui a créé le site peut le réparer.",
   "job.siteAdvice": "Si cela reste ici, prévenez la personne qui a créé le site.",
+  "job.unavailable":
+    "Cette version du site n’a pas pu exécuter « {name} ». Demandez au développeur de rétablir le module correspondant avant de réessayer.",
   "job.unknown": "Quelque chose que Pakshi fait tout seul n'a pas marché",
   "job.unknownAdvice": "Si cela reste ici, prévenez la personne qui s'occupe du site.",
   "job.refused": "La personne qui a appuyé sur le bouton a reçu un refus : « {why} »",
