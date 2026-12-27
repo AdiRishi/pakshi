@@ -60,6 +60,8 @@ export interface Palette {
   /** Between two parts of a page. */
   readonly rule: string;
   readonly soft: string;
+  readonly onSoft: string;
+  readonly dangerOnSoft: string;
   readonly accent: string;
   readonly onAccent: string;
   readonly danger: string;
@@ -74,22 +76,27 @@ function paletteOn(
   const pureWhite: Rgb = [255, 255, 255];
   const furthest = strongest(behind, pureBlack, pureWhite);
   // On a middle grey only pure black or white is readable.
-  const soft = strongest(behind, black, white);
   const text =
     chosen === undefined
-      ? readable(soft, furthest, behind, 7)
+      ? readable(strongest(behind, black, white), furthest, behind, 7)
       : readable(parse(chosen), furthest, behind, 4.5);
   const main = readable(accent === undefined ? text : parse(accent), text, behind, 4.5);
+  const danger = readable(red, text, behind, 4.5);
+  const soft = write(mix(behind, text, 0.05));
+  const tint = parse(soft);
+  const onSoft = readable(text, strongest(tint, pureBlack, pureWhite), tint, 4.5);
   return {
     background,
     text: write(text),
     muted: write(readable(mix(text, behind, 0.35), text, behind, 4.5)),
     edge: write(readable(mix(text, behind, 0.55), text, behind, 3)),
     rule: write(mix(behind, text, 0.13)),
-    soft: write(mix(behind, text, 0.05)),
+    soft,
+    onSoft: write(onSoft),
+    dangerOnSoft: write(readable(danger, onSoft, tint, 4.5)),
     accent: write(main),
     onAccent: write(strongest(parse(write(main)), pureWhite, pureBlack)),
-    danger: write(readable(red, text, behind, 4.5)),
+    danger: write(danger),
   };
 }
 
