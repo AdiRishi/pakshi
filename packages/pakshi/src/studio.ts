@@ -33,6 +33,15 @@ type Values<F extends Fields> = {
   ]?: Value<Read<F, true, false>[K]>;
 };
 
+type Titles = readonly { collection: string; id: string; title: string }[];
+
+interface Report {
+  readonly rows: readonly Readonly<Record<string, Json>>[];
+  readonly titles: Titles;
+  /** True if the report has more than the 1,000 rows Studio shows. */
+  readonly isCut: boolean;
+}
+
 interface List<N extends Collection> {
   readonly items: readonly {
     readonly id: string;
@@ -40,7 +49,7 @@ interface List<N extends Collection> {
     /** The fields in Studio's list. Content can have an unfinished draft. */
     readonly values: Values<Data[N]["fields"]>;
   }[];
-  readonly titles: readonly { collection: string; id: string; title: string }[];
+  readonly titles: Titles;
   readonly nextCursor: string | null;
   readonly total: number | null;
 }
@@ -56,6 +65,8 @@ export interface StudioProps {
   readonly language: "en" | "fr";
   readonly timeZone: string;
   readonly staff: { readonly name: string; can(permission: Permission): boolean };
+  /** Reads a site report with the current staff member's permissions. Rows use the report's column names. */
+  useReport(this: void, name: string): Query<Report>;
   /** The same list as in Studio. Pass nextCursor as cursor for the next page. */
   useList<N extends Collection>(
     this: void,

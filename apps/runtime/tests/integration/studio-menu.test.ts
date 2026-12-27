@@ -99,7 +99,7 @@ it("drops the landing page and its group when a role loses access", async () => 
   expect(await tom.call("studio.open", {})).toMatchObject({ opensOn: null, menu: [], pages: [] });
 });
 
-it("limits page queries to the reader's lists even when the reader could change them", async () => {
+it("checks access to both the page and its lists and refuses writes", async () => {
   await openSite(school);
   const owner = await openAsOwner("Olga");
   const visits = {

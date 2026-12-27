@@ -35,7 +35,7 @@ function startPage(start: Start, port: MessagePort) {
   document.documentElement.lang = language;
   document.documentElement.style.colorScheme = start.scheme;
 
-  function ask(kind: "list" | "module", key: string, input: Json) {
+  function ask(kind: "query" | "module", key: string, input: Json) {
     const { port1, port2 } = new MessageChannel();
     return new Promise<Json>((resolve, reject) => {
       port1.onmessage = ({ data }: MessageEvent<{ error: string } | { ok: Json }>) => {
@@ -52,6 +52,12 @@ function startPage(start: Start, port: MessagePort) {
     timeZone,
     ui,
     staff: { name, can: (permission: string) => permissions.includes(permission) },
+    useReport(name: string) {
+      return useQuery({
+        queryKey: ["reports.run", name],
+        queryFn: () => ask("query", "reports.run", { name }),
+      });
+    },
     useList(
       collection: string,
       {
@@ -81,7 +87,7 @@ function startPage(start: Start, port: MessagePort) {
       return useQuery({
         queryKey: ["list", input],
         enabled,
-        queryFn: () => ask("list", call ?? "", input),
+        queryFn: () => ask("query", call ?? "", input),
       });
     },
     useQuery(operation: string, input: Json) {

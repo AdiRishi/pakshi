@@ -31,7 +31,7 @@ const message = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("failed") }),
   z.object({ kind: z.literal("open"), collection: z.string(), id: z.string() }),
   z.object({
-    kind: z.enum(["list", "module"]),
+    kind: z.enum(["query", "module"]),
     key: z.string(),
     input: z.record(z.string(), z.json()),
   }),
@@ -68,6 +68,7 @@ export function OwnPage() {
   });
   const language = useWords({ en: "en", fr: "fr" } as const);
   const scheme = useColorScheme().resolved;
+  const { permissions } = useMe();
   if (!page) return <NotFound />;
   const title = typeof page.label === "string" ? page.label : page.label[language];
   return (
@@ -75,7 +76,7 @@ export function OwnPage() {
       <Loaded from={query}>
         {(data) => (
           <Frame
-            key={JSON.stringify([name, language, scheme, data.code])}
+            key={JSON.stringify([name, language, scheme, permissions, data.code])}
             {...{ data, title, name, language, scheme }}
             retry={query.refetch}
           />
@@ -133,6 +134,7 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
     if (
       call !== "records.list" &&
       call !== "content.list" &&
+      call !== "reports.run" &&
       !(name.includes("/") && call.startsWith(`${owner}.`))
     ) {
       port.postMessage({ error: text.invalid });
