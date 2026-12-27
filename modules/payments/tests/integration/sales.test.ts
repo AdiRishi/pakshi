@@ -282,6 +282,64 @@ it("saves what costs nothing at once, and sells nothing that somebody owns", asy
   await booksAgree(site);
 });
 
+it("opens only one bill when a stay's deposit and balance start together in different currencies", async () => {
+  const site = await openSite();
+  const record = { stays: await createRecord(site, "stays", { name: "Asha" }) };
+  const { start } = business(site);
+  const attempts = await Promise.allSettled([
+    start({ for: record, once: "deposit", title: "Deposit", amount: 5000, currency: "GBP" }),
+    start({ for: record, once: "balance", title: "Balance", amount: 900_000, currency: "INR" }),
+  ]);
+  expect(attempts.filter(({ status }) => status === "rejected")).toMatchObject([
+    { reason: { code: "invalid" } },
+  ]);
+  const winner = attempts.find((attempt) => attempt.status === "fulfilled");
+  assert.isDefined(winner);
+  const { url } = winner.value;
+  const amount = attempts[0].status === "fulfilled" ? money(5000) : money(900_000, "INR");
+  expect(await site.call("payments.bills", { record })).toMatchObject([{ url, amount }]);
+  await browserOf(site, "asha").payAt(url);
+  expect(await site.call("payments.list", { record })).toMatchObject([{ status: "paid", amount }]);
+});
+
+it("keeps the deposit in pounds if the balance opens while the bank closes the old checkout", async () => {
+  const site: TestSite = await openSite({
+    bankIs: (bank) => ({
+      close: (checkout) => Effect.tap(bank.close(checkout), () => Effect.promise(openBalance)),
+    }),
+  });
+  const record = { stays: await createRecord(site, "stays", { name: "Asha" }) };
+  const { start } = business(site);
+  const openBalance = () => start({ for: record, once: "balance", title: "Balance", amount: 9000 });
+  const deposit = { for: record, once: "deposit", title: "Deposit", amount: 5000, email };
+  const first = await start(deposit);
+  const asha = browserOf(site, "asha");
+  assert.isNotNull(asha.checkoutIn(await asha.agree(first.url)));
+
+  await expect(start({ ...deposit, currency: "INR" })).rejects.toMatchObject({ code: "invalid" });
+  expect(await site.call("payments.bills", { record })).toEqual(
+    expect.arrayContaining([
+      { title: "Deposit", amount: money(5000), url: first.url },
+      expect.objectContaining({ title: "Balance", amount: money(9000) }),
+    ]),
+  );
+});
+
+it("ignores a replaced bill and other stays when choosing the balance currency", async () => {
+  const site = await openSite();
+  const record = { stays: await createRecord(site, "stays", { name: "Asha" }) };
+  const other = { stays: await createRecord(site, "stays", { name: "Chloe" }) };
+  const { start } = business(site);
+  const deposit = { once: "deposit", title: "Deposit", amount: 5000, email };
+  await start({ ...deposit, for: other });
+  await start({ ...deposit, for: record });
+  await start({ ...deposit, for: record, email: "ben@home.example", currency: "INR" });
+  const balance = await start({ for: record, once: "balance", amount: 9000, currency: "INR" });
+  expect(await site.call("payments.bills", { record })).toContainEqual(
+    expect.objectContaining({ url: balance.url, amount: money(9000, "INR") }),
+  );
+});
+
 it("has one address for a bill, for as long as its record is there", async () => {
   const site = await openSite();
   const stay = await createRecord(site, "stays", { name: "Asha" });
