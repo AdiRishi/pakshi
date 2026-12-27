@@ -15,7 +15,7 @@ import { afterReminder } from "../rules/renewals.ts";
 import { deliver } from "../settling/arrive.ts";
 import { close, settle } from "../settling/settle.ts";
 import { endAccess, giveAccess } from "./access.ts";
-import { renewalOf, periodOf, stepOf } from "./calendar.ts";
+import { knownRenewal, renewalOf, periodOf, stepOf } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
 import { endNow, finish } from "./over.ts";
 import { goOn } from "./pause.ts";
@@ -28,14 +28,11 @@ const untilAnswered = 24 * hour;
 export const doWhatIsDue = Effect.fnUntraced(function* (id: string) {
   const plan = yield* (yield* Books).subscriptions.one(id);
   if (!plan || plan.nextAt === null) return;
-  // The provider may know that this period is paid, even if we can no longer charge the next period.
-  if (
-    plan.method &&
-    plan.provider !== null &&
-    plan.renews &&
-    (plan.state === "active" || plan.state === "waiting")
-  )
-    yield* compareAfterRestore(plan.provider);
+  if (plan.provider !== null && (plan.state === "active" || plan.state === "waiting")) {
+    const { kind } = yield* knownRenewal(plan);
+    // Even a held plan can have a paid period missing from the backup.
+    if (kind === "automatic" || kind === "held") yield* compareAfterRestore(plan.provider);
+  }
   const next = yield* transaction(prepareCharge(id));
   if (!next) return;
   const { attempt, one } = next;
