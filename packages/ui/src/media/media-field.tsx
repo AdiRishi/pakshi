@@ -36,7 +36,7 @@ export function MediaField({
   ...field
 }: MediaFieldProps) {
   const { texts } = useUi();
-  const { value, onChange } = field;
+  const { value, onChange, onTakeTheirs } = field;
   // Files are stored at the same time, and two can be done before this is drawn again.
   const latest = useLatest(value);
   const [refused, setRefused] = useState<string>();
@@ -53,15 +53,32 @@ export function MediaField({
   };
   const uploads = useUploads(upload, (medium) => add([medium]));
   const receive = use(ReceivingContext);
+  const { cancelAll } = uploads;
   const isReceiving = uploads.running.some(({ error }) => !error);
   // Before the browser draws, so that nobody can press the button of the form in between.
-  useLayoutEffect(() => (isReceiving ? receive?.() : undefined), [isReceiving, receive]);
+  useLayoutEffect(
+    () => (isReceiving ? receive?.(cancelAll) : undefined),
+    [isReceiving, receive, cancelAll],
+  );
   const room = max === 1 ? 1 : Math.max(0, max - value.length - uploads.running.length);
   const isPictures = value.every(({ kind }) => kind === "image");
 
+  function cancelReplacement() {
+    if (max === 1) cancelAll();
+  }
+
+  function takeTheirs() {
+    cancelReplacement();
+    onTakeTheirs?.();
+  }
+
   return (
     <>
-      <Field {...frameOf(field)} error={field.error ?? refused}>
+      <Field
+        {...frameOf(field)}
+        error={field.error ?? refused}
+        onTakeTheirs={onTakeTheirs && takeTheirs}
+      >
         {value.length > 0 && (
           <SortableList
             label={field.label}
@@ -74,7 +91,10 @@ export function MediaField({
             {(medium) => (
               <Stored
                 medium={medium}
-                onRemove={() => change(latest.read().filter(({ id }) => id !== medium.id))}
+                onRemove={() => {
+                  cancelReplacement();
+                  change(latest.read().filter(({ id }) => id !== medium.id));
+                }}
               />
             )}
           </SortableList>
@@ -96,6 +116,7 @@ export function MediaField({
           maxFiles={max > 1 && Number.isFinite(room) ? room : undefined}
           onValueChange={(files) => {
             setRefused(undefined);
+            cancelReplacement();
             uploads.start(files);
           }}
           onReject={(rejected) => {
@@ -142,7 +163,10 @@ export function MediaField({
           onOpenChange={setIsChoosing}
           search={library}
           room={room}
-          onPick={add}
+          onPick={(media) => {
+            cancelReplacement();
+            add(media);
+          }}
         />
       )}
     </>

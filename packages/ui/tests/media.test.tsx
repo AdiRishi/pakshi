@@ -1,11 +1,94 @@
-import { FormDialog, MediaField, useForm, type Medium } from "@repo/ui";
-import { fireEvent, screen } from "@testing-library/react";
+import { Form, FormDialog, MediaField, Page, useForm, type Medium, type Upload } from "@repo/ui";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 
 import { press, settle, show } from "./show.tsx";
 
 const picture = (id: string): Medium => ({ id, name: id, url: `/${id}`, kind: "image" });
+
+function choose(...names: string[]) {
+  const input = document.querySelector("input[type=file]");
+  if (!input) throw new Error("There is nowhere to put a file.");
+  const files = names.map((name) => new File(["x"], name, { type: "image/png" }));
+  fireEvent.change(input, { target: { files } });
+}
+
+function editLogo(upload: Upload) {
+  const saved: (string | null)[] = [];
+  function Logo() {
+    const form = useForm<{ logo: readonly Medium[] }>({
+      saved: { logo: [picture("original.png")] },
+      save: async ({ logo }) => {
+        saved.push(logo[0]?.id ?? null);
+      },
+    });
+    return (
+      <Page title="Emails">
+        <Form form={form}>
+          <MediaField
+            label="Logo"
+            {...form.field("logo")}
+            upload={upload}
+            library={async () => ({ items: [picture("library.png")], hasMore: false })}
+          />
+        </Form>
+      </Page>
+    );
+  }
+  show(<Logo />);
+  return saved;
+}
+
+test("the most recent logo is saved even if the first upload finishes last", async () => {
+  const first = Promise.withResolvers<Medium>();
+  const second = Promise.withResolvers<Medium>();
+  const saved = editLogo(({ name }) => (name === "first.png" ? first.promise : second.promise));
+  choose("first.png");
+  expect(screen.getByRole("progressbar", { name: "Uploading first.png" })).toBeTruthy();
+  choose("second.png");
+  await act(async () => second.resolve(picture("second.png")));
+  expect(screen.getByText("second.png")).toBeTruthy();
+  expect(screen.queryByRole("progressbar", { name: "Uploading second.png" })).toBeNull();
+
+  await act(async () => first.resolve(picture("first.png")));
+  await press("Save");
+  expect(saved).toEqual(["second.png"]);
+});
+
+test("removing the logo clears the field even if a replacement arrives later", async () => {
+  const upload = Promise.withResolvers<Medium>();
+  const saved = editLogo(() => upload.promise);
+  choose("replacement.png");
+  await press("Remove original.png");
+  await act(async () => upload.resolve(picture("replacement.png")));
+  await press("Save");
+  expect(saved).toEqual([null]);
+});
+
+test("discarding a logo change also discards the unfinished replacement", async () => {
+  const upload = Promise.withResolvers<Medium>();
+  editLogo(() => upload.promise);
+  await press("Remove original.png");
+  choose("replacement.png");
+  await press("Discard");
+  await act(async () => upload.resolve(picture("replacement.png")));
+
+  expect(screen.getByText("original.png")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+test("choosing a library logo supersedes an unfinished upload", async () => {
+  const upload = Promise.withResolvers<Medium>();
+  const saved = editLogo(() => upload.promise);
+  choose("replacement.png");
+  await press("Choose from the library");
+  fireEvent.click(screen.getByRole("option", { name: "library.png" }));
+  await press("Use this file");
+  await act(async () => upload.resolve(picture("replacement.png")));
+  await press("Save");
+  expect(saved).toEqual(["library.png"]);
+});
 
 /** Gives a field that already has two pictures and takes four, and what ends each upload. */
 function open() {
@@ -27,16 +110,13 @@ function open() {
     );
   }
   show(<Pictures />);
-  const input = document.querySelector("input[type=file]");
-  if (!input) throw new Error("There is nowhere to put a file.");
   return {
     ids: () => values.at(-1)?.map(({ id }) => id),
     finish: (...names: string[]) => {
       for (const name of names) done.get(name)?.();
     },
     drop: async (...names: string[]) => {
-      const files = names.map((name) => new File(["x"], name, { type: "image/png" }));
-      fireEvent.change(input, { target: { files } });
+      choose(...names);
       await settle();
     },
   };
@@ -91,9 +171,7 @@ test("a form waits for a file that is on its way, and says so on its button", as
     );
   }
   show(<Replace />);
-  const input = document.querySelector("input[type=file]");
-  if (!input) throw new Error("There is nowhere to put a file.");
-  fireEvent.change(input, { target: { files: [new File(["x"], "tent", { type: "image/png" })] } });
+  choose("tent");
   await settle();
 
   const button = screen.getByRole("button", { name: "Replace it" });
