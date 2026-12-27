@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { addKey, endKey, listKeys } from "../src/command/keys";
 import { findDifferences } from "../src/installation/reconcile";
 import { tryRuntime } from "../src/installation/upgrades";
+import { openTeam, takeOut } from "../src/pages/people";
 import {
   openPreviewLink,
   openSite,
@@ -11,9 +12,8 @@ import {
   publishPreview,
   readPreviewEmails,
   stopPreview,
+  undoDeletion,
 } from "../src/pages/site";
-import { addToTeam, leaveTeam, listMembers } from "../src/people/members";
-import { openTeamFor } from "../src/people/people";
 import { endPreview } from "../src/projects/previews";
 import { site } from "../src/site";
 import {
@@ -145,18 +145,47 @@ it("expires a review after its week, without ending a newer one", async () => {
   expect(await read(second.address)).toBe("two");
 });
 
-it.each(["suspended", "deleted"])("ends every review when the project is %s", async (reason) => {
-  const shop = await invite(reason);
-  const first = await show(shop, "one");
-  const second = await show(shop, "two");
-  if (reason === "suspended") {
-    await shop.takeOffline();
-    await shop.bringBack();
-  } else await shop.ask((cloud) => cloud.deletion.start({ params: shop.params }));
-  await local.advance("0 minutes");
-  expect((await shop.status()).previews).toEqual([]);
-  expect([await read(first.address), await read(second.address)]).toEqual([null, null]);
-});
+it.each([
+  { reason: "suspended", stage: "live" },
+  { reason: "deleted", stage: "live" },
+  { reason: "suspended", stage: "new" },
+  { reason: "deleted", stage: "new" },
+])(
+  "keeps reviews closed when a $stage project is $reason and restored",
+  async ({ reason, stage }) => {
+    const live = stage === "live";
+    const shop = await invite(`${reason}-${stage}`);
+    const { visitor, params } = shop;
+    if (live) await shop.deploy("one");
+    const first = await show(shop, "one");
+    const second = await show(shop, "two");
+    let pageDuringCleanup: string | null | undefined;
+    before("preview-claims/", async () => {
+      pageDuringCleanup = await shop.page();
+    });
+    if (reason === "suspended") await shop.takeOffline();
+    else await shop.ask((cloud) => cloud.deletion.start({ params }));
+    await local.advance("0 minutes");
+    expect(pageDuringCleanup).toBeNull();
+    expect(await shop.page()).toBeNull();
+    expect([await read(first.address), await read(second.address)]).toEqual([null, null]);
+
+    if (reason === "suspended") await shop.bringBack();
+    else await visitor.run(() => undoDeletion({ name: params.project }));
+    expect(await shop.page()).toBe(live ? "one" : null);
+    expect(await shop.status()).toMatchObject({
+      takenOffline: null,
+      dataGoesAt: null,
+      previews: [],
+    });
+    const fresh = await show(shop, "two");
+    expect([
+      await read(first.address),
+      await read(second.address),
+      await read(fresh.address),
+    ]).toEqual([null, null, "two"]);
+  },
+);
 
 it("accepts the same end request after a lost reply without touching another review", async () => {
   const tea = await invite("lost-stop");
@@ -257,19 +286,28 @@ it("reports a page that failed to load without losing its review", async () => {
   expect((await zak.status()).previews).toMatchObject([{ address }]);
 });
 
-it("retires private review links when a member leaves the team", async () => {
-  const eli = await invite("eli");
-  const { teamId, accountId, visitor } = eli;
-  const { address } = await show(eli, "two");
-  await local.visitor({ email: "ola@example.com" });
-  await visitor.run(async () => {
-    const team = await openTeamFor(accountId, teamId, "lead");
-    await addToTeam(team, team, "ola@example.com", "developer");
-    const ola = (await listMembers(teamId)).find(({ email }) => email === "ola@example.com");
-    if (!ola) throw new Error("Missing member");
-    await leaveTeam(team, team, ola.id);
+it("retires every affected review when team removal stalls at the host", async () => {
+  const school = await invite("school-team");
+  const { visitor, teamId: team } = school;
+  const tutor = await join(school, "tutor@example.com", "developer");
+  const { members } = await visitor.run(() => openTeam({ id: team }));
+  const member = members.find(({ accountId }) => accountId === tutor.id);
+  if (!member) throw new Error("Missing team member");
+  const first = await show(school, "one");
+  const second = await show(school, "two");
+  const other = await show(await invite("separate-tea"), "one");
+
+  let duringRemoval: (string | null)[] = [];
+  before("preview-claims/", async () => {
+    await local.advance("6 minutes");
+    duringRemoval = [
+      await read(first.address),
+      await read(second.address),
+      await read(other.address),
+    ];
   });
-  expect([await read(address), (await eli.status()).previews]).toEqual([null, []]);
+  expect(await visitor.run(() => takeOut({ team, id: member.id }))).toMatchObject({ ok: true });
+  expect(duringRemoval).toEqual([null, null, "one"]);
 });
 
 it("leaves a review running on its original Runtime through a production upgrade and rewind", async () => {

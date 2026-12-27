@@ -1,5 +1,6 @@
 import { NoProject, Refused } from "@repo/cloud-contract";
 import { mostPreviews } from "@repo/cloud-projects/rules";
+import * as Arr from "effect/Array";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
@@ -194,8 +195,11 @@ async function tryClear(project: HostProject, id: string) {
   }
 }
 
+const markDue = (id: string) =>
+  site.system.data.previews.update(id, { until: site.now() }).catch(ignore("not_found"));
+
 export async function withdraw(project: HostProject, id: string) {
-  await site.system.data.previews.update(id, { until: site.now() }).catch(ignore("not_found"));
+  await markDue(id);
   await tryClear(project, id);
 }
 
@@ -240,8 +244,25 @@ async function madeBeforeRemoval(teams: readonly string[] | null, at: Date) {
   );
 }
 
+/** The Runtime accepts at most 100 changes in a batch. */
+const changesPerBatch = 100;
+
 export async function closePreviews(teams: readonly string[] | null, at = site.now()) {
-  for (const { id, project } of await madeBeforeRemoval(teams, at)) await withdraw(project, id);
+  const reviews = await madeBeforeRemoval(teams, at);
+  const until = site.now();
+  // Make every withdrawal recoverable before waiting for the host.
+  for (const batch of Arr.chunksOf(reviews, changesPerBatch)) {
+    try {
+      await site.system.batch((data) => {
+        for (const { id } of batch) data.previews.update(id, { until });
+      });
+    } catch (error) {
+      if (!refused(error, "not_found")) throw error;
+      // A concurrent cleanup removed a row and the entire batch rolled back.
+      for (const { id } of batch) await markDue(id);
+    }
+  }
+  for (const { id, project } of reviews) await tryClear(project, id);
 }
 
 export async function listOpenPreviews(teams: readonly string[] | null, at: Date) {

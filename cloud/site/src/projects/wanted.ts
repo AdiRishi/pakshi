@@ -162,7 +162,6 @@ export async function takeOffline(asked: Asked, why: string) {
       },
     ),
   );
-  await previews.clear();
   for (const to of await listLeads(asked.teamId))
     if (to !== email) await emailOffline({ to, by: email, project: asked.name, why });
 }
@@ -222,7 +221,6 @@ export async function deleteProject(asked: Asked) {
       },
     ),
   );
-  await previews.clear();
   return dataGoesAt;
 }
 
