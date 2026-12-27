@@ -1,4 +1,4 @@
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -24,7 +24,9 @@ export const payAsBuyer = Effect.fnUntraced(function* (url: string, outcome: Out
   const { searchParams, pathname } = new URL(url);
   const secret = searchParams.get("pay") ?? pathname.split("/")[3] ?? "";
   const { sql, payments } = yield* Books;
-  const [payment] = yield* payments.find(sql`secret = ${secret}`);
+  const [payment] = (yield* Database).hasModule("payments")
+    ? yield* payments.find(sql`secret = ${secret}`)
+    : [];
   // With nothing to pay, the address is the site's own page.
   if (!payment) {
     if (pathname.startsWith("/pakshi/")) return yield* missing(`There is no payment at ${url}.`);
@@ -78,7 +80,9 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
 
 /** Gives back all of a payment, as `site.payments.refund(id)` does. */
 export const refundAsStaff = Effect.fnUntraced(function* (id: string) {
-  const payment = yield* (yield* Books).payments.one(id);
+  const payment = (yield* Database).hasModule("payments")
+    ? yield* (yield* Books).payments.one(id)
+    : null;
   if (!payment) return yield* missing(`There is no payment ${id}.`);
   const call = yield* Call;
   yield* startRefund({

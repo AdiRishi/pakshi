@@ -8,25 +8,13 @@ import {
   type Taken,
   tick,
 } from "@repo/kernel";
-import { dispatcherOf, never, runHandler, sendJob, tellJob } from "@repo/module/host";
+import { never, runHandler, sendJob, tellJob } from "@repo/module/host";
 import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 import { calling, Host } from "./calling.ts";
-import { faultOfAdded, installed, modules, whenLive } from "./modules.ts";
-
-const jobs = dispatcherOf(
-  modules.flatMap(({ jobs }) => jobs ?? []),
-  modules.flatMap(({ work }) => work ?? []),
-);
-const run = (name: string, payload: Json) => {
-  if (name === whenLive.job) return whenLive.run(payload);
-  // A site that takes a module out wants nothing more from it. One whose modules can't start does.
-  if (!jobs.has(name) && faultOfAdded === null)
-    return log.warning("A job was left by a module that the site doesn't add any more");
-  return jobs.run(name, payload);
-};
+import { faultOfAdded, installed } from "./modules.ts";
 
 /** Saves a job for each schedule that is due. Before the first release is live there is none. */
 export const startSchedules = calling(
@@ -62,8 +50,15 @@ export const startSchedules = calling(
  */
 export const runJob = (job: Taken) =>
   Effect.gen(function* () {
-    const isKnown = jobs.has(job.name) || job.name === whenLive.job;
+    const { jobs, onActivation } = yield* installed;
+    const isKnown = jobs.has(job.name) || job.name === onActivation.job;
     if (!isKnown && (yield* isOfLaterRelease(job))) return yield* leaveToRelease(job);
+    const run = (name: string, payload: Json) => {
+      if (name === onActivation.job) return onActivation.run(payload);
+      if (!jobs.has(name) && faultOfAdded === null)
+        return log.warning("A job was left by a module that the site doesn't add any more");
+      return jobs.run(name, payload);
+    };
     const release = yield* releaseOf(job);
     yield* calling(
       { actor: "business", run: job.id },

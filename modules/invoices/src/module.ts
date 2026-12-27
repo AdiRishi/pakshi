@@ -111,6 +111,7 @@ const findOwed: FindAttention<never> = Effect.gen(function* () {
 /** Makes invoices and credit notes with consecutive numbers, for the shop and for payments. */
 export const invoicesModule = defineModule(invoices, {
   migrations,
+  installWhen: (site) => !!site.payments,
   handlers: {
     issue,
     correct,

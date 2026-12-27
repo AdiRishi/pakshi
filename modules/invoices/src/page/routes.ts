@@ -39,7 +39,8 @@ const withDocument =
   ) =>
   (visit: Visit) =>
     Effect.gen(function* () {
-      const { sql } = yield* Database;
+      const { sql, hasModule } = yield* Database;
+      if (!hasModule("invoices")) return yield* explain(visit, 404, "missing");
       const [stored] = yield* findStored(sql`secret = ${secretIn(visit)}`);
       if (!stored) return yield* explain(visit, 404, "missing");
       if (stored.registering === 1) {
@@ -90,6 +91,7 @@ const sendPdf = withDocument((stored, visit) =>
 
 const sendZip = (visit: Visit) =>
   Effect.gen(function* () {
+    if (!(yield* Database).hasModule("invoices")) return yield* explain(visit, 404, "missing");
     const zip = yield* zipOf(visit.params["download"] ?? "");
     if (!zip) return yield* explain(visit, 404, "missing");
     return send(zip, {
