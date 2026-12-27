@@ -53,7 +53,6 @@ export const checkInputs = Effect.fnUntraced(function* (
     ...manifest.devDependencies,
     ...manifest.optionalDependencies,
   };
-  const installed: string[] = [];
   for (const [name, version] of Object.entries(packages)) {
     if (
       /^(workspace|catalog):/u.test(version) ||
@@ -62,18 +61,20 @@ export const checkInputs = Effect.fnUntraced(function* (
       return yield* new SourceRefused({
         reason: `The dependency ${name} uses ${version} in package.json. Use a published version or move the dependency into the site and rebuild.`,
       });
-    const folder = yield* fs
-      .realPath(join(root, "node_modules", name))
-      .pipe(Effect.orElseSucceed(() => null));
-    if (folder) installed.push(folder + sep);
   }
+  const site = yield* fs.realPath(root);
   for (const id of inputs) {
     if (!isAbsolute(id)) continue;
-    const file = id.split("?", 1)[0] ?? id;
-    const path = relative(root, file).split(sep).join("/");
+    // Vite can preserve symlinks, and some virtual modules have absolute IDs.
+    const file = yield* fs.realPath(id.split("?", 1)[0] ?? id).pipe(
+      Effect.catchIf(
+        ({ reason }) => reason._tag === "NotFound",
+        () => Effect.succeed(null),
+      ),
+    );
+    if (file === null) continue;
+    const path = relative(site, file).split(sep).join("/");
     if (paths.has(path) || path.split("/").includes("node_modules")) continue;
-    if (installed.some((folder) => file.startsWith(folder))) continue;
-    if (!(yield* fs.exists(file))) continue;
     if (path.startsWith("../") || isAbsolute(path))
       return yield* new SourceRefused({
         reason: `The build uses ${path} outside the site. Move it into the site or install it as a published package and rebuild.`,
