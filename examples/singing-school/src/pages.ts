@@ -167,15 +167,27 @@ export const openRoom = query({
   input: { payment: field.text({ optional: true }) },
   run: async ({ input, account: { name } }) => {
     const ahead = { where: { starts: { gt: site.now() } } } as const;
-    const [bookings, lessons, courses, progress, membership] = await Promise.all([
+    const [bookings, lessons, courses, progress, membership, attended] = await Promise.all([
       site.data.bookings.all({ ...ahead, include: { class: true } }),
       site.data.lessons.all(ahead),
       listOpenCourses(),
       site.data.progress.all({ orderBy: { updatedAt: "desc" } }),
       showMembership(),
+      site.data.bookings.list({
+        where: { present: true },
+        orderBy: { starts: "desc" },
+        include: { class: true },
+        limit: 5,
+      }),
     ]);
     return {
       name,
+      attendance: attended.items.map(({ id, who, starts, class: weekly }) => ({
+        id,
+        who,
+        starts,
+        title: weekly?.title ?? "Group class",
+      })),
       waitsFor: await readWaitingPayment(input.payment),
       membership,
       visits: [

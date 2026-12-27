@@ -1,12 +1,25 @@
 import { site } from "../site";
 import { momentIn } from "../when";
-import { sendCallLinks } from "./timetable";
+import { sendCallLinks, sendCancellation } from "./timetable";
 
 site.on("payment.paid", {
   name: "Confirm a class",
   async run({ payment, created, eventId }) {
     if (payment.source !== "site" || payment.renewal) return;
-    for (const { id, classId, starts, who, timeZone } of created.bookings) {
+    for (const booking of created.bookings) {
+      const { id, classId, starts, who, timeZone } = booking;
+      if (await site.system.data.daysOff.get({ classId, starts })) {
+        await site.system.payments.refund(payment.id);
+        const back = created.freePlaces.length
+          ? "You can use your free place again."
+          : `I’ve requested a refund of ${payment.amount.text}.`;
+        await sendCancellation(
+          booking,
+          payment.buyer.email,
+          `I had to call off ${who}’s class before I could confirm your booking. ${back}`,
+        );
+        continue;
+      }
       await sendCallLinks.start({ kind: "class", visitId: id, starts }, { id });
       const weekly = await site.system.data.classes.get({ id: classId });
       await site.system.email.send({

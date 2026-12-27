@@ -1,4 +1,4 @@
-import { field, type Person } from "pakshi";
+import { field, type Person, type RecordOf } from "pakshi";
 
 import { site } from "../site";
 import { CHENNAI, hoursAfter, momentIn, timeIn, weekdayOf } from "../when";
@@ -49,6 +49,19 @@ export const sendCallLinks = site.workflow("call-links", {
 const howToReach = (person: Pick<Person, "name" | "phone"> | null | undefined) =>
   [person?.name ?? "Somebody", person?.phone ?? "no phone number"].join(", ");
 
+export function sendCancellation(
+  { id, timeZone, starts }: RecordOf<typeof site.data.bookings>,
+  to: string,
+  message: string,
+) {
+  return site.system.email.send({
+    to,
+    subject: `No class on ${momentIn(timeZone, starts)}`,
+    text: `${message} Choose another day here: ${site.url("/classes")}`,
+    once: `off:${id}`,
+  });
+}
+
 site.action("classes", "call-off", {
   label: "Call off one day",
   needs: "payments.refund",
@@ -57,24 +70,35 @@ site.action("classes", "call-off", {
     day: field.date({ label: "Which day?" }),
     why: field.text({ multiline: true, label: "What should I tell them?" }),
   },
-  async run({ record: weekly, input: { day, why } }) {
-    if (weekdayOf(day) !== weekly.weekday)
-      return `Nothing is called off. This class is on ${weekly.weekday}s, and that day is a ${weekdayOf(day)}.`;
-    const starts = site.at(day, weekly.time);
-    await site.system.data.daysOff.upsert({ classId: weekly.id, starts }, {});
+  async run({ record: weekly, input: { day, why }, refuse }) {
+    const classId = weekly.id;
+    const close = (starts: Date) => site.system.data.daysOff.upsert({ classId, starts }, {});
+    const scheduled = weekdayOf(day) === weekly.weekday ? site.at(day, weekly.time) : null;
+    if (scheduled) await close(scheduled);
+
+    const nextDay = Temporal.PlainDate.from(day).add({ days: 1 }).toString();
+    const bookings = await site.system.data.bookings.all({
+      where: { classId, starts: { gte: site.at(day, "00:00"), lt: site.at(nextDay, "00:00") } },
+      include: { account: true },
+    });
+    if (!scheduled && !bookings.length)
+      return refuse(
+        `Nothing is called off. This class is on ${weekly.weekday}s, and that day is a ${weekdayOf(day)}.`,
+      );
+    const otherTimes = new Set(bookings.map(({ starts }) => +starts));
+    if (scheduled) otherTimes.delete(+scheduled);
+    for (const time of otherTimes) await close(new Date(time));
+
     let told = 0;
     const toCall: string[] = [];
-    for await (const { id, paymentId, account, timeZone } of site.system.data.bookings.all({
-      where: { classId: weekly.id, starts: { gte: starts, lte: starts } },
-      include: { account: true },
-    })) {
+    for (const booking of bookings) {
+      const { account, paymentId } = booking;
       if (account?.email) {
-        await site.system.email.send({
-          to: account.email,
-          subject: `No class on ${momentIn(timeZone, starts)}`,
-          text: `${why}\n\nYou get back what you paid with. Choose another day here: ${site.url("/classes")}`,
-          once: `off:${id}`,
-        });
+        await sendCancellation(
+          booking,
+          account.email,
+          `${why}\n\nYou get back what you paid with.`,
+        );
         told += 1;
       } else toCall.push(howToReach(account));
       if (paymentId) await site.system.payments.refund(paymentId);
