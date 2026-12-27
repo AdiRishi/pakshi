@@ -5,11 +5,10 @@ import { type Context, currentContext, type HeadAt, runAs } from "../calling/con
 import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
-import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { about, pageInput, type PageArgument, type Returned, type Served } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { hideFailure } from "./hide-failure.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
-import { readInput } from "./read-input.ts";
 import { sendFile } from "./send-file.ts";
 import type { Answered, Awaitable, Query, QueryOptions } from "./types.ts";
 import { whoIsHere } from "./who-is-here.ts";
@@ -20,11 +19,7 @@ export interface Shown {
   readonly heads: readonly HeadAt[];
 }
 
-interface Written {
-  readonly input?: WrittenInput;
-  readonly signedIn?: boolean;
-  readonly run: Run;
-}
+type Written<I, R> = QueryOptions<I, R, boolean>;
 
 /**
  * What a page reads. Export it from a file in `src` that has only queries and actions, and call it in
@@ -47,12 +42,14 @@ export function query<
 >(
   options: (() => Awaitable<R | NotFoundError>) | QueryOptions<I, R, G>,
 ): Query<Passed<FieldsOf<I>>, Answered<Awaited<R>>>;
-export function query(written: Written | Run) {
+export function query<I extends WrittenInput, R extends Returned>(
+  written: Written<I, R> | Written<I, R>["run"],
+): Query<PageArgument<I>, R> {
   const { input, signedIn = false, run } = written instanceof Function ? { run: written } : written;
-  const fields = fieldsOfInput(input);
+  const { read: readInput } = pageInput(input);
 
   async function ask(context: Context, given: ValueObject) {
-    const values = await readInput(context, fields, given).catch(<Thrown>(error: Thrown) => {
+    const values = await readInput(context, given).catch(<Thrown>(error: Thrown) => {
       if (!isRefusal(error)) throw error;
       // What a page reads by comes out of its address, and there is no page for this one.
       if (!context.work.isOnline)
@@ -62,8 +59,7 @@ export function query(written: Written | Run) {
     const account = signedIn ? await runAs("query", () => whoIsHere(context)) : undefined;
     if (account === null) throw signInRedirect(context, signInPath(context.site.definition));
     const heads: HeadAt[] = [];
-    // SAFETY: The input was read by the fields that the type of `run` comes from.
-    const answer = await runAs("query", () => run({ input: values, account } as never), heads);
+    const answer = await runAs("query", () => run({ input: values, account }), heads);
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
     checkAnswer(answer);
     // Not before, because a page that isn't there must not have the title of the entry.
@@ -77,7 +73,7 @@ export function query(written: Written | Run) {
       throw await hideFailure(context, known.name, error);
     });
   };
-  const known: Served = {
+  const known: Served<"query"> = {
     kind: "query",
     // A query has no files, so TanStack Start sends its input as it is.
     async serve(data) {
@@ -86,6 +82,5 @@ export function query(written: Written | Run) {
       return { answer, heads: currentContext().heads } satisfies Shown;
     },
   };
-  // SAFETY: The first signature says what a page passes and gets, and the input is checked above.
-  return Object.assign(read, { [about]: known }) as never;
+  return Object.assign(read, { [about]: known });
 }

@@ -1,9 +1,11 @@
 import type { Problem, Unavailable } from "@repo/module/site";
 import type { NotFoundError } from "@tanstack/react-router";
 
-import type { OwnAccountOf } from "../features/accounts.ts";
+import type { SiteDefinition } from "../definition/site-definition.ts";
+import type { OwnAccountOf, Person } from "../features/accounts.ts";
 import type { RefusalCode } from "../refusal.ts";
 import type { RegisteredDefinition } from "../register.ts";
+import type { about } from "./call.ts";
 import type { Args, FieldsOf, InputOf, InputProblems } from "./input.ts";
 
 export type Awaitable<T> = T | PromiseLike<T>;
@@ -12,15 +14,17 @@ declare const kind: unique symbol;
 // The compiler prints every parameter of these types, and so each brings a sentence for the mistake
 // that people make with it.
 
+export interface PageFunction<Kind extends "query" | "action", Input, Output> {
+  (...input: Args<Input>): Promise<Output>;
+  readonly [about]: { readonly kind: Kind };
+}
+
 /** What `query` makes. Call it in a loader, as in `loader: () => upcoming()`, or with `useQuery` in a component. */
 export interface Query<
   Input,
   Output,
   _Advice extends string = "useQuery reads a query. Run an action with useAction or <ActionForm>.",
-> {
-  (...input: Args<Input>): Promise<Output>;
-  readonly [kind]: "query";
-}
+> extends PageFunction<"query", Input, Output> {}
 
 /** What `action` makes. Give it to `useAction` or `<ActionForm>`, or call it in a test. */
 export interface Action<
@@ -29,10 +33,7 @@ export interface Action<
   Codes extends string = never,
   _Advice extends string =
     "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.",
-> {
-  (...input: Args<Input>): Promise<Answer<Result, Codes>>;
-  readonly [kind]: "action";
-}
+> extends PageFunction<"action", Input, Answer<Result, Codes>> {}
 
 /** Where the visitor goes next. Return it from an action. */
 export interface Go {
@@ -57,11 +58,15 @@ export interface Refused<Codes extends string> {
 
 export type ActionValue<Result> = Exclude<Result, Go>;
 
-type WithValue<Value> = [Value] extends [never]
-  ? never
-  : { readonly ok: true; readonly go: null; readonly value: Value };
+export interface DataAnswer<Value> {
+  readonly ok: true;
+  readonly go: null;
+  readonly value: Value;
+}
 
-interface Redirect {
+type WithValue<Value> = [Value] extends [never] ? never : DataAnswer<Value>;
+
+export interface Redirect {
   readonly ok: true;
   /** The destination the browser follows. */
   readonly go: string;
@@ -101,11 +106,14 @@ export type Refuse<X> = <Code extends (keyof X & string) | "not_found" | "sign_i
   why?: Wrong | (Code extends keyof X ? string : never),
 ) => never;
 
-type Signed<G> = G extends true
-  ? { readonly account: OwnAccountOf<RegisteredDefinition> }
-  : {
-      readonly account: Unavailable<"Say signedIn: true on this query or action. Pakshi then asks before run, and run gets the account.">;
-    };
+type Visitor = OwnAccountOf<RegisteredDefinition>;
+type Signed<G> = {
+  readonly account: boolean extends G
+    ? (SiteDefinition extends RegisteredDefinition ? Person : Visitor) | undefined
+    : G extends true
+      ? Visitor
+      : Unavailable<"Say signedIn: true on this query or action. Pakshi then asks before run, and run gets the account.">;
+};
 
 interface OtherNames {
   /** @deprecated */ handler?: Problem<"The function is called run: { run: async ({ input }) => ... }.">;

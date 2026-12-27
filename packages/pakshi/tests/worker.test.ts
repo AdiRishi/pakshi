@@ -56,27 +56,36 @@ it("holds a reminder when the upgraded workflow would send it to the tutor inste
   expect(reminders).toEqual(["Asha"]);
 });
 
-it("never mixes up two visitors at the same time", async () => {
+it("keeps each visitor's account and page number during overlapping queries", async () => {
   const site = makeSite();
   const { visit } = openSite(site, {
-    async answer({ visitor }) {
-      // The first to ask is the last to get an answer.
-      await new Promise((resolve) => setTimeout(resolve, visitor?.session === "asha" ? 20 : 1));
-      return { id: visitor?.session ?? null, email: "", name: null };
-    },
+    answer: ({ visitor }) => ({ id: visitor?.session ?? null, email: "", name: null }),
   });
-  const whoAmI = async (session: string) => {
-    const { result } = await visit(
-      async () => [await site.accounts.current(), await site.accounts.current()],
-      `__Host-pakshi-session=${session}`,
+  const notes = (signedIn: boolean) =>
+    query({
+      signedIn,
+      input: { page: field.number({ default: 1 }) },
+      run: ({ account, input }) => ({ owner: account?.id, page: input.page }),
+    });
+  const mine = notes(true);
+  const shared = notes(false);
+  const { result } = await visit(async () => {
+    const first = await mine();
+    const ravi = await visit(
+      async () => [await mine(), await shared()],
+      "__Host-pakshi-session=ravi",
     );
-    return result.map((account) => account?.id);
-  };
+    return { first, ravi: ravi.result, next: await mine({ page: 2 }) };
+  }, "__Host-pakshi-session=asha");
 
-  expect(await Promise.all([whoAmI("asha"), whoAmI("ravi")])).toEqual([
-    ["asha", "asha"],
-    ["ravi", "ravi"],
-  ]);
+  expect(result).toStrictEqual({
+    first: { owner: "asha", page: 1 },
+    ravi: [
+      { owner: "ravi", page: 1 },
+      { owner: undefined, page: 1 },
+    ],
+    next: { owner: "asha", page: 2 },
+  });
 });
 
 it("sends a visitor who isn't signed in to the sign-in page, and back to where they were", async () => {
