@@ -1,9 +1,7 @@
-import type { CallMessage } from "@repo/definition/wire";
 import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import { expect, it, type TestContext } from "vitest";
 
-import { lookIn } from "../../src/look.ts";
 import { school } from "./school.ts";
 
 const worker = await runtimeWorker();
@@ -36,10 +34,9 @@ it("accepts sign-in only after activation and delivers branded mail locally", as
     );
   expect((await signIn()).status).toBe(503);
 
-  const { look } = lookIn(":root { --foreground: #893518; }");
   await runtime.use({
     ...school,
-    look,
+    look: { foreground: "#893518" },
     accounts: { join: "anyone", signInWith: ["email"], fields: {} },
     email: { from: "hello@clay.example" },
   });
@@ -70,47 +67,6 @@ it("delivers the morning register to the app at 9 am London time", async (contex
   expect(deliveries).toEqual([]);
   await runtime.advanceTo(new Date("2027-06-21T08:00:00Z"));
   expect(deliveries).toMatchObject([{ handler: "job:register" }]);
-});
-
-it("finds the published guide locally while its new title is still a draft", async (context) => {
-  const runtime = await start(context);
-  await runtime.use({
-    ...school,
-    collections: { guides: { made: "content", fields: { title: { kind: "text" } } } },
-    search: { guides: ["title"] },
-  });
-  const staff = createStaffClient({ send: runtime.askAsStaff });
-  const guide = { collection: "guides", id: "celadon" };
-  const draft = {
-    ...guide,
-    language: "en",
-    values: { title: "Celadon glaze" },
-    seo: null,
-    revision: null,
-  };
-  const { revision } = await staff.call("content.save_draft", draft);
-  const published = await staff.call("content.publish", { ...guide, languages: ["en"], revision });
-  await staff.call("content.save_draft", {
-    ...draft,
-    revision: published.revision,
-    values: { title: "Secret glaze" },
-  });
-  await runtime.settle();
-
-  const query: CallMessage = {
-    call: "search.find",
-    input: { words: "glaze", in: null, limit: 10, languages: null },
-    visitor: { session: null, guest: null, preview: null, address: null },
-    extension: null,
-    run: null,
-    pressedBy: null,
-    actor: "visitor",
-  };
-  const result = await runtime.ask(
-    new Request("https://runtime/call", { method: "POST", body: JSON.stringify(query) }),
-  );
-  expect(result.status).toBe(200);
-  expect(await result.json()).toMatchObject({ ok: [{ entry: { title: "Celadon glaze" } }] });
 });
 
 it("opens Studio as owner only for the browser that followed the developer link", async (context) => {

@@ -134,31 +134,37 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
   };
 
   let entries = 0;
+  /** A `File` stands for an upload. */
+  async function draft(
+    collection: string,
+    values: { readonly [field: string]: Json | File },
+    { id = `entry-${(entries += 1)}`, language = "en" } = {},
+  ) {
+    const files = Object.values(values).filter((value) => value instanceof File);
+    const row: Row = Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [
+        name,
+        value instanceof File ? { $file: files.indexOf(value) } : value,
+      ]),
+    );
+    const name = { collection, id };
+    const revision = await during(currentRevision(id));
+    const saved = await during(saveDraft({ ...name, language, values: row, revision }), {
+      files,
+    });
+    return { ...name, languages: [language], revision: saved.revision };
+  }
+
   return {
     release: async (definition: SiteDefinition) => {
       await site.release(definition);
       await follow(definition);
     },
-    /** Writes an entry and publishes it. A `File` stands for an upload. */
-    async publish(
-      collection: string,
-      values: { readonly [field: string]: Json | File },
-      { id = `entry-${(entries += 1)}`, language = "en" } = {},
-    ) {
-      const files = Object.values(values).filter((value) => value instanceof File);
-      const row: Row = Object.fromEntries(
-        Object.entries(values).map(([name, value]) => [
-          name,
-          value instanceof File ? { $file: files.indexOf(value) } : value,
-        ]),
-      );
-      const name = { collection, id };
-      const revision = await during(currentRevision(id));
-      const saved = await during(saveDraft({ ...name, language, values: row, revision }), {
-        files,
-      });
-      await during(publish({ ...name, languages: [language], revision: saved.revision }));
-      return id;
+    draft,
+    async publish(...args: Parameters<typeof draft>) {
+      const entry = await draft(...args);
+      await during(publish(entry));
+      return entry.id;
     },
     unpublish: (collection: string, id: string) =>
       during(unpublish({ collection, id, languages: ["en"] })),
