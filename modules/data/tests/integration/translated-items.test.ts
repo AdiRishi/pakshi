@@ -2,7 +2,7 @@ import type { Fields } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
-import { publish, saveDraft } from "../../src/index.ts";
+import { openDraft, publish, saveDraft } from "../../src/index.ts";
 import { findLeftOut, findUnfinished } from "../../src/previews/previews.ts";
 import { listEntries } from "../../src/studio/entries/list.ts";
 import { openEntry } from "../../src/studio/entries/open.ts";
@@ -100,6 +100,50 @@ it("shares the sections of a page, and gives each language its own words in them
   expect(await page.draft("fr")).toEqual([
     { ...left, heading: "Bienvenue" },
     { ...hall, heading: "Notre salle" },
+  ]);
+});
+
+it("keeps each course's translation when a stale save would undo the new order", async () => {
+  const site = await openSite(
+    siteWith({ kind: "list", fields: { room: { kind: "text" }, button: words } }),
+  );
+  const page = { collection: "pages", id: "classes" };
+  const save = (language: string, revision: string | null, values: Row) =>
+    site.during(saveDraft({ ...page, language, revision, values }));
+  const glaze = { id: "glaze", room: "Studio A" };
+  const wheel = { id: "wheel", room: "Studio B" };
+  const english = await save("en", null, {
+    title: "Classes",
+    sections: [
+      { ...glaze, button: "Book now" },
+      { ...wheel, button: "Book now" },
+    ],
+  });
+  const french = await save("fr", english.revision, {
+    sections: [
+      { id: "glaze", button: "Réserver un atelier" },
+      { id: "wheel", button: "Réserver un tour" },
+    ],
+  });
+
+  const moved = await save("en", french.revision, {
+    sections: [{ id: "wheel", button: "Book a wheel" }, { id: "glaze" }],
+  });
+  await expect(
+    save("fr", french.revision, {
+      sections: [{ id: "glaze", button: "Réserver une place" }, { id: "wheel" }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+
+  const reopened = await site.during(openDraft(page, "fr"));
+  expect(reopened.revision).toBe(moved.revision);
+  expect(reopened.values["sections"]).toEqual([
+    { ...wheel, button: "Réserver un tour" },
+    { ...glaze, button: "Réserver un atelier" },
+  ]);
+  expect((await site.during(openDraft(page, "en"))).values["sections"]).toEqual([
+    { ...wheel, button: "Book a wheel" },
+    { ...glaze, button: "Book now" },
   ]);
 });
 
