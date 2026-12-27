@@ -1,19 +1,13 @@
 import { wireMoney } from "@repo/definition/wire";
-import { Database, findNoted, isOneOf } from "@repo/module/runtime";
+import { Database, findNoted, isOneOf, rowsOf } from "@repo/module/runtime";
 import { orderPayments } from "@repo/payments";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
 import type { ListedOrder } from "../contract/orders.ts";
-import {
-  costOf,
-  type LineRow,
-  type OrderRow,
-  statusOf,
-  stillTheirs,
-  toSendOf,
-} from "../orders/rows.ts";
+import { costOf, type LineRow, OrderRow, statusOf, stillTheirs, toSendOf } from "../orders/rows.ts";
 import type { Shortage } from "../stock/allocation.ts";
 
 /**
@@ -22,15 +16,26 @@ import type { Shortage } from "../stock/allocation.ts";
  * Keep refunds separate so the original payment and what went back can both be shown.
  */
 export const receipts = (sql: SqlClient, where: Statement<object>) =>
-  sql<{ id: string; payment: string; amount: number; refunded: number }>`
+  sql`
     SELECT o.id, o.paid_at, p.id AS payment, p.amount, p.refunded, p.lost
     FROM (SELECT id, payment_id, pay_by, paid_at FROM shop_orders WHERE ${where}) o
     JOIN (${sql.literal(orderPayments)}) p ON p.goods = o.id
       AND iif(o.pay_by = 'cash', p.arrived, p.id = o.payment_id)`;
 
+const readReceipts = rowsOf(
+  Schema.Struct({
+    id: OrderRow.fields.id,
+    paid_at: OrderRow.fields.paid_at,
+    payment: Schema.String,
+    amount: Schema.Int,
+    refunded: Schema.Int,
+    lost: Schema.Int,
+  }),
+);
+
 export const receiptsOf = Effect.fnUntraced(function* (ids: readonly string[]) {
   const { sql } = yield* Database;
-  const rows = yield* receipts(sql, isOneOf(sql, "id", ids));
+  const rows = yield* readReceipts(receipts(sql, isOneOf(sql, "id", ids)));
   const grouped = Map.groupBy(rows, (receipt) => receipt.id);
   return (id: string) => {
     const payments = grouped.get(id) ?? [];

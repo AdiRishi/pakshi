@@ -7,6 +7,7 @@ import {
   isOneOf,
   mostCounted,
   readPage,
+  rowsOf,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -155,12 +156,14 @@ export const findQueues = Effect.gen(function* () {
   );
 });
 
+export const readCount = rowsOf(Schema.Struct({ count: Schema.Int }));
+
 /** How many orders have a parcel that waits for staff. */
 export const countUndecided = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const [found] = yield* sql<{ count: number }>`SELECT count(*) AS count FROM (
+  const [found] = yield* readCount(sql`SELECT count(*) AS count FROM (
     SELECT DISTINCT order_id FROM shop_parcels WHERE ${sql.literal(parcelsThatWait)}
-    LIMIT ${mostCounted})`;
+    LIMIT ${mostCounted})`);
   return found?.count ?? 0;
 });
 

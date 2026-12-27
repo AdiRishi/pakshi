@@ -5,10 +5,12 @@ import {
   Call,
   Database,
   type ReadThing,
+  rowsOf,
   staffRefusal,
   transaction,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { termOf } from "../catalogue/terms.ts";
 import type { StaffInput } from "../contract/staff.ts";
@@ -95,15 +97,16 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
 }, transaction);
 
 const mostTagged = 1000;
+const readTagged = rowsOf(Schema.Struct({ products: Schema.Int }));
 
 export const countTagged = Effect.fnUntraced(function* ({ tags }: StaffInput<"shop.count_tagged">) {
   const { sql } = yield* Database;
   const languages = (yield* Call).release.definition.languages;
   return yield* Effect.forEach(tagsIn(tags.join(",")), (tag) =>
     Effect.map(
-      sql<{ products: number }>`SELECT count(*) AS products FROM (SELECT DISTINCT product
+      readTagged(sql`SELECT count(*) AS products FROM (SELECT DISTINCT product
         FROM shop_terms WHERE ${isOneOf(sql, "language", languages)}
-          AND term = ${termOf.tag(tag)} LIMIT ${mostTagged})`,
+          AND term = ${termOf.tag(tag)} LIMIT ${mostTagged})`),
       ([row]) => ({ tag, products: row?.products ?? 0 }),
     ),
   );
