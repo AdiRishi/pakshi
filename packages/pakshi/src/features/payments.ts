@@ -268,25 +268,25 @@ interface FirstPrice<S extends SiteDefinition> {
  * unused time of the old one off its price. Everything else starts when what they paid for ends, also
  * a new price for the same thing.
  */
-type Renews<S extends SiteDefinition> = FirstPrice<S> & {
+type Renews<S extends SiteDefinition> = {
   for?: never;
   until?: Problem<"A payment that renews has no end date. Leave every out, or cancel it later.">;
   once?: Problem<"once names a bill: pass for, with the record that it is for.">;
 } & (
-    | {
-        every: Every;
-        /** One record, such as a locker or a place in a club. Pakshi deletes it when no subscription pays for it any more. */
-        creates?: OneNewRecord<S["data"]>;
-        /** What the buyer may open while they pay. They must be signed in. */
-        opens?: OpensFor<S>;
-      }
-    | {
-        /** A gift or a fee that sells nothing, once or again and again. */
-        every?: Every;
-        creates?: never;
-        opens?: never;
-      }
-  );
+  | (FirstPrice<S> & {
+      every: Every;
+      /** One record, such as a locker or a place in a club. Pakshi deletes it when no subscription pays for it any more. */
+      creates?: OneNewRecord<S["data"]>;
+      /** What the buyer may open while they pay. They must be signed in. */
+      opens?: OpensFor<S>;
+    })
+  | (Pick<SellsNew<S>, "first" | "times"> & {
+      /** A gift or a fee that sells nothing, once or again and again. */
+      every?: Every;
+      creates?: never;
+      opens?: never;
+    })
+);
 /** In a page, the visitor pays for a record of their own. */
 type OnlyOwned<S extends SiteDefinition> = {
   readonly [N in keyof S["data"]]?: S["data"][N] extends { readonly owned: true }

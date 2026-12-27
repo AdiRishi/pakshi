@@ -223,6 +223,14 @@ await bunkhouse.payments.start({
   returnTo: "/",
   ...(monthly && { every: "month" as const }),
 });
+const gift = { title: "School donation", amount: money(500, "INR"), returnTo: "/thanks" } as const;
+await school.payments.start(gift);
+await school.payments.start({ ...gift, every: "month", first: money(100, "INR") });
+await school.payments.start({ ...gift, every: "month", times: 3 });
+// @ts-expect-error An introductory amount needs a period.
+await school.payments.start({ ...gift, first: money(100, "INR") });
+// @ts-expect-error Installments need a period.
+await school.payments.start({ ...gift, times: 3 });
 await bunkhouse.system.payments.start({
   title: "Locker",
   amount: money(8, "GBP"),
