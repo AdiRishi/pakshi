@@ -30,14 +30,20 @@ interface HandlerContext {
 }
 /** A handler without a visitor. Every app has its own types for the three. */
 type Handler = (event: never, env: never, context: never) => void;
-interface Handlers {
-  readonly fetch: (request: never, env: never, context: never) => Promise<Response> | Response;
+
+// Method syntax accepts Cloudflare's narrower incoming Request as well as the Requests built for forms.
+interface Handlers<Incoming extends Request, Env, Execution> {
+  fetch(request: Incoming, env: Env, context: Execution): Promise<Response> | Response;
   readonly scheduled?: Handler;
   readonly queue?: Handler;
   readonly email?: Handler;
   readonly tail?: Handler;
   readonly trace?: Handler;
 }
+
+type Wrapped<Given, Incoming, Env, Execution> = Omit<Given, "fetch"> & {
+  fetch(request: Incoming, env: Env, context: Execution): Promise<Response>;
+};
 
 /** The handlers that run without a visitor. */
 const withoutRequest = ["scheduled", "queue", "email", "tail", "trace"] as const;
@@ -69,20 +75,19 @@ function placesOf({ collections, shop }: ReturnType<typeof joinSite>["definition
   return (pathname: string) => patterns.some((pattern) => pattern.test(pathname));
 }
 
-interface Options<Given extends Handlers> {
+type VisitorResult = AppUser | null | Promise<AppUser | null>;
+
+interface Options<Env> {
   /**
    * Read your app's authenticated session, or return null for a guest. Pakshi asks at most once
    * per request. Use a stable user ID. Set emailVerified only after checking the address.
    * In defineSite, set accounts: {} and pages.signIn. When your app deletes a user, call
    * site.system.accounts.delete({ userId }) before reusing the ID.
    */
-  readonly visitor: (
-    request: Request,
-    env: Parameters<Given["fetch"]>[1],
-  ) => AppUser | null | Promise<AppUser | null>;
+  readonly visitor: (request: Request, env: NoInfer<Env>) => VisitorResult;
 }
 
-async function readSession(read: () => ReturnType<Options<Handlers>["visitor"]>, work: Work) {
+async function readSession(read: () => VisitorResult, work: Work) {
   try {
     const user = await read();
     if (user === null) return null;
@@ -108,9 +113,13 @@ interface AppWorker {
   /**
    * Stands around the handlers of your Worker, as in `export default withPakshi({ fetch, scheduled })`.
    * `site` works in all of them. Pakshi answers what is below `/pakshi/`, and your `fetch` everything
-   * else, as before.
+   * else. The wrapped `fetch` takes the Worker's request, environment and context and always returns
+   * a promise.
    */
-  readonly withPakshi: <Given extends Handlers>(handlers: Given, options?: Options<Given>) => Given;
+  readonly withPakshi: <Given, Incoming extends Request, Env, Execution>(
+    handlers: Given & Handlers<Incoming, Env, Execution>,
+    options?: Options<Env>,
+  ) => Wrapped<Given, Incoming, Env, Execution>;
   /** Cloudflare runs the workflows of `src/handlers` through it. Export it from your Worker's file. */
   readonly Workflows: new (
     context: never,
@@ -212,7 +221,10 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     return moved === null ? null : new URL(moved, origin);
   }
 
-  function withPakshi<Given extends Handlers>(handlers: Given, options?: Options<Given>): Given {
+  function withPakshi<Given, Env, Execution>(
+    handlers: Given & Handlers<Request, Env, Execution>,
+    options?: Options<Env>,
+  ): Wrapped<Given, Request, Env, Execution> {
     const visitor = options?.visitor;
     if (joined.definition.accounts?.join === "app" && !visitor)
       throw new Error(
@@ -226,7 +238,11 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
       throw new Error(
         "withPakshi needs an object with your fetch, as in withPakshi({ fetch: app.fetch }). A class that extends WorkerEntrypoint can't stand there.",
       );
-    const fetch = (request: Request, env: SiteBindings, context: HandlerContext) => {
+    const fetch = async (
+      request: Request,
+      env: SiteBindings & Env,
+      context: HandlerContext & Execution,
+    ) => {
       const work = beginWork(requestIdOf(request), isOnline);
       const { pathname } = new URL(request.url);
       const early = joined.beforeRequest(request, pathname);
@@ -238,18 +254,14 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
               (user ??= readSession(() => {
                 const context = joined.contextFor(request, env, work);
                 const { visit } = joined.openWithoutAsking(request, context);
-                // SAFETY: This is the same environment Cloudflare gives the app's fetch handler.
-                return runIn(visit, () => visitor(request, env as never));
+                return runIn(visit, () => visitor(request, env));
               }, work))
           : undefined;
       if (pathname.startsWith("/pakshi/"))
         return tellRequest(request, joined.definition, work, () =>
           joined.answerPakshi(request, env, work, context.props ?? {}, readUser),
         );
-      return answerApp(request, env, work, readUser, (one) =>
-        // SAFETY: Cloudflare gave them for this handler, and `one` is the same request or one like it.
-        handlers.fetch(one as never, env as never, context as never),
-      );
+      return answerApp(request, env, work, readUser, (one) => handlers.fetch(one, env, context));
     };
     const others = withoutRequest.flatMap((name) => {
       const own = handlers[name];

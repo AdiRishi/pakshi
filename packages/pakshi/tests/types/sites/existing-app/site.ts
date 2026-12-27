@@ -45,3 +45,12 @@ export default withPakshi(
 export async function onDeletion(userId: string) {
   await site.system.accounts.delete({ userId });
 }
+
+const maintenance = withPakshi(
+  { fetch: () => new Response("Back soon", { status: 503 }) },
+  { visitor: () => null },
+);
+
+export function maintenanceStatus(request: Request, env: Env) {
+  return maintenance.fetch(request, env, {}).then((response) => response.status);
+}
