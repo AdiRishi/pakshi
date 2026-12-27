@@ -498,7 +498,13 @@ const goneOf = Effect.fnUntraced(function* (
   payment: string,
   currency: string,
 ) {
-  const all = yield* readTakenBack(provider, payment, currency);
+  const all = yield* readTakenBack(provider, payment, currency).pipe(
+    Effect.catchIf(
+      (error): boolean => error instanceof RefundCurrencyMismatch,
+      () => Effect.succeed(null),
+    ),
+  );
+  if (all === null) return null;
   const isOpen = ({ why, decided }: TakenBack) => why === "dispute" && decided === null;
   return { back: goneIn(all.filter((one) => !isOpen(one))), isDisputed: all.some(isOpen) };
 });
@@ -506,18 +512,24 @@ type UnknownMoney = Extract<Alert, { readonly _tag: "unknown_money" }>;
 type Gone = Effect.Success<ReturnType<typeof goneOf>>;
 
 const saveUnknown = Effect.fnUntraced(function* (
-  { back, isDisputed }: Gone,
+  gone: Gone,
   known: UnknownMoney,
   payment: string | null = null,
 ) {
   const { alertStaff, solved } = yield* Books;
   const about = aboutUnknown(known.reference);
+  if (gone === null) {
+    const currencyMismatchAt = yield* Clock.currentTimeMillis;
+    yield* alertStaff(about, { payment }, { ...known, currencyMismatchAt });
+    return;
+  }
+  const { back, isDisputed } = gone;
   const { amount } = known;
   yield* alertStaff(
     about,
     { payment },
     {
-      ...Struct.omit(known, ["back", "isDisputed"]),
+      ...Struct.omit(known, ["back", "isDisputed", "currencyMismatchAt"]),
       ...(back > 0 && { back: { ...amount, minorUnits: back } }),
       ...(isDisputed && { isDisputed }),
     },
@@ -538,9 +550,10 @@ const followUnknown = Effect.fnUntraced(function* (
   const open = yield* readUnknown(sql`SELECT alert FROM payments_attention
     WHERE solved_at IS NULL AND alert ->> '_tag' = 'unknown_money'
       AND alert -> 'at' ->> 'provider' = ${name}
-      AND (alert ->> 'isDisputed' = 1 OR alert -> 'at' ->> 'payment'
+      AND (alert ->> 'isDisputed' = 1 OR alert ->> 'currencyMismatchAt' IS NOT NULL
+        OR alert -> 'at' ->> 'payment'
         IN (SELECT value FROM json_each(${JSON.stringify(takenBack)})))
-    ORDER BY at LIMIT ${mostAtOnce}`);
+    ORDER BY alert ->> 'currencyMismatchAt' NULLS FIRST, at, about LIMIT ${mostAtOnce}`);
   for (const { alert } of open) {
     if (alert._tag !== "unknown_money" || !alert.at) continue;
     const gone = yield* goneOf(provider, alert.at.payment, alert.amount.currency);

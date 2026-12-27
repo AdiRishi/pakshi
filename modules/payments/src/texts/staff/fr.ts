@@ -112,6 +112,8 @@ export const fr = translation<typeof en>()({
   "alert.backAlready": "{amount} ont déjà été remboursés.",
   "alert.disputed":
     "L'acheteur a demandé à sa banque de le lui rendre. Ne remboursez rien avant la décision de la banque.",
+  "alert.currencyMismatch":
+    "{provider} a signalé un remboursement dans une autre devise. Vérifiez la référence {reference} chez ce prestataire. Attendez la confirmation avant de rembourser. Pakshi vérifiera à nouveau.",
   "alert.settleUnknown":
     "Cherchez {reference} chez {provider}. Remboursez-y ensuite l'argent, ou donnez ce qui a été payé.",
   "alert.settleRest":

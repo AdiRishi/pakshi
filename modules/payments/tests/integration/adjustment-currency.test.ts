@@ -77,22 +77,43 @@ it("keeps a dispute open until the bank confirms the win in the payment currency
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
-it("keeps a missing sale open when its reported refund is in another currency", async () => {
+it("keeps the last verified refund visible when a restored sale has conflicting currencies", async () => {
   const { site, buyer, report } = await school();
   const restore = await site.backUp();
   await buyer.buy({ amount: 1200, title: "Course" });
   const [paid] = await site.bank.payments();
   assert.isDefined(paid);
+  await site.bank.takeBack(paid.reference, "refund", 300);
   await restore();
-  await site.hourly();
-  const alerts = await site.staff("money.alerts", {});
-  expect(alerts).toHaveLength(1);
-
-  await site.bank.takeBack(paid.reference, "refund", 1200);
   await report(paid.reference);
-  expect(await site.staff("money.alerts", {})).toEqual(alerts);
+
+  const ben = browserOf(site, "ben");
+  const other = await ben.buy({ amount: 1000 });
+  expect(await ben.payment(other)).toMatchObject({ status: "paid" });
+  const [missing] = await site.staff("money.alerts", {});
+  assert.isDefined(missing);
+  expect(missing.words).toContain("£12.00");
+  expect(missing.words).toContain("currency");
+  expect(missing.words).not.toContain("£3.00");
+
+  await site.advance(3 * day);
+  await report(null);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { at: missing.at, words: expect.stringContaining("£3.00") },
+  ]);
+  await site.bank.takeBack(paid.reference, "refund", 900);
+  await report(paid.reference);
+  const [pending] = await site.staff("money.alerts", {});
+  assert.isDefined(pending);
+  expect(pending.words).toContain("£3.00");
+  expect(pending.words).toContain("currency");
+  expect(pending.words).not.toContain("give the rest back");
+
+  await site.advance(3 * day);
   await report(null);
   expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.bank.payments()).toHaveLength(2);
+  expect(await site.bank.refunds()).toHaveLength(2);
 });
 
 it("waits for a consistent provider report before sending the rest of a refund", async () => {
