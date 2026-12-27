@@ -1,6 +1,6 @@
 import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
-import { type FailedWork, runHandler } from "@repo/module/host";
+import { type FailedWork, payloadVersion, runHandler } from "@repo/module/host";
 import {
   Call,
   Database,
@@ -21,6 +21,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { forStaff } from "../texts/staff/index.ts";
 
 const job = {
+  payload_version: Schema.String,
   status: Schema.Literals(["retrying", "failed", "unconfirmed"]),
   name: Schema.String,
   payload: Schema.fromJsonString(Schema.Json),
@@ -61,13 +62,16 @@ const readHandler = Schema.decodeUnknownSync(runHandler.payloadSchema);
 
 const explain = <Services>(
   modules: readonly Module<Services>[],
-  { id, name, payload, is_forgotten, status }: typeof Failed.Type,
+  { id, name, payload, payload_version, is_forgotten, status }: typeof Failed.Type,
 ) => {
   if (is_forgotten) return forgotten;
-  const owner = modules.find(
-    ({ jobs, work = [] }) => jobs?.requests.has(name) || work.some((one) => one.name === name),
-  );
-  const work = owner?.explainJob?.(name, payload) ?? unknown;
+  const owner = modules.find(({ jobs, work = [] }) => {
+    const request = jobs?.requests.get(name);
+    if (request) return payloadVersion(request.payloadSchema) === payload_version;
+    return work.some((one) => one.name === name && one.payloadVersion === payload_version);
+  });
+  if (!owner) return unknown;
+  const work = owner.explainJob?.(name, payload) ?? unknown;
   if (status !== "unconfirmed") return work;
   const { handler } = readHandler(payload);
   return {
@@ -109,12 +113,12 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
     Result: Listed,
     // Beside a single `max`, SQLite takes the other columns from the row that has it.
     execute:
-      () => sql`SELECT name, kind, payload, is_forgotten, can_run_again, status, says, request, saved_at,
+      () => sql`SELECT name, kind, payload, payload_version, is_forgotten, can_run_again, status, says, request, saved_at,
           max(failed_at) AS failed_at, json_group_array(id) AS ids,
           json_group_array(failed_at) AS times
         FROM (SELECT *, coalesce(iif(name = ${runHandler._tag}, payload ->> 'handler', name), name)
             AS kind FROM pakshi_jobs_failed ${onlyGivenUp ? sql`WHERE status <> 'retrying'` : sql``})
-        GROUP BY kind, status, can_run_again, is_forgotten,
+        GROUP BY kind, payload_version, status, can_run_again, is_forgotten,
           iif(status = 'unconfirmed', id, NULL),
           iif(name IN (SELECT value FROM json_each(${names})), error || coalesce(says, ''), '')
         ORDER BY row_number() OVER (PARTITION BY kind ORDER BY max(failed_at) DESC),
@@ -203,7 +207,7 @@ const givenUp = Effect.fnUntraced(function* <Services>(
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const jobs =
-    yield* readFailed(sql`SELECT id, name, payload, is_forgotten, status FROM pakshi_jobs_failed
+    yield* readFailed(sql`SELECT id, name, payload, payload_version, is_forgotten, status FROM pakshi_jobs_failed
     WHERE ${isOneOf(sql, "id", ids)} AND status <> 'retrying'
       AND ${toRun ? sql`can_run_again = 1` : sql`1`}`);
   const theirs = jobs.filter((job) => mayDo(staff, explain(modules, job).needs));
@@ -237,7 +241,7 @@ export const jobThing = <Services>(modules: readonly Module<Services>[]): ReadTh
     const { sql } = yield* Database;
     const { ids } = Option.getOrElse(readIds(input), () => ({ ids: [] }));
     const failed =
-      yield* readFailed(sql`SELECT id, name, payload, is_forgotten, status FROM pakshi_jobs_failed
+      yield* readFailed(sql`SELECT id, name, payload, payload_version, is_forgotten, status FROM pakshi_jobs_failed
       WHERE ${isOneOf(sql, "id", ids)}`);
     const jobs = new Map(failed.map((one) => [one.id, one]));
     return ids.map((id) => {

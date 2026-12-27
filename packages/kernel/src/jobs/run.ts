@@ -24,6 +24,7 @@ const Taken = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   payload: Schema.fromJsonString(Schema.Json),
+  payload_version: Schema.String,
   secret: Schema.NullOr(Schema.String),
   attempts: Schema.Int,
   failures: Schema.Int,
@@ -101,7 +102,7 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
           SET state = 'running', attempts = attempts + 1, due_at = NULL, lease_until = ${now + believed}
           WHERE id IN (SELECT id FROM pakshi_jobs WHERE ${isDue} AND ${which}
             ORDER BY due_at LIMIT ${room})
-          RETURNING id, name, payload, secret, attempts, failures, revision, release, saved_at`);
+          RETURNING id, name, payload, payload_version, secret, attempts, failures, revision, release, saved_at`);
   let free = freeIn(rooms.both, running.site + running.pakshi);
 
   const takePakshis = Effect.gen(function* () {
@@ -194,7 +195,13 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
   const opened = secret === null ? payload : (yield* Jobs).openSecret(secret);
   const isLocked = secret !== null && opened === null;
   const delivery = {
-    message: { id, name, payload: opened, ...(secret !== null && { shown: payload }) },
+    message: {
+      id,
+      name,
+      payloadVersion: job.payload_version,
+      payload: opened,
+      ...(secret !== null && { shown: payload }),
+    },
     attempts,
     claim: { current, failures, revision: job.revision },
     release,

@@ -74,7 +74,7 @@ export interface AddedModule {
   readonly id: string;
   readonly migrations: Migrations;
   readonly operations: readonly (AboutOperation & { readonly name: string })[];
-  readonly jobs: readonly string[];
+  readonly jobs: readonly { readonly name: string; readonly payloadVersion: string }[];
   readonly hooks: readonly { readonly hook: string; readonly after: readonly string[] }[];
   readonly backup: BackupRules | null;
   readonly has: {

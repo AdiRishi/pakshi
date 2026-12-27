@@ -8,6 +8,7 @@ import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { invoices } from "@repo/invoices/contract";
+import { payloadVersion } from "@repo/module/host";
 import {
   isOneOf,
   nightly,
@@ -243,8 +244,8 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       without: ["payments_webhooks"],
       afterwards: [
         // Money can have arrived since, and the night can be far away.
-        `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
-          VALUES ('${compareJob._tag}:soon', '${compareJob._tag}', '{}', 0, 'afterwards')`,
+        `INSERT INTO pakshi_jobs (id, name, payload, payload_version, due_at, revision)
+          VALUES ('${compareJob._tag}:soon', '${compareJob._tag}', '{}', '${payloadVersion(compareJob.payloadSchema)}', 0, 'afterwards')`,
       ],
     },
     handlers: {

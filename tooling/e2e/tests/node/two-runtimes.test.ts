@@ -108,6 +108,32 @@ it("lets staff retry a queued delivery after a removed module returns", async (c
   expect(await site.ask(back, "deliveries")).toEqual([{ runtime: "back", release: back }]);
 });
 
+it("keeps the original job format when staff retry a delivery on an incompatible release", async (context) => {
+  const site = await openRuntimes(
+    context,
+    { first: true, changed: { payloadVersion: "v2" } },
+    { manualJobs: true },
+  );
+  const first = await site.prepare("first", true);
+  await site.activate(first);
+  await site.ask(first, "queue");
+  const changed = await site.prepare("changed", true);
+  await site.activate(changed);
+  await site.settle();
+
+  const retry = async () => {
+    const problem = (await site.staff.call("attention.list", {})).find((item) => item.failedJobs);
+    assert.isDefined(problem?.failedJobs);
+    await site.staff.call("jobs.run_again", { ids: problem.failedJobs.ids });
+    await site.settle();
+  };
+  await retry();
+  expect(await site.ask(changed, "deliveries")).toEqual([]);
+  await site.activate(first);
+  await retry();
+  expect(await site.ask(first, "deliveries")).toEqual([{ runtime: "first", release: first }]);
+});
+
 it("holds a pending job during rollback and runs it once when the module returns", async (context) => {
   const { activate, ask, settle, works, before, added } = await addModule(context, {
     manualJobs: true,

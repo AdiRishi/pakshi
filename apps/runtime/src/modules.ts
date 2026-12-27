@@ -13,7 +13,7 @@ import {
   webhooksModule,
   whenLiveOf,
 } from "@repo/kernel";
-import { dispatcherOf } from "@repo/module/host";
+import { dispatcherOf, payloadVersion } from "@repo/module/host";
 import { Database, type Module, type ServicesOf } from "@repo/module/runtime";
 import { modulesWith } from "@repo/modules/runtime";
 import * as Effect from "effect/Effect";
@@ -53,6 +53,15 @@ const assemble = (installed: readonly Module<Services>[]) => [
 ];
 
 export const modules = assemble(parts);
+export const jobVersions = new Map(
+  modules.flatMap(({ jobs, work = [] }) => [
+    ...work.map(({ name, payloadVersion }) => [name, payloadVersion] as const),
+    ...Array.from(
+      jobs?.requests ?? [],
+      ([name, job]) => [name, payloadVersion(job.payloadSchema)] as const,
+    ),
+  ]),
+);
 export const emails = modules.flatMap(({ emails = [] }) => emails);
 const optional = parts.filter((part) => part.installWhen);
 

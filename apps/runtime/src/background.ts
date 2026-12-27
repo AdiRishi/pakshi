@@ -15,7 +15,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 import { calling, Host } from "./calling.ts";
-import { installed } from "./modules.ts";
+import { installed, jobVersions } from "./modules.ts";
 
 /** Saves a job for each schedule that is due. Before the first release is live there is none. */
 export const startSchedules = calling(
@@ -52,11 +52,14 @@ export const startSchedules = calling(
 export const runJob = (job: Taken) =>
   Effect.gen(function* () {
     const { jobs, onActivation } = yield* installed;
-    const isKnown = jobs.has(job.name) || job.name === onActivation.job;
+    const version =
+      job.name === onActivation.job ? onActivation.payloadVersion : jobVersions.get(job.name);
+    const isKnown =
+      version === job.payload_version && (jobs.has(job.name) || job.name === onActivation.job);
     if (!isKnown && (yield* isOfLaterRelease(job))) return yield* leaveToRelease(job);
     const run = (name: string, payload: Json) => {
-      if (name === onActivation.job) return onActivation.run(payload);
-      return isKnown ? jobs.run(name, payload) : jobUnavailable(name);
+      if (!isKnown) return jobUnavailable(name);
+      return name === onActivation.job ? onActivation.run(payload) : jobs.run(name, payload);
     };
     const release = yield* releaseOf(job);
     yield* calling(

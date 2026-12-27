@@ -34,7 +34,7 @@ export interface Module<Services = never> extends MigrationsOf {
   /** What `defineModule` makes of its contract and the handlers. */
   readonly operations?: readonly RunnableOperation<Services>[];
   /** Its work for later, made with `doing`. */
-  readonly work?: readonly Runnable<Services>[];
+  readonly work?: readonly (Runnable<Services> & { readonly payloadVersion: string })[];
   /** What it does when another module tells of something, made with `answerTo`. */
   readonly answers?: readonly HookAnswer<Services>[];
   /** What visitors open on the site's own address, under `/pakshi/`. */

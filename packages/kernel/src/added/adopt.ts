@@ -242,8 +242,9 @@ const adoptOne = (module: AddedModule): Module<Services> => {
         runValues: run,
       };
     }),
-    work: jobs.map((name) => ({
+    work: jobs.map(({ name, payloadVersion }) => ({
       name,
+      payloadVersion,
       run: (payload) =>
         asking(module, name, (started, call) => started.runJob(name, payload, call)),
     })),
@@ -295,7 +296,13 @@ function faultIn({ protocol, modules }: Added, own: readonly string[]) {
     return "The modules of this site were built with a version of @pakshi/module that this Runtime doesn't work with. Update @pakshi/module, pakshi and @pakshi/cli to the same version, and deploy again.";
   for (const { id, operations, jobs } of modules) {
     const names = operations.map(({ name }) => name);
-    const fault = faultInNames(id, "operation", names) ?? faultInNames(id, "job", jobs);
+    const fault =
+      faultInNames(id, "operation", names) ??
+      faultInNames(
+        id,
+        "job",
+        jobs.map(({ name }) => name),
+      );
     if (fault !== null) return fault;
   }
   const known = new Set([...own, ...modules.map(({ id }) => id)]);

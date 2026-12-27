@@ -4,6 +4,7 @@ import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
 import { env, exports } from "cloudflare:workers";
 
+import { jobVersions } from "../../src/modules.ts";
 import { openDeployer } from "../integration/deployer.ts";
 import { rows } from "./database.ts";
 
@@ -144,10 +145,11 @@ export async function deliverJob(job: {
   readonly payload: Json;
 }) {
   await rows(
-    `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision) VALUES (?, ?, ?, 0, ?)`,
+    `INSERT INTO pakshi_jobs (id, name, payload, payload_version, due_at, revision) VALUES (?, ?, ?, ?, 0, ?)`,
     job.id,
     job.name,
     JSON.stringify(job.payload),
+    jobVersions.get(job.name) ?? null,
     crypto.randomUUID(),
   );
   await settle();
