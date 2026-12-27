@@ -74,8 +74,8 @@ export function Page({
     >
       <Saving {...saving}>
         <title>{title}</title>
-        <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
+        <header className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-72">
             {back && (
               <PlainLink
                 link={back.link}

@@ -20,7 +20,7 @@ export const PlainLink = ({ link, ...props }: PlainLinkProps) => (
 export const TextLink = ({ link, children }: Pick<PlainLinkProps, "link" | "children">) => (
   <PlainLink
     link={link}
-    className="decoration-control inline underline underline-offset-3 hover:decoration-current"
+    className="decoration-control inline wrap-anywhere underline underline-offset-3 hover:decoration-current"
   >
     {children}
   </PlainLink>
