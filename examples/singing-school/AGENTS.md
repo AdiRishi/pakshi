@@ -1,20 +1,9 @@
-# Working on this site
+# Working on Asha's Music Room
 
-This site runs on Pakshi. You haven't seen this framework before, so don't guess its names. Look at how this site does something similar, and read the comments in the types in `node_modules/pakshi` for an exact name.
+Read the [walkthrough and source guide](README.md) before changing bookings, payments or the register. Run `pnpm example singing-school` at the repository root for a fresh copy with students and staff invitations. Restart it after source edits. Run `pnpm check` in this folder for the build, tests and type checks.
 
-`src/site.ts` says what the site stores and which features it has. Everything else imports `site` from it.
+- A parent can book for several singers. Keep the account that owns a booking separate from the name on the register. Use the school's Chennai day for class times.
+- Keep capacity and attendance rules shared with [the booking package](../booking/README.md). When changing the register, check both roles. Omit payment data from the observer's report and enforce attendance permissions in the action.
+- For paid classes and courses, check [the booking flow](src/timetable.ts) and [course access](src/courses.ts). A return URL cannot prove payment. Keep private files and call links out of public page data.
 
-## Commands
-
-- `npm run dev` starts the site and Studio, where staff work, and prints both addresses.
-- `npm run check` builds the site, runs the tests and checks the types. It must pass before you are done.
-
-## Mistakes that no error shows
-
-- `list({ limit: 100 })` brings 100, also if there are more. For all of them use `all()`, and for their number `total: true`.
-- Reads leave private fields out. With `withPrivate: true`, look at `opened`, and return only the fields that the page needs. `site.system` opens everything, so check who is asking first.
-- `site` acts for the visitor. Of the records, `site.data` has only their own. `site.system` acts for the business and reaches everybody's, so check who is asking before a page returns them. In `src/handlers` only `site.system` works.
-- Give an action to `<ActionForm>` or to `useAction`. Only the form keeps what somebody typed while they sign in, and then goes on by itself.
-- Anybody can call a query and an action with any input, also without your page. Check in `run` who is asking.
-- The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
-- Show money with `price.text`. `price.minorUnits` is in pence or paise.
+For Pakshi APIs, use [the workspace task guides](../../docs/what-to-use.mdx) or `node_modules/pakshi/llms.txt` with a packaged SDK.
