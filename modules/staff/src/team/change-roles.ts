@@ -16,6 +16,7 @@ export const listRoles = Effect.gen(function* () {
   const counts = yield* countPeople;
   const all = yield* readRoles;
   return {
+    studio: definition.studio ?? {},
     roles: yield* Effect.forEach([...all.values()], ({ id, label, help, lost = [] }) =>
       Effect.map(permissionsOfRole(all, id), (can) => ({
         id,

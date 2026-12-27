@@ -1,4 +1,4 @@
-import type { OwnName } from "@repo/definition";
+import type { OwnName, StarterRole } from "@repo/definition";
 import type { FirstWordOfPakshi } from "@repo/definition/check";
 import type { Places } from "@repo/definition/texts";
 import type { EmailDefaults, SiteEmailMessage } from "@repo/definition/wire";
@@ -197,23 +197,37 @@ type EntryProblems<D, L extends string, Entries, IsBelow extends boolean = false
   };
 };
 /** The collections of an extension are there too, under its ID, and only the Runtime knows those. */
-type StudioProblems<D, S> = {
+type StudioProblems<Site extends SiteDefinition, S> = {
   readonly [O in keyof S]: O extends "menu"
-    ? StudioItems<D, S[O]>
-    : O extends "names"
-      ? S[O]
-      : Problem<`studio has no option "${O & string}". It has names and menu.`>;
+    ? StudioItems<Site["data"], S[O]>
+    : O extends "byRole"
+      ? {
+          readonly [R in keyof S[O]]: R extends "owner" | StarterRole | keyof Site["roles"]
+            ? RoleNavigation<Site["data"], S[O][R]>
+            : Problem<`There is no role "${R & string}" on this site.`>;
+        }
+      : O extends "names"
+        ? S[O]
+        : Problem<`studio has no option "${O & string}". It has names, menu and byRole.`>;
 };
+type RoleNavigation<D, Options> = {
+  readonly [O in keyof Options]: O extends "menu"
+    ? StudioItems<D, Options[O]>
+    : O extends "opensOn"
+      ? StudioDestination<D, Options[O]>
+      : Problem<`Choose opensOn or menu instead of "${O & string}".`>;
+};
+type StudioDestination<D, Item> = Item extends { readonly collection: infer N }
+  ? N extends StudioCollection<D> | `${string}/${string}`
+    ? Item
+    : N extends keyof D
+      ? Problem<`"${N & string}" is hidden from staff. Leave it out of Studio navigation.`>
+      : Problem<`There is no collection "${N & string}" in data.`>
+  : Item;
 type StudioItems<D, Items> = {
-  readonly [I in keyof Items]: Items[I] extends { readonly collection: infer N }
-    ? N extends StudioCollection<D> | `${string}/${string}`
-      ? Items[I]
-      : N extends keyof D
-        ? Problem<`"${N & string}" is hidden from staff. Leave it out of studio.menu.`>
-        : Problem<`There is no collection "${N & string}" in data.`>
-    : Items[I] extends { readonly items: infer Inside }
-      ? { readonly [K in keyof Items[I]]: K extends "items" ? StudioItems<D, Inside> : Items[I][K] }
-      : Items[I];
+  readonly [I in keyof Items]: Items[I] extends { readonly items: infer Inside }
+    ? { readonly [K in keyof Items[I]]: K extends "items" ? StudioItems<D, Inside> : Items[I][K] }
+    : StudioDestination<D, Items[I]>;
 };
 type Currencies<P> = {
   readonly [C in keyof P]: P[C] extends PaymentProvider<infer Collected>
@@ -298,7 +312,7 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
       : K extends "menus"
         ? MenuProblems<S extends { data: infer D } ? D : {}, LanguagesOf<S>, S[K]>
         : K extends "studio"
-          ? StudioProblems<S extends { data: infer D } ? D : {}, S[K]>
+          ? StudioProblems<Whole<S>, S[K]>
           : K extends "extensions"
             ? Extensions<S, S[K]>
             : K extends "roles"

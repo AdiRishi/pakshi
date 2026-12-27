@@ -15,6 +15,8 @@ export {
   RecordsViewSchema,
   SiteTextsSchema,
   StudioMenuEntry,
+  StudioMenuItem,
+  StudioSchema,
 } from "./site/site-schema.ts";
 export { describeIssue, strictly } from "./strictly.ts";
 export {

@@ -4,6 +4,7 @@ import {
   isOfShop,
   labelOf,
   type Needs,
+  navigationFor,
   type Permission,
   permissionOn,
   opensPage,
@@ -52,6 +53,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     webhooks = {},
     studio,
   } = release.definition;
+  const { menu, opensOn } = navigationFor(studio, staff?.role);
   const has = (needs: Needs) => mayDo(staff, needs);
   const all = yield* Collections.forStaff;
   const whole = yield* Collections.all;
@@ -177,7 +179,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
           ]
         : [],
     ),
-    pages: pages.map(({ name, label }) => ({ name, label })),
+    pages: pages.map(({ name, label, needs }) => ({ name, label, needs: permissionsOf(needs) })),
     tiles: (handlers.tiles ?? []).flatMap(({ name, label, needs }) =>
       has(needs) ? [{ name, label }] : [],
     ),
@@ -187,7 +189,8 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         return named !== undefined && opens(page) ? [[page, named]] : [];
       }),
     ),
-    menu: studio?.menu ? studio.menu.flatMap(entriesFor) : null,
+    menu: menu?.flatMap(entriesFor) ?? null,
+    opensOn: opensOn !== null && isTheirs(opensOn) ? opensOn : null,
   };
 });
 

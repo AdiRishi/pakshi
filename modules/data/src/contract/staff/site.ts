@@ -4,6 +4,7 @@ import {
   PermissionSchema,
   RecordsViewSchema,
   StudioMenuEntry,
+  StudioMenuItem,
 } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
@@ -79,8 +80,7 @@ export const studio = contract("studio", {
       reads: true,
     }),
     /**
-     * What isn't theirs, or is hidden from staff, isn't there. It only changes when the site is
-     * deployed.
+     * What isn't theirs, or is hidden from staff, isn't there.
      */
     open: operation({
       says: "What the site has for this person, once when Studio opens.",
@@ -155,6 +155,7 @@ export const studio = contract("studio", {
         pages: Schema.Array(
           Schema.Struct({
             name: Schema.String,
+            needs: Schema.Array(PermissionSchema),
             label: Schema.Union([
               Schema.String,
               Schema.Struct({ en: Schema.String, fr: Schema.String }),
@@ -166,6 +167,8 @@ export const studio = contract("studio", {
         names: Schema.Record(Schema.String, Schema.String),
         /** The menu as the site has it, with what this person may see. `null` for Studio's own. */
         menu: Schema.NullOr(Schema.Array(StudioMenuEntry)),
+        /** Where a visit without a direct link starts. `null` for Home. */
+        opensOn: Schema.NullOr(StudioMenuItem),
       }),
       who: { staff: { can: "any staff" } },
       reads: true,

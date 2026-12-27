@@ -313,6 +313,28 @@ it.each<[string, SiteDefinition, [string, ...string[]]]>([
     ["studio.menu", "media", "content"],
   ],
   [
+    "a role that opens a missing Studio page",
+    siteOf({}, { studio: { byRole: { editor: { opensOn: { page: "register" } } } } }),
+    ["studio.byRole.editor.opensOn", "register"],
+  ],
+  [
+    "a misspelled Studio role",
+    siteOf({}, { studio: { byRole: { edtor: { opensOn: "visits" } } } }),
+    ["studio.byRole.edtor", "role"],
+  ],
+  [
+    "a group that repeats a page from the same role's menu",
+    siteOf(
+      {},
+      {
+        studio: {
+          byRole: { editor: { menu: ["visits", { group: "Reports", items: ["visits"] }] } },
+        },
+      },
+    ),
+    ["studio.byRole.editor.menu", "visits", "twice"],
+  ],
+  [
     "a repeated Studio menu entry",
     siteOf(
       { clubPlaces: records({ url: text }) },

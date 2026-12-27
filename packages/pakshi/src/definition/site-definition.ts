@@ -86,6 +86,11 @@ type StudioItem =
   | { readonly report: string }
   | { readonly page: string };
 
+type StudioMenu = readonly (
+  | StudioItem
+  | { readonly group: string; readonly items: readonly StudioItem[] }
+)[];
+
 export interface SiteDefinition {
   /** Answer before the Worker reads a visitor's cookies, or return undefined to continue. */
   beforeRequest?: (request: Request) => Response | undefined;
@@ -171,10 +176,14 @@ export interface SiteDefinition {
      * A file src/studio/door.tsx adds { page: "door" }. A module adds { page: "clinic-visits/today" }.
      * Home stands first, and Settings last. What isn't in it is still found with Find.
      */
-    menu?: readonly (
-      | StudioItem
-      | { readonly group: string; readonly items: readonly StudioItem[] }
-    )[];
+    menu?: StudioMenu;
+    /**
+     * Choose where a role starts and what appears in its menu, as in
+     * `{ tutor: { opensOn: { page: "register" } }, packer: { opensOn: "orders", menu: ["orders", "stock"] } }`.
+     * A role keeps the site menu unless you supply one. It starts on Home if it has no first page
+     * or cannot open it. Neither choice changes permissions.
+     */
+    byRole?: { readonly [role: string]: { opensOn?: StudioItem; menu?: StudioMenu } };
   };
   /**
    * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
