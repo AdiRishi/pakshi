@@ -4,7 +4,7 @@ import * as z from "zod/mini";
 
 import { api } from "../api.ts";
 import { inLanguages, useWords } from "../i18n/words.ts";
-import { ActionDialog } from "../records/site-actions.tsx";
+import { ActionDialog, actionFits } from "../records/site-actions.tsx";
 import { useCollection, type Action } from "../shell/site.ts";
 
 export const actionRequest = z.object({
@@ -15,14 +15,14 @@ export const actionRequest = z.object({
   initial: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
 });
 
-type Request = z.infer<typeof actionRequest>;
+export type ActionRequest = z.infer<typeof actionRequest>;
 
 const words = inLanguages({
   en: { unavailable: "This action isn't available for this record." },
   fr: { unavailable: "Cette action n'est pas disponible pour cette fiche." },
 });
 
-function canPrefill({ input }: Action, initial: Request["initial"]) {
+function canPrefill({ input }: Action, initial: ActionRequest["initial"]) {
   return Object.entries(initial).every(([name, value]) => {
     const field = input[name];
     if (!field || ("staff" in field && field.staff !== "edit")) return false;
@@ -41,7 +41,7 @@ function canPrefill({ input }: Action, initial: Request["initial"]) {
 }
 
 interface RequestedActionProps {
-  request: Request;
+  request: ActionRequest;
   onDone: () => void;
   onClose: () => void;
 }
@@ -67,12 +67,7 @@ export function RequestedAction({ request, onDone, onClose }: RequestedActionPro
     gcTime: 0,
   });
   if (isLoading) return <Loading />;
-  if (
-    !enabled ||
-    !data ||
-    data.record.deletedAt !== null ||
-    !data.record.actions.includes(action.name)
-  )
+  if (!enabled || !data || !actionFits(data.record, action))
     return (
       <Dialog
         isOpen
@@ -90,8 +85,7 @@ export function RequestedAction({ request, onDone, onClose }: RequestedActionPro
       action={action}
       record={data.record}
       titles={data.titles}
-      initial={initial}
-      onDone={onDone}
+      request={{ initial, onDone }}
       onClose={onClose}
     />
   );

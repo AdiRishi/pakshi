@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
 
 import type { Question } from "../api.ts";
+import type { ActionRequest } from "./action.tsx";
 
 declare const pakshiPage: { component: React.ComponentType<object> };
 
@@ -96,8 +97,13 @@ function startPage(start: Start, port: MessagePort) {
         queryFn: () => ask("module", operation, input),
       });
     },
-    openAction: (collection: string, id: string, action: string, initial = {}) =>
-      port.postMessage({ kind: "action", collection, id, action, initial }),
+    openAction: (
+      collection: string,
+      id: string,
+      action: string,
+      initial: ActionRequest["initial"] = {},
+    ) =>
+      port.postMessage({ kind: "action", collection, id, action, initial } satisfies ActionRequest),
     openRecord: (collection: string, id: string) =>
       port.postMessage({ kind: "open", collection, id }),
   };

@@ -10,7 +10,7 @@ import { linkToRecord } from "../records/link.ts";
 import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useSite } from "../shell/site.ts";
-import { actionRequest, RequestedAction } from "./action.tsx";
+import { actionRequest, RequestedAction, type ActionRequest } from "./action.tsx";
 import type { Start } from "./frame.tsx";
 // oxlint-disable-next-line import/default -- Vite returns the URL of the standalone script.
 import frameUrl from "./frame.tsx?worker&url";
@@ -103,7 +103,7 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
   const { language: locale, texts } = useUi();
   const text = useWords(words);
   const navigate = useNavigate();
-  const [action, setAction] = useState<z.infer<typeof actionRequest>>();
+  const [action, setAction] = useState<ActionRequest>();
   const [failed, setFailed] = useState(false);
   const channel = useRef<MessagePort | null>(null);
   useEffect(() => () => channel.current?.close(), []);
