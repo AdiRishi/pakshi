@@ -45,6 +45,7 @@ export default {
   async fetch(request, _, { props }) {
     const { pathname } = new URL(request.url);
     if (pathname === "/hold-webhook") {
+      arrivals.length = 0;
       delivery = {};
       return new Response();
     }

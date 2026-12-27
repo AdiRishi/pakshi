@@ -241,12 +241,12 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         const input = await readFields(scope, webhook, body);
         return { input, body, headers: new Headers(headers), eventId };
       };
-      registry.add("webhookCheck", name, extension, async (sent) => {
-        await read(sent);
-        return null;
-      });
       registry.add("webhook", name, extension, async (sent) => {
         await run(await read(sent));
+        return null;
+      });
+      registry.add("webhookCheck", name, extension, async (sent) => {
+        await read(sent);
         return null;
       });
       registry.webhooks.set(name, webhook);
