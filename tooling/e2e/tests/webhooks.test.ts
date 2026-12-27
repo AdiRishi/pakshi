@@ -29,6 +29,12 @@ site.webhook("door", {
     await site.system.data.visits.create(input);
   },
 });
+const bookings: { person: string; at: Date }[] = [];
+site.webhook("booked", {
+  signedWith: { secret: "DOOR_KEY", as: "standard" },
+  input: { person: field.text(), at: field.datetime() },
+  run: ({ input }) => void bookings.push(input),
+});
 const parcels = ["rice", "wheat"];
 site.webhook("arrived", {
   signedWith: { secret: "DOOR_KEY", as: "standard" },
@@ -172,12 +178,11 @@ it("reads the messages of GitHub and Shopify as their documentation shows them",
 });
 
 it("tells the sender what is wrong with a message, and takes it when it comes again", async () => {
-  const before = await visits();
-  const wrong = local.webhook("door", { person: "Mira", at: "tomorrow" }, { id: "msg_3" });
-  await expect(wrong).rejects.toThrow("at");
-  expect(await visits()).toHaveLength(before.length);
-  await local.webhook("door", { person: "Mira", at: "2027-03-05T09:00:00Z" }, { id: "msg_3" });
-  expect(await visits()).toHaveLength(before.length + 1);
+  const book = (at: string) => local.webhook("booked", { person: "Mira", at }, { id: "msg_3" });
+  await expect(book("tomorrow")).rejects.toThrow("at");
+  expect(bookings).toEqual([]);
+  await book("2027-03-05T09:00:00Z");
+  expect(bookings).toEqual([{ person: "Mira", at: new Date("2027-03-05T09:00:00Z") }]);
 });
 
 it("records one arrival when staff recover a rejected shipment and the sender retries", async () => {
@@ -187,15 +192,18 @@ it("records one arrival when staff recover a rejected shipment and the sender re
     leave: async () => null,
   });
   const staff = createStaffClient({ send: runtime.askAsStaff });
+  const failedIds = async () =>
+    (await staff.call("attention.list", {})).flatMap(({ failedJobs }) => failedJobs?.ids ?? []);
   const ship = () => send({ id: "msg_tea", body: '{"parcel":"tea"}' }, "arrived");
   const visitor = await local.visitor();
   const arrivals = () => visitor.run(() => site.system.data.arrivals.all());
+  const before = await failedIds();
   expect(await ship()).toBe(422);
-  const problem = (await staff.call("attention.list", {})).find((item) => item.failedJobs);
-  assert.isDefined(problem?.failedJobs);
+  const shipment = (await failedIds()).find((id) => !before.includes(id));
+  assert.isDefined(shipment);
 
   parcels.push("tea");
-  await staff.call("jobs.run_again", { ids: problem.failedJobs.ids });
+  await staff.call("jobs.run_again", { ids: [shipment] });
   await visitor.run(async () => {});
   expect(await arrivals()).toMatchObject([{ parcel: "tea" }]);
 
