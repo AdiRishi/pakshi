@@ -2,7 +2,7 @@ import { attendance, markAttendance, today } from "@example/booking";
 import { field } from "pakshi";
 
 import { site } from "../site";
-import { meetsOn } from "../timetable";
+import { meetingOn } from "../timetable";
 
 const { bookings, classes, daysOff, freePlaces } = site.system.data;
 
@@ -51,15 +51,20 @@ site.report("today", {
     ]);
     const rows = [];
     for (const weekly of timetable) {
-      if (!meetsOn(weekly, day)) continue;
-      const { id, time, title, minutes } = weekly;
-      const starts = site.at(day, time);
+      const meeting = meetingOn(weekly, day);
+      if (!meeting) continue;
+      const { id, title, minutes } = weekly;
+      const { starts, ends } = meeting;
       const matches = (place: { classId: string; starts: Date }) =>
         place.classId === id && +place.starts === +starts;
       const calledOff = off.some(matches);
       const session = { class: id, title, starts, minutes, places: weekly.places, calledOff };
       const students = places.filter(matches);
-      if (!students.length) rows.push(session);
+      if (!students.length) {
+        if (calledOff || (await site.system.data.lessons.left({ starts, ends })))
+          rows.push(session);
+        continue;
+      }
       for (const { id: booking, who, account, timeZone, present, paymentId } of students) {
         rows.push({
           ...session,
@@ -82,8 +87,8 @@ site.action("bookings", "attendance", {
   async run(call) {
     const { classId, starts } = call.record;
     const weekly = await classes.get({ id: classId });
-    const day = site.today();
-    if (!weekly || !meetsOn(weekly, day) || +site.at(day, weekly.time) !== +starts)
+    const meeting = weekly && meetingOn(weekly, site.today());
+    if (!meeting || +meeting.starts !== +starts)
       return call.refuse("Choose a class on today's register.");
     if (await daysOff.get({ classId, starts }))
       return call.refuse("This class has been called off.");

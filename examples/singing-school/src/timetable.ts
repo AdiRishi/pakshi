@@ -19,12 +19,15 @@ const overlap = (one: Period, two: Period) => one.starts < two.ends && two.start
 /** An hour before, the link goes out, so nobody can book after that. */
 const soonest = () => hoursAfter(site.now(), 1);
 
-export function meetsOn(weekly: RecordOf<typeof site.data.classes>, day: string) {
-  return (
-    weekdayOf(day) === weekly.weekday &&
-    day >= weekly.firstDay &&
-    (!weekly.lastDay || day <= weekly.lastDay)
-  );
+export function meetingOn(weekly: RecordOf<typeof site.data.classes>, day: string) {
+  if (
+    weekdayOf(day) !== weekly.weekday ||
+    day < weekly.firstDay ||
+    (weekly.lastDay && day > weekly.lastDay)
+  )
+    return;
+  const starts = site.at(day, weekly.time);
+  return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };
 }
 
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
@@ -35,14 +38,8 @@ async function listMeetings(currency: Pays = "INR") {
   ]);
   const days = Array.from({ length: DAYS_AHEAD }, (_, ahead) => site.today({ days: ahead }));
   return classes
-    .flatMap((weekly) =>
-      days
-        .filter((day) => meetsOn(weekly, day))
-        .map((day) => {
-          const starts = site.at(day, weekly.time);
-          return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };
-        }),
-    )
+    .flatMap((weekly) => days.map((day) => meetingOn(weekly, day)))
+    .filter((meeting) => meeting !== undefined)
     .filter(
       ({ weekly, starts }) =>
         starts > soonest() &&

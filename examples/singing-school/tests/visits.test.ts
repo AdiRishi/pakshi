@@ -142,6 +142,11 @@ it("takes a class off the list when a lesson has its hour", async () => {
   const meetings = await visitor.run(listOpenMeetings);
   const days = meetings.filter(({ weekly }) => weekly.id === classId).map(({ starts }) => starts);
   expect(days[0]).toEqual(inChennai("2026-12-20", "18:30"));
+
+  await local.advance(visit.starts);
+  expect(await local.report("today")).not.toContainEqual(
+    expect.objectContaining({ class: classId }),
+  );
 });
 
 it("gives everybody their money back when Asha calls a class off", async () => {
