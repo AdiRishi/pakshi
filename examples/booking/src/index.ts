@@ -54,14 +54,14 @@ interface Booking {
   id: string;
   starts: Date;
   who: string;
-  present: boolean;
+  version: string;
 }
 
 interface Bookings {
   update(
     id: string,
     changes: { present: boolean },
-    options: { if: { starts: { gte: Date; lte: Date }; present: boolean } },
+    options: { if: { version: string } },
   ): Promise<Booking>;
 }
 
@@ -80,14 +80,8 @@ export async function markAttendance(
   },
 ) {
   const { gte, lt } = today(clock);
-  const { id, starts, who, present } = record;
+  const { id, starts, who, version } = record;
   if (starts < gte || starts >= lt) return refuse("Choose a booking from today's register.");
-  await bookings.update(
-    id,
-    { present: input.present },
-    {
-      if: { starts: { gte: starts, lte: starts }, present },
-    },
-  );
+  await bookings.update(id, { present: input.present }, { if: { version } });
   return input.present ? `${who} is marked present.` : `${who} is no longer marked present.`;
 }
