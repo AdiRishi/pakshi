@@ -1,21 +1,22 @@
-import { type FieldDefinition, type Fields, inputsOf, type InputsOfForm } from "@repo/definition";
-import type { Value, ValueObject } from "@repo/module/site";
+import { type Fields, inputsOf, type InputsOfForm } from "@repo/definition";
+import type { Fields as InputFields, Value, ValueObject } from "@repo/module/site";
 
+import type { Context } from "../calling/context.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
-import type { WrittenInput } from "./input.ts";
+import type { FieldsOf, InputOf, InputProblems, Passed, WrittenInput } from "./input.ts";
+import { readInput } from "./read-input.ts";
 
 /** What the code of a site returns. Only the types know more. */
 export type Returned = Value | object | void;
 
-/** The author's own function. The types that they see say what it gets. */
-export type Run = (call: never) => Returned | PromiseLike<Returned>;
+export type PageArgument<I> = Passed<FieldsOf<I>> & ValueObject;
 
 /** Under this, a query or an action keeps what the plugin and the components need of it. */
 export const about = Symbol.for("pakshi/page-function");
 
 /** What the plugin and the components need of a query or an action. */
-export interface Served {
-  readonly kind: "query" | "action";
+export interface Served<Kind extends "action" | "query" = "action" | "query"> {
+  readonly kind: Kind;
   /** What the site calls it. The Vite plugin knows it, and says so once the file has loaded. */
   name?: string;
   /** Such as "src/classes.ts". */
@@ -27,7 +28,7 @@ export interface Served {
 }
 
 /** On the server, a form also finds its inputs there. They aren't in `Served`, whose types a site gets. */
-export interface ServedWithInputs extends Served {
+export interface ServedWithInputs extends Served<"action"> {
   readonly inputs: InputsOfForm;
 }
 
@@ -43,10 +44,18 @@ export const inputsOfAction = (fields: Fields, signedIn: boolean): InputsOfForm 
   );
 };
 
-/** The fields of an `input`. A file stands beside a list, because the page sends it by its name. */
-export function fieldsOfInput(input: WrittenInput = {}): Fields {
-  // SAFETY: The types only take fields, and code that isn't type-checked gets a sentence below.
-  const fields = fieldDefinitions(input as { readonly [name: string]: FieldDefinition });
+/** Read each call with the same fields that determine the input to `run`. */
+export function pageInput<I extends WrittenInput>(
+  input?: InputProblems<I>,
+): {
+  readonly fields: Fields;
+  readonly read: (
+    context: Context,
+    given: ValueObject,
+  ) => Promise<InputOf<FieldsOf<I>> & ValueObject>;
+};
+export function pageInput(input: InputFields = {}) {
+  const fields = fieldDefinitions(input);
   for (const [name, field] of Object.entries(fields)) {
     if (!(field instanceof Object) || !("kind" in field) || typeof field.kind !== "string")
       throw new Error(`Describe ${name} in input with field, as in { ${name}: field.text() }.`);
@@ -61,5 +70,8 @@ export function fieldsOfInput(input: WrittenInput = {}): Fields {
         `${name}.${file[0]} in input is a file inside a ${field.kind}. Put it beside ${name}, as an input of its own.`,
       );
   }
-  return fields;
+  return {
+    fields,
+    read: (context: Context, given: ValueObject) => readInput(context, fields, given),
+  };
 }

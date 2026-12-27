@@ -10,11 +10,11 @@ import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
 import {
   about,
-  fieldsOfInput,
   inputsOfAction,
-  type ServedWithInputs,
+  pageInput,
+  type PageArgument,
   type Returned,
-  type Run,
+  type ServedWithInputs,
 } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { checkSender } from "./check-sender.ts";
@@ -23,30 +23,24 @@ import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { isObject } from "./loosen.ts";
 import { goesOnFor, parts } from "./pack.ts";
 import { inputIn, unreadIn } from "./read-form.ts";
-import { readInput } from "./read-input.ts";
 import { sendFile } from "./send-file.ts";
 import { failed, refusedByPakshi, refusedBySite, Stopped, wordsFor } from "./stopped.ts";
 import { typedIn } from "./typed.ts";
 import type {
   Action,
   ActionOptions,
-  Answer,
   Answered,
   Awaitable,
+  DataAnswer,
+  PageFunction,
+  Redirect,
   Refuse,
   Refused,
   WrittenRefusals,
 } from "./types.ts";
 import { whoIsHere } from "./who-is-here.ts";
 
-interface Written {
-  readonly input?: WrittenInput;
-  readonly signedIn?: boolean;
-  readonly refusals?: WrittenRefusals;
-  readonly refresh?: boolean;
-  readonly limit?: { readonly times: number; readonly per: "minute" | "hour" | "day" };
-  readonly run: Run;
-}
+type Written<I, R> = ActionOptions<I, R, WrittenRefusals, boolean>;
 
 /** Whether what waited for a sign-in goes on. Otherwise the visitor reads why, and presses the button. */
 export interface ComeBack {
@@ -55,8 +49,8 @@ export interface ComeBack {
 }
 
 /** What a browser gets. */
-export interface Sent {
-  readonly answer: Answer<Returned, string>;
+export interface Sent<R = Returned> {
+  readonly answer: DataAnswer<R> | Redirect | Refused<string>;
   /** The page shows nothing of it, so it needs no new data. */
   readonly keepsPage?: boolean;
   /** Where to sign in first. Nothing has run yet. */
@@ -137,17 +131,19 @@ export function action<
     | ((call: { readonly refuse: Refuse<{}> }) => Awaitable<R | NotFoundError>)
     | ActionOptions<I, R, X, G>,
 ): Action<Passed<FieldsOf<I>>, Answered<Awaited<R>>, keyof X & string>;
-export function action(written: Written | Run) {
-  const options = written instanceof Function ? { run: written } : written;
-  const { input, signedIn = false, refusals = {}, limit, refresh = true, run }: Written = options;
-  const fields = fieldsOfInput(input);
+export function action<I extends WrittenInput, R extends Returned>(
+  written: Written<I, R> | Written<I, R>["run"],
+): PageFunction<"action", PageArgument<I>, Sent<R>["answer"]> {
+  const options: Written<I, R> = written instanceof Function ? { run: written } : written;
+  const { input, signedIn = false, refusals = {}, limit, refresh = true, run } = options;
+  const { fields, read: readInput } = pageInput(input);
   const inputs = inputsOfAction(fields, signedIn);
 
   async function perform(
     context: Context,
     given: ValueObject,
     form: FormData | null = null,
-  ): Promise<Sent> {
+  ): Promise<Sent<R>> {
     if (context.onlyLooks) throw previewRedirect(context);
     // Until `run` begins, nothing has changed that the page could show.
     let keepsPage = true;
@@ -157,7 +153,7 @@ export function action(written: Written | Run) {
     });
     try {
       if (form) await checkSender(context, { action: `${known.file} ${known.name}`, form, inputs });
-      const values = await readInput(context, fields, given);
+      const values = await readInput(context, given);
       const account = signedIn ? await whoIsHere(context) : undefined;
       if (account === null) {
         const sent = await notDone(refusedBySite(context, new Stopped("sign_in"), {}));
@@ -178,13 +174,12 @@ export function action(written: Written | Run) {
         await context.site.ask("limits.take", { name: `${file} ${name}`, for: null, ...limit });
       }
       keepsPage = !refresh;
-      // SAFETY: The input was read by the fields that the type of `run` comes from.
-      const value = await runAs("action", () => run({ input: values, account, refuse } as never));
+      const value = await runAs("action", () => run({ input: values, account, refuse }));
       if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
       const goTo = addressIn(value, originOf(context));
       if (goTo === null) checkAnswer(value);
-      const answer: Sent["answer"] =
+      const answer: Sent<R>["answer"] =
         goTo === null ? { ok: true, value, go: null } : { ok: true, value: undefined, go: goTo };
       return { answer, ...(keepsPage && { keepsPage }) };
     } catch (error) {
@@ -249,6 +244,5 @@ export function action(written: Written | Run) {
     const sent = await (context.work.isOnline ? performSafely : perform)(context, given);
     return sent.answer;
   };
-  // SAFETY: The first signature says what a page passes and gets, and the input is checked above.
-  return Object.assign(act, { [about]: known }) as never;
+  return Object.assign(act, { [about]: known });
 }

@@ -798,6 +798,16 @@ is<
   Same<Parameters<typeof oneCourse>[0], { readonly slug: string; readonly page?: number | null }>
 >();
 is<Same<Awaited<ReturnType<typeof oneCourse>>["title"], string>>();
+declare const needsSignIn: boolean;
+const contact = query({
+  signedIn: needsSignIn,
+  run: ({ account }) => {
+    // @ts-expect-error The query can run without an account.
+    look(account.email);
+    return account?.email;
+  },
+});
+is<Same<Awaited<ReturnType<typeof contact>>, string | undefined>>();
 // `all()` only reads once somebody waits for it.
 const allCourses = query(() => school.data.courses.all());
 is<Same<Awaited<ReturnType<typeof allCourses>>[number]["title"], string>>();
