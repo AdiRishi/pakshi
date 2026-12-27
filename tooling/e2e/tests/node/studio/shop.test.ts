@@ -128,6 +128,32 @@ it("sends one item now and the other one later", async () => {
   await expect(page.getByText("Sent", { exact: true })).toBeVisible();
 });
 
+it("marks sent orders as delivered on a phone, with the message above their buttons", async () => {
+  const { small } = await addJumper("School scarf", 5);
+  await order([small]);
+  await order([small]);
+  const asked = { show: "to_send", search: null, cursor: null, limit: 100 } as const;
+  const { items } = await staff.call("orders.list", asked);
+  const scarves = items.filter(({ things }) =>
+    things.some(({ title }) => title === "School scarf"),
+  );
+  for (const { id } of scarves) await staff.call("orders.send", { id, tracking: null });
+  const page = await openStudio(phone);
+  await page.goto(new URL("/studio/orders?list=sent", page.url()).href);
+  for (const { number } of scarves)
+    await page.getByRole("checkbox", { name: new RegExp(`${number}\\b`, "u") }).click();
+  await page.getByRole("button", { name: "Mark 2 as delivered" }).click();
+  const message = messagesOn(page).getByRole("listitem").filter({ hasText: "2 orders" });
+  await expect(message).toBeVisible();
+  const buttons = page.getByRole("region", { name: "Selected rows" });
+  await expect
+    .poll(async () => {
+      const [above, below] = await Promise.all([message.boundingBox(), buttons.boundingBox()]);
+      return above && below && above.y + above.height <= below.y;
+    })
+    .toBe(true);
+});
+
 it("sends an order with the last of two scans", async () => {
   const { small } = await addJumper("Grey scarf", 1);
   await order([small]);

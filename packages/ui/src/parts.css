@@ -454,7 +454,8 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
   background-repeat: no-repeat;
 }
 
-/* Above the bars that save and that act on several rows. */
+/* `useNoticesAbove` measures a bar at the bottom. The fixed distance is for a page without one. */
 [data-slot="toast-region"][data-side="bottom"] {
-  bottom: calc(6.75rem + var(--keyboard-inset, 0px));
+  bottom: calc(var(--notices-bottom, 7.75rem) + var(--keyboard-inset, 0px));
+  margin-bottom: 0;
 }

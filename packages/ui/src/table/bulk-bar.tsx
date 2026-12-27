@@ -1,9 +1,9 @@
 import { Button as BaseButton } from "@ui-sdk/react/button";
-import { useRef } from "react";
 
 import type { Action } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
+import { useNoticesAbove } from "../app/use-notices-above.ts";
 
 interface BulkBarProps {
   id: string;
@@ -29,10 +29,10 @@ export function BulkBar({
   onClear,
 }: BulkBarProps) {
   const { texts } = useUi();
-  const bar = useRef<HTMLElement>(null);
+  const noticesAbove = useNoticesAbove();
   return (
     <section
-      ref={bar}
+      ref={noticesAbove}
       id={id}
       tabIndex={-1}
       aria-label={texts.table.selectedRows}
@@ -46,7 +46,7 @@ export function BulkBar({
           onAction={() => {
             onSelectMatching();
             // The button goes, and somebody with a keyboard goes on from here.
-            bar.current?.focus();
+            document.getElementById(id)?.focus();
           }}
         />
       )}
