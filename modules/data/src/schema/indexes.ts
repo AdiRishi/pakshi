@@ -53,6 +53,7 @@ export function indexesOf(collection: Collection): readonly Index[] {
     const fields = placeFields(rule);
     if (rule.during) fields.push(rule.during[1]);
     if (content) return fields.length ? [make(fields.map(value))] : [];
+    // A collection-wide count can scan the active rows and read hold expiry in the same index.
     return [make(fields.length ? fields.map(value) : ["held_until"], "deleted_at IS NULL")];
   });
   const prices = [...collection.fields.values()].flatMap((stored) =>

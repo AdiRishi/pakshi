@@ -120,7 +120,7 @@ export function bringBackRecord(
 ): readonly Step[] {
   const { text, values } = deleted(target);
   return [
-    touch(collection, { text, values }, ["id", "accountId", ...collection.fields.keys()]),
+    touch(collection, { text, values }, ["accountId", ...collection.fields.keys()]),
     {
       text: `UPDATE ${identifier(collection.table)} AS e
         SET deleted_at = NULL, version = ?, updated_at = ? WHERE ${text}`,
@@ -175,7 +175,7 @@ function insert(
     touch(
       collection,
       { text: "e.id = ?", values: [record.id] },
-      ["id", "accountId", ...collection.fields.keys()],
+      ["accountId", ...collection.fields.keys()],
       mine,
     ),
   ];

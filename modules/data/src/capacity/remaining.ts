@@ -42,7 +42,12 @@ export const remaining = Effect.fnUntraced(function* (
   const start = value(starts, "e");
   const end = value(ends, "e");
   // Use the end index to skip the history of a room. Simultaneous arrivals and departures cancel.
-  const overlap = allOf([...there, `+${start} < ${asked(ends)}`, `${end} > ${asked(starts)}`]);
+  const overlap = allOf([
+    ...there,
+    `${start} < ${end}`,
+    `+${start} < ${asked(ends)}`,
+    `${end} > ${asked(starts)}`,
+  ]);
   const [row] = yield* read(`,
     bookings AS MATERIALIZED (
       SELECT ${start} AS begins, ${end} AS ends, ${amount("e")} AS amount

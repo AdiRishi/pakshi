@@ -254,7 +254,7 @@ const publishValues = Effect.fnUntraced(function* (
       ),
     },
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
-      SELECT ${name}, value, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])}
+      SELECT ${name}, value, 'saved', ${JSON.stringify([...collection.fields.keys()])}
       FROM json_each(${ids})`,
   ];
   const after: readonly Part[] = [

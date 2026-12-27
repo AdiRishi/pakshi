@@ -34,7 +34,9 @@ export const capacitiesOf = (
 ): readonly Capacity[] =>
   (collection.definition.capacity ?? []).map((rule) => {
     const { table, definition } = collection;
-    const { per = [], where = {}, counts } = rule;
+    const { per = [], where = {}, counts, during = [] } = rule;
+    // A rollback can expose records written before the site required these values.
+    const required = [...per, ...during, ...(counts ? [counts] : [])];
     const value = (field: string, alias: string) => valueOf(collection, field, alias);
     return {
       collection,
@@ -45,8 +47,7 @@ export const capacitiesOf = (
       takes: (alias) =>
         allOf([
           isContent(definition) ? isFirstLanguage(table, alias) : `${alias}.deleted_at IS NULL`,
-          // Without a value here, as for a lesson without a room, the rule has nothing to count.
-          ...per.map((field) => `${value(field, alias)} IS NOT NULL`),
+          ...required.map((field) => `${value(field, alias)} IS NOT NULL`),
           conditionOf(collection, where, alias),
         ]),
       amount: (alias) => (counts === undefined ? "1" : value(counts, alias)),

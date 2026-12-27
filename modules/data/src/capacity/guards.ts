@@ -2,6 +2,7 @@ import type { Scalar } from "@repo/fields";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import type { Condition } from "../reading/scope.ts";
@@ -39,7 +40,7 @@ const occupancy = Effect.fnUntraced(function* (capacity: Capacity, targets: read
     );
     for (const row of rows) occupied.set(row.id, row);
   }
-  return [...occupied.values()];
+  return occupied;
 });
 
 // A lower limit does not displace anyone. Only intervals with a net increase need a recount.
@@ -71,14 +72,17 @@ function* increases(before: readonly Occupancy[], after: readonly Occupancy[]) {
 
 const checkCapacity = Effect.fnUntraced(function* (
   capacity: Capacity,
-  before: readonly Occupancy[],
-  after: readonly Occupancy[],
+  before: ReadonlyMap<string, Occupancy>,
+  after: ReadonlyMap<string, Occupancy>,
 ) {
-  for (const { period, amount } of after) {
+  const changed = [...after.values()].filter((row) => !Equal.equals(row, before.get(row.id)));
+  if (!changed.length) return;
+  for (const { period, amount } of changed) {
     if (period && period[0] >= period[1]) return yield* invalidCapacity(capacity, "period");
     if (amount < 1) return yield* invalidCapacity(capacity, "amount");
   }
-  for (const values of increases(before, after)) {
+  const released = [...before.values()].filter((row) => !Equal.equals(row, after.get(row.id)));
+  for (const values of increases(released, changed)) {
     if ((yield* remaining(capacity, values)) < 0) return yield* fullCapacity(capacity);
   }
 });
