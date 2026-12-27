@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
@@ -342,14 +342,43 @@ it("asks what to do with money that a dispute brings back to a cancelled sale", 
   await booksAgree(site);
 });
 
-it("goes on waiting for one decision when a dispute about the same payment is won", async () => {
+async function membershipWithDisputeAndRefund() {
   const site = await openSite();
   const asha = browserOf(site, "asha");
   await asha.buy({ title: "The club", every: "month", opens: { videos: "all" } });
   const [paid] = await site.bank.payments();
-  await site.bank.takeBack(paid?.reference ?? "", "dispute", 300);
-  await site.bank.takeBack(paid?.reference ?? "", "refund", 200);
+  assert.isDefined(paid);
+  await site.bank.takeBack(paid.reference, "dispute", 300);
+  await site.bank.takeBack(paid.reference, "refund", 200);
   await site.advance(day / 12);
+  return site;
+}
+
+it("keeps renewal paused when staff resolve the refund but leave the dispute open", async () => {
+  const site = await membershipWithDisputeAndRefund();
+  const alerts = await site.staff("money.alerts", {});
+  const returned = alerts.find(({ words }) => words.includes("£2.00"));
+  const dispute = alerts.find(({ words }) => words.includes("£3.00"));
+  assert.isDefined(returned);
+  assert.isDefined(dispute);
+  await site.staff("money.solved", { about: returned.about });
+  expect.soft(await site.staff("money.alerts", {})).toEqual([dispute]);
+
+  await site.advance(40 * day);
+  const memberships = () =>
+    site.staff("money.memberships", { search: "asha", show: "running", cursor: null });
+  expect.soft(await memberships()).toMatchObject({ items: [{ state: "paused" }] });
+  expect.soft(await site.bank.charges()).toEqual([]);
+
+  await site.staff("money.solved", { about: dispute.about });
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await memberships()).toMatchObject({ items: [{ state: "active" }] });
+  expect(await site.bank.charges()).toMatchObject([{ minorUnits: 1000, currency: "GBP" }]);
+});
+
+it("goes on waiting for one decision when a dispute about the same payment is won", async () => {
+  const site = await membershipWithDisputeAndRefund();
   const [dispute] = await site.bank.refunds();
   await site.bank.decide(dispute?.id ?? "", "won");
   await site.advance(40 * day);
