@@ -56,7 +56,7 @@ const host = Command.make(
       "token",
       installation,
       answerWith(() => import("./commands/host.ts").then(({ replaceToken }) => replaceToken)),
-    ).pipe(Command.withDescription("Check a new Cloudflare token and give it to the engine")),
+    ).pipe(Command.withDescription("Replace the Cloudflare account token for the engine")),
     Command.make(
       "admin",
       { ...installation, email: Argument.String("email") },

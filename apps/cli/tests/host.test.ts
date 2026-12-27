@@ -1,19 +1,33 @@
+import { existsSync } from "node:fs";
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { organization } from "@repo/cloud-contract/organization";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
+import { TestTerminal } from "effect/testing";
 import { expect, it } from "vitest";
 
-import { host } from "../src/commands/host.ts";
+import { host, replaceToken } from "../src/commands/host.ts";
+import { hostedWorkers } from "../src/hosted-workers.ts";
+import { browserLogin } from "../src/sign-in.ts";
 
 const token = "only-for-the-engine";
 
 const run = (fetch: typeof globalThis.fetch, input = "") =>
   host({ name: "club" }).pipe(
-    Effect.provide(Stdio.layerTest({ stdin: Stream.make(new TextEncoder().encode(input)) })),
-    Effect.provide(NodeServices.layer),
+    Effect.provide(
+      Layer.merge(
+        NodeServices.layer,
+        Stdio.layerTest({ stdin: Stream.make(new TextEncoder().encode(input)) }),
+      ),
+    ),
     Effect.provideService(
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromUnknown({ CLOUDFLARE_API_TOKEN: token }),
@@ -83,4 +97,235 @@ it("rejects a sign-in domain that the website would refuse before creating anyth
   }, "example.org\nLake House\nexample.c0m\nada@example.org\nclub\n");
   await expect(attempt).rejects.toThrow("email domains");
   expect(writes).toEqual([]);
+});
+
+const account = "1".repeat(32);
+const zone = "2".repeat(32);
+const loginScript = `
+  const fs = require("node:fs");
+  fs.mkdirSync("cloudflare/config", { recursive: true });
+  fs.writeFileSync("cloudflare/config/default.json", JSON.stringify({
+    oauth_token: "personal", refresh_token: "refresh"
+  }));
+`;
+
+it("opens Cloudflare in the operator's browser profile and shows the code even without a working opener", async () => {
+  const address = "https://dash.cloudflare.com/oauth2/device";
+  const prompt = (url: string, code: string) =>
+    `To authorize cf, please visit:\n\n  ${url}\n\nand enter the code:\n\n  ${code}\n`;
+  const output = [
+    prompt("https://dash.cloudflare.com.example/device", "FAKE-CODE"),
+    prompt(address, "ABCD-EFGH"),
+    "Unexpected error: simulated-secret",
+  ].join("\n");
+  const messages: string[] = [];
+  const opened: string[] = [];
+  await browserLogin(["zone.read"]).pipe(
+    Effect.provideService(Console.Console, {
+      ...console,
+      error: (line: string) => messages.push(line),
+    }),
+    Effect.updateService(ChildProcessSpawner.ChildProcessSpawner, (node) =>
+      ChildProcessSpawner.make((command) => {
+        if (command._tag !== "StandardCommand") return Effect.die("Expected a command");
+        if (command.args.includes("login")) {
+          if (!command.args.includes("--no-browser"))
+            return Effect.die("cf would open its own browser");
+          const script = `${loginScript}\nconsole.error(${JSON.stringify(output)})`;
+          return node.spawn(ChildProcess.make(process.execPath, ["-e", script], command.options));
+        }
+        expect(command.options.env?.XDG_CONFIG_HOME).toBeUndefined();
+        expect(command.options.env?.XDG_CACHE_HOME).toBeUndefined();
+        opened.push(...command.args.map(String));
+        return node.spawn(ChildProcess.make("missing-test-opener", { env: { PATH: "" } }));
+      }),
+    ),
+    Effect.provide(NodeServices.layer),
+    Effect.runPromise,
+  );
+  expect(opened).toContain(address);
+  expect(opened.join(" ")).not.toMatch(/ABCD-EFGH|example|simulated-secret/u);
+  const instructions = messages.join("\n");
+  expect(instructions).toContain(address);
+  expect(instructions).toContain("ABCD-EFGH");
+  expect(instructions).not.toMatch(/FAKE-CODE|example|simulated-secret/u);
+});
+
+const tokenRequest = Schema.Struct({
+  name: Schema.String,
+  policies: Schema.Array(Schema.JsonObject),
+});
+
+function rotation(sitesDomain = "club.example") {
+  const { engine } = hostedWorkers(
+    {
+      account,
+      sitesDomain,
+      directory: "directory",
+      prefix: "club",
+      domainsZone: sitesDomain === "club.example" ? zone : null,
+    },
+    organization,
+  );
+  const issued: (typeof tokenRequest.Type)[] = [];
+  let secret: Schema.Json = "previous";
+  const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
+  const run = (confirmation: string, failure?: "denied" | "lost" | "broader" | "unconfirmed") => {
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.headers.get("Authorization") !== "Bearer personal")
+        throw new Error("Wrong login");
+      const path = new URL(request.url).pathname.slice("/client/v4".length);
+      if (path === "/zones")
+        return ok([{ id: zone, name: "club.example", account: { id: account } }]);
+      if (path === `/accounts/${account}/workers/scripts/club-engine/settings`)
+        return ok({
+          bindings: [
+            { name: "ACCOUNT", type: "plain_text", text: account },
+            { name: "INSTALLATION", type: "json", json: engine.env.INSTALLATION.value },
+            { name: "ORGANIZATION", type: "json", json: engine.env.ORGANIZATION.value },
+            { name: "TOKEN", type: "secret_text" },
+          ],
+        });
+      if (path === `/accounts/${account}/tokens` && request.method === "POST") {
+        if (failure === "denied")
+          return Response.json(
+            { success: false, errors: [{ code: 9109, message: "personal" }] },
+            { status: 403 },
+          );
+        const body = Schema.decodeUnknownSync(tokenRequest)(await request.json());
+        issued.push(body);
+        if (failure === "lost") throw new TypeError("response lost");
+        return ok({
+          id: "3".repeat(32),
+          name: body.name,
+          status: "active",
+          value: "cfat_replacement",
+          policies:
+            failure === "broader"
+              ? [
+                  ...body.policies,
+                  {
+                    effect: "allow",
+                    resources: { "com.cloudflare.api.account.*": "*" },
+                    permission_groups: [{ id: "4".repeat(32) }],
+                  },
+                ]
+              : body.policies,
+        });
+      }
+      if (
+        path === `/accounts/${account}/workers/scripts/club-engine/secrets` &&
+        request.method === "PUT"
+      ) {
+        secret = Schema.decodeUnknownSync(Schema.Json)(await request.json());
+        if (failure === "unconfirmed")
+          return Response.json(
+            { success: false, errors: [{ code: 10000, message: "cfat_replacement" }] },
+            { status: 500 },
+          );
+        return ok({ type: "secret_text", name: "TOKEN" });
+      }
+      throw new Error(`Unexpected Cloudflare request ${path}`);
+    };
+    let profile: string | undefined;
+    return TestTerminal.inputText(confirmation + "\n")
+      .pipe(
+        Effect.andThen(replaceToken({ name: "club" })),
+        Effect.provide(
+          Layer.merge(
+            TestTerminal.layer(),
+            Stdio.layerTest({ stdinIsTerminal: Effect.succeed(true) }),
+          ),
+        ),
+        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({})),
+        Effect.provideService(FetchHttpClient.Fetch, fetch),
+        Effect.updateService(ChildProcessSpawner.ChildProcessSpawner, (node) =>
+          ChildProcessSpawner.make((command) => {
+            if (
+              command._tag !== "StandardCommand" ||
+              !command.args.includes("account_api_tokens:create")
+            )
+              return Effect.die("Missing token provisioning scope");
+            profile = command.options.cwd;
+            if (!profile || command.options.env?.XDG_CONFIG_HOME !== profile)
+              return Effect.die("Expected a disposable login");
+            return node.spawn(
+              ChildProcess.make(process.execPath, ["-e", loginScript], command.options),
+            );
+          }),
+        ),
+        Effect.provide(NodeServices.layer),
+        Effect.runPromise,
+      )
+      .finally(() => expect(profile && existsSync(profile)).toBe(false));
+  };
+  return { run, issued, secret: () => secret };
+}
+
+it("replaces the engine secret with a separate account token restricted to project operations and the dedicated zone", async () => {
+  const cloud = rotation();
+  await cloud.run("club");
+  expect(cloud.issued[0]?.policies).toEqual([
+    {
+      effect: "allow",
+      resources: { [`com.cloudflare.api.account.${account}`]: "*" },
+      permission_groups: [
+        { id: "e086da7e2179491d91ee5f35b3ca210a" },
+        { id: "bf7481a1826f439697cb59a20b22293e" },
+        { id: "64156ba5be47441096c83c7fc17c488b" },
+        { id: "f9e1ba803b8d4d52b4d4184825b07a28" },
+        { id: "66c1ed49f4ed46098b75696a6d4ee3c9" },
+      ],
+    },
+    {
+      effect: "allow",
+      resources: { [`com.cloudflare.api.account.zone.${zone}`]: "*" },
+      permission_groups: [{ id: "c03055bc037c4ea9afb9a9f104b7b721" }],
+    },
+  ]);
+  expect(cloud.secret()).toEqual({ name: "TOKEN", type: "secret_text", text: "cfat_replacement" });
+});
+
+it("does not grant the engine access to the parent zone of a subdomain", async () => {
+  const cloud = rotation("sites.club.example");
+  await cloud.run("club");
+  expect(cloud.issued[0]?.policies.map((policy) => policy.resources)).toEqual([
+    { [`com.cloudflare.api.account.${account}`]: "*" },
+  ]);
+});
+
+it("leaves the account alone when the installation name isn't confirmed", async () => {
+  const cloud = rotation();
+  await expect(cloud.run("other")).rejects.toThrow("Nothing was changed");
+  expect(cloud.issued).toEqual([]);
+  expect(cloud.secret()).toBe("previous");
+});
+
+it.each(["denied", "broader"] as const)(
+  "keeps the existing secret when Cloudflare's grant is %s",
+  async (failure) => {
+    const cloud = rotation();
+    await expect(cloud.run("club", failure)).rejects.toThrow(
+      failure === "denied" ? "API Token Provisioning" : "unexpected account token",
+    );
+    expect(cloud.secret()).toBe("previous");
+  },
+);
+
+it("identifies a possibly orphaned credential without issuing a second one after a lost response", async () => {
+  const cloud = rotation();
+  const attempt = cloud.run("club", "lost");
+  await expect(attempt).rejects.toThrow("revoke");
+  expect(cloud.issued).toHaveLength(1);
+  await expect(attempt).rejects.toThrow(cloud.issued[0]?.name);
+  expect(cloud.secret()).toBe("previous");
+});
+
+it("keeps both credentials recoverable and hides the secret when Cloudflare applies a change but reports an error", async () => {
+  const cloud = rotation();
+  const attempt = cloud.run("club", "unconfirmed");
+  await expect(attempt).rejects.toThrow("Keep both");
+  await expect(attempt).rejects.not.toThrow("cfat_replacement");
+  expect(cloud.secret()).toMatchObject({ text: "cfat_replacement" });
 });

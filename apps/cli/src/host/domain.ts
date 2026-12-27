@@ -14,29 +14,39 @@ const Record = Schema.Struct({
   proxied: Schema.Boolean,
 });
 
-export const checkDomain = Effect.fnUntraced(function* (
-  zones: Effect.Success<typeof zonesOfToken>["zones"],
+export const hostingDomain = Effect.fnUntraced(function* (
+  zones: Effect.Success<ReturnType<typeof zonesOfToken>>["zones"],
   sitesDomain: string,
-  prefix: string,
-  updating: boolean,
 ) {
   const zone = zones
     .filter(({ name }) => `.${sitesDomain}`.endsWith(`.${name}`))
     .sort((a, b) => b.name.length - a.name.length)[0];
   if (!zone)
     return yield* new HostError({
-      message: `The token has no active zone for ${sitesDomain}. Check the domain and the account.`,
+      message: `Your Cloudflare sign-in has no active zone for ${sitesDomain}. Check the domain and the account.`,
     });
+  return {
+    zone,
+    hostname: new URL(addressAt("pakshi", sitesDomain)).hostname,
+    domainsZone: zone.name === sitesDomain ? zone.id : null,
+    sitesDomain,
+  };
+});
+
+export const checkDomain = Effect.fnUntraced(function* (
+  { zone, hostname, sitesDomain, domainsZone }: Effect.Success<ReturnType<typeof hostingDomain>>,
+  prefix: string,
+  updating: boolean,
+) {
   const root = at`/zones/${zone.id}`;
   const routes = at`${root}/workers/routes`;
   const records = at`${root}/dns_records`;
   const fallback = at`${root}/custom_hostnames/fallback_origin`;
-  const hostname = new URL(addressAt("pakshi", sitesDomain)).hostname;
   const sender = `mail.${sitesDomain}`;
   const wildcard = `*.${sitesDomain}`;
   const edge = `${prefix}-edge`;
   const customers = `customers--domains.${sitesDomain}`;
-  const dedicated = zone.name === sitesDomain;
+  const dedicated = domainsZone !== null;
 
   const recordsAt = (name: string) =>
     call({
@@ -142,5 +152,5 @@ export const checkDomain = Effect.fnUntraced(function* (
         answer: Schema.Unknown,
       });
   });
-  return { hostname, domainsZone: dedicated ? zone.id : null, connect };
+  return { connect };
 });
