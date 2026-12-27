@@ -147,6 +147,32 @@ it("keeps each course's translation when a stale save would undo the new order",
   ]);
 });
 
+it("refuses a retried title save after a colleague reorders the courses", async () => {
+  const site = await openSite(siteWith({ kind: "list", fields: { button: words } }));
+  const page = { collection: "pages", id: "classes", language: "en", seo: null };
+  const glaze = { id: "glaze", button: "Book now" };
+  const wheel = { id: "wheel", button: "Book now" };
+  const first = await site.staff("content.save_draft", {
+    ...page,
+    revision: null,
+    values: { title: "Classes", sections: [glaze, wheel] },
+  });
+  const change = { ...page, revision: first.revision, values: { title: "Winter classes" } };
+  const renamed = await site.staff("content.save_draft", change);
+  const moved = await site.staff("content.save_draft", {
+    ...page,
+    revision: renamed.revision,
+    values: { sections: [wheel, glaze] },
+  });
+
+  await expect(site.staff("content.save_draft", change)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await expect(
+    site.staff("content.save_draft", { ...change, revision: moved.revision }),
+  ).resolves.toMatchObject({ revision: moved.revision });
+});
+
 it("keeps what all languages share when somebody only writes the words of one", async () => {
   const page = await openPage();
   await page.save("en", { title: "Us", sections: [{ ...opening, heading: "Welcome" }, hall] });

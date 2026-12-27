@@ -35,6 +35,7 @@ import {
   records,
   type Row,
 } from "../src/contract/index.ts";
+import type { DataStaffCall } from "../src/contract/staff.ts";
 import { Collections } from "../src/index.ts";
 import { dataModule } from "../src/runtime.ts";
 
@@ -239,6 +240,7 @@ export async function openSite(
     fileUses: files.uses,
     during,
     call,
+    staff: site.asking<DataStaffCall>(),
     prepareRelease,
     activate,
     release,
