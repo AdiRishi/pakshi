@@ -1,3 +1,4 @@
+import { strayBraces } from "@repo/definition/check";
 import {
   Call,
   Database,
@@ -18,14 +19,6 @@ const readLanguages = rowsOf(Schema.Struct({ email: Schema.String, language: Sch
 
 /** "en" of "en-GB". Whoever reads that one gets what is said in English. */
 const mainOf = (tag: string) => new Intl.Locale(tag).language;
-
-/** The first braces that hold no value of this email. Its reader would see them as they are. */
-export const strayBraces = (text: string, labels: ShownEmail["labels"]) =>
-  /\{[^{}]*\}?|\}/u.exec(
-    text.replaceAll(/\{(\w+)\}/gu, (whole, name: string) =>
-      Object.hasOwn(labels, name) ? "" : whole,
-    ),
-  )?.[0];
 
 /**
  * What staff say in one email in one language. A place whose words have a value that the email no

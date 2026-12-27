@@ -26,6 +26,8 @@ export type {
   EmailAttachment,
   EmailPart,
   SiteEmailPart,
+  SiteEmailMessage,
+  EmailDefaults,
   EmailRefused,
   EmailRow,
   EmailText,

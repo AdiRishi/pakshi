@@ -1,4 +1,5 @@
 import type { StudioPage } from "@repo/definition";
+import type { SiteEmailMessage } from "@repo/definition/wire";
 import type { Collections, Fields, Currency } from "@repo/module/site";
 
 import type { AddedModules } from "./added-module.ts";
@@ -211,6 +212,8 @@ export interface SiteDefinition {
     from: string;
     /** Another service than Cloudflare, from `defineEmailProvider` in `@pakshi/module` or a package that uses it. */
     provider?: EmailProvider;
+    /** Give each transactional message a stable name, such as "booking.confirmed". */
+    messages?: Readonly<Record<string, SiteEmailMessage>>;
   };
   /**
    * What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads when

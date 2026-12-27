@@ -8,6 +8,7 @@ import {
   defineModule,
   doing,
   type ExplainJob,
+  hash,
   type Limits,
   type Module,
   Refusal,
@@ -25,6 +26,7 @@ import type { Delivery } from "./delivery/delivery.ts";
 import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
 import { standing } from "./delivery/standing.ts";
 import { Email } from "./email.ts";
+import { namedLetter } from "./named.ts";
 import { countVisitorEmail } from "./sending/limits.ts";
 import { siteParts } from "./sending/parts.ts";
 import type { StaffAddresses } from "./staff-addresses.ts";
@@ -52,17 +54,11 @@ const explainJob: ExplainJob = (_, payload) => {
   };
 };
 
-/** `site.system.email.send`. The site writes in a language of its own. */
-const send = Effect.fnUntraced(function* ({
-  parts,
-  replyTo,
-  unsubscribe,
-  once,
-  secret,
-  ...asked
-}: InputOf<typeof email, "send">) {
+const send = Effect.fnUntraced(function* (
+  input: InputOf<typeof email, "send"> | InputOf<typeof email, "send_named">,
+) {
   const { extension, release } = yield* Call;
-  const { to } = asked;
+  const { to, replyTo, unsubscribe } = input;
   if (typeof to === "string") yield* countVisitorEmail;
   else if (to.staff !== "staff.edit" && !permissionsIn(release.definition).has(to.staff))
     return yield* new Refusal({
@@ -70,14 +66,30 @@ const send = Effect.fnUntraced(function* ({
       fields: ["to"],
       message: `"${to.staff}" isn't a permission of this site.`,
     });
-  yield* (yield* Email).send({
-    ...asked,
+  const headers = { replyTo: replyTo ?? undefined, unsubscribe: unsubscribe ?? undefined };
+  const service = yield* Email;
+  if ("message" in input) {
+    const key = yield* hash("message", extension ?? "", input.message, input.once);
+    const destination =
+      typeof to === "string"
+        ? yield* hash(key, "address", to.trim())
+        : yield* hash(key, "staff", to.staff);
+    return yield* service.send({
+      to,
+      ...headers,
+      ...(yield* namedLetter(input)),
+      once: { key, destination },
+      secret: false,
+    });
+  }
+  const { subject, parts, once, secret } = input;
+  yield* service.send({
+    to,
+    subject,
     parts: yield* siteParts(parts),
     language: null,
-    replyTo: replyTo ?? undefined,
-    unsubscribe: unsubscribe ?? undefined,
+    ...headers,
     secret: secret && { until: null },
-    // Two extensions can choose the same name, and so can a module of Pakshi.
     once: once === null ? undefined : `site:${extension ?? ""}:${once}`,
   });
 });
@@ -92,6 +104,7 @@ export const emailModule = <Services>(
     migrations,
     handlers: {
       send,
+      send_named: send,
       standing: () => standing,
       ...changing(emails),
       logo: () => readLogo,

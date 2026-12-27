@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { strayBraces } from "@repo/definition/check";
 import {
   findText,
   isPlural,
@@ -24,7 +25,7 @@ import { Email } from "../email.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { OwnTexts } from "../writing/write.ts";
 import { drawEmail } from "./draw.ts";
-import { readChanged, readOwnTexts, saveOwnTexts, strayBraces } from "./texts.ts";
+import { readChanged, readOwnTexts, saveOwnTexts } from "./texts.ts";
 
 const longest = { subject: 200, heading: 200, opening: 2000, note: 2000, button: 60 } as const;
 const anHour = { most: 20, minutes: 60 };

@@ -85,3 +85,27 @@ export interface EmailRefused {
   /** The reason, for the staff of the site. */
   readonly refused: string;
 }
+
+/** The sentences of a site message in one language. */
+export interface EmailDefaults {
+  readonly subject: string;
+  readonly heading: string;
+  readonly opening: string;
+  readonly note?: string;
+  /** Values that always appear below the editable words, each with its label in this language. */
+  readonly facts: Readonly<Record<string, string>>;
+}
+
+/** A message in email.messages. Its name stays the same across revisions. */
+export interface SiteEmailMessage {
+  readonly title: string;
+  /** What triggers this email, for staff. */
+  readonly when: string;
+  /** Increase this when earlier staff edits should no longer apply. */
+  readonly revision: number;
+  /** A fictional example for preview. Each value declares a required string or number. */
+  readonly example: Readonly<Record<string, string | number>>;
+  readonly editable: readonly Exclude<keyof EmailDefaults, "facts">[];
+  /** By language. Write {name} for a value in the example. Include the site's first language. */
+  readonly defaults: Readonly<Record<string, EmailDefaults>>;
+}

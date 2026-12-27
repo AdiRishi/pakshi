@@ -78,7 +78,10 @@ export const accountThing: ReadThing<
 });
 
 const readEmail = Schema.decodeUnknownOption(
-  Schema.Struct({ to: EmailRecipientSchema, subject: Schema.String, secret: Schema.Boolean }),
+  Schema.Union([
+    Schema.Struct({ to: EmailRecipientSchema, subject: Schema.String, secret: Schema.Boolean }),
+    Schema.Struct({ to: EmailRecipientSchema, message: Schema.String }),
+  ]),
 );
 
 /**
@@ -89,7 +92,13 @@ export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findPersonB
   Effect.fnUntraced(function* (input, done) {
     const email = Option.getOrUndefined(readEmail(input));
     if (!email) return null;
-    const { to, subject, secret } = email;
+    const { to } = email;
+    const name =
+      "message" in email
+        ? email.message
+        : email.secret
+          ? forStaff.said("log.secretEmail")
+          : email.subject;
     const from = (yield* Call).pressedBy?.record;
     const person = typeof to === "string" ? yield* findPersonByEmail(to) : undefined;
     return {
@@ -100,7 +109,7 @@ export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findPersonB
       ...(from && { from }),
       // Whom it went to needs more.
       needs: typeof to === "string" ? "any staff" : to.staff,
-      name: secret ? forStaff.said("log.secretEmail") : subject,
+      name,
       fields:
         done === undefined
           ? {}
