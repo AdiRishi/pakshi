@@ -46,14 +46,15 @@ interface Addresses {
   studio: string;
 }
 
+export async function localStudio() {
+  const { url } = JSON.parse(await readFile(".pakshi/runtime.json", "utf8"));
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/$/u.test(url)) throw new Error("Expected a local Runtime.");
+  return `${url}simulation/studio`;
+}
+
 /** Run in a fresh copy of the example, after its development server prints both addresses. */
 export async function seedExample({ site, studio }: Addresses) {
-  const { url } = JSON.parse(await readFile(".pakshi/runtime.json", "utf8"));
-  if (
-    !/^http:\/\/localhost:\d+\/?$/u.test(site) ||
-    !/^http:\/\/127\.0\.0\.1:\d+\/$/u.test(url) ||
-    studio !== `${url}simulation/studio`
-  )
+  if (!/^http:\/\/localhost:\d+\/?$/u.test(site) || studio !== (await localStudio()))
     throw new Error("Use the visitor and Studio addresses of this local example.");
 
   const { default: seed } = await import(pathToFileURL(resolve("demo/seed.mjs")).href);
