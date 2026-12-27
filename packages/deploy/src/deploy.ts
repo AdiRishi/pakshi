@@ -64,7 +64,7 @@ const createStorage = (plan: Plan) => {
 type Storage = Effect.Success<ReturnType<typeof createStorage>>;
 
 /** Puts data into the database and the bucket, before the Runtime makes them fit the release. */
-export type Fill<E, R> = (runtime: RuntimeClient) => Effect.Effect<void, E, R>;
+type Fill<E, R> = (runtime: RuntimeClient) => Effect.Effect<void, E, R>;
 
 /** Uploads the files for browsers, and keeps the scripts that a page from before can still ask for. */
 const uploadFiles = Effect.fn("uploadFiles")(function* (
@@ -201,7 +201,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   storage: Storage,
-  fill: Fill<E, R>,
+  fill?: Fill<E, R>,
 ) {
   const { build, runtime: code, found } = plan;
   const client = yield* openRuntime(workers.runtime, found.names.bucket);
@@ -216,7 +216,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   } else if (!workers.site.label) yield* next.runs(runtime);
   if (!found.backups) yield* createWorkflow(found.names.backups, found.names.runtime, backupClass);
   yield* report("Preparing the database");
-  yield* fill(next);
+  if (fill) yield* fill(next);
   const release = yield* next.prepare(build.definition);
   // Whoever makes the release live asks no version, because the object knows which one it has.
   return { client, release, runtime };
@@ -229,9 +229,14 @@ const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan)
  * Does what a plan says. It can stop anywhere. Visitors then have the release from before or the new
  * one, each with its own Runtime, and the next deployment finishes what is left.
  */
-export const deploySite = Effect.fn("deploySite")(function* <E = never, R = never>(
+export const deploySite = Effect.fn("deploySite")(function* <
+  E = never,
+  R = never,
+  E2 = never,
+  R2 = never,
+>(
   plan: Plan,
-  fill: Fill<E, R> = () => Effect.void,
+  restore?: { readonly fill: Fill<E, R>; readonly beforeSwitch: Effect.Effect<void, E2, R2> },
 ) {
   const { build, found, unchanged } = plan;
   const { names } = found;
@@ -252,7 +257,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   }
 
   const [{ client, release, runtime: ours }, { proof, kept }] = yield* Effect.all(
-    [prepareRelease(plan, workers, storage, fill), uploadFiles(site, build.assets)],
+    [prepareRelease(plan, workers, storage, restore?.fill), uploadFiles(site, build.assets)],
     { concurrency: "unbounded" },
   );
 
@@ -295,7 +300,10 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     { version, release },
     client,
     // Another deployment can have uploaded a Runtime that doesn't have this version any more.
-    Effect.andThen(connectWorkflows(plan), checkStillLive({ name: runtime.name, live: ours })),
+    connectWorkflows(plan).pipe(
+      Effect.andThen(checkStillLive({ name: runtime.name, live: ours })),
+      Effect.andThen(restore?.beforeSwitch ?? Effect.void),
+    ),
   );
   return { release, address, changed: true, isEverywhere };
 });

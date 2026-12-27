@@ -17,6 +17,7 @@ import {
 } from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
+import { checkErasures, type ReadErasures } from "./erasures.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
 import {
   type Backup,
@@ -371,11 +372,11 @@ export const secretsToSet = ({ about: { secrets } }: OpenedBackup, known: readon
 export const restoreSite = Effect.fn("restoreSite")(function* <E extends KnownError, R>(
   deployment: Deployment,
   folder: string,
-  erasedSince: (source: Backup) => Effect.Effect<Erasures, E, R>,
+  readErasures: ReadErasures<E, R>,
 ) {
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
-  const erased = yield* erasedSince(backup.about);
+  const { erased, recheck } = yield* checkErasures(backup.about, readErasures);
   const plan = yield* planDeployment(deployment);
   // Before anything is made for it.
   const { runtime: there, bucket } = plan.found;
@@ -383,11 +384,13 @@ export const restoreSite = Effect.fn("restoreSite")(function* <E extends KnownEr
     yield* readProgress((yield* openRuntime(there, bucket)).askDatabase, id);
 
   let files = { erasedFiles: backup.about.erasedFiles, missing: backup.about.missing };
-  const deployed = yield* deploySite(plan, (client) =>
-    Effect.map(fillSite(client, backup, erased), (found) => {
-      files = found;
-    }),
-  );
+  const deployed = yield* deploySite(plan, {
+    fill: (client) =>
+      Effect.map(fillSite(client, backup, erased), (found) => {
+        files = found;
+      }),
+    beforeSwitch: recheck,
+  });
   const { site, runtime } = yield* lookAtLiveSite(deployment.name);
   const known = [...secretNames(site.live), ...secretNames(runtime.live)];
   return { ...deployed, ...files, takenAt, workflows, missingSecrets: secretsToSet(backup, known) };

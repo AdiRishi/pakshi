@@ -71,7 +71,10 @@ const shopRules = {
   without: ["sessions"],
   files: ["SELECT key, bytes FROM photos"],
   afterwards: [`DELETE FROM work WHERE due_at <= ${timeOfCopy}`],
-  withoutKey: ["UPDATE people SET second_step = 0"],
+  withoutKey: [
+    "UPDATE people SET second_step = 0",
+    "UPDATE pakshi_backups SET source = lower(hex(randomblob(16)))",
+  ],
 };
 
 /** What the tests upload as one version of the Runtime. */
@@ -209,7 +212,7 @@ export async function fakeRuntime(
   });
   switch (pathname) {
     case "/deploy/backup": {
-      const supported = { migrations: { shop: 1 }, without: shopRules.without };
+      const supported = { migrations: { shop: 1, backups: 1 }, without: shopRules.without };
       const installed = hasTable(database, "pakshi_migrations");
       return Response.json({
         version: own,
@@ -232,7 +235,13 @@ export async function fakeRuntime(
           : [],
       );
     case "/deploy/backup/erased":
-      return Response.json({ source: null, accounts: [], files: [] });
+      return Response.json({
+        source: hasTable(database, "pakshi_backups")
+          ? (database.sql.prepare("SELECT source FROM pakshi_backups").get()?.["source"] ?? null)
+          : null,
+        accounts: [],
+        files: [],
+      });
     case "/deploy/files/known": {
       const keys = await Schema.decodeUnknownPromise(Schema.Array(Schema.String))(
         await request.json(),

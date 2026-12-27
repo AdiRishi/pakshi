@@ -32,7 +32,7 @@ npx pakshi status
 
 The restore builds the site and puts it online. If interrupted, repeat it with the same backup and destination. Set required secrets when asked. Check the result for missing files, missing secrets and workflows that need attention. Everybody signs in again. Staff keep their passwords and set up their authenticator apps again.
 
-The copy records known erasures. Pakshi checks the original site for later ones and skips erased files. If it can't verify the source, stop and restore access first. Confirming without that list can bring people and files back. If the source is gone, review the gap with the owner before deciding whether to continue.
+Keep writes paused through launch. For a backup with people or files, including missing files, Pakshi checks the original site's erasure list before copying data and again before launch. If the source is unavailable or doesn't match the backup, Pakshi stops. Restore access to the original site and repeat the restore. If an erased upload already reached the destination, keep it private and restore into a new, empty site.
 
 Check Studio, sample records, private files, mail, payment callbacks and open orders. Verify courier purchases before sending anything again. When the new site works, disconnect the domain with `npx pakshi domain remove www.harbour.example` in the source folder. Use the real domain. [Connect it](./deploy.mdx) in the destination and allow for a gap while the address changes. Check which site receives traffic and webhooks before allowing new orders.
 

@@ -14,7 +14,9 @@ export function fillShop(
     CREATE TABLE pakshi_migrations (
       module TEXT NOT NULL, number INTEGER NOT NULL, checksum TEXT NOT NULL,
       PRIMARY KEY (module, number)) STRICT;
-    INSERT INTO pakshi_migrations VALUES ('shop', 1, 'shop');
+    INSERT INTO pakshi_migrations VALUES ('shop', 1, 'shop'), ('backups', 1, 'backups');
+    CREATE TABLE pakshi_backups (source TEXT NOT NULL DEFAULT (lower(hex(randomblob(16))))) STRICT;
+    INSERT INTO pakshi_backups DEFAULT VALUES;
     CREATE TABLE pakshi_restores (
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT;
     CREATE TABLE pakshi_releases (

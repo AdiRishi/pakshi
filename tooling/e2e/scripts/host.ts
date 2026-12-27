@@ -324,7 +324,7 @@ async function check() {
     assert((await release()) > before);
     await online(home);
     await make(copy);
-    const restored = await command(["restore", backup, "--confirm", site]);
+    const restored = await command(["restore", backup]);
     assert.equal(restored.address, `https://${copy}.${domain}`);
     assert.deepEqual(restored.missing, []);
     await online(`https://${copy}.${domain}`);

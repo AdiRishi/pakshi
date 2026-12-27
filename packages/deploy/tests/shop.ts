@@ -171,11 +171,11 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
 
   const backUpTo = (folder: string, night?: string) =>
     Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder, night));
-  const restoreFrom = (folder: string, build: SiteBuild) =>
+  const restoreFrom = (folder: string, build: SiteBuild, erasedFiles: readonly string[] = []) =>
     restoreSite(
       { name, visitors: null, build, runtime: runtimeOf("new"), services: {} },
       folder,
-      () => Effect.succeed({ accounts: [], files: [] }),
+      ({ source }) => Effect.sync(() => ({ source, accounts: [], files: [...erasedFiles] })),
     );
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;
@@ -196,7 +196,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
   return {
     account,
     backUp: (folder: string, night?: string) => run(backUpTo(folder, night)),
-    restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
+    restore: (folder: string, build: SiteBuild, erasedFiles?: readonly string[]) =>
+      run(restoreFrom(folder, build, erasedFiles)),
     rewind: (at: Date, bookmark: string | null = null) => run(rewindSite(name, { at, bookmark })),
     plan: (build: SiteBuild) => run(deployment(build)),
     /** The name that a version of the Runtime has in the site's object. */
