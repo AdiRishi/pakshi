@@ -3,6 +3,9 @@
   "private": true,
   "description": "Runs examples in disposable local projects.",
   "type": "module",
+  "exports": {
+    "./copy": "./copy.ts"
+  },
   "scripts": {
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit"
