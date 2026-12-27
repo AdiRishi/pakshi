@@ -90,13 +90,17 @@ export const dataMigrations: Migrations = [
       fields TEXT NOT NULL DEFAULT '[]', mine TEXT) STRICT`,
   ],
   [
-    /* What `pakshi import` made. "source" says from what, and "saved_at" is `updated_at` of the entry
-       then. An entry that is gone stays here, so that it doesn't come back with the next import. The
-       last two name the run of the command that last did it. */
+    /* Keep the marker after deletion so the next import cannot recreate the entry.
+       People imports track the account and the references they filled instead of a revision.
+       "people" holds hashes of the addresses named by each field of a record. */
     `CREATE TABLE pakshi_imported (
-      collection TEXT NOT NULL, entry TEXT NOT NULL,
-      source TEXT NOT NULL, saved_at INTEGER NOT NULL, imported_in TEXT, published_in TEXT,
+      collection TEXT NOT NULL, entry TEXT NOT NULL, source TEXT NOT NULL,
+      saved_revision TEXT, account_id TEXT, people TEXT, filled TEXT,
+      imported_in TEXT, published_in TEXT,
+      CHECK ((saved_revision IS NULL) <> (account_id IS NULL)),
       PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX pakshi_imported_people ON pakshi_imported (account_id)
+      WHERE account_id IS NOT NULL`,
     /* Addresses without a page, and the entry or the other address that each leads to. "is_imported"
        says that an import brought it, and "is_staffs" that staff wrote it or have changed it since,
        so no import touches it. One that they deleted stays as "is_given_up", or it would come back
@@ -147,17 +151,6 @@ export const dataMigrations: Migrations = [
     `CREATE INDEX pakshi_moderated_waiting ON pakshi_moderated (collection, state, since)`,
   ],
   [
-    /* The person whom a row of a file about people became. They stay named here when they are gone, so
-       that the next import doesn't bring them back. */
-    "ALTER TABLE pakshi_imported ADD COLUMN account_id TEXT",
-    /* Whom the cells of a row named, by the names of the fields. The addresses are hashed with the key
-       below. */
-    "ALTER TABLE pakshi_imported ADD COLUMN people TEXT",
-    /* The references of an account that a row about a person has named, such as their family, as a JSON
-       list of fields. If staff take somebody out of it, no import puts them back. */
-    "ALTER TABLE pakshi_imported ADD COLUMN filled TEXT",
-    `CREATE INDEX pakshi_imported_people ON pakshi_imported (account_id)
-      WHERE account_id IS NOT NULL`,
     /* What the ID of a row is made with. Without it, whoever sees the ID of a record could test
        whether it belongs to an address. It is in every copy of the data, or the next import there would
        bring everything in again. */

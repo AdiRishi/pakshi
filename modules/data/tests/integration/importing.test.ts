@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import type { Row } from "../../src/contract/index.ts";
+import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
+});
+afterEach(() => vi.useRealTimers());
+
+const row = (id: string, values: Row) => ({
+  entry: {
+    id,
+    languages: [{ language: "en", values, seo: { title: null, description: null }, oldPaths: [] }],
+  },
+  source: JSON.stringify(values),
+});
+
+const visitor = signedInAs(null);
+
+it("updates only untouched classes after the school renames a field", async () => {
+  const room = { kind: "text", optional: true } as const;
+  const site = await openSite(siteOf({ classes: collection("records", { name: text, room }) }));
+  const classes = { collection: "classes" };
+  const wheel = { ...classes, id: "wheel" };
+  expect(
+    await site.importing("import.save", {
+      ...classes,
+      run: crypto.randomUUID(),
+      entries: [
+        row("wheel", { name: "Throwing", room: "East" }),
+        row("glaze", { name: "Glazing", room: "West" }),
+        row("kiln", { name: "Firing", room: "North" }),
+      ],
+    }),
+  ).toEqual([null, null, null]);
+
+  const { record } = await site.staff("records.open", wheel);
+  await site.staff("records.change", { ...wheel, version: record.version, values: { room: null } });
+  await site.staff("records.delete", { ...classes, id: "kiln", forever: true });
+  await site.release(
+    siteOf({
+      classes: collection("records", { name: text, studio: { ...room, renamedFrom: "room" } }),
+    }),
+  );
+
+  const { entries } = await site.importing("import.open", classes);
+  const outcomes = await site.importing("import.save", {
+    ...classes,
+    run: crypto.randomUUID(),
+    entries: [
+      row("wheel", { name: "Wheel throwing", studio: "North" }),
+      row("glaze", { name: "Glazing", studio: "East" }),
+      row("kiln", { name: "Kiln firing", studio: "West" }),
+    ],
+  });
+  expect(await site.get("classes", "wheel")).toMatchObject({ name: "Throwing", studio: null });
+  expect(await site.get("classes", "glaze")).toMatchObject({ name: "Glazing", studio: "East" });
+  expect(await site.get("classes", "kiln")).toBeNull();
+  expect(outcomes).toMatchObject([{ isStaffs: true }, null, { isStaffs: true }]);
+  expect(Object.fromEntries(entries.map(({ id, isStaffs }) => [id, isStaffs]))).toEqual({
+    wheel: true,
+    glaze: false,
+    kiln: true,
+  });
+});
+
+it("keeps edited and rejected reviews out of a pending import publication", async () => {
+  const site = await openSite(
+    siteOf({
+      reviews: collection(
+        "records",
+        {
+          words: text,
+          email: { kind: "text", private: true },
+        },
+        { moderated: true },
+      ),
+    }),
+  );
+  const review = { collection: "reviews", id: "spring" };
+  const run = crypto.randomUUID();
+  expect(
+    await site.importing("import.save", {
+      collection: "reviews",
+      run,
+      entries: [
+        row("spring", { words: "Loved it", email: "asha@example.com" }),
+        row("autumn", { words: "Visit my shop", email: "tom@example.com" }),
+      ],
+    }),
+  ).toEqual([null, null]);
+  await site.staff("records.send_back", {
+    collection: "reviews",
+    id: "autumn",
+    note: "Please remove the advertisement.",
+  });
+  const approved = await site.staff("records.approve", review);
+  await site.staff("records.change", {
+    ...review,
+    version: approved.version,
+    values: { words: "Ask Asha before posting" },
+  });
+  const result = await site.importing("import.publish", {
+    collection: "reviews",
+    run,
+    entries: ["spring", "autumn"].map((id) => ({ id, languages: ["en"], publishedAt: null })),
+  });
+  const visible = await site.get("reviews", "spring", { withPrivate: true }, visitor);
+  expect(visible).toMatchObject({ words: "Loved it" });
+  expect(visible).not.toHaveProperty("email");
+  expect(await site.get("reviews", "autumn", {}, visitor)).toBeNull();
+  expect(result).toMatchObject([{ isStaffs: true }, { isStaffs: true }]);
+});
+
+async function openCourses() {
+  const site = await openSite(
+    siteOf({
+      courses: collection("content", { title: text, slug: { kind: "slug", from: "title" } }),
+    }),
+  );
+  const course = { collection: "courses", id: "wheel" };
+  const save = (run: string, title: string) =>
+    site.importing("import.save", {
+      collection: "courses",
+      run,
+      entries: [row("wheel", { title })],
+    });
+  const open = async () => {
+    const { state } = await site.staff("content.open", course);
+    if (!state) throw new Error("The course has no draft.");
+    return state;
+  };
+  return { site, course, save, open };
+}
+
+it("lets an import revise its own publication but leaves the editor's next draft alone", async () => {
+  const { site, course, save, open } = await openCourses();
+  const first = crypto.randomUUID();
+  expect(await save(first, "Throwing")).toEqual([null]);
+  expect(
+    await site.importing("import.publish", {
+      collection: "courses",
+      run: first,
+      entries: [{ id: "wheel", languages: ["en"], publishedAt: null }],
+    }),
+  ).toEqual([null]);
+  expect(await save(crypto.randomUUID(), "Wheel throwing")).toEqual([null]);
+  const state = await open();
+  const draft = await site.staff("content.save_draft", {
+    ...course,
+    language: "en",
+    revision: state.revision,
+    seo: null,
+    values: { title: "Beginner wheel class" },
+  });
+  const result = await save(crypto.randomUUID(), "Advanced wheel class");
+  expect((await site.staff("content.open", course)).languages).toMatchObject([
+    { values: { title: "Beginner wheel class" } },
+  ]);
+  expect(result).toMatchObject([{ isStaffs: true }]);
+  expect(await site.get("courses", "wheel", {}, visitor)).toMatchObject({ title: "Throwing" });
+  await site.staff("content.publish", { ...course, languages: ["en"], revision: draft.revision });
+  expect(await site.get("courses", "wheel", {}, visitor)).toMatchObject({
+    title: "Beginner wheel class",
+  });
+});
+
+it("leaves a course alone after staff publish the imported draft", async () => {
+  const { site, course, save, open } = await openCourses();
+  expect(await save(crypto.randomUUID(), "Wheel throwing")).toEqual([null]);
+  const state = await open();
+  await site.staff("content.publish", { ...course, languages: ["en"], revision: state.revision });
+  expect(await save(crypto.randomUUID(), "Evening classes")).toMatchObject([{ isStaffs: true }]);
+  expect((await site.staff("content.open", course)).languages).toMatchObject([
+    { values: { title: "Wheel throwing" } },
+  ]);
+});

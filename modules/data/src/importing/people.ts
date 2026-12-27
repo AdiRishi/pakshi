@@ -3,7 +3,6 @@ import { type Fields } from "@repo/definition";
 import { isEmailAddress } from "@repo/definition/values";
 import { inside, problemAt, refuseProblems } from "@repo/fields";
 import { Call, Database, Refusal, rowsOf, sign, type Thing } from "@repo/module/runtime";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
@@ -116,13 +115,12 @@ export const savePeople = Effect.fnUntraced(function* (
   toSave: ImportInput<"import.save">["entries"],
 ) {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
   for (const { entry, source } of toSave) {
     const { account, filled } = yield* savePerson(entry);
     yield* sql`INSERT INTO pakshi_imported
-        (collection, entry, source, saved_at, account_id, filled)
-      VALUES (${people}, ${entry.id}, ${source}, ${now}, ${account}, ${JSON.stringify(filled)})
-      ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at,
+        (collection, entry, source, account_id, filled)
+      VALUES (${people}, ${entry.id}, ${source}, ${account}, ${JSON.stringify(filled)})
+      ON CONFLICT DO UPDATE SET source = excluded.source,
         account_id = excluded.account_id, filled = excluded.filled`;
   }
 });
