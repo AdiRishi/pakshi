@@ -29,7 +29,7 @@ const put = Effect.fnUntraced(function* (project: CloudProject, prebuilt: boolea
       Effect.catchTag(["HttpClientError", "SchemaError"], () =>
         Effect.fail(
           new NotNow({
-            reason: `Pakshi couldn't confirm the preview of build ${build}. Check \`npx pakshi preview --list\` before trying again.`,
+            reason: `Pakshi couldn't confirm the preview of build ${build}. It can take a minute to appear. Check \`npx pakshi preview --list\` before trying again.`,
           }),
         ),
       ),
