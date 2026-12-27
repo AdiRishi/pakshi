@@ -3,7 +3,6 @@ import type { Said } from "@repo/definition/texts";
 import type { Module } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { forStaff } from "../texts/staff/index.ts";
 import { findFailedJobs } from "./failed-jobs.ts";
 
 export interface Problem {
@@ -34,22 +33,8 @@ export const findProblems = Effect.fnUntraced(function* <Services>(
     { concurrency: "unbounded" },
   );
   const failed = yield* findFailedJobs(modules, { onlyGivenUp: true });
-  const jobs = failed.flatMap(({ shown, kind, often, at, says, canRunAgain, isQuiet }): Problem[] =>
-    isQuiet
-      ? []
-      : [
-          {
-            kind,
-            needs: shown.needs,
-            title: shown.title,
-            detail: [
-              often,
-              says ?? "",
-              forStaff.said(canRunAgain ? "problems.again" : "problems.never"),
-            ].filter(Boolean),
-            at,
-          },
-        ],
+  const jobs = failed.flatMap(({ shown, kind, emailDetail, at, isQuiet }): Problem[] =>
+    isQuiet ? [] : [{ kind, needs: shown.needs, title: shown.title, detail: emailDetail, at }],
   );
   return [...jobs, ...others.flat()].toSorted((one, other) => other.at - one.at);
 });
