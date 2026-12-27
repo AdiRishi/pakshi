@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -12,6 +13,17 @@ import type { Project } from "./platform.ts";
 const Lease = Schema.Struct({ holder: Schema.String, until: Schema.Finite });
 const leaseOf = (project: Project) => jsonObject(`${folderOf(project)}lease`, Lease);
 type LeaseFile = ReturnType<typeof leaseOf>;
+
+class LeaseHolder extends Context.Service<LeaseHolder, string>()(
+  "@repo/cloud-projects/LeaseHolder",
+) {}
+
+export const checkLease = Effect.fnUntraced(function* (project: Project) {
+  const holder = yield* LeaseHolder;
+  const current = yield* leaseOf(project).read;
+  if (current?.holder !== holder || current.until <= (yield* Clock.currentTimeMillis))
+    return yield* new Later({ reason: "This run no longer holds the project lease." });
+});
 
 /** After this, nobody waits any more for a run that died. */
 const lasts = 60_000;
@@ -62,6 +74,7 @@ export const holding = Effect.fnUntraced(function* <A, E, R>(
   yield* hold(claim);
   const keepHolding = hold(renew).pipe(Effect.delay(renewed), Effect.forever);
   return yield* Effect.raceFirst(work, keepHolding).pipe(
+    Effect.provideService(LeaseHolder, holder),
     Effect.ensuring(giveBack(lease, holder).pipe(Effect.timeout("10 seconds"), Effect.ignore)),
   );
 });

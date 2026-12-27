@@ -59,10 +59,12 @@ const Found = Schema.Struct({
 const withObjects = "objects";
 
 /** Cloudflare refuses a change of a script while it still works on another one, such as a secret. */
+export const scriptBusy = 11024;
+
 const change = <A>(request: ApiCall<A>) =>
   call(request).pipe(
     Effect.retry({
-      while: (error) => error._tag === "CloudflareError" && error.codes.includes(11024),
+      while: (error) => error._tag === "CloudflareError" && error.codes.includes(scriptBusy),
       times: 8,
       schedule: Schedule.exponential("250 millis").pipe(Schedule.jittered),
     }),

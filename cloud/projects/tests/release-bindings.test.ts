@@ -8,13 +8,18 @@ type Walks = Awaited<ReturnType<typeof openWalks>>;
 
 const domain = "www.walks.example";
 
+const hasFailedDomain = (walks: Walks) =>
+  walks.boundTo("SITE_ADDRESS")?.text === "https://www.walks.example";
+const isRestore = (walks: Walks, request: Request) =>
+  request.method === "PUT" && request.url.endsWith("--pakshi") && hasFailedDomain(walks);
+
 function failReadiness(walks: Walks, fetch = walks.account.fetch) {
   const cloud = walks.cloudWith(async (input, init) => {
     const request = new Request(input, init);
     if (
       request.url.endsWith("/deploy/status") &&
       request.headers.has(versionHeaderName) &&
-      walks.boundTo("SITE_ADDRESS")?.text === "https://www.walks.example"
+      hasFailedDomain(walks)
     )
       return new Response("Unavailable", { status: 503 });
     return fetch(request);
@@ -76,29 +81,67 @@ it("keeps the prior domain, placement and modules with the current secret until 
   expect(walks.addedModules()).toBe("guide");
 });
 
-it("leaves a replacement Runtime alone if it arrives during recovery", async () => {
-  const walks = await openWalks();
-  await walks.deploy(buildOf("walks"), "second");
-  const key = scriptOf.runtime("walks");
-  const newer = walks.account.scripts.get(key);
-  if (!newer) throw new Error("The Runtime is missing.");
-  const version = walks.boundTo("VERSION")?.json?.id;
+const busy = () =>
+  Response.json(
+    { success: false, errors: [{ code: 11024, message: "Another upload is in progress." }] },
+    { status: 409 },
+  );
 
-  await walks.deploy(buildOf("walks"));
-  await walks.connect(domain);
-  walks.wantDomain(domain);
-  const result = await failReadiness(walks, async (input, init) => {
-    const request = new Request(input, init);
-    if (
-      request.url.endsWith("--pakshi/assets-upload-session") &&
-      walks.boundTo("SITE_ADDRESS")?.text === "https://www.walks.example"
-    )
-      walks.account.scripts.set(key, newer);
-    return walks.account.fetch(request);
-  });
-  expect(result.status).toBe("later");
-  expect(walks.boundTo("VERSION")?.json?.id).toBe(version);
-});
+it.each(["busy", "bad gateway"])(
+  "restores the working Runtime after a transient upload failure (%s)",
+  async (failure) => {
+    const walks = await openWalks();
+    await walks.deploy(buildOf("walks"));
+    const version = walks.boundTo("VERSION")?.json?.id;
+    await walks.connect(domain);
+    walks.wantDomain(domain);
+    let refused = false;
+    const failed = await failReadiness(walks, async (input, init) => {
+      const request = new Request(input, init);
+      if (!refused && isRestore(walks, request)) {
+        refused = true;
+        return failure === "busy" ? busy() : new Response("Bad gateway", { status: 502 });
+      }
+      return walks.account.fetch(request);
+    });
+    expect(failed).toMatchObject({ status: "later", isTried: true });
+    expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://walks.sites.example");
+    expect(walks.boundTo("VERSION")?.json?.id).toBe(version);
+    expect(await walks.page()).toMatchObject({ page: "walks", release: 1 });
+  },
+);
+
+it.each(["before upload", "after refusal"])(
+  "leaves a replacement Runtime alone during recovery (%s)",
+  async (when) => {
+    const walks = await openWalks();
+    await walks.deploy(buildOf("walks"), "second");
+    const key = scriptOf.runtime("walks");
+    const newer = walks.account.scripts.get(key);
+    if (!newer) throw new Error("The Runtime is missing.");
+    const version = walks.boundTo("VERSION")?.json?.id;
+
+    await walks.deploy(buildOf("walks"));
+    await walks.connect(domain);
+    walks.wantDomain(domain);
+    const result = await failReadiness(walks, async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        when === "before upload" &&
+        hasFailedDomain(walks) &&
+        request.url.endsWith("--pakshi/assets-upload-session")
+      )
+        walks.account.scripts.set(key, newer);
+      if (when === "after refusal" && isRestore(walks, request)) {
+        walks.account.scripts.set(key, newer);
+        return busy();
+      }
+      return walks.account.fetch(request);
+    });
+    expect(result.status).toBe("later");
+    expect(walks.boundTo("VERSION")?.json?.id).toBe(version);
+  },
+);
 
 it("detects and repairs a late recovery upload after a successful retry", async () => {
   const walks = await openWalks();
@@ -108,11 +151,7 @@ it("detects and repairs a late recovery upload after a successful retry", async 
   const pending: Request[] = [];
   const failed = await failReadiness(walks, async (input, init) => {
     const request = new Request(input, init);
-    if (
-      request.method === "PUT" &&
-      request.url.endsWith("--pakshi") &&
-      walks.boundTo("SITE_ADDRESS")?.text === "https://www.walks.example"
-    ) {
+    if (isRestore(walks, request)) {
       pending.push(request);
       return new Response("Gateway timeout", { status: 504, headers: { "Retry-After": "120" } });
     }
