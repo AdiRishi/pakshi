@@ -7,9 +7,11 @@ import {
 } from "@repo/definition/wire";
 import type { webhooks, workflows } from "@repo/kernel/contract";
 import type { Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
+import type { JsonObject, Value } from "@repo/module/site";
 import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
 
 import { decode, type Decoded } from "../data/decode.ts";
+import type { AddedModuleParts } from "../definition/added-module.ts";
 import { RefusalError } from "../refusal.ts";
 import { ownName } from "../scope.ts";
 import { publicRead } from "../worker/public-reads.ts";
@@ -17,16 +19,16 @@ import { currentContext, type Context, isInCheck, isInQuery } from "./context.ts
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
 /** The kernel is no module, so it stands beside them. */
-type SiteCall = ModulesCall | SiteOperationsOf<typeof workflows | typeof webhooks>;
+export type SiteCall = ModulesCall | SiteOperationsOf<typeof workflows | typeof webhooks>;
 
 export type Answer<Name extends Tag<SiteCall>> = Decoded<Output<SiteCall, Name>>;
 
-/** Asks the Runtime for something that a module's contract describes. */
-export type Ask = <const Name extends Tag<SiteCall>>(
-  call: Name,
-  input: Input<SiteCall, Name>,
-  files?: readonly File[],
-) => Promise<Answer<Name>>;
+export type Ask = ReturnType<typeof callerOf>;
+
+export interface AddedOperation {
+  readonly module: AddedModuleParts;
+  readonly operation: string;
+}
 
 interface Caller {
   /** The one that asks, by its ID, or `null` for the site itself. */
@@ -44,17 +46,29 @@ class RuntimeUnreachable extends Error {
   override readonly name = "RuntimeUnreachable";
 }
 
-export function callerOf({ extension, actor, signInPath }: Caller): Ask {
-  return async (call, input, files = []) => {
+export function callerOf({ extension, actor, signInPath }: Caller) {
+  function ask(added: AddedOperation, input: JsonObject): Promise<Value>;
+  // SAFETY: The Runtime encodes each built-in reply with that call's success schema.
+  // TypeScript cannot check that decode returns the corresponding Answer<Name>.
+  function ask<const Name extends Tag<SiteCall>>(
+    call: Name,
+    input: Input<SiteCall, Name>,
+    files?: readonly File[],
+  ): Promise<Answer<Name>>;
+  async function ask(
+    name: Tag<SiteCall> | AddedOperation,
+    input: JsonObject,
+    files: readonly File[] = [],
+  ): Promise<Value | void> {
     const context = currentContext();
     if (actor === "visitor" && !context.visitor)
       throw new Error(
-        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(call, input, extension)}.`,
+        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(name, input, extension)}.`,
       );
     const answer = await send(
       context,
       {
-        call,
+        call: typeof name === "string" ? name : `${name.module.id}.${name.operation}`,
         input,
         visitor: context.visitor,
         extension,
@@ -73,21 +87,26 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
       throw new RefusalError(answer.refused);
     }
     if ("failed" in answer) throw new RuntimeFailed(answer.failed);
-    // SAFETY: Pakshi's own Runtime answers, in the form that the contract gives for this call.
-    return decode(answer.ok) as Answer<typeof call>;
-  };
+    return decode(answer.ok);
+  }
+  return ask;
 }
 
 /** Such as `site.system.data.bookings`, for whoever reaches a call from a handler. */
-function onSystem(call: string, input: Parameters<Ask>[1], extension: string | null) {
+function onSystem(
+  call: Tag<SiteCall> | AddedOperation,
+  input: JsonObject,
+  extension: string | null,
+) {
   const system = extension === null ? "site.system" : "own.system";
+  if (typeof call !== "string") return `${system}.modules`;
   const [module = ""] = call.split(".");
   // Only `data.write` has a list of them.
-  const changes = "changes" in input && Array.isArray(input.changes) ? input.changes : [];
+  const changes = call === "data.write" && Array.isArray(input.changes) ? input.changes : [];
   if (changes.length > 1) return `${system}.batch`;
   const [change]: readonly Change[] = changes;
   const collection = "collection" in input ? input.collection : change?.collection;
-  return module === "data" && collection !== undefined
+  return module === "data" && typeof collection === "string"
     ? `${system}.data.${ownName({ extension }, collection)}`
     : `${system}, as in ${system}.${module}`;
 }

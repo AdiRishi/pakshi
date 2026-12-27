@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition/wire";
-import type { Actor } from "@repo/module/site";
+import type { Actor, JsonObject } from "@repo/module/site";
 
 import type { Decoded } from "../data/decode.ts";
 import type { StudioFiles } from "../define-site.ts";
@@ -118,7 +118,7 @@ export function modulesDefinition(modules: AddedModules) {
 }
 
 /** The site only has the types of a contract, so the Runtime says if it doesn't know a name. */
-const clientOf = (scope: Scope, id: string) =>
+const clientOf = (scope: Scope, module: AddedModuleParts) =>
   new Proxy(
     {},
     {
@@ -126,16 +126,14 @@ const clientOf = (scope: Scope, id: string) =>
         // Whoever awaits an object looks for this one.
         typeof name === "symbol" || name === "then"
           ? undefined
-          : (input: { readonly [name: string]: Json } = {}) =>
-              // SAFETY: `ModuleClient` has checked the name and the input against the contract.
-              scope.ask(`${id}.${name}` as never, input as never),
+          : (input: JsonObject = {}) => scope.ask({ module, operation: name }, input),
     },
   );
 
 export const modulesClient = (scope: Scope) =>
   Object.fromEntries(
-    Object.entries(scope.definition.modules ?? {}).map(([name, { id }]) => [
+    Object.entries(scope.definition.modules ?? {}).map(([name, module]) => [
       name,
-      clientOf(scope, id),
+      clientOf(scope, module),
     ]),
   );
