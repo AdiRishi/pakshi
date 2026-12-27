@@ -170,9 +170,10 @@ it("gives back one month of a locker, and refuses if a repair would go back with
 /** What staff press in Studio, with what they see there. */
 async function decide(site: TestSite, payment: string, minorUnits: number, keep: boolean) {
   const { seen, left } = await site.staff("money.prepare_refund", { payment, left: null });
-  const amount = money(minorUnits);
-  await site.staff("money.refund", { payment, amount, keep, left, seen, once: "the-dialog" });
+  const request = { payment, amount: money(minorUnits), keep, left, seen, once: "the-dialog" };
+  await site.staff("money.refund", request);
   await site.settleDown();
+  return request;
 }
 
 it.each([
@@ -324,7 +325,7 @@ it("sends a refund after all if the owner wins the dispute that stood for it", a
   await booksAgree(site);
 });
 
-it("asks what to do with money that a dispute brings back to a cancelled sale", async () => {
+it("still asks about a won dispute when staff retry an earlier cancellation", async () => {
   const site = await openSite();
   const id = await browserOf(site, null, "guest-1").buy({ ...booking, amount: 10_000, email });
   const [paid] = await site.bank.payments();
@@ -332,35 +333,65 @@ it("asks what to do with money that a dispute brings back to a cancelled sale", 
   await site.bank.takeBack(reference, "dispute", 4000);
   await site.bank.takeBack(reference, "refund", 1000);
   await site.advance(day / 12);
-  await decide(site, id, 5000, false);
+  const cancellation = await decide(site, id, 5000, false);
   const [dispute] = await site.bank.refunds();
   await site.bank.decide(dispute?.id ?? "", "won");
   await site.advance(day / 12);
+  await site.staff("money.refund", cancellation);
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, wantsDecision: true, words: expect.stringContaining("you have £40.00 again") },
   ]);
   await booksAgree(site);
 });
 
-async function membershipWithDisputeAndRefund() {
+async function disputedMembership() {
   const site = await openSite();
   const asha = browserOf(site, "asha");
-  await asha.buy({ title: "The club", every: "month", opens: { videos: "all" } });
+  const payment = await asha.buy({ title: "The club", every: "month", opens: { videos: "all" } });
   const [paid] = await site.bank.payments();
   assert.isDefined(paid);
   await site.bank.takeBack(paid.reference, "dispute", 300);
-  await site.bank.takeBack(paid.reference, "refund", 200);
   await site.advance(day / 12);
-  return site;
+  const [dispute] = await site.staff("money.alerts", {});
+  assert.isDefined(dispute);
+  return { site, payment, reference: paid.reference, dispute };
+}
+
+it("keeps a dispute open and renewal paused after a partial staff refund", async () => {
+  const { site, payment, dispute } = await disputedMembership();
+  await decide(site, payment, 100, true);
+  expect(sorted(await wentBack(site))).toEqual([100, 300]);
+  expect.soft(await site.staff("money.alerts", {})).toEqual([dispute]);
+  await site.advance(40 * day);
+  expect.soft(await site.bank.charges()).toEqual([]);
+
+  await site.staff("money.solved", { about: dispute.about });
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.bank.charges()).toMatchObject([{ minorUnits: 1000, currency: "GBP" }]);
+});
+
+it("resumes renewal when staff refund the entire balance and keep the membership", async () => {
+  const { site, payment } = await disputedMembership();
+  await decide(site, payment, 700, true);
+  expect(sorted(await wentBack(site))).toEqual([300, 700]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  await site.advance(40 * day);
+  expect(await site.bank.charges()).toMatchObject([{ minorUnits: 1000, currency: "GBP" }]);
+});
+
+async function membershipWithDisputeAndRefund() {
+  const { site, reference, dispute } = await disputedMembership();
+  await site.bank.takeBack(reference, "refund", 200);
+  await site.advance(day / 12);
+  return { site, dispute };
 }
 
 it("keeps renewal paused when staff resolve the refund but leave the dispute open", async () => {
-  const site = await membershipWithDisputeAndRefund();
+  const { site, dispute } = await membershipWithDisputeAndRefund();
   const alerts = await site.staff("money.alerts", {});
-  const returned = alerts.find(({ words }) => words.includes("£2.00"));
-  const dispute = alerts.find(({ words }) => words.includes("£3.00"));
+  const returned = alerts.find(({ about }) => about !== dispute.about);
   assert.isDefined(returned);
-  assert.isDefined(dispute);
   await site.staff("money.solved", { about: returned.about });
   expect.soft(await site.staff("money.alerts", {})).toEqual([dispute]);
 
@@ -378,7 +409,7 @@ it("keeps renewal paused when staff resolve the refund but leave the dispute ope
 });
 
 it("goes on waiting for one decision when a dispute about the same payment is won", async () => {
-  const site = await membershipWithDisputeAndRefund();
+  const { site } = await membershipWithDisputeAndRefund();
   const [dispute] = await site.bank.refunds();
   await site.bank.decide(dispute?.id ?? "", "won");
   await site.advance(40 * day);
