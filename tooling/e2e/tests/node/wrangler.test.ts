@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { freePort } from "@repo/local";
 import { expect, it, onTestFinished } from "vitest";
@@ -47,6 +48,46 @@ site.on("form.submitted", {
   },
 });
 `;
+
+it("checks the definition and generated wrapper when the owner runs the build outside Wrangler", async () => {
+  const app = await copySite("tooling/e2e/app/src/handlers", "tooling/e2e");
+  const name = "harbour";
+  const save = (path: string, code: string) => writeFile(join(app, path), code);
+  await save("package.json", JSON.stringify({ type: "module", dependencies: { pakshi: "0.0.0" } }));
+  await save("wrangler.json", JSON.stringify(wranglerConfig(name)));
+  await save("pakshi.json", JSON.stringify({ name, ownTool: true }));
+  await save(".gitignore", ".pakshi/");
+  await mkdir(join(app, "src/handlers"), { recursive: true });
+  await save("src/site.ts", siteWith("heading: field.text()"));
+  await save("src/worker.ts", worker);
+  const command = (...args: string[]) =>
+    promisify(execFile)(process.execPath, ["node_modules/@pakshi/cli/dist/index.js", ...args], {
+      cwd: app,
+      env: siteEnv,
+    });
+  await command("generate");
+  await save("src/handlers/messages.ts", handler("record.text"));
+  await expect(command("check")).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining("pakshi generate"),
+  });
+  await command("generate");
+  expect((await command("check")).stdout).toContain("pakshi generate");
+  await save("vite.config.ts", 'export default { base: "/player/" };');
+  await save(
+    "wrangler.json",
+    JSON.stringify({ ...wranglerConfig(name), build: { command: "npx pakshi generate" } }),
+  );
+  expect(JSON.parse((await command("check", "--json")).stdout)).toMatchObject({
+    mode: "wrangler",
+    problems: [],
+  });
+  await save("src/site.ts", "export const site = {};");
+  await expect(command("check")).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining("src/site.ts"),
+  });
+});
 
 /** An app without Vite, which only has Wrangler. */
 async function startApp(files: { readonly [path: string]: string }, copyOf?: string) {

@@ -34,9 +34,12 @@ const part = (name: string, values: readonly (readonly [string, string])[]) =>
     : [];
 
 /** Names everything of the site in plain imports, because an app can be bundled by something else than Vite. */
-async function forApp(root: string, { look, hasServerFunctions }: App) {
-  const [{ handlers }, texts, { address }, studio] = await Promise.all([
-    handlersOfApp(root),
+export async function appWrapper(
+  root: string,
+  { look, hasServerFunctions }: App,
+  handlers: readonly string[],
+) {
+  const [texts, { address }, studio] = await Promise.all([
     textsOfApp(root),
     readOwnSite(root),
     pagesOfApp(root),
@@ -98,7 +101,9 @@ interface App {
 
 /** The same in an app that has a Worker of its own, which imports `withPakshi` from the file. */
 export async function registerApp(root: string, app: App) {
-  if (hasSite(root)) await write(root, await forApp(root, app));
+  if (!hasSite(root)) return;
+  const { handlers } = await handlersOfApp(root);
+  await write(root, await appWrapper(root, app, handlers));
 }
 
 /** A test doesn't know what the site belongs to, so it leaves a file that is there. */

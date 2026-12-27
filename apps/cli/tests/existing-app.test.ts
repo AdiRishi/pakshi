@@ -23,12 +23,15 @@ export default defineConfig({
 `;
 const main = `import { greet } from "../handlers/greet";
 
-export default { fetch: greet, async scheduled() {} } satisfies ExportedHandler;
+export default { fetch: greet, async scheduled() {} } satisfies ExportedHandler<Env>;
 `;
 const manifest = { type: "module", dependencies: { pakshi: "1.0.0" } };
+const binding = 'PAKSHI: bindings.worker({ worker: "orchard-runtime", props: { door: "site" } }),';
+const imported = 'import { withPakshi } from "../pakshi.gen";';
 const app = {
   "package.json": JSON.stringify(manifest),
-  "vite.config.ts": "export default { plugins: [cloudflare()] };\n",
+  "vite.config.ts": `import { cloudflare } from "@cloudflare/vite-plugin";
+export default { plugins: [cloudflare()] };`,
   "cloudflare.config.ts": config(""),
   "src/server/main.ts": main,
   // The app's own, in a folder with a name that Pakshi uses too.
@@ -41,11 +44,15 @@ async function openApp(files: { readonly [path: string]: string }) {
   const cf = dirname(fileURLToPath(import.meta.resolve("cf/package.json")));
   await mkdir(join(folder.path, "node_modules"));
   await symlink(cf, join(folder.path, "node_modules/cf"));
+  await symlink(
+    join(import.meta.dirname, "../node_modules/@cloudflare"),
+    join(folder.path, "node_modules/@cloudflare"),
+  );
   return folder;
 }
 
 it("adds Pakshi to an app without changing its files, and says what is left to do", async () => {
-  const { pakshi, read, write } = await openApp(app);
+  const { pakshi, read } = await openApp(app);
   const { code, stdout } = await pakshi("add");
   expect(code).toBe(0);
   for (const [path, before] of Object.entries(app)) expect(await read(path)).toBe(before);
@@ -56,28 +63,86 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
     ownTool: true,
   });
   expect(await read("src/pakshi.gen.ts")).not.toContain("handlers/greet");
-  const binding =
-    'PAKSHI: bindings.worker({ worker: "orchard-runtime", props: { door: "site" } }),';
-  const imported = 'import { withPakshi } from "../pakshi.gen";';
   for (const change of ["plugins: [pakshi(), ...]", binding, imported, "nodejs_compat"])
     expect(stdout).toContain(change);
-  expect((await pakshi("check")).code).toBe(1);
+  expect(stdout).toContain(
+    "export default withPakshi({ fetch: greet, async scheduled() {} } satisfies ExportedHandler<Env>);",
+  );
+});
 
-  await write("vite.config.ts", "export default { plugins: [pakshi(), cloudflare()] };\n");
-  await write("cloudflare.config.ts", config(binding));
-  const wrapped =
-    "export default withPakshi({ fetch: greet, async scheduled() {} } satisfies ExportedHandler);";
-  expect(stdout).toContain(wrapped);
-  await write("src/server/main.ts", `${imported}\n${main.replace(/export default .*/u, wrapped)}`);
-  await write(".gitignore", ".pakshi/\n");
-  expect(await pakshi("check")).toMatchObject({ code: 0, stderr: "" });
+it("reports a missing site and inactive plugins in both check outputs even with the right binding", async () => {
+  const { pakshi } = await openApp({
+    ...app,
+    "cloudflare.config.ts": config(binding),
+    "pakshi.json": JSON.stringify({ name: "orchard", ownTool: true }),
+    "src/server/main.ts": `${imported}\nexport default withPakshi({ fetch: () => new Response() });`,
+    "vite.config.ts": "export default { plugins: [/* pakshi(), cloudflare() */] };",
+    ".gitignore": ".pakshi/\n",
+  });
+  const human = await pakshi("check");
+  const json = await pakshi("check", "--json");
+  expect(human.code).toBe(1);
+  expect(json.code).toBe(1);
+  const { problems, nextStep }: { problems: { file: string; says: string }[]; nextStep: string } =
+    JSON.parse(json.stdout);
+  expect(human.stdout).toContain(nextStep);
+  expect(problems).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ file: "src/site.ts" }),
+      expect.objectContaining({ file: "vite.config.ts", says: expect.stringContaining("Pakshi") }),
+      expect.objectContaining({
+        file: "vite.config.ts",
+        says: expect.stringContaining("Cloudflare"),
+      }),
+    ]),
+  );
+  for (const { says } of problems) expect(human.stdout).toContain(says);
+});
 
+it("keeps config output separate from a JSON error when loading the Worker fails", async () => {
+  const { pakshi } = await openApp({
+    ...app,
+    "cloudflare.config.ts":
+      'console.log("Worker settings"); throw new Error("Missing radio settings");',
+  });
+  const { code, stdout, stderr } = await pakshi("check", "--json");
+  expect(code).toBe(1);
+  expect(stderr).toContain("Worker settings");
+  expect(JSON.parse(stdout)).toMatchObject({
+    error: { message: expect.stringContaining("Missing radio settings") },
+  });
+});
+
+it("refuses a binding to a named export on the correct Runtime", async () => {
+  const { pakshi } = await openApp({
+    ...app,
+    "cloudflare.config.ts": config(
+      'PAKSHI: bindings.worker({ worker: "orchard-runtime", props: { door: "site" }, exportName: "Archive" }),',
+    ),
+  });
+  const { stdout } = await pakshi("check", "--json");
+  expect(JSON.parse(stdout).problems).toContainEqual(
+    expect.objectContaining({
+      file: "cloudflare.config.ts",
+      change: expect.stringContaining(binding),
+    }),
+  );
+});
+
+it("flags an unregistered handler and a wrapper imported but never called", async () => {
+  const { pakshi, write } = await openApp({
+    ...app,
+    "src/server/main.ts": `${imported}\n// withPakshi()\n${main}`,
+  });
+  await pakshi("add");
   // Nobody would hear why the emails of such a file never go out.
   await write(
     "src/handlers/emails.ts",
     'import { school } from "../school";\n\nschool.on("form.submitted", {});\n',
   );
-  expect((await pakshi("check")).stdout).toContain("Pakshi doesn't load src/handlers/emails.ts");
+  const { stdout } = await pakshi("check");
+  expect(stdout).toContain("Pakshi doesn't load src/handlers/emails.ts");
+  expect(stdout).toContain("export default withPakshi(");
 });
 
 it("distinguishes aliases for the Pakshi site from aliases for the app's site configuration", async () => {
@@ -98,20 +163,6 @@ it("distinguishes aliases for the Pakshi site from aliases for the app's site co
   expect(generated).toContain('"./handlers/emails"');
   expect(generated).not.toContain("handlers/title");
   expect(generated).not.toContain("handlers/menu");
-});
-
-it("keeps the Worker handler types in the example printed by add", async () => {
-  const { pakshi } = await openApp({
-    ...app,
-    "src/server/main.ts": `export default {
-  fetch(request, env) {
-    return new Response(env.GREETING + request.url);
-  },
-} satisfies ExportedHandler<Env>;`,
-  });
-  const { code, stdout } = await pakshi("add");
-  expect(code).toBe(0);
-  expect(stdout).toContain("} satisfies ExportedHandler<Env>);");
 });
 
 it("refuses an app that isn't on Cloudflare, and writes nothing", async () => {

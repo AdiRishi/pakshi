@@ -1,13 +1,16 @@
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { namesBeside } from "@repo/definition/hosting";
-import { parseSync } from "vite";
+import { type Alias, type ESTree, parseSync, Visitor } from "vite";
 
 import { readOwnSite } from "../own-site.ts";
-import { generatedFile } from "../register.ts";
-import { handlersOfApp, sayLeftOut } from "./find-files.ts";
+import { appWrapper, generatedFile } from "../register.ts";
+import { valuesOf } from "../statements.ts";
+import { appSettings } from "../with-wrangler.ts";
+import { checkBuild } from "./check-build.ts";
+import { appResolver, handlersOfApp, sayLeftOut } from "./find-files.ts";
+import { isJoined, ownWorker } from "./join-app.ts";
 import type { AppWorker } from "./read-app.ts";
 
 /** Something that the app's owner has to change in a file of theirs. */
@@ -18,14 +21,6 @@ export interface Problem {
   /** What to write there, ready to paste. */
   readonly change: string | null;
 }
-
-const viteFiles = ["ts", "mts", "js", "mjs"].map((end) => `vite.config.${end}`);
-const astroFiles = ["mjs", "ts", "js", "mts"].map((end) => `astro.config.${end}`);
-const present = (root: string, files: readonly string[]) =>
-  files.find((file) => existsSync(join(root, file)));
-
-/** The file in which the app names its Vite plugins. An app without one is built by Wrangler. */
-const buildFileOf = (root: string) => present(root, astroFiles) ?? present(root, viteFiles);
 
 const readText = (root: string, file: string) =>
   readFile(join(root, file), "utf8").catch(() => null);
@@ -86,10 +81,16 @@ function* problemsWithWorker(worker: AppWorker, hasWorkflows: boolean): Generato
       says: `The binding PAKSHI leads to ${pakshi.service}. For Pakshi it has to lead to ${runtime}. If the name PAKSHI is something else of yours, that needs another name.`,
       change: bindingFor(worker),
     };
+  else if (pakshi.entrypoint !== undefined && pakshi.entrypoint !== "default")
+    yield {
+      file,
+      says: "The binding PAKSHI must use the Runtime's default export. Remove the named entrypoint.",
+      change: bindingFor(worker),
+    };
   else if (!pakshi.isForSite)
     yield {
       file,
-      says: "The binding PAKSHI lacks its props, so Pakshi wouldn't know that the app asks.",
+      says: 'Set PAKSHI.props.door to "site" so the Runtime recognizes the app.',
       change: bindingFor(worker),
     };
   if (!flags.includes("nodejs_compat"))
@@ -126,29 +127,30 @@ function* problemsWithWorker(worker: AppWorker, hasWorkflows: boolean): Generato
     };
 }
 
-/** Where `pakshi add` writes a Worker for an app that has only the one of its framework. */
-export const ownWorker = "src/worker.ts";
-
 const fromEntry = (entry: string) => {
   const path = relative(join(entry, ".."), "src/pakshi.gen").replaceAll("\\", "/");
   return path.startsWith(".") ? path : `./${path}`;
 };
 
 /** What to write in the place of the last lines of the app's Worker. */
-function wrapped(entry: string, code: string) {
-  const { program } = parseSync(entry, code);
-  const exported = program.body.find((statement) => statement.type === "ExportDefaultDeclaration");
+function wrapped(
+  exported: ESTree.ExportDefaultDeclaration | undefined,
+  code: string,
+  name: string,
+) {
   if (exported) {
     const { start, end } = exported.declaration;
-    return `export default withPakshi(${code.slice(start, end)});`;
+    return `export default ${name}(${code.slice(start, end)});`;
   }
-  return "export default withPakshi({\n  // the same handlers as now: fetch, scheduled, queue, ...\n});";
+  return `export default ${name}({\n  // the same handlers as now: fetch, scheduled, queue, ...\n});`;
 }
 
 async function* problemsWithEntry(
   root: string,
   { entry, file, format }: AppWorker,
   hasWorkflows: boolean,
+  alias: readonly Alias[],
+  joined: boolean,
 ): AsyncGenerator<Problem> {
   const code = entry === null ? null : await readText(root, entry);
   if (entry === null || code === null) {
@@ -163,20 +165,56 @@ async function* problemsWithEntry(
     };
     return;
   }
-  const imported = `import { withPakshi } from "${fromEntry(entry)}";`;
-  if (/^export default (?:abstract )?class\b/mu.test(code))
+  const { program, module, errors } = parseSync(entry, code);
+  const [error] = errors;
+  if (error) {
+    yield { file: entry, says: error.message, change: null };
+    return;
+  }
+  const exported = program.body.find((statement) => statement.type === "ExportDefaultDeclaration");
+  const importedWrapper = module.staticImports
+    .flatMap(({ entries, moduleRequest }) =>
+      entries
+        .filter(({ importName, isType }) => !isType && importName.name === "withPakshi")
+        .map(({ localName }) => ({ name: localName.value, from: moduleRequest.value })),
+    )
+    .at(0);
+  const wrapper = importedWrapper?.name ?? "withPakshi";
+  const specifier = wrapper === "withPakshi" ? wrapper : `withPakshi as ${wrapper}`;
+  const imported = `import { ${specifier} } from "${fromEntry(entry)}";`;
+  const fromGenerated =
+    importedWrapper &&
+    appResolver(alias).resolveFileSync(join(root, entry), importedWrapper.from).path ===
+      join(root, generatedFile);
+  const addImport = fromGenerated ? "" : `${imported}\n\n`;
+  let called = false;
+  new Visitor({
+    CallExpression({ callee }) {
+      if (callee.type === "Identifier" && callee.name === wrapper) called = true;
+    },
+  }).visit(program);
+  const exports = valuesOf(program);
+  if (exported?.declaration.type === "ClassDeclaration")
     yield {
       file: entry,
       says: "The Worker is a class, and Pakshi can only stand around an object with handlers. Export an object with the same fetch.",
-      change: `${imported}\n\nexport default withPakshi({ fetch: (request, env, ctx) => ... });`,
+      change: `${addImport}export default ${wrapper}({ fetch: (request, env, ctx) => ... });`,
     };
-  else if (!/\bwithPakshi\s*\(/u.test(code))
+  else if (called && joined && !fromGenerated)
     yield {
       file: entry,
-      says: "Put your handlers into withPakshi. They stay as they are.",
-      change: `${imported}\n\n${wrapped(entry, code)}`,
+      says: "Import withPakshi from the generated app wrapper.",
+      change: imported,
     };
-  if (hasWorkflows && !/\bWorkflows\b/u.test(code))
+  else if (called && !exports.includes("default"))
+    yield { file: entry, says: "Export the wrapped Worker as the default export.", change: null };
+  else if (!called)
+    yield {
+      file: entry,
+      says: "Wrap the default export in withPakshi to keep your handlers.",
+      change: addImport + wrapped(exported, code, wrapper),
+    };
+  if (hasWorkflows && !exports.includes("Workflows"))
     yield {
       file: entry,
       says: "The Worker has to export the class that runs the workflows of the site.",
@@ -184,80 +222,46 @@ async function* problemsWithEntry(
     };
 }
 
-async function* problemsWithBuild(
-  root: string,
-  worker: AppWorker,
-  file: string | undefined,
-): AsyncGenerator<Problem> {
-  if (file === undefined) {
-    if (!worker.buildCommand?.includes("pakshi generate"))
-      yield {
-        file: worker.file,
-        says: "Without this, a new file in src/handlers could be missing online.",
-        change:
-          worker.format === "toml"
-            ? '[build]\ncommand = "npx pakshi generate"'
-            : `"build": { "command": "${worker.buildCommand ? `${worker.buildCommand} && ` : ""}npx pakshi generate" }`,
-      };
-    return;
-  }
-  if (/\bpakshi\s*\(/u.test((await readText(root, file)) ?? "")) return;
-  const imported = 'import { pakshi } from "pakshi/vite";';
-  yield {
-    file,
-    says: "Vite needs the plugin of Pakshi, before the others. It only adds something.",
-    change: file.startsWith("astro")
-      ? `${imported}\n\n// in defineConfig\nvite: { plugins: [pakshi()] },`
-      : `${imported}\n\n// first in plugins\nplugins: [pakshi(), ...],`,
-  };
-}
-
 /** Everything that is still missing in an app, in the order in which to do it. */
 export async function findProblems(root: string, worker: AppWorker) {
-  const buildFile = buildFileOf(root);
   const { handlers, leftOut } = await handlersOfApp(root);
   const codes = await Promise.all(handlers.map((file) => readText(root, `src/${file}`)));
   const hasWorkflows = codes.some((code) => /\.workflow\s*\(/u.test(code ?? ""));
   const ignored = (await readText(root, ".gitignore")) ?? "";
   const notLoaded = sayLeftOut(leftOut);
-  const { name } = await readOwnSite(root);
-  const problems: Problem[] = [
-    ...(name === worker.name
-      ? []
-      : [
-          {
-            file: "pakshi.json",
-            says: "Pakshi has to know what the Worker of the app is called.",
-            change: `"name": "${worker.name}"`,
-          },
-        ]),
-    ...(await Array.fromAsync(problemsWithVersions(root))),
-    ...(existsSync(join(root, generatedFile)) || buildFile !== undefined
-      ? []
-      : [
-          {
-            file: null,
-            says: `${generatedFile} isn't there yet.`,
-            change: "npx pakshi generate",
-          },
-        ]),
-    ...(await Array.fromAsync(problemsWithBuild(root, worker, buildFile))),
-    ...problemsWithWorker(worker, hasWorkflows),
-    ...(await Array.fromAsync(problemsWithEntry(root, worker, hasWorkflows))),
-    ...(/^\/?\.pakshi\/?$/mu.test(ignored)
-      ? []
-      : [
-          {
-            file: ".gitignore",
-            says: "Pakshi keeps the data of this computer there.",
-            change: ".pakshi/",
-          },
-        ]),
-    ...(notLoaded === null ? [] : [{ file: null, says: notLoaded, change: null }]),
-  ];
-  const howToStart =
-    buildFile === undefined
-      ? "`npx pakshi dev` starts the app and Studio together."
-      : "Start the app as usual. The terminal shows Studio's address.";
-  return { problems, howToStart };
+  const { name, ownTool, cloud } = await readOwnSite(root);
+  const { problems, alias, ...build } = await checkBuild(root, worker);
+  if (name !== worker.name || ownTool !== true || cloud !== undefined)
+    problems.push({
+      file: "pakshi.json",
+      says: "Use the app's Worker name with ownTool enabled. Remove cloud if present.",
+      change: `"name": "${worker.name}", "ownTool": true`,
+    });
+  const usesVite = build.mode === "vite" || build.mode === "astro";
+  if (usesVite) problems.push(...(await Array.fromAsync(problemsWithVersions(root))));
+  const joined = await isJoined(root);
+  const stale =
+    joined &&
+    !usesVite &&
+    !problems.length &&
+    (await readText(root, generatedFile)) !==
+      (await appWrapper(root, await appSettings(root), handlers));
+  if (!joined || stale)
+    problems.push({
+      file: generatedFile,
+      says: "The app wrapper is missing or out of date. Generate it after setting up the site.",
+      change: "npx pakshi generate",
+    });
+  problems.push(...problemsWithWorker(worker, hasWorkflows));
+  problems.push(
+    ...(await Array.fromAsync(problemsWithEntry(root, worker, hasWorkflows, alias, joined))),
+  );
+  if (!/^\/?\.pakshi\/?$/mu.test(ignored))
+    problems.push({
+      file: ".gitignore",
+      says: "Pakshi keeps the data of this computer there.",
+      change: ".pakshi/",
+    });
+  if (notLoaded !== null) problems.push({ file: null, says: notLoaded, change: null });
+  return { problems, ...build };
 }

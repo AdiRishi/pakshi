@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ResolverFactory } from "oxc-resolver";
-import { parseSync } from "vite";
+import { type Alias, parseSync } from "vite";
 
 import { textsOfRuntime } from "../bundled-runtime.ts";
 
@@ -14,16 +14,24 @@ const isTest = /\.(?:test|spec|d)\.\w+$/u;
 const looksLikeHandler =
   /\.\s*(?:on\(\s*["'][a-z]+\.\w+["']|(?:job|action|report|webhook|workflow)\(\s*["'])/u;
 
-/** An app can have browser code in src/handlers. Only load files that import its Pakshi site. */
-export async function handlersOfApp(root: string) {
-  const files = await findFiles(root, "handlers/**/*.{js,jsx,mjs,mts,ts,tsx}");
-  const site = join(root, "src/site.ts");
-  const resolver = new ResolverFactory({
+export const appResolver = (alias: readonly Alias[] = []) =>
+  new ResolverFactory({
     tsconfig: "auto",
+    alias: Object.fromEntries(
+      alias.flatMap(({ find, replacement }) =>
+        typeof find === "string" ? [[find, [replacement]]] : [],
+      ),
+    ),
     conditionNames: ["workerd", "import"],
     extensions: [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx"],
     extensionAlias: { ".js": [".js", ".ts"] },
   });
+
+/** An app can have browser code in src/handlers. Only load files that import its Pakshi site. */
+export async function handlersOfApp(root: string) {
+  const files = await findFiles(root, "handlers/**/*.{js,jsx,mjs,mts,ts,tsx}");
+  const site = join(root, "src/site.ts");
+  const resolver = appResolver();
   const handlers: string[] = [];
   const leftOut: string[] = [];
   for (const file of files) {

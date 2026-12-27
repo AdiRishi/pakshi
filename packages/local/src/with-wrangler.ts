@@ -41,13 +41,19 @@ function workersListOf(env: NodeJS.ProcessEnv) {
   );
 }
 
-/** Writes `src/pakshi.gen.ts` of an app. */
-export async function writeGenerated(root: string) {
+export async function appSettings(root: string) {
   const { look, problems } = await readLook(root);
   // Vite's plugin sees TanStack Start itself, and here nobody has loaded it.
   const manifest = await readFile(join(root, "package.json"), "utf8").catch(() => "");
   const hasServerFunctions = manifest.includes('"@tanstack/react-start"');
-  await registerApp(root, { look, hasServerFunctions });
+  return { look, hasServerFunctions, problems };
+}
+
+/** Writes `src/pakshi.gen.ts` of an app. */
+export async function writeGenerated(root: string) {
+  const settings = await appSettings(root);
+  const { problems } = settings;
+  await registerApp(root, settings);
   const notLoaded = sayLeftOut((await handlersOfApp(root)).leftOut);
   return notLoaded === null ? problems : [...problems, notLoaded];
 }
