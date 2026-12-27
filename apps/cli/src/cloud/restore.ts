@@ -8,7 +8,7 @@ import {
 } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
-import { readRestoreSource } from "../erased.ts";
+import { readRestoreSource } from "../restore-source.ts";
 import { pack, upload } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";

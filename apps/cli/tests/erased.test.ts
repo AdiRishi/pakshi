@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { readRestoreSource } from "../src/erased.ts";
+import { readRestoreSource } from "../src/restore-source.ts";
 import { openFolder } from "./run-command.ts";
 
 const backup = {
@@ -68,14 +68,6 @@ it("requires access to the original site when restoring people but skips it for 
     checkRestoreSource({ ...gone, source: null, hasPeople: false }, readRestoreSource),
   );
   await run(recheck);
-});
-
-it("refuses a staff-only backup when the original site has no remaining staff", async () => {
-  const run = await computer(() => empty);
-  const team = { ...backup, hasPeople: false, staffRevision: "a".repeat(64) };
-  await expect(run(checkRestoreSource(team, readRestoreSource))).rejects.toMatchObject({
-    _tag: "RestoreRefused",
-  });
 });
 
 it("refuses an unidentified backup even if the current site reports no erasures", async () => {

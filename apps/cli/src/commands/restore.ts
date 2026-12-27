@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { buildSite } from "../build.ts";
 import { restoreOnCloud } from "../cloud/restore.ts";
-import { missingFiles, readRestoreSource } from "../erased.ts";
+import { missingFiles, readRestoreSource } from "../restore-source.ts";
 import { readRuntime } from "../runtime.ts";
 import { withSiteOrProject } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
