@@ -63,8 +63,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
   yield* indexMemberships(accountId);
   const grants = yield* everyGrant;
   const rows = yield* readChanges(sql`WITH current AS (
-      SELECT collection, entry, max(through IS NULL) AS has_direct,
-        CASE WHEN count(closes_at) = count(*) THEN max(closes_at) END AS closes_at
+      SELECT collection, entry, max(through IS NULL) AS has_direct, min(closes_at) AS closes_at
       FROM ${grants}
       WHERE account_id = ${accountId} AND ${openAt(sql, now)}
       GROUP BY collection, entry
@@ -111,7 +110,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
     const [last] = yield* readEnding(sql`SELECT closes_because FROM ${grants}
       WHERE ${itemOf(row)} AND closes_at <= ${now}
         AND ((through IS NULL AND ${Number(row.had_direct)})
-          OR (through IS NOT NULL AND closes_at = ${row.holds_until}))
+          OR (through IS NOT NULL AND closes_at >= ${row.holds_until}))
       ORDER BY closes_at DESC LIMIT 1`);
     const reason: Ending = last?.closes_because ?? "removed";
     yield* Effect.all(yield* events.save("access.ended", { ...payload, reason }, extension));

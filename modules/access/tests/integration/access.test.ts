@@ -123,6 +123,31 @@ it("reports the end of a family gift after a personal purchase was refunded", as
   expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
 });
 
+it("reports a family withdrawal after both personal passes expire", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha, { familyId: "rao" });
+  await site.ask("access.share", { ...family, until: null });
+  const pass = { accountId, kind: "subscription", id: "s1" } as const;
+  await site.change(({ give }) => give(pass, family.opens, { until: inDays(1) }));
+  await site.ask("access.give", {
+    accountId,
+    opens: family.opens,
+    until: { $date: inDays(2).toISOString() },
+  });
+  expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
+
+  for (const day of [1, 2]) {
+    vi.setSystemTime(inDays(day));
+    expect(await site.has(accountId, "courses", "yoga")).toBe(true);
+    expect(await site.settle()).toEqual([]);
+  }
+
+  vi.setSystemTime(inDays(3));
+  await site.ask("access.unshare", family);
+  expect(await site.has(accountId, "courses", "yoga")).toBe(false);
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
+});
+
 it("keeps a purchased course open when the family loses it", async () => {
   const site = await openSite();
   const accountId = await site.addAccount(asha, { familyId: "rao" });
@@ -192,7 +217,7 @@ it("rechecks an imported member when a release removes and restores the family f
   expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
 });
 
-it("attributes expiry to the shared gift that outlasted a subscription", async () => {
+it("reports the last expiry when one comparison sees both deadlines", async () => {
   const site = await openSite();
   const accountId = await site.addAccount(asha, { familyId: "rao" });
   const subscription = { accountId, kind: "subscription", id: "s1" } as const;
@@ -207,7 +232,6 @@ it("attributes expiry to the shared gift that outlasted a subscription", async (
 
   vi.setSystemTime(inDays(1));
   expect(await site.has(accountId, "courses", "yoga")).toBe(true);
-  expect(await site.settle()).toEqual([]);
   vi.setSystemTime(inDays(3));
   expect(await site.settle()).toEqual([`ended ${asha} courses/yoga expired`]);
 });
