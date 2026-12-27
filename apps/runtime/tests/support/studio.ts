@@ -4,9 +4,7 @@ import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
 import { env, exports } from "cloudflare:workers";
 
-import { jobVersions } from "../../src/modules.ts";
 import { openDeployer } from "../integration/deployer.ts";
-import { rows } from "./database.ts";
 
 export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
@@ -138,22 +136,6 @@ export const setPrices = (
 
 /** Every list of Studio starts like this. */
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
-
-export async function deliverJob(job: {
-  readonly id: string;
-  readonly name: string;
-  readonly payload: Json;
-}) {
-  await rows(
-    `INSERT INTO pakshi_jobs (id, name, payload, payload_version, due_at, revision) VALUES (?, ?, ?, ?, 0, ?)`,
-    job.id,
-    job.name,
-    JSON.stringify(job.payload),
-    jobVersions.get(job.name) ?? null,
-    crypto.randomUUID(),
-  );
-  await settle();
-}
 
 /** Asks as the site's own code does. */
 export async function askAsSite(
