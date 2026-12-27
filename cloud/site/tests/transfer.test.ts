@@ -75,15 +75,15 @@ it("rejects a withdrawn offer even when the same lead offers it to the same team
 });
 
 it("lets a lead replace the receiving team and withdraw the replacement by command", async () => {
-  const [kim, lou, max] = [await invite("kim"), await invite("lou"), await invite("max")];
-  await moveTo(kim, "lou");
-  const first = await reviewOffer(lou, kim);
-  await moveTo(kim, "max");
-  expect(await lou.visitor.run(() => takeSite(first))).toMatchObject({ ok: false });
-  const next = await reviewOffer(max, kim);
-  await kim.ask((cloud) => cloud.transfer.cancel({ params: kim.params }));
-  expect(await max.visitor.run(() => takeSite(next))).toMatchObject({ ok: false });
-  expect(await status(kim, kim)).toMatchObject({ name: "kim-site" });
+  const [raj, eva, mei] = [await invite("raj"), await invite("eva"), await invite("mei")];
+  await moveTo(raj, "eva");
+  const first = await reviewOffer(eva, raj);
+  await moveTo(raj, "mei");
+  expect(await eva.visitor.run(() => takeSite(first))).toMatchObject({ ok: false });
+  const next = await reviewOffer(mei, raj);
+  await raj.ask((cloud) => cloud.transfer.cancel({ params: raj.params }));
+  expect(await mei.visitor.run(() => takeSite(next))).toMatchObject({ ok: false });
+  expect(await status(raj, raj)).toMatchObject({ name: "raj-site" });
 });
 
 it.each(["sender", "recipient"] as const)(
