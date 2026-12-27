@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-import { rememberPlace } from "../capacity/guards.ts";
+import { withinCapacity } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
@@ -21,7 +21,7 @@ import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { type Part, toPart } from "../writing/parts.ts";
-import { savingRules } from "../writing/rules.ts";
+import { referenceRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
 import {
   type Address,
@@ -234,16 +234,15 @@ const publishValues = Effect.fnUntraced(function* (
   );
   yield* checkAbove(collection, addresses);
   const shown = yield* Effect.forEach(ready, (one) => showEntry(collection, one, addresses, now));
-  const parts: readonly Part[] = [
+  const targets = [{ text: "e.id IN (SELECT value FROM json_each(?))", values: [ids] }];
+  const limits = capacitiesOf(collections, collection).map((capacity) => ({ capacity, targets }));
+  const before = [
     ...first,
     ...ready.flatMap(({ id, revision, isNew }) =>
       isNew ? [] : [isUnchanged({ collection: name, id }, revision)],
     ),
-    ...capacitiesOf(collections, collection).map((capacity) =>
-      sql.unsafe<object>(rememberPlace(capacity, "e.id IN (SELECT value FROM json_each(?))"), [
-        ids,
-      ]),
-    ),
+  ];
+  const writes: readonly Part[] = [
     ...(yield* takeAddresses(collection, addresses, now)),
     ...shown.flat(),
     {
@@ -255,18 +254,19 @@ const publishValues = Effect.fnUntraced(function* (
       ),
     },
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
-      SELECT ${name}, value, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])}
+      SELECT ${name}, value, 'saved', ${JSON.stringify([...collection.fields.keys()])}
       FROM json_each(${ids})`,
-    ...savingRules(collections, collection, new Set()).map(run),
+  ];
+  const after: readonly Part[] = [
+    ...referenceRules(collections, collection).map(run),
     sql`DELETE FROM pakshi_touched`,
-    sql`DELETE FROM pakshi_places_before`,
     {
       look: tell(published, "changed", {
         entries: ready.map(({ id }) => ({ collection: name, id })),
       }),
     },
   ];
-  if (parts.length > mostStatements)
+  if (before.length + writes.length + after.length > mostStatements)
     return yield* new Refusal({
       code: "too_many",
       message: `${ready.length} entries of ${name} are too many for one batch.`,
@@ -277,7 +277,7 @@ const publishValues = Effect.fnUntraced(function* (
   yield* savePublication(
     name,
     ready.flatMap(({ id, imported }) => (imported ? [] : [id])),
-    parts,
+    [...before, ...withinCapacity(limits, writes), ...after],
   ).pipe(
     Effect.catchTag("Refusal", (refusal): Effect.Effect<never, Refusal | SlugTaken> =>
       refusal.code === "duplicate"

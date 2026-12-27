@@ -58,7 +58,6 @@ export const finish = Effect.fnUntraced(function* (collections: SiteCollections)
   const { sql } = yield* Database;
   const { names, entries } = yield* findRemoved(collections);
   yield* sql`DELETE FROM pakshi_touched`;
-  yield* sql`DELETE FROM pakshi_places_before`;
   const going = new Set([...(yield* Going), ...names.map(keyOf)]);
   for (const some of Arr.chunksOf(names, toldAtOnce))
     yield* Effect.provideService(tell(records, "removed", { records: some }), Going, going);

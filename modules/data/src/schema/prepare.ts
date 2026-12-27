@@ -129,6 +129,11 @@ function placesFor(collections: SiteCollections, known: ReadonlyMap<string, Stor
 const createTable = ({ table, definition }: Collection, columns: readonly string[]) => {
   const all = [...tableColumns(definition), ...columns];
   if (isContent(definition)) all.push("PRIMARY KEY (id, language)");
+  else
+    all.push(
+      "CHECK ((held_until IS NULL) = (held_by IS NULL))",
+      "CHECK (held_until IS NULL OR payment_id IS NOT NULL)",
+    );
   return `CREATE TABLE IF NOT EXISTS ${identifier(table)} (${all.join(", ")}) STRICT`;
 };
 

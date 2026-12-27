@@ -589,3 +589,41 @@ it("lets a module change other records when some go, and bring back none of them
   expect(heard).toEqual([[stay], [key]]);
   expect(await site.get("keys", key)).toBeNull();
 });
+
+it("checks the party size when staff fill it in after a rollback", async () => {
+  const counted = siteOf({
+    bookings: collection(
+      "records",
+      { student: text, people: { kind: "number" } },
+      {
+        capacity: [{ max: 2, counts: "people" }],
+      },
+    ),
+  });
+  const site = await openSite(counted);
+  await site.create("bookings", { student: "Asha", people: 1 });
+  await site.release(siteOf({ bookings: collection("records", { student: text }) }));
+  const ben = await site.create("bookings", { student: "Ben" });
+  await site.release(counted);
+
+  await expect(site.update("bookings", ben.id, { people: 2 })).rejects.toMatchObject({
+    code: "full",
+  });
+  await site.update("bookings", ben.id, { people: 1 });
+  expect(await site.left("bookings", {})).toBe(0);
+});
+
+it("lets staff annotate an old same-day stay after the hotel starts counting nights", async () => {
+  const fields = { from: { kind: "date" }, until: { kind: "date" }, note: text } as const;
+  const site = await openSite(siteOf({ stays: collection("records", fields) }));
+  const stay = await site.create("stays", { from: day(1), until: day(1), note: "Day visit" });
+  await site.release(
+    siteOf({ stays: collection("records", fields, { capacity: [{ max: 1, during }] }) }),
+  );
+
+  await site.update("stays", stay.id, { note: "Paid in person" });
+  expect(await site.get("stays", stay.id)).toMatchObject({ note: "Paid in person" });
+  await expect(site.update("stays", stay.id, { until: day(0) })).rejects.toMatchObject({
+    code: "invalid",
+  });
+});
