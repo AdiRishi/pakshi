@@ -117,7 +117,7 @@ const currentRelease = Effect.map(
   Option.match({ onNone: () => null, onSome: ({ release }) => release.number }),
 );
 
-const idOf = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${key}`;
+export const jobId = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${key}`;
 
 const pause = "100 millis";
 /** Together some seconds. Nobody waits longer for a page. */
@@ -137,7 +137,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
     payload,
     { key, at } = {},
   ) {
-    const id = key === undefined ? crypto.randomUUID() : idOf(job, key);
+    const id = key === undefined ? crypto.randomUUID() : jobId(job, key);
     const now = yield* Clock.currentTimeMillis;
     const dueAt = at?.getTime() ?? now;
     const value = JSON.stringify(yield* encode(job, payload));
@@ -189,7 +189,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
       yield* sql`INSERT INTO pakshi_jobs_failed
         (id, revision, name, payload, can_run_again, status, attempts, error, says, request, failed_at,
           release, saved_at)
-        VALUES (${idOf(job, key)}, ${crypto.randomUUID()}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
+        VALUES (${jobId(job, key)}, ${crypto.randomUUID()}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
           ${error}, ${says && JSON.stringify(says)}, ${(yield* CurrentWork)?.request ?? null},
           ${now}, ${yield* currentRelease}, ${now})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, revision = excluded.revision, attempts = 1,
@@ -199,7 +199,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
           saved_at = excluded.saved_at`;
     }),
     forgetFailure: (job, { key }) =>
-      sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,
+      sql`DELETE FROM pakshi_jobs_failed WHERE id = ${jobId(job, key)}`,
     runAgain: Effect.fnUntraced(function* (ids) {
       const these = isOneOf(sql, "id", ids);
       yield* batch([

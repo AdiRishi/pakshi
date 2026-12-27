@@ -45,7 +45,7 @@ export const forgetFailures = Effect.fnUntraced(function* ({
   return [
     sql<object>`DELETE FROM pakshi_jobs WHERE name IN
       ('email.deliver', 'accounts.late_code', 'site.run', 'data.notify', 'data.reply') AND (${pending})`,
-    sql<object>`DELETE FROM pakshi_jobs_failed WHERE status = 'failed' AND ${isGone}`,
+    sql<object>`DELETE FROM pakshi_jobs_failed WHERE status <> 'retrying' AND ${isGone}`,
     sql<object>`UPDATE pakshi_jobs_failed SET payload = '{}', error = '', says = NULL,
       can_run_again = 0, is_forgotten = 1, status = 'failed' WHERE ${isGone}`,
     // A service can name them in its answer to a message that says nothing of them.

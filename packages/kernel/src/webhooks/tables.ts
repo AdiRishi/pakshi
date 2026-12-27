@@ -2,11 +2,9 @@ import type { Migrations } from "@repo/module/runtime";
 
 export const webhookMigrations: Migrations = [
   [
-    /* What other services have sent, by a hash of their own name for it, so that the same message runs
-       a single time. */
     `CREATE TABLE pakshi_incoming (
-      id TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX pakshi_incoming_at ON pakshi_incoming (at)`,
+      job_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX pakshi_incoming_at ON pakshi_incoming (received_at)`,
 
     `CREATE TABLE pakshi_receivers (
       name TEXT PRIMARY KEY, address TEXT,
