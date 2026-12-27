@@ -31,10 +31,10 @@ const live = `(SELECT json_group_object(l.key, json_array(
 
 /** The texts of a version under the keys that go, or under the others. */
 const textsOf = (which: "IN" | "NOT IN") => {
-  const these = `v.key ${which} (SELECT value FROM json_each(?3))`;
-  return `(SELECT v.value FROM json_each(draft, '$.shared') v WHERE ${these}
+  const where = `v.value IS NOT NULL AND v.key ${which} (SELECT value FROM json_each(?3))`;
+  return `(SELECT v.value FROM json_each(draft, '$.shared') v WHERE ${where}
     UNION ALL SELECT v.value FROM json_each(draft, '$.languages') l, json_each(l.value) v
-      WHERE ${these})`;
+      WHERE ${where})`;
 };
 
 /** Takes values out of everything that has them beside the table: drafts, versions, addresses, files. */
