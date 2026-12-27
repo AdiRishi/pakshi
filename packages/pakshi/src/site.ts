@@ -204,7 +204,10 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
     name: string,
     options: { cron: string; run: (job: { readonly now: Date }) => Awaitable<void> },
   ): void;
-  /** Adds a button to each record in Studio. Staff see the text that `run` returns. If a refusal stops it, they see why, as in "This class is full". */
+  /**
+   * Adds a button to each record in Studio. In `run`, return a success message or call
+   * `refuse("This class is full.")` to tell staff why the action stopped.
+   */
   action<
     const N extends StudioCollection<S["data"]>,
     const I extends Fields = {},
@@ -233,6 +236,8 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
         readonly record: ReadOne<S["data"][N], true, Language<S>>;
         readonly input: Filled<I>;
         readonly staff: StaffMember<PermissionOf<S>>;
+        /** Stops the action and tells staff why. Check before writing. A refusal doesn't undo earlier writes. */
+        readonly refuse: (message: string) => never;
         /** The language that staff were looking at. */
         readonly language: Language<S>;
       }) => Awaitable<string | void>;

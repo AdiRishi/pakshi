@@ -10,6 +10,16 @@ const rehearsals = defineExtension({
   id: "rehearsals",
   data: { bookings: records({ fields: { singer: field.text() } }) },
   setup(own) {
+    own.action("bookings", "cancel", {
+      label: "Cancel rehearsal",
+      needs: "bookings.edit",
+      input: { singer: field.text() },
+      async run({ record, input, refuse }) {
+        if (input.singer !== record.singer) refuse("Check the singer on this booking.");
+        await own.system.data.bookings.delete(record.id);
+        return "Rehearsal cancelled.";
+      },
+    });
     own.report("seats", {
       label: "Rehearsal seats",
       needs: "any staff",
@@ -161,6 +171,26 @@ async function sellBooking() {
   return { bookingId: booking?.id ?? "", status };
 }
 
+it("keeps a rehearsal booking until staff confirm the right singer", async () => {
+  const visitor = await local.visitor();
+  const { id } = await visitor.run(() => site.extensions.practice.book("Asha"));
+  const booking = { collection: "rehearsals/bookings", id };
+  const cancel = (singer: string) =>
+    owner.call("records.run_action", {
+      ...booking,
+      action: "rehearsals/cancel",
+      language: "en-GB",
+      input: { singer },
+    });
+
+  await expect(cancel("Mira")).rejects.toMatchObject({
+    code: "condition",
+    message: "Check the singer on this booking.",
+  });
+  expect(await owner.call("records.open", booking)).toMatchObject({ record: { title: "Asha" } });
+  expect(await cancel("Asha")).toEqual({ message: "Rehearsal cancelled." });
+});
+
 it("keeps site booking rights separate from rehearsal bookings in reports and downloads", async () => {
   const visitor = await local.visitor();
   await visitor.run(() => site.extensions.practice.book("Asha"));
@@ -211,9 +241,9 @@ it("gives money back through a button only for staff who may do it in Studio", a
   await expect(press(await openAs("manager"), "cancel")).rejects.toThrow(cannot);
   // Whatever the code of the button did before that is done, so both stand in the log.
   const line = { says: 'Pressed "Cancel and give the money back" on Asha', hasFailed: true };
-  expect(
-    (await owner.call("activity.list", { kinds: ["entry"], search: null, cursor: null })).items,
-  ).toMatchObject([
+  const thing = { kind: "entry", collection: "bookings", id: bookingId };
+  const lines = await owner.call("activity.list", { thing, search: null, cursor: null });
+  expect(lines.items).toMatchObject([
     { ...line, by: { name: "manager" } },
     { ...line, by: { name: "helper" } },
   ]);

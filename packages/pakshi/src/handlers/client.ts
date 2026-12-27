@@ -15,7 +15,7 @@ import {
 import { previewRedirect } from "../calling/redirect.ts";
 import { encodeFilter, encodeInput } from "../data/encode.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
-import { isRefusal } from "../refusal.ts";
+import { isRefusal, RefusalError } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
 import { eventForOwner, type EventValues } from "./events.ts";
@@ -39,7 +39,10 @@ export interface WrittenAction {
   readonly confirm?: string;
   readonly needs: string | readonly string[];
   readonly input?: Fields;
-  readonly run: (call: { readonly staff: StaffMember }) => Awaitable<string | void>;
+  readonly run: (call: {
+    readonly staff: StaffMember;
+    readonly refuse: typeof refuseAction;
+  }) => Awaitable<string | void>;
 }
 /** One sentence, or one for each field, by its path. */
 type Sentences = string | { readonly [path: string]: string | undefined };
@@ -67,6 +70,10 @@ export interface WrittenTile {
 export interface WrittenWorkflow {
   readonly input: Fields;
   readonly run: RunWorkflow;
+}
+
+function refuseAction(message: string): never {
+  throw new RefusalError({ code: "condition", message });
 }
 
 /** What a rule says, without the fields that it has nothing to say about. */
@@ -146,7 +153,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       const { fullName } = collectionOf(scope, collection);
       registry.add("action", `${collection}.${name}`, extension, async (call): Promise<Json> => {
         try {
-          return { message: (await run({ ...call, staff: whoAsks(call) })) ?? null };
+          const message = await run({ ...call, staff: whoAsks(call), refuse: refuseAction });
+          return { message: message ?? null };
         } catch (error) {
           if (isRefusal(error)) return { refused: { ...error.cause } };
           throw error;
