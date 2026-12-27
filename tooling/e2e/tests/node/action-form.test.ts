@@ -306,6 +306,21 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await page.waitForURL(`${address}/`);
 }, 60_000);
 
+it("keeps the selected photo on the page when the browser runs out of storage", async (context) => {
+  const { page, address, second } = await openPots(context);
+  await page.goto(`${address}/pots`);
+  const browser = await page.context().newCDPSession(page);
+  await browser.send("Storage.overrideQuotaForOrigin", { origin: address, quotaSize: 128 * 1024 });
+  await expect(page.locator("output")).toHaveText("0");
+  const chosen = second.getByLabel("Photo");
+  await chosen.setInputFiles({ ...photo, buffer: Buffer.alloc(1024 * 1024) });
+  await send(second, "Celadon");
+
+  await expect(second.getByRole("alert")).toContainText(/sign in/iu);
+  await expect(chosen).toHaveValue(/pot\.png$/u);
+  await expect(second.getByLabel("Glaze")).toHaveValue("Celadon");
+}, 60_000);
+
 it("sends nothing by itself for the next person at the same computer", async (context) => {
   const { page, address, signIn, second } = await openPots(context);
   await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
