@@ -339,6 +339,7 @@ it("asks a returning member for a phone required again after rollback without we
   const site = await openSite({ accounts: strict });
   await site.deploy({});
   const browser = site.browser();
+  await site.ask("accounts.add", { person: { email: asha }, invite: {} });
   await signIn(site, browser, asha);
   const visitor = visitorOf(browser);
   const id = accountIn(await site.ask("accounts.current", {}, { visitor })).id;
@@ -346,6 +347,12 @@ it("asks a returning member for a phone required again after rollback without we
   await site.deploy(strict);
   expect(await site.ask("accounts.current", {}, { visitor })).toEqual({ ok: null });
   expect(await site.currentId(visitor)).toBeNull();
+  expect(
+    await site.ask("accounts.add", {
+      person: { email: asha, phone: "+44 7700 900321" },
+      invite: null,
+    }),
+  ).toMatchObject({ refused: { code: "invalid", fields: ["phone"] } });
   const details = await browser.open("/pakshi/account");
   await browser.submit(details, "/pakshi/sign-in/details", { "field.phone": "+44 7700 900123" });
   expect(await site.ask("accounts.current", {}, { visitor })).toMatchObject({

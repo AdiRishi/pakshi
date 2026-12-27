@@ -155,15 +155,59 @@ it("joins an invited caller once with her original customer ID, tier and complet
   ]);
 });
 
+it("fills missing answers by email for an invited customer without sending another invitation", async () => {
+  const fields = {
+    school,
+    tier: { kind: "text", visitor: "read", default: "Gold" },
+    city: { kind: "text" },
+  } as const;
+  const site = await openSite({ accounts: { join: "invited", fields } });
+  const id = await addCaller(site);
+  await change(site, id, { tier: "Gold" });
+  await site.ask("accounts.invite", { id });
+  const add = (answers: Json) => site.ask("accounts.add", { person: answers, invite: {} });
+  const person = { email: ines, tier: "Silver", name: "Inez" };
+  expect(await add({ ...person, city: "Leeds" })).toMatchObject({
+    refused: { code: "invalid", fields: ["school"] },
+  });
+  const account = {
+    id,
+    name: "Ines",
+    school: "Hill Road",
+    tier: "Gold",
+    city: "York",
+  };
+  expect(await add({ ...person, school: "Hill Road", city: "York" })).toMatchObject({
+    ok: account,
+  });
+  expect(await add({ ...person, school: "Elm", city: "Leeds", language: "fr" })).toMatchObject({
+    ok: { ...account, language: null },
+  });
+  expect(await site.emails()).toHaveLength(1);
+  const created = {
+    name: "account.created",
+    event: { needsDetails: true, account: { id, school: null } },
+  };
+  expect(await site.events()).toMatchObject([created]);
+
+  const browser = site.browser();
+  expect((await signIn(site, browser, ines, "/orders")).url.pathname).toBe("/orders");
+  expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
+    ok: account,
+  });
+  expect(await site.events()).toMatchObject([
+    created,
+    { name: "account.joined", event: { account } },
+  ]);
+});
+
 it("lets the site complete an invitation without signing in the customer", async () => {
   const site = await openSite({ accounts: { fields: { school } } });
   const id = await addCaller(site);
   await site.ask("accounts.invite", { id });
   expect(await site.ask("accounts.get", { by: { id } })).toEqual({ ok: null });
   expect(await site.ask("accounts.page", everybody)).toMatchObject({ ok: { items: [] } });
-  const person = { email: ines, school: "Old Road" };
   const missing = { refused: { code: "invalid", fields: ["school"] } };
-  expect(await site.ask("accounts.add", { person, invite: null })).toMatchObject(missing);
   expect(await site.ask("accounts.update", { id, changes: { name: "Inez" } })).toMatchObject(
     missing,
   );

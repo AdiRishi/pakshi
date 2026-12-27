@@ -183,10 +183,10 @@ interface Directory<S extends SiteDefinition> {
     where?: W & Checked<W, AccountWhere<S>>;
   }): Everything<AccountOf<S>>;
   /**
-   * For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass
-   * your own required account fields too. If they have an account, you get that one, unchanged. If
-   * they only ordered before, these values fill in what is missing. An existing invitation with
-   * missing details is refused with `invalid`. Use `update` to supply those details.
+   * Adds somebody by email so they can sign in later. Pass all required account fields.
+   * For guests, this fills in missing values. For an unfinished invitation, it fills in only
+   * missing required details. If any are still missing, the call fails with `invalid`.
+   * Complete accounts stay unchanged.
    */
   add(
     person: { readonly email: string } & Given<S> & About<S> & New<AccountFields<S>>,

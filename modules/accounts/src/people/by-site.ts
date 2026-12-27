@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import type { accounts } from "../contract/index.ts";
 import { aboutFields, accountFields, isAsked } from "../fields/kinds.ts";
-import { checkRequired } from "../fields/required.ts";
+import { checkRequired, missingDetails } from "../fields/required.ts";
 import { updatePerson } from "./change.ts";
 import { addPerson, asAccount, refuseBlocked, writtenEmail } from "./create.ts";
 import { emailInvitation } from "./invitation.ts";
@@ -21,13 +21,27 @@ const makeAccount = Effect.fnUntraced(function* (
   { person, isSomebodyElse = false }: Input<"add">,
   email: string,
 ) {
+  const { email: _, ...values } = person;
   const known = yield* findPersonByEmail(email);
   if (known?.may_sign_in && (yield* canSignIn(known))) {
-    yield* checkRequired(known);
-    return { row: known, isNew: false };
+    if (known.invited_at === null || known.joined_at !== null) {
+      yield* checkRequired(known);
+      return { row: known, isNew: false };
+    }
+    const missing = missingDetails((yield* Call).release.definition, known);
+    if (!Object.keys(missing).length) return { row: known, isNew: false };
+
+    const answers = Object.fromEntries(
+      Object.entries(values).filter(([name]) => Object.hasOwn(missing, name)),
+    );
+    const row = yield* updatePerson(known.id, answers, {
+      account: "update",
+      onlyMissing: true,
+      version: String(known.version),
+    });
+    return { row, isNew: false };
   }
   if (!isSomebodyElse && (yield* isBlocked(email))) return yield* refuseBlocked;
-  const { email: _, ...values } = person;
   if (known)
     return {
       row: yield* updatePerson(known.id, values, { account: "add", onlyMissing: true }),
