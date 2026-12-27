@@ -1,8 +1,11 @@
+import { siteModule } from "@pakshi/module";
 import { contract, operation } from "@pakshi/module/contract";
 import { accounts } from "@pakshi/module/contracts";
 import { answerTo, ask } from "@pakshi/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { defineSite } from "pakshi";
+import type { ModulePage } from "pakshi/studio";
 
 const seats = {
   says: "Count the available seats.",
@@ -44,3 +47,31 @@ export const student = ask(accounts, "get", { by: { id: "tess" } });
 export const list = ask(register, "list", {});
 // @ts-expect-error Only staff can request the full account.
 export const privateAccount = ask(accounts, "open", { id: "tess" });
+
+const school = defineSite({
+  name: "Ceramics school",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  data: {},
+  modules: {
+    seats: siteModule<typeof register>({ id: register.id, package: "school-register" }),
+  },
+});
+const available: number = await school.modules.seats.count();
+const reserved: number = await school.system.modules.seats.held();
+export const seatsLeft = available - reserved;
+// @ts-expect-error A visitor cannot read the business count.
+await school.modules.seats.held();
+// @ts-expect-error Business code cannot read the staff register.
+await school.system.modules.seats.list();
+// @ts-expect-error Business code cannot ask for a modules-only operation.
+await school.system.modules.seats.capacity();
+
+export const registerPage: ModulePage<typeof register> = {
+  component({ useQuery }) {
+    const students = useQuery("list", {});
+    // @ts-expect-error The module's Studio page cannot run a visitor-only query.
+    useQuery("count", {});
+    return students.data?.toFixed() ?? null;
+  },
+};
