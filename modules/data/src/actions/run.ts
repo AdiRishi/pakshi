@@ -23,6 +23,7 @@ import { findForContent, findForRecords } from "../studio/find.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { actionsOn, fittingColumn, fittingIn } from "./actions.ts";
 import { fillIn } from "./fill-in.ts";
+import { staffForSite } from "./staff.ts";
 
 const readAnswer = Schema.decodeUnknownEffect(
   Schema.Union([
@@ -81,12 +82,7 @@ const run = Effect.fnUntraced(function* (
       {
         record,
         input: filledIn,
-        staff: {
-          id: staff.id,
-          name: staff.name,
-          email: staff.email,
-          permissions: staff.permissions,
-        },
+        staff: staffForSite(staff),
         language,
       },
       {

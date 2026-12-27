@@ -3,12 +3,12 @@ import { nameWithOwner } from "@repo/definition/wire";
 
 import type { Scope } from "../scope.ts";
 
-/** Whoever pressed the button. */
+/** The signed-in staff member who requested the action, report or tile. */
 export interface StaffMember<P extends string = string> {
   readonly id: string;
   readonly name: string;
   readonly email: string;
-  /** Whether their role allows this, for a detail that not everybody who may press can see. */
+  /** Whether their current role grants this permission. */
   can(permission: P): boolean;
 }
 

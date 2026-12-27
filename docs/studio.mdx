@@ -69,7 +69,9 @@ Home comes first and Settings last. **Find** can still reach pages you leave out
 
 Pakshi checks `when` again when staff press the button. Add `confirm` for a consequential change or `input` for details staff must supply. A button acts as the business. Check `needs` before exposing the result.
 
-Reports calculate up to 1,000 rows when opened. This one shows the first 100. The tile counts every unanswered enquiry. For a count in the menu itself set `todo: { answered: false }` on the collection. Test with `local.press`, `local.report` and `local.tile`.
+Studio calls `rows` each time someone opens or downloads the report. Use `async rows({ staff })` to check a permission with `staff.can("enquiries.edit")` or pass `staff` to an extension. Studio shows the first 1,000 rows and downloads all the rows you return. This report returns up to 100.
+
+The tile counts every unanswered enquiry. For a count in the menu itself set `todo: { answered: false }` on the collection. Test with `local.press`, `local.report` and `local.tile`.
 
 ## Build a separate staff app
 

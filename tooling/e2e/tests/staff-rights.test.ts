@@ -1,9 +1,35 @@
+import { defineExtension } from "@pakshi/module";
 import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { env } from "cloudflare:workers";
 import { defineSite, field, money, records } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect, it } from "vitest";
+
+const rehearsals = defineExtension({
+  id: "rehearsals",
+  data: { bookings: records({ fields: { singer: field.text() } }) },
+  setup(own) {
+    own.report("seats", {
+      label: "Rehearsal seats",
+      needs: "any staff",
+      columns: {
+        reader: field.text(),
+        singer: field.text(),
+        fee: field.money({ currency: "GBP" }),
+      },
+      async rows({ staff }) {
+        const bookings = await own.system.data.bookings.all();
+        return bookings.map(({ singer }) => ({
+          reader: staff.email,
+          singer: staff.can("bookings.read") ? singer : "Reserved",
+          fee: money(12.5, "GBP"),
+        }));
+      },
+    });
+    return { book: (singer: string) => own.system.data.bookings.create({ singer }) };
+  },
+});
 
 const site = defineSite({
   name: "A choir",
@@ -12,6 +38,7 @@ const site = defineSite({
   email: { from: "hello@choir.example" },
   payments: { currencies: { GBP: "stripe" } },
   roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
+  extensions: { practice: rehearsals({}) },
   data: {
     bookings: records({ fields: { name: field.text() } }),
     debts: records({ fields: { name: field.text() } }),
@@ -133,6 +160,23 @@ async function sellBooking() {
   const [booking] = (await visitor.run(() => site.system.data.bookings.list({ limit: 1 }))).items;
   return { bookingId: booking?.id ?? "", status };
 }
+
+it("keeps site booking rights separate from rehearsal bookings in reports and downloads", async () => {
+  const visitor = await local.visitor();
+  await visitor.run(() => site.extensions.practice.book("Asha"));
+  const report = { name: "rehearsals/seats" };
+  expect(await local.report(report.name)).toMatchObject([
+    { singer: "Asha", fee: money(12.5, "GBP") },
+  ]);
+
+  const helper = await openAs("helper", "sam");
+  const { rows } = await helper.call("reports.run", report);
+  expect(rows).toEqual([
+    { reader: "sam@choir.example", singer: "Reserved", fee: { $money: null } },
+  ]);
+  const { csv } = await helper.call("reports.export", report);
+  expect(csv).toBe("\uFEFFReader,Singer\r\nsam@choir.example,Reserved\r\n");
+});
 
 it("shows each number of the site to those who may see it, and amounts to those who see money", async () => {
   expect(await local.tile("held")).toEqual(money(12.5, "GBP"));

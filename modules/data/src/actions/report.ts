@@ -11,6 +11,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titlesAndNames } from "../titles/title.ts";
 import { showFields } from "./fill-in.ts";
+import { staffForSite } from "./staff.ts";
 
 const mostShown = 1000;
 const readRows = Schema.decodeUnknownEffect(Schema.Array(Schema.JsonObject));
@@ -24,7 +25,7 @@ const askForRows = Effect.fnUntraced(function* (name: string, most = Infinity) {
   yield* checkRights(staff, report.needs);
   const { extension, name: ownName } = ownerOf(name);
   const all = yield* (yield* Site)
-    .run(handlerName("report", ownName, extension), {})
+    .run(handlerName("report", ownName, extension), { staff: staffForSite(staff) })
     .pipe(Effect.flatMap(readRows), Effect.orDie);
 
   // The site's files open for nobody, because it has no visitor here. Staff get addresses of their own.

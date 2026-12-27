@@ -19,6 +19,7 @@ import { Collections } from "../schema/collections.ts";
 import { filtersFor } from "../studio/columns.ts";
 import { isForStaff } from "../studio/find.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { staffForSite } from "./staff.ts";
 
 const readAnswer = Schema.decodeUnknownEffect(
   Schema.Struct({ value: Schema.Union([Schema.Finite, WireMoney]), to: TileTarget }),
@@ -57,14 +58,7 @@ export const runTile = Effect.fn("tiles.run")(function* ({ name }: StaffInput<"t
   yield* checkRights(staff, tile.needs);
   const { extension, name: ownName } = ownerOf(name);
   const { value, to } = yield* (yield* Site)
-    .run(handlerName("tile", ownName, extension), {
-      staff: {
-        id: staff.id,
-        name: staff.name,
-        email: staff.email,
-        permissions: staff.permissions,
-      },
-    })
+    .run(handlerName("tile", ownName, extension), { staff: staffForSite(staff) })
     .pipe(
       Effect.flatMap(readAnswer),
       Effect.orDie,
