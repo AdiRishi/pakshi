@@ -18,11 +18,14 @@ export const site = defineSite({
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "warehouse@tamarvalleyfoodbank.example" },
-  permissions: { "register.mark": bookingPermissions["register.mark"] },
+  permissions: {
+    "register.mark": bookingPermissions["register.mark"],
+    "register.release": "Release a volunteer’s shift place",
+  },
   roles: {
     coordinator: {
       label: "Shift coordinator",
-      can: ["shifts.read", "bookings.read", "register.mark"],
+      can: ["shifts.read", "bookings.read", "register.mark", "register.release"],
     },
   },
   accounts: {
@@ -220,6 +223,11 @@ export const site = defineSite({
         name: field.text({ label: "Job" }),
         time: field.time({ label: "Start time" }),
         places: field.number({ min: 1 }),
+        retired: field.boolean({
+          label: "Retired",
+          help: "Hide this shift from volunteers and keep its booking history.",
+          default: false,
+        }),
       },
       unique: [["name", "time"]],
     }),

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { showDay } from "../calendar";
 import { Problem } from "../components/fields";
-import { markOutcome, openToday, reserveShift } from "../functions/work";
+import { giveUpShift, markOutcome, openToday, reserveShift } from "../functions/work";
 import { collects } from "../rules";
 
 export const Route = createFileRoute("/work/")({ loader: () => openToday(), component: Today });
@@ -69,16 +69,30 @@ function Today() {
 }
 
 function Shift({ shift }: { shift: Awaited<ReturnType<typeof openToday>>["shifts"][number] }) {
-  const { id, name, time, starts, left, present } = shift;
-  const { run, pending, refused } = useAction(reserveShift);
+  const { id, name, time, starts, left, booking } = shift;
+  const reserve = useAction(reserveShift);
+  const release = useAction(giveUpShift);
   return (
     <li className="border-tin rounded-md border-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-xl font-bold">
           {time} {name}
         </span>
-        {present !== null ? (
-          <span className="tag px-2 py-1 text-xl">{present ? "Present" : "Reserved"}</span>
+        {booking ? (
+          <>
+            <span className="tag px-2 py-1 text-xl">
+              {booking.present ? "Present" : "Reserved"}
+            </span>
+            {!booking.present && (
+              <button
+                disabled={release.pending}
+                className="quiet"
+                onClick={() => release.run({ id: booking.id })}
+              >
+                Give up my place
+              </button>
+            )}
+          </>
         ) : left === 0 ? (
           <span>Full</span>
         ) : (
@@ -87,16 +101,16 @@ function Shift({ shift }: { shift: Awaited<ReturnType<typeof openToday>>["shifts
               {left} {left === 1 ? "place" : "places"} left
             </span>
             <button
-              disabled={pending}
+              disabled={reserve.pending}
               className="action"
-              onClick={() => run({ shiftId: id, starts })}
+              onClick={() => reserve.run({ shiftId: id, starts })}
             >
               Reserve a place
             </button>
           </>
         )}
       </div>
-      <Problem>{refused?.message}</Problem>
+      <Problem>{booking ? release.refused?.message : reserve.refused?.message}</Problem>
     </li>
   );
 }

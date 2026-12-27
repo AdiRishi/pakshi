@@ -21,7 +21,7 @@ const condition = "A colleague was faster. You see now what they saved.";
 
 async function listShifts(day: string) {
   const [shifts, mine] = await Promise.all([
-    site.system.data.shifts.all({ orderBy: { time: "asc" } }),
+    site.system.data.shifts.all({ where: { retired: false }, orderBy: { time: "asc" } }),
     site.data.bookings.all({ where: { starts: today(site) } }),
   ]);
   return Promise.all(
@@ -29,7 +29,14 @@ async function listShifts(day: string) {
       const starts = site.at(day, time);
       const booking = mine.find((b) => b.shiftId === id && +b.starts === +starts);
       const left = await site.data.bookings.left({ shiftId: id, starts });
-      return { id, name, time, starts, left, present: booking?.present ?? null };
+      return {
+        id,
+        name,
+        time,
+        starts,
+        left,
+        booking: booking ? { id: booking.id, present: booking.present } : null,
+      };
     }),
   );
 }
@@ -56,8 +63,22 @@ export const reserveShift = action({
   run: async ({ input: { shiftId, starts }, account, refuse }) => {
     if (!account.warehouse) return refuse("not_a_volunteer");
     const shift = await site.system.data.shifts.get({ id: shiftId });
-    if (!shift || +starts !== +site.at(site.today(), shift.time)) return refuse("changed");
+    if (!shift || shift.retired || +starts !== +site.at(site.today(), shift.time))
+      return refuse("changed");
     await site.data.bookings.create({ shiftId, starts, who: nameOf(account) });
+  },
+});
+
+export const giveUpShift = action({
+  signedIn: true,
+  input: one,
+  refusals: {
+    not_a_volunteer,
+    condition: "You can only give up a place on today’s shift before staff mark you present.",
+  },
+  run: async ({ input, account, refuse }) => {
+    if (!account.warehouse) return refuse("not_a_volunteer");
+    await site.data.bookings.delete(input.id, { if: { starts: today(site), present: false } });
   },
 });
 
