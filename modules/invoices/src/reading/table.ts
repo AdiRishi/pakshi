@@ -4,7 +4,7 @@ import { wireMoney } from "@repo/definition/wire";
 import { type Cell, toCsv } from "@repo/module/runtime";
 
 import type { Document, DocumentLine } from "../contract/index.ts";
-import { byRate, taxTotal } from "../rules/taxes.ts";
+import { taxTotal } from "../rules/taxes.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 const million = 1_000_000;
@@ -45,7 +45,7 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
     const sign = kind === "invoice" ? 1 : -1;
     const money = (amount: number) => wireMoney(sign * amount, currency);
     return [...Map.groupBy(lines, rateOf)].map(([rate, same]) => {
-      const ofRate = byRate(same.flatMap((line) => line.taxes));
+      const charged = same.flatMap((line) => line.taxes);
       const cells: Record<Extract<(typeof columns)[number], string>, Cell> = {
         number,
         kind: say(`kind.${kind}`),
@@ -64,7 +64,7 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
       return columns.map((column) =>
         typeof column === "string"
           ? cells[column]
-          : money(taxTotal(ofRate.filter((tax) => tax.name === column.tax))),
+          : money(taxTotal(charged.filter((tax) => tax.name === column.tax))),
       );
     });
   });
