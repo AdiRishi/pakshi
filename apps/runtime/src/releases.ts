@@ -12,7 +12,7 @@ import { calling, Host } from "./calling.ts";
 import { hasTable } from "./has-table.ts";
 import { localTools } from "./local.ts";
 import { refuseMissing } from "./missing-module.ts";
-import { modules, whenLive } from "./modules.ts";
+import { installed, modules } from "./modules.ts";
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
 const refuseHalfRestored = Effect.gen(function* () {
@@ -53,12 +53,13 @@ const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) 
   const missing = definition && refuseMissing(definition);
   if (missing) return yield* missing;
   const local = localTools(yield* Bindings);
-  yield* migrate(local ? [...modules, local.simulation] : modules);
-  if (definition)
-    yield* Effect.forEach(modules, ({ prepare }) => prepare?.(definition) ?? Effect.void, {
-      discard: true,
-    });
-  if (definition && local) yield* local.pretendReceivers(definition);
+  yield* migrate(local ? [...modules, local.simulation] : modules, definition);
+  if (!definition) return;
+  const { parts } = yield* installed;
+  for (const part of parts) {
+    if (part.prepare) yield* part.prepare(definition);
+  }
+  if (local) yield* local.pretendReceivers(definition);
 });
 
 /**
@@ -114,7 +115,8 @@ export const goLive = Effect.fnUntraced(function* (release: number) {
   yield* refuseHalfRewound;
   // `bringUpToDate` has said it if this Runtime can't read that one.
   const before = yield* Effect.catchCause(liveRelease, () => Effect.undefined);
-  const switched = Effect.flatMap(whenLive.save(before?.definition), (jobs) =>
+  const { onActivation } = yield* installed;
+  const switched = Effect.flatMap(onActivation.save(before?.definition), (jobs) =>
     activateRelease(release, jobs),
   );
   yield* calling({ actor: "business" }, transaction(switched)).pipe(

@@ -144,15 +144,18 @@ async function open(real: SiteStorage) {
     );
 
   await during(
-    migrate([
-      { id: "releases", migrations: releaseMigrations },
-      { id: "jobs", migrations: jobMigrations },
-      webhooksModule,
-      {
-        id: "kitchen",
-        migrations: [["CREATE TABLE kitchen_orders (dish TEXT NOT NULL) STRICT"]],
-      },
-    ]),
+    migrate(
+      [
+        { id: "releases", migrations: releaseMigrations },
+        { id: "jobs", migrations: jobMigrations },
+        webhooksModule,
+        {
+          id: "kitchen",
+          migrations: [["CREATE TABLE kitchen_orders (dish TEXT NOT NULL) STRICT"]],
+        },
+      ],
+      definition,
+    ),
   );
   await during(Effect.flatMap(addRelease(definition), activateRelease));
   const whenLive = whenLiveOf([

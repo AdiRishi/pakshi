@@ -4,6 +4,7 @@ import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
 import { rows } from "../support/database.ts";
+import { onSite } from "../support/studio.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
 const definition = (jobs: SiteDefinition["handlers"]["jobs"]): SiteDefinition => ({
@@ -128,13 +129,27 @@ it("says which property of a definition is wrong", async () => {
   expect(await wrong.json()).toMatchObject({ refused: expect.stringContaining("langauges") });
 });
 
+it("returns 404 for order and checkout links on a site without a shop", async () => {
+  await deploy();
+  const checkout = "/pakshi/checkout/missing";
+  expect((await onSite("/pakshi/order/missing")).status).toBe(404);
+  expect((await onSite(checkout)).status).toBe(404);
+  const submitted = await onSite(checkout, {
+    method: "POST",
+    headers: { Origin: "https://site.example" },
+    body: new URLSearchParams({ looks: "yes" }),
+  });
+  expect(submitted.status).toBe(404);
+});
+
 it("runs the site's jobs by the clock, and a failed one again", async () => {
   await deploy({ name: "daily", cron: "0 9 * * *" }, { name: "flaky", cron: "30 9 * * *" });
-  const { post } = await openDeployer();
+  const { post, get } = await openDeployer();
   await post("/simulation/advance", JSON.stringify({ to: Date.now() + 48 * 3_600_000 }));
   const seen = await (await env.SITE.fetch("https://site/seen")).json<string[]>();
   expect(seen.filter((handler) => handler === "job:daily")).toHaveLength(2);
   expect(seen.filter((handler) => handler === "job:flaky")).toHaveLength(2);
+  expect(await (await get("/deploy/problems")).json()).toEqual({ problems: [] });
 });
 
 it("refuses a release with a schedule that nobody can read", async () => {

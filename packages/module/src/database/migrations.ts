@@ -1,3 +1,4 @@
+import type { SiteDefinition } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
@@ -18,9 +19,11 @@ import { rowsOf } from "./rows.ts";
 export type Migrations = readonly (readonly [string, ...string[]])[];
 
 export interface MigrationsOf {
-  /** Of the module. */
+  /** Permanent. Its migrations belong to this name. */
   readonly id: string;
   readonly migrations: Migrations;
+  /** Once installed, storage follows future upgrades even if the site stops using this module. */
+  readonly installWhen?: (site: SiteDefinition) => boolean;
   /** For a module by another author. See `checkTables`. */
   readonly tablePrefix?: string;
 }
@@ -98,7 +101,10 @@ function reasonOf(error: MigrationFailed | RuleBroken | SqlError) {
  * the history of every module before it changes anything, and two that run at once can't apply the
  * same migration twice.
  */
-export const migrate = Effect.fn("migrate")(function* (modules: readonly MigrationsOf[]) {
+export const migrate = Effect.fn("migrate")(function* (
+  modules: readonly MigrationsOf[],
+  definition: SiteDefinition | null,
+) {
   const { sql, batch, transaction } = yield* Database;
   yield* sql`CREATE TABLE IF NOT EXISTS pakshi_migrations (
     module TEXT NOT NULL, number INTEGER NOT NULL, checksum TEXT NOT NULL,
@@ -112,7 +118,9 @@ export const migrate = Effect.fn("migrate")(function* (modules: readonly Migrati
     (yield* readInstalled()).map((row) => [`${row.module} ${row.number}`, row.checksum]),
   );
   const pending = [];
-  for (const { id: module, migrations, tablePrefix } of modules) {
+  for (const { id: module, migrations, tablePrefix, installWhen } of modules) {
+    const requested = !installWhen || (definition && installWhen(definition));
+    if (!requested && !installed.has(`${module} 1`)) continue;
     for (const [index, statements] of migrations.entries()) {
       const number = index + 1;
       const checksum = yield* hash(...statements);

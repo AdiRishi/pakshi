@@ -88,6 +88,7 @@ export const shopModule: Module<
   PaymentsServices | Collections | Couriers | Files | Email | Studio
 > = {
   id: "shop",
+  installWhen: (site) => !!site.shop,
   migrations,
   calls: ShopCalls,
   staff: ShopStaffCalls,

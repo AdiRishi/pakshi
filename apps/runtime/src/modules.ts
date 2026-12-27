@@ -14,8 +14,9 @@ import {
   webhooksModule,
   whenLiveOf,
 } from "@repo/kernel";
-import type { Module, ServicesOf } from "@repo/module/runtime";
+import { Database, type Module, type ServicesOf } from "@repo/module/runtime";
 import { modulesWith } from "@repo/modules/runtime";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import added from "./added-modules.js";
@@ -48,14 +49,30 @@ const problems = problemsModule(parts, (kind, factsFor, once) =>
 /** Every email that Pakshi sends for a site. */
 export const emails = [...parts, problems].flatMap(({ emails = [] }) => emails);
 
-/** Everything that Pakshi can do, in the order in which their tables are made. */
-export const modules = [
-  ...parts,
+const assemble = (installed: readonly Module<Services>[]) => [
+  ...installed,
   problems,
-  attentionModule(parts),
-  findModule(parts),
-  notesModule(parts),
+  attentionModule(installed),
+  findModule(installed),
+  notesModule(installed),
 ];
+
+export const modules = assemble(parts);
+const optional = parts.filter((part) => part.installWhen);
+
+// Preparing another release can install storage while the previous release still serves requests.
+export function forInstalled<A>(build: (installed: typeof modules) => A) {
+  const handlers = new Map([["", build(modules)]]);
+  return Effect.map(Database, ({ hasModule }) => {
+    const absent = optional.filter(({ id }) => !hasModule(id));
+    const key = absent.map(({ id }) => id).join(",");
+    const known = handlers.get(key);
+    if (known !== undefined) return known;
+    const result = build(assemble(parts.filter((part) => !absent.includes(part))));
+    handlers.set(key, result);
+    return result;
+  });
+}
 
 /** What visitors open under `/pakshi/`, and what a build has of it that only staff look at. */
 export const pages = Layer.mergeAll(Layer.empty, ...modules.flatMap(({ pages }) => pages ?? []));
@@ -67,3 +84,4 @@ export const pagesInPreview = Layer.mergeAll(
 export const backupRules = allBackupRules(modules);
 
 export const whenLive = whenLiveOf(modules);
+export const installed = forInstalled((parts) => ({ parts, onActivation: whenLiveOf(parts) }));

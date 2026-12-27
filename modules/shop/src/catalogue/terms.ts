@@ -201,6 +201,7 @@ const describe = Effect.fnUntraced(function* (
 });
 
 export const writeTerms = Effect.fn("shop.writeTerms")(function* () {
+  if (!(yield* Call).release.definition.shop) return;
   while (yield* again(writeSome)) yield* letOthersIn;
 });
 

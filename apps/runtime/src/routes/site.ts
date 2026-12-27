@@ -26,7 +26,7 @@ import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
 import { againHeader } from "../door.ts";
-import { modules } from "../modules.ts";
+import { forInstalled, modules } from "../modules.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 /**
@@ -55,13 +55,23 @@ export const SiteMessage = Schema.Struct({
 });
 const readMessage = messageReader(SiteMessage);
 
-const groups = modules.flatMap(({ calls }) => calls ?? []);
-/** What only Studio may ask for isn't here, also not for the business: staff publish, and code doesn't. */
-const operations = modules
-  .flatMap((one) => one.operations ?? [])
-  .filter(({ about }) => isForSite(about.who));
-const { answer } = dispatcherOf(groups, operations);
-const { around } = activityAt("site", modules);
+function siteCalls(parts: typeof modules) {
+  const groups = parts.flatMap(({ calls }) => calls ?? []);
+  // Only staff can publish, even when site code acts for the business.
+  const operations = parts
+    .flatMap((one) => one.operations ?? [])
+    .filter(({ about }) => isForSite(about.who));
+  return { groups, operations };
+}
+
+const dispatch = forInstalled((parts) => {
+  const { groups, operations } = siteCalls(parts);
+  const { answer } = dispatcherOf(groups, operations);
+  const { around } = activityAt("site", parts);
+  return { answer, around };
+});
+
+const { groups, operations } = siteCalls(modules);
 const known = new Map(operations.map(({ name, about }) => [name, about]));
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
@@ -162,9 +172,11 @@ export const siteRoutes = HttpRouter.add(
       Effect.andThen(
         Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call, input)]),
         // What the code of a button does is done by whoever pressed it.
-        message.pressedBy
-          ? around(call, input, answer(call, input), { together: message.pressedBy.press })
-          : answer(call, input),
+        Effect.flatMap(dispatch, ({ around, answer }) =>
+          message.pressedBy
+            ? around(call, input, answer(call, input), { together: message.pressedBy.press })
+            : answer(call, input),
+        ),
       ).pipe(Effect.catchTag("Refusal", answerRefusal)),
     );
     return HttpServerResponse.jsonUnsafe(

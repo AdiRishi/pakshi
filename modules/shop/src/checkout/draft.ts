@@ -19,7 +19,8 @@ export interface Draft {
 
 /** The order of this checkout, if it is the visitor's. `draft` is `null` once nobody can change it. */
 export const findCheckout = Effect.fnUntraced(function* (secret: string) {
-  const { sql } = yield* Database;
+  const { sql, hasModule } = yield* Database;
+  if (!hasModule("shop")) return { order: null, draft: null };
   const [order] = yield* findOrders(sql`secret = ${secret}`);
   if (!order || !(yield* isTheirs)(order)) return { order: null, draft: null };
   const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts

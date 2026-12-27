@@ -18,7 +18,8 @@ const showsAllFor = 30 * 86_400_000;
 
 /** The order of this link. One that is only being made has nothing to show yet. */
 export const orderOfLink = Effect.fnUntraced(function* (link: string) {
-  const { sql } = yield* Database;
+  const { sql, hasModule } = yield* Database;
+  if (!hasModule("shop")) return null;
   const [order] = yield* findOrders(sql`link = ${link} AND status <> 'draft'`);
   return order ?? null;
 });

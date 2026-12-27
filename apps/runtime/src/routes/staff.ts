@@ -7,7 +7,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { calling } from "../calling.ts";
-import { modules } from "../modules.ts";
+import { forInstalled } from "../modules.ts";
 
 /** Before the first deployment has finished. */
 const noRelease = ({ message }: Refusal) =>
@@ -17,7 +17,9 @@ const noRelease = ({ message }: Refusal) =>
 const stranger = { actor: "visitor" } as const;
 
 const signIn = calling(stranger, answerSignIn).pipe(Effect.catchTag("Refusal", noRelease));
-const call = calling(stranger, answerStaff(modules)).pipe(Effect.catchTag("Refusal", noRelease));
+const call = calling(stranger, Effect.flatten(forInstalled(answerStaff))).pipe(
+  Effect.catchTag("Refusal", noRelease),
+);
 
 /** A part of an upload travels by itself, so that the Runtime never holds it. */
 const upload = calling(stranger, answerSignedIn(receivePart)).pipe(

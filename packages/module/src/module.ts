@@ -10,7 +10,7 @@ import type { ExplainJob, FindAttention, FindWaiting } from "./attention/attenti
 import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
-import type { Migrations } from "./database/migrations.ts";
+import type { MigrationsOf } from "./database/migrations.ts";
 import type { ShownEmail } from "./emails/kind.ts";
 import type { Finds } from "./finding/finder.ts";
 import type { Schedule } from "./jobs/schedule.ts";
@@ -30,12 +30,7 @@ export type Pages<Services> = Layer.Layer<
  * One thing that Pakshi can do. The handlers of its calls and jobs are layers, which `apps/runtime`
  * joins. This says the rest: what the module keeps, and what others can ask it for.
  */
-export interface Module<Services = never> {
-  /** Permanent. Its migrations belong to this name. */
-  readonly id: string;
-  readonly migrations: Migrations;
-  /** Only its migrations may touch tables whose names begin like this, and no others. */
-  readonly tablePrefix?: string;
+export interface Module<Services = never> extends MigrationsOf {
   /** What `defineModule` makes of its contract and the handlers. */
   readonly operations?: readonly RunnableOperation<Services>[];
   /** Its work for later, made with `doing`. */
