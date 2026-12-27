@@ -1,4 +1,4 @@
-import { pageRoutes, type PageRoute, type Visit } from "@repo/pages";
+import { pageRoutes, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { answerSubscription, cardGiven, showSubscription } from "./manage.ts";
@@ -28,7 +28,4 @@ export const paymentRoutes = pageRoutes([
   route("GET", manage, showSubscription),
   route("POST", manage, answerSubscription),
   route("GET", `${manage}/back`, cardGiven),
-] satisfies readonly PageRoute<PageServices>[]);
-type PageServices =
-  | Effect.Services<ReturnType<typeof answerPayment>>
-  | Effect.Services<ReturnType<typeof answerSubscription>>;
+]);
