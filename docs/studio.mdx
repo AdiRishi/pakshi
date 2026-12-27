@@ -70,3 +70,37 @@ Home comes first and Settings last. **Find** can still reach pages you leave out
 Pakshi checks `when` again when staff press the button. Add `confirm` for a consequential change or `input` for details staff must supply. A button acts as the business. Check `needs` before exposing the result.
 
 Reports calculate up to 1,000 rows when opened. This one shows the first 100. The tile counts every unanswered enquiry. For a count in the menu itself set `todo: { answered: false }` on the collection. Test with `local.press`, `local.report` and `local.tile`.
+
+## Build a separate staff app
+
+Use `pakshi/staff` in a browser app that you trust with the same access as Studio. Keep the staff app on a separate origin from the visitor site. Serve the app and route `/staff/*` to the site's Runtime on the same staff origin. Preserve the browser's origin headers and cookies. The standard deployment serves Studio there. You need control of the routing to serve your own app.
+
+For the clinic above, sign in with a staff account. Pass the ID and version of the enquiry the colleague reviewed to `closeEnquiry`.
+
+```ts title="src/office.ts"
+import { createStaffClient } from "pakshi/staff";
+
+const staff = createStaffClient();
+
+export async function signIn(email: string, password: string, getCode: () => Promise<string>) {
+  const { needsCode } = await staff.signIn("sign_in.start", { email, password });
+  if (needsCode) await staff.signIn("sign_in.finish", { code: await getCode() });
+  return staff.call("staff.me", {});
+}
+
+export async function closeEnquiry(id: string, version: string) {
+  const { message } = await staff.call("records.run_action", {
+    collection: "enquiries",
+    action: "close",
+    id,
+    version,
+    language: "en-GB",
+    input: {},
+  });
+  return message;
+}
+```
+
+The client types the built-in operations. Your site defines the action names and fields. The Runtime checks the current [permissions](./roles.mdx) on every call. Try closing an enquiry with `enquiries.edit`, then try another after the owner changes your role to read only.
+
+Catch `StaffRefusal` from `pakshi/staff`. Its `code` tells you when to sign in again (`signed_out`), explain a permission change (`not_allowed`), or reopen a changed enquiry (`condition`). For operations that require another code, pass `askForCode` to `createStaffClient`. If you catch `StaffCallFailed`, check whether the change took effect before trying again. To sign out, call `staff.call("staff.sign_out", {})`.

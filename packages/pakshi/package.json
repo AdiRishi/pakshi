@@ -19,6 +19,7 @@
     "./couriers": "./dist/couriers.js",
     "./extension": "./dist/extension.js",
     "./react": "./dist/react.js",
+    "./staff": "./dist/staff.js",
     "./studio": "./dist/studio.js",
     "./testing": "./dist/testing.js",
     "./vite": "./dist/vite.js",
