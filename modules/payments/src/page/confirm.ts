@@ -7,6 +7,7 @@ import * as Equal from "effect/Equal";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Attempt, type Deal, type Payer, type Payment } from "../books/rows.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Entrance, PaymentProvider } from "../provider/index.ts";
@@ -91,7 +92,8 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
   const now = yield* Clock.currentTimeMillis;
   const found = yield* (yield* Books).payments.one(id);
   if (!found || found.state === "closed") return { next: "gone" } as const;
-  if (found.state !== "open") return { next: "wait" } as const;
+  if (found.state !== "open" || (yield* uncountedOf([id])).has(id))
+    return { next: "wait" } as const;
   const payment = asPaidBy(found, payer);
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
@@ -149,12 +151,14 @@ const prepare = Effect.fnUntraced(function* (
     return { next: "too_often" } as const;
   const number = checkouts.length;
   const id = yield* nameFor("checkout", payment.terms, number);
+  const startsPlan = payment.every !== null && payment.subscriptionId === null;
   const { currency } = payment;
   const expiresAt = now + pageStaysFor;
   const asked = yield* checkoutFor(payment, {
     id,
     amount: { minorUnits: amount, currency },
     expiresAt,
+    ...(startsPlan && { quotedAt: offer.at }),
     keepsCard,
     language: payer.language,
   });

@@ -14,6 +14,6 @@ export const uncountedOf = Effect.fnUntraced(function* (payments: readonly strin
   const { sql } = yield* Books;
   const rows = yield* readPayments(sql`SELECT payment_id AS payment FROM payments_attention
     WHERE ${isOneOf(sql, "payment_id", payments)} AND solved_at IS NULL
-      AND alert ->> '_tag' = 'uncounted'`);
+      AND alert ->> '_tag' IN ('uncounted', 'unknown_money')`);
   return new Set(rows.map(({ payment }) => payment));
 });

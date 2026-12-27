@@ -1,5 +1,6 @@
 import { accounts } from "@repo/accounts/contract";
 import { tell } from "@repo/module/runtime";
+import * as Struct from "effect/Struct";
 import { expect, it } from "vitest";
 
 import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
@@ -397,4 +398,55 @@ it("ends a plan of which nobody knows the buyer, and tells staff where to look",
     { title: "Monthly", words: expect.stringContaining(paid[0]?.reference ?? "") },
   ]);
   expect(await site.rows("SELECT state FROM payments_subscriptions")).toEqual([{ state: "ended" }]);
+});
+
+it("preserves the unused monthly credit quoted for an annual upgrade after a restore", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advance(10 * day);
+  const upgrade = await asha.start({ ...club, every: "year", amount: 12_000 });
+  const restore = await site.backUp();
+  const page = await asha.get(upgrade.url);
+  await site.advance(45 * minute);
+  const checkout = asha.checkoutIn(await asha.press(upgrade.url, page));
+  if (!checkout) throw new Error("Missing upgrade checkout");
+  await site.bank.pay(checkout);
+  expect(await site.bank.payments()).toMatchObject([{ minorUnits: 1200 }, { minorUnits: 11_188 }]);
+  await restore();
+  await site.advance(2 * day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.staff("money.payment", { id: upgrade.id })).toMatchObject({
+    standing: "paid",
+    amount: money(11_188),
+    credit: money(812),
+  });
+  expect(await asha.plans()).toMatchObject([
+    { every: "year", paidUntil: { $date: "2028-03-20T09:00:00.000Z" } },
+  ]);
+});
+
+it("leaves an upgrade unresolved when the original quote time was lost", async () => {
+  const site = await openSite({
+    bankIs: (provider) => ({
+      open: (checkout) => provider.open(Struct.omit(checkout, ["quotedAt"])),
+    }),
+  });
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advance(10 * day);
+  const upgrade = await asha.start({ ...club, every: "year", amount: 12_000 });
+  const restore = await site.backUp();
+  await asha.agree(upgrade.url);
+  await site.advance(45 * minute);
+  await asha.payAt(upgrade.url);
+  await restore();
+  await site.advance(2 * day);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: upgrade.id, words: expect.stringContaining("£111.89") },
+  ]);
+  expect(await asha.plans()).toMatchObject([{ every: "month", renewal: "by_link" }]);
+  expect(await site.staff("money.payment", { id: upgrade.id })).toMatchObject({ link: null });
+  expect(asha.checkoutIn(await asha.agree(upgrade.url))).toBeNull();
+  expect(await site.bank.refunds()).toEqual([]);
 });
