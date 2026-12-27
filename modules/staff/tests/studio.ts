@@ -9,7 +9,7 @@ import {
   simulatedEmails,
 } from "@repo/email/runtime";
 import { noFiles } from "@repo/files/pretend";
-import { activityModule } from "@repo/kernel";
+import { activityModule, attentionModule } from "@repo/kernel";
 import type { Answer } from "@repo/module/host";
 import { Bucket } from "@repo/module/runtime";
 import { codeFrom } from "@repo/testing/authenticator";
@@ -138,7 +138,7 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
   onTestFinished(() => void vi.useRealTimers());
   const definition = sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site;
-  const { context, run, during, serve, settle, rows, release } = await openModules({
+  const modules = await openModules({
     definition,
     modules: [
       emailModule<never>(() => []),
@@ -163,10 +163,12 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       ),
     ...(losesEmails && { onFailedJob: () => undefined }),
   });
+  const { context, run, during, serve, settle, rows, release, prepare, activate } = modules;
+  const staff = [staffModule, shopModule, activityModule];
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(
       HttpRouter.add("POST", "/staff/sign-in", answerSignIn),
-      HttpRouter.add("POST", "/staff/call", answerStaff([staffModule, shopModule, activityModule])),
+      HttpRouter.add("POST", "/staff/call", answerStaff([...staff, attentionModule(staff)])),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
   );
@@ -198,6 +200,8 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     owner,
     ownersCode,
     release,
+    prepare,
+    activate,
     site: definition,
     linkFor,
     /** What Pakshi Cloud asks once somebody was removed there. */

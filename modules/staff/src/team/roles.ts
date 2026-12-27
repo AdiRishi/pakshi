@@ -7,10 +7,10 @@ import {
 } from "@repo/definition";
 import { PermissionSchema } from "@repo/definition/schema";
 import { type Reader, type Said, write } from "@repo/definition/texts";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, rowsOf } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { ownerRole } from "../contract/role.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -81,37 +81,55 @@ function readyRoles(site: SiteDefinition): readonly Role[] {
 }
 
 const Permissions = Schema.fromJsonString(Schema.Array(PermissionSchema));
-const Stored = Schema.Struct({
-  id: Schema.String,
-  label: Schema.String,
-  /** `null` for a role of the site or of Pakshi that an owner deleted. */
-  can: Schema.NullOr(Permissions),
-  lost: Schema.NullOr(Permissions),
-});
+const readStored = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    label: Schema.String,
+    /** `null` for a role of the site or of Pakshi that an owner deleted. */
+    can: Schema.NullOr(Permissions),
+    lost: Schema.NullOr(Permissions),
+  }),
+);
 
 /** Every role by its ID, the owner's first. What an owner saved wins over what the site brings. */
 export const readRoles = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { definition } = (yield* Call).release;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Stored,
-    execute: () => sql`SELECT id, label, can, lost FROM staff_roles ORDER BY label`,
-  });
+  const stored = yield* readStored(
+    sql`SELECT id, label, can, lost FROM staff_roles ORDER BY label`,
+  );
   const roles = new Map(readyRoles(definition).map((role) => [role.id, role]));
-  for (const { id, label, can, lost } of yield* read())
+  for (const { id, label, can, lost } of stored)
     if (can) roles.set(id, { id, label, help: null, can, lost: lost ?? [] });
     else roles.delete(id);
   const all: Role = { ...owner, can: [...permissionsIn(definition).keys(), "staff.edit"] };
   return new Map([[ownerRole, all], ...roles]);
 });
 
-/** One of them, as others read it. A role that the site no longer brings can do nothing. */
+const readCounts = rowsOf(
+  Schema.Struct({ role: Schema.String, people: Schema.Int, invitations: Schema.Int }),
+);
+
+/** Includes colleagues and outstanding invitations, even for roles the site no longer defines. */
+export const countPeople = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  const counts = yield* readCounts(sql`SELECT role, count(*) AS people, sum(invited) AS invitations
+    FROM (
+      SELECT role, 0 AS invited FROM staff_users
+      UNION ALL SELECT role, 1 FROM staff_invitations WHERE expires_at > ${now}
+    ) GROUP BY role`);
+  return new Map(counts.map(({ role, people, invitations }) => [role, { people, invitations }]));
+});
+
 export const nameRole = (
   roles: ReadonlyMap<string, Pick<Role, "label">>,
   id: string,
   reader: Reader,
-) => ({ id, label: write(roles.get(id)?.label ?? id, reader) });
+) => ({
+  id,
+  label: write(roles.get(id)?.label ?? forStaff.said("role.unavailable", { id }), reader),
+});
 
 /** What somebody with this role may do on the site as it is now. */
 export const permissionsOfRole = Effect.fnUntraced(function* (

@@ -1,12 +1,9 @@
 import { permissionsIn, type SiteDefinition } from "@repo/definition";
-import { PermissionSchema } from "@repo/definition/schema";
 import { Call, Database, isOneOf, type FindAttention, type Noticed } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { forStaff } from "../texts/staff/index.ts";
-import { describePermission } from "./roles.ts";
+import { countPeople, describePermission, readRoles } from "./roles.ts";
 
 /**
  * Takes out of the stored roles what this release doesn't have. If a later one has a collection of the
@@ -25,28 +22,35 @@ export const forgetPermissions = Effect.fnUntraced(function* (site: SiteDefiniti
   ];
 });
 
-const Row = Schema.Struct({
-  label: Schema.String,
-  lost: Schema.fromJsonString(Schema.Array(PermissionSchema)),
-});
-
-/** Tells owners which roles lost something, until they have saved the role again. */
-export const findLostPermissions: FindAttention<Database> = Effect.gen(function* () {
-  const { sql } = yield* Database;
+export const findRoleProblems: FindAttention<Database> = Effect.gen(function* () {
   const { definition } = (yield* Call).release;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Row,
-    execute: () => sql`SELECT label, lost FROM staff_roles
-      WHERE lost IS NOT NULL AND can IS NOT NULL ORDER BY label LIMIT 10`,
-  });
-  return (yield* Effect.orDie(read())).map(({ label, lost }): Noticed => {
+  const roles = yield* readRoles;
+  const problems: Noticed[] = [];
+  for (const [id, { people, invitations }] of yield* countPeople) {
+    if (roles.has(id)) continue;
+    const members = people - invitations;
+    const detail = [];
+    if (members) detail.push(forStaff.said("role.reassign", { count: members }));
+    if (invitations) detail.push(forStaff.said("role.reinvite", { count: invitations }));
+    problems.push({
+      needs: "staff.edit",
+      section: "problem",
+      title: forStaff.said("role.unavailable", { id }),
+      detail,
+      count: people,
+      at: null,
+      by: null,
+      opens: { place: "team" },
+    });
+  }
+  for (const { label, lost } of roles.values()) {
+    if (!lost?.length) continue;
     const rights = {
       all: lost.map((one) =>
         forStaff.said("quoted", { name: describePermission(definition, one) }),
       ),
     };
-    return {
+    problems.push({
       needs: "staff.edit",
       section: "problem",
       title: forStaff.said("role.lost", { label }),
@@ -55,6 +59,7 @@ export const findLostPermissions: FindAttention<Database> = Effect.gen(function*
       at: null,
       by: null,
       opens: null,
-    };
-  });
+    });
+  }
+  return problems.slice(0, 10);
 });

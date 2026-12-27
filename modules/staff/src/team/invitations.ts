@@ -1,3 +1,4 @@
+import { write } from "@repo/definition/texts";
 import { isEmailAddress, newSecret } from "@repo/definition/values";
 import { Email } from "@repo/email";
 import type { InputOf } from "@repo/module/contract";
@@ -27,7 +28,7 @@ import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { findMember } from "../sign-in/new-password.ts";
 import { checkNewPassword, newHash } from "../sign-in/password.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { nameRole, readRoles } from "./roles.ts";
+import { readRoles } from "./roles.ts";
 import { checkRole, signedInStaff } from "./team.ts";
 
 interface NewInvitation {
@@ -122,7 +123,9 @@ export const openInvitation = Effect.fnUntraced(function* (token: string) {
   const now = yield* Clock.currentTimeMillis;
   const found = yield* findInvitation({ tokenHash, now });
   if (Option.isNone(found)) return yield* linkIsOver();
-  return found.value;
+  const role = (yield* readRoles).get(found.value.role);
+  if (!role) return yield* staffRefusal("condition", forStaff.said("role.invitationUnavailable"));
+  return { ...found.value, role };
 });
 
 export const readInvitation = Effect.fnUntraced(function* ({
@@ -130,7 +133,7 @@ export const readInvitation = Effect.fnUntraced(function* ({
 }: InputOf<typeof signIn, "read_invitation">) {
   const { email, role } = yield* openInvitation(token);
   const reader = yield* readerFor((yield* Browser).language);
-  return { email, role: nameRole(yield* readRoles, role, reader) };
+  return { email, role: { id: role.id, label: write(role.label, reader) } };
 });
 
 /** Makes the account, uses the link up and signs in. */
@@ -150,7 +153,7 @@ export const acceptInvitation = Effect.fnUntraced(function* (
     yield* sql`INSERT INTO staff_users
         (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, language,
           twoFactorEnabled, broughtBy)
-      VALUES (${id}, ${name}, ${email}, 1, ${now}, ${now}, ${role}, ${input.getsEmails ? 1 : 0},
+      VALUES (${id}, ${name}, ${email}, 1, ${now}, ${now}, ${role.id}, ${input.getsEmails ? 1 : 0},
         ${language}, 0, ${sender})`;
     yield* sql`INSERT INTO staff_accounts
         (id, accountId, providerId, userId, password, createdAt, updatedAt)

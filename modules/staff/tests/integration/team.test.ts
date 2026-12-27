@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vitest";
+import { assert, expect, it, vi } from "vitest";
 
+import type { team } from "../../src/contract/index.ts";
 import { connectApp, openStudio, tokenOf } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
@@ -53,19 +54,105 @@ it("keeps the links of emails that failed out of the database", async () => {
   ]);
 });
 
-it("forgets an invitation after seven days", async () => {
-  const { owner, openBrowser } = await openStudio();
-  const { url } = await owner.get<{ url: string }>("staff.invite", {
-    email: "mira@birds.example",
-    role: "editor",
-  });
+const tutor = { label: "Tutor", can: ["sightings.edit"] } as const;
+const invitedTutor = { email: "mira@birds.example", role: "tutor" };
+const missingTutor = {
+  section: "problem",
+  title: expect.stringContaining("tutor"),
+  opens: { place: "team" },
+};
+
+it("expires an invitation and clears its missing role warning after seven days", async () => {
+  const { owner, openBrowser, release, site } = await openStudio();
+  await release({ ...site, roles: { tutor } });
+  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
   const day = 86_400_000;
   vi.setSystemTime(Date.now() + 7 * day - 60_000);
   const read = () => openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(url) });
   expect(await read()).toHaveProperty("ok");
+  await release(site);
+  expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 1 }]);
   vi.setSystemTime(Date.now() + 120_000);
+  expect(await owner.get("attention.list")).toEqual([]);
   expect(await read()).toEqual(refused("not_found"));
   expect(await openBrowser().accept(url)).toEqual(refused("not_found"));
+});
+
+it("shows owners which colleagues and invitations need another role until they fix each one", async () => {
+  const { owner, ownersCode, hire, release, site, openBrowser } = await openStudio();
+  await release({ ...site, roles: { tutor } });
+  const ravi = await hire("tutor", "Ravi");
+  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
+
+  await release(site);
+  expect(await ravi.browser.get("staff.me")).toMatchObject({ permissions: [] });
+  expect(await ravi.browser.get("attention.list")).toEqual([]);
+  expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 2 }]);
+  const { members, invitations } =
+    await owner.get<typeof team.operations.list.output.Type>("staff.list");
+  const missing = { id: "tutor", label: expect.stringMatching(/tutor.*unavailable/iu) };
+  expect(members.find(({ id }) => id === ravi.id)?.role).toEqual(missing);
+  expect(invitations).toMatchObject([{ email: invitedTutor.email, role: missing }]);
+
+  await owner.get("staff.change_role", { id: ravi.id, role: "packer" }, await ownersCode());
+  expect(await ravi.browser.call("shop.pack")).toEqual({ ok: null });
+  expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 1 }]);
+  const [invitation] = invitations;
+  assert.isDefined(invitation);
+  await owner.get("staff.cancel_invitation", { id: invitation.id });
+  expect(await owner.get("attention.list")).toEqual([]);
+  expect(await openBrowser().accept(url)).toEqual(refused("not_found"));
+  const replacement = await owner.get<{ url: string }>("staff.invite", {
+    email: invitedTutor.email,
+    role: "packer",
+  });
+  const mira = openBrowser();
+  await mira.accept(replacement.url);
+  expect(await mira.call("shop.pack")).toEqual({ ok: null });
+});
+
+it("refuses an open invitation while its role is missing and honors it after rollback", async () => {
+  const { owner, openBrowser, site, prepare, activate, release } = await openStudio({
+    sendsEmails: false,
+  });
+  const original = await prepare({ ...site, roles: { tutor } });
+  await activate(original);
+  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
+  const mira = openBrowser();
+  const read = () => mira.signIn("sign_in.read_invitation", { token: tokenOf(url) });
+  expect(await read()).toMatchObject({ ok: { role: { label: "Tutor" } } });
+
+  await release(site);
+  expect(await mira.accept(url)).toEqual(refused("condition"));
+  expect(await read()).toEqual(refused("condition"));
+  expect(await mira.call("staff.me")).toEqual(refused("signed_out"));
+  expect(await owner.get("attention.list")).toMatchObject([{ ...missingTutor, count: 1 }]);
+
+  vi.setSystemTime(Date.now() + 60_000);
+  await activate(original);
+  expect(await owner.get("attention.list")).toEqual([]);
+  expect(await mira.accept(url)).toEqual({ ok: null });
+  expect(await mira.call("shop.write", { collection: "sightings" })).toEqual({ ok: null });
+});
+
+it("keeps a tutor invitation usable when an owner still supplies the role", async () => {
+  const { owner, ownersCode, openBrowser, site, release } = await openStudio();
+  await release({ ...site, roles: { tutor } });
+  const { url } = await owner.get<{ url: string }>("staff.invite", invitedTutor);
+  await owner.get(
+    "staff.save_role",
+    { id: "tutor", label: "Visiting tutor", can: ["sightings.read"] },
+    await ownersCode(),
+  );
+
+  await release(site);
+  expect(await owner.get("attention.list")).toEqual([]);
+  const mira = openBrowser();
+  await mira.accept(url);
+  expect(await mira.get("staff.me")).toMatchObject({
+    role: { id: "tutor", label: "Visiting tutor" },
+    permissions: ["sightings.read"],
+  });
 });
 
 it("always keeps an owner, also when two owners give up at the same moment", async () => {
@@ -162,12 +249,16 @@ it("takes a collection that leaves out of the roles for good, and tells the owne
       ({ id }) => id === role.id,
     )?.lost;
   expect(await lostIn()).toEqual(["See Sightings"]);
+  expect(await owner.get("attention.list")).toMatchObject([
+    { title: expect.stringContaining("Guide"), detail: expect.stringContaining("Sightings") },
+  ]);
 
   // Another collection with the same name, or the earlier release again.
   await release({ ...site, collections: { ...others, sightings: sightings! } });
   expect(await permissions()).toEqual(["orders.read"]);
   await owner.get("staff.save_role", { ...role, can: ["orders.read"] }, await ownersCode());
   expect(await lostIn()).toEqual([]);
+  expect(await owner.get("attention.list")).toEqual([]);
 });
 
 it("gives nobody the team through a role, and changes nothing about an owner", async () => {
