@@ -220,16 +220,16 @@ it("keeps what somebody typed if the bank doesn't answer, and asks for the money
   const url = await asha.checkout();
   await shop.bankAnswers(false);
   const refused = await asha.fill(url, await asha.get(url), { ...post, city: "Hebden Bridge" });
-  expect(refused.text).toContain("you haven't been charged");
+  expect(refused.html).toContain('role="alert"');
+  expect(await shop.paymentsAtBank()).toEqual([]);
   expect(refused.html).toContain('value="Hebden Bridge"');
 
   await shop.bankAnswers(true);
   const { url: payment, bank } = await asha.pressPay(url, refused, post);
-  // A second press, or a second tab, leads to the same page of the bank.
   expect((await asha.pressPay(url, refused, post)).bank).toBe(bank);
   await shop.pay(bank ?? "");
   await asha.comeBack(payment);
-  expect(await shop.paymentsAtBank()).toHaveLength(1);
+  expect(await shop.paymentsAtBank()).toMatchObject([{ currency: "GBP", minorUnits: 2195 }]);
 });
 
 it("opens the page of the bank for whoever agreed to pay, and asks everybody else first", async () => {
