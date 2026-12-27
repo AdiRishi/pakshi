@@ -115,6 +115,7 @@ export function refunds(api: RazorpayApi) {
         // Razorpay debits the merchant in base_currency, even when the buyer paid in another currency.
         const units = base_currency === currency && amount_deducted ? amount_deducted : amount;
         // Razorpay can also report a lost dispute as a refund.
+        // https://razorpay.com/docs/payments/refunds/auto-refunds#identify-auto-refunds
         if (
           lost &&
           processed.some(
