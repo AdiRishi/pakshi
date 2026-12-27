@@ -65,9 +65,9 @@ export function accessRevision(read: ReadEntries, hash: RevisionHash) {
   return hasDirect || hasShared ? hash.digest("hex") : null;
 }
 
-// A blocked person can have no address or several current and former inboxes.
 const blockedPeople = `SELECT json_array('block', id, blocked_at) AS entry
   FROM accounts WHERE blocked_at IS NOT NULL ORDER BY id`;
+// Repeating a block can add an inbox without changing blocked_at.
 const blockedInboxes = `SELECT json_array('inbox', inbox, account_id) AS entry
   FROM accounts_blocked_inboxes ORDER BY inbox, account_id`;
 

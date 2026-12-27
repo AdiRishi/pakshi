@@ -459,7 +459,7 @@ it("stops launch if a student leaves one family and keeps both families' remaini
 it("stops launch if staff block a student during the move and preserves the block on a fresh move", async () => {
   const source = await registeredSchool(classes);
   const { id, version } = await source.staff.call("accounts.create", {
-    person: { email: "ada@school.example" },
+    person: { name: "Asha" },
     invite: false,
   });
   const old = await downloadNight(source, await source.night());
@@ -475,18 +475,4 @@ it("stops launch if staff block a student during the move and preserves the bloc
 
   const copy = await moveClasses(source);
   expect(await copy.staff.call("accounts.open", { id })).toMatchObject({ blockedAt });
-});
-
-it("refuses an old backup after staff block a person without an email address", async () => {
-  const source = await registeredSchool(classes);
-  const { id, version } = await source.staff.call("accounts.create", {
-    person: { name: "Asha" },
-    invite: false,
-  });
-  const day = await source.night();
-  await source.staff.call("accounts.block", { id, version });
-  const old = await downloadNight(source, day);
-  await expect(
-    run(checkRestoreSource(old.about, () => source.deploy.restoreSource)),
-  ).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });

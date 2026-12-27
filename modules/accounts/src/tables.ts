@@ -23,7 +23,6 @@ export const migrations: Migrations = [
       CHECK (may_sign_in = 0 OR email IS NOT NULL OR user_id IS NOT NULL)) STRICT`,
     "CREATE UNIQUE INDEX accounts_address ON accounts (email) WHERE user_id IS NULL",
     "CREATE INDEX accounts_by_email ON accounts (email)",
-    "CREATE INDEX accounts_blocked ON accounts (id, blocked_at) WHERE blocked_at IS NOT NULL",
     /* The addresses that somebody had before. An email to one of them can still fail, and an erase has
        to find it. */
     `CREATE TABLE accounts_former_addresses (
