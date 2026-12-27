@@ -17,6 +17,7 @@ const backup = {
   source: "original",
   staffRevision: null,
   accessRevision: null,
+  blockRevision: null,
   hasPeople: true,
   files: 0,
   missing: [],
@@ -57,13 +58,21 @@ async function computer(read: () => Effect.Success<ReturnType<typeof readRestore
     );
 }
 
-const empty = {
+const earlierSource = {
   source: "original",
   staffRevision: null,
   accessRevision: null,
   accounts: [],
   files: [],
 };
+const empty = { ...earlierSource, blockRevision: null };
+
+it("refuses to move people when the original Runtime cannot report account blocks", async () => {
+  const run = await computer(() => earlierSource);
+  await expect(run(checkRestoreSource(backup, readRestoreSource))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+});
 
 it("requires access to the original site when restoring people but skips it for an empty backup", async () => {
   const run = await computer(() => empty);
@@ -92,7 +101,7 @@ it.each([null, "replacement"])("refuses a hosted source with identity %s", async
 });
 
 it("checks file erasures even when every upload was missing at backup time", async () => {
-  const run = await computer(() => ({ ...empty, files: ["files/lost"] }));
+  const run = await computer(() => ({ ...earlierSource, files: ["files/lost"] }));
   const night = { ...backup, hasPeople: false, missing: ["files/lost"] };
   const { erased } = await run(checkRestoreSource(night, readRestoreSource));
   expect(erased.files).toEqual(["files/lost"]);

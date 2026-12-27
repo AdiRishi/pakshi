@@ -5,6 +5,7 @@ import { erasedIds } from "@repo/accounts/runtime";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
 import {
   accessRevision,
+  blockRevision,
   ownFolder,
   readStaffGrantsSql,
   staffRevision,
@@ -107,15 +108,17 @@ export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls)
         const grants = tables.has("staff_users")
           ? sql.exec<{ entry: string }>(readStaffGrantsSql).toArray()
           : [];
+        const entries = (statement: string) => sql.exec<{ entry: string }>(statement);
         return {
           source: source ?? null,
           accessRevision:
             query.restore && tables.has("access_grants")
-              ? accessRevision(
-                  (statement) => sql.exec<{ entry: string }>(statement),
-                  createHash("sha256"),
-                )
+              ? accessRevision(entries, createHash("sha256"))
               : null,
+          ...(query.restore &&
+            tables.has("accounts") && {
+              blockRevision: blockRevision(entries, createHash("sha256")),
+            }),
           staffRevision: yield* Effect.promise(() => staffRevision(grants)),
           accounts: yield* Effect.orDie(erasedIds),
           files,

@@ -455,3 +455,24 @@ it("stops launch if a student leaves one family and keeps both families' remaini
   expect(await families(copy.staff, id)).toEqual(["lee"]);
   expect(await families(copy.staff, other.id)).toEqual(["rao"]);
 });
+
+it("stops launch if staff block a student during the move and preserves the block on a fresh move", async () => {
+  const source = await registeredSchool(classes);
+  const { id, version } = await source.staff.call("accounts.create", {
+    person: { name: "Asha" },
+    invite: false,
+  });
+  const old = await downloadNight(source, await source.night());
+  const read = () => source.deploy.restoreSource;
+  const { recheck } = await run(checkRestoreSource(old.about, read));
+  await source.staff.call("accounts.block", { id, version });
+  const { blockedAt } = await source.staff.call("accounts.open", { id });
+  expect(blockedAt).toBeTypeOf("number");
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  await expect(run(checkRestoreSource(old.about, read))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+
+  const copy = await moveClasses(source);
+  expect(await copy.staff.call("accounts.open", { id })).toMatchObject({ blockedAt });
+});

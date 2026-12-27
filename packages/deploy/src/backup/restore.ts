@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Migrations } from "@repo/definition/deployment-api";
 import {
   accessRevision,
+  blockRevision,
   readStaffGrantsSql,
   restoredTable,
   restoringTable,
@@ -267,7 +268,7 @@ const openVerified = Effect.fnUntraced(function* (at: BackupFolder) {
   return { about, files, sha256, local };
 });
 
-const readGrant = Schema.decodeUnknownSync(Schema.Struct({ entry: Schema.String }));
+const readEntry = Schema.decodeUnknownSync(Schema.Struct({ entry: Schema.String }));
 
 /** A complete backup on this computer. */
 export const openBackup = Effect.fn("openBackup")(
@@ -278,7 +279,7 @@ export const openBackup = Effect.fn("openBackup")(
       local
         .prepare(sql)
         .iterate()
-        .map((row) => readGrant(row));
+        .map((row) => readEntry(row));
     const revision =
       "staff" in about.migrations
         ? yield* Effect.tryPromise({
@@ -290,18 +291,19 @@ export const openBackup = Effect.fn("openBackup")(
               }),
           })
         : null;
-    const access =
-      "access" in about.migrations
-        ? yield* Effect.try({
-            try: () => accessRevision(read, createHash("sha256")),
-            catch: () =>
-              new RestoreRefused({
-                reason:
-                  "Pakshi couldn't read account access in this backup. Make a new backup of the original site.",
-              }),
-          })
-        : null;
-    return { at, about: { ...about, staffRevision: revision, accessRevision: access }, sha256 };
+    const access = yield* Effect.try({
+      try: () => ({
+        accessRevision:
+          "access" in about.migrations ? accessRevision(read, createHash("sha256")) : null,
+        blockRevision: about.hasPeople ? blockRevision(read, createHash("sha256")) : null,
+      }),
+      catch: () =>
+        new RestoreRefused({
+          reason:
+            "Pakshi couldn't read account access in this backup. Make a new backup of the original site.",
+        }),
+    });
+    return { at, about: { ...about, staffRevision: revision, ...access }, sha256 };
   },
   Effect.scoped,
   Effect.catchTag("PlatformError", unreadable),
