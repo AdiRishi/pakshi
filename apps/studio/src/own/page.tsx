@@ -10,6 +10,7 @@ import { linkToRecord } from "../records/link.ts";
 import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useSite } from "../shell/site.ts";
+import { actionRequest, RequestedAction } from "./action.tsx";
 import type { Start } from "./frame.tsx";
 // oxlint-disable-next-line import/default -- Vite returns the URL of the standalone script.
 import frameUrl from "./frame.tsx?worker&url";
@@ -27,6 +28,7 @@ const words = inLanguages({
 });
 
 const message = z.discriminatedUnion("kind", [
+  actionRequest,
   z.object({ kind: z.literal("size"), height: z.number() }),
   z.object({ kind: z.literal("failed") }),
   z.object({ kind: z.literal("open"), collection: z.string(), id: z.string() }),
@@ -101,11 +103,13 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
   const { language: locale, texts } = useUi();
   const text = useWords(words);
   const navigate = useNavigate();
+  const [action, setAction] = useState<z.infer<typeof actionRequest>>();
   const [failed, setFailed] = useState(false);
   const channel = useRef<MessagePort | null>(null);
   useEffect(() => () => channel.current?.close(), []);
   const fail = () => {
     channel.current?.close();
+    setAction(undefined);
     setFailed(true);
   };
   const receive = ({ data: value, ports }: MessageEvent<unknown>) => {
@@ -118,6 +122,10 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
     if (request.kind === "failed") return fail();
     if (request.kind === "size") {
       setHeight(Math.max(1, Math.min(100_000, request.height)));
+      return;
+    }
+    if (request.kind === "action") {
+      setAction((current) => current ?? request);
       return;
     }
     if (request.kind === "open") {
@@ -167,36 +175,45 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
       />
     );
   return (
-    <iframe
-      title={title}
-      className="block w-full border-0"
-      height={height ?? 240}
-      sandbox="allow-scripts"
-      referrerPolicy="no-referrer"
-      src="/studio/page-frame"
-      onLoad={({ currentTarget }) => {
-        if (channel.current) return fail();
-        const { port1, port2 } = new MessageChannel();
-        channel.current = port1;
-        port1.onmessage = receive;
-        const start = {
-          ...data,
-          language,
-          locale,
-          scheme,
-          timeZone: site.timeZone,
-          name: me.name,
-          permissions: me.permissions,
-          firstLanguage: site.languages[0],
-          collections: Object.fromEntries(
-            site.collections.map(({ name, made }) => [
-              name,
-              made === "records" || made === "form" ? "records.list" : "content.list",
-            ]),
-          ),
-        } satisfies Start;
-        currentTarget.contentWindow?.postMessage(start, "*", [port2]);
-      }}
-    />
+    <>
+      <iframe
+        title={title}
+        className="block w-full border-0"
+        height={height ?? 240}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        src="/studio/page-frame"
+        onLoad={({ currentTarget }) => {
+          if (channel.current) return fail();
+          const { port1, port2 } = new MessageChannel();
+          channel.current = port1;
+          port1.onmessage = receive;
+          const start = {
+            ...data,
+            language,
+            locale,
+            scheme,
+            timeZone: site.timeZone,
+            name: me.name,
+            permissions: me.permissions,
+            firstLanguage: site.languages[0],
+            collections: Object.fromEntries(
+              site.collections.map(({ name, made }) => [
+                name,
+                made === "records" || made === "form" ? "records.list" : "content.list",
+              ]),
+            ),
+          } satisfies Start;
+          currentTarget.contentWindow?.postMessage(start, "*", [port2]);
+        }}
+      />
+      {action && (
+        <RequestedAction
+          request={action}
+          onDone={() => channel.current?.postMessage("refresh")}
+          onClose={() => setAction(undefined)}
+        />
+      )}
+    </>
   );
 }

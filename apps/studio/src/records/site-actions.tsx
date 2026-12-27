@@ -35,6 +35,7 @@ function useRun({ collection, record }: Options) {
       const { message } = await api.call("records.run_action", {
         collection: collection.name,
         id: record.id,
+        version: record.version,
         action: action.name,
         language,
         input,
@@ -58,7 +59,6 @@ export function useSiteActions(options: Options): SiteActions {
   const [open, setOpen] = useState<string>();
   const close = () => setOpen(undefined);
   const current = collection.actions.find(({ name }) => name === open);
-  const form = current && <ActionForm {...options} action={current} onClose={close} />;
   return {
     actions: collection.actions
       .filter(({ name }) => record.deletedAt === null && record.actions.includes(name))
@@ -75,24 +75,34 @@ export function useSiteActions(options: Options): SiteActions {
           }),
         };
       }),
-    dialog: current?.needsCode ? <SecondStep onClose={close}>{form}</SecondStep> : form,
+    dialog: current && <ActionDialog {...options} action={current} onClose={close} />,
   };
 }
 
 interface ActionFormProps extends Options {
   action: SiteAction;
+  initial?: Values;
+  onDone?: () => void;
   onClose: () => void;
 }
 
-function ActionForm({ action, onClose, ...options }: ActionFormProps) {
+export function ActionDialog(props: ActionFormProps) {
+  const form = <ActionForm {...props} />;
+  return props.action.needsCode ? <SecondStep onClose={props.onClose}>{form}</SecondStep> : form;
+}
+
+function ActionForm({ action, initial, onDone, onClose, ...options }: ActionFormProps) {
   const { collection, record, titles } = options;
-  const { label, confirm, input } = action;
+  const { label, input } = action;
+  const target = `${collection.label} · ${record.title || record.id}`;
+  const confirm = action.confirm ?? (initial && target);
   const run = useRun(options);
   const form = useRecordForm({
     fields: input,
-    saved: startsOf(input),
+    saved: { ...startsOf(input), ...initial },
     send: async (values) => {
       await run(action, values);
+      onDone?.();
       onClose();
     },
   });
@@ -105,8 +115,9 @@ function ActionForm({ action, onClose, ...options }: ActionFormProps) {
       }}
       form={form}
       title={label}
+      description={action.confirm ? target : undefined}
       submit={label}
-      needsPerson={confirm === null ? undefined : { kind: "send", consequence: confirm }}
+      needsPerson={confirm === undefined ? undefined : { kind: "send", consequence: confirm }}
     >
       <RecordFields
         collection={collection.name}

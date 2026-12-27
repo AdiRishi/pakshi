@@ -96,6 +96,8 @@ function startPage(start: Start, port: MessagePort) {
         queryFn: () => ask("module", operation, input),
       });
     },
+    openAction: (collection: string, id: string, action: string, initial = {}) =>
+      port.postMessage({ kind: "action", collection, id, action, initial }),
     openRecord: (collection: string, id: string) =>
       port.postMessage({ kind: "open", collection, id }),
   };
@@ -109,6 +111,9 @@ function startPage(start: Start, port: MessagePort) {
   if (!root) return failed();
   root.className = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5";
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  port.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (data === "refresh") client.invalidateQueries().catch(reportError);
+  };
   createRoot(root, { onUncaughtError: failed }).render(
     <UiProvider
       language={start.locale}

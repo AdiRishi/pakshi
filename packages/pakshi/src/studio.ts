@@ -10,6 +10,9 @@ import type { RegisteredDefinition } from "./register.ts";
 
 type Data = RegisteredDefinition["data"];
 type Collection = StudioCollection<Data>;
+type RecordCollection = {
+  [K in Collection]: Data[K]["made"] extends "records" | "form" ? K : never;
+}[Collection];
 type Permission = PermissionOf<RegisteredDefinition>;
 
 type Query<T> = {
@@ -83,12 +86,17 @@ export interface StudioProps {
     },
   ): Query<List<N>>;
   /** Opens the record in Studio, with its usual buttons, confirmations and forms. */
-  openRecord(
+  openRecord(this: void, collection: RecordCollection, id: string): void;
+  /**
+   * Asks Studio to show a record action for staff to review and submit. Prefill text, number,
+   * boolean or single select fields. Studio refreshes the page's queries after a successful action.
+   */
+  openAction(
     this: void,
-    collection: {
-      [K in Collection]: Data[K]["made"] extends "records" | "form" ? K : never;
-    }[Collection],
+    collection: RecordCollection,
     id: string,
+    action: string,
+    initial?: Readonly<Record<string, string | number | boolean>>,
   ): void;
 }
 
