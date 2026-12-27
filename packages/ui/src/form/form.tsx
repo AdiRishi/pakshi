@@ -66,16 +66,20 @@ export function FormElement({
   const { watch, leadsToButton } = useEnter();
   const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
-  const [files, setFiles] = useState(0);
-  const receive = useCallback(() => {
-    setFiles((now) => now + 1);
-    return () => setFiles((now) => now - 1);
+  const [uploads, setUploads] = useState<readonly (() => void)[]>([]);
+  const receive = useCallback((cancel: () => void) => {
+    setUploads((now) => [...now, cancel]);
+    return () => setUploads((now) => now.filter((other) => other !== cancel));
   }, []);
 
   const complete = useMemo<FormHandle>(
     () => ({
       ...form,
-      isReceiving: files > 0,
+      isReceiving: uploads.length > 0,
+      discard() {
+        for (const cancel of uploads) cancel();
+        form.discard();
+      },
       check() {
         const isRight = form.check();
         const unreadable = findUnreadable(element.current);
@@ -84,7 +88,7 @@ export function FormElement({
         return isRight && !unreadable;
       },
     }),
-    [form, files],
+    [form, uploads],
   );
   // Before the browser draws, so that an agent finds the button that saves right after its change.
   useLayoutEffect(() => onForm?.(complete), [onForm, complete]);
@@ -114,7 +118,7 @@ export function FormElement({
       }}
     >
       <ReceivingContext value={receive}>
-        <IsReceivingContext value={files > 0}>
+        <IsReceivingContext value={complete.isReceiving}>
           <TriedContext value={hasTried}>{children}</TriedContext>
         </IsReceivingContext>
       </ReceivingContext>

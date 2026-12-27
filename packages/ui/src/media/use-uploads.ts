@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { inBackground } from "../app/in-background.ts";
 import { toError } from "../app/to-error.ts";
@@ -15,6 +15,11 @@ export interface RunningUpload {
 
 const atOnce = 4;
 
+function abortAll(stops: Map<string, AbortController>) {
+  for (const stop of stops.values()) stop.abort();
+  stops.clear();
+}
+
 /** Sends a few files at the same time. Each one is given to `onDone` as soon as it is stored. */
 export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
   const [running, setRunning] = useState<readonly RunningUpload[]>([]);
@@ -25,9 +30,11 @@ export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
   const done = useLatest(onDone);
   useEffect(() => {
     const { current } = stops;
-    return () => {
-      for (const stop of current.values()) stop.abort();
-    };
+    return () => abortAll(current);
+  }, []);
+  const cancelAll = useCallback(() => {
+    abortAll(stops.current);
+    setRunning([]);
   }, []);
 
   /** Waits for its turn, and gives it to the next one at the end. */
@@ -82,6 +89,7 @@ export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
   return {
     running,
     remove,
+    cancelAll,
     start: (files: readonly File[]) => {
       for (const file of files) inBackground(start(file));
     },
