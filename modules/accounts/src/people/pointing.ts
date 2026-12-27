@@ -26,10 +26,13 @@ export const pointingOf = (definition: SiteDefinition): readonly Pointing[] =>
       field.many
         ? `EXISTS (SELECT 1 FROM ${each} WHERE value IN ${ids})`
         : `accounts.fields ->> ${path} IN ${ids}`;
+    const remaining = field.optional
+      ? "nullif(json_group_array(value), '[]')"
+      : "json_group_array(value)";
     const without = (ids: string) =>
       field.many
         ? `json_set(fields, ${path},
-            json((SELECT json_group_array(value) FROM ${each} WHERE value NOT IN ${ids})))`
+            json((SELECT ${remaining} FROM ${each} WHERE value NOT IN ${ids})))`
         : `json_remove(fields, ${path})`;
     return [
       {

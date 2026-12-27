@@ -62,7 +62,7 @@ const studio = siteOf({
 });
 
 /** The site's own code makes an account, as an import would. */
-async function addPerson(person: { email: string; name: string; level: number }) {
+async function addPerson(person: { email: string; [field: string]: Json }) {
   const answer = await askAsSite("accounts.add", { person, invite: null }, null);
   return (await answer.json<{ ok: { id: string } }>()).ok.id;
 }
@@ -644,4 +644,47 @@ it("ends access when a deletion clears family membership and keeps the gift on r
   const { version } = await olga.call("accounts.open", { id });
   await olga.call("accounts.change", { id, version, values: { familyId: family.id } });
   expect(await roster()).toEqual([started, ended, started]);
+});
+
+it("finds a student with no selection after staff delete their last club", async () => {
+  await openSite(
+    siteOf({
+      collections: { clubs: { made: "records", fields: { name: text } } },
+      accounts: {
+        join: "anyone",
+        signInWith: ["email"],
+        fields: {
+          clubIds: {
+            kind: "reference",
+            to: "clubs",
+            visitor: "read",
+            optional: true,
+            many: true,
+            whenDeleted: "clear",
+          },
+        },
+      },
+    }),
+  );
+  const olga = await openAsOwner();
+  for (const id of ["choir", "chess"])
+    await olga.call("records.create", { collection: "clubs", id, values: { name: id } });
+  const asha = await addPerson({ email: "asha@home.example", clubIds: ["choir", "chess"] });
+  const ravi = await addPerson({ email: "ravi@home.example", clubIds: [] });
+  const find = async (clubIds: Json) => {
+    const input = { where: { clubIds }, limit: 10, cursor: null };
+    return (await askAsSite("accounts.page", input, null)).json();
+  };
+
+  await olga.call("records.delete", { collection: "clubs", id: "choir", forever: false });
+  expect(await find({ has: "chess" })).toMatchObject({
+    ok: { items: [{ id: asha, clubIds: ["chess"] }] },
+  });
+
+  await olga.call("records.delete", { collection: "clubs", id: "chess", forever: false });
+  expect(await olga.call("accounts.open", { id: asha })).toMatchObject({
+    values: { clubIds: null },
+  });
+  expect(await find(null)).toMatchObject({ ok: { items: [{ id: asha, clubIds: null }] } });
+  expect(await find({ not: null })).toMatchObject({ ok: { items: [{ id: ravi, clubIds: [] }] } });
 });

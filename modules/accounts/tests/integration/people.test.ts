@@ -49,6 +49,28 @@ it("finds people by their name and their school after an edit", async () => {
   ).toMatchObject({ ok: { items: [{ id, school: "École du Nord" }] } });
 });
 
+it("distinguishes unanswered interests from an explicit empty selection", async () => {
+  const interests = {
+    kind: "select",
+    options: ["art", "music"],
+    many: true,
+    optional: true,
+  } as const;
+  const site = await openSite({ accounts: { fields: { interests } } });
+  const add = (email: string, interests: string[] | null) =>
+    site.ask("accounts.add", { person: { email, interests }, invite: null });
+  await add(ines, null);
+  expect(await add("asha@home.example", [])).toMatchObject({ ok: { interests: [] } });
+  await add("ravi@home.example", ["music"]);
+
+  const find = (interests: Json) =>
+    site.ask("accounts.page", { ...everybody, where: { interests } });
+  expect(await find({ has: "music" })).toMatchObject({
+    ok: { items: [{ email: "ravi@home.example" }] },
+  });
+  expect(await find(null)).toMatchObject({ ok: { items: [{ email: ines, interests: null }] } });
+});
+
 it("finds somebody by their local number after they gave an international one", async () => {
   const site = await openSite();
   const id = await site.findOrAdd({

@@ -5,7 +5,6 @@ import {
   foldedIn,
   identifier,
   searchPhrase,
-  holdsMany,
   isComparable,
   keyOf,
   readTests,
@@ -43,7 +42,7 @@ const sqlNames = new Map([
 
 /** The value of a field as this release reads it: with the default for an older account. */
 function valueOf(name: string, field: FieldDefinition, bind: (value: Scalar) => string) {
-  const value = `(fields ${holdsMany(field) ? "->" : "->>"} ${bind(`$."${keyOf(name, field)}"`)})`;
+  const value = `(fields ->> ${bind(`$."${keyOf(name, field)}"`)})`;
   const fallback = isOptional(field) ? undefined : fallbackOf(field);
   if (fallback === undefined) return value;
   const isScalar = Predicate.isString(fallback) || Predicate.isNumber(fallback);
