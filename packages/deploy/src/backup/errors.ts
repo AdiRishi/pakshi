@@ -55,6 +55,6 @@ export class RestoreRefused extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/RestoreRefused")("RestoreRefused", { reason: Schema.String }) {
   override get message() {
-    return `${this.reason} Nothing was changed.`;
+    return this.reason;
   }
 }

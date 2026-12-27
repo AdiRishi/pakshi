@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -69,6 +69,57 @@ it("copies one moment of a site that people go on using", async () => {
   expect(count(copy, "sessions")).toBe(0);
   expect(count(copy, "people WHERE second_step = 1")).toBe(0);
   expect(copy.prepare("SELECT id FROM work").all()).toEqual([{ id: "in a year" }]);
+});
+
+it.each([
+  { damage: "truncated", change: (path: string) => writeFile(path, "p") },
+  {
+    damage: "replaced by one of the same length",
+    change: (path: string) => writeFile(path, "other"),
+  },
+  { damage: "renamed", change: (path: string) => rename(path, path + "-extra") },
+])("refuses to create a site when a saved photo has been $damage", async ({ change }) => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  await change(join(folder, "files", "files%2Fa"));
+
+  const copy = openShop(fakeAccount(), "copy");
+  await expect(copy.restore(folder, buildOf("copy"))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  expect(copy.account.workers.size).toBe(0);
+});
+
+it("refuses edited records even when the backup ID still matches", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const database = readCopy(folder);
+  database.exec("DELETE FROM bookings");
+  database.close();
+
+  const copy = openShop(fakeAccount(), "copy");
+  await expect(copy.restore(folder, buildOf("copy"))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  expect(copy.account.workers.size).toBe(0);
+});
+
+it("replaces a damaged photo when resuming an incomplete backup", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  shop.account.files.delete("shop-files/files/b");
+  await expect(shop.backUp(folder)).rejects.toMatchObject({ _tag: "BackupFailed" });
+  await writeFile(join(folder, "files", "files%2Fa"), "wrong");
+  shop.account.files.set("shop-files/files/b", Buffer.from("other"));
+
+  await shop.backUp(folder);
+  const copy = openShop(fakeAccount(), "copy");
+  await copy.restore(folder, buildOf("copy"));
+  expect(copy.account.files.get("copy-files/files/a")).toEqual(
+    new Uint8Array(Buffer.from("photo")),
+  );
 });
 
 it("keeps the last good folder after an absent night or a failed replacement", async () => {
@@ -159,9 +210,9 @@ it("takes nothing from a folder in which somebody has put a key for the new site
   const { file } = await newDeployerKey(Date.UTC(2100, 0));
   await writeFile(join(folder, "files", encodeURIComponent(file)), "");
   const account = fakeAccount();
-  await expect(openShop(account, "second").restore(folder, buildOf("copy"))).rejects.toThrow(
-    "which no backup has",
-  );
+  await expect(openShop(account, "second").restore(folder, buildOf("copy"))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
   expect(account.workers.size).toBe(0);
 });
 
