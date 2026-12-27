@@ -26,7 +26,7 @@ export interface ImportOptions {
   readonly dryRun: boolean;
 }
 
-/** `left` is what staff have changed, planned, withdrawn or deleted since the last import. */
+/** `left` is what staff have changed, planned, published, withdrawn or deleted since the last import. */
 type Plan = "new" | "changed" | "same" | "left";
 
 interface ToImport {

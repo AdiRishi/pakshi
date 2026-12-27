@@ -84,7 +84,7 @@ export const importing = contract("import", {
             /** `source` of the last `import.save`. */
             source: Schema.String,
             isPublished: Schema.Boolean,
-            /** Somebody has changed, planned, withdrawn or deleted it since, so it is theirs. */
+            /** Somebody has changed, planned, published, withdrawn or deleted it since, so it is theirs. */
             isStaffs: Schema.Boolean,
           }),
         ),
