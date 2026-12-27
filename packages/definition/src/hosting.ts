@@ -74,6 +74,8 @@ export {
   quoted,
   readMigrationsSql,
   readSchemaSql,
+  readStaffGrantsSql,
+  staffRevision,
   keptNights,
   keepObjects,
 } from "./hosting/backups.ts";

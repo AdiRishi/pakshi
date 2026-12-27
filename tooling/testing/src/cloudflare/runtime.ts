@@ -254,6 +254,7 @@ export async function fakeRuntime(
         source: hasTable(database, "pakshi_backups")
           ? (database.sql.prepare("SELECT source FROM pakshi_backups").get()?.["source"] ?? null)
           : null,
+        staffRevision: null,
         accounts: [],
         files: [],
       });

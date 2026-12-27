@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { checkErasures, Cloudflare, Credentials } from "@repo/deploy";
+import { checkRestoreSource, Cloudflare, Credentials } from "@repo/deploy";
 import { accountId, fakeAccount } from "@repo/testing/cloudflare";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -8,19 +8,20 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { readErasures } from "../src/erased.ts";
+import { readRestoreSource } from "../src/erased.ts";
 import { openFolder } from "./run-command.ts";
 
 const backup = {
   account: "cloud.example",
   site: "tea",
   source: "original",
+  staffRevision: null,
   hasPeople: true,
   files: 0,
   missing: [],
 };
 
-async function computer(read: () => Effect.Success<ReturnType<typeof readErasures>>) {
+async function computer(read: () => Effect.Success<ReturnType<typeof readRestoreSource>>) {
   const folder = await openFolder();
   await folder.write(
     "pakshi/login.json",
@@ -55,30 +56,38 @@ async function computer(read: () => Effect.Success<ReturnType<typeof readErasure
     );
 }
 
-const empty = { source: "original", accounts: [], files: [] };
+const empty = { source: "original", staffRevision: null, accounts: [], files: [] };
 
-it("requires access to the original site only when the backup can restore people or files", async () => {
+it("requires access to the original site when restoring people but skips it for an empty backup", async () => {
   const run = await computer(() => empty);
   const gone = { ...backup, account: accountId };
-  await expect(run(checkErasures(gone, readErasures))).rejects.toMatchObject({
+  await expect(run(checkRestoreSource(gone, readRestoreSource))).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
   const { recheck } = await run(
-    checkErasures({ ...gone, source: null, hasPeople: false }, readErasures),
+    checkRestoreSource({ ...gone, source: null, hasPeople: false }, readRestoreSource),
   );
   await run(recheck);
 });
 
+it("refuses a staff-only backup when the original site has no remaining staff", async () => {
+  const run = await computer(() => empty);
+  const team = { ...backup, hasPeople: false, staffRevision: "a".repeat(64) };
+  await expect(run(checkRestoreSource(team, readRestoreSource))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+});
+
 it("refuses an unidentified backup even if the current site reports no erasures", async () => {
   const run = await computer(() => ({ ...empty, source: null }));
-  await expect(run(checkErasures({ ...backup, source: null }, readErasures))).rejects.toMatchObject(
-    { _tag: "RestoreRefused" },
-  );
+  await expect(
+    run(checkRestoreSource({ ...backup, source: null }, readRestoreSource)),
+  ).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });
 
 it.each([null, "replacement"])("refuses a hosted source with identity %s", async (source) => {
   const run = await computer(() => ({ ...empty, source }));
-  await expect(run(checkErasures(backup, readErasures))).rejects.toMatchObject({
+  await expect(run(checkRestoreSource(backup, readRestoreSource))).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
 });
@@ -86,14 +95,14 @@ it.each([null, "replacement"])("refuses a hosted source with identity %s", async
 it("checks file erasures even when every upload was missing at backup time", async () => {
   const run = await computer(() => ({ ...empty, files: ["files/lost"] }));
   const night = { ...backup, hasPeople: false, missing: ["files/lost"] };
-  const { erased } = await run(checkErasures(night, readErasures));
+  const { erased } = await run(checkRestoreSource(night, readRestoreSource));
   expect(erased.files).toEqual(["files/lost"]);
 });
 
 it("accepts a verified empty list but stops if an account was erased during the move", async () => {
   const accounts: string[] = [];
   const run = await computer(() => ({ ...empty, accounts }));
-  const { recheck } = await run(checkErasures(backup, readErasures));
+  const { recheck } = await run(checkRestoreSource(backup, readRestoreSource));
   await run(recheck);
   accounts.push("guest");
   await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });

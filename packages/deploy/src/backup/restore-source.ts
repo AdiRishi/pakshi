@@ -2,27 +2,31 @@ import * as Effect from "effect/Effect";
 
 import type { BackupCalls } from "../site/asking/runtime-client.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
-import type { Backup } from "./folder.ts";
+import type { OpenedBackup } from "./restore.ts";
 
-type Source = Pick<Backup, "account" | "site" | "source" | "hasPeople" | "files" | "missing">;
+type Source = Pick<
+  OpenedBackup["about"],
+  "account" | "site" | "source" | "staffRevision" | "hasPeople" | "files" | "missing"
+>;
 type Current = Effect.Success<BackupCalls<never, never>["erased"]>;
 
-export type ReadErasures<E, R> = (source: Source) => Effect.Effect<Current, E, R>;
+export type ReadRestoreSource<E, R> = (source: Source) => Effect.Effect<Current, E, R>;
 
 const changed = (before: readonly string[], after: readonly string[]) =>
   new Set(before).symmetricDifference(new Set(after)).size > 0;
 
 /** Check the same source before copying data and again before letting visitors in. */
-export const checkErasures = Effect.fnUntraced(function* <E extends KnownError, R>(
+export const checkRestoreSource = Effect.fnUntraced(function* <E extends KnownError, R>(
   backup: Source,
-  read: ReadErasures<E, R>,
+  read: ReadRestoreSource<E, R>,
 ) {
-  const { site, source, hasPeople, files, missing } = backup;
+  const { site, source, staffRevision, hasPeople, files, missing } = backup;
   const hasFiles = files > 0 || missing.length > 0;
-  if (!hasPeople && !hasFiles) return { erased: { accounts: [], files: [] }, recheck: Effect.void };
+  if (staffRevision === null && !hasPeople && !hasFiles)
+    return { erased: { accounts: [], files: [] }, recheck: Effect.void };
   if (!source?.trim())
     return yield* new RestoreRefused({
-      reason: `This backup doesn't identify the original site. Make a new backup of ${site} so Pakshi can check which people and files were erased.`,
+      reason: `This backup doesn't identify the original site. Make a new backup of ${site} so Pakshi can check erasures and staff access.`,
     });
 
   const current = Effect.gen(function* () {
@@ -30,13 +34,17 @@ export const checkErasures = Effect.fnUntraced(function* <E extends KnownError, 
       Effect.mapError(
         ({ message }) =>
           new RestoreRefused({
-            reason: `Pakshi couldn't check erasures on ${site}. Check access to the original site and retry the restore. ${message}`,
+            reason: `Pakshi couldn't check erasures and staff access on ${site}. Check access to the original site and retry the restore. ${message}`,
           }),
       ),
     );
     if (found.source !== source)
       return yield* new RestoreRefused({
         reason: `Pakshi couldn't match ${site} to the source of this backup. Check the original site and use a backup from that site before going online.`,
+      });
+    if (staffRevision !== null && found.staffRevision !== staffRevision)
+      return yield* new RestoreRefused({
+        reason: `Staff access on ${site} has changed since this backup. Keep the destination private. Pause writes on ${site}, make a new backup and restore it into an empty site. Keep writes paused until the new site is live.`,
       });
     return found;
   });

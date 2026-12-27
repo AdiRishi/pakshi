@@ -6,7 +6,7 @@ import { copyNight, workerCompatibility } from "@repo/definition/hosting";
 import {
   backUp,
   backupCalls,
-  checkErasures,
+  checkRestoreSource,
   databaseCalls,
   fillSite,
   openBackup,
@@ -261,7 +261,9 @@ it.each([
   const day = await source.night();
   await apply(source.staff);
   const backup = await downloadNight(source, day);
-  await expect(run(checkErasures(backup.about, () => source.deploy.erased))).rejects.toMatchObject({
+  await expect(
+    run(checkRestoreSource(backup.about, () => source.deploy.erased)),
+  ).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
 });
@@ -275,15 +277,15 @@ it("stops launch after an invitation is cancelled and restores the remaining tea
   if (!invitation) throw new Error("Expected a pending invitation");
   const backup = await downloadNight(source, await source.night());
   const read = () => source.deploy.erased;
-  const { recheck } = await run(checkErasures(backup.about, read));
+  const { recheck } = await run(checkRestoreSource(backup.about, read));
   await source.staff.call("staff.cancel_invitation", { id: invitation.id });
   await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
-  await expect(run(checkErasures(backup.about, read))).rejects.toMatchObject({
+  await expect(run(checkRestoreSource(backup.about, read))).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
 
   const fresh = await downloadNight(source, await source.night());
-  const verified = await run(checkErasures(fresh.about, read));
+  const verified = await run(checkRestoreSource(fresh.about, read));
   const copy = await openSchool();
   await run(fillSite(copy.deploy, fresh, verified.erased));
   await run(verified.recheck);

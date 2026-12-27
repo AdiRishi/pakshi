@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { buildSite } from "../build.ts";
 import { restoreOnCloud } from "../cloud/restore.ts";
-import { missingFiles, readErasures } from "../erased.ts";
+import { missingFiles, readRestoreSource } from "../erased.ts";
 import { readRuntime } from "../runtime.ts";
 import { withSiteOrProject } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
@@ -17,7 +17,7 @@ export const restore = ({ folder }: { readonly folder: string }) =>
       const restored = yield* restoreSite(
         { name, visitors, build, runtime, services },
         folder,
-        readErasures,
+        readRestoreSource,
       );
       return { ...restored, sourceProblem: null };
     }),

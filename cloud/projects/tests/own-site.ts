@@ -55,7 +55,7 @@ export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) 
     restore: (folder: string, build: SiteBuild) =>
       run(
         restoreSite(deploymentOf(build), folder, ({ source }) =>
-          Effect.succeed({ source, accounts: [], files: [] }),
+          Effect.succeed({ source, staffRevision: null, accounts: [], files: [] }),
         ),
       ),
     page: async () => readPage(await account.visit(`https://${name}.try.workers.dev`)),

@@ -1,7 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
-import { restoredTable, restoringTable, quoted } from "@repo/definition/hosting";
+import {
+  readStaffGrantsSql,
+  restoredTable,
+  restoringTable,
+  quoted,
+  staffRevision,
+} from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -17,7 +23,6 @@ import {
 } from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
-import { checkErasures, type ReadErasures } from "./erasures.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
 import {
   type Backup,
@@ -29,6 +34,7 @@ import {
   readBackup,
 } from "./folder.ts";
 import { type AskDatabase, readAs, readProgress } from "./progress.ts";
+import { checkRestoreSource, type ReadRestoreSource } from "./restore-source.ts";
 import {
   insertRows,
   otherStatements,
@@ -259,12 +265,25 @@ const openVerified = Effect.fnUntraced(function* (at: BackupFolder) {
   return { about, files, sha256, local };
 });
 
+const readGrants = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ entry: Schema.String })));
+
 /** A complete backup on this computer. */
 export const openBackup = Effect.fn("openBackup")(
   function* (folder: string) {
     const at = yield* openFolder(folder);
-    const { about, sha256 } = yield* openVerified(at);
-    return { at, about, sha256 };
+    const { about, sha256, local } = yield* openVerified(at);
+    const revision =
+      "staff" in about.migrations
+        ? yield* Effect.tryPromise({
+            try: () => staffRevision(readGrants(local.prepare(readStaffGrantsSql).all())),
+            catch: () =>
+              new RestoreRefused({
+                reason:
+                  "Pakshi couldn't read staff access in this backup. Make a new backup of the original site.",
+              }),
+          })
+        : null;
+    return { at, about: { ...about, staffRevision: revision }, sha256 };
   },
   Effect.scoped,
   Effect.catchTag("PlatformError", unreadable),
@@ -372,11 +391,11 @@ export const secretsToSet = ({ about: { secrets } }: OpenedBackup, known: readon
 export const restoreSite = Effect.fn("restoreSite")(function* <E extends KnownError, R>(
   deployment: Deployment,
   folder: string,
-  readErasures: ReadErasures<E, R>,
+  readRestoreSource: ReadRestoreSource<E, R>,
 ) {
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
-  const { erased, recheck } = yield* checkErasures(backup.about, readErasures);
+  const { erased, recheck } = yield* checkRestoreSource(backup.about, readRestoreSource);
   const plan = yield* planDeployment(deployment);
   // Before anything is made for it.
   const { runtime: there, bucket } = plan.found;

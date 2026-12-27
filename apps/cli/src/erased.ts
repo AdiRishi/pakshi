@@ -13,8 +13,8 @@ class WrongCloud extends Schema.TaggedError<WrongCloud, { readonly brand: unique
   },
 ) {}
 
-/** Consult the source again even for a copy downloaded before someone asked to be erased. */
-export const readErasures = Effect.fnUntraced(function* ({
+/** Read current erasures and staff access from the original site. */
+export const readRestoreSource = Effect.fnUntraced(function* ({
   site,
   account,
 }: {
@@ -30,7 +30,7 @@ export const readErasures = Effect.fnUntraced(function* ({
     Effect.fnUntraced(function* (project) {
       if (new URL(project.site).host !== account)
         return yield* new WrongCloud({
-          message: `Sign in to ${account} to check which people and files were erased from ${site}.`,
+          message: `Sign in to ${account} to check erasures and staff access on ${site}.`,
         });
       const source = yield* openBackupCalls(
         project.cloud.data.openErasureDoor({ params: project.params }),
