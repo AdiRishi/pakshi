@@ -37,15 +37,15 @@ export function RolePreview({ name, can, isOwner }: RolePreviewProps) {
   return (
     <Section title={text.theirMenu(name)}>
       <ul aria-label={text.theirMenu(name)} className="border-border grid gap-1.5 border p-3">
-        {places.map(({ label, icon, places: below }) => (
-          <li key={label}>
+        {places.map((place) => (
+          <li key={place.label}>
             <span className="flex items-center gap-2 [&>svg]:size-4">
-              {icon}
-              {label}
+              {place.icon}
+              {place.label}
             </span>
-            {below && (
+            {"places" in place && (
               <ul className="text-muted-foreground ps-6">
-                {below.map((one) => (
+                {place.places.map((one) => (
                   <li key={one.label}>{one.label}</li>
                 ))}
               </ul>

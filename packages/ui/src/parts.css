@@ -443,3 +443,19 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
     }
   }
 }
+
+/* A shadow above and below, where a menu goes on that is longer than the screen. */
+.ui-menu {
+  background:
+    linear-gradient(var(--ui-canvas) 40%, transparent) top / 100% 3rem local,
+    linear-gradient(to top, var(--ui-canvas) 40%, transparent) bottom / 100% 3rem local,
+    linear-gradient(var(--ui-border), transparent) top / 100% 1rem scroll,
+    linear-gradient(to top, var(--ui-border), transparent) bottom / 100% 1rem scroll;
+  background-repeat: no-repeat;
+}
+
+/* `useNoticesAbove` measures a bar at the bottom. The fixed distance is for a page without one. */
+[data-slot="toast-region"][data-side="bottom"] {
+  bottom: calc(var(--notices-bottom, 7.75rem) + var(--keyboard-inset, 0px));
+  margin-bottom: 0;
+}

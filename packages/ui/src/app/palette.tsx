@@ -59,7 +59,11 @@ export function CommandPalette(props: CommandPaletteProps) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <Dialog open={isOpen} onOpenChange={(next) => setIsOpen(next)}>
-      <DialogTrigger shortcut="mod+k" data-variant="search" className="pointer-coarse:min-w-11">
+      <DialogTrigger
+        shortcut="mod+k"
+        data-variant="search"
+        className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+      >
         <Search aria-hidden />
         <span className="max-md:sr-only">{texts.palette.open}</span>
         <DialogShortcut className="max-md:hidden" />

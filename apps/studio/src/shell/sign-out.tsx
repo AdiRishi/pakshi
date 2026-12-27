@@ -14,7 +14,8 @@ export async function leaveStudio(client: QueryClient) {
   // The next person must find nothing of this one, not even in memory.
   client.clear();
   client.setQueryData(meQuery.queryKey, null);
-  location.assign("/studio/");
+  // Back would open the page that signs out, and end the next session.
+  location.replace("/studio/");
 }
 
 /**

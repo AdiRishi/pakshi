@@ -16,6 +16,7 @@ import { Button, SubmitButton } from "../actions/button.tsx";
 import { askAndRun, askToLeave } from "../actions/question.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
+import { useNoticesAbove } from "../app/use-notices-above.ts";
 import { useEnter } from "./use-enter.ts";
 import type { FormHandle } from "./use-form.ts";
 
@@ -86,12 +87,16 @@ export function Saving({
   const [forms, setForms] = useState<ReadonlyMap<string, FormHandle>>(new Map());
   const bar = useRef<HTMLFormElement>(null);
   const { watch } = useEnter();
+  const noticesAbove = useNoticesAbove();
   const holdBar = useCallback(
     (form: HTMLFormElement | null) => {
       bar.current = form;
-      return watch(form);
+      const stops = [watch(form), noticesAbove(form)];
+      return () => {
+        for (const stop of stops) stop?.();
+      };
     },
-    [watch],
+    [watch, noticesAbove],
   );
   const all = useMemo(() => [...forms.values()], [forms]);
   const hasChanges = all.some((form) => form.hasChanges);

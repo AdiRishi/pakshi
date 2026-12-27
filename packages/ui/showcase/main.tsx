@@ -57,12 +57,13 @@ const places = [
 
 const school = places.slice(3, 5);
 
-/** As in Studio: what is below an entry shows while somebody is in it. */
+/** As in Studio: a group opens by itself when somebody is in it. */
 function menu(path: string) {
   const isIn = (place: (typeof places)[number]) => path.startsWith(place.path);
   const [home, orders, product, , , fields, states] = places.map((place) => ({
     ...place,
     link: <PageLink to={place.path} isOpen={isIn(place)} />,
+    isHere: isIn(place),
   }));
   const [lessons] = school;
   return [
@@ -72,11 +73,11 @@ function menu(path: string) {
     lessons && {
       label: "School",
       icon: lessons.icon,
-      link: <PageLink to={lessons.path} />,
-      isUnfolded: school.some(isIn),
+      startsOpen: false,
       places: school.map((place) => ({
         label: place.label,
         link: <PageLink to={place.path} isOpen={isIn(place)} />,
+        isHere: isIn(place),
       })),
     },
     fields,

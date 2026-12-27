@@ -73,6 +73,32 @@ it("keeps each page apart when somebody goes from one to another and back", asyn
   expect(await draftOf("about")).toMatchObject({ motto: "Everybody learns" });
 });
 
+it("goes from a direct link to another page with the menu of a phone and only the keyboard", async () => {
+  const page = await openStudio(phone);
+  await page.goto(new URL("/studio/content/guides", page.url()).href);
+  const button = page.getByRole("button", { name: "Menu" });
+  await expect(button).toContainText("Guides for families");
+  await button.press("Enter");
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await expect(menu.getByRole("link", { name: "Guides for families" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(menu.getByRole("link", { name: "After-school clubs" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "After-school clubs" })).toBeVisible();
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole("main")).toBeFocused();
+});
+
+it("doesn't sign somebody out again when they go back", async () => {
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await page.getByRole("button", { name: /Your account$/u }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/studio\/orders$/u);
+});
+
 it("keeps what somebody writes while a film is on its way", async () => {
   const page = await openStudio();
   await openPage(page, "Website", "About us");
