@@ -158,10 +158,19 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
   if (isOld(parcel, state, at)) return;
   // Somebody has said already what of it can be sold, and the courier can't know better.
   if (state === "back" && parcel.state === "back" && !given) return;
+  const counts = yield* unfitIn(parcel, said);
+  // A repeat scan sets the cutoff for older reports without changing the delivery staff reviewed.
+  if (
+    state === parcel.state &&
+    (state === "sent" || state === "refused") &&
+    parcel.cash_payment === null
+  ) {
+    yield* sql`UPDATE shop_parcels SET reported_at = ${at} WHERE id = ${parcel.id}`;
+    return;
+  }
   const isDecided = parcel.decided !== null;
   const strands = isStranded(said);
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  const counts = yield* unfitIn(parcel, said);
   const unfit = JSON.stringify(counts);
   // Its things are promised again by then, or their money went back.
   if (isDecided && !strands)
