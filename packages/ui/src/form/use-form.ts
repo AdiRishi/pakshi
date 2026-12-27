@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 
 import { useUi } from "../app/context.ts";
 import { toError } from "../app/to-error.ts";
+import { useLatest } from "../app/use-latest.ts";
 import { isSame } from "./is-same.ts";
 
 type FieldName<Values> = keyof Values & string;
@@ -106,12 +107,18 @@ export function useForm<Values extends object>({
   const [isSaving, setIsSaving] = useState(false);
 
   // The page has asked again. If a colleague puts the old value back later, that counts too.
-  if (sent && !isSame(sent.over, saved)) setSent(undefined);
+  const refreshed = sent && !isSame(sent.over, saved);
+  if (refreshed) setSent(undefined);
 
-  const stored = sent && isSame(sent.over, saved) ? sent.values : saved;
+  const stored = sent && !refreshed ? sent.values : saved;
   const values: Values = { ...stored, ...edits };
+  const latest = useLatest(values);
   const required = typeof needed === "function" ? needed(values) : needed;
-  const changes = pick(values, (name) => !isSame(values[name], stored[name]));
+  const editCount = Object.keys(edits).length;
+  const changes = pick(edits, (name) => !isSame(edits[name], stored[name]));
+
+  // Until the save settles, even the old value can be a new edit.
+  if (!isSaving && editCount !== Object.keys(changes).length) setEdits(changes);
 
   const findMistakes = () =>
     new Map([
@@ -130,19 +137,19 @@ export function useForm<Values extends object>({
 
   function change<Name extends FieldName<Values>>(name: Name, value: Values[Name]) {
     if (!(name in edits)) setBefore((now) => ({ ...now, [name]: stored[name] }));
-    // Whoever types the old value again has changed nothing, and sees what a colleague saves later.
-    setEdits((now) =>
-      isSame(value, stored[name])
-        ? pick(now, (other) => other !== name)
-        : { ...now, [name]: value },
-    );
+    setEdits((now) => ({ ...now, [name]: value }));
     setRefused((now) => ({
       mistakes: pick(now.mistakes ?? {}, (path) => headOf(path) !== name),
     }));
   }
 
   function refuse(why: Refused<Values>) {
-    setRefused(why);
+    const current = latest.read();
+    const corrected = pick(values, (name) => !isSame(values[name], current[name]));
+    setRefused({
+      problem: why.problem,
+      mistakes: pick(why.mistakes ?? {}, (path) => !(headOf(path) in corrected)),
+    });
     setRefusals((now) => now + 1);
   }
 
@@ -156,7 +163,7 @@ export function useForm<Values extends object>({
     id,
     values,
     change,
-    hasChanges: Object.keys(changes).length > 0,
+    hasChanges: editCount > 0,
     isSaving,
     isReceiving: false,
     problem: [refused.problem, ...elsewhere].filter(Boolean).join(" ") || undefined,
@@ -169,7 +176,7 @@ export function useForm<Values extends object>({
       isRequired: required.includes(name),
       onTakeTheirs:
         name in changes && !isSame(before[name], stored[name])
-          ? () => setEdits((now) => pick(now, (other) => other !== name))
+          ? () => change(name, stored[name])
           : undefined,
     }),
     check() {
@@ -178,6 +185,9 @@ export function useForm<Values extends object>({
       return false;
     },
     async send() {
+      // Another section may have saved first. Keep edits made since the page took its snapshot.
+      const current = latest.read();
+      setEdits((now) => ({ ...pick(current, (name) => name in changes), ...now }));
       setIsSaving(true);
       try {
         const why = await save(values, changes);
