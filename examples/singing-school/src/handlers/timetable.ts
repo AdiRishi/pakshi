@@ -57,9 +57,11 @@ site.action("classes", "call-off", {
     day: field.date({ label: "Which day?" }),
     why: field.text({ multiline: true, label: "What should I tell them?" }),
   },
-  async run({ record: weekly, input: { day, why } }) {
+  async run({ record: weekly, input: { day, why }, refuse }) {
     if (weekdayOf(day) !== weekly.weekday)
-      return `Nothing is called off. This class is on ${weekly.weekday}s, and that day is a ${weekdayOf(day)}.`;
+      return refuse(
+        `Nothing is called off. This class is on ${weekly.weekday}s, and that day is a ${weekdayOf(day)}.`,
+      );
     const starts = site.at(day, weekly.time);
     await site.system.data.daysOff.upsert({ classId: weekly.id, starts }, {});
     let told = 0;

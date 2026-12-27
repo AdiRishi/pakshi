@@ -153,10 +153,13 @@ it("gives everybody their money back when Asha calls a class off", async () => {
   const off = await publishClass("Festival voices", "2026-12-16");
   const uma = await student("uma");
   await local.pay(placeAfter(await uma.run(() => book({ ...off, who: "Uma", timeZone }))));
-  await local.press("classes", "call-off", off.classId, {
-    day: "2026-12-16",
-    why: "I have lost my voice, of all things.",
-  });
+  const callOff = (day: string) =>
+    local.press("classes", "call-off", off.classId, {
+      day,
+      why: "I have lost my voice, of all things.",
+    });
+  await expect(callOff("2026-12-17")).rejects.toMatchObject({ code: "condition" });
+  await callOff("2026-12-16");
 
   expect(await uma.run(() => site.data.bookings.count())).toBe(0);
   const [paid] = await uma.run(() => Array.fromAsync(site.payments.all()));
