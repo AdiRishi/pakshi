@@ -138,7 +138,7 @@ const place = Effect.fnUntraced(function* (
     runtime: candidate.version,
     config: { domain: null, place: null, secretsChange: "" },
   });
-  const site = yield* siteSettingsOf(preview, manifest);
+  const site = yield* siteSettingsOf(preview, manifest, project.id);
   // The project may have changed hands before this preview got its own lease.
   if (!(yield* claimOf(project, id).read))
     return yield* new ProjectRefused({ reason: "This preview has ended." });

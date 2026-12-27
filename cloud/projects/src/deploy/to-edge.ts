@@ -12,7 +12,11 @@ export const edgeOf = ({ name }: Project) =>
     ({ edge }) =>
       (
         entrypoint: Entrypoint,
-        props: { readonly release?: number; readonly folder?: string } = {},
+        props: {
+          readonly release?: number;
+          readonly folder?: string;
+          readonly previewOf?: string;
+        } = {},
       ) =>
         ({
           type: "service",

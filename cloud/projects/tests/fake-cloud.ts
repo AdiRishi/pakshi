@@ -41,6 +41,7 @@ const Metadata = Schema.fromJsonString(
             project: Schema.String,
             release: Schema.optionalKey(Schema.Int),
             folder: Schema.optionalKey(Schema.String),
+            previewOf: Schema.optionalKey(Schema.String),
           }),
         ),
       }),
@@ -374,8 +375,7 @@ export function fakeCloud() {
     const secrets = script.bindings.flatMap(({ type, name, text }) =>
       type === "secret_text" ? [[name, text]] : [],
     );
-    const trusted =
-      bindingOf(runtime, "SITE")?.entrypoint === "ToSite" && !bindingOf(script, "PREVIEW");
+    const trusted = bindingOf(runtime, "SITE")?.entrypoint === "ToSite";
     return Response.json(
       { page: script.code, release: pakshi.release, secrets: Object.fromEntries(secrets), trusted },
       { headers },

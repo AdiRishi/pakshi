@@ -118,8 +118,7 @@ export const siteBindings = (
     ...host
   }: {
     readonly PAKSHI: HostBinding;
-    /** Only a site that has some gets it, and a preview never does. */
-    readonly WORKFLOWS: HostBinding | null;
+    readonly WORKFLOWS: HostBinding;
     readonly VERSION: HostBinding;
   },
 ) =>

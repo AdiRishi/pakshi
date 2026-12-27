@@ -2,6 +2,7 @@ import { nights } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
+import { previewExpiry } from "../../src/names.ts";
 import { runForProject } from "../../src/workflows.ts";
 import { fakeNamespace } from "../namespace.ts";
 import { live, openWalks } from "../walks.ts";
@@ -27,10 +28,15 @@ async function run(
     workflowName: "workflows",
     timestamp: new Date(),
   };
-  await runForProject({ ...env, SITES: fakeNamespace({}) }, event, step, async () => {
-    ran += 1;
-    return answers[ran - 1];
-  });
+  await runForProject(
+    { ...env, SITES: fakeNamespace({}), PREVIEWS: fakeNamespace({}) },
+    event,
+    step,
+    async () => {
+      ran += 1;
+      return answers[ran - 1];
+    },
+  );
   return { ran, sleeps };
 }
 
@@ -76,4 +82,39 @@ it("backs up a project's bookings through the edge Workflow", async () => {
   const { objects } = await env.FILES.list({ prefix: nights });
   const records = objects.find((file) => file.key.endsWith("/records/0"));
   expect(await (await env.FILES.get(records?.key ?? ""))?.text()).toContain("Asha");
+});
+
+it("runs a lesson step in its preview and stops on withdrawal before the reminder", async () => {
+  const project = "p--0123456789abcdef0123456789abcdef";
+  const id = "f".repeat(64);
+  const instance = `${project}_${id}`;
+  await env.BUILDS.put(previewExpiry(project), String(Date.now() + 60_000));
+  const workflows = exports.Workflows({ props: { project, previewOf: "school" } });
+
+  await workflows.createBatch({ instances: [{ id, params: {} }] });
+  const run = await env.WORKFLOWS.get(instance);
+  await vi.waitFor(
+    async () => expect(await (await env.BUILDS.get(`try-${project}/booked`))?.text()).toBe(id),
+    { timeout: 2000 },
+  );
+  await env.BUILDS.delete(previewExpiry(project));
+  await run.sendEvent({ type: "class", payload: {} });
+  await vi.waitFor(async () => expect(await run.status()).toMatchObject({ status: "complete" }), {
+    timeout: 2000,
+  });
+  expect(await env.BUILDS.get(`try-${project}/reminder`)).toBeNull();
+  expect(
+    await workflows.createBatch({ instances: [{ id: "new", params: {} }] }).catch(String),
+  ).toContain("ended");
+});
+
+it("shares the workflow allowance across a school's previews and keeps production independent", async () => {
+  const project = "p--123456789abcdef0123456789abcdef0";
+  const preview = exports.Workflows({ props: { project, previewOf: "school" } });
+  await env.BUILDS.put(previewExpiry(project), String(Date.now() + 60_000));
+  await env.USAGE.getByName("previews:school").take("workflows", 300, { most: 300, seconds: 60 });
+  const instances = [{ id: "same", params: {} }];
+  expect(await preview.createBatch({ instances }).catch(String)).toContain("300 runs");
+  const live = exports.Workflows({ props: { project: "school" } });
+  expect(await live.createBatch({ instances })).toEqual({ errors: [] });
 });

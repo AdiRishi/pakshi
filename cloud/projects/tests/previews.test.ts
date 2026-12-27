@@ -104,11 +104,26 @@ it("gives the preview no live secrets or delivery services and never switches pr
     );
   foundBy(await walks.deploy(buildOf("live", { secrets: ["SITE_KEY"] })));
   const { build } = await walks.upload(
-    buildOf("review", { secrets: ["SITE_KEY"], search: { articles: ["title"] } }),
+    buildOf("review", {
+      secrets: ["SITE_KEY"],
+      search: { articles: ["title"] },
+      handlers: {
+        events: [],
+        jobs: [],
+        actions: [],
+        reports: [],
+        workflows: [{ name: "remind", input: {} }],
+      },
+    }),
   );
   const review = foundBy(await cloud.putPreview(project, await order(walks, build), record));
   const name = new URL(review.address).hostname.split(".")[0];
   assert.isDefined(name);
+  const site = account.scripts.get(scriptOf.site("previews", name));
+  expect(site?.bindings.find(({ name }) => name === "WORKFLOWS")).toMatchObject({
+    entrypoint: "Workflows",
+    props: { project: name, previewOf: project.id },
+  });
   const runtime = account.scripts.get(scriptOf.runtime(name));
   assert.isDefined(runtime);
   const resources = Object.fromEntries(runtime.bindings.map((binding) => [binding.name, binding]));

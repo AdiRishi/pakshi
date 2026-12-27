@@ -21,8 +21,14 @@ export default workerTests({
     email: {
       send_email: [{ name: "EMAIL", allowed_sender_addresses: ["emails@mail.sites.example"] }],
     },
-    serviceBindings: { RUNTIMES: "runtimes" },
+    serviceBindings: { RUNTIMES: "runtimes", PREVIEWS: "previews" },
     workers: [
+      {
+        name: "previews",
+        ...workerCompatibility,
+        modules: [{ type: "ESModule", path: "index.js", contents: read("./tests/previews.js") }],
+        r2Buckets: ["BUILDS"],
+      },
       {
         name: "runtimes",
         ...workerCompatibility,

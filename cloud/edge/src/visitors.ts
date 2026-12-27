@@ -3,8 +3,8 @@ import { deployerFileOf, deployPath } from "@repo/definition/hosting";
 
 import type { Bindings } from "./bindings.ts";
 import { isMissing } from "./errors.ts";
-import { directory, isPreviewName, previewExpiry, previewFolder } from "./names.ts";
-import { runtimeOf, siteOf } from "./project-workers.ts";
+import { directory, isPreviewName, previewFolder } from "./names.ts";
+import { previewIsOpen, runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
   Bindings,
@@ -52,8 +52,7 @@ async function showPreview(request: Request, env: Addresses, name: string, studi
     if (!file || !(await env.BUILDS.head(previewFolder(name) + file))) return null;
     return runtimeOf(env, name).fetch(request);
   }
-  const expiry = await env.BUILDS.get(previewExpiry(name));
-  if (!expiry || !(Number(await expiry.text()) > Date.now())) return null;
+  if (!(await previewIsOpen(env, name))) return null;
   const answer = studio
     ? await runtimeOf(env, name).fetch(request)
     : await askSite(request, env, "PREVIEWS", name);

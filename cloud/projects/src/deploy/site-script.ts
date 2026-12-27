@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 
-import { entrypoints, isPreviewName } from "@repo/cloud-edge/names";
+import { entrypoints } from "@repo/cloud-edge/names";
 import {
   type BuildManifest,
   filesToKeep,
@@ -35,12 +35,13 @@ export type SiteSettings = ReturnType<typeof settingsOf>;
 export const siteSettingsOf = Effect.fnUntraced(function* (
   project: Project,
   { definition }: BuildManifest,
+  previewOf?: string,
 ) {
   const toEdge = yield* edgeOf(project);
   return settingsOf((release, version) =>
     siteBindings(definition, {
       PAKSHI: toEdge(entrypoints.toRuntime, { release }),
-      WORKFLOWS: isPreviewName(project.name) ? null : toEdge(entrypoints.workflows),
+      WORKFLOWS: toEdge(entrypoints.workflows, previewOf ? { previewOf } : {}),
       VERSION: { type: "json", json: { id: version } },
     }),
   );
