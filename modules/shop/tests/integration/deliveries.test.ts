@@ -190,13 +190,17 @@ it("prices by weight, also for a thing whose weight nobody wrote down, and says 
   const jumper = await addProduct(shop, { sizes: { S: [1800, 9] } });
   const mug = await addProduct(shop, { title: "Mug", sizes: { "": [900, 9] }, grams: 300 });
   const asha = browserOf(shop, "guest-1");
-  const seen = async () => (await asha.get(await asha.checkout())).text;
+  const quote = async () => onOwnPage(shop, await asha.checkout());
   await asha.add(mug.ids[""] ?? "");
-  expect(await seen()).toContain("Royal Mail, £3.95");
+  expect(await quote()).toMatchObject({
+    deliveries: [{ id: "post", price: pounds(395), total: pounds(1295) }],
+  });
   await asha.add(jumper.ids["S"] ?? "");
-  expect(await seen()).toContain("Royal Mail, £6.95");
+  expect(await quote()).toMatchObject({
+    deliveries: [{ id: "post", price: pounds(695), total: pounds(3395) }],
+  });
   await asha.add(jumper.ids["S"] ?? "", 2);
-  expect(await seen()).toContain("We can't deliver an order of this size to you.");
+  expect(await quote()).toMatchObject({ deliveries: [], noDelivery: "too_much" });
 
   for (const steps of [
     [],

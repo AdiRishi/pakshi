@@ -42,11 +42,15 @@ export const listZones = Effect.gen(function* () {
   return yield* Effect.orDie(readZones(sql`SELECT * FROM shop_zones ORDER BY name, id`));
 });
 
+const readWeights = rowsOf(
+  Schema.Struct({ id: Schema.String, grams: Schema.NullOr(Schema.Finite) }),
+);
+
 /** What some variants weigh, as their products were last published. `null` if nobody has said it. */
 export const weightsOf = Effect.fnUntraced(function* (variants: readonly string[]) {
   const { sql } = yield* Database;
-  const rows = yield* sql<{ id: string; grams: number | null }>`SELECT v.id, v.grams
-    FROM json_each(${JSON.stringify(variants)}) wanted JOIN shop_variants v ON v.id = wanted.value`;
+  const rows = yield* readWeights(sql`SELECT v.id, v.grams
+    FROM json_each(${JSON.stringify(variants)}) wanted JOIN shop_variants v ON v.id = wanted.value`);
   const grams = new Map(rows.map((row) => [row.id, row.grams]));
   return (variant: string) => grams.get(variant) ?? null;
 });

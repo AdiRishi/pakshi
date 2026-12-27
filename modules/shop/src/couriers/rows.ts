@@ -91,12 +91,16 @@ export const findSender = Effect.gen(function* () {
 
 export const refused = (says: Said) => staffRefusal("condition", says);
 
+const readLabels = rowsOf(
+  Schema.Struct({ order_id: Schema.String, state: Schema.Literals(["asked", "booked"]) }),
+);
+
 /** Waiting labels for a page of orders. */
 export const waitingLabels = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
-  const rows = yield* sql<{ order_id: string; state: "asked" | "booked" }>`
+  const rows = yield* readLabels(sql`
     SELECT order_id, iif(state = 'booked', 'booked', 'asked') AS state FROM shop_bookings
     WHERE parcel IS NULL AND state IN ('asked', 'booked', 'cancelling')
-    AND ${isOneOf(sql, "order_id", orders)}`;
+    AND ${isOneOf(sql, "order_id", orders)}`);
   return new Map(rows.map(({ order_id, state }) => [order_id, state]));
 });

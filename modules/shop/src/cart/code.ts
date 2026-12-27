@@ -1,22 +1,27 @@
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { heldByOthers } from "../orders/held.ts";
 import type { Code } from "../rules/codes.ts";
 
-interface CodeRow {
-  readonly code: string;
-  readonly created_at: number;
-  readonly percent: number | null;
-  readonly amount: number | null;
-  readonly least: number;
-  readonly starts: number | null;
-  readonly ends: number | null;
-  readonly most: number | null;
-  readonly used: number;
-  readonly paying: number;
-}
+const codeFields = {
+  code: Schema.String,
+  created_at: Schema.Int,
+  least: Schema.Int,
+  starts: Schema.NullOr(Schema.Int),
+  ends: Schema.NullOr(Schema.Int),
+  most: Schema.NullOr(Schema.Int),
+  used: Schema.Int,
+  paying: Schema.Int,
+};
+const readCodes = rowsOf(
+  Schema.Union([
+    Schema.Struct({ ...codeFields, percent: Schema.Int, amount: Schema.Null }),
+    Schema.Struct({ ...codeFields, percent: Schema.Null, amount: Schema.Int }),
+  ]),
+);
 
 /**
  * Codes with their row, which `where` finds with ORDER BY and LIMIT. One with a limit counts whoever
@@ -27,14 +32,14 @@ export const findCodes = Effect.fnUntraced(function* (
   order: string | null = null,
 ) {
   const { sql } = yield* Database;
-  const rows = yield* sql<CodeRow>`SELECT c.*,
+  const rows = yield* readCodes(sql`SELECT c.*,
       CASE WHEN c.most IS NULL THEN 0 ELSE ${yield* heldByOthers("code", "c.code", order)} END AS paying
-    FROM shop_codes c WHERE ${where}`;
+    FROM shop_codes c WHERE ${where}`);
   return rows.map(
     ({ code, created_at: createdAt, percent, amount, least, starts, ends, ...row }) => ({
       code,
       createdAt,
-      takes: percent === null ? { amount: amount ?? 0 } : { percent },
+      takes: percent === null ? { amount } : { percent },
       least,
       from: starts,
       until: ends,

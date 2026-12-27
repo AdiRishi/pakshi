@@ -1,6 +1,15 @@
 import { day, hour } from "@repo/definition/values";
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs, Limits, log, networkOf, transaction } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  Jobs,
+  Limits,
+  log,
+  networkOf,
+  rowsOf,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -9,6 +18,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
 import type { Services } from "../parts/services.ts";
+import { reports } from "../rules/order.ts";
 import { reportParcel } from "../staff/report.ts";
 import { Noticed, Standing } from "./answers.ts";
 import { askCourier } from "./ask.ts";
@@ -58,6 +68,10 @@ const report = Effect.fnUntraced(function* (row: BookingRow, parcel: number, tra
   );
 });
 
+const readSentParcels = rowsOf(
+  Schema.Struct({ number: Schema.Int, state: Schema.Literals(reports) }),
+);
+
 /** Asks where a parcel is, as long as it is on its way, and then again some hours later. */
 export const followParcel = Effect.fn("shop.followParcel")(function* ({
   booking: id,
@@ -68,8 +82,8 @@ export const followParcel = Effect.fn("shop.followParcel")(function* ({
   const row = yield* bookingById(id);
   const now = yield* Clock.currentTimeMillis;
   if (row?.state !== "booked" || row.tracking === null || now - row.at > longest) return;
-  const [parcel] = yield* sql<{ number: number; state: string }>`SELECT number, state
-    FROM shop_parcels WHERE order_id = ${row.order_id} AND number = ${row.parcel} AND state <> 'packed'`;
+  const [parcel] = yield* readSentParcels(sql`SELECT number, state
+    FROM shop_parcels WHERE order_id = ${row.order_id} AND number = ${row.parcel} AND state <> 'packed'`);
   if (parcel && !["sent", "refused"].includes(parcel.state) && row.said?.state === parcel.state)
     return;
   if (parcel)

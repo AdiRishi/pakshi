@@ -1,9 +1,10 @@
 import { Accounts } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
-import { ask, Call, Database, Events, readerFor } from "@repo/module/runtime";
+import { ask, Call, Database, Events, readerFor, rowsOf } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { guestCart } from "../cart/owner.ts";
 import { drop } from "../rules/books.ts";
@@ -31,12 +32,13 @@ export interface Described {
 /** Buyers can have numbers that an older database, put back from a backup, doesn't know of. */
 const jumpAfterRestore = 10_000;
 
+const readNumber = rowsOf(Schema.Struct({ number: Schema.Int }));
 const nextNumber = Effect.gen(function* () {
   const { sql } = yield* Database;
   const restores = sql`(SELECT count(*) FROM pakshi_restores WHERE restored_at > 0)`;
-  const [last] = yield* sql<{ number: number }>`UPDATE shop_last_number SET restores = ${restores},
+  const [last] = yield* readNumber(sql`UPDATE shop_last_number SET restores = ${restores},
       number = number + CASE WHEN restores = ${restores} THEN 1 ELSE ${jumpAfterRestore} END
-    RETURNING number`;
+    RETURNING number`);
   return last?.number ?? (yield* Effect.die(new Error("The shop has no last number.")));
 });
 

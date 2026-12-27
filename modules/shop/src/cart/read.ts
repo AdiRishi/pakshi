@@ -1,8 +1,9 @@
-import { Database } from "@repo/module/runtime";
+import { checkRows, Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-import { readOptions } from "../catalogue/options.ts";
+import { OptionsText } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import { problemOf } from "../rules/codes.ts";
 import { priceOfThings } from "../rules/totals.ts";
@@ -10,27 +11,34 @@ import { shopOfSite } from "../site.ts";
 import { allot } from "../stock/allot.ts";
 import { findCodes } from "./code.ts";
 
-interface LineRow {
-  readonly id: string;
-  readonly product: string;
-  readonly variant: string;
-  readonly note: string;
-  readonly quantity: number;
-  readonly title: string;
-  readonly options: string;
-  readonly price: number;
-}
+const checkCarts = checkRows(
+  Schema.Struct({ code: Schema.NullOr(Schema.String), order_id: Schema.NullOr(Schema.String) }),
+);
+const checkLines = checkRows(
+  Schema.Struct({
+    id: Schema.String,
+    product: Schema.String,
+    variant: Schema.String,
+    note: Schema.String,
+    quantity: Schema.Int.check(Schema.isGreaterThan(0)),
+    title: Schema.String,
+    options: OptionsText,
+    price: Schema.Int,
+  }),
+);
 
 /** A cart with the prices and the stock of this moment. */
 export const readCart = Effect.fnUntraced(function* (owner: string, language: string) {
   const { sql, batch } = yield* Database;
   const { currency } = yield* shopOfSite;
-  const [carts, rows] = yield* batch([
-    sql<{ code: string | null; order_id: string | null }>`SELECT code, order_id FROM shop_carts
-      WHERE owner = ${owner}`,
-    sql<LineRow>`SELECT * FROM shop_cart_lines WHERE owner = ${owner} ORDER BY added_at, id`,
+  const [carts, items] = yield* batch([
+    sql`SELECT code, order_id FROM shop_carts WHERE owner = ${owner}`,
+    sql`SELECT * FROM shop_cart_lines WHERE owner = ${owner} ORDER BY added_at, id`,
   ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  const { code = null, order_id: order = null } = carts[0] ?? {};
+  const [cart] = yield* checkCarts(carts);
+  const code = cart?.code ?? null;
+  const order = cart?.order_id ?? null;
+  const rows = yield* checkLines(items);
   const offered = yield* offeredBy(
     rows.map(({ product }) => product),
     language,
@@ -49,7 +57,7 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
       /** `null` for something that isn't sold any more. The title is then the last one. */
       offered: now,
       title: now?.title ?? row.title,
-      options: now?.options ?? readOptions(row.options),
+      options: now?.options ?? row.options,
       /** How many of these the buyer can have. */
       given: stock?.given ?? 0,
       comesOn: stock?.comesOn ?? null,

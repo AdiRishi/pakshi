@@ -21,8 +21,8 @@ async function sellThree(jumpers = 9) {
   return { shop, asha, id, order, jumper, stock, jumpers: jumpersOf ?? "", scarf: scarfOf ?? "" };
 }
 
-it("sends an order in two parcels, and writes to the buyer about each", async () => {
-  const { shop, asha, id, order, jumpers } = await sellThree();
+it("charges postage once and gives the buyer a tracking number for each parcel", async () => {
+  const { shop, asha, id, order, jumpers, scarf } = await sellThree();
   const waiting = async () =>
     (await shop.staff("orders.list", { show: "to_send", search: null, cursor: null })).items;
   const items = [{ line: jumpers, quantity: 1 }];
@@ -51,12 +51,26 @@ it("sends an order in two parcels, and writes to the buyer about each", async ()
   expect(shop.emails.at(-1)?.text).toContain("AB2");
   expect(shop.emails.at(-1)?.text).not.toContain("another parcel");
   expect(await page()).toMatch(/AB1 Parcel 2 Moor jumper, S Scarf Tracking number: AB2/u);
+  const parcels = [
+    { number: 1, tracking: "AB1", things: [{ line: jumpers, quantity: 1 }] },
+    {
+      number: 2,
+      tracking: "AB2",
+      things: [
+        { line: jumpers, quantity: 1 },
+        { line: scarf, quantity: 1 },
+      ],
+    },
+  ];
+  expect(await asha.order(id)).toMatchObject({
+    status: "sent",
+    delivery: pounds(395),
+    total: pounds(5395),
+    parcels,
+  });
   await shop.advance(31 * day);
   expect(await page()).not.toMatch(/AB1|AB2|Leeds/u);
-  expect(await order()).toMatchObject({
-    status: "sent",
-    parcels: [{ number: 1 }, { number: 2, things: [{ quantity: 1 }, { quantity: 1 }] }],
-  });
+  expect(await order()).toMatchObject({ status: "sent", paid: pounds(5395), parcels });
 });
 
 it("leaves what isn't there for a later parcel", async () => {

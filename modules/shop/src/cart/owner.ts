@@ -1,6 +1,15 @@
 import { CurrentAccount } from "@repo/accounts";
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+const readOwners = rowsOf(Schema.Struct({ owner: Schema.String }));
+
+export const cartOfOrder = Effect.fnUntraced(function* (order: string) {
+  const { sql } = yield* Database;
+  const [cart] = yield* readOwners(sql`SELECT owner FROM shop_carts WHERE order_id = ${order}`);
+  return cart;
+});
 
 /** Whoever asks: the ID of their account, or of their browser as long as they aren't signed in. */
 export const currentBuyer = Effect.gen(function* () {
