@@ -428,7 +428,7 @@ it("preserves the unused monthly credit quoted for an annual upgrade after a res
     credit: money(812),
   });
   expect(await asha.plans()).toMatchObject([
-    { every: "year", paidUntil: { $date: "2028-03-20T09:00:00.000Z" } },
+    { every: "year", renewal: "held", paidUntil: { $date: "2028-03-20T09:00:00.000Z" } },
   ]);
 });
 
@@ -451,7 +451,7 @@ it("leaves an upgrade unresolved when the original quote time was lost", async (
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: upgrade.id, words: expect.stringContaining("£111.89") },
   ]);
-  expect(await asha.plans()).toMatchObject([{ every: "month", renewal: "by_link" }]);
+  expect(await asha.plans()).toMatchObject([{ every: "month", renewal: "held" }]);
   expect(await site.staff("money.payment", { id: upgrade.id })).toMatchObject({ link: null });
   expect(asha.checkoutIn(await asha.agree(upgrade.url))).toBeNull();
   expect(await site.bank.refunds()).toEqual([]);
