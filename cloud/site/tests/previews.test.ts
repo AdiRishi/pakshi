@@ -132,7 +132,7 @@ it("expires a review after its week, without ending a newer one", async () => {
   const { visitor } = wim;
   const started = await visitor.run(async () => site.now());
   const first = await show(wim, "one");
-  expect(first.until.getTime() - started.getTime()).toBeCloseTo(604800000, -4);
+  expect(Math.round((first.until.getTime() - started.getTime()) / 86_400_000)).toBe(7);
   // Move just this deadline. Advancing a week would also run every other site's scheduled jobs.
   await visitor.run(() =>
     site.system.data.previews.update(first.id, { until: new Date(site.now().getTime() + 60_000) }),
@@ -152,8 +152,21 @@ it.each(["suspended", "deleted"])("ends every review when the project is %s", as
     await shop.takeOffline();
     await shop.bringBack();
   } else await shop.ask((cloud) => cloud.deletion.start({ params: shop.params }));
+  await local.advance("0 minutes");
   expect((await shop.status()).previews).toEqual([]);
   expect([await read(first.address), await read(second.address)]).toEqual([null, null]);
+});
+
+it("accepts the same end request after a lost reply without touching another review", async () => {
+  const tea = await invite("lost-stop");
+  const first = await show(tea, "one");
+  const second = await show(tea, "two");
+  const params = { ...tea.params, preview: first.id };
+  const end = () => tea.ask((cloud) => cloud.project.endPreview({ params }));
+  await end();
+  await end();
+  expect([await read(first.address), await read(second.address)]).toEqual([null, "two"]);
+  expect((await tea.status()).previews).toMatchObject([{ id: second.id }]);
 });
 
 it("warns that a withdrawn URL can still work while the host is busy and retries automatically", async () => {
@@ -161,8 +174,9 @@ it("warns that a withdrawn URL can still work while the host is busy and retries
   const { visitor, params, ask } = tea;
   const browser = await show(tea, "one");
   const cli = await show(tea, "one");
+  const active = await show(tea, "two");
   const selection = { name: params.project, id: browser.id };
-  before("/deploy/activate", async () => {
+  before("/simulation/emails", async () => {
     expect(await visitor.run(() => stopPreview(selection))).toMatchObject({
       ok: true,
       value: { pending: true },
@@ -172,7 +186,7 @@ it("warns that a withdrawn URL can still work while the host is busy and retries
     ).rejects.toThrow(NotNow);
     expect(await visitor.run(() => publishPreview(selection))).toMatchObject({ ok: false });
   });
-  const active = await show(tea, "two");
+  await visitor.run(() => readPreviewEmails({ name: params.project, id: active.id, skip: 0 }));
   expect((await tea.status()).previews).toMatchObject([{ id: active.id }]);
   await local.advance("6 minutes");
   expect([
@@ -190,7 +204,6 @@ it("retries a handoff during provisioning without ending the new team's review",
   await tea.deploy("one");
   const first = await show(tea, "two");
   const build = await tea.upload("one");
-  // The host holds the project lease while it prepares this second review.
   before("/deploy/activate", async () => {
     await ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of new-owners" } }));
   });

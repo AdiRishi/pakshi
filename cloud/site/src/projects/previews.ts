@@ -1,6 +1,6 @@
 import { NoProject, Refused } from "@repo/cloud-contract";
 import { mostPreviews } from "@repo/cloud-projects/rules";
-import type { BatchOf, ChangesOf } from "pakshi";
+import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
 import { asLongAsAllowed, noted } from "../deeds/note";
@@ -163,15 +163,21 @@ export async function previewEmails(asked: Asked, id: string, skip: number) {
   );
 }
 
-export async function endPreview(asked: Asked, id: string) {
-  await asLongAsAllowed(asked, () =>
-    site.system.batch((data) => {
-      authorize(data, asked);
-      data.previews.update(id, { until: site.now() }, { if: { projectId: asked.id } });
-    }),
-  );
-  return tryClear(asked, id);
-}
+export const endPreview = (asked: Asked, id: string) =>
+  asLongAsAllowed(asked, async () => {
+    try {
+      await site.system.batch((data) => {
+        authorize(data, asked);
+        data.previews.update(id, { until: site.now() }, { if: { projectId: asked.id } });
+      });
+    } catch (error) {
+      if (!refused(error, "not_found")) throw error;
+      // A retry can find the review gone. The same error can mean the caller lost access.
+      await site.system.batch((data) => authorize(data, asked));
+      return { pending: false };
+    }
+    return tryClear(asked, id);
+  });
 
 type HostProject = Pick<Project, "id" | "name">;
 
