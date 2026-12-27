@@ -122,6 +122,11 @@ export const words = inLanguages({
     autoReply: "Automatic reply",
     autoReplyWhy:
       "An email to whoever filled in the form, in their language. What they typed is only repeated if it can be a name, so that nobody sends links to others with it.",
+    openReply: "Open in Emails",
+    siteReply: (question: string) => `The site sends this reply to the address from “${question}”.`,
+    inactiveReply: "Previous reply (inactive)",
+    inactiveWhy:
+      "If the site stops specifying a reply for this form, visitors will get this one again.",
     replies: "Write back at once",
     repliesHint: (question: string) => `It goes to the address from “${question}”.`,
     noAddressAsked:
@@ -288,6 +293,11 @@ export const words = inLanguages({
     autoReply: "Réponse automatique",
     autoReplyWhy:
       "Un e-mail à la personne qui a rempli le formulaire, dans sa langue. Ce qu'elle a écrit n'est répété que si cela peut être un nom, pour que personne n'envoie ainsi des liens à d'autres.",
+    openReply: "Ouvrir dans les e-mails",
+    siteReply: (question) => `Le site envoie cette réponse à l'adresse donnée à « ${question} ».`,
+    inactiveReply: "Réponse précédente (inactive)",
+    inactiveWhy:
+      "Si le site ne précise plus de réponse pour ce formulaire, les visiteurs recevront à nouveau celle-ci.",
     replies: "Répondre aussitôt",
     repliesHint: (question) => `Il part à l'adresse donnée à « ${question} ».`,
     noAddressAsked:
