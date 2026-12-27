@@ -421,6 +421,8 @@ it("shows the paid end of a held renewal on the membership and the buyer's accou
   const held = { id: plan.id, state: "held", at };
   const list = await site.staff("money.memberships", { ...all, show: "running" });
   expect(list.items).toMatchObject([held]);
+  const ending = await site.staff("money.memberships", { ...all, show: "stopped" });
+  expect(ending.items).toMatchObject([held]);
   expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
     ...held,
     next: { what: "end", at },

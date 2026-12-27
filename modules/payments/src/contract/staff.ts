@@ -61,6 +61,7 @@ const MembershipLine = Schema.Struct({
   every: Subscription.fields.every,
   parts: Subscription.fields.parts,
   /**
+   * `held` needs buyer approval to renew after a restore.
    * `on_a_break` was paused by staff until a day. `paid_up` has paid the last part of its price, and is theirs. `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
    * on until staff have decided about money that was taken back.
    */
@@ -70,6 +71,7 @@ const MembershipLine = Schema.Struct({
     "failing",
     "paused",
     "on_a_break",
+    "held",
     "stopped",
     "paid_up",
     "over",

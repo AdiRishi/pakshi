@@ -18,6 +18,7 @@ import {
   accountOfBuyer,
   contains,
   membershipLine,
+  membershipLines,
   paymentLines,
   staffName,
   storyOf,
@@ -27,13 +28,14 @@ import { missing } from "./payments.ts";
 
 /** All of them, for whoever chooses many. */
 export const chooseMemberships = Effect.fnUntraced(function* (asked: typeof MembershipsAsked.Type) {
-  const { sql } = yield* Books;
+  const { sql, subscriptions } = yield* Books;
+  const held = sql`(paused = 0 AND paused_until IS NULL AND ${subscriptions.withoutApproval})`;
   const shown = {
     running: sql`state IN ('active', 'waiting')`,
     failing: sql`failed_at IS NOT NULL AND state = 'active' AND renews = 1
-      AND replaced_by IS NULL`,
+      AND replaced_by IS NULL AND NOT ${held}`,
     stopped: sql`state = 'active' AND (times IS NULL OR times_paid < times)
-      AND (renews = 0 OR replaced_by IS NOT NULL)`,
+      AND (renews = 0 OR replaced_by IS NOT NULL OR ${held})`,
     over: sql`state IN ('ended', 'replaced')`,
   };
   const typed = (asked.search ?? "").trim();
@@ -53,7 +55,7 @@ export const searchMemberships = Effect.fnUntraced(function* (
   const chosen = yield* chooseMemberships(asked);
   const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
   const rows = inOrderOf(ids, yield* subscriptions.find(isOneOf(sql, "id", ids)));
-  return { items: rows.map(membershipLine), nextCursor, total, seen };
+  return { items: yield* membershipLines(rows), nextCursor, total, seen };
 });
 
 export const showMembership = Effect.fnUntraced(function* ({
@@ -67,7 +69,7 @@ export const showMembership = Effect.fnUntraced(function* ({
   // Without the keys of the provider nobody is charged, and the clock looks again.
   const renewal = yield* knownRenewal(one);
   return {
-    ...membershipLine(one),
+    ...membershipLine(one, renewal.kind === "held"),
     accountId: yield* accountOfBuyer(one),
     card: renewal.kind === "automatic" ? (one.method?.label ?? null) : null,
     record: recordOf(one),

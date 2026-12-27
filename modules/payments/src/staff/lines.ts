@@ -97,7 +97,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   );
 });
 
-function stateOf(one: Subscription): MembershipLine["state"] {
+function stateOf(one: Subscription, held: boolean): MembershipLine["state"] {
   const { state, renews, failedAt, replacedBy, paused, pausedUntil } = one;
   if (state === "ended" || state === "replaced") return "over";
   if (state === "waiting") return "waiting";
@@ -105,14 +105,25 @@ function stateOf(one: Subscription): MembershipLine["state"] {
   if (!renews || replacedBy !== null) return "stopped";
   if (pausedUntil !== null) return "on_a_break";
   if (paused) return "paused";
+  if (held) return "held";
   return failedAt === null ? "active" : "failing";
 }
 
-export function membershipLine(one: Subscription): MembershipLine {
-  const state = stateOf(one);
+export const membershipLines = Effect.fnUntraced(function* (plans: readonly Subscription[]) {
+  const { sql, subscriptions } = yield* Books;
+  const ids = plans.map(({ id }) => id);
+  const held = yield* readIds(sql`SELECT id FROM payments_subscriptions
+    WHERE ${isOneOf(sql, "id", ids)} AND ${subscriptions.withoutApproval}`);
+  const onHold = new Set(held.map(({ id }) => id));
+  return plans.map((plan) => membershipLine(plan, onHold.has(plan.id)));
+});
+
+export function membershipLine(one: Subscription, held: boolean): MembershipLine {
+  const state = stateOf(one, held);
   const at = {
     waiting: one.startsAt,
     active: one.paidUntil,
+    held: one.paidUntil,
     paused: one.paidUntil,
     on_a_break: one.pausedUntil ?? one.paidUntil,
     failing: Math.max(one.paidUntil, one.owedSince ?? 0) + graceDays * day,

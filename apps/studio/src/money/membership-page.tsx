@@ -102,7 +102,7 @@ function OneMembership({ membership }: { membership: Membership }) {
                   </TextLink>
                 ),
               ],
-              [text.card, canStop && (card ?? text.noCard)],
+              [text.card, canStop && state !== "held" && (card ?? text.noCard)],
               [
                 text.for,
                 record && (
