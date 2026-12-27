@@ -15,8 +15,9 @@ site.action("homework", "answer", {
       label: "A recording of mine",
     }),
   },
-  async run({ record: { id, accountId, who }, input }) {
-    if (!input.answer && !input.answerRecording) return "Write something or add a recording first.";
+  async run({ record: { id, accountId, who }, input, refuse }) {
+    if (!input.answer?.trim() && !input.answerRecording)
+      return refuse("Write something or add a recording first.");
     const account = await site.system.accounts.get({ id: accountId });
     await site.system.data.homework.update(id, { ...input, answered: true });
     if (account)
