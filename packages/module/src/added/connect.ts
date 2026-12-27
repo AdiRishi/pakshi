@@ -12,6 +12,7 @@ import * as Scope from "effect/Scope";
 import type { Statement } from "effect/sql/Statement";
 
 import { Database, InTransaction } from "../database/database.ts";
+import { ModuleInput } from "../operations/run.ts";
 import { Refusal } from "../refusal.ts";
 import type { InstallableModule } from "./definition.ts";
 import { faultInNames } from "./names.ts";
@@ -81,12 +82,11 @@ const servicesOf = ({ storage, address }: AddedHost) => {
         ask: Effect.fnUntraced(function* (name, input, schemas) {
           const { ask } = yield* plain;
           const isInside = yield* InTransaction;
-          const sent = yield* Effect.orDie(
-            Schema.encodeUnknownEffect(Schema.toCodecJson(schemas.input))(input),
-          );
-          const answer = yield* valueOf(yield* fromNow(() => ask(name, sent, { isInside })));
-          return yield* Effect.orDie(
-            Schema.decodeEffect(Schema.toCodecJson(schemas.output))(answer),
+          return yield* new ModuleInput(input, schemas).viaJson((sent) =>
+            Effect.flatMap(
+              fromNow(() => ask(name, sent, { isInside })),
+              valueOf,
+            ),
           );
         }),
       });

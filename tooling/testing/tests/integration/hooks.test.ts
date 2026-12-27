@@ -99,7 +99,7 @@ it("refuses a hook answer that expects a different member identifier", async () 
     answers: [answerTo(byId, "left", ({ id }) => Effect.succeed(`Removed ${id}`))],
   });
   expect(await choir.ask("members.leave", { name: "Asha" })).toMatchObject({
-    refused: { code: "invalid" },
+    refused: { code: "invalid", message: expect.stringMatching(/\bid\b/u) },
   });
 });
 

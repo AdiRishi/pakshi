@@ -1,11 +1,10 @@
-import * as Effect from "effect/Effect";
+import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
-import { type Failure, onlyRefusals } from "../calls/failure.ts";
-import { Refusal } from "../refusal.ts";
+import type { Failure } from "../calls/failure.ts";
 import type { AnyHooks, AnyOperations, Contract, Hook } from "./operation.ts";
-import { type Runnable, runnable, type RunValues } from "./run.ts";
+import { type Runnable, runnable, type RunValues, checkedHandler } from "./run.ts";
 
 /**
  * A moment at which other modules join in, such as when an account is erased. They do it in the same
@@ -53,10 +52,7 @@ export const answerTo = <Hooks extends AnyHooks, Name extends keyof Hooks & stri
   return {
     hook,
     after,
-    run: (input) =>
-      input.matches(schemas.input)
-        ? onlyRefusals(handler(input.value))
-        : Effect.fail(new Refusal({ code: "invalid", message: `Invalid input for ${hook}.` })),
+    run: checkedHandler(schemas.input, handler),
     // Only then, because what a hook gives back can be something that isn't JSON.
     runAsJson: (input) =>
       runnable<Hooks[Name]["input"]["Type"], Hooks[Name]["output"]["Type"], Services>(

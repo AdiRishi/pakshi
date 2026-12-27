@@ -86,7 +86,10 @@ export const fileRoutes = HttpRouter.use(
     const mayOpen = Effect.fnUntraced(function* (id: string) {
       if (yield* hasProof(id)) return true;
       if (!(yield* Call).visitor?.session) return false;
-      const owners = (yield* usersOf([id])).map(({ owner }) => owner);
+      const owners = (yield* usersOf([id])).map(({ owner }) => ({
+        collection: owner.collection,
+        id: owner.id,
+      }));
       const answers = yield* Effect.provideContext(tell(files, "opens", { owners }), services);
       return answers.includes(true);
     });

@@ -93,6 +93,7 @@ const wishes = contract("acme-wishes", {
       input: {
         book: Schema.String,
         to: Schema.String,
+        deposit: Schema.optionalKey(Schema.Int),
         how: Schema.Literals(["well", "badly", "by fire"]),
       },
       output: Schema.Struct({ left: Schema.Int }),
@@ -127,10 +128,11 @@ const wishesModule: Module<GivenServices> = defineModule(wishes, {
     ],
   ],
   handlers: {
-    grant: Effect.fnUntraced(function* ({ book, to, how }) {
+    grant: Effect.fnUntraced(function* ({ how, ...loan }) {
+      const { book } = loan;
       const { sql } = yield* Database;
       yield* sql`DELETE FROM acme_wishes_books WHERE book = ${book}`;
-      yield* ask(books, "lend", { book, to });
+      yield* ask(books, "lend", loan);
       if (how === "by fire") yield* ask(books, "burn", {});
       if (how === "badly")
         return yield* new Refusal({ code: "condition", message: "It fell down." });
@@ -220,6 +222,13 @@ it("saves what a module of the site and one of Pakshi write together, or nothing
     { book: "After Emma" },
     { book: "Dune" },
   ]);
+});
+
+it("refuses a deposit the installed module passes to a lender that does not accept one", async () => {
+  const call = asking(await openLibrary());
+  await expect(
+    call("acme-wishes.grant", { book: "Emma", to: "Asha", how: "well", deposit: 500 }),
+  ).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("deposit") });
 });
 
 it("lets it join in at a hook, and undoes everything if it refuses or waits there", async () => {

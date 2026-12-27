@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
-import { decodeInput, invalidInput } from "../calls/input.ts";
+import { checkValues, decodeInput, invalidInput } from "../calls/input.ts";
 import type { Refusal } from "../refusal.ts";
 import type { AboutOperation, AnyOperation } from "./operation.ts";
 
@@ -23,18 +23,10 @@ export type Input = Schemas["input"]["Type"];
 export class ModuleInput {
   readonly #schemas: Schemas;
   readonly value: unknown;
-  #checked?: Schemas["input"];
 
   constructor(value: Input, schemas: Schemas) {
     this.value = value;
     this.#schemas = schemas;
-  }
-
-  matches<A extends Input>(schema: Schema.Codec<A, unknown>): this is { readonly value: A } {
-    if (this.#checked === schema) return true;
-    if (!Schema.is(schema)(this.value)) return false;
-    this.#checked = schema;
-    return true;
   }
 
   viaJson<Services>(run: Runnable<Services>["run"]) {
@@ -58,6 +50,14 @@ export interface RunnableOperation<Services> extends Runnable<Services> {
   readonly schemas: Schemas;
   readonly runValues: RunValues<Services>;
 }
+
+export const checkedHandler = <A extends Input, Services>(
+  schema: Schema.Codec<A, unknown>,
+  handler: (input: A) => Effect.Effect<unknown, Failure, Services | Call>,
+): RunValues<Services> => {
+  const check = checkValues(schema);
+  return ({ value }) => onlyRefusals(Effect.flatMap(check(value), handler));
+};
 
 /** Checks what somebody sent, does it, and writes the answer as JSON. */
 export const runnable = <Input, Output, Services>(
