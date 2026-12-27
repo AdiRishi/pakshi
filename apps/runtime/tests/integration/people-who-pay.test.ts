@@ -36,6 +36,12 @@ const stable = siteOf({
   },
 });
 
+const appSchool = siteOf({
+  ...stable,
+  pages: { signIn: "/login" },
+  accounts: { join: "app", fields: {}, signInWith: [] },
+});
+
 const withoutPayments = Struct.omit(stable, ["payments"]);
 
 /** The site asks for a place in the stable, every month: for a visitor who is signed in, or by itself. */
@@ -219,13 +225,8 @@ it("keeps a course for somebody who has never signed in and whose bill another o
   ]);
 });
 
-async function buyCourse(staff: Studio, email: string) {
-  const { ok } = await startPlace({
-    title: "Riding course",
-    every: null,
-    opens: { courses: "all" },
-    buyer: { name: "Ines", email, place: null },
-  });
+async function payInCash(staff: Studio, sale: Parameters<typeof startPlace>[0]) {
+  const { ok } = await startPlace({ ...sale, every: null });
   assert.isDefined(ok);
   await staff.call("money.record", {
     payment: ok.id,
@@ -235,6 +236,13 @@ async function buyCourse(staff: Studio, email: string) {
   });
   return ok.id;
 }
+
+const buyCourse = (staff: Studio, email: string) =>
+  payInCash(staff, {
+    title: "Riding course",
+    opens: { courses: "all" },
+    buyer: { name: "Ines", email, place: null },
+  });
 
 it("keeps a guest's paid course and notes on the existing app account after verification", async () => {
   await openSite({
@@ -292,11 +300,7 @@ it("keeps a guest's paid course and notes on the existing app account after veri
 });
 
 it("includes every merged guest ID in backup erasures when the app deletes a user", async () => {
-  await openSite({
-    ...stable,
-    pages: { signIn: "/login" },
-    accounts: { join: "app", fields: {}, signInWith: [] },
-  });
+  await openSite(appSchool);
   const staff = await openAsOwner();
   const deployer = await openDeployer(studioAddress);
   const user = { id: "user_ines", email: "ines@home.example", emailVerified: false };
@@ -326,12 +330,47 @@ it("includes every merged guest ID in backup erasures when the app deletes a use
   expect((await handlersSeen()).slice(before)).toEqual(["event:account.deleted:Hear it"]);
 });
 
+it.each([
+  ["a", "b"],
+  ["b", "a"],
+])(
+  "removes a guest buyer's details on restore with guest ID %s and app ID %s",
+  async (guestId, appId) => {
+    await openSite(appSchool);
+    const staff = await openAsOwner();
+    const email = "ines@home.example";
+    const kit = (name: string, address: string) =>
+      payInCash(staff, { title: "Clay kit", buyer: { name, email: address, place: null } });
+    const ines = await kit("Ines", email);
+    const lou = await kit("Lou", "lou@home.example");
+
+    // The backup predates verification. Both profiles have the address, but the kit has only the email.
+    await rows(
+      `INSERT INTO accounts (id, user_id, email, may_sign_in, created_at, updated_at)
+       VALUES (?, NULL, ?, 0, datetime('now'), datetime('now')),
+              (?, 'user_ines', ?, 1, datetime('now'), datetime('now'))`,
+      guestId,
+      email,
+      appId,
+      email,
+    );
+    await rows("INSERT INTO accounts_erased VALUES (?), (?)", guestId, appId);
+    await rows("CREATE TABLE pakshi_restored (id TEXT)");
+    await openSite(appSchool);
+
+    expect(await staff.call("money.payment", { id: ines })).toMatchObject({
+      standing: "paid",
+      amount: { $money: [1000, "GBP"] },
+      buyer: { name: null, email: null },
+    });
+    expect(await staff.call("money.payment", { id: lou })).toMatchObject({
+      buyer: { name: "Lou", email: "lou@home.example" },
+    });
+  },
+);
+
 it("keeps a plan and its payments with the app user after an address change", async () => {
-  await openSite({
-    ...stable,
-    pages: { signIn: "/login" },
-    accounts: { join: "app", fields: {}, signInWith: [] },
-  });
+  await openSite(appSchool);
   const user = { id: "user_ann", email: "ann@home.example", emailVerified: true };
   const { ok } = await startPlace({}, user);
   const deployer = await openDeployer(studioAddress);

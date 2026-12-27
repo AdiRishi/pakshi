@@ -82,6 +82,8 @@ export const erasedIds = Effect.gen(function* () {
 /** Runs the same hooks as an erasure, without telling the site's code a second time. */
 export const eraseAgain = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const people = yield* readIds(sql`SELECT id FROM accounts_erased INNER JOIN accounts USING (id)`);
+  // Before verification, an app profile can share the guest's address but cannot erase purchases by email.
+  const people = yield* readIds(sql`SELECT id FROM accounts_erased INNER JOIN accounts USING (id)
+    ORDER BY accounts.user_id IS NULL`);
   for (const person of people) yield* erase(person.id, undefined, true);
 });
