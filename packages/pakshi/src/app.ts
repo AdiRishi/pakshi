@@ -31,8 +31,12 @@ interface HandlerContext {
 /** A handler without a visitor. Every app has its own types for the three. */
 type Handler = (event: never, env: never, context: never) => void;
 
-// Method syntax accepts Cloudflare's narrower incoming Request as well as the Requests built for forms.
-interface Handlers<Incoming extends Request, Env, Execution> {
+// An app with DOM globals can import Cloudflare's Request. Even their header iterators differ.
+interface AppRequest extends Pick<Request, "method" | "url"> {
+  readonly headers: Pick<Headers, "get" | "has">;
+}
+
+interface Handlers<Incoming extends AppRequest, Env, Execution> {
   fetch(request: Incoming, env: Env, context: Execution): Promise<Response> | Response;
   readonly scheduled?: Handler;
   readonly queue?: Handler;
@@ -116,7 +120,7 @@ interface AppWorker {
    * else. The wrapped `fetch` takes the Worker's request, environment and context and always returns
    * a promise.
    */
-  readonly withPakshi: <Given, Incoming extends Request, Env, Execution>(
+  readonly withPakshi: <Given, Env, Execution, Incoming extends AppRequest = Request>(
     handlers: Given & Handlers<Incoming, Env, Execution>,
     options?: Options<Env>,
   ) => Wrapped<Given, Incoming, Env, Execution>;
@@ -222,9 +226,9 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
   }
 
   function withPakshi<Given, Env, Execution>(
-    handlers: Given & Handlers<Request, Env, Execution>,
+    handlers: Given & Handlers<AppRequest, Env, Execution>,
     options?: Options<Env>,
-  ): Wrapped<Given, Request, Env, Execution> {
+  ): Wrapped<Given, AppRequest, Env, Execution> {
     const visitor = options?.visitor;
     if (joined.definition.accounts?.join === "app" && !visitor)
       throw new Error(
