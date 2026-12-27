@@ -286,7 +286,7 @@ export const claimRecords = Effect.fnUntraced(function* ({
 }) {
   if (!person) return;
   const { sql, batch } = yield* Database;
-  const collections = yield* Collections.all;
+  const collections = yield* includingEarlier;
   const changes = [
     sql`UPDATE pakshi_imported SET account_id = ${account} WHERE account_id = ${person}`,
   ];
