@@ -45,34 +45,39 @@ export function Previews() {
   const { previews, live } = useSite();
   const text = useWords(words);
   const [leaving, setLeaving] = useState<readonly Preview[]>([]);
-  // The page of a new site says itself how the first one is made.
-  if (!live && !previews.length && !leaving.length) return null;
   return (
-    <Section title={text.title} description={previews.length ? text.why : text.noneWhy}>
-      {leaving.map((preview) => (
-        <Notice key={preview.id} tone="waiting" title={text.ended(shortBuild(preview))}>
-          <p>{text.leaving}</p>
-          <p className="wrap-anywhere">{new URL(preview.address).host}</p>
-        </Notice>
-      ))}
-      {previews.length ? (
-        <ul className="divide-border divide-y">
-          {previews.map((preview) => (
-            <li
-              key={preview.id}
-              className="border-border grid grid-cols-[minmax(0,1fr)] gap-3 py-4 first:border-t last:pb-0"
-            >
-              <Review
-                preview={preview}
-                onLeaving={() => setLeaving((before) => [...before, preview])}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <CopyText text="npx pakshi preview" label={text.copyCommand} />
+    <>
+      {/* It stays while it is empty, also without a gap, or nobody hears a warning that comes. */}
+      <div className="grid gap-3 empty:absolute" aria-live="polite">
+        {leaving.map((preview) => (
+          <Notice key={preview.id} tone="waiting" title={text.ended(shortBuild(preview))}>
+            <p>{text.leaving}</p>
+            <p className="wrap-anywhere">{new URL(preview.address).host}</p>
+          </Notice>
+        ))}
+      </div>
+      {(live || previews.length > 0) && (
+        <Section title={text.title} description={previews.length ? text.why : text.noneWhy}>
+          {previews.length ? (
+            <ul className="divide-border divide-y">
+              {previews.map((preview) => (
+                <li
+                  key={preview.id}
+                  className="border-border grid grid-cols-[minmax(0,1fr)] gap-3 py-4 first:border-t last:pb-0"
+                >
+                  <Review
+                    preview={preview}
+                    onLeaving={() => setLeaving((before) => [...before, preview])}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <CopyText text="npx pakshi preview" label={text.copyCommand} />
+          )}
+        </Section>
       )}
-    </Section>
+    </>
   );
 }
 
@@ -201,6 +206,7 @@ function Publish({ preview, about }: { readonly preview: Preview; readonly about
     const [site, plan] = await Promise.all([openSite({ name }), planPreview({ name, id })]);
     const chosen = site.previews.find((one) => one.id === id);
     if (!chosen) throw new SaysNo(text.gone);
+    if (site.working !== null) throw new SaysNo(text.busy(name));
     await askAndRun(
       {
         kind: "publish",
@@ -209,7 +215,7 @@ function Publish({ preview, about }: { readonly preview: Preview; readonly about
         confirm: text.publish,
       },
       async () => {
-        await orSay(run)({ name, id });
+        await orSay(run)({ name, id, replaces: site.live?.release ?? null });
       },
     );
   }

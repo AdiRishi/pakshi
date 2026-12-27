@@ -51,6 +51,8 @@ export const words = inLanguages({
       `${place} in ${count === 1 ? "1 entry" : `${count} entries`}`,
     publishSecrets:
       "If it needs a secret that isn't set, nothing goes online, and this page says which.",
+    busy: (site: string) =>
+      `Another change of ${site} is on its way, so nothing was published. Wait until it is done, then look at the preview again.`,
     gone: "This preview has ended. Nothing was published.",
 
     more: (preview: string) => `More for ${preview}`,
@@ -113,6 +115,8 @@ export const words = inLanguages({
     inEntries: (place, count) => `${place} dans ${count === 1 ? "1 entrée" : `${count} entrées`}`,
     publishSecrets:
       "S'il lui faut un secret qui n'est pas enregistré, rien n'est mis en ligne, et cette page dit lequel.",
+    busy: (site) =>
+      `Un autre changement est en route pour ${site}, donc rien n'a été publié. Attendez qu'il soit terminé, puis regardez de nouveau l'aperçu.`,
     gone: "Cet aperçu est terminé. Rien n'a été publié.",
 
     more: (preview) => `Plus pour ${preview}`,

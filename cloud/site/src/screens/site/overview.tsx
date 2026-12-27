@@ -44,7 +44,7 @@ export function Overview() {
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid min-w-0 gap-4">
         <Now />
-        {!isOffline && <Previews />}
+        {!isOffline && <Previews key={name} />}
         {isNew && site.previews.length === 0 && (
           <>
             <StartAgent />

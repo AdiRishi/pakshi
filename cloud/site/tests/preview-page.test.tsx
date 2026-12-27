@@ -20,7 +20,7 @@ it("offers every open review of a site before its launch, and says what came onl
   }
   expect(before.text.match(/Publish this build/gu)).toHaveLength(2);
 
-  await visitor.run(() => publishPreview({ name: params.project, id: first.id }));
+  await visitor.run(() => publishPreview({ name: params.project, id: first.id, replaces: null }));
   await local.advance("0 minutes");
   const after = await draw(visitor, "/sites/oolong-site");
   expect(after.text).toContain(`Build ${first.build.slice(0, 8)} Online now`);
