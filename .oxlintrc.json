@@ -151,6 +151,10 @@
   },
   "overrides": [
     {
+      "files": ["**/src/**"],
+      "rules": { "pakshi/no-never-assertion": "error" }
+    },
+    {
       "files": ["**/tests/**"],
       "rules": {
         "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }]

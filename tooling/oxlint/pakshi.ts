@@ -77,7 +77,27 @@ const noUncheckedRows = defineRule({
   }),
 });
 
+const noNeverAssertion = defineRule({
+  meta: {
+    type: "problem",
+    messages: {
+      unchecked:
+        "Casting to never makes a value fit every type. Check the value or fix the signature.",
+    },
+  },
+  create: (context) => ({
+    TSNeverKeyword(node) {
+      if (node.parent.type === "TSAsExpression" || node.parent.type === "TSTypeAssertion")
+        context.report({ node, messageId: "unchecked" });
+    },
+  }),
+});
+
 export default eslintCompatPlugin({
   meta: { name: "pakshi" },
-  rules: { "no-sql-in-insert": noSqlInInsert, "no-unchecked-rows": noUncheckedRows },
+  rules: {
+    "no-sql-in-insert": noSqlInInsert,
+    "no-unchecked-rows": noUncheckedRows,
+    "no-never-assertion": noNeverAssertion,
+  },
 });
