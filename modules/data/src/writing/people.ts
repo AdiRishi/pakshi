@@ -24,10 +24,12 @@ export function followPeople(
   },
 ) {
   const all = pointingOf(definition);
+  const cleared = all.filter(
+    ({ to, whenDeleted }) => whenDeleted === "clear" && names.includes(to),
+  );
   return {
-    steps: all
-      .filter(({ to, whenDeleted }) => whenDeleted === "clear" && names.includes(to))
-      .map(({ to, clear }): Step => ({ text: clear(deletedOf(to), now) })),
+    cleared: new Set(cleared.map(({ to }) => to)),
+    steps: cleared.map(({ to, clear }): Step => ({ text: clear(deletedOf(to), now) })),
     rules: all
       .filter(({ to, whenDeleted }) => whenDeleted === "refuse" && stoppable.includes(to))
       .map(({ field, label, to, find }): Step => {

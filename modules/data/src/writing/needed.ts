@@ -1,3 +1,4 @@
+import { accounts } from "@repo/accounts/contract";
 import { Database, Refusal, rowsOf, tell } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -54,11 +55,17 @@ export const refuseGoing = Effect.fnUntraced(function* (names: readonly RecordNa
  * The end of every change. Other modules hear last what went: every rule was checked by then, and what
  * they change themselves finds the tables of this change empty.
  */
-export const finish = Effect.fnUntraced(function* (collections: SiteCollections) {
+export const finish = Effect.fnUntraced(function* (
+  collections: SiteCollections,
+  cleared: ReadonlySet<string>,
+) {
   const { sql } = yield* Database;
   const { names, entries } = yield* findRemoved(collections);
   yield* sql`DELETE FROM pakshi_touched`;
   const going = new Set([...(yield* Going), ...names.map(keyOf)]);
+  if (cleared.size)
+    for (const subject of [...names, ...entries])
+      if (cleared.has(subject.collection)) yield* tell(accounts, "referencesChanged", { subject });
   for (const some of Arr.chunksOf(names, toldAtOnce))
     yield* Effect.provideService(tell(records, "removed", { records: some }), Going, going);
   for (const some of Arr.chunksOf(entries, toldAtOnce))

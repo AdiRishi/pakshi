@@ -5,6 +5,7 @@ import { rows } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
+  handlersSeen,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -590,4 +591,57 @@ it("lets staff put somebody into a family only if they see all that the family m
   await expect(
     hal.call("accounts.change", { id, version: next, values: { email: "hal@evil.example" } }),
   ).rejects.toMatchObject(refused);
+});
+
+it("ends access when a deletion clears family membership and keeps the gift on restore", async () => {
+  await openSite(
+    siteOf({
+      accounts: {
+        join: "anyone",
+        signInWith: ["email"],
+        fields: {
+          familyId: {
+            kind: "reference",
+            to: "families",
+            visitor: "read",
+            optional: true,
+            whenDeleted: "clear",
+          },
+        },
+      },
+      collections: {
+        families: { made: "records", fields: { name: text } },
+        courses: { made: "records", fields: { name: text } },
+      },
+      handlers: {
+        events: ["access.started", "access.ended"].map((event) => ({ event, name: "Roster" })),
+        jobs: [],
+        actions: [],
+        reports: [],
+        workflows: [],
+      },
+    }),
+  );
+  const olga = await openAsOwner("Olga");
+  const family = { collection: "families", id: "rao" };
+  await olga.call("records.create", { ...family, values: { name: "Rao" } });
+  const person = { email: "asha@home.example", familyId: family.id };
+  const { id } = await olga.call("accounts.create", { person, invite: false });
+  await askAsSite("access.share", { ...family, opens: { courses: "all" }, until: null }, null);
+  const roster = async () => {
+    await settle();
+    return (await handlersSeen()).filter((name) => name.endsWith(":Roster"));
+  };
+  const started = "event:access.started:Roster";
+  const ended = "event:access.ended:Roster";
+  expect(await roster()).toEqual([started]);
+
+  await olga.call("records.delete", { ...family, forever: false });
+  expect(await olga.call("access.list", { accountId: id })).toEqual([]);
+  expect(await roster()).toEqual([started, ended]);
+
+  await olga.call("records.bring_back", family);
+  const { version } = await olga.call("accounts.open", { id });
+  await olga.call("accounts.change", { id, version, values: { familyId: family.id } });
+  expect(await roster()).toEqual([started, ended, started]);
 });
