@@ -34,6 +34,11 @@ export default async function seed({ site, staff, importFolder }) {
     person: { name: "Asha Roy", email: "asha@example.com", partnerId: school.id },
     invite: false,
   });
+  await staff.call("records.create", {
+    collection: "shifts",
+    id: crypto.randomUUID(),
+    values: { name: "Packing", time: "09:00", places: 1 },
+  });
 
   async function referral(values, action, input = {}) {
     const collection = "referrals";
@@ -99,9 +104,12 @@ export default async function seed({ site, staff, importFolder }) {
     steps: [
       "In Studio, open Reports, then What is on the shelves. A3 has six tins of tuna.",
       `Sign in at ${new URL("/sign-in", site)} as ravi@example.com. Use the code in this terminal.`,
+      "Under Volunteer shifts, choose Reserve a place for Packing. Look for Reserved.",
+      "In Studio, open Day to day, then Shift bookings. Open Ravi Patel and choose Save attendance.",
+      "Tick Present and save. Reload the warehouse page to see Present.",
       "Open Sam Pascoe. Check No nuts and No cooker. Choose Packed to use the last six tins.",
       "Open Van 1 and choose Delivered. Sam's stop should say delivered.",
-      "Refresh the Studio report. A3 is empty. On the public site, the tuna shelf has five gaps.",
+      "Reopen the shelves report. A3 is empty. On the public site, the tuna shelf has five gaps.",
     ],
   };
 }
