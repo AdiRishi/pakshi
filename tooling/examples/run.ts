@@ -18,6 +18,7 @@ async function run(name: string) {
   }
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  process.on("SIGHUP", stop);
 
   console.log(`Preparing ${name} locally...`);
   const build = spawn(
@@ -37,19 +38,21 @@ async function run(name: string) {
     return;
   }
 
-  await using copy = await mkdtempDisposable(join(tmpdir(), `pakshi-${name}-`));
-  await copyExample(join(process.cwd(), "examples", name), copy.path);
+  await using home = await mkdtempDisposable(join(tmpdir(), `pakshi-${name}-`));
+  // Keep the Workers registry in HOME outside the files Tailwind watches.
+  const site = join(home.path, "site");
+  await copyExample(join(process.cwd(), "examples", name), site);
   if (stopped) return;
   const { PATH, TERM, TZ, LANG } = process.env;
   child = spawn(process.execPath, [join(import.meta.dirname, "serve.ts"), name], {
-    cwd: copy.path,
+    cwd: site,
     stdio: "inherit",
     env: {
       PATH,
       TERM,
       TZ,
       LANG,
-      HOME: copy.path,
+      HOME: home.path,
       CLOUDFLARE_CF_FETCH_ENABLED: "false",
       WRANGLER_SEND_METRICS: "false",
     },

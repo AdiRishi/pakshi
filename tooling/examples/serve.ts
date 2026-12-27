@@ -1,22 +1,16 @@
 import { createRequire } from "node:module";
-import { BoundSocket } from "node:net";
 import { dirname, resolve } from "node:path";
 
 import { createServer } from "vite";
 
 import { localStudio, seedExample } from "./seed.ts";
 
-function freePort() {
-  using socket = new BoundSocket();
-  return socket.address().port;
-}
-
 const name = process.argv[2];
 // TanStack reads the browser module through its real path outside this copy.
 const sdk = dirname(createRequire(resolve("package.json")).resolve("pakshi/browser"));
 const server = await createServer({
   clearScreen: false,
-  server: { port: freePort(), fs: { allow: [process.cwd(), sdk] } },
+  server: { fs: { allow: [process.cwd(), sdk] } },
 });
 try {
   await server.listen();
