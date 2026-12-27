@@ -146,17 +146,14 @@ export function Sites() {
   return (
     <Page title={text.title} {...(isLead && { mainAction: add })}>
       {offers.map(({ name, team, by }) => (
-        <div key={name} className="mb-3">
-          <Notice
-            tone="waiting"
-            title={text.offer(by, name, team)}
-            actions={[
-              { label: text.look, link: <Link to="/sites/$name/take" params={{ name }} /> },
-            ]}
-          >
-            {text.offerWhy}
-          </Notice>
-        </div>
+        <Notice
+          key={name}
+          tone="waiting"
+          title={text.offer(by, name, team)}
+          actions={[{ label: text.look, link: <Link to="/sites/$name/take" params={{ name }} /> }]}
+        >
+          {text.offerWhy}
+        </Notice>
       ))}
       <DataTable
         label={text.title}

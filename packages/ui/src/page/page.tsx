@@ -64,6 +64,7 @@ export function Page({
 }: PageProps) {
   const { texts } = useUi();
   const id = useId();
+  const content = <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{children}</div>;
   return (
     <Readable
       labelledBy={id}
@@ -120,14 +121,14 @@ export function Page({
         {tabs}
         {preview !== undefined ? (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{children}</div>
+            {content}
             <div className="sticky top-4 hidden xl:block">{preview}</div>
           </div>
         ) : aside === undefined ? (
-          children
+          content
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{children}</div>
+            {content}
             <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{aside}</aside>
           </div>
         )}

@@ -125,7 +125,7 @@ export function PaymentsPage() {
       {...(asking.action && { mainAction: asking.action })}
       tabs={<MoneyTabs />}
     >
-      <div className="mb-6 grid gap-6 empty:hidden">
+      <div className="grid gap-4 empty:hidden">
         <CannotPay />
         <AllAlerts />
       </div>

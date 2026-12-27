@@ -236,9 +236,7 @@ function Orders(props: OrdersProps) {
   };
   return (
     <Page title={names.orders} tabs={<OrderTabs />}>
-      <div className="mb-4 empty:hidden">
-        <JustDoneNotice />
-      </div>
+      <JustDoneNotice />
       <LostFilters asked={search} known={known} />
       <DataTable
         label={names.orders}

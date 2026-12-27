@@ -28,7 +28,7 @@ export function Connect() {
         <p className="font-mono text-2xl font-semibold tracking-widest">
           <output>{code}</output>
         </p>
-        <p className="mt-6 max-w-prose">{text.codeWhy}</p>
+        <p className="max-w-prose">{text.codeWhy}</p>
       </Page>
     );
   return (
