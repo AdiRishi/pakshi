@@ -108,9 +108,13 @@ export const MenuEntryDefinition = Schema.Union([
   Schema.Struct({ ...menuPath, items: below }),
   Schema.Struct({ label: MenuLabel, items: Schema.Array(MenuLinkDefinition) }),
 ]);
-export const StudioMenuItem = Schema.Union([
+const StudioScreen = Schema.Union([
   Schema.Literals(studioPages),
   Schema.Struct({ collection: Name }),
+]);
+export const StudioReplacement = Schema.Struct({ screen: StudioScreen, page: Name });
+export const StudioMenuItem = Schema.Union([
+  ...StudioScreen.members,
   Schema.Struct({ report: Name }),
   Schema.Struct({ page: Name }),
 ]);
@@ -121,6 +125,7 @@ export const StudioMenuEntry = Schema.Union([
 const StudioMenu = Schema.Array(StudioMenuEntry);
 export const StudioSchema = Schema.Struct({
   menu: optional(StudioMenu),
+  replace: optional(Schema.Array(StudioReplacement)),
   byRole: optional(
     Schema.Record(
       Name,

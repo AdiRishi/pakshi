@@ -17,8 +17,7 @@ import { lazy, Suspense } from "react";
 import { ask } from "../api.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
-import { firstPage } from "../shell/arrange.ts";
-import { linkTo, useMayOpen, useMenuItems } from "../shell/menu.tsx";
+import { linkTo, useFirstPage, useMayOpen, useMenuItems } from "../shell/menu.tsx";
 import { loadPart } from "../shell/part.ts";
 import { linkToPlace } from "../shell/places.ts";
 import { useCollection, useSite } from "../shell/site.ts";
@@ -34,7 +33,7 @@ const BeforeSelling = lazy(async () => ({ default: (await shopParts()).BeforeSel
 
 export function HomePage() {
   const { home } = getRouteApi("/studio/").useSearch();
-  const first = firstPage(useMenuItems(), useSite().opensOn);
+  const first = useFirstPage();
   return !home && first ? <Navigate {...linkTo(first)} replace /> : <Home />;
 }
 

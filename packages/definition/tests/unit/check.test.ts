@@ -318,6 +318,36 @@ it.each<[string, SiteDefinition, [string, ...string[]]]>([
     ["studio.byRole.editor.opensOn", "register"],
   ],
   [
+    "a missing replacement for the bookings list",
+    siteOf(
+      { classes, bookings },
+      { studio: { replace: [{ screen: { collection: "bookings" }, page: "register" }] } },
+    ),
+    ["studio.replace", "register"],
+  ],
+  [
+    "two pages replacing the same Studio screen",
+    siteOf(
+      {},
+      {
+        studio: {
+          replace: [
+            { screen: "visits", page: "today" },
+            { screen: "visits", page: "traffic" },
+          ],
+        },
+        handlers: {
+          ...siteOf({}).handlers,
+          pages: [
+            { name: "today", label: "Today", needs: "any staff" },
+            { name: "traffic", label: "Traffic", needs: "any staff" },
+          ],
+        },
+      },
+    ),
+    ["studio.replace", "visits", "twice"],
+  ],
+  [
     "a misspelled Studio role",
     siteOf({}, { studio: { byRole: { edtor: { opensOn: "visits" } } } }),
     ["studio.byRole.edtor", "role"],

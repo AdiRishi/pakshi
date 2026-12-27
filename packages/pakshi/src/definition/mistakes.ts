@@ -200,15 +200,24 @@ type EntryProblems<D, L extends string, Entries, IsBelow extends boolean = false
 type StudioProblems<Site extends SiteDefinition, S> = {
   readonly [O in keyof S]: O extends "menu"
     ? StudioItems<Site["data"], S[O]>
-    : O extends "byRole"
-      ? {
-          readonly [R in keyof S[O]]: R extends "owner" | StarterRole | keyof Site["roles"]
-            ? RoleNavigation<Site["data"], S[O][R]>
-            : Problem<`There is no role "${R & string}" on this site.`>;
-        }
-      : O extends "names"
-        ? S[O]
-        : Problem<`studio has no option "${O & string}". It has names, menu and byRole.`>;
+    : O extends "replace"
+      ? StudioReplacements<Site["data"], S[O]>
+      : O extends "byRole"
+        ? {
+            readonly [R in keyof S[O]]: R extends "owner" | StarterRole | keyof Site["roles"]
+              ? RoleNavigation<Site["data"], S[O][R]>
+              : Problem<`There is no role "${R & string}" on this site.`>;
+          }
+        : O extends "names"
+          ? S[O]
+          : Problem<`studio has no option "${O & string}". It has names, menu, replace and byRole.`>;
+};
+type StudioReplacements<D, Entries> = {
+  readonly [I in keyof Entries]: {
+    readonly [K in keyof Entries[I]]: K extends "screen"
+      ? StudioDestination<D, Entries[I][K]>
+      : Entries[I][K];
+  };
 };
 type RoleNavigation<D, Options> = {
   readonly [O in keyof Options]: O extends "menu"

@@ -80,11 +80,8 @@ export interface Look {
   dark?: { background: `#${string}`; accent?: `#${string}`; text?: `#${string}` };
 }
 
-type StudioItem =
-  | StudioPage
-  | { readonly collection: string }
-  | { readonly report: string }
-  | { readonly page: string };
+type StudioScreen = StudioPage | { readonly collection: string };
+type StudioItem = StudioScreen | { readonly report: string } | { readonly page: string };
 
 type StudioMenu = readonly (
   | StudioItem
@@ -177,6 +174,13 @@ export interface SiteDefinition {
      * Home stands first, and Settings last. What isn't in it is still found with Find.
      */
     menu?: StudioMenu;
+    /**
+     * Open your page at a built-in screen or collection list, as in
+     * `[{ screen: "orders", page: "kitchen" }, { screen: { collection: "candidates" }, page: "pipeline" }]`.
+     * Name the original screen in the menu. Staff who lack access to your page keep the original.
+     * Links to filtered lists and individual records still open in Studio.
+     */
+    replace?: readonly { readonly screen: StudioScreen; readonly page: string }[];
     /**
      * Choose where a role starts and what appears in its menu, as in
      * `{ tutor: { opensOn: { page: "register" } }, packer: { opensOn: "orders", menu: ["orders", "stock"] } }`.

@@ -17,12 +17,14 @@ import { Looking } from "./looking.tsx";
 import { MeProvider, useMe } from "./me.ts";
 import { useIsHere, useMenu } from "./menu.tsx";
 import { NotFound } from "./not-found.tsx";
-import { loadPart } from "./part.ts";
+import { lazyPage, loadPart } from "./part.ts";
 import { homeLink } from "./places.ts";
 import { Search } from "./search.tsx";
 import { SiteProvider, siteQuery, useSite } from "./site.ts";
 import { Unreachable } from "./unreachable.tsx";
 import { words } from "./words.ts";
+
+const SitePage = lazyPage(() => import("../own/page.tsx"), "SitePage");
 
 // Most days, somebody who opens Studio has signed in already.
 const signIn = () => loadPart(() => import("../sign-in/sign-in.tsx"));
@@ -91,7 +93,7 @@ function Studio() {
 function Opened() {
   const site = useSite();
   const { openWebsite } = useWords(words);
-  const places = useMenu();
+  const { places, replacement } = useMenu();
   const isHere = useIsHere();
   useFocusOnNewPage();
   return (
@@ -111,7 +113,9 @@ function Opened() {
       <Looking />
       <ManyWorks />
       {/* Without it, the menu would go away while the file of a page loads. */}
-      <Suspense fallback={<PageLoads />}>{isHere ? <Outlet /> : <NotFound />}</Suspense>
+      <Suspense fallback={<PageLoads />}>
+        {!isHere ? <NotFound /> : replacement ? <SitePage {...replacement} /> : <Outlet />}
+      </Suspense>
     </Frame>
   );
 }

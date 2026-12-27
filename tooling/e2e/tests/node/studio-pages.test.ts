@@ -25,17 +25,22 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
     "site.ts",
     `
     import { siteModule } from "@pakshi/module";
-    import { defineSite, field, single } from "pakshi";
+    import { defineSite, field, records, single } from "pakshi";
     export const site = defineSite({
       name: "Clinic", timeZone: "Europe/London", languages: ["en-GB"],
-      data: { home: single({ path: "/", fields: { headline: field.text({default:"Hello"}) } }) },
+      data: {
+        home: single({ path: "/", fields: { headline: field.text({default:"Hello"}) } }),
+        appointments: records({ fields: { patient: field.text() } }),
+      },
       modules: { visits: siteModule({
         id:"clinic-visits", package:"#visits", studio:{today:{label:"Today", needs:"home.read"}}
       }) },
-      roles: { reception: { label: "Receptionist", can: ["home.read"] } },
+      roles: { reception: { label: "Receptionist", can: ["home.read", "appointments.read"] } },
       studio: {
-        menu: [{page:"clinic-visits/today"}, {page:"desk"}],
-        byRole: { reception: { opensOn: {page:"desk"}, menu: [{page:"desk"}] } },
+        replace: [{ screen: { collection: "appointments" }, page: "desk" }],
+        byRole: { reception: {
+          opensOn: { collection: "appointments" }, menu: [{ collection: "appointments" }],
+        } },
       },
     });
   `,
@@ -79,8 +84,24 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   const page = await browser.newPage();
   await page.goto(studio);
   const menu = page.getByRole("navigation", { name: "Menu" });
-  await menu.getByRole("link", { name: "Reception" }).click();
+  await menu.getByRole("link", { name: "Appointments" }).click();
+  await expect(menu.getByRole("link", { name: "Reception" })).toHaveCount(0);
   const inside = page.frameLocator("main iframe");
+  await expect(inside.getByText("Private frame")).toBeVisible();
+  const appointments = new URL("/studio/records/appointments", studio);
+  await expect(page).toHaveURL(appointments.href);
+  await page.goto(appointments.href + "?source=reminder");
+  await expect(inside.getByText("Private frame")).toBeVisible();
+  await page.getByRole("link", { name: "Standard view" }).click();
+  await expect(page.getByRole("heading", { name: "Appointments" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Appointments" })).toBeVisible();
+  await page.goto(appointments.href + "?q=Nora");
+  await expect(page.getByRole("heading", { name: "Appointments" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Reception");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(appointments.href);
   await expect(inside.getByText("Private frame")).toBeVisible();
   await menu.getByRole("link", { name: "Today", exact: true }).click();
   await expect(inside.getByText("7 patients")).toBeVisible();
@@ -89,7 +110,7 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   today.searchParams.set("as", "reception");
   await page.goto(new URL("/studio/settings/roles/reception", studio).href);
   const preview = page.getByRole("list", { name: "What Receptionist sees" });
-  await expect(preview).toContainText("Reception");
+  await expect(preview).toContainText("Appointments");
   await expect(preview).not.toContainText("Today");
   await page.getByRole("button", { name: "See Studio with this role" }).click();
   await expect(inside.getByText("Private frame")).toBeVisible();
