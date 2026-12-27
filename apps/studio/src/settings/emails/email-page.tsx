@@ -21,7 +21,13 @@ import { useMe } from "../../shell/me.ts";
 import { Page } from "../../shell/page.tsx";
 import { useSiteLanguageName } from "../../shell/site.ts";
 import { words as settingsWords } from "../words.ts";
-import { emailQuery, refreshEmails, type OpenedEmail } from "./data.ts";
+import {
+  emailQuery,
+  emailsQuery,
+  emailStandingQuery,
+  refreshEmails,
+  type OpenedEmail,
+} from "./data.ts";
 import { EmailPreview } from "./preview.tsx";
 import {
   draftOf,
@@ -31,6 +37,7 @@ import {
   sentencesNow,
   shownValue,
   spotOf,
+  withDistinctLabels,
   type Place,
   type Spot,
 } from "./sentences.ts";
@@ -41,7 +48,7 @@ const route = getRouteApi("/studio/settings/emails/$id");
 export function EmailPage() {
   const { id } = route.useParams();
   const { language } = route.useSearch();
-  const query = useQuery(emailQuery(id));
+  const query = useQuery({ ...emailQuery(id), select: withDistinctLabels });
   return (
     <Loaded from={query}>
       {(email) => {
@@ -64,6 +71,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
   const { emails } = useWords(settingsWords).pages;
   const { texts, language: studioLanguage } = useUi();
   const me = useMe();
+  const standing = useQuery(emailStandingQuery);
   const client = useQueryClient();
   const navigate = route.useNavigate();
   const languageName = useSiteLanguageName();
@@ -71,6 +79,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
   const { id, title, when, places, values, languages } = email;
   const { language, outdated } = shown;
   const isFixed = places.length === 0;
+  const isSite = id.startsWith("site.");
 
   const form = useForm<Readonly<Record<Spot, string>>>({
     saved: Object.fromEntries(
@@ -94,7 +103,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
         if (tag !== undefined && tag !== language)
           await navigate({ search: { language: tag }, ignoreBlocker: true });
       };
-      // Only the note can be empty. Pakshi says something in every other place.
+      // Only the note can be empty.
       const missing = edited.filter(({ place, to }) => place !== "note" && !to.trim());
       if (missing.length) {
         await show(missing[0]?.spot);
@@ -114,7 +123,12 @@ function EmailForm({ email, shown }: EmailFormProps) {
           ),
         });
       } catch (error) {
-        if (!(error instanceof StaffRefusal) || !error.problems.length) throw error;
+        if (!(error instanceof StaffRefusal)) throw error;
+        if (error.code === "not_found") {
+          await client.invalidateQueries({ queryKey: emailsQuery.queryKey });
+          return { problem: text.unavailable };
+        }
+        if (!error.problems.length) throw error;
         // Its fields have to be there before the first mistake gets the focus.
         const wrong = error.problems.map(
           ({ path, message }) => [path.split(".").slice(1).join("/"), message] as const,
@@ -174,7 +188,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
           icon: <Send aria-hidden />,
           onAction: async () => {
             await api.call("email.send_to_myself", draftOf(email, language, sentences));
-            toast.success(text.isSent(me.email));
+            toast.success(standing.data?.state === "pretend" ? text.local : text.isSent(me.email));
           },
         },
       ]}
@@ -202,7 +216,13 @@ function EmailForm({ email, shown }: EmailFormProps) {
       preview={hasRoom ? preview : null}
     >
       {isFixed ? (
-        <Notice title={text.fixed}>{text.fixedWhy}</Notice>
+        <Notice title={text.fixed}>
+          {isSite
+            ? text.siteFixed
+            : values.some(({ name }) => name === "code")
+              ? text.fixedWhy
+              : text.safety}
+        </Notice>
       ) : (
         <div className="grid max-w-xl gap-5">
           {lost.length > 0 && (
@@ -211,7 +231,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
             </Notice>
           )}
           <Form key={language} form={form}>
-            <TextField {...fieldOf("subject")} pieces={pieces} />
+            {has("subject") && <TextField {...fieldOf("subject")} pieces={pieces} />}
             {has("heading") && <TextField {...fieldOf("heading")} pieces={pieces} />}
             {has("opening") && <LongTextField {...fieldOf("opening")} pieces={pieces} />}
             {has("note") && (
@@ -219,7 +239,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
             )}
             {has("button") && <TextField {...fieldOf("button")} hint={text.buttonHint} />}
           </Form>
-          <p className="text-muted-foreground">{text.below}</p>
+          <p className="text-muted-foreground">{isSite ? text.siteBelow : text.below}</p>
         </div>
       )}
       {!hasRoom && preview}

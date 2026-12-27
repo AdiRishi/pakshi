@@ -2,9 +2,9 @@ import { inLanguages } from "../../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
-    toBuyers: "What visitors get",
-    toBuyersWhy: "Pakshi sends these by itself. You can put them into your own words.",
-    groups: { shop: "Orders", payments: "Payments", accounts: "Signing in" },
+    automatic: "Automatic emails",
+    automaticWhy: "Open an email to preview it and see which parts you can change.",
+    groups: { site: "Site messages", shop: "Orders", payments: "Payments", accounts: "Signing in" },
     ownWords: "Your own words",
 
     logo: "Logo",
@@ -23,27 +23,37 @@ export const words = inLanguages({
     noteHint: "Such as “Collect it yourself? Ring the bell at the blue door.”",
     buttonHint: "It is only there when the email has something to open.",
     below: "Amounts, links and addresses stand below your words. They are always in the email.",
+    siteBelow: "Your site fills in the rest of the email.",
     fixed: "The words of this email are fixed",
+    siteFixed: "Your site sets the wording. You can preview this email and send yourself a copy.",
+    safety: "This notice tells people about a security change to their account.",
     fixedWhy:
       "It has a code that only its reader may know. So it always says the same, and nobody can be talked into passing the code on.",
     outdated: (places: string, count: number) =>
       `${places} ${count === 1 ? "is" : "are"} in Pakshi's words again. Yours had something in them that this email doesn't know any more.`,
     clash: "Somebody else changed this email meanwhile. Choose whose words stay, and save again.",
     done: "Email saved",
-    reset: "Back to Pakshi's words",
+    unavailable:
+      "You can no longer save this version. Copy your changes before going back to Emails.",
+    reset: "Restore original wording",
     sendToMyself: "Send it to myself",
+    local: "Test email queued for the local inbox",
     isSent: (address: string) => `The email is on its way to ${address}`,
 
     preview: "Preview",
     real: "This is the last real order.",
-    madeUp: "The names and amounts in it are made up.",
+    madeUp: "This preview uses example data.",
     subjectIs: "Subject:",
   },
   fr: {
-    toBuyers: "Ce que les visiteurs reçoivent",
-    toBuyersWhy:
-      "Pakshi envoie ces e-mails tout seul. Vous pouvez les écrire avec vos propres mots.",
-    groups: { shop: "Commandes", payments: "Paiements", accounts: "Connexion" },
+    automatic: "E-mails automatiques",
+    automaticWhy: "Ouvrez un e-mail pour voir son aperçu et les parties que vous pouvez modifier.",
+    groups: {
+      site: "Messages du site",
+      shop: "Commandes",
+      payments: "Paiements",
+      accounts: "Connexion",
+    },
     ownWords: "Vos propres mots",
 
     logo: "Logo",
@@ -63,7 +73,12 @@ export const words = inLanguages({
     buttonHint: "Il n'est là que si l'e-mail a quelque chose à ouvrir.",
     below:
       "Les montants, les liens et les adresses sont sous vos mots. Ils sont toujours dans l'e-mail.",
+    siteBelow: "Votre site complète le reste de l'e-mail.",
     fixed: "Les mots de cet e-mail sont fixes",
+    siteFixed:
+      "Votre site définit le texte. Vous pouvez voir l'aperçu de cet e-mail et vous en envoyer une copie.",
+    safety:
+      "Cet avis informe les utilisateurs d'un changement concernant la sécurité de leur compte.",
     fixedWhy:
       "Il contient un code que seul son lecteur doit connaître. Il dit donc toujours la même chose, et personne ne peut être amené à transmettre le code.",
     outdated: (places, count) =>
@@ -71,13 +86,16 @@ export const words = inLanguages({
     clash:
       "Quelqu'un d'autre a modifié cet e-mail entre-temps. Choisissez les mots à garder, puis enregistrez de nouveau.",
     done: "E-mail enregistré",
-    reset: "Revenir aux mots de Pakshi",
+    unavailable:
+      "Vous ne pouvez plus enregistrer cette version. Copiez vos modifications avant de revenir aux e-mails.",
+    reset: "Rétablir le texte d'origine",
     sendToMyself: "Me l'envoyer",
+    local: "E-mail de test prévu pour la boîte de réception locale",
     isSent: (address) => `L'e-mail est en route vers ${address}`,
 
     preview: "Aperçu",
     real: "C'est la dernière vraie commande.",
-    madeUp: "Les noms et les montants sont inventés.",
+    madeUp: "Cet aperçu utilise des données fictives.",
     subjectIs: "Objet :",
   },
 });

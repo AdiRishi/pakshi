@@ -19,16 +19,16 @@ export function EmailsPage() {
   return (
     <Page title={pages.emails} back={useBackToSettings()}>
       <div className="grid max-w-3xl gap-4">
-        {can("settings.edit") && <ToVisitors />}
+        {can("settings.edit") && <AutomaticEmails />}
         {can("staff.edit") && <WhoGetsThem />}
       </div>
     </Page>
   );
 }
 
-const groups = ["shop", "payments", "accounts"] as const;
+const groups = ["site", "shop", "payments", "accounts"] as const;
 
-function ToVisitors() {
+function AutomaticEmails() {
   const text = useWords(words);
   const emails = useQuery(emailsQuery);
   const logo = useQuery(logoQuery);
@@ -36,7 +36,7 @@ function ToVisitors() {
     <Loaded from={emails}>
       {(all) =>
         all.length > 0 && (
-          <Section title={text.toBuyers} description={text.toBuyersWhy}>
+          <Section title={text.automatic} description={text.automaticWhy}>
             <div className="grid gap-8">
               <Loaded from={logo}>{(now) => <LogoForm logo={now} />}</Loaded>
               {groups.map((group) => {

@@ -10,6 +10,13 @@ export type Spot = `${string}/${Place}`;
 export const spotOf = (language: string, place: Place): Spot => `${language}/${place}`;
 type Values = OpenedEmail["values"];
 
+/** A label must point back to just one value when the editor saves the text. */
+export function withDistinctLabels(email: OpenedEmail): OpenedEmail {
+  const { values } = email;
+  if (new Set(values.map(({ label }) => label)).size === values.length) return email;
+  return { ...email, values: values.map(({ name }) => ({ name, label: name })) };
+}
+
 const swap = (text: string, names: ReadonlyMap<string, string>) =>
   text.replaceAll(/\{([^{}]*)\}/gu, (whole, name: string) => names.get(name) ?? whole);
 
@@ -49,7 +56,9 @@ export const draftOf = (
 ) => ({
   id,
   language,
-  ...(places.length > 0 && { texts: inEveryPlace((place) => forEmail(sentences[place], values)) }),
+  ...(places.length > 0 && {
+    texts: Object.fromEntries(places.map((place) => [place, forEmail(sentences[place], values)])),
+  }),
 });
 
 export const pakshisSentences = ({ pakshis, language }: InOneLanguage, values: Values) =>
