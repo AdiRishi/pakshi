@@ -3,6 +3,7 @@ import { workerCompatibility } from "@repo/definition/hosting";
 import type { CallAnswer, Json } from "@repo/definition/wire";
 import { runtimeWorker } from "@repo/local";
 import { connectToRuntime } from "@repo/local/runtime-client";
+import { createStaffClient } from "@repo/staff-client";
 import { Miniflare } from "miniflare";
 import type { TestContext } from "vitest";
 
@@ -164,6 +165,7 @@ export async function openRuntimes(
           headers: asSite(release),
         })
       ).ok,
+    staff: createStaffClient({ send: runtime.askAsStaff }),
     settle: runtime.settle,
     ask: async (
       release: number,

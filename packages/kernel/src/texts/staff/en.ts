@@ -27,6 +27,8 @@ export const en = {
   "job.loop":
     "It set itself off again and again, so Pakshi stopped it. Whoever built the site can repair it.",
   "job.siteAdvice": "If it stays here, tell whoever built the site.",
+  "job.unavailable":
+    'This version of the site could not run "{name}". Ask the developer to restore the matching module before you try again.',
   "job.unknown": "Something that Pakshi does by itself failed",
   "job.unknownAdvice": "If it stays here, tell whoever looks after the site.",
   "job.refused": 'Whoever pressed the button was refused: "{why}"',

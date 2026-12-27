@@ -1,6 +1,7 @@
 import { type Json } from "@repo/definition/wire";
 import {
   isOfLaterRelease,
+  jobUnavailable,
   leaveToRelease,
   releaseOf,
   runTaken,
@@ -14,7 +15,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 import { calling, Host } from "./calling.ts";
-import { faultOfAdded, installed } from "./modules.ts";
+import { installed } from "./modules.ts";
 
 /** Saves a job for each schedule that is due. Before the first release is live there is none. */
 export const startSchedules = calling(
@@ -55,9 +56,7 @@ export const runJob = (job: Taken) =>
     if (!isKnown && (yield* isOfLaterRelease(job))) return yield* leaveToRelease(job);
     const run = (name: string, payload: Json) => {
       if (name === onActivation.job) return onActivation.run(payload);
-      if (!jobs.has(name) && faultOfAdded === null)
-        return log.warning("A job was left by a module that the site doesn't add any more");
-      return jobs.run(name, payload);
+      return isKnown ? jobs.run(name, payload) : jobUnavailable(name);
     };
     const release = yield* releaseOf(job);
     yield* calling(

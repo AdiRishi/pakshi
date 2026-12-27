@@ -7,6 +7,7 @@ import {
   log,
   type Refusal,
   rowsOf,
+  staffRefusal,
   transaction,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -16,6 +17,7 @@ import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { deliver, firstRetry } from "./deliver.ts";
 
 const Taken = Schema.Struct({
@@ -173,6 +175,9 @@ export const leaveToRelease = Effect.fnUntraced(function* (job: Taken) {
   yield* sql`UPDATE pakshi_jobs SET state = 'blocked_release', lease_until = NULL
     WHERE ${currentAttempt(sql, job)}`;
 });
+
+export const jobUnavailable = (name: string) =>
+  staffRefusal("condition", forStaff.said("job.unavailable", { name }));
 
 /** Longer work belongs into a workflow. */
 const longest = "10 minutes";
