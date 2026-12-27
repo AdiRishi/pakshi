@@ -16,7 +16,7 @@ export const PriceRow = ({ title, help, end, below, onOpen }: PriceRowProps) => 
     <button
       type="button"
       onClick={onOpen}
-      className="hover:bg-wash flex w-full items-center gap-4 rounded-lg px-2 py-3.5 text-left -outline-offset-2"
+      className="hover:bg-wash in-[li:first-child]:rounded-t-panel in-[li:last-child]:rounded-b-panel flex w-full items-center gap-4 px-(--ui-inset) py-3.5 text-left -outline-offset-2"
     >
       <span className="min-w-0 flex-1">
         <span className="block font-semibold wrap-anywhere">{title}</span>
