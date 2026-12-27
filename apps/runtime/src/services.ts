@@ -1,8 +1,9 @@
 import { accessServiceLayer } from "@repo/access/runtime";
 import { Auth, signedInLayer } from "@repo/accounts/runtime";
 import { Collections } from "@repo/data";
-import { emailServiceLayer } from "@repo/email/runtime";
+import { emailServiceLayer, simulatedDelivery } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
+import { pretendPrinter } from "@repo/invoices/runtime";
 import { AddedModules } from "@repo/kernel";
 import {
   deriveKey,
@@ -21,7 +22,7 @@ import {
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
 import { cloudflareMeaning, SearchIndex, wordsOnly } from "@repo/search/runtime";
-import { couriersThroughSite, shopLayer } from "@repo/shop/runtime";
+import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -29,13 +30,13 @@ import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
 import added from "./added-modules.js";
-import { Bindings, type Bound, settingValues } from "./bindings.ts";
+import { modeOf, Bindings, type Bound, settingValues } from "./bindings.ts";
 import { Releases } from "./calling.ts";
 import { delivery } from "./delivery.ts";
-import { localTools } from "./local.ts";
-import { jobVersions, modules } from "./modules.ts";
+import { jobVersions, modulesFor } from "./modules.ts";
 import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
+import { pretendProviders, previewSite } from "./simulation/index.ts";
 import { online, wholeErrors } from "./watching.ts";
 
 interface Options {
@@ -47,19 +48,25 @@ interface Options {
   readonly begin: () => void;
 }
 
-const kernelOf = ({ bound, storage, key, begin }: Options, local: ReturnType<typeof localTools>) =>
-  Layer.mergeAll(
+const kernelOf = ({ bound, storage, key, begin }: Options) => {
+  const mode = modeOf(bound);
+  const site = Site.layer({
+    ...(added.studioPages && { studioPages: added.studioPages }),
+    send: (request) => bound.SITE.fetch(request),
+    address: bound.SITE_ADDRESS,
+  });
+  return Layer.mergeAll(
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
-    Modules.layer(local ? [...modules, local.simulation] : modules, { areAll: true }),
-    AddedModules.layer(added, { storage, address: bound.SITE_ADDRESS }),
-    Limits.layer(key),
-    Settings.layer(settingValues(bound)),
-    Site.layer({
-      ...(added.studioPages && { studioPages: added.studioPages }),
-      send: (request) => bound.SITE.fetch(request),
+    Modules.layer(modulesFor(bound), { areAll: true }),
+    AddedModules.layer(added, {
+      storage,
       address: bound.SITE_ADDRESS,
+      preview: mode === "preview",
     }),
+    Limits.layer(key),
+    Settings.layer(mode === "preview" ? {} : settingValues(bound)),
+    mode === "preview" ? Layer.provide(previewSite, site) : site,
     Studio.layer(bound.STUDIO_ADDRESS),
     Events.layer.pipe(
       Layer.provideMerge(
@@ -67,19 +74,19 @@ const kernelOf = ({ bound, storage, key, begin }: Options, local: ReturnType<typ
         Jobs.layer({
           versions: jobVersions,
           secret: deriveKey(key, "jobs"),
-          begin: local ? null : begin,
+          begin: mode === "local" ? null : begin,
         }),
       ),
     ),
     FetchHttpClient.layer,
     Layer.succeed(Bucket, bound.FILES),
-    local?.pretendPrinter ?? printer(bound),
+    mode === "live" ? printer(bound) : pretendPrinter,
     Layer.succeed(CodesADay, {
       most: bound.CODES_A_DAY === undefined ? null : Number(bound.CODES_A_DAY),
     }),
     Layer.succeed(
       WorkersAi,
-      bound.AI
+      mode !== "preview" && bound.AI
         ? {
             ai: bound.AI,
             hoursHeardADay:
@@ -89,8 +96,9 @@ const kernelOf = ({ bound, storage, key, begin }: Options, local: ReturnType<typ
     ),
     // One object answers many requests, and work for one must never wait in the queue of another.
     Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
-    local ? wholeErrors : online,
+    mode === "local" ? wholeErrors : online,
   ).pipe(Layer.provideMerge(Database.layer(storage)));
+};
 
 /**
  * The handlers of all modules, with the services that they use. What is lower knows nothing above.
@@ -99,27 +107,32 @@ const kernelOf = ({ bound, storage, key, begin }: Options, local: ReturnType<typ
 export const servicesOf = (options: Options) => {
   const { bound, storage, key } = options;
   const { AI, FILES, VECTORS } = bound;
-  const local = localTools(bound);
+  const mode = modeOf(bound);
   return Layer.mergeAll(staffLayer({ storage, secret: key }), shopLayer).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, Collections.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         Books.layer,
-        local?.pretendProviders ?? providers,
-        local?.pretendCouriers ?? couriersThroughSite,
+        mode === "live" ? providers : pretendProviders,
+        mode === "live" ? couriersThroughSite : pretendCouriers,
       ),
     ),
     Layer.provideMerge(
-      SearchIndex.layer(AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly),
+      SearchIndex.layer(
+        mode !== "preview" && AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly,
+      ),
     ),
     Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret: key }))),
     Layer.provideMerge(
       Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
     ),
     Layer.provideMerge(
-      Layer.mergeAll(local?.simulatedDelivery ?? delivery(bound), staffAddressesServiceLayer),
+      Layer.mergeAll(
+        mode === "live" ? delivery(bound) : simulatedDelivery,
+        staffAddressesServiceLayer,
+      ),
     ),
-    Layer.provideMerge(kernelOf(options, local)),
+    Layer.provideMerge(kernelOf(options)),
   );
 };
 

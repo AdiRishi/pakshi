@@ -16,6 +16,7 @@ import { AddedModules, adopt } from "@repo/kernel";
 import type { OperationsOf } from "@repo/module/contract";
 import { openModules } from "@repo/testing/modules";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -29,6 +30,12 @@ const bookings = contract("school-bookings", {
       input: seat,
       output: Schema.String,
       who: { visitor: true },
+    }),
+    print: operation({
+      says: "Send a ticket to the print shop.",
+      input: {},
+      output: Schema.String,
+      waits: true,
     }),
     confirmed: operation({
       says: "List confirmed seats.",
@@ -55,6 +62,13 @@ const bookingModule = defineModule(bookings, {
         return yield* new Refusal({ code: "condition", message: "Book as a visitor." });
       return `${(yield* Site).address}/seats/${seat}`;
     }),
+    print: () =>
+      HttpClient.post("https://printer.example/tickets").pipe(
+        Effect.match({
+          onFailure: (error) => error.reason._tag,
+          onSuccess: (response) => String(response.status),
+        }),
+      ),
     confirmed,
   },
   pages: pageRoutes([
@@ -82,10 +96,11 @@ const bookingModule = defineModule(bookings, {
 
 const added = connect([bookingModule]);
 const { modules } = adopt(added, []);
-const openSchool = () =>
+const openSchool = ({ preview = false } = {}) =>
   openModules({
     modules,
-    layer: (storage) => AddedModules.layer(added, { storage, address: "https://school.example" }),
+    layer: (storage) =>
+      AddedModules.layer(added, { storage, address: "https://school.example", preview }),
     definition: {
       format: siteFormat,
       name: "Ceramics school",
@@ -134,4 +149,15 @@ it("shows visitors the confirmed seat count and a booking link on the installed 
   const body = await response.text();
   expect(body).toContain("1 confirmed");
   expect(body).toContain("https://school.example/book");
+});
+
+it("lets an installed module send tickets to a printer only outside a hosted preview", async () => {
+  const live = await openSchool();
+  const preview = await openSchool({ preview: true });
+  const print = (site: typeof live) => {
+    const call = site.asking<OperationsOf<typeof bookings>>();
+    return call("school-bookings.print", {});
+  };
+  expect(await print(live)).toBe("202");
+  expect(await print(preview)).toBe("TransportError");
 });

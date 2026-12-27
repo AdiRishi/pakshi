@@ -55,8 +55,19 @@ export interface Bound {
   readonly SITE_ADDRESS: string;
   /** The address of this Worker, where staff open Studio. No request to the site says it. */
   readonly STUDIO_ADDRESS: string;
-  /** "true" on a developer's computer and in tests. Nothing then leaves the computer. */
+  /** "preview" on a dedicated hosted preview, "true" in local development and tests. */
   readonly SIMULATED?: string;
+}
+
+declare global {
+  /** The deployed Worker omits developer routes and clock controls. */
+  const LOCAL_BUILD: boolean;
+}
+
+export function modeOf({ SIMULATED }: Bound) {
+  if (SIMULATED === "preview") return "preview";
+  if (LOCAL_BUILD && SIMULATED === "true") return "local";
+  return "live";
 }
 
 /** The versions of the Runtime that the site's object has, as this one sees them. */

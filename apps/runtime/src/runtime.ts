@@ -24,6 +24,7 @@ import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
 import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
 import { sayClosed } from "@repo/pages";
+import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -37,13 +38,13 @@ import * as Scope from "effect/Scope";
 
 import { openWork } from "./background.ts";
 import { backUpNight } from "./backup/night.ts";
-import { type Bound, SiteObject, Versions } from "./bindings.ts";
+import { modeOf, type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
 import { followSite } from "./follow-site.ts";
 import { pages as modulePages, pagesInPreview } from "./modules.ts";
 import { addressRoute } from "./routes/addresses.ts";
-import { deploymentRoutes } from "./routes/deployer.ts";
+import { deploymentRoutes, inboxRoutes } from "./routes/deployer.ts";
 import { browserRoutes, publicPages } from "./routes/own-address.ts";
 import { releaseRoute } from "./routes/release.ts";
 import * as routes from "./routes/simulation.ts";
@@ -94,7 +95,8 @@ function answerWhileClosed(
  */
 export function open(host: ObjectHost<Bound>) {
   const { storage, env: bound, version, versions } = host;
-  const local = LOCAL_BUILD && bound.SIMULATED ? routes : undefined;
+  const mode = modeOf(bound);
+  const local = LOCAL_BUILD && mode === "local" ? routes : undefined;
   /** What goes on after an answer can save a job. */
   const state = {
     waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
@@ -126,9 +128,10 @@ export function open(host: ObjectHost<Bound>) {
     openAgain,
   );
   const pages = HttpRouter.toWebHandler(
-    (local
-      ? Layer.mergeAll(visitorRoutes, local.pretendRoutes, local.emailRoutes)
-      : visitorRoutes
+    Layer.mergeAll(
+      visitorRoutes,
+      mode === "live" ? Layer.empty : pretendRoutes,
+      local?.emailRoutes ?? Layer.empty,
     ).pipe(Layer.provideMerge(base)),
     options,
   );
@@ -145,9 +148,10 @@ export function open(host: ObjectHost<Bound>) {
   );
   /** A command needs a deployer's key. A staff cookie has no meaning here. */
   const deployer = HttpRouter.toWebHandler(
-    (local ? Layer.mergeAll(deploymentRoutes, local.simulationRoutes) : deploymentRoutes).pipe(
-      Layer.provideMerge(base),
-    ),
+    Layer.mergeAll(
+      deploymentRoutes,
+      mode === "preview" ? inboxRoutes : (local?.simulationRoutes ?? Layer.empty),
+    ).pipe(Layer.provideMerge(base)),
     options,
   );
   const outside = HttpRouter.toWebHandler(publicPages.pipe(Layer.provideMerge(base)), options);
@@ -315,7 +319,8 @@ export function open(host: ObjectHost<Bound>) {
         host,
       );
     }
-    if (local && pathname.startsWith("/simulation/")) return deployer.handler(request, ours);
+    if (mode !== "live" && pathname.startsWith("/simulation/"))
+      return deployer.handler(request, ours);
     if (source !== "own") return outside.handler(request, ours);
     if (pathname.startsWith("/pakshi/files/"))
       return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);

@@ -21,7 +21,9 @@ import * as Layer from "effect/Layer";
 
 import added from "./added-modules.js";
 import { backupsModule } from "./backup/module.ts";
+import { modeOf, type Bound } from "./bindings.ts";
 import { findProvider } from "./providers.ts";
+import { simulation } from "./simulation/module.ts";
 
 const pakshis = [
   releasesModule,
@@ -53,6 +55,11 @@ const assemble = (installed: readonly Module<Services>[]) => [
 ];
 
 export const modules = assemble(parts);
+export function modulesFor(bound: Bound) {
+  const mode = modeOf(bound);
+  return mode === "live" ? modules : [...modules, simulation(mode === "local")];
+}
+
 export const jobVersions = new Map(
   modules.flatMap(({ jobs, work = [] }) => [
     ...work.map(({ name, payloadVersion }) => [name, payloadVersion] as const),

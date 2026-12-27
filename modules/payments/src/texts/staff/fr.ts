@@ -205,8 +205,7 @@ export const fr = translation<typeof en>()({
   "kind.other": "autre",
   "kind.dispute": "litige",
   "pretend.title": "Faire semblant de payer",
-  "pretend.lead":
-    "Aucun argent ne bouge. Cette page remplace le prestataire de paiement sur votre ordinateur.",
+  "pretend.lead": "Ce paiement est simulé. Aucun montant ne sera débité.",
   "pretend.pay": "Payer",
   "pretend.slow": "Payer, et l'argent met 3 jours",
   "pretend.bounce": "Payer, et la banque refuse après 3 jours",

@@ -44,12 +44,29 @@ import { forStaff } from "../texts/staff/index.ts";
 /** The modules that this site added, once they have the site's database. */
 export class AddedModules extends Context.Service<
   AddedModules,
-  { readonly get: (id: string) => StartedModule }
+  { readonly get: (id: string) => StartedModule; readonly fault: Refusal | null }
 >()("@repo/kernel/AddedModules") {
-  static readonly layer = ({ modules }: Added, host: AddedHost) =>
+  static readonly layer = (
+    { modules }: Added,
+    { preview, ...host }: AddedHost & { readonly preview?: boolean },
+  ) =>
     Layer.sync(AddedModules, () => {
-      const started = new Map(modules.map(({ id, start }) => [id, start(host)]));
+      const started = new Map<string, StartedModule>();
+      let fault: Refusal | null = null;
+      for (const module of modules) {
+        const start = preview ? module.startInPreview : module.start;
+        if (!start) {
+          fault = new Refusal({
+            code: "invalid",
+            message: `The module ${module.id} was built without support for hosted previews.`,
+            fix: "Update @pakshi/module, rebuild the site and have the host approve the new build.",
+          });
+          break;
+        }
+        started.set(module.id, start(host));
+      }
       return {
+        fault,
         get: (id) => {
           const one = started.get(id);
           if (!one) throw new Error(`This site has no module ${id}.`);

@@ -85,6 +85,8 @@ export interface AddedModule {
   readonly explainJob: ((name: string, payload: Json) => FailedWork) | null;
   readonly schedules: (site: SiteDefinition) => readonly Schedule[];
   readonly start: (host: AddedHost) => StartedModule;
+  /** Earlier builds have only `start`, which supplies a network client. */
+  readonly startInPreview?: (host: AddedHost) => StartedModule;
 }
 
 /** The default export of the file with the modules that a site added. */

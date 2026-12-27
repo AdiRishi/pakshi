@@ -17,13 +17,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { backupSource, supportedBy, wantedFiles } from "../backup/source.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
-import { localTools } from "../local.ts";
-import { modules } from "../modules.ts";
+import { modulesFor } from "../modules.ts";
 
 const about = Effect.gen(function* () {
   const { storage } = yield* SiteObject;
-  const local = localTools(yield* Bindings);
-  const supported = supportedBy(local ? [...modules, local.simulation] : modules);
+  const supported = supportedBy(modulesFor(yield* Bindings));
   return { version: (yield* Versions).own, ...backupSource(storage), supported };
 });
 const listFiles = Effect.gen(function* () {

@@ -1,18 +1,13 @@
-import { simulatedDelivery } from "@repo/email/runtime";
-import { pretendPrinter } from "@repo/invoices/runtime";
-import { pretendReceivers } from "@repo/kernel";
+import { handlerName } from "@repo/definition/wire";
+import { Site } from "@repo/module/runtime";
 import { Providers } from "@repo/payments";
 import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
-import { pretendCouriers } from "@repo/shop/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { about } from "../providers.ts";
-import { atSimulatedTime } from "./clock.ts";
-import { simulation } from "./module.ts";
 
-/** Pretends to be every company, on a developer's computer and in tests. */
-const pretendProviders = Layer.effect(
+export const pretendProviders = Layer.effect(
   Providers,
   Effect.map(inDatabase, (store) => {
     const bank = pretendBank(store);
@@ -31,12 +26,16 @@ const pretendProviders = Layer.effect(
   }),
 );
 
-export const tools = {
-  atSimulatedTime,
-  pretendCouriers,
-  pretendPrinter,
-  pretendProviders,
-  pretendReceivers,
-  simulatedDelivery,
-  simulation,
-};
+/** The online site would forward these messages to the receiver configured in Studio. */
+export const previewSite = Layer.effect(
+  Site,
+  Effect.map(Site, (site) =>
+    Site.of({
+      ...site,
+      run: (handler, input, button) =>
+        handler.startsWith(handlerName("provider", "webhooks."))
+          ? Effect.succeed({ status: 200, answer: "", problem: null, after: null })
+          : site.run(handler, input, button),
+    }),
+  ),
+);

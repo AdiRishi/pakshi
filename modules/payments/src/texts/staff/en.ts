@@ -193,8 +193,7 @@ export const en = {
   "kind.other": "other",
   "kind.dispute": "dispute",
   "pretend.title": "Pretend to pay",
-  "pretend.lead":
-    "No money moves. This page takes the place of the payment provider on your computer.",
+  "pretend.lead": "This is a simulated payment. No money moves.",
   "pretend.pay": "Pay",
   "pretend.slow": "Pay, and the money takes 3 days",
   "pretend.bounce": "Pay, and the bank says no after 3 days",
