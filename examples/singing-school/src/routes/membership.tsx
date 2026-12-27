@@ -46,7 +46,7 @@ function Membership() {
               </p>
             )}
             <p>{about}</p>
-            {current?.every === every && !current.stopped ? (
+            {current?.every === every && current.renewal !== "off" ? (
               <p className="mt-3 font-semibold">This is what you have.</p>
             ) : (
               <button

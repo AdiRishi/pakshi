@@ -13,6 +13,7 @@ import { Note } from "../books/story.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
+import { automaticRenewals, eachProviderOnce, Providers } from "../providers.ts";
 import { graceDays, isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -97,7 +98,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   );
 });
 
-function stateOf(one: Subscription): MembershipLine["state"] {
+function stateOf(one: Subscription, held: boolean): MembershipLine["state"] {
   const { state, renews, failedAt, replacedBy, paused, pausedUntil } = one;
   if (state === "ended" || state === "replaced") return "over";
   if (state === "waiting") return "waiting";
@@ -105,14 +106,45 @@ function stateOf(one: Subscription): MembershipLine["state"] {
   if (!renews || replacedBy !== null) return "stopped";
   if (pausedUntil !== null) return "on_a_break";
   if (paused) return "paused";
+  if (held) return "held";
   return failedAt === null ? "active" : "failing";
 }
 
-export function membershipLine(one: Subscription): MembershipLine {
-  const state = stateOf(one);
+/** A card from an earlier provider cannot put a link renewal on hold. */
+export const heldMemberships = Effect.gen(function* () {
+  const { sql, subscriptions } = yield* Books;
+  const { payments } = (yield* Call).release.definition;
+  const automatic = [];
+  for (const [currency, name] of Object.entries(payments?.currencies ?? {})) {
+    const terms = yield* automaticRenewals(name, currency);
+    if (terms) automatic.push({ currency, name, account: terms.account, most: terms.most });
+  }
+  return sql`(${subscriptions.withoutApproval} AND EXISTS (
+    SELECT 1 FROM json_each(${JSON.stringify(automatic)})
+    WHERE value ->> 'currency' = currency AND value ->> 'name' = provider
+      AND (value ->> 'account' IS NULL OR value ->> 'account' = account)
+      AND (value ->> 'most' IS NULL OR price <= value ->> 'most')))`;
+}).pipe(Effect.provideServiceEffect(Providers, eachProviderOnce));
+
+export const membershipLines = Effect.fnUntraced(function* (
+  plans: readonly Subscription[],
+  holds: typeof heldMemberships = heldMemberships,
+) {
+  const { sql } = yield* Books;
+  const ids = plans.filter((plan) => plan.method !== null).map(({ id }) => id);
+  if (!ids.length) return plans.map((plan) => membershipLine(plan, false));
+  const held = yield* readIds(sql`SELECT id FROM payments_subscriptions
+    WHERE ${isOneOf(sql, "id", ids)} AND ${yield* holds}`);
+  const onHold = new Set(held.map(({ id }) => id));
+  return plans.map((plan) => membershipLine(plan, onHold.has(plan.id)));
+});
+
+export function membershipLine(one: Subscription, held: boolean): MembershipLine {
+  const state = stateOf(one, held);
   const at = {
     waiting: one.startsAt,
     active: one.paidUntil,
+    held: one.paidUntil,
     paused: one.paidUntil,
     on_a_break: one.pausedUntil ?? one.paidUntil,
     failing: Math.max(one.paidUntil, one.owedSince ?? 0) + graceDays * day,

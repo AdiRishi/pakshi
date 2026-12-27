@@ -22,7 +22,7 @@ export function StopMembership({ membership, onClose }: StopMembershipProps) {
   const { titleOf, labelOf } = useNames(record ? [record] : [], null);
   const lastDay = nameDay(at, useClock());
   // The others end by themselves, or nothing is paid any more.
-  const canWait = state === "active" || state === "waiting";
+  const canWait = state === "active" || state === "waiting" || state === "held";
   const form = useForm<{ when: "end" | "now" | null }>({
     saved: { when: canWait ? "end" : "now" },
     required: ["when"],

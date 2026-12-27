@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { moneyOf } from "../books/money-of.ts";
 import type { money } from "../contract/staff.ts";
-import { isBill, isTestPayment, membershipLine, paymentLines } from "./lines.ts";
+import { isBill, isTestPayment, membershipLines, paymentLines } from "./lines.ts";
 
 /** Enough for one place in a page. The list of payments has the rest. */
 const most = 10;
@@ -57,7 +57,7 @@ export const moneyAbout = Effect.fnUntraced(function* ({ about }: InputOf<typeof
   return {
     paid: paid.map(({ currency, minorUnits }) => wireMoney(minorUnits, currency)),
     open: yield* paymentLines(open),
-    memberships: running.map(membershipLine),
+    memberships: yield* membershipLines(running),
     payments: yield* paymentLines(latest.slice(0, most)),
     hasMore: latest.length > most,
   };

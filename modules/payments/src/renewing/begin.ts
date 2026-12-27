@@ -33,6 +33,7 @@ export interface Collector {
   readonly provider: string;
   readonly account: string;
   readonly method: SavedMethod | null;
+  readonly approvedBy: string | null;
 }
 
 /** Moves what unused time was worth from the payment that brought it to the one that uses it. */
@@ -147,6 +148,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     provider: collector?.provider ?? null,
     account: collector?.account ?? null,
     method: collector?.method ?? null,
+    approvedBy: collector?.approvedBy ?? null,
     failedAt: null,
     failures: 0,
     reminders: 0,

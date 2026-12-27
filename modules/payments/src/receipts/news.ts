@@ -23,7 +23,7 @@ import { runTheirs } from "../books/theirs.ts";
 import { orderMoney, type Payment as ShownPayment } from "../contract/index.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
-import { hoursToCharge } from "../renewing/calendar.ts";
+import { knownRenewal } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { graceDays } from "../rules/renewals.ts";
@@ -223,6 +223,14 @@ const eventsAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject
   return [];
 });
 
+const renewalNotices = new Set<News["what"]>([
+  "charge_soon",
+  "to_pay",
+  "payment_failed",
+  "starts_later",
+  "on_a_break",
+]);
+
 /** Tells the buyer, in the language in which they bought it. */
 const sendEmail = Effect.fnUntraced(
   function* ({ news, payment, one, document }: Subject) {
@@ -246,16 +254,19 @@ const sendEmail = Effect.fnUntraced(
     const manage = one ? yield* manageUrl(one) : null;
     const { amount: back = 0, disputed = false, mistaken = false } = news.details;
 
+    const collection = one && (yield* knownRenewal(one)).kind;
+    if (collection === "held" && renewalNotices.has(news.what)) return;
     switch (news.what) {
       case "paid": {
         if (!payment) return;
-        const renewal = one && {
-          amount: money(one.price),
-          every: one.every,
-          on: on(one.paidUntil),
-          isAutomatic: yield* willCharge(one),
-          parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
-        };
+        const renewal = one &&
+          collection && {
+            amount: money(one.price),
+            every: one.every,
+            on: on(one.paidUntil),
+            collection,
+            parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
+          };
         const { amount, paidAt, createdAt, credit } = payment;
         if (amount === 0) {
           if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
@@ -408,9 +419,3 @@ const wasTakenByHand = Effect.fnUntraced(function* (payment: Payment | null) {
   const attempt = yield* (yield* Books).attempts.one(payment?.paidBy ?? null);
   return attempt !== null && wayOf(attempt) !== null;
 });
-
-const willCharge = (one: Subscription) =>
-  hoursToCharge(one).pipe(
-    Effect.map((hours) => hours !== null),
-    Effect.orElseSucceed(() => false),
-  );

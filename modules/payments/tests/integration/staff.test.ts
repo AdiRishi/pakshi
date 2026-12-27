@@ -408,3 +408,27 @@ it("tells staff once the payouts can't be read for three days, until they can ag
   await site.hourly();
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
+
+it("shows the paid end of a held renewal on the membership and the buyer's account", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ title: "The club", every: "month", opens: { videos: "all" } });
+  const [plan] = await asha.plans();
+  if (!plan) throw new Error("No membership");
+  const restore = await site.backUp();
+  await restore();
+  const at = Date.parse("2027-04-10T08:00:00Z");
+  const held = { id: plan.id, state: "held", at };
+  const list = await site.staff("money.memberships", { ...all, show: "running" });
+  expect(list.items).toMatchObject([held]);
+  const ending = await site.staff("money.memberships", { ...all, show: "stopped" });
+  expect(ending.items).toMatchObject([held]);
+  expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
+    ...held,
+    next: { what: "end", at },
+    card: null,
+  });
+  expect(await site.staff("money.about", { about: { accountId: "asha" } })).toMatchObject({
+    memberships: [held],
+  });
+});

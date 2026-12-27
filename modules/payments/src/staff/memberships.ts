@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { recordOf } from "../books/rows.ts";
 import type { MembershipsAsked, money } from "../contract/staff.ts";
-import { hoursToCharge, stepOf } from "../renewing/calendar.ts";
+import { knownRenewal, stepOf } from "../renewing/calendar.ts";
 import { cancelRenewal, endAtOnce } from "../renewing/cancel.ts";
 import { goOn, pausePlan } from "../renewing/pause.ts";
 import { siteTimeZone } from "../site.ts";
@@ -17,7 +17,9 @@ import { alertsAbout } from "./alerts.ts";
 import {
   accountOfBuyer,
   contains,
+  heldMemberships,
   membershipLine,
+  membershipLines,
   paymentLines,
   staffName,
   storyOf,
@@ -26,14 +28,18 @@ import { membershipsTable } from "./lists.ts";
 import { missing } from "./payments.ts";
 
 /** All of them, for whoever chooses many. */
-export const chooseMemberships = Effect.fnUntraced(function* (asked: typeof MembershipsAsked.Type) {
+export const chooseMemberships = Effect.fnUntraced(function* (
+  asked: typeof MembershipsAsked.Type,
+  holds: typeof heldMemberships = heldMemberships,
+) {
   const { sql } = yield* Books;
+  const held = sql`(paused = 0 AND paused_until IS NULL AND ${yield* holds})`;
   const shown = {
     running: sql`state IN ('active', 'waiting')`,
     failing: sql`failed_at IS NOT NULL AND state = 'active' AND renews = 1
-      AND replaced_by IS NULL`,
+      AND replaced_by IS NULL AND NOT ${held}`,
     stopped: sql`state = 'active' AND (times IS NULL OR times_paid < times)
-      AND (renews = 0 OR replaced_by IS NOT NULL)`,
+      AND (renews = 0 OR replaced_by IS NOT NULL OR ${held})`,
     over: sql`state IN ('ended', 'replaced')`,
   };
   const typed = (asked.search ?? "").trim();
@@ -50,10 +56,11 @@ export const searchMemberships = Effect.fnUntraced(function* (
 ) {
   const { sql, subscriptions } = yield* Books;
   const { search, show, where = {} } = asked;
-  const chosen = yield* chooseMemberships(asked);
+  const holds = yield* Effect.cached(heldMemberships);
+  const chosen = yield* chooseMemberships(asked, holds);
   const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
   const rows = inOrderOf(ids, yield* subscriptions.find(isOneOf(sql, "id", ids)));
-  return { items: rows.map(membershipLine), nextCursor, total, seen };
+  return { items: yield* membershipLines(rows, holds), nextCursor, total, seen };
 });
 
 export const showMembership = Effect.fnUntraced(function* ({
@@ -65,15 +72,15 @@ export const showMembership = Effect.fnUntraced(function* ({
   const isOver = one.state === "ended" || one.state === "replaced";
   const { madeRecord, opens, replacedBy } = one;
   // Without the keys of the provider nobody is charged, and the clock looks again.
-  const hours = yield* hoursToCharge(one).pipe(Effect.orElseSucceed(() => null));
+  const renewal = yield* knownRenewal(one);
   return {
-    ...membershipLine(one),
+    ...membershipLine(one, renewal.kind === "held"),
     accountId: yield* accountOfBuyer(one),
-    card: hours === null ? null : (one.method?.label ?? null),
+    card: renewal.kind === "automatic" ? (one.method?.label ?? null) : null,
     record: recordOf(one),
     madeRecord,
     opens,
-    next: isOver ? null : stepOf(one, hours),
+    next: isOver ? null : stepOf(one, renewal),
     replacedBy,
     payments: yield* paymentLines(
       (yield* payments.find(sql`subscription_id = ${id}`)).toReversed(),

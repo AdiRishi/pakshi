@@ -11,6 +11,7 @@ type SayNext = (when: string, amount: string, card: string) => string;
 const states: State = {
   waiting: (when) => `Starts: ${when}`,
   active: (when) => `Renews: ${when}`,
+  held: (when) => `Renewal on hold. Paid until ${when}`,
   failing: (when) => `Payment failed. Ends unless paid: ${when}`,
   paused: () => "Waits for your decision",
   on_a_break: (when) => `Paused until ${when}`,
@@ -452,6 +453,7 @@ export const words = inLanguages({
     membershipState: {
       waiting: (when) => `Début : ${when}`,
       active: (when) => `Renouvellement : ${when}`,
+      held: (when) => `Renouvellement suspendu. Payé jusqu’au ${when}`,
       failing: (when) => `Paiement échoué. Fin sans paiement : ${when}`,
       paused: () => "Attend votre décision",
       on_a_break: (when) => `En pause jusqu'au ${when}`,

@@ -47,6 +47,7 @@ const membershipTones: Record<MembershipLine["state"], Tone> = {
   failing: "bad",
   paused: "waiting",
   on_a_break: "neutral",
+  held: "waiting",
   paid_up: "good",
   stopped: "neutral",
   over: "neutral",

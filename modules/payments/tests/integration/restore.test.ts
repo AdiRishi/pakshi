@@ -58,9 +58,13 @@ it("goes on from yesterday's database without charging anybody twice", async () 
   expect((await site.bank.payments()).map(({ reference }) => reference).toSorted()).toEqual(paid);
   for (const member of [asha, ben])
     expect(await member.plans()).toMatchObject([
-      { paidUntil: { $date: "2027-05-10T08:00:00.000Z" }, lastPaymentFailed: false },
+      {
+        renewal: "held",
+        paidUntil: { $date: "2027-05-10T08:00:00.000Z" },
+        lastPaymentFailed: false,
+      },
     ]);
-  expect(await eve.plans()).toMatchObject([{ title: "Gold" }]);
+  expect(await eve.plans()).toMatchObject([{ title: "Gold", renewal: "held" }]);
   expect(await site.has("eve", "workshops")).toBe(true);
   expect(await listOf(site, "bookings")).toHaveLength(1);
   expect(await cara.payment(booking.id)).toMatchObject({ status: "paid" });
@@ -69,7 +73,7 @@ it("goes on from yesterday's database without charging anybody twice", async () 
 
   // Nobody can know what these were for, so staff decide.
   expect(await fay.payment(lost)).toBeNull();
-  expect(await fay.plans()).toMatchObject([{ title: "The club", renewal: "by_link" }]);
+  expect(await fay.plans()).toEqual([]);
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: gift, words: expect.stringContaining("Pakshi gave £3.00 back") },
     { words: expect.stringContaining("fay@home.example paid £30.00") },
@@ -83,7 +87,7 @@ it("goes on from yesterday's database without charging anybody twice", async () 
   expect(site.failures).toEqual([]);
 
   await site.advanceTo(at("2027-05-11T09:00"));
-  expect((await site.bank.payments()).length).toBe(paid.length + 3);
+  expect((await site.bank.payments()).map(({ reference }) => reference).toSorted()).toEqual(paid);
 });
 
 it("gives money back that somebody asks for after a restore, beside what went back before it", async () => {
@@ -358,7 +362,7 @@ it("ends a comparison although many payments that the bank lists never arrive", 
 async function openLostPlan() {
   const site = await openSite();
   const stay = await createRecord(site, "stays", { name: "Loft" });
-  const { url } = await business(site).start({
+  const { id, url } = await business(site).start({
     title: "Monthly",
     for: { stays: stay },
     every: "month",
@@ -366,24 +370,26 @@ async function openLostPlan() {
   const restore = await site.backUp();
   await browserOf(site, null, "guest-1").payAt(url, { answers: { email: "anna@home.example" } });
   site.emails.length = 0;
-  return { site, restore };
+  return { site, restore, id };
 }
 
 it("finds in the history of the bank who bought a plan after the backup", async () => {
-  const { site, restore } = await openLostPlan();
+  const { site, restore, id } = await openLostPlan();
   await restore();
   await site.advance(day);
-  await site.advance(31 * day);
-  // The first receipt goes out again on a real site. This one keeps what it has sent outside of its
-  // database, so the restore doesn't take that back.
-  expect(site.emails.map(({ to }) => to)).toEqual(["anna@home.example"]);
-  expect(await site.bank.payments()).toHaveLength(2);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    standing: "paid",
+    buyer: { email: "anna@home.example" },
+  });
   expect(await site.staff("money.alerts", {})).toEqual([]);
   // She typed the address, and it can be somebody else's. So signing in with it gives nobody the plan.
   await site.during(
     tell(accounts, "moved", { guest: null, account: "anna", email: "anna@home.example" }),
   );
   expect(await browserOf(site, "anna").plans()).toEqual([]);
+  await site.advance(31 * day);
+  expect(site.emails).toEqual([]);
+  expect(await site.bank.payments()).toHaveLength(1);
 });
 
 it("ends a plan of which nobody knows the buyer, and tells staff where to look", async () => {
@@ -422,7 +428,7 @@ it("preserves the unused monthly credit quoted for an annual upgrade after a res
     credit: money(812),
   });
   expect(await asha.plans()).toMatchObject([
-    { every: "year", paidUntil: { $date: "2028-03-20T09:00:00.000Z" } },
+    { every: "year", renewal: "held", paidUntil: { $date: "2028-03-20T09:00:00.000Z" } },
   ]);
 });
 
@@ -445,7 +451,7 @@ it("leaves an upgrade unresolved when the original quote time was lost", async (
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: upgrade.id, words: expect.stringContaining("£111.89") },
   ]);
-  expect(await asha.plans()).toMatchObject([{ every: "month", renewal: "by_link" }]);
+  expect(await asha.plans()).toMatchObject([{ every: "month", renewal: "held" }]);
   expect(await site.staff("money.payment", { id: upgrade.id })).toMatchObject({ link: null });
   expect(asha.checkoutIn(await asha.agree(upgrade.url))).toBeNull();
   expect(await site.bank.refunds()).toEqual([]);

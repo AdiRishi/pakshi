@@ -1,6 +1,7 @@
 import { Opens } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireMoney } from "@repo/definition/schema";
+import { subscriptionRenewals } from "@repo/definition/wire";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -29,7 +30,7 @@ export const Subscription = Schema.Struct({
   paidUntil: WireDate,
   pausedUntil: Schema.NullOr(WireDate),
   /** `paid`: the last part of the price is paid, and nothing more is charged. */
-  renewal: Schema.Literals(["automatic", "by_link", "off", "paid"]),
+  renewal: Schema.Literals(subscriptionRenewals),
   /** For a price in parts: how many payments are made, and how many there are. */
   parts: Schema.NullOr(Schema.Struct({ paid: Schema.Int, of: Schema.Int })),
   lastPaymentFailed: Schema.Boolean,

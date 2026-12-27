@@ -228,6 +228,8 @@ export const Subscription = Schema.Struct({
   provider: Text,
   account: Text,
   method: Schema.NullOr(json(Method)),
+  /** The buyer checkout or card setup that authorized this method for this plan. */
+  approvedBy: Text,
   failedAt: Maybe,
   failures: Schema.Int,
   reminders: Schema.Int,
@@ -286,6 +288,8 @@ export const Attempt = Schema.Struct({
   currency: Schema.String,
   /** Absent for money taken by hand and after erasure of a completed purchase. */
   asked: json(Schema.NullOr(Asked)),
+  /** Completed restores when the buyer was asked to approve recurring charges. */
+  agreementAfter: Maybe,
   terms: Text,
   deal: Schema.NullOr(json(Deal)),
   /** `null` if nobody was there, as for a charge. */
@@ -353,6 +357,7 @@ type Given<Row, Defaults extends keyof Row> = Omit<Row, Defaults> & Partial<Pick
 export const newAttempt = (
   attempt: Given<
     Attempt,
+    | "agreementAfter"
     | "payer"
     | "state"
     | "theirs"
@@ -364,6 +369,7 @@ export const newAttempt = (
     | "failedAt"
   >,
 ): Attempt => ({
+  agreementAfter: null,
   payer: null,
   state: "asked",
   theirs: null,

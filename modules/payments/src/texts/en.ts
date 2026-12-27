@@ -113,6 +113,8 @@ export const en = {
   stopWhyPaused:
     "If you stop it, nothing more is charged. You still have the time that you paid for, from {from} to {day}.",
   keep: "Keep it after all",
+  held: "Automatic renewal is on hold. Only the buyer can authorize future charges.",
+  authorize: "Authorize automatic renewal at {amount} {every}",
   card: "Use another card",
   cardOnce: "Use another card next time",
   cardOnceWhy: "We'll email you a link for the next payment, and you choose the card there.",
@@ -132,6 +134,7 @@ export const en = {
   "mail.tax": "The amount includes {percent}% {tax}.",
   "mail.invoice": "Open invoice {number}",
   "mail.creditNote": "Open credit note {number}",
+  "mail.held": "It is paid until {day}. Automatic renewal is on hold until you authorize it again.",
   "mail.renews": "It is paid until {day}. Then we charge {amount} {every}.",
   "mail.renewsByLink":
     "It is paid until {day}. Before that, we'll email you a link to pay the next {amount}.",

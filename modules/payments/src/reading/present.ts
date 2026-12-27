@@ -6,9 +6,8 @@ import { Books } from "../books/books.ts";
 import { recordFor, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import type * as Contract from "../contract/index.ts";
 import { eachProviderOnce, Providers } from "../providers.ts";
-import { hoursToCharge } from "../renewing/calendar.ts";
+import { knownRenewal } from "../renewing/calendar.ts";
 import { isGivenBack } from "../rules/money.ts";
-import { isPaidUp } from "../rules/renewals.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
 
@@ -29,14 +28,8 @@ function statusOf(payment: Payment): Contract.Payment["status"] {
   }
 }
 
-function renewalOf(one: Subscription, isAutomatic: boolean): Contract.Subscription["renewal"] {
-  if (isPaidUp(one)) return "paid";
-  if (!one.renews) return "off";
-  return isAutomatic ? "automatic" : "by_link";
-}
-
 export const presentSubscription = Effect.fnUntraced(function* (one: Subscription) {
-  const hours = yield* hoursToCharge(one).pipe(Effect.orElseSucceed(() => null));
+  const renewal = yield* knownRenewal(one);
   return {
     id: one.id,
     title: one.title,
@@ -46,7 +39,7 @@ export const presentSubscription = Effect.fnUntraced(function* (one: Subscriptio
     every: one.every,
     paidUntil: wireDate(new Date(one.paidUntil)),
     pausedUntil: one.pausedUntil === null ? null : wireDate(new Date(one.pausedUntil)),
-    renewal: renewalOf(one, hours !== null),
+    renewal: renewal.kind,
     parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
     lastPaymentFailed: one.failedAt !== null,
     manageUrl: yield* manageUrl(one),

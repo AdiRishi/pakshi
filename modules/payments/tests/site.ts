@@ -38,7 +38,7 @@ import {
   pretendMigrations,
   pretendProvider,
 } from "../src/pretend/index.ts";
-import type { PaymentProvider } from "../src/provider/index.ts";
+import { type PaymentProvider, ProviderUnclear } from "../src/provider/index.ts";
 import {
   aboutWith,
   type FindProvider,
@@ -173,6 +173,7 @@ export async function openSite({ definition: site = definition, bankIs, seller }
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   const life = new Life();
   let account = "first";
+  const retired = new Set<string>();
   const emails: Written[] = [];
   const sent = new Set<string>();
 
@@ -253,7 +254,9 @@ export async function openSite({ definition: site = definition, bankIs, seller }
         about: aboutWith(find),
         missing: () => Effect.succeed([]),
         get: (name) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
+            if (retired.has(name))
+              return yield* new ProviderUnclear({ message: "Keys removed", keyRefused: true });
             const real = provider(name === "by_link");
             const change = bankIs instanceof Function ? bankIs(real) : bankIs;
             return { ...real, ...change, account };
@@ -343,6 +346,9 @@ export async function openSite({ definition: site = definition, bankIs, seller }
     /** The owner sets the keys of another merchant account. */
     useAccount: (name: string) => {
       account = name;
+    },
+    retireProvider: (name: string) => {
+      retired.add(name);
     },
     /** What a deployment does once the release is live. */
     goLive: () => during(module.whenLive?.(site) ?? Effect.void),

@@ -90,6 +90,9 @@ export {
   type WireValue,
 } from "./wire/wire.ts";
 
+export const subscriptionRenewals = ["automatic", "by_link", "held", "off", "paid"] as const;
+export type SubscriptionRenewal = (typeof subscriptionRenewals)[number];
+
 /** Files travel beside the message, and `{ $file: 0 }` in the input stands for the first one. */
 export function callBody(message: string, files: readonly File[]) {
   if (!files.length) return message;

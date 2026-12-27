@@ -1,17 +1,19 @@
 import type { Reader } from "@repo/definition/texts";
 import { minute } from "@repo/definition/values";
-import { transaction } from "@repo/module/runtime";
+import { Call, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { newAttempt, type Subscription } from "../books/rows.ts";
+import { newAttempt, type Payer, type Subscription } from "../books/rows.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import type { Checkout } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { isTheirs } from "../rules/purchase.ts";
 import { siteAddress } from "../site.ts";
+import { currentPerson } from "../starting/people.ts";
 import { agreementFor, pageStaysFor } from "./checkout.ts";
 import { enter } from "./confirm.ts";
 
@@ -26,13 +28,36 @@ export const canChangeCard = Effect.fnUntraced(function* ({
   return { name, provider, now: alone?.savesForNothing === true };
 });
 
+export const isBuyer = Effect.fnUntraced(function* (one: Subscription) {
+  const { visitor } = yield* Call;
+  return (
+    visitor !== null &&
+    isTheirs(one, { accountId: (yield* currentPerson)?.id ?? null, guest: visitor.guest })
+  );
+});
+
 /** Opens the provider's page for another card. Nothing is charged there. */
-export const changeCard = Effect.fnUntraced(function* (one: Subscription, language: Reader) {
+export const changeCard = Effect.fnUntraced(function* (
+  one: Subscription,
+  language: Reader,
+  held: boolean,
+) {
   const { name, provider, now: canNow } = yield* canChangeCard(one);
+  if (held && (!canNow || !(yield* isBuyer(one)))) return { next: "try_later" } as const;
+  const payer = held
+    ? {
+        accountId: one.accountId,
+        guest: one.guest,
+        email: one.buyerEmail,
+        name: null,
+        place: null,
+        language: language.tag,
+      }
+    : null;
   if (canNow)
     return yield* enter(
       provider,
-      yield* transaction(askForCard(one, { name, account: provider.account }, language)),
+      yield* transaction(askForCard(one, { name, account: provider.account }, language, payer)),
     );
   // The next payment comes with a link, and the buyer chooses the card there.
   yield* transaction(forgetCard(one.id));
@@ -40,7 +65,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
 });
 
 const forgetCard = Effect.fnUntraced(function* (id: string) {
-  yield* saveSubscription(id, { method: null });
+  yield* saveSubscription(id, { method: null, approvedBy: null });
   yield* (yield* Books).note({ subscription: id }, { _tag: "card_forgotten" });
 });
 
@@ -48,13 +73,15 @@ const askForCard = Effect.fnUntraced(function* (
   one: Subscription,
   { name, account }: { readonly name: string; readonly account: string },
   language: Reader,
+  payer: Payer | null,
 ) {
   const { sql, attempts } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { currency, every, price, title } = one;
   const before = yield* attempts.find(sql`subscription_id = ${one.id} AND kind = 'card'`);
   const number = before.length;
-  const id = yield* nameFor("card", one.id, number);
+  // A restore can lose the last setup while the bank still remembers its result.
+  const id = yield* nameFor("card", one.id, crypto.randomUUID());
   const nothing = { minorUnits: 0, currency };
   const expiresAt = now + pageStaysFor;
   const asked: Checkout = {
@@ -79,6 +106,8 @@ const askForCard = Effect.fnUntraced(function* (
     amount: 0,
     currency,
     asked,
+    agreementAfter: yield* attempts.generation,
+    payer,
     terms: null,
     deal: null,
     expiresAt,

@@ -120,6 +120,8 @@ export const mfe = translation<typeof en>()({
   stopWhyPaused:
     "Si ou aret li, nou pa pran nanye ankor. Letan ki ou finn peye res pou ou, depi {from} ziska {day}.",
   keep: "Gard li finalman",
+  held: "Renouvleman otomatik an atant. Zis dimounn ki finn aste kapav donn so lakor pou prosin peyman.",
+  authorize: "Otorize pou renouvle otomatikman pou {amount} {every}",
   card: "Servi enn lot kart",
   cardOnce: "Servi enn lot kart prosin fwa",
   cardOnceWhy: "Nou pou avoy ou enn lien par imel pou prosin peyman, ek laba ou swazir kart-la.",
@@ -139,6 +141,7 @@ export const mfe = translation<typeof en>()({
   "mail.tax": "Dan sa montan-la ena {percent}% {tax}.",
   "mail.invoice": "Ouver faktir {number}",
   "mail.creditNote": "Ouver not kredi {number}",
+  "mail.held": "Ou finn peye ziska le {day}. Pou renouvle otomatikman, bizin ou lakor ankor.",
   "mail.renews": "Li finn peye ziska {day}. Apre sa nou pran {amount} {every}.",
   "mail.renewsByLink":
     "Li finn peye ziska {day}. Avan sa, nou pou avoy ou enn lien par imel pou pey prosin {amount}.",

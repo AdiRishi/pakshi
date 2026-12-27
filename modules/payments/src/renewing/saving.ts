@@ -3,16 +3,12 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
 import { doAt, renewJob } from "../jobs.ts";
-import { hoursToCharge, stepOf } from "./calendar.ts";
+import { knownRenewal, stepOf } from "./calendar.ts";
 
 /** When the clock has to look at a subscription again. `null` if it never does. */
 const nextStepAt = Effect.fnUntraced(function* (one: Subscription) {
   if (one.state === "ended" || one.state === "replaced") return null;
-  const hours = yield* hoursToCharge(one).pipe(
-    // The clock looks again and tells staff what is missing.
-    Effect.orElseSucceed(() => null),
-  );
-  return stepOf(one, hours)?.at ?? null;
+  return stepOf(one, yield* knownRenewal(one))?.at ?? null;
 });
 
 /** Changes a subscription as it is now, and saves when to look at it next. */

@@ -136,7 +136,7 @@ const showMembership = async () => {
       every: plan.every,
       price: plan.amount.text,
       paidUntil: dateInChennai(plan.paidUntil),
-      stopped: plan.renewal === "off",
+      renewal: plan.renewal,
       lastPaymentFailed: plan.lastPaymentFailed,
       manageUrl: plan.manageUrl,
     },

@@ -121,6 +121,8 @@ export const fr = translation<typeof en>()({
   stopWhyPaused:
     "Si vous l'arrêtez, rien d'autre n'est débité. Il vous reste le temps que vous avez payé, du {from} au {day}.",
   keep: "Le garder finalement",
+  held: "Le renouvellement automatique est suspendu. Seul l'acheteur peut autoriser de nouveaux débits.",
+  authorize: "Autoriser le renouvellement automatique à {amount} {every}",
   card: "Utiliser une autre carte",
   cardOnce: "Utiliser une autre carte la prochaine fois",
   cardOnceWhy:
@@ -141,6 +143,8 @@ export const fr = translation<typeof en>()({
   "mail.tax": "Le montant comprend {percent} % de {tax}.",
   "mail.invoice": "Ouvrir la facture {number}",
   "mail.creditNote": "Ouvrir l'avoir {number}",
+  "mail.held":
+    "C'est payé jusqu'au {day}. Le renouvellement automatique est suspendu jusqu'à votre nouvelle autorisation.",
   "mail.renews": "C'est payé jusqu'au {day}. Ensuite, nous débitons {amount} {every}.",
   "mail.renewsByLink":
     "C'est payé jusqu'au {day}. Avant cela, nous vous enverrons un lien pour payer les {amount} suivants.",

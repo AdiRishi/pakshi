@@ -29,7 +29,7 @@ export const giveUp = Effect.fnUntraced(function* (
   payment: Payment | null,
   failure: Failure,
 ) {
-  const { subscriptions, attempts, note } = yield* Books;
+  const { payments, subscriptions, attempts, note } = yield* Books;
   const { reason } = failure;
   yield* attempts.update(attempt.id, {
     state: "failed",
@@ -41,10 +41,15 @@ export const giveUp = Effect.fnUntraced(function* (
   // It was given up before, so this is the same failure once more.
   if (attempt.state === "late") return;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
+  const one = yield* subscriptions.one(payment.subscriptionId);
+  if (reason.because === "not_needed" && one?.nextPayment === payment.id) {
+    yield* payments.close(payment.id, "not_needed");
+    yield* saveSubscription(one.id, { nextPayment: null });
+    return yield* startSooner(one);
+  }
   yield* note(about, { _tag: "not_paid", reason });
   if (!wasTried(attempt)) return;
 
-  const one = yield* subscriptions.one(payment.subscriptionId);
   if (one && one.nextPayment === payment.id)
     // A bank can try again by itself, and that is still the same charge.
     yield* periodUnpaid(one, payment, failure, attempt.failedAt !== null);
@@ -77,14 +82,14 @@ const periodUnpaid = Effect.fnUntraced(function* (
   { needsBuyer, revoked }: Failure,
   isCounted: boolean,
 ) {
-  const { payments, subscriptions } = yield* Books;
+  const { payments } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const failures = isCounted ? one.failures : one.failures + 1;
   const about = { payment: payment.id, subscription: one.id };
   yield* payments.update(payment.id, { state: "open", ...(!needsBuyer && { failedAt: now }) });
   yield* saveSubscription(one.id, {
     ...(needsBuyer ? { needsBuyer } : { failures, failedAt: one.failedAt ?? now }),
-    ...(revoked && { method: null }),
+    ...(revoked && { method: null, approvedBy: null }),
     ...((needsBuyer ?? revoked) && { reminders: afterReminder(one, now) }),
   });
   // Nobody has to pay for a plan that stops anyway.
@@ -93,13 +98,14 @@ const periodUnpaid = Effect.fnUntraced(function* (
       first: failures === 1,
     });
   if (one.state === "active") yield* changeAccess(one, periodOf(one));
-  // A plan that waits for the time that this charge would have paid can start at once.
-  const next = yield* subscriptions.one(one.replacedBy);
-  if (next?.state === "waiting" && next.periods === 0) yield* startSooner(next, one);
+  yield* startSooner(one);
 });
 
-const startSooner = Effect.fnUntraced(function* (next: Subscription, old: Subscription) {
-  const { payments } = yield* Books;
+/** A replacement need not wait for a period the old plan never paid for. */
+const startSooner = Effect.fnUntraced(function* (old: Subscription) {
+  const { payments, subscriptions } = yield* Books;
+  const next = yield* subscriptions.one(old.replacedBy);
+  if (next?.state !== "waiting" || next.periods !== 0) return;
   const payment = yield* payments.one(next.nextPayment);
   if (!payment?.deal) return;
   const starts = Math.max(yield* Clock.currentTimeMillis, old.paidUntil);

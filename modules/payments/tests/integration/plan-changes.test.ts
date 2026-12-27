@@ -490,3 +490,19 @@ it("gives back a plan that was paid ahead when another one takes its place befor
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1200 }]);
   await booksAgree(site, 1);
 });
+
+it("starts Silver when a pending Gold debit never reached the bank", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(gold);
+  await site.advanceTo(at("2027-04-10T07:59"));
+  await site.bank.feel({ answers: false });
+  await site.advanceTo(at("2027-04-10T08:01"));
+  await site.bank.feel({ answers: true });
+  await asha.buy(silver);
+  await site.advanceTo(at("2027-04-11T09:00"));
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(await site.has("asha", "workshops")).toBe(false);
+  expect(await charged(site)).toEqual([3000, 1200]);
+  expect(await asha.plans()).toMatchObject([{ title: "Silver", renewal: "automatic" }]);
+});
