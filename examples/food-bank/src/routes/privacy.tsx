@@ -32,7 +32,8 @@ function Privacy() {
         <h2 className="mt-10 text-3xl">Volunteers and partners</h2>
         <p className="mt-2">
           We keep your name, your email address and what you wrote to us for as long as you work
-          with us.
+          with us. If you volunteer, we also record which shifts you book and whether you attend.
+          Other volunteers can see how many places are left, but not who booked them.
         </p>
         <h2 className="mt-10 text-3xl">Your rights</h2>
         <p className="mt-2">

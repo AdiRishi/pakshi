@@ -1,3 +1,4 @@
+import { bookingFields, bookingPermissions, groupBookings } from "@example/booking";
 import { defineSite, field, form, records, single } from "pakshi";
 
 import {
@@ -17,6 +18,13 @@ export const site = defineSite({
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "warehouse@tamarvalleyfoodbank.example" },
+  permissions: { "register.mark": bookingPermissions["register.mark"] },
+  roles: {
+    coordinator: {
+      label: "Shift coordinator",
+      can: ["shifts.read", "bookings.read", "register.mark"],
+    },
+  },
   accounts: {
     join: "invited",
     fields: {
@@ -204,6 +212,26 @@ export const site = defineSite({
         children: field.number(),
       },
       unique: [["quarter", "area"]],
+    }),
+
+    shifts: records({
+      label: "Daily volunteer shifts",
+      fields: {
+        name: field.text({ label: "Job" }),
+        time: field.time({ label: "Start time" }),
+        places: field.number({ min: 1 }),
+      },
+      unique: [["name", "time"]],
+    }),
+
+    bookings: records({
+      label: "Shift bookings",
+      ...groupBookings({ shiftId: "places" }),
+      fields: {
+        shiftId: field.reference({ to: "shifts", label: "Shift" }),
+        ...bookingFields,
+      },
+      unique: [["accountId", "shiftId", "starts"]],
     }),
 
     volunteers: form({

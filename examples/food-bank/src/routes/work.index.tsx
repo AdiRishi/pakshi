@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { showDay } from "../calendar";
 import { Problem } from "../components/fields";
-import { markOutcome, openToday } from "../functions/work";
+import { markOutcome, openToday, reserveShift } from "../functions/work";
 import { collects } from "../rules";
 
 export const Route = createFileRoute("/work/")({ loader: () => openToday(), component: Today });
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/work/")({ loader: () => openToday(), comp
 type Parcel = Awaited<ReturnType<typeof openToday>>["parcels"][number];
 
 function Today() {
-  const { today, parcels } = Route.useLoaderData();
+  const { today, parcels, shifts } = Route.useLoaderData();
   const { isOld } = useFreshPage({ seconds: 20 });
 
   const toPack = parcels.filter(({ status }) => status === "To pack");
@@ -54,7 +54,50 @@ function Today() {
           {loaded.length} packed for the vans, {done} finished.
         </p>
       )}
+      {shifts.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-3xl">Volunteer shifts</h2>
+          <ul className="mt-3 grid gap-2">
+            {shifts.map((shift) => (
+              <Shift key={shift.id} shift={shift} />
+            ))}
+          </ul>
+        </section>
+      )}
     </>
+  );
+}
+
+function Shift({ shift }: { shift: Awaited<ReturnType<typeof openToday>>["shifts"][number] }) {
+  const { id, name, time, starts, left, present } = shift;
+  const { run, pending, refused } = useAction(reserveShift);
+  return (
+    <li className="border-tin rounded-md border-2 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xl font-bold">
+          {time} {name}
+        </span>
+        {present !== null ? (
+          <span className="tag px-2 py-1 text-xl">{present ? "Present" : "Reserved"}</span>
+        ) : left === 0 ? (
+          <span>Full</span>
+        ) : (
+          <>
+            <span>
+              {left} {left === 1 ? "place" : "places"} left
+            </span>
+            <button
+              disabled={pending}
+              className="action"
+              onClick={() => run({ shiftId: id, starts })}
+            >
+              Reserve a place
+            </button>
+          </>
+        )}
+      </div>
+      <Problem>{refused?.message}</Problem>
+    </li>
   );
 }
 

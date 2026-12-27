@@ -1,3 +1,4 @@
+import { today } from "@example/booking";
 import { notFound } from "@tanstack/react-router";
 import { action, field, go, query } from "pakshi";
 
@@ -18,11 +19,45 @@ const one = { id: field.text() };
 const not_a_volunteer = "Only volunteers can do this. Please ask a member of staff.";
 const condition = "A colleague was faster. You see now what they saved.";
 
+async function listShifts(day: string) {
+  const [shifts, mine] = await Promise.all([
+    site.system.data.shifts.all({ orderBy: { time: "asc" } }),
+    site.data.bookings.all({ where: { starts: today(site) } }),
+  ]);
+  return Promise.all(
+    shifts.map(async ({ id, name, time }) => {
+      const starts = site.at(day, time);
+      const booking = mine.find((b) => b.shiftId === id && +b.starts === +starts);
+      const left = await site.data.bookings.left({ shiftId: id, starts });
+      return { id, name, time, starts, left, present: booking?.present ?? null };
+    }),
+  );
+}
+
 export const openToday = query({
   signedIn: true,
   run: async ({ account }) => {
     onlyVolunteers(account);
-    return { today: site.today(), parcels: await listToday() };
+    const day = site.today();
+    const [parcels, shifts] = await Promise.all([listToday(), listShifts(day)]);
+    return { today: day, parcels, shifts };
+  },
+});
+
+export const reserveShift = action({
+  signedIn: true,
+  input: { shiftId: field.text(), starts: field.datetime() },
+  refusals: {
+    not_a_volunteer,
+    changed: "This shift has changed. Check today’s list.",
+    full: "Someone just took the last place.",
+    duplicate: "You already have a place on this shift.",
+  },
+  run: async ({ input: { shiftId, starts }, account, refuse }) => {
+    if (!account.warehouse) return refuse("not_a_volunteer");
+    const shift = await site.system.data.shifts.get({ id: shiftId });
+    if (!shift || +starts !== +site.at(site.today(), shift.time)) return refuse("changed");
+    await site.data.bookings.create({ shiftId, starts, who: nameOf(account) });
   },
 });
 

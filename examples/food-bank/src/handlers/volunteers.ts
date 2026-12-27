@@ -1,4 +1,13 @@
+import { attendance, markAttendance } from "@example/booking";
+
 import { site } from "../site";
+
+site.action("bookings", "attendance", {
+  ...attendance,
+  needs: ["bookings.read", "register.mark"],
+  confirm: "Save this volunteer’s attendance for today?",
+  run: (call) => markAttendance(site, site.system.data.bookings, call),
+});
 
 site.action("volunteers", "take-on", {
   label: "Take on, and send an invitation",
