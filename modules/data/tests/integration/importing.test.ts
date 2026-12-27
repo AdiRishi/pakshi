@@ -126,25 +126,25 @@ async function openCourses() {
       run,
       entries: [row("wheel", { title })],
     });
+  const publish = (run: string) =>
+    site.importing("import.publish", {
+      collection: "courses",
+      run,
+      entries: [{ id: "wheel", languages: ["en"], publishedAt: null }],
+    });
   const open = async () => {
     const { state } = await site.staff("content.open", course);
     if (!state) throw new Error("The course has no draft.");
     return state;
   };
-  return { site, course, save, open };
+  return { site, course, save, open, publish };
 }
 
 it("lets an import revise its own publication but leaves the editor's next draft alone", async () => {
-  const { site, course, save, open } = await openCourses();
+  const { site, course, save, open, publish } = await openCourses();
   const first = crypto.randomUUID();
   expect(await save(first, "Throwing")).toEqual([null]);
-  expect(
-    await site.importing("import.publish", {
-      collection: "courses",
-      run: first,
-      entries: [{ id: "wheel", languages: ["en"], publishedAt: null }],
-    }),
-  ).toEqual([null]);
+  expect(await publish(first)).toEqual([null]);
   expect(await save(crypto.randomUUID(), "Wheel throwing")).toEqual([null]);
   const state = await open();
   const draft = await site.staff("content.save_draft", {
@@ -175,4 +175,22 @@ it("leaves a course alone after staff publish the imported draft", async () => {
   expect((await site.staff("content.open", course)).languages).toMatchObject([
     { values: { title: "Wheel throwing" } },
   ]);
+});
+
+it("reports an imported draft as unpublished while an earlier revision is live", async () => {
+  const { site, save, publish } = await openCourses();
+  const status = async () =>
+    (await site.importing("import.open", { collection: "courses" })).entries;
+  const first = crypto.randomUUID();
+  await save(first, "Throwing");
+  await publish(first);
+  await save(crypto.randomUUID(), "Wheel throwing");
+  expect(await site.get("courses", "wheel", {}, visitor)).toMatchObject({ title: "Throwing" });
+  expect(await status()).toMatchObject([{ isPublished: false, isStaffs: false }]);
+
+  await publish(crypto.randomUUID());
+  expect(await site.get("courses", "wheel", {}, visitor)).toMatchObject({
+    title: "Wheel throwing",
+  });
+  expect(await status()).toMatchObject([{ isPublished: true, isStaffs: false }]);
 });

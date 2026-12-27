@@ -23,7 +23,8 @@ function standingOf(collection: Collection) {
       isSame: `EXISTS (SELECT 1 FROM pakshi_entries e
         WHERE e.collection = i.collection AND e.id = i.entry
           AND e.revision = i.saved_revision AND e.deleted_at IS NULL)`,
-      isPublished: `EXISTS (SELECT 1 FROM ${identifier(table)} l WHERE l.id = i.entry)`,
+      isPublished: `i.published_in IS NOT NULL AND EXISTS (
+        SELECT 1 FROM ${identifier(table)} l WHERE l.id = i.entry)`,
     };
   const unchanged = `EXISTS (SELECT 1 FROM ${identifier(table)} e
     WHERE e.id = i.entry AND e.version = i.saved_revision AND e.deleted_at IS NULL)`;
@@ -49,12 +50,17 @@ export const listImported = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { name, definition } = collection;
   const { isSame, isPublished } = standingOf(collection);
+  const single =
+    definition.made === "single"
+      ? `UNION ALL SELECT collection, id, '', NULL, NULL FROM pakshi_entries
+        WHERE collection = ?1 AND id NOT IN (SELECT entry FROM pakshi_imported WHERE collection = ?1)`
+      : "";
   const rows = yield* readStanding(
     sql.unsafe(
       `SELECT i.entry AS id, i.source, ${isSame} AS is_same,
       ${isPublished} AS is_published
-    FROM (SELECT collection, entry, source, saved_revision FROM pakshi_imported
-      ${definition.made === "single" ? "UNION ALL SELECT collection, id, '', NULL FROM pakshi_entries WHERE collection = ?1 AND id NOT IN (SELECT entry FROM pakshi_imported WHERE collection = ?1)" : ""}) i
+    FROM (SELECT collection, entry, source, saved_revision, published_in FROM pakshi_imported
+      ${single}) i
     WHERE i.collection = ?1 ${only ? "AND i.entry IN (SELECT value FROM json_each(?2))" : ""}`,
       only ? [name, JSON.stringify(only)] : [name],
     ),
@@ -127,7 +133,7 @@ export const rememberImported = Effect.fnUntraced(function* (
       SELECT ?1, e.id, s.value ->> 'source', e.${content ? "revision" : "version"}, s.value ->> 'people'
       FROM json_each(?2) s CROSS JOIN ${join} WHERE true
       ON CONFLICT DO UPDATE SET source = excluded.source, saved_revision = excluded.saved_revision,
-        people = excluded.people`,
+        people = excluded.people${content ? ", published_in = NULL" : ""}`,
     [name, JSON.stringify(saved)],
   );
 });
