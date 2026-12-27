@@ -36,8 +36,9 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
+import { backUpSite } from "./back-up.ts";
 import { atTime } from "./clock.ts";
-import { inObject } from "./site-object.ts";
+import { openObject } from "./site-object.ts";
 
 type Kernel = Database | Events | Jobs | Limits | Modules | Site | Studio;
 type Caller = Partial<Omit<Call["Service"], "after" | "release">> & {
@@ -114,6 +115,8 @@ export async function openModules<Services, E>({
     throw new Error(`The job ${name} failed.`);
   },
 }: Options<Services, E>) {
+  const inObject = openObject();
+  const now = () => clock?.now ?? Date.now();
   const queue: JobMessage[] = [];
   const events: { readonly name: string; readonly event: (typeof SiteJob.Type)["input"] }[] = [];
 
@@ -149,7 +152,7 @@ export async function openModules<Services, E>({
   /** Runs something that belongs to no call. */
   const run = <A, E2>(work: Effect.Effect<A, E2, Services | Kernel>) => {
     const ready = Effect.provideContext(work, context);
-    return inObject(() => Effect.runPromise(clock ? atTime(() => clock.now, ready) : ready));
+    return inObject(() => Effect.runPromise(clock ? atTime(now, ready) : ready));
   };
 
   // Module tests choose their own dependencies, including ones absent from the site definition.
@@ -172,9 +175,7 @@ export async function openModules<Services, E>({
       return false;
     }
     const due = await inObject(({ sql }) =>
-      sql
-        .exec("DELETE FROM pakshi_jobs WHERE due_at <= ? RETURNING *", clock?.now ?? Date.now())
-        .toArray(),
+      sql.exec("DELETE FROM pakshi_jobs WHERE due_at <= ? RETURNING *", now()).toArray(),
     );
     const { openSecret } = Context.get(context, Jobs);
     for (const row of due.toSorted(
@@ -304,7 +305,15 @@ export async function openModules<Services, E>({
 
   return {
     context,
+    inObject,
     queue,
+    backUp: async (except: readonly string[]) => {
+      const restore = await backUpSite(inObject, now, except);
+      return async () => {
+        queue.length = 0;
+        await restore();
+      };
+    },
     /** What the site's handlers would have heard, the oldest first. */
     events,
     run,

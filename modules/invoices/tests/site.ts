@@ -12,7 +12,6 @@ import {
   type Staff,
 } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
-import { inObject } from "@repo/testing/site-object";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -170,7 +169,7 @@ export async function openSite({ registers = false, definition: site = definitio
     layer: Layer.mergeAll(printer, Layer.succeed(Bucket, breakable(env.FILES, bucket))),
     onFailedJob: ({ name }) => problems.push(name),
   });
-  const { asking, context, during, rows, serve, settle } = opened;
+  const { asking, context, during, inObject, rows, serve, settle } = opened;
   const web = HttpRouter.toWebHandler(
     invoiceRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
     { disableLogger: true },

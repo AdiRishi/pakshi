@@ -71,3 +71,19 @@ it("counts a limit only where a refusal can't take the count back", async () => 
   await hall.during(logged);
   expect(await hall.rows("SELECT name FROM seats")).toEqual([]);
 });
+
+it("keeps each site's sign-in limit and clock independent across releases", async () => {
+  const open = () =>
+    openModules({ modules: [], layer: Layer.empty, definition, clock: { now: 0 } });
+  const [first, second] = await Promise.all([open(), open()]);
+  const signIn = Limits.use((limits) =>
+    limits.take([{ name: ["sign in", "asha"], most: 1, minutes: 5 }]),
+  );
+  expect(await first.during(signIn)).toBe(true);
+  expect(await second.during(signIn)).toBe(true);
+
+  await second.release({ ...definition, name: "A new choir" });
+  await first.advanceTo(300_000);
+  expect(await first.during(signIn)).toBe(true);
+  expect(await second.during(signIn)).toBe(false);
+});
