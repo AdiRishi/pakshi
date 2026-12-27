@@ -256,9 +256,11 @@ it("uses one named reply without Studio and keeps the daily limit and visitor li
   await openSite(withReply(1));
   const email = "asha@home.example";
   await send({ name: "evil.", family: "com", email });
-  expect(await emailsTo(email)).toMatchObject([
+  const first = await emailsTo(email);
+  expect(first).toMatchObject([
     { text: expect.stringContaining("Hello, we will write within two days.") },
   ]);
+  expect(first[0]?.text).not.toContain("Clay in grams");
   await send({ name: "Asha", email });
   await send({ name: "Asha", email });
   await send({ name: "Asha", email });

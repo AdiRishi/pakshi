@@ -18,10 +18,12 @@ function template(name: string, message: SiteEmailMessage, definition: SiteDefin
   const base = defaults[first]!;
   const inLanguage = (reader: Reader) => defaults[reader.tag]!;
   const write = (values: Named["values"], reader: Reader) => {
-    const rows = Object.entries(inLanguage(reader).facts).map(([key, label]): EmailRow => [
-      label,
-      fillIn(`{${key}}`, values, reader),
-    ]);
+    const rows: EmailRow[] = [];
+    for (const [key, label] of Object.entries(inLanguage(reader).facts)) {
+      const value = values[key];
+      if (value === undefined || value === "") continue;
+      rows.push([label, fillIn(`{${key}}`, values, reader)]);
+    }
     return { values, parts: rows.length ? [{ facts: rows }] : [] };
   };
   return {
