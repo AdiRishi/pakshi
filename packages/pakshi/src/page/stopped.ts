@@ -2,9 +2,7 @@ import { chooseLanguage, offline, pickLanguage } from "@repo/definition/texts";
 
 import type { Context } from "../calling/context.ts";
 import type { RefusalError } from "../refusal.ts";
-import type { Answer, WrittenRefusals } from "./types.ts";
-
-export type NotDone = Extract<Answer<never, string>, { ok: false }>;
+import type { Refused, WrittenRefusals } from "./types.ts";
 
 /** What `refuse` throws. */
 export class Stopped extends Error {
@@ -26,7 +24,7 @@ async function sayWhy(
   code: string,
   inputs: readonly string[] = [],
   { says, problems = [], fields = [] }: Partial<RefusalError["cause"]> = {},
-): Promise<NotDone> {
+): Promise<Refused<string>> {
   const said = await site.ask("data.say_why", {
     code,
     reads,
@@ -56,7 +54,7 @@ export async function refusedByPakshi(
   { code, cause }: RefusalError,
   refusals: WrittenRefusals,
   inputs: readonly string[],
-): Promise<NotDone> {
+): Promise<Refused<string>> {
   const message = wordsFor(context, code, refusals);
   // What is wrong with one input is said better by its field.
   if (message !== undefined && !cause.problems?.length)
@@ -69,7 +67,7 @@ export async function refusedBySite(
   context: Context,
   { code, why }: Stopped,
   refusals: WrittenRefusals,
-): Promise<NotDone> {
+): Promise<Refused<string>> {
   if (typeof why === "string") return { ok: false, code, message: why, fields: {} };
   const message = wordsFor(context, code, refusals);
   if (message !== undefined) return { ok: false, code, message, fields: why };
@@ -80,7 +78,7 @@ export const pageFailure = ({ site, reads, work }: Context) =>
   offline.in(chooseLanguage(reads, site.definition))("pageFailed", { id: work.request });
 
 /** For a fault. The visitor gets the ID of its line in the log. */
-export const failed = (context: Context): Promise<NotDone> =>
+export const failed = (context: Context): Promise<Refused<string>> =>
   sayWhy(context, "failed").catch(() => ({
     ok: false,
     code: "failed",

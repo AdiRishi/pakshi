@@ -1,16 +1,16 @@
 import type { InputsOfForm } from "@repo/definition";
 
-import type { ComeBack } from "../page/action.ts";
-import { about, type Returned } from "../page/call.ts";
+import type { ComeBack, Sent } from "../page/action.ts";
+import { about } from "../page/call.ts";
 import type { SentForm } from "../page/in-browser.ts";
-import type { Action, Answer, Query } from "../page/types.ts";
+import type { Action, Query } from "../page/types.ts";
 
 /** What a component needs of an action or a query, on the server and in the browser. */
 interface Served {
   readonly kind: "action" | "query";
   readonly url?: string;
   /** Only the browser has these three. */
-  readonly send?: (data: FormData, form: SentForm) => Promise<Answer<Returned, string>>;
+  readonly send?: (data: FormData, form: SentForm) => Promise<Sent["answer"]>;
   readonly describe?: () => Promise<InputsOfForm>;
   readonly comeBack?: (forWhom: string) => Promise<ComeBack>;
 }

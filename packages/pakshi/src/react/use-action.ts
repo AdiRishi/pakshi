@@ -1,16 +1,14 @@
 import { useCallback, useState } from "react";
 
 import type { Args } from "../page/input.ts";
-import type { Action, Answer } from "../page/types.ts";
+import type { Action, ActionValue, Answer, Refused } from "../page/types.ts";
 import { servedBy } from "./served.ts";
 
-type Refused<V, C extends string> = Extract<Answer<V, C>, { ok: false }>;
-
 interface Outcome<V, C extends string> {
-  /** Why the last call saved nothing, with a `message` for the visitor. `null` after one that worked. */
-  readonly refused: Refused<V, C> | null;
-  /** What the last call returned, if it worked. */
-  readonly value: V | undefined;
+  /** The last refusal, or `null` before a call or after success. */
+  readonly refused: Refused<C> | null;
+  /** The data from the last call. A redirect or refusal leaves it `undefined`. */
+  readonly value: ActionValue<V> | undefined;
 }
 
 export interface UsedAction<I, V, C extends string> extends Outcome<V, C> {

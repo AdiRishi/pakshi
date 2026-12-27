@@ -92,7 +92,8 @@ function Home() {
       text: String(form.get("text")),
       photo: photo instanceof File && photo.size ? photo : null,
     });
-    say(answer.ok ? "Done " + answer.value : answer.code + ": " + (answer.fields["text"] ?? answer.message));
+    if (!answer.ok) say(answer.code + ": " + (answer.fields["text"] ?? answer.message));
+    else if (answer.go === null) say("Done " + answer.value);
   }
   return (
     <form onSubmit={send}>

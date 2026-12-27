@@ -775,7 +775,8 @@ await paper.data.articles.list({
 });
 // What a page passes, and what it gets back
 import { notFound } from "@tanstack/react-router";
-import { action, go, query } from "pakshi";
+import { action, type Answer, go, query } from "pakshi";
+import { ActionForm, useAction } from "pakshi/react";
 const oneCourse = query({
   input: { slug: field.text(), page: field.number({ optional: true }) },
   run: async ({ input }) => (await school.data.courses.get({ slug: input.slug })) ?? notFound(),
@@ -796,9 +797,48 @@ const book = action({
     return input.photo ? { bytes: input.photo.size } : go("/thanks");
   },
 });
-const booked = await book({ home: { line1: "1 High Street", city: "Leeds", country: "GB" } });
-if (booked.ok) is<Same<typeof booked.value, { bytes: number }>>();
-else if (booked.code === "too_late") look(booked.message);
+const homeAddress = { line1: "1 High Street", city: "Leeds", country: "GB" };
+const booked = await book({ home: homeAddress });
+look<Answer<unknown, string>>(booked);
+if (!booked.ok) {
+  if (booked.code === "too_late") look(booked.message);
+  // @ts-expect-error This action does not declare this refusal.
+  if (booked.code === "too_early") look(booked.message);
+} else {
+  // @ts-expect-error A redirect has no upload receipt.
+  look(booked.value.bytes);
+  if (booked.go === null) look<number>(booked.value.bytes);
+  else {
+    look<string>(booked.go);
+    look<undefined>(booked.value);
+  }
+}
+const booking = useAction(book);
+is<Same<typeof booking.value, { bytes: number } | undefined>>();
+is<Same<Awaited<ReturnType<typeof booking.run>>, typeof booked>>();
+look(
+  ActionForm({
+    action: book,
+    values: { home: homeAddress },
+    children: (form) =>
+      form.refused?.code === "too_late" ? form.refused.message : form.errors.photo,
+  }),
+);
+
+const receipt = await action(() => ({ bytes: 42 }))();
+if (receipt.ok) {
+  look<number>(receipt.value.bytes);
+  look<null>(receipt.go);
+}
+const leave = useAction(action(async () => go("/thanks")));
+is<Same<typeof leave.value, undefined>>();
+const left = await leave.run();
+if (left.ok) {
+  look<string>(left.go);
+  look<undefined>(left.value);
+}
+const stopped = await action(({ refuse }) => refuse("not_found"))();
+look<false>(stopped.ok);
 // What another service sends is `any`, and an answer with it keeps its type.
 const weather = query(async () => {
   const today: { degrees: number } = await (await fetch("https://weather.example")).json();

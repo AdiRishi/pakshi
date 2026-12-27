@@ -235,7 +235,11 @@ it("does nothing for somebody who has to sign in, and answers in words of the vi
   expect(await answer(inFrench, "gone")).toMatchObject({ message: "Cela n'existe plus." });
   expect(await answer(ana, "shelf")).toMatchObject({ code: "not_found" });
   expect(await answer(ana, "attic")).toMatchObject({ code: "not_found" });
-  expect(await answer(ana, "pay")).toMatchObject({ ok: true, go: "https://pay.example/1" });
+  expect(await answer(ana, "pay")).toStrictEqual({
+    ok: true,
+    go: "https://pay.example/1",
+    value: undefined,
+  });
   // The visitor didn't fill this one in, so the sentence has to name it.
   expect(await answer(ana, "glaze")).toMatchObject({
     code: "invalid",
@@ -247,7 +251,7 @@ it("does nothing for somebody who has to sign in, and answers in words of the vi
 it("leads to a payment that it returns, and uses the site's own words for a refusal of Pakshi", async () => {
   const first = await guest.run(() => claim({ mark: "Kiln" }));
   expect(first).toMatchObject({ ok: true, go: expect.stringContaining("/pakshi/") });
-  if (first.ok && first.go) await shop.pay(first.go);
+  if (first.ok) await shop.pay(first.go);
   expect(await guest.run(() => claim({ mark: "Kiln" }))).toEqual({
     ok: false,
     code: "duplicate",

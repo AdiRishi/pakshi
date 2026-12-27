@@ -95,10 +95,7 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
   const { url } = serverFunction;
   lookOnce();
 
-  async function send(
-    data: ValueObject | FormData,
-    form?: SentForm,
-  ): Promise<Answer<Returned, string>> {
+  async function send(data: ValueObject | FormData, form?: SentForm): Promise<Sent["answer"]> {
     const router = await findRouter();
     const refresh = async (goTo: string | null) => {
       await moveOn(router, goTo);

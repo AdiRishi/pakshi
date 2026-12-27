@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import type { Passed } from "../page/input.ts";
 import type { Typed } from "../page/typed.ts";
-import type { PageRefusalCode } from "../page/types.ts";
+import type { Refused } from "../page/types.ts";
 import type { RegisteredDefinition } from "../register.ts";
 
 /** Values that have inputs of their own, such as the parts of an address. An amount and a day have one. */
@@ -56,6 +56,8 @@ export interface InputAttributes {
   readonly "aria-description"?: string;
 }
 
+type FormRefusal<Codes extends string> = Pick<Refused<Codes>, "code" | "message">;
+
 /** What `<ActionForm>` and `<Form>` give to your inputs. */
 export interface FormParts<I, Codes extends string = never> {
   /**
@@ -76,10 +78,9 @@ export interface FormParts<I, Codes extends string = never> {
   /** What is wrong with each input, in the visitor's language. Show it beside the input. */
   readonly errors: { readonly [K in InputName<I> | ManyNames<I>]?: string };
   /**
-   * Why nothing was saved, when no single input is to blame: "This class is full." What you don't show
-   * of this and of `errors` stands below your inputs.
+   * A refusal that applies to the whole form. Pakshi shows any messages you omit below the inputs.
    */
-  readonly refused: { readonly code: PageRefusalCode | Codes; readonly message: string } | null;
+  readonly refused: FormRefusal<Codes> | null;
   readonly pending: boolean;
   /**
    * Whether it has just worked, for a form that stays: `<output>{form.done && "Saved."}</output>`. A
@@ -112,7 +113,7 @@ export interface AnyFormParts {
   field(name: string): InputAttributes;
   option(name: string, value: string): InputAttributes & { readonly value: string };
   readonly errors: { readonly [name: string]: string };
-  readonly refused: { readonly code: string; readonly message: string } | null;
+  readonly refused: FormRefusal<string> | null;
   readonly pending: boolean;
   readonly done: boolean;
 }

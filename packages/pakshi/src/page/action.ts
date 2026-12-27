@@ -25,14 +25,7 @@ import { goesOnFor, parts } from "./pack.ts";
 import { inputIn, unreadIn } from "./read-form.ts";
 import { readInput } from "./read-input.ts";
 import { sendFile } from "./send-file.ts";
-import {
-  failed,
-  refusedByPakshi,
-  refusedBySite,
-  Stopped,
-  wordsFor,
-  type NotDone,
-} from "./stopped.ts";
+import { failed, refusedByPakshi, refusedBySite, Stopped, wordsFor } from "./stopped.ts";
 import { typedIn } from "./typed.ts";
 import type {
   Action,
@@ -40,8 +33,8 @@ import type {
   Answer,
   Answered,
   Awaitable,
-  Go,
   Refuse,
+  Refused,
   WrittenRefusals,
 } from "./types.ts";
 import { whoIsHere } from "./who-is-here.ts";
@@ -143,7 +136,7 @@ export function action<
   options:
     | ((call: { readonly refuse: Refuse<{}> }) => Awaitable<R | NotFoundError>)
     | ActionOptions<I, R, X, G>,
-): Action<Passed<FieldsOf<I>>, Answered<Exclude<Awaited<R>, Go>>, keyof X & string>;
+): Action<Passed<FieldsOf<I>>, Answered<Awaited<R>>, keyof X & string>;
 export function action(written: Written | Run) {
   const options = written instanceof Function ? { run: written } : written;
   const { input, signedIn = false, refusals = {}, limit, refresh = true, run }: Written = options;
@@ -158,7 +151,7 @@ export function action(written: Written | Run) {
     if (context.onlyLooks) throw previewRedirect(context);
     // Until `run` begins, nothing has changed that the page could show.
     let keepsPage = true;
-    const notDone = async (stopped: Promise<NotDone>) => ({
+    const notDone = async (stopped: Promise<Refused<string>>) => ({
       answer: await stopped,
       ...(keepsPage && { keepsPage }),
     });
@@ -191,7 +184,8 @@ export function action(written: Written | Run) {
       if (isRedirect(value)) throw value;
       const goTo = addressIn(value, originOf(context));
       if (goTo === null) checkAnswer(value);
-      const answer = { ok: true, value: goTo === null ? value : undefined, go: goTo } as const;
+      const answer: Sent["answer"] =
+        goTo === null ? { ok: true, value, go: null } : { ok: true, value: undefined, go: goTo };
       return { answer, ...(keepsPage && { keepsPage }) };
     } catch (error) {
       if (isNotFound(error))
