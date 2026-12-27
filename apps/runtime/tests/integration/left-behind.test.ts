@@ -89,3 +89,55 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
   });
   expect(unused.items).toMatchObject([{ name: "plan.txt" }]);
 });
+
+it("clears a retired version title after 30 days unless another field keeps the text", async () => {
+  const text = { kind: "text", translated: true } as const;
+  const retained = { heading: text, credit: { kind: "text", optional } } as const;
+  const articles = (fields: Fields) =>
+    siteOf({ languages: ["en", "fr"], collections: { articles: { made: "content", fields } } });
+  await openSite(articles({ title: text, ...retained }));
+  const olga = await openAsOwner();
+  const article = { collection: "articles", id: "festival" };
+  const english = await olga.call("content.save_draft", {
+    ...article,
+    language: "en",
+    values: { title: "Summer festival", heading: "What's on", credit: null },
+    seo: null,
+    revision: null,
+  });
+  const published = await olga.call("content.publish", {
+    ...article,
+    languages: ["en"],
+    revision: english.revision,
+  });
+  const french = await olga.call("content.save_draft", {
+    ...article,
+    language: "fr",
+    values: { title: "Festival d'été", heading: "Festival d'été" },
+    seo: null,
+    revision: published.revision,
+  });
+  await olga.call("content.publish", { ...article, languages: ["fr"], revision: french.revision });
+
+  await openSite(articles(retained));
+  const deployed = Date.now();
+  await advanceTo(deployed + 29 * day);
+  const ravi = await openAsOwner("Ravi");
+  expect(await ravi.call("content.versions", article)).toMatchObject([
+    { languages: ["fr"], title: "Festival d'été" },
+    { languages: ["en"], title: "Summer festival" },
+  ]);
+
+  await advanceTo(deployed + 33 * day);
+  const asha = await openAsOwner("Asha");
+  expect(await asha.call("content.versions", article)).toMatchObject([
+    { languages: ["fr"], title: "Festival d'été" },
+    { languages: ["en"], title: "" },
+  ]);
+  expect(await asha.call("content.open_version", { ...article, number: 2 })).toMatchObject({
+    languages: [
+      { language: "en", values: { heading: "What's on" } },
+      { language: "fr", values: { heading: "Festival d'été" } },
+    ],
+  });
+});
