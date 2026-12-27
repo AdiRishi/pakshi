@@ -141,9 +141,9 @@ test("imports the words inside deeply nested HTML containers as one paragraph", 
   expect(readHtml(`${"<div>".repeat(5_000)}Hello`)).toEqual(doc(paragraph(text("Hello"))));
 });
 
-test("keeps unmatched Markdown marks as literal text", () => {
-  const written = "See *Note and **Appendix for details.";
-  expect(wordsIn(readHtml(htmlOf(written)))).toBe(written);
+test("keeps unmatched Markdown marks as literal text throughout a long document", () => {
+  const written = "*a **b ".repeat(5_000);
+  expect(wordsIn(readHtml(htmlOf(written)))).toBe(written.trimEnd());
 });
 
 test("shows which Markdown tasks are complete in plain text", () => {
