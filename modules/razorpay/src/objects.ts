@@ -84,8 +84,9 @@ export const Dispute = Schema.Struct({
   id: Schema.String,
   payment_id: Schema.String,
   amount: Schema.Int,
-  amount_deducted: Schema.optionalKey(Schema.Int),
   currency: Schema.String,
+  amount_deducted: Schema.optionalKey(Schema.Int),
+  base_currency: Schema.optionalKey(Schema.String),
   created_at: Schema.Int,
   status: Schema.String,
 });
