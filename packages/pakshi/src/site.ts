@@ -19,7 +19,7 @@ import type {
 import type { BatchClient, DataClient } from "./data/client-types.ts";
 import type { ModuleClient } from "./definition/added-module.ts";
 import type { FieldsBeside } from "./definition/mistakes.ts";
-import type { NeedsOf, PermissionOf } from "./definition/permissions.ts";
+import type { NeedsOf, PermissionOf, StudioCollection } from "./definition/permissions.ts";
 import type { Extension, Language, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access, AccessSystem } from "./features/access.ts";
 import type { Accounts, AccountsSystem, PersonOf } from "./features/accounts.ts";
@@ -110,11 +110,11 @@ type ChoicesOf<F extends Fields> = {
 };
 /** A collection in Studio, with only the entries or records that have these choices. */
 type TargetIn<D> = {
-  [N in keyof D]: {
+  [N in StudioCollection<D>]: {
     readonly collection: N;
     readonly where?: D[N] extends { fields: infer F extends Fields } ? ChoicesOf<F> : never;
   };
-}[keyof D];
+}[StudioCollection<D>];
 
 /** The fields of a collection, and what is inside those that have more in them. */
 type PathsIn<F> = {
@@ -206,7 +206,7 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   ): void;
   /** Adds a button to each record in Studio. Staff see the text that `run` returns. If a refusal stops it, they see why, as in "This class is full". */
   action<
-    const N extends keyof S["data"] & string,
+    const N extends StudioCollection<S["data"]>,
     const I extends Fields = {},
     const W extends WhereOf<S["data"][N]> = WhereOf<S["data"][N]>,
     const P extends string | readonly string[] = "any staff",
@@ -223,8 +223,8 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
        * What staff need to press it, such as "bookings.edit". Your code then has the rights of the
        * business, so this is what keeps a person out. Studio hides the button from everybody else.
        * Several names in a list must all be theirs, and "any staff" is for whoever sees the record.
-       * A button that gives money back needs "payments.refund", which asks for a code from their
-       * phone. Without it, `site.payments.refund` refuses in the middle of the button's code.
+       * If the button calls `site.system.payments.refund`, include "payments.refund" here so Studio
+       * asks for a code from the staff member's phone before the button runs.
        */
       needs: P & NeedsOf<S, P>;
       /** What staff fill in first. */

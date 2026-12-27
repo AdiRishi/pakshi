@@ -1,18 +1,14 @@
 import { money } from "pakshi";
 
-import { site } from "./site";
+import type { site } from "./site";
 
 /** `null` if a night has no price yet. */
-export async function priceOf({
-  arrives,
-  leaves,
-  people,
-}: {
-  arrives: string;
-  leaves: string;
-  people: number;
-}) {
-  const { items: seasons } = await site.data.seasons.list({
+export async function priceOf(
+  rates: Pick<typeof site.data.seasons, "list">,
+  stay: { arrives: string; leaves: string; people: number },
+) {
+  const { arrives, leaves, people } = stay;
+  const { items: seasons } = await rates.list({
     where: { starts: { lt: leaves } },
     orderBy: { starts: "desc" },
     limit: 100,

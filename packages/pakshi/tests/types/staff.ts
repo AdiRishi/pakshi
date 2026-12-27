@@ -1,0 +1,45 @@
+import { defineSite, field, records } from "pakshi";
+import type { TestSite } from "pakshi/testing";
+
+const definition = {
+  name: "Ceramics school",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  data: {
+    attendance: records({ staff: "read", fields: { present: field.boolean() } }),
+    journals: records({ staff: "hidden", fields: { note: field.text() } }),
+  },
+} as const;
+const school = defineSite(definition);
+
+const mark = {
+  label: "Mark present",
+  needs: "attendance.edit",
+  run: () => "Present",
+} as const;
+school.action("attendance", "mark", mark);
+// @ts-expect-error A button cannot run on a record hidden from Studio.
+school.action("journals", "mark", mark);
+
+declare const local: TestSite<typeof school>;
+await local.press("attendance", "mark", "ana");
+// @ts-expect-error Even the test owner cannot press a button on a hidden record.
+await local.press("journals", "mark", "ana");
+
+school.tile("journal-count", {
+  label: "Journals",
+  needs: "any staff",
+  // @ts-expect-error A tile cannot link to a hidden collection.
+  run: () => ({ value: 1, to: { collection: "journals" } }),
+});
+
+defineSite({
+  ...definition,
+  studio: {
+    menu: [
+      { collection: "attendance" },
+      // @ts-expect-error Studio cannot open a hidden collection from the menu.
+      { collection: "journals" },
+    ],
+  },
+});

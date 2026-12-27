@@ -1,3 +1,4 @@
+import type { PartPermission } from "@repo/definition";
 import type { Problem } from "@repo/module/site";
 
 import type { SiteDefinition } from "./site-definition.ts";
@@ -8,7 +9,9 @@ type NamesOf<D, Shape> = {
   string;
 
 type ContentIn<D> = NamesOf<D, { made: "content" | "single" }>;
-type VisibleIn<D> = Exclude<keyof D & string, NamesOf<D, { staff: "hidden" }>>;
+export type StudioCollection<D> = Exclude<keyof D & string, NamesOf<D, { staff: "hidden" }>>;
+
+type PermissionsFor<Part extends string> = Extract<PartPermission, `${Part}.${string}`>;
 
 /**
  * What staff can be allowed to do, always as `<collection or part>.<verb>`. "website" is all content
@@ -18,28 +21,12 @@ type VisibleIn<D> = Exclude<keyof D & string, NamesOf<D, { staff: "hidden" }>>;
  * "staff.edit".
  */
 export type PermissionOf<S extends SiteDefinition> =
-  | `${VisibleIn<S["data"]>}.${"read" | "edit"}`
+  | `${StudioCollection<S["data"]>}.${"read" | "edit"}`
   | `${ContentIn<S["data"]> | NamesOf<S["data"], { moderated: true }>}.publish`
-  | ([ContentIn<S["data"]>] extends [never]
-      ? never
-      : "website.read" | "website.edit" | "website.publish")
-  | "people.read"
-  | "people.edit"
-  | "people.export"
-  | "activity.read"
-  | "settings.edit"
-  | "staff.edit"
-  | (S["payments"] extends object ? "payments.read" | "payments.record" | "payments.refund" : never)
-  | (S["shop"] extends object
-      ? | "orders.read"
-        | "orders.fulfil"
-        | "orders.edit"
-        | "products.read"
-        | "products.edit"
-        | "products.publish"
-        | "prices.edit"
-        | "stock.edit"
-      : never)
+  | ([ContentIn<S["data"]>] extends [never] ? never : PermissionsFor<"website">)
+  | PermissionsFor<"people" | "activity" | "settings" | "staff">
+  | (S["payments"] extends object ? PermissionsFor<"payments"> : never)
+  | (S["shop"] extends object ? PermissionsFor<"orders" | "products" | "prices" | "stock"> : never)
   | (keyof S["permissions"] & string);
 
 /** What to write for a name that isn't a permission. Studio's own words for one are a likely guess. */

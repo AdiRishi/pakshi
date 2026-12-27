@@ -56,7 +56,7 @@ site.action("dorms", "phone-booking", {
     leaves: field.date(),
   },
   async run({ record, input }) {
-    const total = await priceOf(input);
+    const total = await priceOf(site.system.data.seasons, input);
     if (!total) return "Add a season with a price first.";
     await site.system.data.stays.create({ ...input, dormId: record.id, total, owed: total });
     return `${input.name} pays ${total.text} on arrival.`;
