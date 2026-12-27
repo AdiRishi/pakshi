@@ -19,6 +19,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@img/colour": "1.1.0",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
