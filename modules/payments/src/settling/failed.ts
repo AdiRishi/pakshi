@@ -29,7 +29,7 @@ export const giveUp = Effect.fnUntraced(function* (
   payment: Payment | null,
   failure: Failure,
 ) {
-  const { subscriptions, attempts, note } = yield* Books;
+  const { payments, subscriptions, attempts, note } = yield* Books;
   const { reason } = failure;
   yield* attempts.update(attempt.id, {
     state: "failed",
@@ -41,10 +41,15 @@ export const giveUp = Effect.fnUntraced(function* (
   // It was given up before, so this is the same failure once more.
   if (attempt.state === "late") return;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
+  const one = yield* subscriptions.one(payment.subscriptionId);
+  if (reason.because === "not_needed" && one?.nextPayment === payment.id) {
+    yield* payments.close(payment.id, "not_needed");
+    yield* saveSubscription(one.id, { nextPayment: null });
+    return;
+  }
   yield* note(about, { _tag: "not_paid", reason });
   if (!wasTried(attempt)) return;
 
-  const one = yield* subscriptions.one(payment.subscriptionId);
   if (one && one.nextPayment === payment.id)
     // A bank can try again by itself, and that is still the same charge.
     yield* periodUnpaid(one, payment, failure, attempt.failedAt !== null);
@@ -84,7 +89,7 @@ const periodUnpaid = Effect.fnUntraced(function* (
   yield* payments.update(payment.id, { state: "open", ...(!needsBuyer && { failedAt: now }) });
   yield* saveSubscription(one.id, {
     ...(needsBuyer ? { needsBuyer } : { failures, failedAt: one.failedAt ?? now }),
-    ...(revoked && { method: null }),
+    ...(revoked && { method: null, approvedBy: null }),
     ...((needsBuyer ?? revoked) && { reminders: afterReminder(one, now) }),
   });
   // Nobody has to pay for a plan that stops anyway.

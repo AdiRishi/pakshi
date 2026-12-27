@@ -10,6 +10,7 @@ import type { Alert } from "../books/story.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import {
   type Amount,
+  type Charge,
   type ChargeStanding,
   type PaymentProvider,
   ProviderUnclear,
@@ -17,7 +18,7 @@ import {
 } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { changeAccess } from "../renewing/access.ts";
-import { periodWhileCharging } from "../renewing/calendar.ts";
+import { periodWhileCharging, renewalOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isExpected, isWatched } from "../rules/attempts.ts";
 import { goneIn } from "../rules/taken-back.ts";
@@ -25,6 +26,7 @@ import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
 import { holdLonger } from "./places.ts";
+import { isSamePerson } from "./whose.ts";
 
 /** Money can come days later, so it looks for as long as anything can still change. */
 const looksAfter = [1, 5, 15, 60].map((minutes) => minutes * minute);
@@ -42,8 +44,7 @@ const look = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: At
   const known = yield* provider.lookCharge(charge);
   if (known) return known;
   if (attempt.state === "asked") {
-    const payment = yield* (yield* Books).payments.one(attempt.paymentId);
-    return payment && isExpected(payment, attempt)
+    return (yield* mayCharge(attempt, charge))
       ? yield* provider.charge(charge)
       : ({ state: "failed", reason: { because: "not_needed", said: null } } as const);
   }
@@ -52,6 +53,28 @@ const look = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: At
     keyRefused: false,
   });
 });
+
+/** A queued request can outlive its approval, or the buyer can cancel during the lookup. */
+const mayCharge = Effect.fnUntraced(function* (attempt: Attempt, charge: Charge) {
+  const { payments, subscriptions, attempts } = yield* Books;
+  const payment = yield* payments.one(attempt.paymentId);
+  if (!payment || !isExpected(payment, attempt) || !(yield* attempts.isStill(attempt)))
+    return false;
+  const plan = yield* subscriptions.one(attempt.subscriptionId);
+  if (
+    !plan ||
+    plan.nextPayment !== payment.id ||
+    plan.paused ||
+    (plan.state !== "active" && plan.state !== "waiting")
+  )
+    return false;
+  return (
+    plan.provider === attempt.provider &&
+    plan.account === attempt.account &&
+    plan.method?.reference === charge.method.reference &&
+    (yield* renewalOf(plan)).kind === "automatic"
+  );
+}, transaction);
 
 type Answer = Exclude<Standing | ChargeStanding, { state: "open" }>;
 /** What is known about an attempt after its provider was asked. */
@@ -334,7 +357,25 @@ const saveCard = Effect.fnUntraced(function* ({ attempt, at, method }: Arrived) 
   yield* attempts.update(attempt.id, { state: "paid", paidAt: at, lookAt: null });
   const one = yield* subscriptions.one(attempt.subscriptionId);
   if (!method || !one || one.state === "ended" || one.state === "replaced") return;
+  const agreement = checkoutOf(attempt).agreement;
+  if (
+    !one.renews ||
+    one.replacedBy !== null ||
+    !agreement ||
+    agreement.amount.minorUnits !== one.price ||
+    agreement.amount.currency !== one.currency ||
+    agreement.every !== one.every ||
+    !(yield* attempts.hasCurrentApproval(attempt.id)) ||
+    (attempt.payer && !isSamePerson(attempt.payer, one))
+  )
+    return;
   const { provider, account } = attempt;
-  yield* saveSubscription(one.id, { provider, account, method, needsBuyer: false });
+  yield* saveSubscription(one.id, {
+    provider,
+    account,
+    method,
+    approvedBy: attempt.id,
+    needsBuyer: false,
+  });
   yield* note({ subscription: one.id }, { _tag: "card_changed", card: method.label });
 });

@@ -1,6 +1,6 @@
 import type { Reader } from "@repo/definition/texts";
 import { moneyText } from "@repo/definition/values";
-import type { EmailPart } from "@repo/definition/wire";
+import type { EmailPart, SubscriptionRenewal } from "@repo/definition/wire";
 import { Call, defineEmail, Site } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -72,7 +72,7 @@ interface Renewal {
   readonly amount: Amount;
   readonly every: Every;
   readonly on: Day;
-  readonly isAutomatic: boolean;
+  readonly collection: SubscriptionRenewal;
   /** For a price in parts. After the last one nothing more is charged. */
   readonly parts: { readonly paid: number; readonly of: number } | null;
 }
@@ -133,21 +133,30 @@ export const paidEmail = defineEmail({
     credit: null,
     tax,
     document: invoice,
-    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true, parts: null },
+    renewal: {
+      amount,
+      every: "month" as const,
+      on: nextMonth,
+      collection: "automatic" as const,
+      parts: null,
+    },
     manage: link,
     about: [],
   })),
 });
 
 const renews = (
-  { amount, every, on, isAutomatic, parts }: Renewal,
+  { amount, every, on, collection, parts }: Renewal,
   say: ReturnType<typeof forVisitors.in>,
 ) => {
   const part = parts && { paid: String(parts.paid), times: String(parts.of) };
   if (parts && parts.paid >= parts.of) return say("mail.lastPart", { times: String(parts.of) });
-  const next = isAutomatic
-    ? say("mail.renews", { amount, every: forVisitors.said(every), day: on })
-    : say("mail.renewsByLink", { amount, day: on });
+  if (collection === "off") return say("lasts", { day: on });
+  if (collection === "held") return say("mail.held", { day: on });
+  const next =
+    collection === "automatic"
+      ? say("mail.renews", { amount, every: forVisitors.said(every), day: on })
+      : say("mail.renewsByLink", { amount, day: on });
   return part ? `${say("mail.part", part)} ${next}` : next;
 };
 
@@ -177,7 +186,13 @@ export const freeEmail = defineEmail({
   },
   example: Effect.map(example, ({ title, amount, nextMonth, link }) => ({
     title,
-    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true, parts: null },
+    renewal: {
+      amount,
+      every: "month" as const,
+      on: nextMonth,
+      collection: "automatic" as const,
+      parts: null,
+    },
     manage: link,
   })),
 });

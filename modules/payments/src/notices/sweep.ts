@@ -131,7 +131,10 @@ const forgetCards = Effect.gen(function* () {
       yield* provider.forget(card);
       yield* transaction(
         Effect.gen(function* () {
-          yield* subscriptions.updateAll(sql`method = ${method}`, { method: null });
+          yield* subscriptions.updateAll(sql`method = ${method}`, {
+            method: null,
+            approvedBy: null,
+          });
           yield* sql`DELETE FROM payments_cards WHERE method = ${method} AND provider = ${name}
             AND account = ${provider.account}`;
         }),

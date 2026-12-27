@@ -469,7 +469,8 @@ const reportUnknown = Effect.fnUntraced(function* (
       )}`,
     )).map(({ about }) => about),
   );
-  const news = paid.filter((one) => !told.has(aboutUnknown(one.id)));
+  // A lost card setup moved no money and cannot invalidate a later buyer approval.
+  const news = paid.filter((one) => one.amount.minorUnits > 0 && !told.has(aboutUnknown(one.id)));
   for (const one of news.slice(0, room)) {
     const { payment } = one;
     const isTouched = payment !== null && takenBack.includes(payment);

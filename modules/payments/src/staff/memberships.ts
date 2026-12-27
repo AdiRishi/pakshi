@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { recordOf } from "../books/rows.ts";
 import type { MembershipsAsked, money } from "../contract/staff.ts";
-import { hoursToCharge, stepOf } from "../renewing/calendar.ts";
+import { knownRenewal, stepOf } from "../renewing/calendar.ts";
 import { cancelRenewal, endAtOnce } from "../renewing/cancel.ts";
 import { goOn, pausePlan } from "../renewing/pause.ts";
 import { siteTimeZone } from "../site.ts";
@@ -65,15 +65,15 @@ export const showMembership = Effect.fnUntraced(function* ({
   const isOver = one.state === "ended" || one.state === "replaced";
   const { madeRecord, opens, replacedBy } = one;
   // Without the keys of the provider nobody is charged, and the clock looks again.
-  const hours = yield* hoursToCharge(one).pipe(Effect.orElseSucceed(() => null));
+  const renewal = yield* knownRenewal(one);
   return {
     ...membershipLine(one),
     accountId: yield* accountOfBuyer(one),
-    card: hours === null ? null : (one.method?.label ?? null),
+    card: renewal.kind === "automatic" ? (one.method?.label ?? null) : null,
     record: recordOf(one),
     madeRecord,
     opens,
-    next: isOver ? null : stepOf(one, hours),
+    next: isOver ? null : stepOf(one, renewal),
     replacedBy,
     payments: yield* paymentLines(
       (yield* payments.find(sql`subscription_id = ${id}`)).toReversed(),

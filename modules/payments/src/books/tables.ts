@@ -82,6 +82,7 @@ export const migrations: Migrations = [
       provider TEXT NOT NULL, account TEXT NOT NULL,
       amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL, asked TEXT NOT NULL, deal TEXT,
       terms TEXT,
+      agreement_after INTEGER CHECK (agreement_after IS NULL OR (agreement_after >= 0 AND kind <> 'charge')),
       state TEXT NOT NULL
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),
       theirs TEXT, reference TEXT,
@@ -116,6 +117,7 @@ export const migrations: Migrations = [
       last_payment TEXT, next_payment TEXT, provider TEXT, account TEXT, method TEXT,
       failed_at INTEGER, failures INTEGER NOT NULL DEFAULT 0, reminders INTEGER NOT NULL DEFAULT 0,
       needs_buyer INTEGER NOT NULL DEFAULT 0,
+      approved_by TEXT REFERENCES payments_attempts(id) CHECK (approved_by IS NULL OR method IS NOT NULL),
       replaced_by TEXT, changing TEXT,
       ended_because TEXT CHECK (ended_because IN ('refunded', 'not_renewed', 'payment_failed',
         'removed')),

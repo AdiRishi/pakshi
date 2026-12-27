@@ -175,6 +175,7 @@ const prepare = Effect.fnUntraced(function* (
     amount,
     currency,
     asked,
+    agreementAfter: asked.agreement ? yield* attempts.generation : null,
     terms: payment.terms,
     deal,
     payer,

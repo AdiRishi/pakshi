@@ -19,6 +19,9 @@ const readHoldings = rowsOf(
   Schema.Struct({ payment: Schema.String, source: Schema.String, amount: Schema.Int }),
 );
 
+const readGeneration = Schema.decodeUnknownEffect(
+  Schema.Tuple([Schema.Struct({ generation: Schema.Int })]),
+);
 const readAt = rowsOf(Schema.Struct({ at: Schema.Int }));
 
 const OfferedTerms = Schema.Struct({
@@ -48,6 +51,8 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       Effect.provideService(Jobs, jobs),
     );
 
+    // Restores can share a timestamp with a checkout. Each adds one row to the restored snapshot.
+    const generation = sql`SELECT count(*) AS generation FROM pakshi_restores WHERE restored_at > 0`;
     const termColumns = sql.literal(
       Object.keys(PaymentTerms.fields).map(String.camelToSnake).join(", "),
     );
@@ -149,6 +154,16 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       },
       attempts: {
         ...attempts,
+        generation: generation.pipe(
+          Effect.flatMap((rows) => Effect.orDie(readGeneration(rows))),
+          Effect.map(([row]) => row.generation),
+        ),
+        hasCurrentApproval: (id: string) =>
+          Effect.map(
+            sql`SELECT 1 FROM payments_attempts
+            WHERE id = ${id} AND state = 'paid' AND agreement_after = (${generation})`,
+            (rows) => rows.length > 0,
+          ),
         /** Money under this name isn't unknown any more, if a restored database had lost it. */
         insert: Effect.fnUntraced(function* (one: Attempt) {
           if (one.paymentId !== null) yield* pinTerms(one.paymentId);

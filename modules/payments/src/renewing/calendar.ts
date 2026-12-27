@@ -3,32 +3,45 @@ import { day } from "@repo/definition/values";
 import { rulesOf } from "@repo/invoices/rules";
 import * as Effect from "effect/Effect";
 
+import { Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
 import { chargesAlone, Providers, providerNameFor } from "../providers.ts";
 import { graceDays, isPaidUp, nextStep, noticeFor } from "../rules/renewals.ts";
 
-/**
- * Hours that a charge without the buyer takes, or `null` if they pay the next one themselves. That is
- * also so when the site moved to another provider or account, where the saved card is unknown.
- */
-export const hoursToCharge = Effect.fnUntraced(function* (one: Subscription) {
-  if (!one.method || one.needsBuyer) return null;
+const byLink = { kind: "by_link" } as const;
+
+/** Only the buyer can authorize the next debit. A bank statement proves payment for one period. */
+export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
+  if (isPaidUp(one)) return { kind: "paid" } as const;
+  if (!one.renews || one.replacedBy !== null) return { kind: "off" } as const;
+  if (!one.method) return byLink;
+  const { attempts } = yield* Books;
+  if (one.approvedBy === null || !(yield* attempts.hasCurrentApproval(one.approvedBy)))
+    return { kind: "held" } as const;
+  if (one.needsBuyer) return byLink;
   const name = yield* providerNameFor(one.currency);
   const provider = yield* (yield* Providers).get(name);
-  if (name !== one.provider || provider.account !== one.account) return null;
-  const { price: minorUnits, currency } = one;
-  return chargesAlone(provider, { minorUnits, currency })?.takesHours ?? null;
+  if (name !== one.provider || provider.account !== one.account) return byLink;
+  const alone = chargesAlone(provider, { minorUnits: one.price, currency: one.currency });
+  return alone ? ({ kind: "automatic", takesHours: alone.takesHours } as const) : byLink;
 });
+
+export const knownRenewal = (one: Subscription) =>
+  renewalOf(one).pipe(
+    Effect.catchTag(["ProviderUnclear", "Refusal"], () => Effect.succeed(byLink)),
+  );
 
 /** How long before a charge its buyer hears of it. */
 export const noticeOf = ({ every, buyerPlace }: Pick<Subscription, "every" | "buyerPlace">) =>
   noticeFor(every, rulesOf(buyerPlace?.country ?? "").noticeOfYear);
 
 /** What happens next to a subscription. */
-export const stepOf = (one: Subscription, takesHours: number | null) =>
+export const stepOf = (one: Subscription, renewal: Effect.Success<ReturnType<typeof renewalOf>>) =>
   nextStep({
     ...one,
-    takesHours,
+    // A dispute still waits for a decision, even if consent was lost.
+    renews: one.renews && (renewal.kind !== "held" || one.paused),
+    takesHours: renewal.kind === "automatic" ? renewal.takesHours : null,
     notice: noticeOf(one),
     isReplaced: one.replacedBy !== null,
     isPaused: one.paused,

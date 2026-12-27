@@ -6,13 +6,12 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { isBoughtAgain, openPaymentsOf } from "../books/in-parts.ts";
 import type { Subscription } from "../books/rows.ts";
-import { hoursToCharge } from "../renewing/calendar.ts";
+import { knownRenewal, renewalOf } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
-import { isPaidUp } from "../rules/renewals.ts";
 import { settle } from "../settling/settle.ts";
 import { payUrl } from "../starting/addresses.ts";
-import { canChangeCard, changeCard } from "./card.ts";
+import { canChangeCard, changeCard, isBuyer } from "./card.ts";
 import { showEntrance } from "./entrance.ts";
 import { message, readerIn, trouble, writingFor } from "./look.ts";
 
@@ -49,16 +48,17 @@ export const showSubscription = Effect.fnUntraced(function* (asked: Visit) {
 const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const { say, money, date } = yield* writingFor(visit);
   const { price, currency, paidUntil, state, failedAt, method } = one;
-  if (isPaidUp(one))
+  const renewal = yield* renewalOf(one);
+  if (renewal.kind === "paid")
     return html`<p class="lead">${say("allPaid", { times: String(one.times) })}</p>`;
-  // Once another plan takes its place, this one only runs out.
-  const renews = one.renews && one.replacedBy === null;
+  const renews = renewal.kind !== "off";
   const amount = money(price, currency);
   const path = `/pakshi/subscriptions/${one.secret}`;
   const now = yield* Clock.currentTimeMillis;
-  const due = (yield* openPaymentsOf(one)).filter(({ bill }) => renews || bill !== null);
+  const held = renewal.kind === "held";
+  const due = (yield* openPaymentsOf(one)).filter(({ bill }) => (renews && !held) || bill !== null);
   const ends = yield* endOfPlan(one);
-  const isCharged = (yield* hoursToCharge(one)) !== null;
+  const isCharged = renewal.kind === "automatic";
   const canNow = (yield* canChangeCard(one)).now;
   const action = (what: string, words: string, look: "main" | "second" | "danger" = "second") =>
     form({ to: path }, hidden("do", what), button(words, look));
@@ -82,31 +82,39 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
     )}
     <section>
       ${
-        renews
-          ? html`<p>
-                ${
-                  one.paused
-                    ? say("paused")
-                    : isCharged && method
-                      ? say("renews", { amount, day: date(ends), card: method.label })
-                      : say("renewsByLink", { amount, day: date(ends) })
-                }
-              </p>
+        held
+          ? html`<p>${say("held")}</p>
               ${
-                method &&
-                (canNow
-                  ? action("card", say("card"))
-                  : html`${action("card", say("cardOnce"))}
-                      <p class="help">${say("cardOnceWhy")}</p>`)
-              }`
-          : html`<p>${say("off", { day: date(ends) })}</p>
-              ${
+                canNow &&
                 paidUntil > now &&
-                one.replacedBy === null &&
-                one.owedSince === null &&
-                !(yield* isBoughtAgain(one)) &&
-                action("keep", say("keep"), "main")
+                (yield* isBuyer(one)) &&
+                action("authorize", say("authorize", { amount, every: say(one.every) }), "main")
               }`
+          : renews
+            ? html`<p>
+                  ${
+                    one.paused
+                      ? say("paused")
+                      : isCharged && method
+                        ? say("renews", { amount, day: date(ends), card: method.label })
+                        : say("renewsByLink", { amount, day: date(ends) })
+                  }
+                </p>
+                ${
+                  method &&
+                  (canNow
+                    ? action("card", say("card"))
+                    : html`${action("card", say("cardOnce"))}
+                        <p class="help">${say("cardOnceWhy")}</p>`)
+                }`
+            : html`<p>${say("off", { day: date(ends) })}</p>
+                ${
+                  paidUntil > now &&
+                  one.replacedBy === null &&
+                  one.owedSince === null &&
+                  !(yield* isBoughtAgain(one)) &&
+                  action("keep", say("keep"), "main")
+                }`
       }
     </section>
     ${
@@ -155,12 +163,25 @@ export const answerSubscription = Effect.fnUntraced(function* (asked: Visit, ans
     case "stop":
       yield* cancelRenewal(one.id);
       return yield* done("stopped");
-    case "keep":
+    case "keep": {
       yield* renewAfterAll(one.id);
+      const latest = yield* (yield* Books).subscriptions.one(one.id);
+      if (!latest || (yield* knownRenewal(latest)).kind === "held") return yield* goOn(visit, path);
       return yield* done("kept");
+    }
+    case "authorize":
     case "card": {
       if (one.state !== "active" && one.state !== "waiting") return yield* goOn(visit, path);
-      const { next, ...way } = yield* changeCard(one, visit.language);
+      const { kind } = yield* renewalOf(one);
+      const held = kind === "held";
+      if (
+        kind === "off" ||
+        kind === "paid" ||
+        held !== (answers.get("do") === "authorize") ||
+        (held && one.paidUntil <= (yield* Clock.currentTimeMillis))
+      )
+        return yield* goOn(visit, path);
+      const { next, ...way } = yield* changeCard(one, visit.language, held);
       if (next === "later") return yield* done("cardOnceWhy");
       if ("entrance" in way) return yield* showEntrance(visit, path, way.entrance);
       return yield* done("tryLater");
@@ -175,10 +196,11 @@ export const cardGiven = Effect.fnUntraced(function* (asked: Visit) {
   const { one, visit } = yield* openPage(asked);
   const path = `/pakshi/subscriptions/${visit.params["secret"]}`;
   if (!one) return yield* goOn(visit, path);
-  const { sql, attempts: all, watched } = yield* Books;
+  const { sql, subscriptions, attempts: all, watched } = yield* Books;
   const attempts = yield* all.find(sql`subscription_id = ${one.id}
     AND kind = 'card' AND ${watched}`);
-  let isSaved = false;
-  for (const { id } of attempts) isSaved = (yield* settle(id)) === "paid" || isSaved;
+  for (const { id } of attempts) yield* settle(id);
+  const latest = yield* subscriptions.one(one.id);
+  const isSaved = attempts.some(({ id }) => id === latest?.approvedBy);
   return yield* goOn(visit, isSaved ? `${path}?done=cardSaved` : path);
 });
