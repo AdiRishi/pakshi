@@ -223,8 +223,8 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
        * What staff need to press it, such as "bookings.edit". Your code then has the rights of the
        * business, so this is what keeps a person out. Studio hides the button from everybody else.
        * Several names in a list must all be theirs, and "any staff" is for whoever sees the record.
-       * A button that gives money back needs "payments.refund", which asks for a code from their
-       * phone. Without it, `site.payments.refund` refuses in the middle of the button's code.
+       * If the button calls `site.system.payments.refund`, include "payments.refund" here so Studio
+       * asks for a code from the staff member's phone before the button runs.
        */
       needs: P & NeedsOf<S, P>;
       /** What staff fill in first. */

@@ -21,7 +21,7 @@ export const bookStay = action({
   run: async ({ input, refuse }) => {
     if (input.arrives <= site.today()) return refuse("days", { arrives: "Choose a later day." });
     if (input.leaves <= input.arrives) return refuse("days", { leaves: "Leave after you arrive." });
-    const total = await priceOf(input);
+    const total = await priceOf(site.data.seasons, input);
     if (!total) return refuse("no_price");
     const deposit = money.times(total, 0.25);
     return site.payments.start({
