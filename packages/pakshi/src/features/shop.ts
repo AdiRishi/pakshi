@@ -119,6 +119,7 @@ interface Parcel {
   /** When somebody said that of it, such as the day on which it arrived. `null` for one that was only sent. */
   readonly reportedAt: Date | null;
 }
+/** Anyone with the order's link sees these fields. */
 interface SharedOrderDetails {
   readonly id: string;
   /** Short, for people: "1042". */
