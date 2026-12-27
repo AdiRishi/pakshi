@@ -138,28 +138,46 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
 
 const keysAtOnce = 200;
 
+const destinationConflict = (detail: string) =>
+  new RestoreRefused({
+    reason: `${detail} Keep this destination private and restore into a new, empty site.`,
+  });
+
 const uploadFiles = Effect.fnUntraced(function* <E, R>(
   runtime: Pick<BackupCalls<E, R>, "knownFiles" | "writeFile">,
   at: BackupFolder,
   files: Manifest["files"],
-  erased: ReadonlySet<string>,
+  absent: readonly string[],
 ) {
-  const available = files.filter(({ key }) => !erased.has(key));
-  for (let start = 0; start < available.length; start += keysAtOnce) {
-    const some = available.slice(start, start + keysAtOnce);
-    yield* report(`Uploading files, ${start} of ${available.length} done`);
-    const known = new Set(yield* runtime.knownFiles(some.map(({ key }) => key)));
+  for (let start = 0; start < absent.length; start += keysAtOnce) {
+    const [unexpected] = yield* runtime.knownFiles(absent.slice(start, start + keysAtOnce));
+    if (unexpected)
+      return yield* destinationConflict(
+        `The destination contains ${unexpected.key}, which was erased or missing.`,
+      );
+  }
+  for (let start = 0; start < files.length; start += keysAtOnce) {
+    const some = files.slice(start, start + keysAtOnce);
+    yield* report(`Uploading files, ${start} of ${files.length} done`);
+    const known = yield* runtime.knownFiles(some.map(({ key }) => key));
+    const receipts = new Map(known.map((file) => [file.key, file]));
     yield* Effect.forEach(
-      some.filter(({ key }) => !known.has(key)),
+      some,
       Effect.fnUntraced(function* (file) {
-        const path = at.fileOf(file.key);
-        yield* verifyContents(path, file);
-        yield* runtime.writeFile(file.key, path);
+        let stored = receipts.get(file.key);
+        if (!stored) {
+          const path = at.fileOf(file.key);
+          yield* verifyContents(path, file);
+          stored = yield* runtime.writeFile(file, path);
+        }
+        if (stored.key !== file.key || stored.bytes !== file.bytes || stored.sha256 !== file.sha256)
+          return yield* destinationConflict(
+            `Pakshi can't verify ${file.key} at the destination against this backup.`,
+          );
       }),
       { concurrency: 8, discard: true },
     );
   }
-  return files.filter(({ key }) => erased.has(key)).map(({ key }) => key);
 });
 
 /** A new site can have a newer Pakshi than the backup, but not an older one. */
@@ -281,7 +299,14 @@ export const fillSite = Effect.fn("fillSite")(
       progress.kind === "whole"
         ? null
         : yield* loadDatabase(ask, checked.local, backup.about.id, supported.without, progress);
-    const omitted = yield* uploadFiles(runtime, backup.at, checked.files, new Set(erased.files));
+    const removed = new Set(erased.files);
+    const erasedFiles = [...backup.about.erasedFiles];
+    const available = [];
+    for (const file of checked.files) {
+      if (removed.has(file.key)) erasedFiles.push(file.key);
+      else available.push(file);
+    }
+    yield* uploadFiles(runtime, backup.at, available, [...erasedFiles, ...backup.about.missing]);
     if (backup.about.hasPeople) {
       const ids = erased.accounts;
       for (let i = 0; i < ids.length; i += 1000)
@@ -307,7 +332,7 @@ export const fillSite = Effect.fn("fillSite")(
       ]);
     }
     return {
-      erasedFiles: [...backup.about.erasedFiles, ...omitted],
+      erasedFiles,
       missing: backup.about.missing,
     };
   },

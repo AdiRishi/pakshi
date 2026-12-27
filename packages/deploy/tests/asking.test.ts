@@ -33,8 +33,9 @@ const older = () => new Response("Not found", { status: 404 });
 
 it("asks again while an older Runtime answers, which doesn't know the call", async () => {
   const cloudflares = () => new Response("<html>", { status: 500 });
-  const newer = () => Response.json(["one"]);
-  expect(await askFor(older, cloudflares, newer)).toMatchObject({ success: ["one"] });
+  const files = [{ key: "one", bytes: 5, sha256: null }];
+  const newer = () => Response.json(files);
+  expect(await askFor(older, cloudflares, newer)).toMatchObject({ success: files });
 });
 
 it("gives up after a while if only an older Runtime answers", async () => {

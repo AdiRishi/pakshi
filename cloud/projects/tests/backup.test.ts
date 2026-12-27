@@ -95,6 +95,7 @@ async function restore(
   { project, want, wanted, record }: Walks,
   folder: string,
   { cloud, fetch }: { readonly cloud: Walks["cloud"]; readonly fetch: typeof globalThis.fetch },
+  erasedFiles: readonly string[] = [],
 ) {
   const online = wanted();
   if (online.state !== "online") throw new Error("There is no build to restore into.");
@@ -108,7 +109,7 @@ async function restore(
       if (ready.status !== "done") return ready;
       yield* fillSite(yield* openRuntime({ cloud, project }, "restore"), backup, {
         accounts: [],
-        files: [],
+        files: erasedFiles,
       });
       return null;
     }),
@@ -159,6 +160,51 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
   await second.restore(back, build);
   expect(contentOf(databaseOf(shop.account, "second-runtime"))).toBe(contentOf(hosted));
   expect(await second.page()).toMatchObject({ page: "shop", trusted: true });
+});
+
+it("keeps an uploaded photo private if it was erased before the restore resumed", async () => {
+  const shop = openOwnSite("shop");
+  const build = siteOf("shop");
+  await shop.deploy(build);
+  fillShop(databaseOf(shop.account, "shop-runtime"), shop.account.files, 5, build.definition);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+
+  const walks = await openWalks();
+  const online = await walks.wantBuild(buildOf("hosted"));
+  const { cloud, account } = walks;
+  const loseReply: typeof fetch = async (url, init) => {
+    const response = await account.fetch(url, init);
+    if (
+      init?.method === "PUT" &&
+      new URL(url instanceof Request ? url.url : url).searchParams.get("key") === "files/a" &&
+      response.ok
+    )
+      return new Response("Upload interrupted", { status: 500 });
+    return response;
+  };
+  await expect(restore(walks, folder, { cloud, fetch: loseReply })).rejects.toMatchObject({
+    _tag: "RuntimeFailed",
+  });
+  expect(account.files.get("try-walks-id/files/a")).toEqual(new Uint8Array(Buffer.from("photo")));
+  walks.want(online);
+  await expect(
+    restore(walks, folder, { cloud, fetch: account.fetch }, ["files/a"]),
+  ).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  expect(await walks.page()).toBeNull();
+
+  const fresh = await openWalks(account, "fresh-id", "fresh");
+  await fresh.wantBuild(buildOf("hosted"));
+  expect(
+    await restore(fresh, folder, { cloud: fresh.cloud, fetch: account.fetch }, ["files/a"]),
+  ).toMatchObject({
+    status: "done",
+    state: "online",
+  });
+  expect(account.files.has("try-fresh-id/files/a")).toBe(false);
+  expect(account.files.get("try-fresh-id/files/b")).toEqual(new Uint8Array(Buffer.from("other")));
 });
 
 it.each([false, true])("goes on with a restore that stopped anywhere (%s)", async (applied) => {

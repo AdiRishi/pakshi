@@ -98,16 +98,40 @@ it("holds a staff retry and an accepted shipment for separate decisions after re
   expect(await unresolved()).toEqual([]);
 });
 
-it("gives and takes the files of a backup", async () => {
+const photoDigest = "d4e24d749a4fe2f161af2de913c0402b04e3ae287dafd0f9dbfa4a5c56c69285";
+const photoUpload = `/deploy/file?key=files%2Fone&sha256=${photoDigest}`;
+
+it("reports the stored photo on the first upload and after a lost reply", async () => {
   const { get, post, put } = await openDeployer();
-  await put("/deploy/file?key=files%2Fone", "a photo");
+  const receipt = { key: "files/one", bytes: 7, sha256: photoDigest };
+  expect(await (await put(photoUpload, "a photo")).json()).toEqual(receipt);
+  const version = (await env.FILES.head("files/one"))?.version;
+  expect(await (await put(photoUpload, "a photo")).json()).toEqual(receipt);
+  expect((await env.FILES.head("files/one"))?.version).toBe(version);
   expect(await (await get("/deploy/file?key=files%2Fone")).text()).toBe("a photo");
   expect((await get("/deploy/file?key=files%2Ftwo")).status).toBe(410);
   // Such a file would let whoever wrote it into a backup open the restored site.
-  const planted = await put("/deploy/file?key=pakshi%2Fdeployers%2F4102444800.abc", "");
+  const planted = await put(
+    `/deploy/file?key=pakshi%2Fdeployers%2F4102444800.abc&sha256=${photoDigest}`,
+    "a photo",
+  );
   expect(planted.status).toBe(422);
   const known = await post("/deploy/files/known", JSON.stringify(["files/one", "files/two"]));
-  expect(await known.json()).toEqual(["files/one"]);
+  expect(await known.json()).toEqual([receipt]);
+});
+
+it("reports a conflicting file without replacing it or claiming the upload checksum", async () => {
+  const { get, put } = await openDeployer();
+  await env.FILES.put("files/one", "another");
+  const stored = await put(photoUpload, "a photo");
+  expect(await stored.json()).toEqual({ key: "files/one", bytes: 7, sha256: null });
+  expect(await (await get("/deploy/file?key=files%2Fone")).text()).toBe("another");
+});
+
+it("rejects an upload whose bytes changed after the backup was checked", async () => {
+  const { get, put } = await openDeployer();
+  expect((await put(photoUpload, "a ph0to")).status).toBe(422);
+  expect((await get("/deploy/file?key=files%2Fone")).status).toBe(410);
 });
 
 it("puts nothing online while a rewind isn't finished, which may still prepare releases", async () => {
@@ -169,7 +193,7 @@ it("lets a restore go on after it stopped, and closes the site to its key once i
     const batch = [{ sql: "SELECT id FROM pakshi_restores" }];
     const answers = [
       await ask("/deploy/database", JSON.stringify({ batch })),
-      await put("/deploy/file?key=files%2Fone", "a photo"),
+      await put(photoUpload, "a photo"),
     ];
     return answers.map(({ status }) => status);
   };
@@ -185,7 +209,7 @@ it("limits hosted backup operations to the purpose of the deploy key", async ({
   onTestFinished,
 }) => {
   const known = await openDeployer();
-  const path = "/deploy/file?key=files%2Fsecret";
+  const path = `/deploy/file?key=files%2Fsecret&sha256=${photoDigest}`;
   await known.put(path, "a photo");
   const files = new Set<string>();
   Object.assign(env, { DEPLOYERS: { head: async (file: string) => files.has(file) || null } });
