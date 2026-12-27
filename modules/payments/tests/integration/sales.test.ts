@@ -426,7 +426,7 @@ it("only sells for the owner of a record, and says nobody else's name on its pag
   expect(text.toLowerCase()).not.toContain("asha");
 });
 
-it("finds a payment again after a lost answer, and never takes money twice", async () => {
+it("lets the buyer retry when the bank was offline before checkout", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
   const { id, url } = await guest.start({ ...place, email });
@@ -437,6 +437,45 @@ it("finds a payment again after a lost answer, and never takes money twice", asy
   expect(await guest.payment(id)).toMatchObject({ status: "paid" });
   expect(await site.bank.payments()).toHaveLength(1);
   await booksAgree(site);
+});
+
+it("collects a bill once when the bank takes payment but the reply is lost", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const horse = await createRecord(site, "horses", { name: "Misty", accountId: "asha" });
+  const bill = { for: { horses: horse }, once: "feed", title: "Feed", amount: 4735 };
+  const { id, url } = await buyer.start(bill);
+  const checkout = buyer.checkoutIn(await buyer.agree(url));
+  assert.isNotNull(checkout);
+  await site.bank.pay(checkout);
+  const captured = await site.bank.payments();
+  expect(captured).toMatchObject([{ minorUnits: 4735, currency: "GBP" }]);
+
+  await site.bank.feel({ answers: false });
+  await buyer.get(`${new URL(url).pathname}/back`);
+  await site.settleDown();
+  expect(await buyer.payment(id)).toMatchObject({ paidAt: null });
+  expect(site.events).toEqual([]);
+  expect(site.emails).toEqual([]);
+
+  await site.bank.feel({ answers: true });
+  const retry = await buyer.start(bill);
+  await buyer.payAt(retry.url);
+  expect(await notify(site, { id: checkout })).toBe(200);
+  await site.settleDown();
+  expect(await notify(site, { id: checkout })).toBe(200);
+  await site.advance(day);
+
+  expect(await site.bank.payments()).toEqual(captured);
+  expect(await buyer.payment(id)).toMatchObject({ status: "paid", amount: money(4735) });
+  expect(site.emails).toMatchObject([
+    {
+      to: email,
+      subject: expect.stringContaining("receipt"),
+      text: expect.stringContaining("£47.35"),
+    },
+  ]);
+  expect(site.events).toMatchObject([{ name: "payment.paid", event: { payment: { id } } }]);
 });
 
 it("gives back a second payment for the same thing", async () => {
