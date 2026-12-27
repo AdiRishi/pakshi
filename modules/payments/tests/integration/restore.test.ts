@@ -83,7 +83,7 @@ it("goes on from yesterday's database without charging anybody twice", async () 
   expect(site.failures).toEqual([]);
 
   await site.advanceTo(at("2027-05-11T09:00"));
-  expect((await site.bank.payments()).length).toBe(paid.length + 3);
+  expect((await site.bank.payments()).map(({ reference }) => reference).toSorted()).toEqual(paid);
 });
 
 it("gives money back that somebody asks for after a restore, beside what went back before it", async () => {
@@ -377,7 +377,7 @@ it("finds in the history of the bank who bought a plan after the backup", async 
   // The first receipt goes out again on a real site. This one keeps what it has sent outside of its
   // database, so the restore doesn't take that back.
   expect(site.emails.map(({ to }) => to)).toEqual(["anna@home.example"]);
-  expect(await site.bank.payments()).toHaveLength(2);
+  expect(await site.bank.payments()).toHaveLength(1);
   expect(await site.staff("money.alerts", {})).toEqual([]);
   // She typed the address, and it can be somebody else's. So signing in with it gives nobody the plan.
   await site.during(
