@@ -35,12 +35,13 @@ export type SiteSettings = ReturnType<typeof settingsOf>;
 export const siteSettingsOf = Effect.fnUntraced(function* (
   project: Project,
   { definition }: BuildManifest,
+  previewOf?: string,
 ) {
   const toEdge = yield* edgeOf(project);
   return settingsOf((release, version) =>
     siteBindings(definition, {
       PAKSHI: toEdge(entrypoints.toRuntime, { release }),
-      WORKFLOWS: toEdge(entrypoints.workflows),
+      WORKFLOWS: toEdge(entrypoints.workflows, previewOf ? { previewOf } : {}),
       VERSION: { type: "json", json: { id: version } },
     }),
   );

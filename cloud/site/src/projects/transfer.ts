@@ -8,7 +8,7 @@ import { type Asked, findStanding, type listTeams, onlyWith } from "../people/pe
 import { type By, hasChanged, save } from "../people/save";
 import { limitTo } from "../platform";
 import { site } from "../site";
-import { dropPreview, previewIsOver } from "./previews";
+import { retiringPreviews } from "./previews";
 import { openToChange } from "./projects";
 import { emailMoved, emailOffer } from "./transfer-emails";
 
@@ -107,30 +107,30 @@ export async function takeOver(accountId: string, name: string, offerId: string)
 }
 
 /**
- * Moves a project, and leaves nobody of the earlier team a way in: its deploy keys and its preview end.
+ * Moves a project, and leaves nobody of the earlier team a way in: its deploy keys and its previews end.
  */
 async function moveProject(
-  project: Pick<Offered, "id" | "name" | "teamId" | "version" | "offerId">,
+  project: Pick<Offered, "id" | "name" | "teamId" | "version" | "offerId" | "ownership">,
   team: { readonly id: string; readonly name: string },
   senderRight: Right,
   recipient: By,
 ) {
-  const { id, name, teamId: from, version, offerId } = project;
+  const { id, name, teamId: from, version } = project;
   const { actor } = recipient;
-  const [keys, leads] = await Promise.all([listKeys(id), listLeads(from)]);
+  const [keys, leads, previews] = await Promise.all([
+    listKeys(id),
+    listLeads(from),
+    retiringPreviews(project, version),
+  ]);
   await save(recipient, (data) => {
     onlyWith(data, senderRight);
-    data.projects.update(
-      id,
-      { teamId: team.id, ownership: { add: 1 }, ...noOffer, ...previewIsOver() },
-      { if: { teamId: from, version, offerId } },
-    );
+    previews.save(data, { teamId: team.id, ownership: { add: 1 }, ...noOffer });
     for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
     noteIn(data, actor, { what: "site.moved", project, about: team.name });
   });
   // One can have been made while the project moved.
   await endKeysLeftIn({ id, teamId: team.id });
-  await dropPreview(id);
+  await previews.clear();
   for (const to of new Set([...leads, ...(await listLeads(team.id))]))
     if (to !== actor.email)
       await emailMoved({ to, by: actor.email, project: name, team: team.name });

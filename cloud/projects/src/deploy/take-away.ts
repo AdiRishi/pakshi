@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 
 import { tellOffline, tellGone } from "../account/directory.ts";
 import { deleteScript } from "../account/scripts.ts";
+import { previewIds } from "../builds/previews.ts";
 import { folderOf } from "../builds/store.ts";
 import { findDeleted, useUpName } from "../claims.ts";
 import { removeAllDomains } from "../domains.ts";
@@ -17,14 +18,14 @@ import { namesOf, Platform, type Project } from "../platform.ts";
 import { deleteSource } from "../source.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import { uploadPlaceholder } from "./placeholder.ts";
-import { findPreview, removePreview } from "./preview.ts";
+import { removePreview } from "./preview.ts";
 import { openRuntime } from "./runtime-client.ts";
 import type { Step, WantedOffline } from "./step.ts";
 
 /** Without the site, its preview must not be there either. */
 const takePreviewAway = Effect.fnUntraced(function* (project: Project, step: Step) {
-  const found = yield* findPreview(project);
-  if (found) yield* step("Ending the preview", removePreview(project, found));
+  for (const id of yield* previewIds(project))
+    yield* step("Ending a preview", removePreview(project, id));
 });
 
 /**

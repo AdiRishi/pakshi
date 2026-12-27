@@ -1,6 +1,7 @@
 import { projectAccess } from "@repo/cloud-contract";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { organization } from "@repo/cloud-contract/organization";
+import { mostPreviews } from "@repo/cloud-projects/rules";
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
@@ -208,10 +209,6 @@ export const site = defineSite({
         /** The backup whose erasures the command checked for the wanted release. */
         restoredBackup: field.text({ optional: true }),
         rewindId: field.reference({ to: "rewinds", optional: true }),
-        // Its only preview: a build at an address of its own, until a time.
-        previewAddress: field.text({ optional: true }),
-        previewBuildId: field.reference({ to: "builds", optional: true }),
-        previewUntil: field.datetime({ optional: true }),
         /** The one run that brings the project to what is wanted. Empty once it is there. */
         run: field.text({ optional: true }),
         step: field.text({ optional: true }),
@@ -246,8 +243,27 @@ export const site = defineSite({
         "liveRuntime",
         "refusedRuntime",
         "skippedRuntime",
-        "previewUntil",
       ],
+    }),
+    /** A short claim while provisioning, then a week to review the exact build. */
+    previews: records({
+      staff: "hidden",
+      fields: {
+        projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
+        buildId: field.reference({ to: "builds", whenDeleted: "delete" }),
+        runtime: field.text(),
+        ready: field.group({
+          optional: true,
+          fields: {
+            address: field.text(),
+            studio: field.text(),
+            release: field.number(),
+          },
+        }),
+        until: field.datetime(),
+      },
+      indexes: [["projectId", "until"], "until"],
+      capacity: { max: mostPreviews, per: ["projectId"] },
     }),
     builds: records({
       staff: "hidden",

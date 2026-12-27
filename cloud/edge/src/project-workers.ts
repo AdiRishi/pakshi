@@ -2,11 +2,11 @@ import type { SiteCaller } from "@repo/definition/hosting";
 
 import type { Bindings } from "./bindings.ts";
 import { runtimeLimits, siteLimits } from "./limits.ts";
-import { scriptNames } from "./names.ts";
+import { previewExpiry, scriptNames } from "./names.ts";
 
 /** Who asks: `Door` in `apps/runtime`. Without one it is the Runtime's public address. */
 interface Door {
-  readonly door: "site" | "preview";
+  readonly door: "site";
   readonly release: number;
 }
 
@@ -35,3 +35,9 @@ export const runtimeOf = (
     { ...(door && { props: door }) },
     { limits: runtimeLimits },
   );
+
+/** Both public addresses and workflow dispatch stop at the same instant. */
+export async function previewIsOpen({ BUILDS }: Pick<Bindings, "BUILDS">, name: string) {
+  const expiry = await BUILDS.get(previewExpiry(name));
+  return expiry !== null && Number(await expiry.text()) > Date.now();
+}

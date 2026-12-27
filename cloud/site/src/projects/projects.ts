@@ -13,6 +13,7 @@ import { handOut, listTeams, onlyWith, type Asked } from "../people/people";
 import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
+import { listPreviews } from "./previews";
 import { isOffline } from "./record";
 import { findKept, listNeededBuilds, listReleases } from "./releases";
 
@@ -59,8 +60,8 @@ const shownReleases = 10;
 
 /** What `pakshi status` says. The page of a site has its releases elsewhere. */
 export async function readStatus(project: Asked): Promise<ProjectStatus> {
-  if (project.consent) {
-    const status = await readState(project);
+  if (project.credential && "login" in project.credential && project.credential.scoped) {
+    const [status, previews] = await Promise.all([readState(project), listPreviews(project)]);
     return {
       name: status.name,
       address: status.address,
@@ -74,18 +75,20 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
       missingKeys: status.missingKeys,
       takenOffline: status.takenOffline && { by: null, why: null },
       rewind: null,
-      preview: null,
+      previews,
       notices: [],
       earlier: [],
     };
   }
-  const [status, { items }, isKept] = await Promise.all([
+  const [status, previews, { items }, isKept] = await Promise.all([
     readState(project),
+    listPreviews(project),
     listReleases(project.id),
     findKept(project),
   ]);
   return {
     ...status,
+    previews,
     earlier: items
       .filter(({ isLive, build }) => !isLive && isKept(build))
       .slice(0, shownReleases)
@@ -99,15 +102,12 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
 
 export async function readState({ id, name }: Pick<Project, "id" | "name">) {
   const [project, rewind, { items: releases }] = await Promise.all([
-    site.system.data.projects.get(
-      { id },
-      { include: { refusedBuild: true, previewBuild: true, mainDomain: true } },
-    ),
+    site.system.data.projects.get({ id }, { include: { refusedBuild: true, mainDomain: true } }),
     readLastRewind(id),
     listReleases(id),
   ]);
   if (!project) throw new NoProject({ project: name });
-  const { refusedBuild, previewBuild, previewAddress, previewUntil } = project;
+  const { refusedBuild } = project;
   const live = releases.find(({ isLive }) => isLive);
   return {
     name,
@@ -131,16 +131,6 @@ export async function readState({ id, name }: Pick<Project, "id" | "name">) {
       isOffline: isOffline(project),
       rewind,
     }),
-    preview:
-      previewBuild && previewAddress !== null && previewUntil
-        ? {
-            address: previewAddress,
-            build: previewBuild.hash,
-            until: previewUntil,
-            buildId: previewBuild.id,
-            isLive: previewBuild.id === project.liveBuildId,
-          }
-        : null,
     missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
   };
 }
@@ -171,16 +161,8 @@ export interface BuildTaken {
   readonly commit?: string | undefined;
 }
 
-export type BuildSelection = BuildTaken | { readonly buildId: string };
-
 /** An offer establishes that the compiled files are present. Each source keeps its own record. */
-export async function findBuild({ id: projectId, name }: Project, taken: BuildSelection) {
-  if ("buildId" in taken) {
-    const reviewed = await site.system.data.builds.get({ id: taken.buildId });
-    if (reviewed?.projectId !== projectId)
-      throw new Refused({ reason: `${name} has no such preview.` });
-    return reviewed;
-  }
+export async function findBuild({ id: projectId, name }: Project, taken: BuildTaken) {
   const { build: hash, commit } = taken;
   const build = await site.system.data.builds.get({ projectId, hash, source: "unavailable" });
   if (!build)

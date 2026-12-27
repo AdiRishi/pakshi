@@ -55,7 +55,6 @@ export function hostedWorkers(
     SITES: namespace(installation.sites),
     RUNTIMES: namespace(installation.runtimes),
     SITE_CANDIDATES: namespace(installation.siteCandidates),
-    PREVIEWS: namespace(installation.previews),
   };
   const worker = installation.edge;
   const workflows = `${prefix}-workflows`;
@@ -87,6 +86,8 @@ export function hostedWorkers(
       name: worker,
       env: {
         ...bindings,
+        // Only fetch events reach the engine here. Its fetch handler always returns 404.
+        PREVIEWS: { ...namespace(installation.previews), outbound: { worker: `${prefix}-engine` } },
         INSTALLATION: text(prefix),
         SITES_DOMAIN: text(sitesDomain),
         EMAIL_DOMAIN: text(email.slice(email.lastIndexOf("@") + 1)),

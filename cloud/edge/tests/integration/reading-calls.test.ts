@@ -102,27 +102,24 @@ const inputs = (booking: string, account: string) => ({
   "stock.of": { products: ["1"] },
 });
 
-it.each(["live", "preview"] as const)(
-  "changes nothing on the %s site with any call that is marked as reading",
-  async (door) => {
-    const walks = await openWalks();
-    const body = new FormData();
-    body.set("photo", new File([Uint8Array.fromBase64(png)], "hill.png", { type: "image/png" }));
-    await walks.open(live, "/book", { method: "POST", body });
-    await walks.signIn("asha@walks.example");
-    await walks.addInvoice();
-    await walks.addMembership();
-    await walks.addOrder();
-    const before = await walks.readAll();
-    const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
-    const asked = inputs(id("records_bookings"), id("accounts"));
-    expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
-    // A refusal would mean that a handler stopped before it did what it does.
-    for (const [call, input] of Object.entries(asked))
-      expect([call, await walks.call(door, call, input)]).toEqual([
-        call,
-        { ok: expect.toBeOneOf([null, expect.anything()]) },
-      ]);
-    expect(await walks.readAll()).toEqual(before);
-  },
-);
+it("changes nothing on the site with any call that is marked as reading", async () => {
+  const walks = await openWalks();
+  const body = new FormData();
+  body.set("photo", new File([Uint8Array.fromBase64(png)], "hill.png", { type: "image/png" }));
+  await walks.open(live, "/book", { method: "POST", body });
+  await walks.signIn("asha@walks.example");
+  await walks.addInvoice();
+  await walks.addMembership();
+  await walks.addOrder();
+  const before = await walks.readAll();
+  const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
+  const asked = inputs(id("records_bookings"), id("accounts"));
+  expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
+  // A refusal would mean that a handler stopped before it did what it does.
+  for (const [call, input] of Object.entries(asked))
+    expect([call, await walks.call(call, input)]).toEqual([
+      call,
+      { ok: expect.toBeOneOf([null, expect.anything()]) },
+    ]);
+  expect(await walks.readAll()).toEqual(before);
+});

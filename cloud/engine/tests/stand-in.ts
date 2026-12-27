@@ -1,10 +1,13 @@
 import { type Engine, openEngine, type OwnRuntime } from "@repo/cloud-projects";
 import type { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { bindingsOver } from "@repo/cloud-projects/testing/bindings";
+import type * as Clock from "effect/Clock";
 
 import { guard } from "../src/door.ts";
 
-type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"];
+type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
+  readonly clock?: Clock.Clock;
+};
 
 const plain = new Set([Object.prototype, Array.prototype, null]);
 const travelling = [Date, Uint8Array, Request, Response, ReadableStream];

@@ -1,16 +1,28 @@
+import { NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { addKey, endKey, listKeys } from "../src/command/keys";
 import { findDifferences } from "../src/installation/reconcile";
 import { tryRuntime } from "../src/installation/upgrades";
-import { addToTeam, leaveTeam, listMembers } from "../src/people/members";
-import { openTeamFor } from "../src/people/people";
-import { dropPreview } from "../src/projects/previews";
+import { openTeam, takeOut } from "../src/pages/people";
+import {
+  openPreviewLink,
+  openSite,
+  planPreview,
+  publishPreview,
+  readPreviewEmails,
+  stopPreview,
+  undoDeletion,
+} from "../src/pages/site";
+import { endPreview } from "../src/projects/previews";
+import { deploy } from "../src/projects/wanted";
 import { site } from "../src/site";
 import {
   before,
+  commandOf,
   invite,
   type Invited,
+  join,
   local,
   openInstallation,
   openRuntime,
@@ -18,178 +30,377 @@ import {
   publish,
 } from "./cloud";
 
-const show = async ({ ask, params, upload }: Invited, page: "one" | "two" | "broken") => {
+const show = async ({ ask, params, upload }: Invited, page: "one" | "two" | "broken" | "shop") => {
   const build = await upload(page);
   return ask((cloud) => cloud.project.preview({ params, payload: { build } }));
 };
-const end = ({ ask, params }: Invited) => ask((cloud) => cloud.project.endPreview({ params }));
-/** What somebody reads who has the link. */
+
 const read = async (address: string) => {
   const answer = await fetch(address);
   return answer.ok ? (await answer.json()).page : null;
 };
-/** A week is too long for a test, because the clock stops for every job. */
-const letItsTimePass = async ({ visitor, projectId }: Invited) => {
+
+it("keeps two reviews open before launch and publishes exactly the selected one", async () => {
+  const tea = await invite("first-tea");
+  const {
+    visitor,
+    params: { project: name },
+  } = tea;
+  const first = await show(tea, "one");
+  const selection = { name, id: first.id };
+  const second = await show(tea, "two");
+  expect(second.address).not.toBe(first.address);
+  expect(second.studio).not.toBe(first.studio);
+  expect([await read(first.address), await read(second.address), await tea.page()]).toEqual([
+    "one",
+    "two",
+    null,
+  ]);
+  const { previews } = await visitor.run(() => openSite({ name }));
+  expect(previews).toMatchObject([
+    { id: second.id, isLive: false },
+    { id: first.id, isLive: false },
+  ]);
+  const differences = await visitor.run(findDifferences);
+  expect(differences.filter((one) => "name" in one && one.name === name)).toEqual([]);
+  expect(await visitor.run(() => planPreview(selection))).toMatchObject({
+    isKnown: true,
+    values: [],
+  });
+  expect(await visitor.run(() => publishPreview({ ...selection, replaces: null }))).toMatchObject({
+    ok: true,
+  });
+  await local.advance("0 minutes");
+  expect(await tea.page()).toBe("one");
+  expect(await visitor.run(() => openSite({ name }))).toMatchObject({
+    live: { build: first.build, release: 1 },
+    previews: [
+      { id: second.id, isLive: false, newerThanPreview: { release: 1 } },
+      { id: first.id, isLive: true },
+    ],
+  });
+  expect(await visitor.run(() => stopPreview(selection))).toMatchObject({ ok: true });
+  expect([await read(first.address), await read(second.address), await tea.page()]).toEqual([
+    null,
+    "two",
+    "one",
+  ]);
+});
+
+it("gives a signed-in teammate the selected Studio and inbox only while the review is open", async () => {
+  const tea = await invite("reviewer-tea");
+  const { visitor } = await join(tea, "reviewer@example.com", "developer");
+  const other = await invite("another-shop");
+  const { id, studio } = await show(tea, "shop");
+  const selection = { name: tea.params.project, id };
+  const link = await visitor.run(() => openPreviewLink(selection));
+  if (!link.ok) throw new Error(link.message);
+  expect(new URL(link.value.url).origin).toBe(studio);
+  expect(await visitor.run(() => readPreviewEmails({ ...selection, skip: 0 }))).toMatchObject({
+    ok: true,
+    value: { emails: [] },
+  });
+  expect(await other.visitor.run(() => openPreviewLink(selection))).toMatchObject({ ok: false });
+  const wrong = { name: other.params.project, id };
+  expect(await other.visitor.run(() => readPreviewEmails({ ...wrong, skip: 0 }))).toMatchObject({
+    ok: false,
+  });
+  expect(await other.visitor.run(() => publishPreview({ ...wrong, replaces: null }))).toMatchObject(
+    { ok: false },
+  );
+  await expect(
+    other.ask((cloud) => cloud.project.endPreview({ params: { ...other.params, preview: id } })),
+  ).rejects.toThrow(NoProject);
+  expect(await visitor.run(() => stopPreview(selection))).toMatchObject({ ok: true });
+  expect(await visitor.run(() => openPreviewLink(selection))).toMatchObject({ ok: false });
+  expect(await visitor.run(() => readPreviewEmails({ ...selection, skip: 0 }))).toMatchObject({
+    ok: false,
+  });
+  expect(await visitor.run(() => publishPreview({ ...selection, replaces: null }))).toMatchObject({
+    ok: false,
+  });
+  expect((await tea.status()).live).toBeNull();
+});
+
+it("keeps a colleague's release live until the reviewer approves replacing it", async () => {
+  const tea = await invite("stale-question");
+  const { visitor, params } = tea;
+  const { id } = await show(tea, "two");
+  const publish = (replaces: number | null) =>
+    visitor.run(() => publishPreview({ name: params.project, id, replaces }));
+  await tea.deploy("one");
+  expect(await publish(null)).toMatchObject({ ok: false });
+  expect(await tea.page()).toBe("one");
+
+  const build = await tea.upload("one");
+  await tea.ask((cloud) =>
+    cloud.project.deploy({ params, payload: { build, commit: "a".repeat(40) } }),
+  );
+  await local.advance("0 minutes");
+  expect(await publish(1)).toMatchObject({ ok: false });
+  expect((await tea.status()).live).toMatchObject({ release: 2, build });
+  expect(await publish(2)).toMatchObject({ ok: true });
+  expect(await tea.page()).toBe("two");
+});
+
+it("does not interrupt a deployment that started while a publish question was open", async () => {
+  const tea = await invite("still-deploying");
+  const { id } = await show(tea, "two");
+  const project = await tea.opened();
+  let failure: unknown;
+  before("/deploy/prepare", async () => {
+    try {
+      await deploy(project, { preview: id, replaces: null });
+    } catch (error) {
+      failure = error;
+    }
+  });
+  await tea.deploy("one");
+  expect(failure).toBeInstanceOf(Refused);
+  expect(await tea.page()).toBe("one");
+});
+
+it("accepts only one of two simultaneous approvals for the first launch", async () => {
+  const tea = await invite("joint-launch");
+  const colleague = await join(tea, "other-reviewer@example.com", "developer");
+  const first = await show(tea, "one");
+  const second = await show(tea, "two");
+  const name = tea.params.project;
+  const [a, b] = await Promise.all([
+    tea.visitor.run(() => publishPreview({ name, id: first.id, replaces: null })),
+    colleague.visitor.run(() => publishPreview({ name, id: second.id, replaces: null })),
+  ]);
+  expect(a.ok).not.toBe(b.ok);
+  expect(await tea.page()).toBe(a.ok ? "one" : "two");
+});
+
+it("allows a corrected preview after refusing one with missing production settings", async () => {
+  const tea = await invite("simulated-shop");
+  const { id, address, build } = await show(tea, "shop");
+  const selection = { name: tea.params.project, id };
+  await tea.visitor.run(() => publishPreview({ ...selection, replaces: null }));
+  await local.advance("0 minutes");
+  expect(await tea.status()).toMatchObject({
+    live: null,
+    refused: { build, reason: expect.stringContaining("WEATHER_KEY") },
+  });
+  expect(await read(address)).toBe("shop");
+  const fixed = await show(tea, "one");
+  await tea.visitor.run(() =>
+    publishPreview({ name: tea.params.project, id: fixed.id, replaces: null }),
+  );
+  expect(await tea.page()).toBe("one");
+});
+
+it("expires a review after its week, without ending a newer one", async () => {
+  const wim = await invite("wim");
+  const { visitor } = wim;
+  const started = await visitor.run(async () => site.now());
+  const first = await show(wim, "one");
+  expect(Math.round((first.until.getTime() - started.getTime()) / 86_400_000)).toBe(7);
+  // Move just this deadline. Advancing a week would also run every other site's scheduled jobs.
   await visitor.run(() =>
-    site.system.data.projects.update(projectId, {
-      previewUntil: new Date(site.now().getTime() + 60_000),
-    }),
+    site.system.data.previews.update(first.id, { until: new Date(site.now().getTime() + 60_000) }),
+  );
+  const second = await show(wim, "two");
+  await local.advance("6 minutes");
+  expect(await read(first.address)).toBeNull();
+  expect((await wim.status()).previews).toMatchObject([{ id: second.id }]);
+  expect(await read(second.address)).toBe("two");
+});
+
+it.each([
+  { reason: "suspended", stage: "live" },
+  { reason: "deleted", stage: "live" },
+  { reason: "suspended", stage: "new" },
+  { reason: "deleted", stage: "new" },
+])(
+  "keeps reviews closed when a $stage project is $reason and restored",
+  async ({ reason, stage }) => {
+    const live = stage === "live";
+    const shop = await invite(`${reason}-${stage}`);
+    const { visitor, params } = shop;
+    if (live) await shop.deploy("one");
+    const first = await show(shop, "one");
+    const second = await show(shop, "two");
+    let pageDuringCleanup: string | null | undefined;
+    before("preview-claims/", async () => {
+      pageDuringCleanup = await shop.page();
+    });
+    if (reason === "suspended") await shop.takeOffline();
+    else await shop.ask((cloud) => cloud.deletion.start({ params }));
+    await local.advance("0 minutes");
+    expect(pageDuringCleanup).toBeNull();
+    expect(await shop.page()).toBeNull();
+    expect([await read(first.address), await read(second.address)]).toEqual([null, null]);
+
+    if (reason === "suspended") await shop.bringBack();
+    else await visitor.run(() => undoDeletion({ name: params.project }));
+    expect(await shop.page()).toBe(live ? "one" : null);
+    expect(await shop.status()).toMatchObject({
+      takenOffline: null,
+      dataGoesAt: null,
+      previews: [],
+    });
+    const fresh = await show(shop, "two");
+    expect([
+      await read(first.address),
+      await read(second.address),
+      await read(fresh.address),
+    ]).toEqual([null, null, "two"]);
+  },
+);
+
+it("accepts the same end request after a lost reply without touching another review", async () => {
+  const tea = await invite("lost-stop");
+  const first = await show(tea, "one");
+  const second = await show(tea, "two");
+  const params = { ...tea.params, preview: first.id };
+  const end = () => tea.ask((cloud) => cloud.project.endPreview({ params }));
+  await end();
+  await end();
+  expect([await read(first.address), await read(second.address)]).toEqual([null, "two"]);
+  expect((await tea.status()).previews).toMatchObject([{ id: second.id }]);
+});
+
+it("withdraws review access during a production deployment and reports pending cleanup", async () => {
+  const tea = await invite("busy-tea");
+  const { visitor, params, ask } = tea;
+  const browser = await show(tea, "one");
+  const cli = await show(tea, "one");
+  const active = await show(tea, "two");
+  const project = await tea.opened();
+  let pending = false;
+  let cliFailure: unknown;
+  before("/deploy/prepare", async () => {
+    // visitor.run waits for all workflows, including the deployment paused here.
+    pending = (await endPreview(project, browser.id)).pending;
+    try {
+      await ask((cloud) => cloud.project.endPreview({ params: { ...params, preview: cli.id } }));
+    } catch (error) {
+      cliFailure = error;
+    }
+  });
+  await tea.deploy("one");
+  expect(pending).toBe(true);
+  expect(cliFailure).toBeInstanceOf(NotNow);
+  const selection = { name: params.project, id: browser.id };
+  expect(await visitor.run(() => publishPreview({ ...selection, replaces: 1 }))).toMatchObject({
+    ok: false,
+  });
+  expect([await read(browser.address), await read(cli.address)]).toEqual([null, null]);
+  expect((await tea.status()).previews).toMatchObject([{ id: active.id }]);
+  await local.advance("6 minutes");
+  expect([await tea.page(), await read(active.address)]).toEqual(["one", "two"]);
+});
+
+it("retries a handoff during provisioning without ending the new team's review", async () => {
+  const tea = await invite("handoff");
+  const next = await invite("new-owners");
+  const { params, ask } = tea;
+  await join(next, "handoff@example.com", "lead");
+  await tea.deploy("one");
+  const first = await show(tea, "two");
+  const build = await tea.upload("one");
+  before("/deploy/activate", async () => {
+    await ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of new-owners" } }));
+  });
+  await expect(
+    ask((cloud) => cloud.project.preview({ params, payload: { build } })),
+  ).rejects.toThrow(Refused);
+  const old = { name: params.project, id: first.id };
+  expect(await next.visitor.run(() => publishPreview({ ...old, replaces: 1 }))).toMatchObject({
+    ok: false,
+  });
+  expect(await next.visitor.run(() => openPreviewLink(old))).toMatchObject({ ok: false });
+  expect(await next.ask((cloud) => cloud.project.previews({ params }))).toEqual([]);
+  const review = await next.ask((cloud) =>
+    cloud.project.preview({ params, payload: { build: first.build } }),
   );
   await local.advance("6 minutes");
-};
-
-it("shows a build to whoever has the link, and puts the same one online", async () => {
-  const una = await invite("una");
-  await expect(show(una, "two")).rejects.toThrow("Deploy it first");
-  await una.deploy("one");
-
-  const { address, until } = await show(una, "two");
-  expect(Math.round((until.getTime() - Date.now()) / 86_400_000)).toBe(7);
-  expect([await read(address), await una.page()]).toEqual(["two", "one"]);
-  const { preview } = await una.status();
-  expect(preview).toEqual({ address, until, build: expect.any(String) });
-
-  await una.want(preview?.build ?? "");
-  await local.advance("0 minutes");
-  expect(await una.page()).toBe("two");
-  await end(una);
-  expect(await read(address)).toBeNull();
-  expect((await una.status()).preview).toBeNull();
+  expect([await read(first.address), await read(review.address), await tea.page()]).toEqual([
+    null,
+    "two",
+    "one",
+  ]);
 });
 
-it("ends a preview after its week, and with the project", async () => {
-  const wim = await invite("wim");
-  await wim.deploy("one");
-  const first = await show(wim, "two");
-  await letItsTimePass(wim);
-  expect([await read(first.address), (await wim.status()).preview]).toEqual([null, null]);
-
-  const second = await show(wim, "two");
-  await wim.takeOffline();
-  expect([await read(second.address), (await wim.status()).preview]).toEqual([null, null]);
-  await wim.bringBack();
-  expect(await read(second.address)).toBeNull();
-});
-
-it("leaves no preview behind that was ended while it was made", async () => {
-  const yan = await invite("yan");
-  await yan.deploy("one");
-  const { address } = await show(yan, "one");
-  // Somebody loses the project while the build is uploaded, and the platform is busy with that.
-  before("namespaces/previews/scripts", () => yan.visitor.run(() => dropPreview(yan.projectId)));
-  await expect(show(yan, "two")).rejects.toThrow("somebody ended it");
+it("retires a pending upload when the key that started it ends", async () => {
+  const shop = await invite("withdrawing");
+  const { visitor, params, projectId } = shop;
+  const project = await shop.opened();
+  const token = await visitor.run(() => addKey(project, "CI"));
+  const [key] = await visitor.run(() => listKeys(projectId));
+  if (!key) throw new Error("Missing CI key");
+  const ask = commandOf(await local.visitor(), token);
+  const build = await shop.upload("one");
+  before("namespaces/previews/scripts", () => visitor.run(() => endKey(project, key.id)));
+  await expect(
+    ask((cloud) => cloud.project.preview({ params, payload: { build } })),
+  ).rejects.toThrow(Refused);
   await local.advance("6 minutes");
-  expect(await read(address)).toBeNull();
-
-  before("/pakshi/release", () => end(yan));
-  await expect(show(yan, "two")).rejects.toThrow("somebody ended it");
-  expect((await yan.status()).preview).toBeNull();
+  expect((await shop.status()).previews).toEqual([]);
+  expect(
+    (await visitor.run(findDifferences)).filter(
+      (one) => "name" in one && one.name === params.project,
+    ),
+  ).toEqual([]);
 });
 
-it("says what is wrong with a preview, which is there all the same", async () => {
+it("reports a page that failed to load without losing its review", async () => {
   const zak = await invite("zak");
-  await zak.deploy("one");
   const { address, problem } = await show(zak, "broken");
-  expect(problem).toContain("can't show its pages");
-  expect((await zak.status()).preview).toMatchObject({ address });
+  expect(problem).toBeTruthy();
+  expect((await zak.status()).previews).toMatchObject([{ address }]);
 });
 
-it("ends the preview when somebody leaves the team, or when a key ends", async () => {
-  const eli = await invite("eli");
-  const { teamId, projectId, accountId, visitor } = eli;
-  await eli.deploy("one");
-  const { address } = await show(eli, "two");
-  await local.visitor({ email: "ola@example.com" });
-  await visitor.run(async () => {
-    const team = await openTeamFor(accountId, teamId, "lead");
-    await addToTeam(team, team, "ola@example.com", "developer");
-    const ola = (await listMembers(teamId)).find(({ email }) => email === "ola@example.com");
-    await leaveTeam(team, team, ola?.id ?? "");
+it("retires every affected review when team removal stalls at the host", async () => {
+  const school = await invite("school-team");
+  const { visitor, teamId: team } = school;
+  const tutor = await join(school, "tutor@example.com", "developer");
+  const { members } = await visitor.run(() => openTeam({ id: team }));
+  const member = members.find(({ accountId }) => accountId === tutor.id);
+  if (!member) throw new Error("Missing team member");
+  const first = await show(school, "one");
+  const second = await show(school, "two");
+  const other = await show(await invite("separate-tea"), "one");
+
+  let duringRemoval: (string | null)[] = [];
+  before("preview-claims/", async () => {
+    await local.advance("6 minutes");
+    duringRemoval = [
+      await read(first.address),
+      await read(second.address),
+      await read(other.address),
+    ];
   });
-  expect([await read(address), (await eli.status()).preview]).toEqual([null, null]);
-
-  const next = await show(eli, "two");
-  const project = await eli.opened();
-  await visitor.run(async () => {
-    await addKey(project, "CI");
-    const [key] = await listKeys(projectId);
-    await endKey(project, key?.id ?? "");
-  });
-  expect(await read(next.address)).toBeNull();
+  expect(await visitor.run(() => takeOut({ team, id: member.id }))).toMatchObject({ ok: true });
+  expect(duringRemoval).toEqual([null, null, "one"]);
 });
 
-it("keeps a preview that is made while the job ends the one before", async () => {
-  const ida = await invite("ida");
-  await ida.deploy("one");
-  await show(ida, "two");
-  await end(ida);
-  let address = "";
-  before(`${ida.projectId}/lease`, async () => {
-    ({ address } = await show(ida, "two"));
-  });
-  await local.advance("6 minutes");
-  expect(await read(address)).toBe("two");
-  expect((await ida.status()).preview).toMatchObject({ address });
-});
-
-it("makes one preview for two who ask at the same moment, and knows it", async () => {
-  const leo = await invite("leo");
-  await leo.deploy("one");
-  await leo.upload("two");
-  const both = await Promise.allSettled([show(leo, "two"), show(leo, "two")]);
-  const made = both.flatMap((one) => (one.status === "fulfilled" ? [one.value.address] : []));
-  expect(made).toHaveLength(1);
-  expect(await read(made[0] ?? "")).toBe("two");
-  expect((await leo.status()).preview).toMatchObject({ address: made[0] });
-});
-
-it("keeps a preview through a deployment and a new Runtime, if that takes its build", async () => {
+it("leaves a review running on its original Runtime through a production upgrade and rewind", async () => {
   const { visitor: ada, by } = await openInstallation();
   const uma = await invite("uma");
+  const { params, ask } = uma;
   await uma.deploy("one");
-  const { address } = await show(uma, "two");
-  // The platform counts the preview too, which is no sign of a record that is too old.
-  await uma.deploy("two");
-  expect(await uma.status()).toMatchObject({ live: { release: 2 }, preview: { address } });
-  const differences = await uma.visitor.run(findDifferences);
-  expect(differences.filter((one) => "name" in one && one.name === "uma-site")).toEqual([]);
-  const upgrade = async (version: string) => {
-    await publish(uma, version);
-    await local.advance("2 minutes");
-    const { id } = await openRuntime(uma, version);
-    const actor = await by();
-    await ada.run(() => tryRuntime(actor, id, "uma-site"));
-    expect(await uma.record()).toMatchObject({ liveRuntime: version, trouble: null });
-  };
-  await upgrade("7.0.0-next");
-  expect([await uma.page(), await read(address)]).toEqual(["two", "two"]);
-  expect((await uma.status()).preview).toMatchObject({ address });
-
-  // As a build from long ago that somebody looks at again.
-  expect((await show(uma, "one")).address).toBe(address);
-  await uma.visitor.run(async () => {
-    const id = (await site.system.data.projects.get({ id: uma.projectId }))?.previewBuildId ?? "";
-    await site.system.data.builds.update(id, { format: 0 });
+  const { address, runtime } = await show(uma, "two");
+  const version = "7.0.0-next";
+  await publish(uma, version);
+  await local.advance("2 minutes");
+  const { id } = await openRuntime(uma, version);
+  const actor = await by();
+  await ada.run(() => tryRuntime(actor, id, "uma-site"));
+  expect(await uma.visitor.run(() => openSite({ name: params.project }))).toMatchObject({
+    runtime: version,
   });
-  await upgrade("8.0.0-next");
-  expect((await uma.status()).preview).toBeNull();
-  await local.advance("6 minutes");
-  expect(await read(address)).toBeNull();
-});
-
-it("ends a preview when the records of the project go back", async () => {
-  const oskar = await invite("oskar");
-  const { params, ask } = oskar;
-  await oskar.deploy("one");
-  const { address } = await show(oskar, "two");
   const to = new Date("2026-12-01T09:00Z");
   await outside({ history: to });
   await ask((cloud) => cloud.data.rewind({ params, payload: { id: crypto.randomUUID(), to } }));
   await local.advance("6 minutes");
-  expect(await oskar.status()).toMatchObject({
+  expect(await uma.status()).toMatchObject({
     live: { release: 1 },
     rewind: { undo: expect.any(Date), problem: null },
-    preview: null,
+    previews: [{ address, runtime }],
   });
-  expect(await read(address)).toBeNull();
+  expect([await uma.page(), await read(address)]).toEqual(["one", "two"]);
 });

@@ -22,13 +22,13 @@ import { bucketBindingLayer, type BuildsBucket } from "./account/bucket-binding.
 import { directoryBindingLayer, type DirectoryNamespace, tellLimits } from "./account/directory.ts";
 import { exportDatabase, planBackup } from "./backup.ts";
 import { findUpload, offerBuild } from "./builds/offer.ts";
-import { listWithOwn, type OwnRuntime } from "./builds/own-runtime.ts";
+import { bundledVersion, withOwn, type OwnRuntime } from "./builds/own-runtime.ts";
 import { findFormats } from "./builds/runtimes.ts";
 import { listBuilds } from "./builds/store.ts";
 import { converge } from "./deploy/converge.ts";
-import { isNameTaken, type Seen } from "./deploy/look.ts";
+import { findLive, isNameTaken, type Seen } from "./deploy/look.ts";
 import { planDeployment } from "./deploy/plan.ts";
-import { endPreview, findLive, type PreviewRecord, putPreview } from "./deploy/preview.ts";
+import { endPreview, previewEmails, previewLink, putPreview } from "./deploy/preview.ts";
 import { NoteRelease, type Wanted } from "./deploy/step.ts";
 import { type ClaimedDomain, domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { findFailures, findRequest } from "./failures.ts";
@@ -54,6 +54,7 @@ export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
 export type { Reconciled, Seen };
+export type { Preview, PreviewEmail } from "./deploy/preview.ts";
 export type { BuildsBucket, DirectoryNamespace, Outcome, OwnRuntime };
 export type { Project } from "./platform.ts";
 export type { SecretReader } from "./secrets.ts";
@@ -159,11 +160,22 @@ const callsWith = (runtime: OwnRuntime) => ({
   findLeftBehind: (project: Project, build: string) => outcomeOf(findLeftBehind(project, build)),
   /** See `builds/store.ts`. */
   listBuilds: (project: Project) => outcomeOf(listBuilds(project)),
-  /** See `preview.ts`. Taking the project offline ends its preview too. */
-  putPreview: (project: Project, build: string, record: PreviewRecord) =>
-    outcomeOf(putPreview(project, build, record)),
-  endPreview: (project: Project, isOver = async () => true) =>
-    outcomeOf(endPreview(project, isOver)),
+  previewRuntime: () => Effect.map(withOwn(runtime), ({ version }) => version),
+  putPreview: (
+    project: Project,
+    asked: Parameters<typeof putPreview>[1],
+    record: Parameters<typeof putPreview>[2],
+  ) =>
+    outcomeOf(
+      Effect.flatMap(bundledVersion(runtime), (version) =>
+        putPreview(project, asked, record, version),
+      ),
+    ),
+  endPreview: (project: Project, id: string) => outcomeOf(endPreview(project, id)),
+  previewLink: (project: Project, id: string, email: string) =>
+    outcomeOf(previewLink(project, id, email)),
+  previewEmails: (project: Project, id: string, skip: number) =>
+    outcomeOf(previewEmails(project, id, skip)),
   isNameTaken: (name: string) =>
     outcomeOf(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
   setSecret: (
@@ -235,7 +247,7 @@ const callsWith = (runtime: OwnRuntime) => ({
   findUpload: (project: Project, build: string, hash: string) =>
     outcomeOf(findUpload(project, build, hash)),
   /** See `own-runtime.ts`. */
-  listRuntimes: () => listWithOwn(runtime),
+  listRuntimes: () => Effect.map(withOwn(runtime), ({ stored }) => stored),
 });
 
 /** What is left of Cloudflare's limit is remembered between the calls, so keep what this returns. */

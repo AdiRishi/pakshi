@@ -1,4 +1,4 @@
-import { de, inLanguages } from "../../words";
+import { inLanguages } from "../../words";
 
 export const words = inLanguages({
   en: {
@@ -82,30 +82,11 @@ export const words = inLanguages({
       `The site is online without ${keys}. Once these secrets are set, people can pay with ${companies}. Nobody has to deploy again.`,
     setThem: "Set them",
 
-    preview: "Preview",
-    previewWhy: (day: string) =>
-      `Anybody with the link sees it, with the live content. Nothing is saved, sent or paid there. It ends ${day}.`,
-    previewLive: "Visitors get this version already.",
-    previewPut: "Put it online",
-    previewPutAsk: (site: string) => `Put the preview of ${site} online?`,
-    previewPutWhy: "Visitors get this version instead of the one that is live.",
-    previewIsOlder: (release: number, by: string) =>
-      `Release ${release}, by ${by}, is newer than this preview. What it changed goes away, unless the preview has it too.`,
-    leavesBehind: (values: string, day: string) =>
-      `It doesn't use some saved values any more: ${values}. They are kept until ${day}, for a release that uses them again.`,
-    leavesNothing: "It uses all saved values that the site has.",
-    inEntries: (place: string, count: number) =>
-      `${place} in ${count === 1 ? "1 entry" : `${count} entries`}`,
-    previewUnknown: "Nobody can say now which saved values it leaves behind.",
-    previewEnd: "End it",
-    previewEndAsk: "End the preview?",
-    previewEndWhy: "Its link leads nowhere then. Visitors of the site notice nothing.",
-
     agent: "Let an agent build it",
     agentWhy:
       "The agent runs this in the folder of the website. Give it a workspace with a home directory of its own, without another login or a deploy key.",
     agentAccess:
-      "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production.",
+      "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production. Each build that it previews comes to this page, with a link of its own.",
     ownerLater: "After the first release, a lead can make the link for the owner of Studio here.",
     start: "Put it online yourself",
     startWhy: "In a terminal, in the folder of the website:",
@@ -151,7 +132,7 @@ export const words = inLanguages({
       `It stays online at ${host}, with its data, its domains and its Studio.`,
     takeOffline: "It isn't online now.",
     takeRest:
-      "Its secrets stay. Its deploy keys and its preview end, and the team that has it now can't open it any more.",
+      "Its secrets stay. Its deploy keys and its previews end, and the team that has it now can't open it any more.",
     take: "Take it over",
     noOffer: "Nobody offers you this site",
     noOfferWhy:
@@ -237,29 +218,11 @@ export const words = inLanguages({
       `Le site est en ligne sans ${keys}. Quand ces secrets sont enregistrés, on peut payer avec ${companies}. Pas besoin de déployer à nouveau.`,
     setThem: "Les enregistrer",
 
-    preview: "Aperçu avant mise en ligne",
-    previewWhy: (day) =>
-      `Toute personne qui a le lien le voit, avec le contenu en ligne. Rien n'y est enregistré, envoyé ou payé. Il se termine ${day}.`,
-    previewLive: "Les visiteurs ont déjà cette version.",
-    previewPut: "Mettre en ligne",
-    previewPutAsk: (site) => `Mettre l'aperçu ${de(site)} en ligne ?`,
-    previewPutWhy: "Les visiteurs reçoivent cette version à la place de celle qui est en ligne.",
-    previewIsOlder: (release, by) =>
-      `La version ${release}, de ${by}, est plus récente que cet aperçu. Ce qu'elle a changé disparaît, sauf si l'aperçu l'a aussi.`,
-    leavesBehind: (values, day) =>
-      `Elle n'utilise plus certaines valeurs enregistrées : ${values}. Elles sont gardées jusqu'au ${day}, pour une version qui les utilise à nouveau.`,
-    leavesNothing: "Elle utilise toutes les valeurs enregistrées du site.",
-    inEntries: (place, count) => `${place} dans ${count === 1 ? "1 entrée" : `${count} entrées`}`,
-    previewUnknown: "Personne ne peut dire maintenant quelles valeurs elle laisse de côté.",
-    previewEnd: "Y mettre fin",
-    previewEndAsk: "Mettre fin à l'aperçu ?",
-    previewEndWhy: "Son lien ne mène alors nulle part. Les visiteurs du site ne remarquent rien.",
-
     agent: "Le faire construire par un agent",
     agentWhy:
       "L'agent lance ceci dans le dossier du site. Donnez-lui un espace de travail avec son propre dossier personnel, sans autre connexion ni clé de déploiement.",
     agentAccess:
-      "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production.",
+      "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production. Chaque build qu'il prévisualise arrive sur cette page, avec son propre lien.",
     ownerLater:
       "Après la première version, un responsable peut créer ici le lien pour le propriétaire de Studio.",
     start: "Le mettre en ligne vous-même",
@@ -308,7 +271,7 @@ export const words = inLanguages({
       `Il reste en ligne à ${host}, avec ses données, ses domaines et son Studio.`,
     takeOffline: "Il n'est pas en ligne maintenant.",
     takeRest:
-      "Ses secrets restent. Ses clés de déploiement et son aperçu prennent fin, et l'équipe qui l'a maintenant ne peut plus l'ouvrir.",
+      "Ses secrets restent. Ses clés de déploiement et ses aperçus prennent fin, et l'équipe qui l'a maintenant ne peut plus l'ouvrir.",
     take: "Le reprendre",
     noOffer: "Personne ne vous propose ce site",
     noOfferWhy:

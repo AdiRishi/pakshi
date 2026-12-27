@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { codesADay, entrypoints } from "@repo/cloud-edge/names";
+import { codesADay, entrypoints, isPreviewName } from "@repo/cloud-edge/names";
 import {
   filesToKeep,
   fingerprint,
@@ -29,6 +29,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   { runtime, search, config }: Pick<RuntimeLabel, "runtime" | "search" | "config">,
 ) {
   const { domain, place, secretsChange } = config;
+  const preview = isPreviewName(project.name);
   const toEdge = yield* edgeOf(project);
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
@@ -41,12 +42,13 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       address,
       studioAddress: studio,
       JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
-      EMAIL: toEdge(entrypoints.email),
-      BACKUPS: toEdge(entrypoints.backups),
+      ...(preview && { SIMULATED: { type: "plain_text", text: "preview" } }),
+      EMAIL: preview ? null : toEdge(entrypoints.email),
+      BACKUPS: preview ? null : toEdge(entrypoints.backups),
       SITE: toEdge(entrypoints.toSite),
-      CANDIDATE: toEdge(entrypoints.toCandidate),
+      CANDIDATE: preview ? null : toEdge(entrypoints.toCandidate),
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
-      HOURS_HEARD_A_DAY: { type: "plain_text", text: String(hoursHeardADay) },
+      HOURS_HEARD_A_DAY: preview ? null : { type: "plain_text", text: String(hoursHeardADay) },
       CODES_A_DAY: { type: "plain_text", text: String(codesADay) },
       VERSION: { type: "json", json: { id } },
     });

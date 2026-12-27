@@ -81,7 +81,7 @@ async function answer(request: Request) {
 }
 const worker = createSiteWorker({ site, handler: { fetch: answer } });
 
-export const [live, preview] = ["walks.sites.example", "walks--0123456789ab.sites.example"];
+export const live = "walks.sites.example";
 
 /** Gives orders to the live Runtime, as a deployment does. */
 async function openDeployer() {
@@ -263,28 +263,21 @@ const addOrder = (order: Order) =>
     }),
   );
 
-/** The project "walks" with release 1 online, and release 2 as its preview. */
+/** The project "walks" with release 1 online. */
 export async function openWalks() {
   const order = await openDeployer();
   const definition = await readDefinition();
   await order("prepare", definition);
   await order("activate", JSON.stringify({ release: 1 }));
-  await order("prepare", definition);
   await letItRest(order);
-  const PAKSHI = {
-    live: exports.ToRuntime({ props: { project: "walks", release: 1 } }),
-    preview: exports.PreviewToRuntime({ props: { project: "walks", release: 2 } }),
-  };
+  const PAKSHI = exports.ToRuntime({ props: { project: "walks", release: 1 } });
   const edge = {
     ...env,
     SITES_DOMAIN: "sites.example",
     SITES: fakeNamespace({
-      walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live }),
+      walks: (request) => worker.fetch(request, { PAKSHI }),
     }),
-    PREVIEWS: fakeNamespace({
-      "walks--0123456789ab": (request) =>
-        worker.fetch(request, { PAKSHI: PAKSHI.preview, PREVIEW: "1" }),
-    }),
+    PREVIEWS: fakeNamespace({}),
   };
   const ask = (host: string, path = "/", init?: RequestInit) =>
     // A request that comes from outside leaves redirects to the browser.
@@ -293,11 +286,7 @@ export async function openWalks() {
       edge,
     );
   return {
-    /** What the preview's own code can ask, whatever Pakshi would let it. */
-    askRuntime: (path: string, init?: RequestInit) =>
-      PAKSHI.preview.fetch(new Request(`https://runtime${path}`, init)),
-    /** One call of the code of the live site, or of its preview. */
-    async call(site: keyof typeof PAKSHI, call: string, input: Json) {
+    async call(call: string, input: Json) {
       const visitor = { session: null, guest: "a guest", preview: null, address: null };
       const body = JSON.stringify({
         call,
@@ -309,7 +298,7 @@ export async function openWalks() {
         actor: "business",
       });
       const request = new Request("https://runtime/call", { method: "POST", body });
-      return (await PAKSHI[site].fetch(request)).json<CallAnswer>();
+      return (await PAKSHI.fetch(request)).json<CallAnswer>();
     },
     open: ask,
     /** The cookies of somebody who has signed in on the live site. */

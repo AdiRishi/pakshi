@@ -1,7 +1,5 @@
 import {
   type Action,
-  askAndRun,
-  Button,
   CopyText,
   Facts,
   Loading,
@@ -19,12 +17,9 @@ import { keepLive, bringInLine } from "../../pages/installation";
 import {
   keepInTeam,
   openOwnerLink,
-  planPreview,
-  publishPreview,
   putSiteOnline,
   readSiteDeeds,
   rewindSite,
-  stopPreview,
   undoDeletion,
 } from "../../pages/site";
 import { useWords } from "../../words";
@@ -34,6 +29,7 @@ import { places } from "../sites/words";
 import { orSay } from "../use-do";
 import { DeedLines } from "./deeds";
 import { useSite } from "./frame";
+import { Previews } from "./previews";
 import { words } from "./words";
 
 export function Overview() {
@@ -48,8 +44,8 @@ export function Overview() {
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid min-w-0 gap-4">
         <Now />
-        {site.preview && !isOffline && <Preview />}
-        {isNew && (
+        {!isOffline && <Previews key={name} />}
+        {isNew && site.previews.length === 0 && (
           <>
             <StartAgent />
             <Start />
@@ -69,9 +65,11 @@ export function Overview() {
           items={[
             [
               text.address,
-              <TextLink key="address" link={<Outside href={address} />}>
-                {new URL(address).host}
-              </TextLink>,
+              live ? (
+                <TextLink link={<Outside href={address} />}>{new URL(address).host}</TextLink>
+              ) : (
+                new URL(address).host
+              ),
             ],
             ["", address !== ownAddress && new URL(ownAddress).host],
             [
@@ -297,89 +295,6 @@ function Now() {
 
 /** After a day, only the settings have it. */
 const isRecent = (done: Date) => done.getTime() > Date.now() - 24 * 60 * 60 * 1000;
-
-function Preview() {
-  const { name, preview, working, newerThanPreview } = useSite();
-  const text = useWords(words);
-  const { momentInside, day } = useFormat();
-  const publishing = useAction(publishPreview);
-  const stopping = useAction(stopPreview);
-  if (!preview) return null;
-  const { address, build, buildId, until, isLive } = preview;
-
-  /** The question says what the version leaves behind, so it is asked for right before. */
-  async function ask() {
-    const plan = await planPreview({ name, build });
-    const left =
-      "problem" in plan || !plan.isKnown
-        ? text.previewUnknown
-        : plan.values.length || plan.remarks.length
-          ? [
-              ...(plan.values.length
-                ? [
-                    text.leavesBehind(
-                      plan.values
-                        .map(({ place, entries }) => text.inEntries(place, entries))
-                        .join(", "),
-                      day(plan.keptUntil.toISOString().slice(0, 10)),
-                    ),
-                  ]
-                : []),
-              ...plan.remarks,
-            ].join(" ")
-          : text.leavesNothing;
-    await askAndRun(
-      {
-        kind: "publish",
-        question: text.previewPutAsk(name),
-        consequence: [
-          text.previewPutWhy,
-          ...(newerThanPreview
-            ? [text.previewIsOlder(newerThanPreview.release, newerThanPreview.by ?? text.nobody)]
-            : []),
-          left,
-        ].join(" "),
-        confirm: text.previewPut,
-      },
-      async () => {
-        await orSay(publishing.run)({ name, buildId });
-      },
-    );
-  }
-
-  const put: Action = {
-    label: text.previewPut,
-    isDisabled: working !== null || publishing.pending,
-    onAction: ask,
-  };
-  return (
-    <div className="grid gap-2">
-      <NextStep title={text.preview} action={isLive ? undefined : put}>
-        <TextLink link={<Outside href={address} />}>{new URL(address).host}</TextLink>
-        <p className="mt-1">
-          {isLive && `${text.previewLive} `}
-          {text.previewWhy(momentInside(until.getTime()))}
-        </p>
-      </NextStep>
-      <div>
-        <Button
-          label={text.previewEnd}
-          about={text.preview}
-          variant="quiet"
-          asks={{
-            kind: "stop",
-            question: text.previewEndAsk,
-            consequence: text.previewEndWhy,
-            confirm: text.previewEnd,
-          }}
-          onAction={async () => {
-            await orSay(stopping.run)({ name });
-          }}
-        />
-      </div>
-    </div>
-  );
-}
 
 function StartAgent() {
   const { name } = useSite();

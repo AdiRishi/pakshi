@@ -1,4 +1,4 @@
-import { nameInScript } from "@repo/cloud-edge/names";
+import { isPreviewName, nameInScript } from "@repo/cloud-edge/names";
 import { Account, at, Cloudflare, listVectors } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,13 +7,13 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { listOnline, listDomains } from "./account/directory.ts";
 import { listHostnames } from "./account/hostnames.ts";
 import { listScripts as listTagged } from "./account/scripts.ts";
+import { allPreviews, environment } from "./builds/previews.ts";
 import { listFolderOwners } from "./builds/store.ts";
 import { listClaims } from "./claims.ts";
 import { readOwner, readRuntimeLabel, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
 import { type Seen, seenIn } from "./deploy/look.ts";
-import { addressOf } from "./deploy/preview.ts";
 import type { Wanted } from "./deploy/step.ts";
-import { nameInMark, Platform, type Project } from "./platform.ts";
+import { nameInMark, Platform, type Project, siteAddress } from "./platform.ts";
 import { listSourceOwners } from "./source.ts";
 
 const Named = Schema.Struct({ name: Schema.String });
@@ -48,7 +48,6 @@ type Kind =
   /** Its object has the project's database. */
   | "runtime"
   | "site candidate"
-  /** Its name starts with that of the project. */
   | "preview"
   | "bucket"
   | "search index"
@@ -110,9 +109,17 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
   const platform = yield* Platform;
   // Whatever starts like this counts as a project's, so the Cloud site itself needs another name.
   const start = `${platform.prefix}-`;
-  const previews = new Map<string | null, string>();
+  const previews = yield* Effect.forEach(
+    yield* allPreviews,
+    Effect.fnUntraced(function* ({ id, preview }) {
+      return { id, preview, address: yield* siteAddress(environment(preview)) };
+    }),
+  );
+  const ownerOfPreview = new Map(
+    previews.map(({ id, preview }) => [environment(preview).name, id]),
+  );
+  const previewBuckets = new Set(previews.map(({ preview }) => start + preview));
   const previewScripts = yield* listScripts(platform.previews);
-  for (const { name, owner } of previewScripts) previews.set(owner, yield* addressOf(name));
   const siteScripts = yield* listScripts(platform.sites);
   // One token can miss this permission alone, and everything else can still be compared.
   const sources = yield* listSourceOwners.pipe(
@@ -137,14 +144,15 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
       },
       { concurrency: 4 },
     );
-  const installed = new Map(runtimes.map(({ owner, tags }) => [owner, readRuntimeLabel(tags)]));
+  const liveRuntimes = runtimes.filter(({ name }) => !isPreviewName(name));
+  const installed = new Map(liveRuntimes.map(({ owner, tags }) => [owner, readRuntimeLabel(tags)]));
   const sites = siteScripts.map(({ name, owner, tags }) => {
     const site = readSiteLabel(tags);
     const runtime = installed.get(owner);
     return {
       name,
       owner,
-      seen: seenIn(site, runtime, readSiteMark(tags), previews.get(owner) ?? null),
+      seen: seenIn(site, runtime, readSiteMark(tags)),
     };
   });
   const byName = new Map(projects.map(({ name, id }) => [name, id]));
@@ -165,10 +173,16 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
   const things = [
     ...scripts("site", site ?? []),
     ...scripts("placeholder", placeholder ?? []),
-    ...scripts("runtime", runtimes),
+    ...scripts("runtime", liveRuntimes),
+    ...scripts(
+      "preview",
+      runtimes.filter(({ name }) => isPreviewName(name)),
+    ),
     ...scripts("site candidate", candidates),
     ...scripts("preview", previewScripts),
-    ...buckets.flatMap((name) => (name === platform.builds ? [] : storage("bucket", name))),
+    ...buckets.flatMap((name) =>
+      name === platform.builds || previewBuckets.has(name) ? [] : storage("bucket", name),
+    ),
     ...indexes.flatMap(({ name, description = "" }) =>
       storage("search index", name, nameInMark(description) ?? ""),
     ),
@@ -179,7 +193,7 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
     ...owned("hostname", hostnames, claimedBy),
     ...owned("domain claim", claims.keys(), claimedBy),
   ];
-  return { things, sites, previews, problems: sources.problems };
+  return { things, sites, previews, ownerOfPreview, problems: sources.problems };
 });
 
 /**
@@ -189,10 +203,11 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
 export const reconcile = Effect.fn("reconcile")(function* (
   projects: readonly (Project & { readonly wanted: Wanted })[],
 ) {
-  const { things, sites, previews, problems } = yield* inventory(projects);
+  const { things, sites, previews, ownerOfPreview, problems } = yield* inventory(projects);
   const byId = new Map(projects.map((project) => [project.id, project]));
   const isKnown = ({ kind, name, owner }: Thing) => {
     const project = owner === null ? undefined : byId.get(owner);
+    if (kind === "preview") return !!project && ownerOfPreview.get(name) === owner;
     return !!project && (!named.has(kind) || project.name === name);
   };
   const seenByOwner = new Map(sites.map(({ owner, seen }) => [owner, seen]));
@@ -223,11 +238,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
     /** Projects that are something else than is wanted, with what they are. */
     behind,
     mismatched,
-    /** The address of each preview. */
-    previews: projects.flatMap(({ id }) => {
-      const address = previews.get(id);
-      return address === undefined ? [] : [{ id, address }];
-    }),
+    previews,
   };
 });
 export type Reconciled = Effect.Success<ReturnType<typeof reconcile>>;

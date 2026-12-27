@@ -1,7 +1,8 @@
-import { type Actor, NotNow, NoProject, Refused } from "@repo/cloud-contract";
+import { NotNow, NoProject, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
+import { failWith } from "../data/refusals";
 import { findBookmark } from "../data/rewinds";
 import type { DeedKind } from "../deeds/kinds";
 import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
@@ -9,21 +10,15 @@ import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../installation/runtimes";
 import { lookAndWriteDown } from "../installation/write-down";
 import { listLeads } from "../people/members";
-import { type Asked, onlyWith } from "../people/people";
+import { type Asked, onlyForCaller } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { emailOffline } from "./offline-email";
-import { previewIsOver, previewWith, week } from "./previews";
-import {
-  type BuildSelection,
-  type BuildTaken,
-  findBuild,
-  openToChange,
-  type Project,
-} from "./projects";
+import { retiringPreviews, reviewedBuild, week } from "./previews";
+import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
-import { findKept, listReleases } from "./releases";
+import { findKept, findNewest, listReleases } from "./releases";
 import { noOffer } from "./transfer";
 
 /**
@@ -42,6 +37,16 @@ export async function start(
       | { readonly rewindId: null }
       | { readonly restoring: string; readonly wantedBuildId: string | null }
       | { readonly refusedBuildId: string }
+      | {
+          readonly teamId: string;
+          readonly ownership: number;
+          readonly takenOffline: false;
+          readonly dataGoesAt: null;
+          readonly restoring?: null;
+          readonly rewindId?: null;
+          readonly run?: null;
+          readonly liveBuildId?: string | null;
+        }
       | { readonly run: string | null; readonly wantedBy: string }
       | typeof atRest;
     /** Saved in one step with the project. */
@@ -72,8 +77,7 @@ export async function start(
 export const by =
   (project: Asked, what: DeedKind, deed: { about?: string; state?: "began"; id?: string } = {}) =>
   (data: BatchOf<typeof site.system>) => {
-    onlyWith(data, project.right);
-    if (project.consent) data.logins.update(project.consent.login, { usedAt: site.now() });
+    onlyForCaller(data, project);
     noteIn(data, project.actor, { what, project, ...deed });
   };
 type Saving = NonNullable<Parameters<typeof start>[2]>;
@@ -94,11 +98,11 @@ type WantedFrom = Pick<ChangesOf<typeof site.system.data.projects>, "wantedBy" |
 const want = (
   projectId: string,
   wish:
-    | ({
+    | {
         readonly takenOffline: true;
         readonly offlineBy: string | null;
         readonly offlineWhy: string | null;
-      } & ReturnType<typeof previewIsOver>)
+      }
     | { readonly takenOffline: false; readonly offlineBy: null; readonly offlineWhy: null }
     | ({
         readonly wantedBuildId: string;
@@ -110,8 +114,7 @@ const want = (
         /** Another build can take a version that the one before couldn't. */
         readonly skippedRuntime: null;
         readonly skippedRuntimeWhy: null;
-      } & WantedFrom &
-        Partial<ReturnType<typeof previewIsOver>>),
+      } & WantedFrom),
   saving?: Saving,
 ) => start(projectId, { ...wish, trouble: null, refusedBuildId: null }, saving);
 
@@ -122,8 +125,7 @@ const wantRelease = (
     readonly wantedRuntime: string;
     readonly restoring?: string;
     readonly staffCheckedAt?: Date;
-  } & WantedFrom &
-    Partial<ReturnType<typeof previewIsOver>>,
+  } & WantedFrom,
   saving?: Saving,
 ) =>
   want(
@@ -150,11 +152,17 @@ export async function takeOffline(asked: Asked, why: string) {
     if (!(error instanceof NotNow) && !(error instanceof Refused)) throw error;
   }
   const { email } = asked.actor;
+  const previews = await retiringPreviews(asked);
   await asLongAsAllowed(asked, () =>
     want(
       asked.id,
-      { takenOffline: true, offlineBy: email, offlineWhy: why, ...previewIsOver() },
-      { alsoSave: by(asked, "site.offline", { about: why }) },
+      { takenOffline: true, offlineBy: email, offlineWhy: why },
+      {
+        alsoSave(data) {
+          previews.save(data);
+          by(asked, "site.offline", { about: why })(data);
+        },
+      },
     ),
   );
   for (const to of await listLeads(asked.teamId))
@@ -188,7 +196,7 @@ export async function followRecord(asked: Asked) {
     {
       newestRelease: known,
       trouble: null,
-      ...(isStaying ? previewIsOver() : { wantedDeed: deed }),
+      ...(!isStaying && { wantedDeed: deed }),
       ...(isOver && { dataGoesAt: new Date(site.now().getTime() + week) }),
     },
     { alsoSave: by(asked, "records.repaired", isStaying ? {} : { state: "began", id: deed }) },
@@ -203,8 +211,18 @@ export async function deleteProject(asked: Asked) {
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
   const gone = { dataGoesAt, deletedBy: actor.accountId, trouble: null };
+  const previews = await retiringPreviews(asked);
   await asLongAsAllowed(asked, () =>
-    start(id, { ...gone, ...noOffer, ...previewIsOver() }, { alsoSave: by(asked, "site.deleted") }),
+    start(
+      id,
+      { ...gone, ...noOffer },
+      {
+        alsoSave(data) {
+          previews.save(data);
+          by(asked, "site.deleted")(data);
+        },
+      },
+    ),
   );
   return dataGoesAt;
 }
@@ -262,7 +280,6 @@ export async function wantBuild(
     {
       wantedBuildId: buildId,
       wantedRuntime,
-      ...(await previewWith(project, wantedRuntime)),
       // Some of a backup can be there, and with it somebody who was removed since.
       ...(project.restoring !== null && { staffCheckedAt: neverChecked }),
       ...from,
@@ -272,49 +289,91 @@ export async function wantBuild(
   if (from.wantedDeed) await endDeed(project.wantedDeed, "failed");
 }
 
-/** The record of a build that `offerBuild` has taken, now with who deploys it. */
-async function takeBuild(
-  project: OpenProject,
-  taken: BuildSelection,
-  { accountId, deployKey }: Actor,
-) {
-  const build = await findBuild(project, taken);
-  await site.system.data.builds.update(build.id, {
-    problem: null,
-    // Whoever deploys the live build again changes nothing about it.
-    ...(build.id !== project.liveBuildId && {
-      deployedBy: accountId,
-      deployKey,
-      deployedAt: site.now(),
-    }),
-  });
-  return build.id;
+interface PreviewApproval {
+  readonly preview: string;
+  readonly replaces: number | null;
 }
 
-/**
- * Puts a build online that `offerBuild` has taken. The project's own database refuses that while some
- * of a backup is missing.
- */
-export async function deploy(asked: Asked, taken: BuildSelection) {
+async function checkApproval({ id, name, run, liveBuildId }: OpenProject, replaces: number | null) {
+  if (run !== null)
+    throw new Refused({
+      reason: `A change to ${name} is in progress. Wait for it to finish, then check the preview again.`,
+    });
+  if (liveBuildId === null && replaces === null) return;
+  const current = liveBuildId === null ? null : await findNewest(id, liveBuildId);
+  if (current?.number !== replaces)
+    throw new Refused({
+      reason: current
+        ? `Release ${current.number} is now live. Review it before publishing this preview.`
+        : `${name} no longer has a live release. Check the preview again before publishing.`,
+    });
+}
+
+/** Save the exact source and the production decision together, while the review is still open. */
+async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval, backup?: string) {
   const project = await openToChange(asked);
-  if (asked.consent && (project.restoring || project.rewindId))
+  const reviewing = "preview" in taken;
+  const scoped = asked.credential && "login" in asked.credential && asked.credential.scoped;
+  if ((reviewing || scoped) && (project.restoring || project.rewindId))
     throw new Refused({
       reason: `Wait until the team finishes recovering ${project.name} before deploying.`,
     });
-  await limitDeployments(asked);
-  const buildId = await takeBuild(project, taken, asked.actor);
-  const allowed = asked.consent && {
+  if (reviewing) await checkApproval(project, taken.replaces);
+  if (!backup) await limitDeployments(asked);
+  const build = reviewing
+    ? (await reviewedBuild(asked, taken.preview)).build
+    : await findBuild(project, taken);
+  const { alsoSave, ...from } = wantedFrom(asked, backup ? "data.restored" : "site.deployed");
+  const { accountId, deployKey } = asked.actor;
+  const allowed: Saving["if"] = {
     teamId: asked.teamId,
-    ownership: asked.consent.ownership,
+    ownership: asked.ownership,
     takenOffline: false,
     dataGoesAt: null,
-    restoring: null,
-    rewindId: null,
+    ...((reviewing || scoped) && { restoring: null, rewindId: null }),
+    ...(reviewing && { run: null, liveBuildId: project.liveBuildId }),
   };
-  await asLongAsAllowed(asked, () =>
-    wantBuild(project, buildId, wantedFrom(asked, "site.deployed"), allowed),
+  const submit = () =>
+    wantBuild(
+      project,
+      build.id,
+      {
+        ...from,
+        ...(backup && { restoring: backup }),
+        alsoSave(data) {
+          alsoSave(data);
+          if (reviewing)
+            data.previews.update(
+              taken.preview,
+              { buildId: build.id },
+              {
+                if: { projectId: project.id, buildId: build.id, until: { gt: site.now() } },
+              },
+            );
+          data.builds.update(build.id, {
+            problem: null,
+            ...(build.id !== project.liveBuildId && {
+              deployedBy: accountId,
+              deployKey,
+              deployedAt: site.now(),
+            }),
+          });
+        },
+      },
+      allowed,
+    );
+  if (!reviewing) return asLongAsAllowed(asked, submit);
+  await submit().catch(
+    failWith(
+      `${project.name} changed. Reload the page and check the preview again.`,
+      "condition",
+      "not_found",
+    ),
   );
 }
+
+export const deploy = (asked: Asked, taken: BuildTaken | PreviewApproval) =>
+  requestRelease(asked, taken);
 
 /**
  * Wants what visitors get again, wherever something that these people began isn't online: it still runs,
@@ -351,13 +410,8 @@ export async function stopDeploymentsOf(accounts: readonly string[]) {
 }
 
 /** Makes the project ready for a backup, whose site this build is. */
-export async function restore(asked: Asked, taken: BuildTaken, backup: string) {
-  const project = await openToChange(asked);
-  const buildId = await takeBuild(project, taken, asked.actor);
-  await asLongAsAllowed(asked, () =>
-    wantBuild(project, buildId, { restoring: backup, ...wantedFrom(asked, "data.restored") }),
-  );
-}
+export const restore = (asked: Asked, taken: BuildTaken, backup: string) =>
+  requestRelease(asked, taken, backup);
 
 /** Puts an earlier release online again, or for `null` the one before the live one. */
 export async function rollBack(project: Asked, release: number | null) {

@@ -6,7 +6,6 @@ import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
-import { previewIsOver } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { noteLive } from "../projects/record";
 import { site } from "../site";
@@ -21,7 +20,7 @@ export const olderThanCloudflare =
 /** Writes down what a project is now. It is refused while something happens to the project. */
 export async function writeDown(
   { id }: Pick<Project, "id" | "name">,
-  { live, known, goesAt, preview }: Seen,
+  { live, known, goesAt }: Seen,
 ) {
   const project = await site.system.data.projects.get({ id });
   if (!project) return;
@@ -34,7 +33,6 @@ export async function writeDown(
       {
         newestRelease: known,
         trouble: null,
-        ...(preview !== project.previewAddress && previewIsOver()),
         dataGoesAt: goesAt === null ? null : new Date(goesAt),
         ...(goesAt === null && { deletedBy: null }),
         ...(wasTakenOffline && { takenOffline: true }),

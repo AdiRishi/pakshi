@@ -6,26 +6,36 @@ import {
   WorkflowEntrypoint,
   type WorkflowStep,
 } from "cloudflare:workers";
+import { NonRetryableError } from "cloudflare:workflows";
 
 import type { Bindings, SiteWorker } from "./bindings.ts";
 import { openWorkflows, workflowsAMinute } from "./limits.ts";
-import { directory, offlineAnswer, type ProjectProps } from "./names.ts";
-import { siteOf } from "./project-workers.ts";
-import { type Counting, usageOf } from "./usage.ts";
+import { directory, isPreviewName, offlineAnswer, type ProjectProps } from "./names.ts";
+import { previewIsOpen, siteOf } from "./project-workers.ts";
+import { usageOf } from "./usage.ts";
 
-export interface ProjectRun {
-  readonly project: string;
+interface WorkflowProps extends ProjectProps {
+  /** A project's previews share one allowance, separate from production. */
+  readonly previewOf?: string;
+}
+
+export interface ProjectRun extends WorkflowProps {
   /** As the site knows it. */
   readonly id: string;
   readonly payload: Json;
 }
 
-/** No name of a project has an underscore, so a site can't name a run of another project. */
+/** Preview names use 35 characters. The separator and the SDK's 64 hex digits fill the 100 allowed. */
 const idOf = (project: string, id: string) => `${project}_${id}`;
 
-/** Refuses to start runs, also again, if the project has too many. `ids` are those of the edge. */
-async function countStarts(env: Counting, project: string, ids: readonly string[]) {
-  const usage = usageOf(env, project);
+const allowance = ({ project, previewOf }: WorkflowProps) =>
+  previewOf ? `previews:${previewOf}` : project;
+
+async function countStarts(env: Bindings, props: WorkflowProps, ids: readonly string[]) {
+  const { project } = props;
+  if (isPreviewName(project) && !(await previewIsOpen(env, project)))
+    throw new Error("This preview has ended.");
+  const usage = usageOf(env, allowance(props));
   const limit = { most: workflowsAMinute, seconds: 60 };
   if ((await usage.take("workflows", ids.length, limit)) !== null)
     throw new Error(`${project} has started its ${workflowsAMinute} runs for this minute.`);
@@ -55,7 +65,7 @@ class Run extends RpcTarget {
 }
 
 /** Cloudflare Workflows as a project's site knows it. */
-export class Workflows extends WorkerEntrypoint<Bindings, ProjectProps> {
+export class Workflows extends WorkerEntrypoint<Bindings, WorkflowProps> {
   async createBatch({
     instances,
   }: {
@@ -64,13 +74,13 @@ export class Workflows extends WorkerEntrypoint<Bindings, ProjectProps> {
     const { project } = this.ctx.props;
     await countStarts(
       this.env,
-      project,
+      this.ctx.props,
       instances.map(({ id }) => idOf(project, id)),
     );
     const { errors } = await this.env.WORKFLOWS.createBatch({
       instances: instances.map(({ id, params }) => ({
         id: idOf(project, id),
-        params: { project, id, payload: params },
+        params: { ...this.ctx.props, id, payload: params },
       })),
     });
     return { errors: errors.map(({ code, message }) => ({ code, message })) };
@@ -79,17 +89,22 @@ export class Workflows extends WorkerEntrypoint<Bindings, ProjectProps> {
   async get(id: string) {
     const { project } = this.ctx.props;
     const run = await this.env.WORKFLOWS.get(idOf(project, id));
-    return new Run(run, () => countStarts(this.env, project, [run.id]));
+    return new Run(run, () => countStarts(this.env, this.ctx.props, [run.id]));
   }
 }
 
-type Running = Pick<Bindings, "INSTALLATION" | "SITES" | "DIRECTORY" | "USAGE">;
+type Running = Pick<
+  Bindings,
+  "INSTALLATION" | "SITES" | "PREVIEWS" | "BUILDS" | "DIRECTORY" | "USAGE"
+>;
 
 /** What the edge itself does with a run. */
 type Sleeper = Pick<WorkflowStep, "sleep">;
 
-async function stateOf({ DIRECTORY }: Running, project: string) {
-  if ((await DIRECTORY.get(directory.online(project))) !== null) return "online";
+async function stateOf(env: Running, project: string) {
+  if (isPreviewName(project)) return (await previewIsOpen(env, project)) ? "PREVIEWS" : "deleted";
+  const { DIRECTORY } = env;
+  if ((await DIRECTORY.get(directory.online(project))) !== null) return "SITES";
   return (await DIRECTORY.get(directory.gone(project))) === null ? "offline" : "deleted";
 }
 
@@ -99,19 +114,23 @@ async function stateOf({ DIRECTORY }: Running, project: string) {
  */
 export async function runForProject(
   env: Running,
-  { payload: { project }, instanceId, timestamp }: Readonly<WorkflowEvent<ProjectRun>>,
+  { payload, instanceId, timestamp }: Readonly<WorkflowEvent<ProjectRun>>,
   step: Sleeper,
   work: (site: SiteWorker) => ReturnType<SiteWorker["runWorkflow"]>,
 ) {
-  const usage = usageOf(env, project);
+  const { project } = payload;
+  const usage = usageOf(env, allowance(payload));
   for (;;) {
     const state = await stateOf(env, project);
-    if (state === "deleted") return;
-    if (state === "online") {
+    if (state === "deleted") {
+      await usage.endRun(instanceId);
+      return;
+    }
+    if (state !== "offline") {
       await usage.keepRun(instanceId);
       try {
         // SAFETY: The build gives this method to every site's Worker, and so does the placeholder.
-        const answer = await work(siteOf(env, "SITES", project) as Fetcher & SiteWorker);
+        const answer = await work(siteOf(env, state, project) as Fetcher & SiteWorker);
         // The directory can be a minute behind.
         if (answer !== offlineAnswer) return;
       } finally {
@@ -128,12 +147,50 @@ export async function runForProject(
   }
 }
 
+/** A wait can resume inside the same invocation, without another dispatch through the edge. */
+export class PreviewSteps extends RpcTarget {
+  readonly #step: WorkflowStep;
+  readonly #open: () => Promise<boolean>;
+
+  constructor(step: WorkflowStep, open: () => Promise<boolean>) {
+    super();
+    this.#step = step;
+    this.#open = open;
+  }
+
+  do(...[name, options, run]: Parameters<WorkflowStep["do"]>) {
+    return this.#step.do(name, options, async (context) => {
+      if (!(await this.#open())) throw new NonRetryableError("This preview has ended.");
+      return run(context);
+    });
+  }
+
+  sleep(...args: Parameters<WorkflowStep["sleep"]>) {
+    return this.#step.sleep(...args);
+  }
+
+  sleepUntil(...args: Parameters<WorkflowStep["sleepUntil"]>) {
+    return this.#step.sleepUntil(...args);
+  }
+
+  waitForEvent(...args: Parameters<WorkflowStep["waitForEvent"]>) {
+    return this.#step.waitForEvent(...args);
+  }
+}
+
 /** A Worker in a dispatch namespace can't have a workflow, so this one runs those of all projects. */
 export class ProjectWorkflow extends WorkflowEntrypoint<Bindings, ProjectRun> {
   override run(event: Readonly<WorkflowEvent<ProjectRun>>, step: WorkflowStep) {
-    const { id, payload } = event.payload;
-    return runForProject(this.env, event, step, (site) =>
-      site.runWorkflow({ instanceId: id, payload }, step),
-    );
+    const { project, id, payload } = event.payload;
+    const run = { instanceId: id, payload };
+    return runForProject(this.env, event, step, async (site) => {
+      if (!isPreviewName(project)) return site.runWorkflow(run, step);
+      const open = () => previewIsOpen(this.env, project);
+      try {
+        return await site.runWorkflow(run, new PreviewSteps(step, open));
+      } catch (error) {
+        if (await open()) throw error;
+      }
+    });
   }
 }

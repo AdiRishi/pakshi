@@ -5,6 +5,7 @@ import { readStatus } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import { describeMissingKeys } from "../cloud/missing-keys.ts";
+import { describePreview, previewData } from "../cloud/previews.ts";
 import { day } from "../day.ts";
 import { withSiteOrProject } from "../with-site.ts";
 
@@ -16,7 +17,7 @@ function describe({
   takenOffline,
   dataGoesAt,
   missingKeys,
-  preview,
+  previews,
   address,
   studio,
   visitors,
@@ -24,7 +25,15 @@ function describe({
   notices,
   earlier,
 }: ProjectStatus) {
-  if (!live && !working && !refused && !restoring && !takenOffline && !dataGoesAt)
+  if (
+    !live &&
+    !working &&
+    !refused &&
+    !restoring &&
+    !takenOffline &&
+    !dataGoesAt &&
+    !previews.length
+  )
     return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
     dataGoesAt
@@ -41,7 +50,7 @@ function describe({
     ...notices.map(
       ({ title, text, command }) => `${title}. ${text}${command === null ? "" : `\n  ${command}`}`,
     ),
-    ...(preview ? [`A preview is at ${preview.address} until ${day(preview.until)} UTC.`] : []),
+    ...previews.map(describePreview),
     ...(live && !dataGoesAt ? describeMissingKeys(missingKeys) : []),
     ...(earlier.length && !takenOffline && !dataGoesAt
       ? [
@@ -129,10 +138,7 @@ export const status = withSiteOrProject(
           doneAt: found.rewind.doneAt?.toISOString() ?? null,
           undo: found.rewind.undo?.toISOString() ?? null,
         },
-        preview: found.preview && {
-          ...found.preview,
-          until: found.preview.until.toISOString(),
-        },
+        previews: found.previews.map(previewData),
         live: found.live && { ...found.live, since: found.live.since.toISOString() },
         earlier: found.earlier.map((one) => ({ ...one, since: one.since.toISOString() })),
       },

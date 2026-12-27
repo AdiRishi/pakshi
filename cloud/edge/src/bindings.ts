@@ -3,7 +3,7 @@ import type { WorkflowStep } from "cloudflare:workers";
 
 import type { ProjectProps, offlineAnswer } from "./names.ts";
 import type { Usage } from "./usage.ts";
-import type { ProjectRun } from "./workflows.ts";
+import type { PreviewSteps, ProjectRun } from "./workflows.ts";
 
 export interface Bindings {
   /** The name of the installation, which starts the names of all scripts. */
@@ -17,7 +17,7 @@ export interface Bindings {
   readonly PREVIEWS: DispatchNamespace;
   /** Read and written with `directory`. */
   readonly DIRECTORY: KVNamespace;
-  /** The bucket with all builds. The edge only looks for the files of keys there. */
+  /** The bucket with all builds. The edge checks deployment keys and preview expiry there. */
   readonly BUILDS: R2Bucket;
   readonly BACKUPS: Workflow<ProjectProps>;
   readonly WORKFLOWS: Workflow<ProjectRun>;
@@ -36,6 +36,6 @@ export interface Bindings {
 export interface SiteWorker {
   readonly runWorkflow: (
     event: { readonly instanceId: string; readonly payload: Json },
-    step: WorkflowStep,
+    step: WorkflowStep | PreviewSteps,
   ) => Promise<typeof offlineAnswer | void>;
 }

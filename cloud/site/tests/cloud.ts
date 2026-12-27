@@ -5,6 +5,7 @@ import { passOn } from "@repo/cloud-projects/testing/pass-on";
 import { siteFormat } from "@repo/definition";
 import { noAddedModules } from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -34,7 +35,13 @@ type Page = "one" | "two" | "broken" | "shop";
 
 const { address, domains, engine, secrets } = inject("cloud");
 passOn({ to: address, domains });
-Object.assign(env, { ENGINE: standIn(engine) });
+// The console can advance days during a test. Preview deadlines use the same clock on both sides.
+const currentTimeMillis = () => site.now().getTime();
+const clock = Object.assign(Clock.Clock.defaultValue(), {
+  currentTimeMillisUnsafe: currentTimeMillis,
+  currentTimeMillis: Effect.sync(currentTimeMillis),
+});
+Object.assign(env, { ENGINE: standIn({ ...engine, clock }) });
 keepLastTime();
 skipPauses();
 

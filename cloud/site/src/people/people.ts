@@ -62,6 +62,13 @@ export async function holds(right: Right) {
 /** A project, for whoever may do with it what they ask. */
 export type Asked = typeof CurrentProject.Service;
 
+export function onlyForCaller(data: Batch, { right, credential }: Asked) {
+  onlyWith(data, right);
+  if (!credential) return;
+  if ("keyId" in credential) data.deployKeys.update(credential.keyId, { usedAt: site.now() });
+  else data.logins.update(credential.login, { usedAt: site.now() });
+}
+
 export interface OpenedProject extends RecordOf<typeof site.system.data.projects> {
   readonly role: Role;
   readonly right: Right;

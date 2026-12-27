@@ -45,7 +45,7 @@ async function connect(visitor: TestVisitor, project: string, access?: ProjectGr
   return { grant: login.grant, ask: commandOf(await local.visitor(), login.token) };
 }
 
-it("defaults to building one project without deploying or previewing live data", async () => {
+it("lets a default login review and end builds only on its project without changing production", async () => {
   const tea = await invite("tea");
   const { visitor, params } = tea;
   await tea.deploy("one");
@@ -55,7 +55,15 @@ it("defaults to building one project without deploying or previewing live data",
   expect(await ask((cloud) => cloud.source.open({ params }))).toEqual({ newest: null });
   const command = { params, payload: { build } };
   await expect(ask((cloud) => cloud.project.deploy(command))).rejects.toThrow(Refused);
-  await expect(ask((cloud) => cloud.project.preview(command))).rejects.toThrow(Refused);
+  const { id, address } = await ask((cloud) => cloud.project.preview(command));
+  expect(await ask((cloud) => cloud.project.previews({ params }))).toMatchObject([
+    { id, build, address },
+  ]);
+  await expect(
+    ask((cloud) => cloud.project.previews({ params: { project: "other-site" } })),
+  ).rejects.toThrow(NoProject);
+  await ask((cloud) => cloud.project.endPreview({ params: { ...params, preview: id } }));
+  expect((await fetch(address)).status).toBe(404);
   await expect(ask((cloud) => cloud.project.status({ params }))).rejects.toThrow(Refused);
   expect(await tea.page()).toBe("one");
 });
@@ -100,11 +108,11 @@ it("keeps the rest of a lead's work out of a production login", async () => {
   const source = { params, payload: { release: null } };
   expect((await tea.ask((cloud) => cloud.source.find(source))).commit).toBe(commit);
   const preview = await tea.ask((cloud) => cloud.project.preview({ params, payload: { build } }));
-  expect((await tea.status()).preview?.address).toBe(preview.address);
+  expect((await tea.status()).previews[0]?.address).toBe(preview.address);
   const { ask } = await connect(visitor, params.project, "production");
   expect(await ask((cloud) => cloud.project.status({ params }))).toMatchObject({
     live: { release: 2 },
-    preview: null,
+    previews: [{ id: preview.id, address: preview.address }],
     earlier: [],
   });
   expect(await ask((cloud) => cloud.account.projects())).toEqual([{ name: "oolong-site" }]);

@@ -78,16 +78,29 @@ const runtime = Command.make(
 const preview = Command.make(
   "preview",
   {
-    end: Flag.Boolean("end").pipe(
+    list: Flag.Boolean("list").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("End the preview, so that nobody finds it any more"),
+      Flag.withDescription("List active previews with their IDs, builds, links and expiry times"),
+    ),
+    end: Flag.Boolean("end").pipe(
+      // Otherwise a partial ID like "1" becomes a boolean and ends the only preview.
+      Flag.withOptionalValue("true"),
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "End one preview with --end <id>. Omit the ID only if there is just one",
+      ),
+    ),
+    id: Argument.String("id").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("The preview ID from --list, for use with --end"),
     ),
     prebuilt,
   },
   answerWith(() => import("./commands/preview.ts").then(({ preview }) => preview)),
 ).pipe(
   Command.withDescription(
-    "Show this version to whoever has the link, before visitors get it. Only on Pakshi Cloud",
+    "Build a separate preview on Pakshi Cloud with simulated payments and a test inbox",
   ),
 );
 

@@ -39,7 +39,6 @@ export interface Person {
     | (ProjectGrant & {
         readonly target: typeof CurrentProject.Service & {
           readonly role: Exclude<Role, "deployer">;
-          readonly ownership: number;
         };
       })
     | null;
@@ -103,7 +102,10 @@ export class CurrentProject extends Context.Service<
     readonly offerId: string | null;
     readonly actor: Actor;
     readonly right: Right;
-    readonly consent?: { readonly login: string; readonly ownership: number };
+    readonly ownership: number;
+    readonly credential?:
+      | { readonly login: string; readonly scoped: boolean }
+      | { readonly keyId: string };
   }
 >()("@repo/cloud-contract/CurrentProject") {}
 

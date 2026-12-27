@@ -39,7 +39,6 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
       wantedBuildId: null,
       liveBuildId: null,
       refusedBuildId: null,
-      previewBuildId: null,
       rewindId: null,
       run: null,
     });

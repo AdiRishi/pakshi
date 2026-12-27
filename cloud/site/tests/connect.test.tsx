@@ -1,29 +1,19 @@
 import { connectAddress, type ProjectGrant } from "@repo/cloud-contract";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import type { TestVisitor } from "pakshi/testing";
-import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
 import { projectConnection } from "../src/command/connection";
 import { connectProject, openProjectConnection } from "../src/pages/frame";
-import { getRouter } from "../src/router";
 import { commandOf, invite, join, local, login } from "./cloud";
+import { draw } from "./draw";
 
-/** What somebody has in front of them at an address, and which choice is made for them. */
 async function open(visitor: TestVisitor, address: string) {
-  const page = await visitor.run(async () => {
-    const router = getRouter();
-    // Only a browser draws these pages otherwise.
-    router.routesById["/_app"].options.ssr = true;
-    router.update({ history: createMemoryHistory({ initialEntries: [address] }) });
-    await router.load();
-    return renderToStaticMarkup(<RouterProvider router={router} />);
-  });
-  const main = /<main[\s\S]*<\/main>/u.exec(page)?.[0] ?? "";
+  const { text, html } = await draw(visitor, address);
   return {
-    text: main.replaceAll(/<[^>]+>/gu, " ").replaceAll(/\s+/gu, " "),
-    chosen: /<input[^>]* checked="" value="(\w+)"/u.exec(main)?.[1],
-    canAllow: main.includes("Let it in"),
+    text,
+    /** Which choice is made for them. */
+    chosen: /<input[^>]* checked="" value="(\w+)"/u.exec(html)?.[1],
+    canAllow: html.includes("Let it in"),
   };
 }
 

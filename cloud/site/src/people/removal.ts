@@ -147,7 +147,6 @@ async function finishRemoval(id: string) {
   const teams = teamsOf(removal);
   const theirs = accounts.map(({ account }) => account);
   const isStopped = (await stopDeploymentsOf(theirs)) && (await dropRewindsOf(theirs));
-  // The code of a preview can be theirs, and it reads live data for whoever has its link.
   await closePreviews(teams, removal.at);
   if (isStopped && !(await listOpenPreviews(teams, removal.at)).length)
     await site.system.data.removals.update(id, { stoppedAt: site.now() });

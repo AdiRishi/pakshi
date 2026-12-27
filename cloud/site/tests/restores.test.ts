@@ -282,8 +282,6 @@ it("ends stale previews and offers without mistaking a matching Git tip for live
   await ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of inka" } }));
   await goBackTo(hugo, old);
   await visitor.run(async () => {
-    const none = { previewAddress: null, previewBuildId: null, previewUntil: null };
-    await site.system.data.projects.update(projectId, none);
     // The builds that came later aren't in the backup.
     const builds = await site.system.data.builds.all({ where: { projectId, hash: build } });
     for (const { id } of builds) await site.system.data.builds.delete(id, { forever: true });

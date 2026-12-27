@@ -72,8 +72,9 @@ export const runtimeBindings = ({
   readonly studioAddress: string;
   /** `null` where the owner pays for the work of the site. */
   readonly JOBS_A_MINUTE: HostBinding | null;
-  readonly BACKUPS: HostBinding;
-  readonly EMAIL: HostBinding;
+  readonly BACKUPS: HostBinding | null;
+  readonly EMAIL: HostBinding | null;
+  readonly SIMULATED?: { readonly type: "plain_text"; readonly text: "preview" };
   readonly SITE: HostBinding;
   /** `null` where a version of the site can be opened by its ID before visitors get it. */
   readonly CANDIDATE: HostBinding | null;
@@ -91,8 +92,7 @@ export const runtimeBindings = ({
     ...(place !== null && { [placeBinding]: { type: "plain_text", text: places[place].hint } }),
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
-    AI: { type: "ai" },
-    BROWSER: { type: "browser" },
+    ...(!host.SIMULATED && { AI: { type: "ai" }, BROWSER: { type: "browser" } }),
     ASSETS: { type: "assets" },
     ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },
@@ -118,10 +118,7 @@ export const siteBindings = (
     ...host
   }: {
     readonly PAKSHI: HostBinding;
-    /** Only a site that has some gets it, and a preview never does. */
-    readonly WORKFLOWS: HostBinding | null;
-    /** Tells a build that visitors don't get to say so on its pages. */
-    readonly PREVIEW?: HostBinding;
+    readonly WORKFLOWS: HostBinding;
     readonly VERSION: HostBinding;
   },
 ) =>

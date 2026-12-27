@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { isPreviewName, scriptNames } from "@repo/cloud-edge/names";
+import { isPreviewName, previewExpiry, scriptNames } from "@repo/cloud-edge/names";
 import {
   accountId,
   fakeAccount,
@@ -41,6 +41,7 @@ const Metadata = Schema.fromJsonString(
             project: Schema.String,
             release: Schema.optionalKey(Schema.Int),
             folder: Schema.optionalKey(Schema.String),
+            previewOf: Schema.optionalKey(Schema.String),
           }),
         ),
       }),
@@ -374,9 +375,7 @@ export function fakeCloud() {
     const secrets = script.bindings.flatMap(({ type, name, text }) =>
       type === "secret_text" ? [[name, text]] : [],
     );
-    // No Runtime is bound to a preview, so nobody can run what is in it.
-    const trusted =
-      bindingOf(runtime, "SITE")?.entrypoint === "ToSite" && !bindingOf(script, "PREVIEW");
+    const trusted = bindingOf(runtime, "SITE")?.entrypoint === "ToSite";
     return Response.json(
       { page: script.code, release: pakshi.release, secrets: Object.fromEntries(secrets), trusted },
       { headers },
@@ -409,6 +408,14 @@ export function fakeCloud() {
       const file = version.workerFirst ? version.files.get(url.pathname) : undefined;
       return new Response(file, { status: file ? 200 : 404 });
     }
+    if (
+      url.pathname === "/simulation/emails" &&
+      bindingOf(script, "SIMULATED")?.text === "preview"
+    ) {
+      const check = new Request(new URL("/deploy/status", url), { headers: request.headers });
+      const allowed = await fakeRuntime(version, database, check, account.files, { hasKey });
+      return allowed.ok ? Response.json([]) : allowed;
+    }
     if (url.pathname !== "/deploy/candidate")
       return fakeRuntime(version, database, request, account.files, { hasKey });
     const { ok } = await fakeRuntime(
@@ -431,6 +438,11 @@ export function fakeCloud() {
   }
 
   const visit = (name: string, path = "/") => {
+    if (isPreviewName(name)) {
+      const until = objects.get(previewExpiry(name));
+      if (!until || Number(new TextDecoder().decode(until)) <= clock.currentTimeMillisUnsafe())
+        return new Response("Nothing here", { status: 404 });
+    }
     const namespace = isPreviewName(name) ? installation.previews : installation.sites;
     return openSite(scripts.get(scriptOf.site(namespace, name)), path);
   };

@@ -114,10 +114,10 @@ it("promotes the reviewed source after another preview reuses its files", async 
   const approved = "a".repeat(40);
   await preview(approved);
   const reviewed = await visitor.run(() => openSite({ name }));
-  if (!reviewed.preview) throw new Error("No preview to publish.");
-  const { buildId } = reviewed.preview;
+  const [first] = reviewed.previews;
+  if (!first) throw new Error("No preview to publish.");
   await preview("b".repeat(40));
-  await visitor.run(() => publishPreview({ name, buildId }));
+  await visitor.run(() => publishPreview({ name, id: first.id, replaces: 1 }));
   await local.advance("0 minutes");
   expect(await ask((cloud) => cloud.source.find({ params, payload: { release: 2 } }))).toEqual({
     commit: approved,

@@ -1,10 +1,12 @@
 import { workerCompatibility } from "@repo/definition/hosting";
-import { type BuildManifest, filesOf } from "@repo/deploy/shared";
+import { type BuildManifest, encodeBuild, filesOf } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
+import { writeObject } from "../account/bucket.ts";
+import { holding } from "../lease.ts";
 import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
-import { fileKey, readBuild, writeBuild } from "./store.ts";
+import { buildKey, fileKey, readBuild } from "./store.ts";
 import { tidyBuilds } from "./tidy.ts";
 
 /** `converge` reads each file for the candidate and for the live site, in one run of a Worker. */
@@ -62,10 +64,17 @@ export const offerBuild = Effect.fn("offerBuild")(function* (
   needed: readonly string[],
 ) {
   yield* checkLimits(manifest);
-  // Before the look at what is there, so that another offer doesn't delete the files of this one.
-  const build = yield* writeBuild(project, manifest);
-  const known = yield* tidyBuilds(project, { build, manifest }, needed);
-  return { build, missing: filesMissing(manifest, known) };
+  const { build, text } = yield* encodeBuild(manifest);
+  // Serialize inventory through publication with other offers, independently of deployments.
+  return yield* holding(
+    project,
+    Effect.gen(function* () {
+      const known = yield* tidyBuilds(project, { build, manifest }, needed);
+      yield* writeObject(buildKey(project, build), new TextEncoder().encode(text));
+      return { build, missing: filesMissing(manifest, known) };
+    }),
+    { lease: "offers", contention: "wait" },
+  );
 });
 
 /** Where a file goes that a build has, and how large it is. Nobody can upload anything else. */
