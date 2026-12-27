@@ -213,8 +213,6 @@ function Entries({ collection, add }: EntriesProps) {
     collection,
     area: "content",
     asked,
-    total: total ?? 0,
-    seen: seen ?? "",
     titles: query.data?.titles ?? [],
   });
   const filters = useFieldFilters(collection, "content");
@@ -233,6 +231,7 @@ function Entries({ collection, add }: EntriesProps) {
         label={label}
         rows={rows}
         total={total}
+        seen={seen}
         title={{ ...title, linkTo, depthOf: tree?.depthOf }}
         columns={columns}
         look={{ choice: added.choice }}
@@ -364,14 +363,13 @@ function Deleted({ collection }: { collection: Collection }) {
     collection,
     area: "content",
     asked,
-    total: total ?? 0,
-    seen: seen ?? "",
   });
   return (
     <DataTable
       label={label}
       rows={query.data?.items}
       total={total}
+      seen={seen}
       bulkActions={bulkActions}
       title={{ name: "title", label: text.name, textOf: ({ title }) => title || text.untitled }}
       columns={[

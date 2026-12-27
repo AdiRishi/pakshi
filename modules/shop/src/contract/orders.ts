@@ -46,6 +46,7 @@ export const orderStatuses = [
 const Named = Schema.Struct({ title: Schema.String, options: Options, quantity: Schema.Int });
 const Slipped = Schema.Struct({ ...Named.fields, sku: Text, note: Text });
 const Listed = Schema.Struct({
+  revision: Schema.Int,
   id: Schema.String,
   /** `null` until money is there or on its way. */
   number: Schema.NullOr(Schema.String),
@@ -130,7 +131,11 @@ export const orders = contract("orders", {
   operations: {
     list: operation({
       says: "Orders for Studio, with what staff have to know to work through them.",
-      input: OrdersAsked.fields,
+      input: {
+        ...OrdersAsked.fields,
+        /** Restrict a fresh read to the selected rows, even in a large list. */
+        ids: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(500))),
+      },
       output: Schema.Struct(pageOf(Listed)),
       who: reading,
       reads: true,
@@ -367,6 +372,13 @@ export const orders = contract("orders", {
         /** What the person saw. */
         from: Schema.Literals(["ready", "sent", "collected"]),
       },
+      output: Schema.Void,
+      who: sending,
+      ...ofOrder,
+    }),
+    mark_delivered: operation({
+      says: "Records delivery and cash for the sent parcels of the reviewed order. A changed order or a refused parcel requires review.",
+      input: { id: Schema.String, revision: Schema.Int },
       output: Schema.Void,
       who: sending,
       ...ofOrder,

@@ -91,6 +91,8 @@ export interface HowMuch {
 
 export interface PageAsked extends HowMuch {
   readonly columns: string;
+  /** A list with a revision per row can compare snapshots without relying on the read time. */
+  readonly selectionRevision?: string;
   /** The table, with a name for it if the rest uses one. */
   readonly from: string;
   readonly where: Condition;
@@ -120,6 +122,7 @@ export const inOrder = (order: readonly Order[]) =>
  */
 export const readPage = ({
   columns,
+  selectionRevision,
   from,
   where,
   order,
@@ -161,10 +164,12 @@ export const readPage = ({
         [...values, ...values],
       );
     });
+    const identity = rowKey(order);
+    const key = selectionRevision ? `json_array(${identity}, ${selectionRevision})` : identity;
     const counted = total
       ? // Few enough to choose are counted by their keys, and only a longer list is read once more.
         `WITH some AS MATERIALIZED (
-            SELECT ${rowKey(order)} AS key FROM ${from} WHERE ${where.text} LIMIT ${mostChosen + 1})
+            SELECT ${key} AS key FROM ${from} WHERE ${where.text} LIMIT ${mostChosen + 1})
           SELECT iif(count(*) > ${mostChosen}, (SELECT count(*) FROM ${from} WHERE ${where.text}),
             count(*)) AS total, json_group_array(key) AS keys FROM some`
       : onlyCounts
@@ -190,11 +195,16 @@ export const readPage = ({
             order.map((_, index) => readCell(cells.get(`key${index}`))),
           )
         : null;
-    // Afterwards, so that nothing on this page is newer than that.
+    const page = { rows, nextCursor, total: all?.total ?? null };
+    if (!total || !all) return { ...page, seen: null };
+    if (selectionRevision) {
+      // A prefix of a large list cannot stand for every match.
+      const seen = all.total === all.keys.length ? yield* digestOf(all.keys) : null;
+      return { ...page, seen };
+    }
     const readAt = yield* Clock.currentTimeMillis;
-    const digest = yield* digestOf(all?.keys ?? []);
-    const seen = total ? writeSeen({ readAt, digest }) : null;
-    return { rows, nextCursor, total: all?.total ?? null, seen };
+    const digest = yield* digestOf(all.keys);
+    return { ...page, seen: writeSeen({ readAt, digest }) };
   });
 
 /** The rows after a numeric position and its tie-breaking ID. A bad cursor starts at the top. */

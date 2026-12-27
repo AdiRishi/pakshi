@@ -30,8 +30,15 @@ const refused: SavedView = {
 /** The server narrows this one by more than a filter says. */
 const late: SavedView = { id: "late", name: "Late", view: {} };
 
-/** The orders of a shop that has 240, with a page of four on the screen. */
-function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
+function Orders({
+  onSelected,
+  total = 240,
+  seen,
+}: {
+  onSelected?: (selected: Selected) => void;
+  total?: number;
+  seen?: string;
+}) {
   const [views, setViews] = useState<SavedView[]>([
     { ...all, canChange: true },
     paid,
@@ -46,7 +53,8 @@ function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
       <DataTable
         label="Orders"
         rows={view.id === "refused" ? [] : rows}
-        total={view.id === "refused" ? 0 : 240}
+        total={view.id === "refused" ? 0 : total}
+        seen={seen}
         title={{ name: "name", label: "Order", isSortable: true, textOf: ({ name }) => name }}
         columns={[]}
         search="Search"
@@ -108,6 +116,35 @@ test("a range is chosen with Shift, and everything that matches except one row",
   await press("Send");
   expect(given.at(-1)).toMatchObject({
     count: 239,
+    selection: { kind: "matching", except: ["b"] },
+  });
+});
+
+test("a refresh cannot replace a matching selection with the latest rows", async () => {
+  const given: Selected[] = [];
+  function OrdersList() {
+    const [refreshed, refresh] = useState(false);
+    return (
+      <>
+        <button onClick={() => refresh(true)}>Refresh</button>
+        <Orders
+          seen={refreshed ? "later" : "original"}
+          total={refreshed ? 61 : 60}
+          onSelected={(selected) => given.push(selected)}
+        />
+      </>
+    );
+  }
+  show(<OrdersList />);
+  await press("Select all on this page");
+  await press("Select all 60");
+  await press("Refresh");
+  await press("Select Order B");
+  await press("Send");
+  expect(given.at(-1)).toMatchObject({
+    count: 59,
+    total: 60,
+    seen: "original",
     selection: { kind: "matching", except: ["b"] },
   });
 });

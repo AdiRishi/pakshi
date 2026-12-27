@@ -476,3 +476,49 @@ it("adds up what was sold in a time, without what was cancelled or came back", a
     nothing,
   ]);
 });
+
+it("rereads just the chosen order when another order joins Sent", async () => {
+  const { shop, asha, id, jumper } = await sellOne();
+  await shop.staff("orders.send", { id, tracking: "AB1" });
+  const list = { show: "sent", search: null, cursor: null, total: true } as const;
+  const before = await shop.staff("orders.list", list);
+  await asha.add(jumper.ids["S"] ?? "");
+  const next = await asha.buy(post);
+  await shop.staff("orders.send", { id: next, tracking: "AB2" });
+  const after = await shop.staff("orders.list", list);
+  expect(after.total).toBe(2);
+  expect(after.seen).not.toBe(before.seen);
+  const selected = await shop.staff("orders.list", { ...list, ids: [id] });
+  expect(selected).toMatchObject({ items: [{ id }], total: 1, seen: before.seen });
+});
+
+it.each(["correcting tracking", "undoing and resending a parcel"])(
+  "requires review after %s even if the order still looks sent",
+  async (change) => {
+    const { shop, id, asha } = await sellOne();
+    const send = () => shop.staff("orders.send", { id, tracking: "AB1" });
+    const { parcel } = await send();
+    const sent = () =>
+      shop.staff("orders.list", { show: "sent", search: null, cursor: null, total: true });
+    const before = await sent();
+    const [chosen] = before.items;
+    if (!chosen) throw new Error("Missing sent order");
+    if (change === "correcting tracking")
+      await shop.staff("orders.correct_tracking", {
+        id,
+        parcel,
+        tracking: "AB2",
+        tellBuyer: false,
+      });
+    else {
+      await shop.staff("orders.step_back", { id, parcel, from: "sent" });
+      await send();
+    }
+    const after = await sent();
+    expect(after.seen).not.toBe(before.seen);
+    await expect(
+      shop.staff("orders.mark_delivered", { id, revision: chosen.revision }),
+    ).rejects.toMatchObject({ code: "condition" });
+    expect(await asha.order(id)).toMatchObject({ status: "sent", parcels: [{ state: "sent" }] });
+  },
+);

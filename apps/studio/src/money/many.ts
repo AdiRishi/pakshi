@@ -7,17 +7,15 @@ import { usePageNames } from "../shell/menu.tsx";
 import { words as ofBills } from "./by-hand/words.ts";
 import { words } from "./words.ts";
 
-type Now = Pick<ListNow, "asked" | "total" | "seen">;
-
 /** What staff can do to many bills that wait. */
-export function useManyBills(now: Now) {
+export function useManyBills(asked: ListNow["asked"]) {
   const text = useWords(ofBills);
   const { payments } = usePageNames();
   const { number } = useFormat();
   const list: ListNow = {
     collection: { name: "payments", label: payments },
     area: "payments",
-    ...now,
+    asked,
   };
   const send = useSend(list);
   const bulkActions = choiceIn(list, (choice): readonly Action[] => [
@@ -37,11 +35,11 @@ export function useManyBills(now: Now) {
 }
 
 /** What staff can do to many memberships. No money goes back either way. */
-export function useManyMemberships(now: Now) {
+export function useManyMemberships(asked: ListNow["asked"]) {
   const text = useWords(words);
   const { number } = useFormat();
   const collection = { name: "memberships", label: text.memberships };
-  const list: ListNow = { collection, area: "memberships", ...now };
+  const list: ListNow = { collection, area: "memberships", asked };
   const send = useSend(list);
   const bulkActions = choiceIn(list, (choice): readonly Action[] => {
     const count = number(choice.count);

@@ -9,6 +9,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./studio": "./dist/studio.js",
+    "./test-setup": "./tests/setup.ts",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {

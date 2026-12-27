@@ -300,3 +300,54 @@ it("refuses a changed cash fee on the site's checkout even when the rounded tota
     due: pounds(2300),
   });
 });
+
+it("requires individual review before overriding a refused parcel and collecting cash", async () => {
+  const { shop, id, order, send, report } = await orderThree();
+  await send(1);
+  await send(2);
+  const sent = () =>
+    shop.staff("orders.list", { show: "sent", search: null, cursor: null, total: true });
+  const before = await sent();
+  await report(2, "refused");
+  const after = await sent();
+  expect(after.seen).not.toBe(before.seen);
+  await shop.advance(1000);
+  await report(2, "refused");
+  expect((await sent()).seen).toBe(after.seen);
+  const [chosen] = after.items;
+  if (!chosen) throw new Error("Missing sent order");
+  expect(chosen.status).toBe("sent");
+  await expect(
+    shop.staff("orders.mark_delivered", { id, revision: chosen.revision }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await order()).toMatchObject({
+    parcels: [{ state: "sent" }, { state: "refused" }],
+    due: pounds(3600),
+  });
+});
+
+it("keeps a reviewed cash delivery valid after a repeat sent scan and an older refusal", async () => {
+  const { shop, id, asha, send } = await orderThree();
+  await send(1);
+  await send(2);
+  const list = { show: "sent", search: null, cursor: null, total: true } as const;
+  const before = await shop.staff("orders.list", list);
+  const [chosen] = before.items;
+  if (!chosen) throw new Error("Missing sent order");
+  const start = shop.now();
+  await shop.advance(1000);
+  await shop.staff("orders.report", { id, parcel: 1, state: "sent", at: start + 1000 });
+  await shop.staff("orders.report", { id, parcel: 1, state: "refused", at: start + 500 });
+  expect((await shop.staff("orders.list", list)).seen).toBe(before.seen);
+  await shop.staff("orders.mark_delivered", { id, revision: chosen.revision });
+  await shop.settle();
+  expect(await asha.order(id)).toMatchObject({
+    status: "delivered",
+    parcels: [{ state: "delivered" }, { state: "delivered" }],
+    due: pounds(0),
+  });
+  expect(shop.heard.filter(({ name }) => name === "payment.paid")).toMatchObject([
+    { event: { payment: { orderId: id, amount: pounds(1500) } } },
+    { event: { payment: { orderId: id, amount: pounds(2100) } } },
+  ]);
+});

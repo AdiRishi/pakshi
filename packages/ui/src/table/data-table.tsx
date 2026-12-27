@@ -26,15 +26,20 @@ import {
 } from "./view.ts";
 import { GroupChoice, Views, type ViewsProps } from "./views.tsx";
 
-export interface Selected {
+interface Snapshot {
   readonly selection: Selection;
+  readonly seen: string | null;
+  readonly total: number;
+  readonly revisions: ReadonlyMap<string, number | string>;
+}
+
+export interface Selected extends Snapshot {
   readonly count: number;
   /** Lets go of everything, when it is done. */
   readonly clear: () => void;
 }
 
-interface Chosen {
-  readonly selection: Selection;
+interface Chosen extends Snapshot {
   readonly of: ListView;
   readonly in: string | undefined;
 }
@@ -48,6 +53,10 @@ interface DataTableProps<Row> extends ViewsProps {
   rows: readonly Row[] | undefined;
   /** How many the view has on all of its pages, if the server says so. */
   total?: number | undefined;
+  /** The server's snapshot of all matching rows, captured when selection starts. */
+  seen?: string | null | undefined;
+  /** For individual rows, including those selected on earlier pages. */
+  revisionOf?: (row: Row) => string | number;
   title: TitleColumn<Row>;
   columns: readonly Column<Row>[];
   /** Shows pictures beside each other in the place of a table, for something that people look for. */
@@ -83,20 +92,44 @@ interface DataTableProps<Row> extends ViewsProps {
 export function DataTable<Row extends { readonly id: string }>(props: DataTableProps<Row>) {
   const { texts } = useUi();
   const { label, rows, total, columns, filters = [], view, onView, bulkActions, pages } = props;
-  const { chosenIn, look } = props;
+  const { chosenIn, look, revisionOf, seen = null } = props;
+  const matching = total ?? rows?.length ?? 0;
   const isTable = look?.shown === undefined;
   const [chosen, setChosen] = useState<Chosen>(() =>
     chosenIn !== undefined && lastChosen?.in === chosenIn
       ? lastChosen
-      : { selection: nothingSelected, of: view, in: chosenIn },
+      : {
+          selection: nothingSelected,
+          of: view,
+          in: chosenIn,
+          total: matching,
+          seen,
+          revisions: new Map(),
+        },
   );
   // Rows that somebody can't see any more must not be a part of what they do next.
   const isSame = chosen.in === chosenIn && showsSameRows(chosen.of, view);
   const selection = isSame ? chosen.selection : nothingSelected;
+  const count = countSelected(selection, chosen.total);
   const select = (next: Selection) => {
     // The rows of the question before still show for a moment, and don't belong to this one.
     if (props.isLoading) return;
-    lastChosen = { selection: next, of: view, in: chosenIn };
+    const extending = selection.kind === next.kind && count > 0;
+    const revisions = new Map<string, number | string>();
+    if (revisionOf && next.kind === "rows") {
+      const ids = new Set(next.ids);
+      for (const row of rows ?? []) if (ids.has(row.id)) revisions.set(row.id, revisionOf(row));
+      if (extending)
+        for (const [id, revision] of chosen.revisions) if (ids.has(id)) revisions.set(id, revision);
+    }
+    lastChosen = {
+      selection: next,
+      of: view,
+      in: chosenIn,
+      seen: extending ? chosen.seen : seen,
+      total: extending ? chosen.total : matching,
+      revisions,
+    };
     setChosen(lastChosen);
   };
 
@@ -108,9 +141,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
     .map((column) => ({ value: column.name, label: column.label }));
   const saved = props.views.find(({ id }) => id === view.id);
   const isNarrowed = view.search !== "" || Object.keys(view.filters).length > 0;
-  const matching = total ?? rows?.length ?? 0;
   const isCounted = total !== undefined || !(pages?.onPrevious || pages?.onNext);
-  const count = countSelected(selection, matching);
 
   // Somebody has deleted the whole last page.
   const isPastEnd = rows?.length === 0 && !props.isLoading && pages?.onPrevious !== undefined;
@@ -198,7 +229,14 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
         <BulkBar
           id={barId}
           count={count}
-          actions={bulkActions({ selection, count, clear })}
+          actions={bulkActions({
+            selection,
+            count,
+            clear,
+            seen: chosen.seen,
+            total: chosen.total,
+            revisions: chosen.revisions,
+          })}
           onClear={clear}
           canSelectMatching={
             selection.kind === "rows" &&

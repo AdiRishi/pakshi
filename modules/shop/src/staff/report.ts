@@ -17,7 +17,7 @@ import {
   parcelsOf,
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
-import { hereOf, itemsIn, type LineRow, linesOf, type OrderRow } from "../orders/rows.ts";
+import { hereOf, itemsIn, type LineRow, linesOf, type OrderRow, statusOf } from "../orders/rows.ts";
 import { giveBack, takeStock } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { onlyIf, placedOrder, refuseWith, saveOnce } from "./refuse.ts";
@@ -158,10 +158,19 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
   if (isOld(parcel, state, at)) return;
   // Somebody has said already what of it can be sold, and the courier can't know better.
   if (state === "back" && parcel.state === "back" && !given) return;
+  const counts = yield* unfitIn(parcel, said);
+  // A repeat scan sets the cutoff for older reports without changing the delivery staff reviewed.
+  if (
+    state === parcel.state &&
+    (state === "sent" || state === "refused") &&
+    parcel.cash_payment === null
+  ) {
+    yield* sql`UPDATE shop_parcels SET reported_at = ${at} WHERE id = ${parcel.id}`;
+    return;
+  }
   const isDecided = parcel.decided !== null;
   const strands = isStranded(said);
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  const counts = yield* unfitIn(parcel, said);
   const unfit = JSON.stringify(counts);
   // Its things are promised again by then, or their money went back.
   if (isDecided && !strands)
@@ -218,6 +227,21 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
   // The courier has the money of what is delivered, and of nothing else.
   if (state === "delivered" && parcel.cash_payment === null) yield* takeCash(order, parcel, at);
   else if (state !== "delivered") yield* cashNeverCame(parcel);
+}, transaction);
+
+export const markDelivered = Effect.fn("orders.markDelivered")(function* ({
+  id,
+  revision,
+}: InputOf<typeof orders, "mark_delivered">) {
+  const order = yield* placedOrder(id);
+  if (order.revision !== revision || statusOf(order) !== "sent")
+    return yield* refused(forStaff.said("order.changed"));
+  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  if (parcels.some(({ state }) => state === "refused"))
+    return yield* refused(forStaff.said("parcel.refused"));
+  for (const parcel of parcels)
+    if (parcel.state === "sent")
+      yield* reportParcel({ id, parcel: parcel.number, state: "delivered" });
 }, transaction);
 
 /** Somebody has read that a parcel arrived after all. */

@@ -128,7 +128,7 @@ it("sends one item now and the other one later", async () => {
   await expect(page.getByText("Sent", { exact: true })).toBeVisible();
 });
 
-it("marks sent orders as delivered on a phone, with the message above their buttons", async () => {
+it("chooses the next order on a phone while a message says that the last one is delivered", async () => {
   const { small } = await addJumper("School scarf", 5);
   await order([small]);
   await order([small]);
@@ -138,14 +138,18 @@ it("marks sent orders as delivered on a phone, with the message above their butt
     things.some(({ title }) => title === "School scarf"),
   );
   for (const { id } of scarves) await staff.call("orders.send", { id, tracking: null });
+  const [first = "", next = ""] = scarves.map(({ number }) => number ?? "");
   const page = await openStudio(phone);
   await page.goto(new URL("/studio/orders?list=sent", page.url()).href);
-  for (const { number } of scarves)
-    await page.getByRole("checkbox", { name: new RegExp(`${number}\\b`, "u") }).click();
-  await page.getByRole("button", { name: "Mark 2 as delivered" }).click();
-  const message = messagesOn(page).getByRole("listitem").filter({ hasText: "2 orders" });
+  const choose = (number: string) =>
+    page.getByRole("checkbox", { name: new RegExp(`${number}\\b`, "u") }).click();
+  await choose(first);
+  await page.getByRole("button", { name: "Mark 1 as delivered" }).click();
+  const message = messagesOn(page).getByRole("listitem").filter({ hasText: "1 order" });
   await expect(message).toBeVisible();
+  await choose(next);
   const buttons = page.getByRole("region", { name: "Selected rows" });
+  await expect(buttons).toBeVisible();
   await expect
     .poll(async () => {
       const [above, below] = await Promise.all([message.boundingBox(), buttons.boundingBox()]);

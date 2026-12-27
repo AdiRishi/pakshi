@@ -7,6 +7,7 @@ import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { searchPeople, usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
+import { readSelected } from "../../lists/read-selected.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMoney } from "../../money/names.ts";
 import { useMoneyList } from "../../money/use-list.ts";
@@ -18,7 +19,6 @@ import { useSite } from "../../shell/site.ts";
 import { LabelMark } from "../couriers/label-mark.tsx";
 import type { ListedOrder } from "../data.ts";
 import { useThings } from "../things.ts";
-import { mostAtOnce, readChosen } from "./chosen.ts";
 import { JustDoneNotice } from "./just-done.tsx";
 import { OrderMark } from "./order-mark.tsx";
 import { toParcel } from "./parcels.ts";
@@ -27,6 +27,8 @@ import { OrderTabs } from "./tabs.tsx";
 import { inTurns } from "./turns.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
+
+const mostAtOnce = 500;
 
 const statuses = [
   "to_send",
@@ -187,17 +189,13 @@ function Orders(props: OrdersProps) {
         ]
       : []),
   ];
-  const { table, known, search, show, now } = useOrders(columns, props);
+  const { table, known, search, show, asked } = useOrders(columns, props);
 
-  /** From the courier's list. Every parcel of them that is out has arrived. */
   const markDelivered = async (chosen: readonly ListedOrder[]) => {
     const wanted = chosen.filter(({ status }) => status === "sent");
-    const failed = await inTurns(wanted, async ({ id }) => {
-      const { parcels } = await api.call("orders.get", { order: id });
-      for (const { number: parcel, state } of parcels)
-        if (state === "sent" || state === "refused")
-          await api.call("orders.report", { id, parcel, state: "delivered" });
-    });
+    const failed = await inTurns(wanted, ({ id, revision }) =>
+      api.call("orders.mark_delivered", { id, revision }),
+    );
     await refreshShopAndMoney(client);
     const count = wanted.length - failed.size;
     if (count > 0) toast.success(text.areDelivered(count, write(count)));
@@ -207,29 +205,46 @@ function Orders(props: OrdersProps) {
   };
 
   const bulkActions = (selected: Selected) => {
-    const choice = { ...selected, ...now };
+    const withOrders = async (work: (orders: readonly ListedOrder[]) => Promise<void>) => {
+      const orders = await readSelected(selected, (page) =>
+        api.call("orders.list", { ...asked, ...page }),
+      );
+      if (!orders) {
+        selected.clear();
+        toast.warning(text.selectionChanged);
+        await refreshShopAndMoney(client);
+        return;
+      }
+      await work(orders);
+    };
     const print = {
       label: text.printSlips,
       icon: <Printer aria-hidden />,
-      onAction: async () =>
-        slips.print(
-          selected.selection.kind === "rows"
-            ? selected.selection.ids
-            : (await readChosen(choice)).map(({ id }) => id),
+      onAction: () =>
+        withOrders((orders) =>
+          slips.print(
+            selected.selection.kind === "rows"
+              ? selected.selection.ids
+              : orders.map(({ id }) => id),
+          ),
         ),
     };
     const send = {
       label: text.sendMany(write(selected.count)),
       icon: <Send aria-hidden />,
-      onAction: async () => {
-        const parcels = (await readChosen(choice)).map(toParcel);
-        await navigate({ to: "/orders/send", state: { parcels } });
-      },
+      onAction: () =>
+        withOrders((orders) =>
+          navigate({ to: "/orders/send", state: { parcels: orders.map(toParcel) } }),
+        ),
     };
     const delivered = {
       label: text.markDelivered(write(selected.count)),
       icon: <PackageCheck aria-hidden />,
-      onAction: async () => markDelivered(await readChosen(choice)),
+      onAction: () =>
+        withOrders(async (orders) => {
+          selected.clear();
+          await markDelivered(orders);
+        }),
     };
     if (show === "to_send") return [print, send];
     return show === "sent" ? [print, delivered] : [print];
@@ -249,6 +264,7 @@ function Orders(props: OrdersProps) {
         }}
         search={text.search}
         {...table}
+        revisionOf={(order) => order.revision}
         {...(can("orders.fulfil") && show !== "unpaid" && { bulkActions, mostAtOnce })}
         empty={{ title: text.noOrders, text: text.noOrdersWhy }}
       />
