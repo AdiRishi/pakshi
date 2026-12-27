@@ -2,6 +2,7 @@
 export { AlsoFor, OnlyDeployer, OrderRefused } from "./access.ts";
 export {
   AboutRuntime,
+  BackupSource,
   type BackupRules,
   DeploymentApi,
   GivenUp,

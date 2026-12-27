@@ -6,11 +6,21 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { aboutVersion, wantedFiles } from "../backup/night.ts";
+import { backupSource, supportedBy, wantedFiles } from "../backup/source.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
+import { localTools } from "../local.ts";
+import { modules } from "../modules.ts";
 
-const about = Effect.map(Versions, ({ own }) => aboutVersion(own));
-const listFiles = Effect.map(SiteObject, ({ storage }) => wantedFiles(storage));
+const about = Effect.gen(function* () {
+  const { storage } = yield* SiteObject;
+  const local = localTools(yield* Bindings);
+  const supported = supportedBy(local ? [...modules, local.simulation] : modules);
+  return { version: (yield* Versions).own, ...backupSource(storage), supported };
+});
+const listFiles = Effect.gen(function* () {
+  const { storage } = yield* SiteObject;
+  return wantedFiles(storage, backupSource(storage).rules.files);
+});
 
 const findKnown = Effect.fnUntraced(function* (keys: readonly string[]) {
   const { FILES } = yield* Bindings;

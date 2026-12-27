@@ -4,9 +4,8 @@ import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import type { Door } from "../../src/door.ts";
-import { backupRules } from "../../src/modules.ts";
 import { inDatabase, rows } from "../support/database.ts";
-import { openDeployer, withKey } from "./deployer.ts";
+import { backupInfo, openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
   format: siteFormat,
@@ -22,7 +21,7 @@ const definition: SiteDefinition = {
 it("only has rules for a backup that fit the tables of the modules", async () => {
   const { post } = await openDeployer();
   await post("/deploy/prepare", JSON.stringify(definition));
-  const { without, files, afterwards, withoutKey } = backupRules;
+  const { without, files, afterwards, withoutKey } = (await backupInfo()).rules;
   const statements = [
     ...without.map((table) => `DELETE FROM ${table}`),
     ...files,

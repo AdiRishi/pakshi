@@ -65,7 +65,6 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
 ) {
   const today = (yield* open().status).runtimes.live;
   const { about, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } = open(today);
-  const { rules } = yield* about;
   const [before] = yield* askDatabase([
     {
       sql: `SELECT number, definition, prepared_at, live_at, name FROM pakshi_releases ORDER BY number`,
@@ -96,6 +95,7 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
       );
     // Somebody has renewed the key since, maybe because another person had the old one.
     if ((yield* momentNow).key !== key) yield* renewKey({ duringRewind: true });
+    const { rules } = yield* about;
     yield* askDatabase([
       { sql: `DELETE FROM pakshi_releases` },
       ...releases.map((params) => ({

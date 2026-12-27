@@ -1,3 +1,4 @@
+import { shopCollections } from "@repo/definition";
 import { copyNight, nights, erasedAccounts } from "@repo/definition/hosting";
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -5,22 +6,46 @@ import { expect, it } from "vitest";
 
 import { copyPage, discardSnapshot, startSnapshot } from "../../src/backup/snapshot.ts";
 import { sendBackup } from "../../src/backup/workflow.ts";
-import { backupRules } from "../../src/modules.ts";
 import { rows } from "../support/database.ts";
 import { advanceTo, openSite, openAsOwner, readEmails, siteOf } from "../support/studio.ts";
-import { openDeployer } from "./deployer.ts";
+import { backupInfo, openDeployer } from "./deployer.ts";
+
+it("keeps the original backup requirements when a site opens and later removes a shop", async () => {
+  const { supported } = await backupInfo();
+  const school = siteOf({ payments: { currencies: { GBP: "stripe" } } });
+  const first = await openSite(school);
+  const night = { day: "2026-12-23", id: "school" };
+  await copyNight((_, action) => sendBackup(env, night, action));
+
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite({ ...school, shop, collections: shopCollections(shop) });
+  await openSite(school);
+  const current = await backupInfo();
+  expect(supported.migrations.shop).toBeGreaterThan(0);
+  expect(current.migrations.shop).toBe(supported.migrations.shop);
+
+  const { get } = await openDeployer();
+  const header = await get(
+    `/deploy/file?key=${encodeURIComponent(nights + night.day + "/" + night.id + "/database.json")}`,
+  );
+  const saved = await header.json<{ release: number; migrations: Record<string, number> }>();
+  expect(saved.release).toBe(first);
+  expect(saved.migrations.payments).toBeGreaterThan(0);
+  expect(saved.migrations).not.toHaveProperty("shop");
+});
 
 it("keeps one moment across pages while visitors add, edit and delete rows", async () => {
   const { post } = await openDeployer();
   const definition = siteOf({});
   expect((await post("/deploy/prepare", JSON.stringify(definition))).status).toBe(200);
+  const { rules } = await backupInfo();
   await runInDurableObject(env.OBJECT.getByName("site"), async (_, { storage }) => {
     const { sql } = storage;
     sql.exec(
       "CREATE TABLE aaa (id INTEGER PRIMARY KEY, body TEXT); CREATE TABLE zzz (a TEXT,b INTEGER, PRIMARY KEY(a,b)) WITHOUT ROWID; INSERT INTO zzz VALUES ('before',1)",
     );
     for (let i = 1; i <= 4; i++) sql.exec("INSERT INTO aaa VALUES (?,?)", i, "x".repeat(800000));
-    const { tables } = startSnapshot(storage, "first", backupRules.without);
+    const { tables } = startSnapshot(storage, "first", rules.without);
     const pages: string[] = [];
     const save = async (body: string) => {
       pages.push(body);

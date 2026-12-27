@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { rewindingTable, quoted, snapshotPrefix } from "@repo/definition/hosting";
+import {
+  readMigrationsSql,
+  rewindingTable,
+  quoted,
+  snapshotPrefix,
+} from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -252,6 +257,16 @@ export const backUp = Effect.fn("backUp")(
     const erasures = "accounts" in migrations ? yield* site.runtime.erased : null;
     const { wanted, definition, source, hasPeople } = yield* Effect.gen(function* () {
       const copy = yield* openCopy(unfinished);
+      const installed = copy.prepare(readMigrationsSql).all();
+      if (
+        installed.length !== Object.keys(migrations).length ||
+        installed.some(
+          ({ module, number }) => typeof module !== "string" || migrations[module] !== number,
+        )
+      )
+        return yield* new BackupFailed({
+          detail: "The modules in the database changed while the backup was being made.",
+        });
       // What is deleted here must not stay in the file.
       copy.exec("PRAGMA secure_delete = ON");
       // A manual export can fall in the middle of a nightly snapshot.
@@ -317,6 +332,7 @@ export const backUp = Effect.fn("backUp")(
       takenAt,
       runtime: version,
       migrations,
+      requiredModules: Object.values(definition.modules ?? {}).map(({ id }) => id),
       source,
       hasPeople,
       missing,

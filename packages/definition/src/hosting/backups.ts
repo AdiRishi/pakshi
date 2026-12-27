@@ -7,6 +7,8 @@ export const backupClass = "NightlyBackup";
 
 export const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
+export const readMigrationsSql = `SELECT module, max(number) AS number FROM pakshi_migrations GROUP BY module`;
+
 /** Everything that doesn't belong to Cloudflare or SQLite. */
 export const readSchemaSql = `SELECT type, name, sql FROM sqlite_schema WHERE sql IS NOT NULL
   AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'

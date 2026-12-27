@@ -8,6 +8,7 @@ import {
   createRewinding,
   type DeployerPurpose,
   deployerFileOf,
+  readMigrationsSql,
   restoredTable,
   restoringTable,
   rewindingTable,
@@ -203,10 +204,29 @@ export async function fakeRuntime(
   const bucket = bindingOf(version, "FILES")?.bucket_name ?? "";
   const file = `${bucket}/${searchParams.get("key")}`;
   switch (pathname) {
-    case "/deploy/backup":
-      return Response.json({ version: own, migrations: { shop: 1 }, rules: shopRules });
+    case "/deploy/backup": {
+      const supported = { migrations: { shop: 1 }, without: shopRules.without };
+      const installed = hasTable(database, "pakshi_migrations");
+      return Response.json({
+        version: own,
+        migrations: installed
+          ? Object.fromEntries(
+              database.sql
+                .prepare(readMigrationsSql)
+                .all()
+                .map(({ module, number }) => [module, number]),
+            )
+          : {},
+        rules: installed ? shopRules : { without: [], files: [], afterwards: [], withoutKey: [] },
+        supported,
+      });
+    }
     case "/deploy/backup/files":
-      return Response.json(shopRules.files.flatMap((sql) => database.sql.prepare(sql).all()));
+      return Response.json(
+        hasTable(database, "photos")
+          ? shopRules.files.flatMap((sql) => database.sql.prepare(sql).all())
+          : [],
+      );
     case "/deploy/backup/erased":
       return Response.json({ source: null, accounts: [], files: [] });
     case "/deploy/files/known": {

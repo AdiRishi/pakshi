@@ -11,6 +11,10 @@ export function fillShop(
   bucket = "shop-files",
 ) {
   sql.exec(`
+    CREATE TABLE pakshi_migrations (
+      module TEXT NOT NULL, number INTEGER NOT NULL, checksum TEXT NOT NULL,
+      PRIMARY KEY (module, number)) STRICT;
+    INSERT INTO pakshi_migrations VALUES ('shop', 1, 'shop');
     CREATE TABLE pakshi_restores (
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT;
     CREATE TABLE pakshi_releases (

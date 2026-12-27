@@ -32,9 +32,8 @@ const handlers = {
   workflows: [{ name: "remind", input: {} }],
 };
 
-async function openBusyShop(people = 2500) {
+async function openBusyShop(people = 2500, build = buildOf("shop", { handlers })) {
   const shop = openShop();
-  const build = buildOf("shop", { handlers });
   await shop.deploy(build, "new");
   const sql = databaseOf(shop.account, "shop");
   fillShop(sql, shop.account.files, people, build.definition);
@@ -85,6 +84,45 @@ it("keeps the last good folder after an absent night or a failed replacement", a
   expect(shop.account.files.get("copy-files/files/a")).toEqual(
     new Uint8Array(Buffer.from("photo")),
   );
+});
+
+it("keeps the previous backup if a deployment installs a module during the export", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  shop.account.before("/deploy/backup/files", async () => {
+    shop.sql.exec("INSERT INTO pakshi_migrations VALUES ('new-module', 1, 'first')");
+  });
+
+  await expect(shop.backUp(folder)).rejects.toMatchObject({ _tag: "BackupFailed" });
+  const copy = openShop(shop.account, "copy");
+  await copy.restore(folder, buildOf("copy"));
+  expect(await copy.page()).toMatchObject({ page: "copy" });
+});
+
+it("restores a site without reinstalling a module the owner removed", async () => {
+  const shop = await openBusyShop(5);
+  shop.sql.exec(`
+    INSERT INTO pakshi_migrations VALUES ('acme-bookings', 1, 'first');
+    CREATE TABLE acme_bookings_classes (title TEXT NOT NULL);
+    INSERT INTO acme_bookings_classes VALUES ('Watercolour')`);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const copy = openShop(shop.account, "copy");
+  await copy.restore(folder, buildOf("copy"));
+  expect(await copy.page()).toMatchObject({ page: "copy" });
+  const next = await copy.backUp(await openFolder());
+  expect(next.migrations["acme-bookings"]).toBe(1);
+});
+
+it("refuses a restore without a module the original site still uses", async () => {
+  const bookings = { id: "acme-bookings", package: "acme-bookings", options: {} };
+  const shop = await openBusyShop(5, buildOf("school", { modules: { bookings } }));
+  shop.sql.exec("INSERT INTO pakshi_migrations VALUES ('acme-bookings', 1, 'first')");
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const copy = openShop(shop.account, "copy");
+  await expect(copy.restore(folder, buildOf("copy"))).rejects.toThrow("acme-bookings");
 });
 
 const siteKey = "the key that only the object has";
@@ -386,6 +424,10 @@ it("restores a chosen night from its immutable object and names files already mi
       sql: "CREATE TABLE pakshi_restores (id TEXT PRIMARY KEY, taken_at INTEGER, restored_at INTEGER)",
     },
     { name: "photos", sql: "CREATE TABLE photos (key TEXT PRIMARY KEY, bytes INTEGER)" },
+    {
+      name: "pakshi_migrations",
+      sql: "CREATE TABLE pakshi_migrations (module TEXT, number INTEGER, checksum TEXT)",
+    },
   ].map((table) => ({ ...table, type: "table" }));
   const write = (key: string, value: Json) =>
     shop.account.files.set(root + key, Buffer.from(JSON.stringify(value)));
@@ -412,14 +454,16 @@ it("restores a chosen night from its immutable object and names files already mi
         columns: ["number", "definition", "prepared_at", "live_at", "name"],
       },
       { name: "photos", columns: ["key", "bytes"] },
+      { name: "pakshi_migrations", columns: ["module", "number", "checksum"] },
     ],
   });
   write("/first/records/0", [0, [1, JSON.stringify(build.definition), 1, 1, null]]);
   write("/first/records/1", [1, ["files/old", 4]]);
   write("/first/records/2", [1, ["files/lost", 2]]);
+  write("/first/records/3", [2, ["shop", 1, "shop"]]);
   shop.account.files.set("shop-files/files/old", Buffer.from("then"));
   await expect(shop.backUp(folder, "2026-12-26")).rejects.toThrow("no complete backup");
-  write(".json", { id: "first", pages: 3 });
+  write(".json", { id: "first", pages: 4 });
   expect(await shop.backUp(folder, "2026-12-26")).toMatchObject({
     files: 1,
     takenAt: 12345,
