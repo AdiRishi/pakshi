@@ -1,5 +1,6 @@
 import type { AppUser, Json } from "@repo/definition/wire";
-import { expect, it } from "vitest";
+import * as Struct from "effect/Struct";
+import { assert, expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import {
@@ -34,6 +35,8 @@ const stable = siteOf({
   },
 });
 
+const withoutPayments = Struct.omit(stable, ["payments"]);
+
 /** The site asks for a place in the stable, every month: for a visitor who is signed in, or by itself. */
 async function startPlace(more: { readonly [key: string]: Json }, session?: string | AppUser) {
   const sale = {
@@ -55,7 +58,7 @@ async function startPlace(more: { readonly [key: string]: Json }, session?: stri
     ...more,
   };
   const answer = await askAsSite("payments.start", sale, null, session);
-  return answer.json<{ ok?: { url: string }; refused?: { code: string } }>();
+  return answer.json<{ ok?: { id: string; url: string }; refused?: { code: string } }>();
 }
 
 it("makes no bill that the owner of a record couldn't sign in to pay", async () => {
@@ -76,8 +79,8 @@ it("makes no bill that the owner of a record couldn't sign in to pay", async () 
   expect(await startPlace(forKestrel)).toMatchObject({ ok: {} });
 });
 
-it("ends a subscription once when its owner goes, together with the record that it made", async () => {
-  await openSite(stable);
+async function payForPlace(more: { readonly [key: string]: Json }) {
+  const live = await openSite(stable);
   const olga = await openAsOwner("Olga");
   const { id: accountId } = await olga.call("accounts.create", {
     person: { email: "ines@home.example" },
@@ -89,9 +92,43 @@ it("ends a subscription once when its owner goes, together with the record that 
     JSON.stringify({ account: accountId }),
   );
   const session = await signedIn.json<string>();
-  const { ok } = await startPlace({ creates: { horses: [{ name: "Kestrel" }] } }, session);
-  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
+  const { ok } = await startPlace(more, session);
+  assert.isDefined(ok);
+  await deployer.post("/simulation/pay", JSON.stringify({ url: ok.url, outcome: "paid" }));
   await settle();
+  return { live, olga, accountId, deployer, session, payment: ok.id };
+}
+
+it("refuses to remove payments while a riding membership renews in GBP", async () => {
+  const { live, deployer, session } = await payForPlace({ every: "month" });
+  const plans = await askAsSite("payments.subscriptions", { accountId: null }, null, session);
+  expect(await plans.json()).toMatchObject({ ok: [{ renewal: "automatic" }] });
+
+  const refused = await deployer.post("/deploy/prepare", JSON.stringify(withoutPayments));
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ refused: expect.stringContaining("GBP") });
+  expect(await (await deployer.get("/deploy/status")).json()).toMatchObject({ live });
+});
+
+it("exports a student's paid lesson after the riding school removes payments", async () => {
+  const { olga, accountId, payment, deployer } = await payForPlace({
+    every: null,
+    title: "Riding lesson",
+  });
+  const live = await openSite(withoutPayments);
+  expect(await (await deployer.get("/deploy/status")).json()).toMatchObject({ live });
+
+  const { version } = await olga.call("accounts.open", { id: accountId });
+  const { data } = await olga.call("accounts.copy", { id: accountId, version });
+  expect(data).toMatchObject({
+    payments: [
+      { id: payment, title: "Riding lesson", state: "paid", amount: 1000, currency: "GBP" },
+    ],
+  });
+});
+
+it("ends a subscription once when its owner goes, together with the record that it made", async () => {
+  const { olga, accountId } = await payForPlace({ creates: { horses: [{ name: "Kestrel" }] } });
   const states = () => rows("SELECT state, ended_because FROM payments_subscriptions");
   expect(await states()).toEqual([{ state: "active", ended_because: null }]);
 
