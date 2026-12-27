@@ -178,17 +178,15 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
  * doesn't matter that the next one isn't finished. Answers what the live Runtime says, or `null` if it
  * doesn't. A site whose release can't become live has to be replaced all the same.
  */
-const finishLast = Effect.fn("finishLast")(function* (
-  { label }: ClaimedWorker,
-  client: RuntimeClient,
-) {
+const finishLast = Effect.fn("finishLast")(function* (site: ClaimedWorker, client: RuntimeClient) {
   const ask = client.status.pipe(
     Effect.timeout(patienceWithLive),
     Effect.orElseSucceed(() => null),
   );
   const status = yield* ask;
-  const theirs = status?.releases.find(({ release }) => release === label?.release);
+  const theirs = status?.releases.find(({ release }) => release === site.label?.release);
   if (!theirs || theirs.release === status?.live) return status;
+  yield* checkStillLive(site);
   yield* client.activate(theirs.release).pipe(Effect.timeout(patienceWithLive), Effect.ignore);
   return yield* ask;
 });
@@ -215,7 +213,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");
     runtime = yield* uploadRuntime(plan, workers, storage, next, status);
-  }
+  } else if (!workers.site.label) yield* next.runs(runtime);
   if (!found.backups) yield* createWorkflow(found.names.backups, found.names.runtime, backupClass);
   yield* report("Preparing the database");
   yield* fill(next);
@@ -249,7 +247,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     if (!found.backups) yield* createWorkflow(names.backups, names.runtime, backupClass);
     yield* connectWorkflows(plan);
     if (unchanged.activate)
-      yield* activateLive(yield* openRuntime(runtime, names.bucket), unchanged.release);
+      yield* activateLive(site, yield* openRuntime(runtime, names.bucket), unchanged.release);
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 

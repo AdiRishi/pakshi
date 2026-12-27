@@ -162,8 +162,8 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
       Effect.repeat(sees, { times: 4, schedule: Schedule.spaced("1 second") }),
     ).pipe(Effect.asVoid);
   };
-  const activate = (release: number) =>
-    ask("make the release live", ({ deployment }) =>
+  const activateOnce = (release: number) =>
+    once("make the release live", ({ deployment }) =>
       Effect.asVoid(deployment.activate({ payload: { release } })),
     );
   return {
@@ -196,7 +196,13 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
         Effect.timeout("20 seconds"),
         Effect.orElseSucceed(() => null),
       ),
-    activate,
+    // A retry must check which site is still serving visitors.
+    activate: (release: number) =>
+      activateOnce(release).pipe(
+        Effect.mapError((error) =>
+          error instanceof NotYet ? new NoAnswer({ who, last: error.last }) : error,
+        ),
+      ),
     /** Leaves the site's jobs and schedules alone until a release goes live again. */
     rest: ask("let the site rest", ({ deployment }) => deployment.rest()),
     /** Gives the site another key, which signs everybody out. */
@@ -211,7 +217,7 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
       ),
     /** Tells payment providers what changed, such as the address, without a deployment. */
     activateAgain: Effect.flatMap(status, ({ live }) =>
-      live === null ? Effect.void : activate(live),
+      live === null ? Effect.void : keepAsking(who, activateOnce(live)),
     ),
     /**
      * Deletes the webhooks that Pakshi made at payment providers, because only the Runtime has the

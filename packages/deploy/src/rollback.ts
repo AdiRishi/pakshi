@@ -23,7 +23,7 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   const { releases, runtimes } = yield* client.status;
   const versionOf = (release: number) => releases.find((one) => one.release === release)?.version;
   if (wanted === live) {
-    yield* activateLive(client, live);
+    yield* activateLive(site, client, live);
     return { release: live, from: live, hasOtherModules: false };
   }
 

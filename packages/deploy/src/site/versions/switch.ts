@@ -9,21 +9,26 @@ import type { RuntimeClient } from "../asking/runtime-client.ts";
 import { openPage, testRelease, waitEverywhere } from "../asking/test-release.ts";
 import { NotActivated, type SiteChanged } from "../errors.ts";
 import type { ClaimedWorker } from "../finding/claim.ts";
-import { replaceLive, testBesideLive } from "./replace-live.ts";
+import { checkStillLive, replaceLive, testBesideLive } from "./replace-live.ts";
 
-export const activateLive = ({ activate }: Pick<RuntimeClient, "activate">, release: number) =>
-  activate(release).pipe(
-    Effect.mapError(
-      (error) =>
-        new NotActivated({
-          release,
-          reason:
-            error._tag === "DefinitionRefused"
-              ? error.activationMessage
-              : `Pakshi couldn't confirm activation. Run \`npx pakshi status\` before trying again. ${error.message}`,
-        }),
-    ),
+export const activateLive = Effect.fnUntraced(function* (
+  site: Pick<ClaimedWorker, "name" | "live">,
+  { activate }: Pick<RuntimeClient, "activate">,
+  release: number,
+) {
+  yield* checkStillLive(site);
+  yield* activate(release).pipe(
+    Effect.mapError((error) => {
+      if (error._tag === "DefinitionRefused")
+        return new NotActivated({ release, reason: error.activationMessage });
+      const detail = error._tag === "NoAnswer" ? error.last : error.message;
+      return new NotActivated({
+        release,
+        reason: `Pakshi couldn't confirm activation (${detail}). Run \`npx pakshi status\` before trying again.`,
+      });
+    }),
   );
+});
 
 /**
  * Tests a version of the site at its real address, while no visitor gets it. Then visitors do, and
@@ -50,7 +55,7 @@ export const switchTo = Effect.fn("switchTo")(function* (
   );
   yield* report(`Switching visitors to release ${release}`);
   yield* replaceLive(worker, version);
-  yield* activateLive(client, release);
+  yield* activateLive({ name: worker.name, live: version }, client, release);
   // Until the new release is everywhere, visitors get the one before, which is no reason to wait.
   if (label) return false;
   // Before the first release there is only a placeholder, and nobody should see it from now on.

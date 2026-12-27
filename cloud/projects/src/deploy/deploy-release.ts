@@ -48,10 +48,14 @@ const finishLast = Effect.fn("finishLast")(function* (deployment: Deployment, { 
   const status = yield* askLive(deployment);
   const theirs = status?.releases.find(({ release }) => release === site?.release);
   if (!theirs || theirs.release === status?.live) return;
-  yield* deployment
+  const finish = deployment
     .open()
     .activate(theirs.release)
     .pipe(Effect.timeout(patienceWithLive), Effect.ignore);
+  yield* deployment.step(
+    "Finishing the previous deployment",
+    Effect.andThen(checkLease(deployment.project), finish),
+  );
 });
 
 /**
