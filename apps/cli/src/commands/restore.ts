@@ -48,7 +48,15 @@ export const restore = ({ folder, confirm }: { readonly folder: string; confirm:
               ? []
               : [`Pakshi Cloud has no copy of the site's source. ${sourceProblem}`]),
           ].join("\n"),
-          data: { address, release, takenAt: at, missingSecrets, erasedFiles, missing },
+          data: {
+            address,
+            release,
+            takenAt: at,
+            missingSecrets,
+            erasedFiles,
+            missing,
+            sourceProblem,
+          },
         };
       },
     ),

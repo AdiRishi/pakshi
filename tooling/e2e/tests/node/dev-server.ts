@@ -37,6 +37,11 @@ export async function copySite(
   // Vite doesn't watch a folder inside of node_modules.
   const site = await mkdtemp(join(workspace, "tooling/e2e/.site-"));
   onCleanup(() => rm(site, { recursive: true }));
+  await copySiteInto(source, packagesOf, site);
+  return site;
+}
+
+export async function copySiteInto(source: string, packagesOf: string, site: string) {
   await cp(join(workspace, source), site, {
     recursive: true,
     filter: (path) => !/\/(?:node_modules|\.\w+)$/u.test(path),
@@ -48,7 +53,6 @@ export async function copySite(
   await Promise.all(
     packages.map((name) => symlink(join(installed, name), join(site, "node_modules", name))),
   );
-  return site;
 }
 
 /** Runs `vite dev` in the folder of a site until the test ends, and reads what it prints. */

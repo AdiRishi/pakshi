@@ -363,8 +363,7 @@ export function fakeCloud() {
     if (!script) return new Response("Nothing here", { status: 404 });
     const pakshi = bindingOf(script, "PAKSHI")?.props;
     if (!pakshi) return new Response("Not online", { status: 503 });
-    if (script.code.includes("throw"))
-      return new Response("Error: It can't start.", { status: 500 });
+    if (script.code === "throw") return new Response("Error: It can't start.", { status: 500 });
     if (script.files.has(path)) return new Response(script.files.get(path));
     const runtime = scripts.get(scriptOf.runtime(pakshi.project));
     if (!runtime) return new Response("no Runtime", { status: 502 });

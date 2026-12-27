@@ -1,9 +1,14 @@
-import { type BuildManifest, findMissingSecrets, versionWith } from "@repo/deploy/shared";
+import {
+  type BuildManifest,
+  encodeBuild,
+  findMissingSecrets,
+  versionWith,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { filesMissing, checkLimits } from "../builds/offer.ts";
 import { readRuntime } from "../builds/runtimes.ts";
-import { encodeBuild, listFiles } from "../builds/store.ts";
+import { listFiles } from "../builds/store.ts";
 import type { Project } from "../platform.ts";
 import { listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { BuildId, BuildManifest, fingerprint } from "@repo/deploy/shared";
+import { BuildId, BuildManifest, encodeBuild } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -27,13 +27,6 @@ export const buildKey = (project: Project, build: string) =>
 
 const Stored = Schema.fromJsonString(BuildManifest);
 const isBuildId = Schema.is(BuildId);
-
-/** What is kept of a build, and the hash of that, which is its ID. */
-export const encodeBuild = (manifest: BuildManifest) =>
-  Effect.map(Schema.encodeEffect(Stored)(manifest).pipe(Effect.orDie), (text) => ({
-    text,
-    build: fingerprint([text]),
-  }));
 
 /** Keeps a build under the hash of what is in it, so the same one is only there once. */
 export const writeBuild = Effect.fn("writeBuild")(function* (

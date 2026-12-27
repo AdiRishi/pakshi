@@ -158,20 +158,15 @@ const bundledInApp = isInstalled ? [...bundledByVite, "pakshi/app"] : [];
 const output = ".cloudflare/output/v1";
 const text = (value: string) => ({ type: "text" as const, value });
 
-/**
- * Connects `src/site.ts` and `src/handlers` to TanStack Start, and builds the site's Worker. Put it
- * first in `plugins`. `vite dev` also runs Pakshi, with its data in `.pakshi` and Studio.
- *
- * ```ts
- * export default defineConfig({ plugins: [pakshi(), tanstackStart(), react()] });
- * ```
- *
- * In an app that has Cloudflare's own plugin already, this only adds. The app keeps its Worker, whose
- * handlers stand in `withPakshi` of `src/pakshi.gen.ts`.
- */
-export function pakshi(): PluginOption {
+type RecordSource = (output: string, inputs: ReadonlySet<string>) => Promise<void>;
+
+export function sitePlugins(
+  capture: (root: string, project: string) => Promise<RecordSource>,
+): PluginOption {
   if (process.env.VITEST) return import("./vite-test.ts").then(({ testPlugins }) => testPlugins());
 
+  let record: RecordSource | undefined;
+  const inputs = new Set<string>();
   let isBuild = false;
   let isApp = false;
   let development: Awaited<ReturnType<typeof develop>> | undefined;
@@ -222,6 +217,13 @@ export function pakshi(): PluginOption {
       hasServerFunctions = hasTanStack(config);
       if (isApp) await writeOfApp();
       else await registerSite(root);
+      if (isBuild && !isApp) {
+        const { cloud } = await readOwnSite(root);
+        if (cloud) {
+          record = await capture(root, cloud);
+          for (const file of config.configFileDependencies) inputs.add(file);
+        }
+      }
       entries = new Map(
         [routerEntry, ...between.keys()].flatMap((name) => [
           [name, name],
@@ -313,10 +315,20 @@ export function pakshi(): PluginOption {
   const describeSite: Plugin = {
     name: "pakshi:describe",
     apply: isNoApp,
+    buildEnd() {
+      if (!record) return;
+      for (const id of this.getModuleIds()) inputs.add(id);
+    },
     buildApp: {
       order: "post",
-      handler: ({ config }) =>
-        describeBuild(root, resolve(root, output), (line) => config.logger.warn(line)),
+      async handler({ config }) {
+        const folder = resolve(root, output);
+        const added = await describeBuild(root, folder, (line) => config.logger.warn(line));
+        if (record) {
+          for (const id of added) inputs.add(id);
+          await record(folder, inputs);
+        }
+      },
     },
   };
 

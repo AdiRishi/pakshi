@@ -1,5 +1,15 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  truncate,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -13,7 +23,7 @@ import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
 
-import { copySite, startDev, workspace } from "./dev-server";
+import { copySite, copySiteInto, siteEnv, startDev, workspace } from "./dev-server";
 
 const run = promisify(execFile);
 
@@ -61,6 +71,14 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
+async function installStarter(folder: string) {
+  await copySiteInto("apps/create-pakshi/dist/template", "examples/starter", folder);
+  const installed = join(folder, "node_modules/pakshi");
+  await rm(installed);
+  await cp(join(workspace, "packages/pakshi/dist"), installed, { recursive: true });
+  await symlink(join(workspace, "packages/pakshi/node_modules"), join(installed, "node_modules"));
+}
+
 /** The folder of somebody's website, whose build is there already, and the command in it. */
 async function openFolder(cloud: string, redirect: string) {
   const computer = await mkdtemp(join(tmpdir(), "pakshi-e2e-"));
@@ -95,7 +113,7 @@ async function openFolder(cloud: string, redirect: string) {
       ],
       {
         cwd: folder,
-        env: { ...process.env, ...env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: computer },
+        env: { ...siteEnv, ...env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: computer },
       },
     );
     return { answer: stdout, steps: stderr };
@@ -188,9 +206,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
   expect(first.answer).toMatch(/https:\/\/walks--studio\.sites\.example\/studio\//u);
   expect(first.steps).toContain("Uploading");
-  expect(first.answer).toMatch(
-    /Its source is saved\.[\s\S]+These stay on this computer: \.dev\.vars/u,
-  );
+  expect(first.answer).toContain("Its source isn't saved.");
   await writeDefinition(definition);
   await expect(pakshi("deploy", "--prebuilt")).rejects.toThrow(
     /notes, in 1 entry[\s\S]+`npx pakshi deploy --prebuilt --confirm walks`/u,
@@ -202,10 +218,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
 
   const pageOf = async (name = "walks") => (await account.visit(name).json()).page;
   await writePage("Down the hill");
-  const preview = async () => JSON.parse((await pakshi("preview", "--prebuilt", "--json")).answer);
-  const { commit } = await preview();
-  const { address: shown, commit: repeated } = await preview();
-  expect(repeated).toBe(commit);
+  const { address: shown } = JSON.parse((await pakshi("preview", "--prebuilt", "--json")).answer);
   const { hostname } = new URL(shown);
   expect([await pageOf(hostname.split(".")[0]), await pageOf()]).toEqual([
     "Down the hill",
@@ -222,13 +235,13 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   const { answer: back } = await pakshi("rollback");
   expect(back).toContain("What was release 1 is live again");
   expect(await pageOf()).toBe("Up the hill");
-  expect(back).toContain("`npx pakshi pull walks ../walks-3 --release 3`");
+  expect(back).toContain("Pakshi Cloud has none");
   expect((await pakshi("status")).answer).toMatch(
     /Release 3 of walks is live[\s\S]+near visitors in Africa[\s\S]+ 2 {2}went live/u,
   );
   await comeBack();
   await expect(page.getByText("Release 3 has been online")).toBeVisible();
-  await expect(page.getByText("npx @pakshi/cli pull walks")).toBeVisible();
+  await expect(pakshi("pull", "walks", join(computer, "walks-3"))).rejects.toThrow("wasn't saved");
 
   // The releases say what changed and who did it, and somebody can go back to each.
   await page.getByRole("link", { name: "Releases" }).click();
@@ -296,12 +309,12 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await comeBack();
   await expect(page.getByText("The records were taken back")).toBeVisible();
 
-  // In the folder of the site, where its source is saved from.
   const copy = join(folder, "copy");
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
   await makeSite(page, address, "hills", "The United Kingdom, and the rest of Western Europe");
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
+  await installStarter(folder);
   expect((await pakshi("restore", copy, "--confirm", "walks")).answer).toContain(
     "https://hills.sites.example has the records and files",
   );
@@ -311,6 +324,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(stat(join(pulled, "copy"))).rejects.toThrow("ENOENT");
   await comeBack();
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
+  await expect(page.getByText("npx @pakshi/cli pull hills")).toBeVisible();
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   await page.goto(`${address}/sites/nothing-here`);
@@ -351,21 +365,23 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   onTestFinished(() => browser.close());
   const { person, page } = await begin(browser, cloud, "hills");
   const site = await openFolder(cloud.address, cloud.redirect);
-  const { computer, folder, write, writePage, pakshi, withKey } = site;
+  const { computer, folder, write, pakshi, withKey } = site;
+  await installStarter(folder);
   await connect(person, site);
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Make a key" }).click();
   await page.getByLabel("What it is for").fill("CI");
   await page.getByRole("dialog").getByRole("button", { name: "Make a key" }).click();
   const key = page.getByText(/^pakshi_key_/u);
-  const ci = withKey((await key.textContent()) ?? "");
+  const deployKey = (await key.textContent()) ?? "";
+  const ci = withKey(deployKey);
 
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   // The site is a part of a larger repository, which has a rule of its own.
   const git = async (...args: readonly string[]) => (await run("git", args)).stdout;
   await git("init", "--quiet", computer);
   await write("../.gitignore", "keys.json\n");
-  await write(".gitignore", "drafts\n");
+  await write(".gitignore", "drafts\nnode_modules/\n.cloudflare/\n");
   await write(".env.example", "WEATHER_KEY=");
   await symlink("/etc/hostname", join(folder, "out"));
   await symlink("package.json", join(folder, "in"));
@@ -384,18 +400,63 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   const ran = join(computer, "ran");
   await git("-C", computer, "config", "core.fsmonitor", `touch ${ran};`);
 
-  const deploy = async (release: number, command = pakshi) => {
-    await writePage(`Hill ${release}`);
-    await write("src/site.ts", `// ${release}`);
-    expect((await command("deploy", "--prebuilt")).answer).toContain("Its source is saved.");
-  };
-  await deploy(1);
+  const siteFile = "src/site.ts";
+  const original = await readFile(join(folder, siteFile), "utf8");
+  const approved = original.replace("My site", "Hill walks");
+  const lockfile = "lockfileVersion: '9.0'\n";
+  await write("../pnpm-lock.yaml", lockfile + "# workspace\n");
+  await write("pnpm-lock.yaml", lockfile);
+  expect((await pakshi("deploy")).answer).toContain("Its source is saved.");
   await git("-C", folder, "-c", "core.fsmonitor=false", "add", ".");
   // An earlier step of a CI can write a key into the folder. Nobody has committed that.
   await write("credentials.json", "nobody-may-see-this");
-  await deploy(2, ci);
+  await write(siteFile, approved);
+  await run(process.execPath, ["--run", "build"], {
+    cwd: folder,
+    env: { ...siteEnv, PAKSHI_DEPLOY_KEY: deployKey },
+  });
+  await write(siteFile, original.replace("My site", "Next weekend"));
+  await write("pnpm-lock.yaml", lockfile + "# later\n");
+  expect((await ci("deploy", "--prebuilt")).answer).toContain("Its source is saved.");
   await rm(join(folder, "credentials.json"));
-  await deploy(3);
+  await write("untracked.txt", "local notes");
+  const deployed = JSON.parse((await pakshi("deploy", "--json")).answer);
+  expect(deployed.commit).toMatch(/^[a-f0-9]{40}$/u);
+  const repeated = await pakshi("preview", "--prebuilt", "--json");
+  expect(JSON.parse(repeated.answer).commit).toBe(deployed.commit);
+  const untracked = await ci("preview", "--prebuilt", "--json");
+  expect(JSON.parse(untracked.answer)).toMatchObject({
+    commit: null,
+    sourceProblem: expect.any(String),
+  });
+  await write(".cloudflare/output/v1/workers/default/assets/change.txt", "after compilation");
+  const changed = await pakshi("preview", "--prebuilt", "--json");
+  expect(JSON.parse(changed.answer)).toMatchObject({
+    commit: null,
+    sourceProblem: expect.any(String),
+  });
+  await write("../shared/name.ts", 'export const name = "Weekend walks";');
+  await write(
+    "../shared/package.json",
+    JSON.stringify({ name: "walks", version: "1.0.0", exports: "./name.ts" }),
+  );
+  const manifest = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
+  manifest.dependencies.walks = "1.0.0";
+  await write("package.json", JSON.stringify(manifest));
+  await symlink(join(computer, "shared"), join(folder, "node_modules/walks"));
+  await write(siteFile, `import { name } from "walks";\n${original.replace('"My site"', "name")}`);
+  const sibling = await pakshi("preview", "--json");
+  expect(JSON.parse(sibling.answer)).toMatchObject({
+    commit: null,
+    sourceProblem: expect.stringContaining("../shared/name.ts"),
+  });
+  await write(siteFile, original);
+  await rm(join(folder, "pnpm-lock.yaml"));
+  const parent = await pakshi("preview", "--json");
+  expect(JSON.parse(parent.answer)).toMatchObject({
+    commit: null,
+    sourceProblem: expect.stringContaining("../pnpm-lock.yaml"),
+  });
   await expect(stat(ran)).rejects.toThrow("ENOENT");
 
   await page.keyboard.press("Escape");
@@ -438,17 +499,13 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   const pulled = join(computer, "hills-2");
   const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");
   expect(answer).toContain("links that lead out of the folder: out.");
-  expect(await readFile(join(pulled, "src/site.ts"), "utf8")).toBe("// 2");
-  // Not a look at the folder, because one of the links leads out of it.
-  expect((await git("-C", pulled, "ls-files")).trim().split("\n")).toEqual([
-    ".env.example",
-    ".gitignore",
-    "in",
-    "out",
-    "package.json",
-    "pakshi.json",
-    "src/site.ts",
-  ]);
+  expect(await readFile(join(pulled, siteFile), "utf8")).toBe(approved);
+  expect(await readFile(join(pulled, "pnpm-lock.yaml"), "utf8")).toBe(lockfile);
+  const files = (await git("-C", pulled, "ls-files")).trim().split("\n");
+  expect(files).toEqual(
+    expect.arrayContaining([".env.example", "in", "out", "package.json", "vite.config.ts"]),
+  );
+  for (const path of [...staying, "credentials.json"]) expect(files).not.toContain(path);
   const latest = join(computer, "latest");
   await pakshi("pull", "hills", latest);
   expect((await git("-C", latest, "log", "--format=%s")).trim().split("\n")).toHaveLength(3);
@@ -465,7 +522,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await write("pakshi.json", JSON.stringify({ cloud: "cliffs" }));
   await write("film.mp4", "");
   await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
-  expect((await pakshi("deploy", "--prebuilt")).answer).toMatch(
+  expect((await pakshi("deploy")).answer).toMatch(
     /Release 1 is live[\s\S]+Its source isn't saved[\s\S]+film\.mp4 has 40 MB/u,
   );
 }, 120_000);
