@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 
 import type { stock } from "../contract/stock.ts";
 import { carryOut } from "../orders/carry-out.ts";
+import { OrderRow } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -86,6 +87,10 @@ export const arrivals = Effect.fn("stock.arrive")(function* ({
   yield* carryOut(yield* moveStock([{ variant, units }], { reason: "received", note }));
 });
 
+const readBuyers = rowsOf(
+  Schema.Struct({ id: OrderRow.fields.id, name: Schema.String, number: Schema.String }),
+);
+
 export const expectedStock = Effect.fn("stock.expected")(function* ({
   variant,
 }: InputOf<typeof stock, "expected">) {
@@ -100,12 +105,10 @@ export const expectedStock = Effect.fn("stock.expected")(function* ({
     ids.length > 0 && Boolean(release.definition.email) && mayDo(staff, "orders.fulfil");
   const buyers =
     ids.length && mayDo(staff, "orders.read")
-      ? yield* sql<{
-          id: string;
-          name: string;
-          number: string;
-        }>`SELECT id, coalesce(name, '') AS name,
-      cast(number AS TEXT) AS number FROM shop_orders WHERE ${isOneOf(sql, "id", ids)} ORDER BY shop_orders.number`
+      ? yield* readBuyers(
+          sql`SELECT id, coalesce(name, '') AS name, cast(number AS TEXT) AS number
+            FROM shop_orders WHERE ${isOneOf(sql, "id", ids)} ORDER BY shop_orders.number`,
+        )
       : [];
   const now = yield* today;
   return rows.map(({ id, day, units, note, sells }) => {

@@ -10,7 +10,7 @@ import {
 import { WireDate } from "@repo/definition/schema";
 import { keyOf, textOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
-import { ask, Call, Database, isOneOf, Jobs, letOthersIn } from "@repo/module/runtime";
+import { ask, Call, Database, isOneOf, Jobs, letOthersIn, rowsOf } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -112,8 +112,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
   );
   const listed = JSON.stringify(shown);
   const taking = yield* takeVariants(
-    sql`SELECT value ->> 'entry' AS product, value ->> 'item' AS variant
-      FROM json_each(${listed})`,
+    shown.map(({ entry, item }) => ({ product: entry, variant: item })),
   );
   yield* Effect.catchTag(batch(taking), "RuleBroken", orRefuse);
   const variants = shown.map(({ item }) => item);
@@ -216,6 +215,9 @@ const listAll = Effect.gen(function* () {
     yield* listChanges(sql, sql`SELECT value FROM json_each(${JSON.stringify(some)})`);
 });
 
+const readMadeFor = rowsOf(Schema.Struct({ what: Schema.String }));
+const readChanges = rowsOf(Schema.Struct({ number: Schema.Int, product: Schema.String }));
+
 /** Puts every product on the list if a release finds them by other texts, or by none. */
 export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: SiteDefinition) {
   const { sql, batch } = yield* Database;
@@ -224,7 +226,7 @@ export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: Site
     return field ? [keyOf(name, field)] : [];
   });
   const madeFor = JSON.stringify(shop ? [languages, own] : null);
-  const [made] = yield* sql<{ what: string }>`SELECT what FROM shop_terms_made_for`;
+  const [made] = yield* readMadeFor(sql`SELECT what FROM shop_terms_made_for`);
   if (made?.what === madeFor) return;
   if (shop) yield* listAll;
   const renewed = shop
@@ -241,8 +243,8 @@ export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: Site
 const writeSome = Effect.gen(function* () {
   const { sql, batch, guard } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const waiting = yield* sql<{ number: number; product: string }>`
-    SELECT number, product FROM shop_changed ORDER BY number LIMIT ${atOnce}`;
+  const waiting = yield* readChanges(sql`
+    SELECT number, product FROM shop_changed ORDER BY number LIMIT ${atOnce}`);
   if (!waiting.length) return false;
   const products = waiting.map(({ product }) => product);
   const shelvesOf = yield* readShelves;

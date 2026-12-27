@@ -7,10 +7,12 @@ import {
   checkPage,
   Database,
   type HowMuch,
+  rowsOf,
   takePage,
 } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { ShopInput } from "../contract/index.ts";
 import { havingAll } from "../finding/terms.ts";
@@ -107,6 +109,9 @@ const hasVariant = Effect.fnUntraced(function* ({ options, inStock }: Wanted) {
   return sql<object>`EXISTS (SELECT 1 FROM shop_variants v WHERE ${sql.and(conditions)})`;
 });
 
+const readTotal = rowsOf(Schema.Struct({ total: Schema.Int }));
+const readMatches = rowsOf(Schema.Struct({ product: Schema.String, place: Schema.Int }));
+
 /** The products with a term that have all of this too, the first in their place first. */
 const findByWords = Effect.fnUntraced(function* (
   among: string,
@@ -134,13 +139,13 @@ const findByWords = Effect.fnUntraced(function* (
   const matching = sql`shop_terms t
     WHERE t.language = ${language} AND t.term = ${among} AND ${where} AND ${yield* hasVariant(wanted)}`;
   const [counted] = onlyCounts
-    ? yield* sql<{ total: number }>`SELECT count(*) AS total FROM ${matching}`
+    ? yield* readTotal(sql`SELECT count(*) AS total FROM ${matching}`)
     : [];
-  const found = yield* sql<{ product: string; place: number }>`
+  const found = yield* readMatches(sql`
     SELECT t.product, t.place FROM ${matching}
       AND ${afterPosition(sql, cursor, sql`(t.place, t.product)`, "desc")}
     ORDER BY ${sql.literal(isShort ? "+" : "")}t.place DESC, t.product DESC
-    LIMIT ${limit + 1} OFFSET ${skip}`;
+    LIMIT ${limit + 1} OFFSET ${skip}`);
   const { items, nextCursor } = takePage(found, ({ place, product }) => [place, product], limit);
   return { ids: items.map(({ product }) => product), nextCursor, total: counted?.total ?? null };
 });

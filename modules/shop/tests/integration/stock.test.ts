@@ -1,10 +1,25 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, aWhile, browserOf, day, stockOf } from "../buyer.ts";
 import { brokenRules } from "../order-rules.ts";
-import { minute, openShop } from "../site.ts";
+import { minute, openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
+
+it("counts only unreserved pieces in another buyer's cart total until the hold expires", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const variant = jumper.ids["S"];
+  assert.isDefined(variant);
+  const asha = browserOf(shop, "asha");
+  const ben = browserOf(shop, "ben");
+  await asha.add(variant, 2);
+  await asha.goToPay(post);
+  expect(await ben.add(variant, 5)).toMatchObject({ total: pounds(5400) });
+  await shop.advance(aWhile);
+  expect(await ben.cart()).toMatchObject({ total: pounds(9000), problems: [] });
+});
 
 it("sells the last one once, and says so to the other buyer before they pay", async () => {
   const shop = await openShop();
