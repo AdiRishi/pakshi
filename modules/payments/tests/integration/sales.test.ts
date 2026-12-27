@@ -147,7 +147,7 @@ it("gives a gift of the same amount a second time", async () => {
   await booksAgree(site);
 });
 
-it("gives the last ceramics place to just one of two students who book at once", async () => {
+async function ceramicsClass(places: number) {
   const site = await openSite({
     definition: {
       ...definition,
@@ -155,7 +155,7 @@ it("gives the last ceramics place to just one of two students who book at once",
         bookings: {
           made: "records",
           fields: { student: { kind: "text" } },
-          capacity: [{ max: 1 }],
+          capacity: [{ max: places }],
         },
       },
     },
@@ -170,6 +170,11 @@ it("gives the last ceramics place to just one of two students who book at once",
     return { buyer, student, id, url };
   };
 
+  return { site, book };
+}
+
+it("gives the last ceramics place to just one of two students who book at once", async () => {
+  const { site, book } = await ceramicsClass(1);
   const attempts = await Promise.allSettled([book("asha"), book("ben")]);
   expect(attempts.filter(({ status }) => status === "rejected")).toMatchObject([
     { reason: { code: "full" } },
@@ -180,6 +185,40 @@ it("gives the last ceramics place to just one of two students who book at once",
   await buyer.payAt(url);
   expect(await buyer.payment(id)).toMatchObject({ status: "paid" });
   expect(await listOf(site, "bookings")).toMatchObject([{ student, paymentId: id }]);
+});
+
+it("refunds a late payment once when other students hold both places", async () => {
+  const { site, book } = await ceramicsClass(2);
+  await site.bank.feel({ closes: false });
+  const ann = await book("ann");
+  const checkout = ann.buyer.checkoutIn(await ann.buyer.agree(ann.url));
+  assert.isNotNull(checkout);
+  await site.advance(day / 2);
+  const ben = await book("ben");
+  const cam = await book("cam");
+
+  expect(await site.bank.pay(checkout)).toBe(true);
+  await notify(site, { id: checkout });
+  await notify(site, { id: checkout });
+  await site.settleDown();
+  expect(await ann.buyer.payment(ann.id)).toMatchObject({
+    status: "refunded",
+    refunded: money(2500),
+  });
+  expect(await site.bank.refunds()).toMatchObject([
+    { minorUnits: 2500, currency: "GBP", fails: false },
+  ]);
+
+  await ben.buyer.payAt(ben.url);
+  await cam.buyer.payAt(cam.url);
+  const bookings = await listOf(site, "bookings");
+  expect(bookings).toHaveLength(2);
+  expect(bookings).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ student: "ben", paymentId: ben.id }),
+      expect.objectContaining({ student: "cam", paymentId: cam.id }),
+    ]),
+  );
 });
 
 it("sends the money back when it comes after the place is gone", async () => {

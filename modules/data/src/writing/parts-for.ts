@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { rememberPlace } from "../capacity/guards.ts";
+import { withinCapacity } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
@@ -29,15 +29,10 @@ import { afterLosing, afterSaving, isModerated } from "./moderation.ts";
 import { finish, refuseNeeded } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
 import { followPeople } from "./people.ts";
-import { deletingRules, savingRules } from "./rules.ts";
+import { deletingRules, referenceRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
-import { held, targeted, type Step } from "./steps.ts";
+import { targeted, type Step } from "./steps.ts";
 
-/**
- * Turns changes into what a transaction does for them. In this order: holds that ran out go, the places
- * that the records had are noted, the changes are made, and then everything is checked as it is at
- * the end. So two people can exchange their places, and the last guard sees what others saved.
- */
 export const partsFor = Effect.fnUntraced(function* (
   collections: SiteCollections,
   changes: readonly Change[],
@@ -59,10 +54,15 @@ export const partsFor = Effect.fnUntraced(function* (
   );
   const since = deletions.flatMap(({ unlessNeededSince }) => unlessNeededSince ?? []);
   const stoppable = deletions.filter(({ evenIfUsed }) => !evenIfUsed);
-  const before: readonly Step[] = [
-    ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
-    ...changes.flatMap((change) => rememberPlaces(collections, change)),
-  ];
+  const saved = collectionsOf(changes.filter(isSaving));
+  const limits = saved.flatMap((collection) => {
+    const rules = capacitiesOf(collections, collection);
+    if (!rules.length) return [];
+    const targets = changes
+      .filter((change) => change.collection === collection)
+      .map(capacityTarget);
+    return rules.map((capacity) => ({ capacity, targets }));
+  });
   const making = changes.flatMap((change): readonly Part[] => [
     ...("given" in change
       ? [{ look: refuseLostPrivate(change.collection, change.target, change.given) }]
@@ -84,9 +84,7 @@ export const partsFor = Effect.fnUntraced(function* (
     now,
   });
   const after: readonly Step[] = [
-    ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
-      savingRules(collections, collection, addedTo(collection, changes)),
-    ),
+    ...saved.flatMap((collection) => referenceRules(collections, collection)),
     ...deletingRules(collections, stopping, goes),
     ...people.rules,
   ];
@@ -117,15 +115,18 @@ export const partsFor = Effect.fnUntraced(function* (
     ...accountsIn(changes).map(({ id, kept }) =>
       withoutAccount(id, kept && sql.unsafe<object>(kept.text, [...kept.values])),
     ),
-    ...before.map(run),
-    ...making,
-    ...[...followed.steps, ...people.steps].map(run),
-    ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
-    ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
+    ...collectionsOf(changes).map((collection) => run(expireHolds(collection, now))),
+    ...withinCapacity(limits, [
+      ...making,
+      ...[...followed.steps, ...people.steps].map(run),
+      ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
+      ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
+      ...saved.flatMap((collection) =>
+        savingRules(collection, addedTo(collection, changes)).map(run),
+      ),
+    ]),
     ...after.map(run),
-    ...collectionsOf(changes.filter(isSaving))
-      .filter(isModerated)
-      .map((collection) => ({ look: afterSaving(collection, now) })),
+    ...saved.filter(isModerated).map((collection) => ({ look: afterSaving(collection, now) })),
     ...(yield* erase),
     { look: finish(collections) },
   ];
@@ -223,30 +224,15 @@ function stepsOf(change: Change, now: number, left: LeftApproved): readonly Step
   }
 }
 
-/** Notes the places that a change can give up, so that nobody is refused what they had. */
-function rememberPlaces(collections: SiteCollections, change: Change): readonly Step[] {
-  const place = placeBefore(change);
-  if (!place) return [];
-  return capacitiesOf(collections, change.collection).map((capacity) => ({
-    text: rememberPlace(capacity, place.text),
-    values: place.values,
-  }));
-}
-
-function placeBefore(change: Change): Condition | undefined {
+function capacityTarget(change: Change): Condition {
   switch (change.change) {
-    // Somebody held it under the same ID while they paid.
     case "create":
-      return change.record.paymentId === null
-        ? undefined
-        : held({ where: { text: "e.id = ?", values: [change.record.id] }, account: null });
-    case "bringBack":
-      return undefined;
+      return { text: "e.id = ?", values: [change.record.id] };
     case "keep":
-      return held({ where: { text: "e.id = ?", values: [change.id] }, account: null });
-    case "release":
-      return held(change.target);
-    default:
+      return { text: "e.id = ?", values: [change.id] };
+    case "upsert":
       return targeted(change.target);
+    default:
+      return change.target.where;
   }
 }

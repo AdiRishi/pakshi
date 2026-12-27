@@ -49,10 +49,12 @@ export function indexesOf(collection: Collection): readonly Index[] {
   const found = [...collection.fields.values()].filter(
     ({ field }) => field.kind === "privateLink" || field.kind === "slug",
   );
-  // By the start for the moments in a period, and by the end for who is there at one of them.
-  const places = capacity.flatMap((rule) =>
-    rule.during ? rule.during.map((moment) => [...placeFields(rule), moment]) : [placeFields(rule)],
-  );
+  const places = capacity.flatMap((rule) => {
+    const fields = placeFields(rule);
+    if (rule.during) fields.push(rule.during[1]);
+    if (content) return fields.length ? [make(fields.map(value))] : [];
+    return [make(fields.length ? fields.map(value) : ["held_until"], "deleted_at IS NULL")];
+  });
   const prices = [...collection.fields.values()].flatMap((stored) =>
     stored.field.kind === "price"
       ? stored.field.currencies.flatMap((currency) =>
@@ -74,16 +76,15 @@ export function indexesOf(collection: Collection): readonly Index[] {
       make([...(content ? ["language"] : []), ...names.map(value), ...newest]),
     ),
     ...[...references, ...(content ? [] : found)].map(({ name }) => make([value(name)])),
-    ...[...unique, ...places]
-      .filter((names) => names.length)
-      .map((names) => make(names.map(value))),
+    ...unique.filter((names) => names.length).map((names) => make(names.map(value))),
+    ...places,
     ...(owned ? [make(["account_id", ...newest])] : []),
     ...readers.map((name) => make([value(name), ...newest])),
     ...(content
       ? []
       : [
           make(["payment_id"], "payment_id IS NOT NULL"),
-          make(["held_until"], "held_until IS NOT NULL"),
+          make(["held_until"], "held_until IS NOT NULL AND deleted_at IS NULL"),
           make(["deleted_at"], "deleted_at IS NOT NULL"),
         ]),
     ...(waiting === undefined ? [] : [make(newest, waiting)]),

@@ -1,84 +1,107 @@
-import { literal } from "../schema/text.ts";
-import { isDuring, type Capacity } from "./rules.ts";
+import type { Scalar } from "@repo/fields";
+import { Database, rowsOf } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-const placeKey = ({ place, value }: Capacity, alias: string) =>
-  `json_array(${place.map((field) => value(field, alias)).join(", ")})`;
+import type { Condition } from "../reading/scope.ts";
+import { carryOut, type Part } from "../writing/parts.ts";
+import { fullCapacity, invalidCapacity } from "../writing/rules.ts";
+import { remaining } from "./remaining.ts";
+import type { Capacity } from "./rules.ts";
 
-/**
- * Remembers what a record takes before a batch changes it. A change that takes no more than before
- * is always fine, also when staff have lowered the number since. `where` picks rows of `e`.
- */
-export function rememberPlace(capacity: Capacity, where: string) {
-  const { name, table, rule, value, takes, amount } = capacity;
-  const [starts, ends] = rule.during ?? [];
-  const moment = (field: string | undefined) => (field === undefined ? "NULL" : value(field, "e"));
-  return `INSERT INTO pakshi_places_before (rule, id, place, starts, ends, amount)
-    SELECT ${literal(name)}, e.id, ${placeKey(capacity, "e")}, ${moment(starts)}, ${moment(ends)},
-      ${amount("e")}
-    FROM ${table} e WHERE (${where}) AND ${takes("e")}
-    ON CONFLICT DO NOTHING`;
+const scalar = Schema.Union([Schema.String, Schema.Finite]);
+const Occupancy = Schema.Struct({
+  id: Schema.String,
+  place: Schema.fromJsonString(Schema.Array(Schema.NullOr(scalar))),
+  period: Schema.NullOr(Schema.fromJsonString(Schema.Tuple([scalar, scalar]))),
+  amount: Schema.Finite,
+});
+type Occupancy = typeof Occupancy.Type;
+const readOccupancy = rowsOf(Occupancy);
+
+const occupancy = Effect.fnUntraced(function* (capacity: Capacity, targets: readonly Condition[]) {
+  const { sql } = yield* Database;
+  const { rule, value, takes, amount, table, place } = capacity;
+  const fields = place.map((field) => value(field, "e"));
+  const period = rule.during
+    ? `json_array(${value(rule.during[0], "e")}, ${value(rule.during[1], "e")})`
+    : "NULL";
+  const occupied = new Map<string, Occupancy>();
+  for (const { text, values } of targets) {
+    const rows = yield* readOccupancy(
+      sql.unsafe<object>(
+        `SELECT e.id, json_array(${fields.join(", ")}) AS place,
+        ${period} AS period, ${amount("e")} AS amount
+        FROM ${table} e WHERE (${text}) AND ${takes("e")}`,
+        values,
+      ),
+    );
+    for (const row of rows) occupied.set(row.id, row);
+  }
+  return [...occupied.values()];
+});
+
+// A lower limit does not displace anyone. Only intervals with a net increase need a recount.
+function* increases(before: readonly Occupancy[], after: readonly Occupancy[]) {
+  const changes = [...before.map((row) => ({ ...row, amount: -row.amount })), ...after];
+  for (const group of Object.values(Arr.groupBy(changes, (row) => JSON.stringify(row.place)))) {
+    const { place, period } = group[0];
+    if (!period) {
+      if (group.reduce((total, row) => total + row.amount, 0) > 0) yield place;
+      continue;
+    }
+    const deltas = new Map<Scalar, number>();
+    for (const row of group) {
+      if (!row.period) continue;
+      const [start, end] = row.period;
+      const { amount } = row;
+      deltas.set(start, (deltas.get(start) ?? 0) + amount);
+      deltas.set(end, (deltas.get(end) ?? 0) - amount);
+    }
+    let extra = 0;
+    let previous: Scalar | undefined;
+    for (const at of [...deltas.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      if (extra > 0 && previous !== undefined) yield [...place, previous, at];
+      extra += deltas.get(at) ?? 0;
+      previous = at;
+    }
+  }
 }
 
-/**
- * The records of `me` that this batch gave another place, or that take more or less there now. Every
- * other change, such as a new status, leaves the places alone and needs no counting.
- */
-function moved({ table, rule, place, takes }: Capacity, collection: string) {
-  const { during = [], counts, where = {} } = rule;
-  const amounts = counts === undefined ? [] : [counts];
-  // Only something new has an ID that changed.
-  const fields = ["id", ...place, ...during, ...amounts, ...Object.keys(where)];
-  return `${table} me WHERE me.id IN (SELECT t.id FROM pakshi_touched t
-      WHERE t.collection = ${literal(collection)} AND t.change = 'saved' AND EXISTS (
-        SELECT 1 FROM json_each(t.fields) WHERE value IN (${fields.map(literal).join(", ")})))
-    AND ${takes("me")}`;
+const checkCapacity = Effect.fnUntraced(function* (
+  capacity: Capacity,
+  before: readonly Occupancy[],
+  after: readonly Occupancy[],
+) {
+  for (const { period, amount } of after) {
+    if (period && period[0] >= period[1]) return yield* invalidCapacity(capacity, "period");
+    if (amount < 1) return yield* invalidCapacity(capacity, "amount");
+  }
+  for (const values of increases(before, after)) {
+    if ((yield* remaining(capacity, values)) < 0) return yield* fullCapacity(capacity);
+  }
+});
+
+interface Affected {
+  readonly capacity: Capacity;
+  readonly targets: readonly Condition[];
 }
 
-/** Finds a changed record at a place that is over its limit, and that the batch made fuller. */
-export function overfull(capacity: Capacity, collection: string) {
-  const { name, table, rule, place, value, takes, amount, most } = capacity;
-  const [starts, ends] = rule.during ?? [];
-  const samePlace = place.map((field) => `${value(field, "e")} = ${value(field, "me")}`);
-  const total = (tests: readonly string[]) =>
-    `(SELECT coalesce(sum(${amount("e")}), 0) FROM ${table} e
-      WHERE ${[...tests, takes("e")].map((test) => `(${test})`).join(" AND ")})`;
-
-  const now = total([...samePlace, ...(rule.during ? [isDuring(capacity, "e")] : [])]);
-  // These few are found by their ID, whatever else SQLite could look them up by.
-  const changed = total([
-    `e.id IN (SELECT id FROM pakshi_touched WHERE collection = ${literal(collection)})`,
-    ...place.map((field) => `+${value(field, "e")} = ${value(field, "me")}`),
-    ...(starts && ends
-      ? [`+${value(starts, "e")} <= moments.at AND +${value(ends, "e")} > moments.at`]
-      : []),
-  ]);
-  const before = `(SELECT coalesce(sum(b.amount), 0) FROM pakshi_places_before b
-    WHERE b.rule = ${literal(name)} AND b.place = ${placeKey(capacity, "me")}
-      AND ${starts ? "b.starts <= moments.at AND b.ends > moments.at" : "1"})`;
-  const tooMuch = `${changed} > ${before} AND ${now} > ${most("me")}`;
-  const from = `SELECT 1 FROM ${moved(capacity, collection)}`;
-  if (!starts || !ends) return `${from} AND ${tooMuch}`;
-
-  const inside = (moment: string) =>
-    `${moment} > ${value(starts, "me")} AND ${moment} < ${value(ends, "me")}`;
-  const sameStart = [...samePlace, takes("e"), inside(value(starts, "e"))];
-  return `${from} AND EXISTS (SELECT 1 FROM (
-      SELECT ${value(starts, "me")} AS at
-      UNION SELECT ${value(starts, "e")} FROM ${table} e
-        WHERE ${sameStart.map((test) => `(${test})`).join(" AND ")}
-      UNION SELECT b.ends FROM pakshi_places_before b WHERE b.rule = ${literal(name)}
-        AND b.place = ${placeKey(capacity, "me")} AND ${inside("b.ends")}
-    ) moments WHERE ${tooMuch})`;
-}
-
-/** Finds a changed record that takes nothing, which is always a mistake. */
-export function takesNothing(capacity: Capacity, collection: string) {
-  const { rule, value, amount } = capacity;
-  const [starts, ends] = rule.during ?? [];
-  const tests = [
-    ...(starts && ends ? [`${value(starts, "me")} >= ${value(ends, "me")}`] : []),
-    ...(rule.counts === undefined ? [] : [`${amount("me")} < 1`]),
-  ];
-  if (!tests.length) return undefined;
-  return `SELECT 1 FROM ${moved(capacity, collection)} AND (${tests.join(" OR ")})`;
+export function withinCapacity(
+  rules: readonly Affected[],
+  writes: readonly Part[],
+): readonly Part[] {
+  if (!rules.length) return writes;
+  const save = Effect.gen(function* () {
+    const snapshots = yield* Effect.forEach(rules, ({ capacity, targets }) =>
+      Effect.map(occupancy(capacity, targets), (before) => ({ capacity, targets, before })),
+    );
+    yield* carryOut(writes);
+    for (const { capacity, targets, before } of snapshots) {
+      const after = yield* occupancy(capacity, targets);
+      yield* checkCapacity(capacity, before, after);
+    }
+  });
+  return [{ look: save }];
 }

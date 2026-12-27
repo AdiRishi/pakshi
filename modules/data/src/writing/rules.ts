@@ -5,8 +5,7 @@ import { fieldsWithin, holdsMany, keyOf } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
-import { overfull, takesNothing } from "../capacity/guards.ts";
-import { capacitiesOf, fullPlace, type Capacity } from "../capacity/rules.ts";
+import { fullPlace, type Capacity } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import { readersOf } from "../reading/scope.ts";
 import type { SiteCollections } from "../schema/collections.ts";
@@ -34,16 +33,9 @@ const called = ({ name, definition }: Collection) => labelOf(name, definition);
 
 const saying = (says: Said) => ({ message: inEnglish(says), says });
 
-/** What must be true of the records that a batch saved. `added` are the numbers changed by `add`. */
-export const savingRules = (
-  collections: SiteCollections,
-  collection: Collection,
-  added: ReadonlySet<string>,
-): readonly Step[] => [
+export const savingRules = (collection: Collection, added: ReadonlySet<string>) => [
   ...rangeRules(collection, added),
   ...uniqueRules(collection),
-  ...capacityRules(collections, collection),
-  ...referenceRules(collections, collection),
 ];
 
 function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] {
@@ -122,58 +114,48 @@ function noPlace(collection: Collection, { place, rule }: Capacity) {
   return forVisitors.said(rule.during ? "full.ruleThen" : "full.rule", values);
 }
 
-const capacityRules = (collections: SiteCollections, collection: Collection): Step[] =>
-  capacitiesOf(collections, collection).flatMap((capacity) => {
-    const { name } = collection;
-    const { name: rule, max, during = [], counts } = capacity.rule;
-    const fields = [...capacity.place, ...during];
-    const nothing = takesNothing(capacity, name);
-    const [reference = "", number = ""] = Object.entries(max)[0] ?? [];
-    const field = collection.fields.get(reference)?.field;
-    const most = Predicate.isNumber(max)
-      ? `${max}, in the capacity of ${name}`
-      : `${field?.kind === "reference" ? field.to : name}.${number}`;
-    return [
-      ...(nothing === undefined
-        ? []
-        : [
-            {
-              refusal: new Refusal({
-                code: "invalid",
-                ...saying(
-                  during.length
-                    ? forVisitors.said("mustBeAfter", {
-                        later: labelIn(collection, during[1]),
-                        earlier: labelIn(collection, during[0]),
-                      })
-                    : forVisitors.said("atLeastOne", { field: labelIn(collection, counts ?? "") }),
-                ),
-                fix: `Every record in ${name} takes a place, so ${[
-                  ...(during.length ? [`${during[1]} must be after ${during[0]}`] : []),
-                  ...(counts === undefined ? [] : [`${counts} must be 1 or more`]),
-                ].join(", and ")}.`,
-                collection: name,
-                fields: [...during, ...(counts === undefined ? [] : [counts])],
-              }),
-              text: nothing,
-            },
-          ]),
-      {
-        refusal: Object.assign(
-          new Refusal({
-            code: "full",
-            ...saying(noPlace(collection, capacity)),
-            fix: `Ask left first, and offer what is free. The limit${rule === undefined ? "" : ` "${rule}"`} is ${most}${fields.length ? `, for each ${names(fields)}` : ""}.`,
-            collection: name,
-            ...(rule !== undefined && { rule }),
-            fields,
-          }),
-          { [fullPlace]: capacity },
-        ),
-        text: overfull(capacity, name),
-      },
-    ];
+export function invalidCapacity({ collection, rule }: Capacity, problem: "period" | "amount") {
+  const { during, counts } = rule;
+  const period = problem === "period" && during;
+  const says = period
+    ? forVisitors.said("mustBeAfter", {
+        later: labelIn(collection, period[1]),
+        earlier: labelIn(collection, period[0]),
+      })
+    : forVisitors.said("atLeastOne", { field: labelIn(collection, counts ?? "") });
+  return new Refusal({
+    code: "invalid",
+    ...saying(says),
+    fix: period ? `${period[1]} must be after ${period[0]}.` : `${counts} must be 1 or more.`,
+    collection: collection.name,
+    fields: period || (counts ? [counts] : []),
   });
+}
+
+export function fullCapacity(capacity: Capacity) {
+  const {
+    collection,
+    rule: { name: rule, max, during = [] },
+  } = capacity;
+  const { name } = collection;
+  const fields = [...capacity.place, ...during];
+  const [reference = "", number = ""] = Object.entries(max)[0] ?? [];
+  const field = collection.fields.get(reference)?.field;
+  const most = Predicate.isNumber(max)
+    ? `${max}, in the capacity of ${name}`
+    : `${field?.kind === "reference" ? field.to : name}.${number}`;
+  return Object.assign(
+    new Refusal({
+      code: "full",
+      ...saying(noPlace(collection, capacity)),
+      fix: `Ask left first, and offer what is free. The limit${rule === undefined ? "" : ` "${rule}"`} is ${most}${fields.length ? `, for each ${names(fields)}` : ""}.`,
+      collection: name,
+      ...(rule !== undefined && { rule }),
+      fields,
+    }),
+    { [fullPlace]: capacity },
+  );
+}
 
 type ReferenceField = Extract<FieldDefinition, { kind: "reference" }>;
 interface Place {
@@ -224,7 +206,7 @@ function referencesOf(collection: Collection, { name: field, key, field: options
   return inside(options, { source: from, item: "me.more", tests: [], depth: 0 }, key);
 }
 
-const referenceRules = (collections: SiteCollections, collection: Collection): Step[] =>
+export const referenceRules = (collections: SiteCollections, collection: Collection): Step[] =>
   [...collection.fields.values()]
     .flatMap((stored) => referencesOf(collection, stored))
     .flatMap(({ field, reference, label, entry, value, from, tests }) => {
