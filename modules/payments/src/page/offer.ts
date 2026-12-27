@@ -22,8 +22,7 @@ interface Named {
 /** Everything that a buyer agrees to, worked out for one moment. */
 export interface Offer {
   readonly at: number;
-  /** Goes up when what is sold changes, also if the price stays the same. */
-  readonly terms: number;
+  readonly terms: Payment["terms"];
   /** The charge that comes first, now or at `deal.starts`. */
   readonly due: number;
   readonly credit: number;

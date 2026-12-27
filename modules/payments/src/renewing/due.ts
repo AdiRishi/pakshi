@@ -115,7 +115,7 @@ const prepareCharge = Effect.fnUntraced(function* (subscription: string) {
   }
 
   const number = before.filter(({ kind }) => kind === "charge").length;
-  const id = yield* nameFor("charge", payment.id, number);
+  const id = yield* nameFor("charge", payment.terms, number);
   const asked: Charge = {
     id,
     amount: { minorUnits: amount, currency: one.currency },

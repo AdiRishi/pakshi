@@ -30,7 +30,7 @@ import { languageOfBuyer } from "./language.ts";
 import { checkLeast } from "./least.ts";
 import { deliverForNothing } from "./nothing.ts";
 import { invalid, readSale } from "./sale.ts";
-import { type Asked, hasSameTerms, newPayment, nextTerms } from "./terms.ts";
+import { type Asked, newPayment, nextTerms } from "./terms.ts";
 
 /**
  * Finds or makes the payment for a purchase, and says where the visitor goes. It asks no provider
@@ -175,12 +175,6 @@ const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: Kno
     !buyer.emailIsGiven ||
     opened?.buyerEmail == null ||
     opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
-  if (opened) {
-    const isChanged = !isSameBuyer || !hasSameTerms(opened, sale) || (yield* Call).files.length > 0;
-    if (isChanged && (yield* closePages(opened)) === "paid")
-      return { id: opened.id, url: yield* returnUrl(input.returnTo, opened) };
-  }
-
   const kept = isSameBuyer ? opened : null;
   const accountId = yield* memberFor(sale, buyer);
   const spoken = yield* languageOfBuyer({
@@ -205,6 +199,10 @@ const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: Kno
           ...spoken,
         },
       );
+  if (opened && (opened.terms !== row.terms || (yield* Call).files.length > 0)) {
+    if ((yield* closePages(opened)) === "paid")
+      return { id: opened.id, url: yield* returnUrl(input.returnTo, opened) };
+  }
   const hold = yield* prepareHold(row, sale, kept);
   const save = transaction(
     Effect.gen(function* () {

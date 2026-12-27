@@ -3,12 +3,12 @@ import { expect, it } from "vitest";
 import { canBePaid, isExpected, isWatched, wasTried } from "../../src/rules/attempts.ts";
 
 it("takes money for a payment once, and only for what it sells now", () => {
-  const attempt = { terms: 1 };
-  expect(isExpected({ state: "open", terms: 1 }, attempt)).toBe(true);
-  expect(isExpected({ state: "processing", terms: 1 }, attempt)).toBe(true);
-  expect(isExpected({ state: "paid", terms: 1 }, attempt)).toBe(false);
-  expect(isExpected({ state: "closed", terms: 1 }, attempt)).toBe(false);
-  expect(isExpected({ state: "open", terms: 2 }, attempt)).toBe(false);
+  const attempt = { terms: "monthly" };
+  expect(isExpected({ state: "open", terms: "monthly" }, attempt)).toBe(true);
+  expect(isExpected({ state: "processing", terms: "monthly" }, attempt)).toBe(true);
+  expect(isExpected({ state: "paid", terms: "monthly" }, attempt)).toBe(false);
+  expect(isExpected({ state: "closed", terms: "monthly" }, attempt)).toBe(false);
+  expect(isExpected({ state: "open", terms: "annual" }, attempt)).toBe(false);
 });
 
 it("looks for late money, and lets the buyer pay again meanwhile", () => {

@@ -1,6 +1,7 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { Amount, Method } from "../provider/values.ts";
 import { attemptKinds, attemptStates } from "../rules/attempts.ts";
@@ -107,22 +108,38 @@ const refundKinds = [
   "dashboard",
 ] as const;
 
+const recurringFields = {
+  title: Schema.String,
+  /** What the tax office calls it, such as a SAC code in India. */
+  taxCode: Text,
+  price: Schema.Int,
+  currency: Schema.String,
+  opens: Schema.NullOr(json(OpensItems)),
+  /** After so many payments it is all paid, and what was bought is theirs. */
+  times: Maybe,
+};
+export const recurringTerms = (row: Payment | Subscription) =>
+  Struct.pick(row, Struct.keys(recurringFields));
+
+export const PaymentTerms = Schema.Struct({
+  ...recurringFields,
+  every: Schema.NullOr(Every),
+  /** What a plan costs the first time, if that is another amount. */
+  firstPrice: Maybe,
+  opensUntil: Maybe,
+});
+export type PaymentTerms = typeof PaymentTerms.Type;
+
 export const Payment = Schema.Struct({
   id: Schema.String,
   purchase: Text,
   extension: Text,
   secret: Schema.String,
-  title: Schema.String,
-  /** What the tax office calls it, such as a SAC code in India. */
-  taxCode: Text,
-  price: Schema.Int,
-  /** What a plan costs the first time, if that is another amount. */
-  firstPrice: Maybe,
+  ...PaymentTerms.fields,
   amount: Schema.Int,
-  currency: Schema.String,
   credit: Schema.Int,
-  /** Goes up when the site starts it again with another price or something else. */
-  terms: Schema.Int,
+  /** The payment ID on first issue, a fresh UUID for each replacement. */
+  terms: Schema.String,
   refunded: Schema.Int,
   /** The ID of the order of the shop that it pays for. */
   goods: Text,
@@ -131,11 +148,6 @@ export const Payment = Schema.Struct({
   /** The values are kept with the records that are held for it. */
   creates: json(Schema.Array(RecordName)),
   heldUntil: Maybe,
-  opens: Schema.NullOr(json(OpensItems)),
-  opensUntil: Maybe,
-  every: Schema.NullOr(Every),
-  /** After so many payments it is all paid, and what was bought is theirs. */
-  times: Maybe,
   forCollection: Text,
   forId: Text,
   once: Text,
@@ -183,17 +195,10 @@ export const Subscription = Schema.Struct({
   id: Schema.String,
   extension: Text,
   secret: Schema.String,
-  title: Schema.String,
-  /** What the tax office calls it, such as a SAC code in India. */
-  taxCode: Text,
-  price: Schema.Int,
-  currency: Schema.String,
+  ...recurringFields,
   every: Every,
-  /** After so many payments nothing more is charged, and it is theirs. */
-  times: Maybe,
   /** How many of them are made. */
   timesPaid: Schema.Int,
-  opens: Schema.NullOr(json(OpensItems)),
   recordCollection: Text,
   recordId: Text,
   /** The name of what is paid in parts for that record. */
@@ -281,7 +286,7 @@ export const Attempt = Schema.Struct({
   currency: Schema.String,
   /** Absent for money taken by hand and after erasure of a completed purchase. */
   asked: json(Schema.NullOr(Asked)),
-  terms: Schema.Int,
+  terms: Text,
   deal: Schema.NullOr(json(Deal)),
   /** `null` if nobody was there, as for a charge. */
   payer: Schema.NullOr(json(Payer)),

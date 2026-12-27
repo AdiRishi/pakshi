@@ -31,8 +31,8 @@ export const names = Effect.gen(function* () {
     );
   return {
     nameFor,
-    /** The names that the next pages and charges of a payment can have, after those that are `known`. */
-    triesOf: (payment: string, known: (about: (typeof abouts)[number]) => number = () => 0) =>
+    /** The names that the next pages and charges of an offer can have, after those that are `known`. */
+    triesOf: (terms: string, known: (about: (typeof abouts)[number]) => number = () => 0) =>
       Effect.forEach(
         abouts.flatMap((about) =>
           Array.from({ length: mostTries }, (_, number) => ({
@@ -40,7 +40,7 @@ export const names = Effect.gen(function* () {
             number: known(about) + number,
           })),
         ),
-        (one) => Effect.map(nameFor(one.about, payment, one.number), (name) => ({ ...one, name })),
+        (one) => Effect.map(nameFor(one.about, terms, one.number), (name) => ({ ...one, name })),
       ),
     /** Whether a provider's name for something is one that this site gave. */
     isOurs: (name: string) => name.startsWith(`${site.tag}-`),

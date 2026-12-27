@@ -29,7 +29,7 @@ export const membershipsTable: MoneyTable = {
   latest: "created_at",
   createdAt: "created_at",
   filters: {
-    every: { field: { kind: "select", options: periods }, value: "coalesce(span, every)" },
+    every: { field: { kind: "select", options: periods }, value: "every" },
     paidUntil: { field: { kind: "datetime" }, value: "paid_until" },
   },
 };

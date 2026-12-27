@@ -5,7 +5,14 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
+import {
+  recordFor,
+  recordOf,
+  recurringTerms,
+  type Deal,
+  type Payment,
+  type Subscription,
+} from "../books/rows.ts";
 import { buyerOf, newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { giveBack } from "../refunding/give-back.ts";
@@ -108,18 +115,13 @@ export const beginPlan = Effect.fnUntraced(function* (
   const { waits } = deal;
   const paid = deal.due + deal.stops.reduce((sum, { credit }) => sum + credit, 0);
   const subscription: Subscription = {
-    id: yield* nameFor("subscription", payment.id),
+    id: yield* nameFor("subscription", payment.terms),
     extension: payment.extension,
     secret: newSecret(20),
-    title: payment.title,
-    taxCode: payment.taxCode,
-    price: payment.price,
-    currency: payment.currency,
+    ...recurringTerms(payment),
     every: payment.every,
-    times: payment.times,
     // A free first time is no part of the price.
     timesPaid: waits || paid === 0 ? 0 : 1,
-    opens: payment.opens,
     recordCollection: record?.collection ?? null,
     recordId: record?.id ?? null,
     once: payment.once,

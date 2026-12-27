@@ -12,7 +12,7 @@ export interface AttemptState {
   readonly kind: (typeof attemptKinds)[number];
   readonly state: (typeof attemptStates)[number];
   /** The version of the price and the thing that it was for. */
-  readonly terms: number;
+  readonly terms: string | null;
 }
 
 /** Somebody can pay it, or has. Nothing else is charged for the same thing meanwhile. */
@@ -46,6 +46,6 @@ export const isOnItsWay = ({ kind, state }: Pick<AttemptState, "kind" | "state">
  * after it was over, or for a price that has changed since.
  */
 export const isExpected = (
-  payment: { readonly state: string; readonly terms: number },
+  payment: { readonly state: string; readonly terms: string },
   attempt: Pick<AttemptState, "terms">,
 ) => payment.state !== "paid" && payment.state !== "closed" && payment.terms === attempt.terms;

@@ -5,12 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
+import * as String from "effect/String";
 import * as Struct from "effect/Struct";
 
 import { payableStates, watchedStates } from "../rules/attempts.ts";
-import { Attempt, Payment, Refund, Subscription } from "./rows.ts";
+import { Attempt, Payment, PaymentTerms, Refund, Subscription } from "./rows.ts";
 import { aboutUnknown, Alert, Note } from "./story.ts";
-import { type Columns, tableOf } from "./table.ts";
+import { selectColumns, tableOf } from "./table.ts";
 
 const writeNote = Schema.encodeSync(Schema.fromJsonString(Note));
 const writeAlert = Schema.encodeSync(Schema.fromJsonString(Alert));
@@ -20,14 +21,12 @@ const readHoldings = rowsOf(
 
 const readAt = rowsOf(Schema.Struct({ at: Schema.Int }));
 
-/** `every` is in the column `span`, and the older one has the nearest that it can hold. */
-const spans = {
-  reads: { every: "coalesce(span, every)" },
-  writes: ({ every, ...values }: Columns): Columns =>
-    every === undefined
-      ? values
-      : { ...values, span: every, every: every === null || every === "year" ? every : "month" },
-};
+const OfferedTerms = Schema.Struct({
+  ...PaymentTerms.fields,
+  accountId: Payment.fields.accountId,
+  buyerEmail: Payment.fields.buyerEmail,
+});
+const readTerms = rowsOf(OfferedTerms);
 
 /** What a note or an alert is about. */
 export interface About {
@@ -49,19 +48,42 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       Effect.provideService(Jobs, jobs),
     );
 
+    const termColumns = sql.literal(
+      Object.keys(PaymentTerms.fields).map(String.camelToSnake).join(", "),
+    );
+    const pinTerms = (id: string) =>
+      sql`INSERT INTO payments_terms (payment_id, terms, ${termColumns}, account_id, buyer_email)
+        SELECT id, terms, ${termColumns}, account_id, iif(account_id IS NULL, buyer_email, NULL)
+        FROM payments WHERE id = ${id} ON CONFLICT (payment_id, terms) DO NOTHING`;
+    const offered = Effect.fnUntraced(function* (payment: Payment, revision = payment.terms) {
+      const [offer] = yield* readTerms(sql`SELECT ${sql.literal(selectColumns(OfferedTerms.fields))}
+        FROM payments_terms WHERE payment_id = ${payment.id} AND terms = ${revision}`);
+      if (!offer) return yield* Effect.die(new Error(`Missing terms for payment ${payment.id}.`));
+      const { accountId, buyerEmail, ...terms } = offer;
+      // A late refund notice must not go to the recipient of a replacement offer.
+      const sameRecipient =
+        accountId !== null ? accountId === payment.accountId : buyerEmail === payment.buyerEmail;
+      return {
+        ...payment,
+        ...terms,
+        terms: revision,
+        buyerEmail: revision === payment.terms || sameRecipient ? payment.buyerEmail : null,
+      };
+    });
+
     const payments = tableOf(
       sql,
       "payments",
       Payment,
       Payment.mapFields(Struct.map(Schema.optionalKey)),
-      { counts: true, instead: spans },
+      { counts: true },
     );
     const subscriptions = tableOf(
       sql,
       "payments_subscriptions",
       Subscription,
       Subscription.mapFields(Struct.map(Schema.optionalKey)),
-      { counts: true, instead: spans },
+      { counts: true },
     );
     const attempts = tableOf(
       sql,
@@ -94,6 +116,8 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       sql,
       payments: {
         ...payments,
+        pinTerms,
+        offered,
         latest: (where: Statement<object>, limit: number) =>
           payments.find(where, sql`coalesce(paid_at, created_at) DESC, id DESC LIMIT ${limit}`),
         renewLinks: renewLinks("payments"),
@@ -126,8 +150,11 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       attempts: {
         ...attempts,
         /** Money under this name isn't unknown any more, if a restored database had lost it. */
-        insert: (one: Attempt) =>
-          Effect.andThen(attempts.insert(one), solved(aboutUnknown(one.id))),
+        insert: Effect.fnUntraced(function* (one: Attempt) {
+          if (one.paymentId !== null) yield* pinTerms(one.paymentId);
+          yield* attempts.insert(one);
+          yield* solved(aboutUnknown(one.id));
+        }),
         /** Whether nothing else has changed it since it was read, such as while a bank answered. */
         isStill: ({ id, state, looks }: Attempt) =>
           Effect.map(

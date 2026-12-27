@@ -148,7 +148,7 @@ const prepare = Effect.fnUntraced(function* (
   if (checkouts.filter(({ createdAt }) => createdAt > now - triesWithin).length >= mostTries)
     return { next: "too_often" } as const;
   const number = checkouts.length;
-  const id = yield* nameFor("checkout", payment.id, number);
+  const id = yield* nameFor("checkout", payment.terms, number);
   const { currency } = payment;
   const expiresAt = now + pageStaysFor;
   const asked = yield* checkoutFor(payment, {

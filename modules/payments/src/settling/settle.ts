@@ -237,7 +237,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   switch (heard.state) {
     case "processing":
       yield* lookLater(attempt, { state: "processing" });
-      if (!payment) return "processing";
+      if (!payment || !isExpected(payment, attempt)) return "processing";
       if (attempt.state !== "processing") yield* onItsWay(payment);
       yield* transaction(holdLonger(payment, now + 14 * day)).pipe(
         // Somebody else has the place. If it isn't free when the money comes, the money goes back.

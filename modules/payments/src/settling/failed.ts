@@ -8,7 +8,7 @@ import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { periodOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
-import { wasTried } from "../rules/attempts.ts";
+import { isExpected, wasTried } from "../rules/attempts.ts";
 import { endOf } from "../rules/periods.ts";
 import { afterReminder } from "../rules/renewals.ts";
 import { siteTimeZone } from "../site.ts";
@@ -37,7 +37,7 @@ export const giveUp = Effect.fnUntraced(function* (
     lookAt: null,
   });
   yield* subscriptions.clearChanging(attempt.id);
-  if (!payment || payment.state === "paid" || payment.state === "closed") return;
+  if (!payment || !isExpected(payment, attempt)) return;
   // It was given up before, so this is the same failure once more.
   if (attempt.state === "late") return;
   const about = { payment: payment.id, subscription: payment.subscriptionId };

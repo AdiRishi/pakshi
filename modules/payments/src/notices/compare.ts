@@ -238,6 +238,7 @@ const findPaid = Effect.fnUntraced(function* (
     });
     for (const one of found.slice(0, room)) {
       const id = yield* one;
+      if (id === null) return false;
       yield* apart(provider, id, settleJob, settle(id));
     }
     room -= found.length;
@@ -280,12 +281,13 @@ interface Meaning {
   readonly about: "checkout" | "charge";
   /** The ID of the payment. */
   readonly payment: string;
+  readonly terms: string;
   /** The subscription whose next period it pays for, if nobody was asked for that yet. */
   readonly plan: string | null;
   readonly number: number;
 }
 
-const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readOffers = rowsOf(Schema.Struct({ id: Schema.String, terms: Schema.String }));
 const readTries = rowsOf(
   Schema.Struct({
     payment: Schema.String,
@@ -298,7 +300,7 @@ const readTries = rowsOf(
 const namesOfWhatIsOpen = Effect.gen(function* () {
   const { sql, subscriptions } = yield* Books;
   const all = yield* names;
-  const open = yield* readIds(sql`SELECT id FROM payments
+  const open = yield* readOffers(sql`SELECT id, terms FROM payments
     WHERE state IN ('open', 'waiting', 'processing')`);
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
@@ -308,15 +310,15 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
     GROUP BY payment_id, kind`);
   const known = new Map(tries.map(({ payment, kind, count }) => [`${kind} ${payment}`, count]));
   const candidates = [
-    ...open.map(({ id }) => ({ payment: id, plan: null })),
+    ...open.map(({ id, terms }) => ({ payment: id, terms, plan: null })),
     ...(yield* Effect.forEach(plans, (one) =>
-      Effect.map(nextPaymentId(all, one), (payment) => ({ payment, plan: one.id })),
+      Effect.map(nextPaymentId(all, one), (payment) => ({ payment, terms: payment, plan: one.id })),
     )),
   ];
   const meanings = new Map<string, Meaning>();
   for (const candidate of candidates)
     for (const { name, ...one } of yield* all.triesOf(
-      candidate.payment,
+      candidate.terms,
       // A try gets the number of those before it.
       (about) => known.get(`${about} ${candidate.payment}`) ?? 0,
     ))
@@ -338,12 +340,13 @@ const readMeaning = Effect.fnUntraced(function* ({ payment: id, plan }: Meaning)
 const writeDownAgain = Effect.fnUntraced(function* (
   providerName: string,
   provider: PaymentProvider,
-  { id, reference, amount, email, payment: theirs }: Paid,
+  { id, reference, email, payment: theirs }: Paid,
   meaning: Meaning,
 ) {
   const { payments, subscriptions, attempts, note, alertOnce } = yield* Books;
   const { about, number } = meaning;
   const { payment: found, isNew, renews } = yield* readMeaning(meaning);
+  if (found.terms !== meaning.terms) return null;
   const { accountId, guest, language } = found;
   // Only the bank knows who paid. A browser of its own says that the business didn't write the address.
   const browser = guest ?? (found.subscriptionId === null ? crypto.randomUUID() : null);
@@ -365,6 +368,10 @@ const writeDownAgain = Effect.fnUntraced(function* (
       ? yield* offerFor(payment, now)
       : null;
   const deal = shown?.kind === "offer" ? shown.offer.deal : payment.deal;
+  const amount = {
+    minorUnits: deal?.waits && payment.subscriptionId === null ? 0 : (deal?.due ?? payment.amount),
+    currency: payment.currency,
+  };
   const one = yield* subscriptions.one(payment.subscriptionId);
   const asked =
     about === "charge"

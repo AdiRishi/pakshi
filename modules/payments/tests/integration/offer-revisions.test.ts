@@ -31,13 +31,20 @@ it("charges £120 once in the first year when the buyer switches from £12 month
 it("returns a late monthly payment without starting the replacement annual membership", async () => {
   const { site, asha, monthly, annual } = await membership();
   await site.bank.feel({ closes: false });
-  const first = await asha.start(monthly);
+  const first = await asha.start({ ...monthly, title: "Monthly membership" });
   const checkout = asha.checkoutIn(await asha.agree(first.url));
   if (!checkout) throw new Error("Missing monthly checkout");
   const next = await asha.start(annual);
-  await site.bank.pay(checkout);
+  await site.bank.pay(checkout, { days: 2 });
   await site.advance(day);
+  expect(await site.staff("money.payment", { id: next.id })).toMatchObject({ standing: "open" });
+  await site.advance(2 * day);
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1200, currency: "GBP" }]);
+  expect(site.emails.at(-1)).toMatchObject({
+    to: "asha@home.example",
+    subject: expect.stringContaining("Monthly membership"),
+    text: expect.stringContaining("£12.00"),
+  });
   expect(await asha.plans()).toEqual([]);
   expect(await site.has("asha", "videos")).toBe(false);
   expect(await site.staff("money.payment", { id: next.id })).toMatchObject({
@@ -106,4 +113,49 @@ it("collects the revised introductory price and final instalment for the chosen 
     { minorUnits: 600_000, currency: "INR" },
   ]);
   expect(await asha.plans()).toMatchObject([{ renewal: "paid", parts: { paid: 2, of: 2 } }]);
+});
+
+it("checks a recovered checkout against the offered amount even when the reference matches", async () => {
+  const site = await openSite({
+    bankIs: (bank) => ({
+      open: (checkout) => bank.open({ ...checkout, amount: { minorUnits: 1200, currency: "GBP" } }),
+    }),
+  });
+  const asha = browserOf(site, "asha");
+  const annual = await asha.start({ ...club, every: "year", amount: 12_000 });
+  const restore = await site.backUp();
+  const checkout = asha.checkoutIn(await asha.agree(annual.url));
+  if (!checkout) throw new Error("Missing annual checkout");
+  await site.bank.pay(checkout);
+  await restore();
+  await site.advance(day);
+  expect(await asha.payment(annual.id)).toMatchObject({ status: "unpaid", amount: money(12_000) });
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: annual.id, words: expect.stringContaining("£12.00") },
+  ]);
+});
+
+it("requires a fresh checkout when a one-off course bill gets a named recipient", async () => {
+  const { site, asha, monthly } = await membership();
+  const bill = {
+    title: "Singing course",
+    for: monthly.for,
+    once: "course",
+    opens: { videos: "all" },
+    amount: 5000,
+  } as const;
+  await site.bank.feel({ closes: false });
+  const first = await asha.start(bill);
+  const checkout = asha.checkoutIn(await asha.agree(first.url));
+  if (!checkout) throw new Error("Missing course checkout");
+  const next = await asha.start({ ...bill, email: "ben@home.example" });
+  await site.bank.pay(checkout);
+  await site.advance(day);
+  expect(await site.has("ben", "videos")).toBe(false);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 5000 }]);
+  await asha.payAt(next.url);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await site.has("ben", "videos")).toBe(true);
+  expect(await asha.plans()).toEqual([]);
 });

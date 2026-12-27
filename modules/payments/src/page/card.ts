@@ -79,7 +79,7 @@ const askForCard = Effect.fnUntraced(function* (
     amount: 0,
     currency,
     asked,
-    terms: 0,
+    terms: null,
     deal: null,
     expiresAt,
     lookAt: now + minute,
