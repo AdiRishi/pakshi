@@ -1,20 +1,10 @@
-# Working on this site
+# Working on La Vigie
 
-This site runs on Pakshi. You haven't seen this framework before, so don't guess its names. Look at how this site does something similar, and read the comments in the types in `node_modules/pakshi` for an exact name.
+For an edition with a draft alert and archives, follow the [local walkthrough](README.md). For Pakshi APIs, use the installed guides in `node_modules/pakshi/dist/docs/` in this workspace or `node_modules/pakshi/docs/` in a packaged install.
 
-`src/site.ts` says what the site stores and which features it has. Everything else imports `site` from it.
+- **Stories.** Keep French and English on the same entry in `edition/stories/`. Other entries refer to it by filename. Each translation has its own slug. Check both editions and the language note for a story with no English translation.
+- **Front page.** Edit the lead and four supporting stories in `edition/front/front.json`. Change how empty positions fill in `src/stories.ts`. The alert is separate. See `readAlert` in `src/pages.ts`.
+- **Archive.** Change `tools/convert-archive.ts` or its sources. Each run replaces `archive/import/`.
+- **Tips.** Keep the message, contact and attachments private in `src/site.ts`. Staff email only announces that a tip arrived.
 
-## Commands
-
-- `npm run dev` starts the site and Studio, where staff work, and prints both addresses.
-- `npm run check` builds the site, runs the tests and checks the types. It must pass before you are done.
-
-## Mistakes that no error shows
-
-- `list({ limit: 100 })` brings 100, also if there are more. For all of them use `all()`, and for their number `total: true`.
-- Reads leave private fields out. With `withPrivate: true`, look at `opened`, and return only the fields that the page needs. `site.system` opens everything, so check who is asking first.
-- `site` acts for the visitor. Of the records, `site.data` has only their own. `site.system` acts for the business and reaches everybody's, so check who is asking before a page returns them. In `src/handlers` only `site.system` works.
-- Give an action to `<ActionForm>` or to `useAction`. Only the form keeps what somebody typed while they sign in, and then goes on by itself.
-- Anybody can call a query and an action with any input, also without your page. Check in `run` who is asking.
-- The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
-- Show money with `price.text`. `price.minorUnits` is in pence or paise.
+Run `pnpm check` here. After publishing changes, verify the reader sees the right language and linked story on both `/fr` and `/en`.

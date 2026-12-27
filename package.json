@@ -11,6 +11,7 @@
     "compile": "turbo run compile",
     "docs:build": "turbo run build --filter=@repo/docs",
     "docs:dev": "turbo run dev --filter=@repo/docs",
+    "example": "node tooling/examples/run.ts",
     "lint": "oxlint --disable-nested-config && oxfmt --check",
     "lint:fix": "oxlint --disable-nested-config --fix && oxfmt",
     "prepare": "effect-tsgo patch --typescript --oxlint",

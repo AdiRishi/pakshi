@@ -8,7 +8,10 @@
     "cloud/edge": { "entry": ["src/{worker,between}.ts", "tests/{previews,runtimes}.js"] },
     "cloud/engine": { "entry": ["src/worker.ts", "scripts/*.ts"] },
     "cloud/site": { "entry": ["src/handlers/*.ts"] },
-    "examples/*": { "entry": ["src/handlers/*.ts", "src/studio/*.tsx", "tools/*.ts"] },
+    "examples/*": {
+      "entry": ["src/handlers/*.ts", "src/studio/*.tsx", "tools/*.ts", "demo/seed.mjs"]
+    },
+    "tooling/examples": { "entry": ["serve.ts"] },
     "tooling/testing": { "entry": ["src/one-case.ts"] },
     "tooling/e2e": {
       "entry": [

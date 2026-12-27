@@ -1,0 +1,7 @@
+{
+  "fields": {
+    "openDays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    "deliveryDays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    "notice": "Extra collections this week. Please bring donations to the side door."
+  }
+}
