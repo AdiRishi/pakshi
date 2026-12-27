@@ -228,8 +228,26 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
       ([, record]) => !canEqual || expected({ [name]: field }, record)[name] === wanted,
     );
     expect(new Set(items.map(({ id }) => id))).toEqual(new Set(same.map(([id]) => id)));
+    const conflict = next.unique?.some((rule) => {
+      const keys = [...written.values()].flatMap((record) => {
+        const row = expected(next.fields, record);
+        const key = rule.map((field) => row[field]);
+        return key.includes(null) ? [] : [JSON.stringify(key)];
+      });
+      return new Set(keys).size < keys.length;
+    });
+    const refusal = await site.activate(number).catch((error: Error) => {
+      if (error instanceof Refusal) return error.code;
+      throw error;
+    });
+    expect(refusal).toBe(conflict ? "invalid" : undefined);
+    if (conflict) {
+      next = { ...next, unique: [] };
+      number = await site.prepareRelease(siteOf({ things: next }));
+      releases.push({ number, definition: next });
+      await site.activate(number);
+    }
     live = next;
-    await site.activate(number);
     if (written.size > 25) {
       const id = random.pick([...written.keys()]);
       await site.delete("things", id).catch(() => undefined);

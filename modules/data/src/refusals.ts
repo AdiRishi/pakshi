@@ -58,6 +58,15 @@ export const orRefuse = (broken: RuleBroken): Effect.Effect<never, Refusal> => {
   return broken.kind === "foreign" ? fileGone() : Effect.die(broken);
 };
 
+export const ambiguousKey = (collection: string, fields: readonly string[]) =>
+  new Refusal({
+    code: "duplicate",
+    message: `More than one record in ${collection} matches this key.`,
+    fix: "Find the matching records with list and use their IDs to give each a distinct key.",
+    collection,
+    fields,
+  });
+
 /** Why `retain` leaves a record that is old enough. Staff read this one. */
 export const isPaidFor = new Refusal({
   code: "in_use",

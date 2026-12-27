@@ -1,4 +1,5 @@
 import type { Stored } from "@repo/fields";
+import type { Statement } from "effect/sql/Statement";
 
 import type { Row } from "../contract/index.ts";
 import type { Condition } from "../reading/scope.ts";
@@ -39,12 +40,14 @@ export interface Target {
 export type Change = { readonly collection: Collection } & (
   | {
       readonly change: "create";
+      readonly files: readonly Statement<object>[];
       readonly record: NewRecord;
       /** The account of a visitor who writes only what is their own. */
       readonly mine: string | null;
     }
   | {
       readonly change: "update";
+      readonly files: readonly Statement<object>[];
       readonly target: Target;
       readonly condition: Condition | null;
       readonly edit: Edit;
@@ -53,6 +56,7 @@ export type Change = { readonly collection: Collection } & (
     }
   | {
       readonly change: "upsert";
+      readonly keyFields: readonly string[];
       readonly target: Target;
       readonly record: NewRecord;
       readonly edit: Edit;

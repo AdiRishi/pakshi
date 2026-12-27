@@ -71,14 +71,14 @@ export interface Module<Services = never> extends MigrationsOf {
   ) => Effect.Effect<readonly string[], never, Services>;
   /**
    * What happens in the transaction that switches to a release, also to an earlier one, for what must
-   * be true from its first moment. The statements that it gives are saved with the switch itself.
+   * be true from its first moment. A refusal cancels the switch and all changes in this transaction.
    * `whenLive` is for the rest. Nobody gets an answer meanwhile, so it does only what is different
    * from `before`, the release that was live until now.
    */
   readonly goesLive?: (
     site: SiteDefinition,
     before: SiteDefinition | undefined,
-  ) => Effect.Effect<readonly Statement<object>[], never, Services | Call>;
+  ) => Effect.Effect<readonly Statement<object>[], Refusal, Services | Call>;
   /**
    * Makes what is outside of Pakshi fit the live release, such as the settings of a payment provider.
    * It runs as a job each time a release goes live, so staff see it when it fails, and it is tried

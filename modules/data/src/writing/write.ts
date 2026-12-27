@@ -70,7 +70,7 @@ export const write = Effect.fnUntraced(function* (
   );
   const rows = yield* transaction(
     Effect.gen(function* () {
-      yield* carryOut([...parts, ...ready.flatMap(({ files }) => files), ...events.flat()]);
+      yield* carryOut([...parts, ...events.flat()]);
       yield* also;
       yield* Effect.forEach(own, emit, { discard: true });
       return yield* Effect.forEach(ready, (one) =>

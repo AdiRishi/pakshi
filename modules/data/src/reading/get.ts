@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { DataInput, Row } from "../contract/index.ts";
+import { ambiguousKey } from "../refusals.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { withoutOwners } from "./approved.ts";
@@ -49,10 +50,12 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     : yield* readSaved(
         sql.unsafe(
           `SELECT ${columnsOf(collection, "e", true, needs)} FROM ${collection.source} e
-            WHERE ${scope.text} AND ${by.text} LIMIT 1`,
+            WHERE ${scope.text} AND ${by.text} LIMIT 2`,
           [...scope.values, ...by.values],
         ),
       );
+  if ("key" in input.by && rows.length > 1)
+    return yield* ambiguousKey(collection.name, Object.keys(input.by.key));
   const { withPrivate } = input;
   const currencies = yield* currenciesFor(input.currency);
   const shown = yield* present(collection, rows, {
