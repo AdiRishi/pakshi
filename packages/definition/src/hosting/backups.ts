@@ -22,6 +22,48 @@ ORDER BY entry`;
 export const staffRevision = async (grants: readonly { entry: string }[]) =>
   grants.length ? sha256(grants.map(({ entry }) => entry).join("\n")) : null;
 
+const direct = `SELECT json_array('grant', account_id, collection, entry, kind, source,
+    since, until, closes_at, closes_because, ended) AS entry
+  FROM access_grants ORDER BY account_id, collection, access_grants.entry, kind, source`;
+
+const shared = `SELECT json_array('shared', through, holder, collection, entry, since, until,
+    closes_because) AS entry
+  FROM access_shared ORDER BY through, holder, collection, access_shared.entry`;
+
+// access_members is updated by jobs. A move must see a removal even before those jobs run.
+// Include stored references from earlier releases, which site code can use again.
+const memberships = `WITH fields AS (
+    SELECT accounts.id, field.key, field.value, field.type,
+      substr(field.key, instr(field.key, ':') + 1) AS kind
+    FROM accounts CROSS JOIN json_each(accounts.fields) field
+  )
+  SELECT json_array('member', fields.id, fields.key, member.value) AS entry
+  FROM fields CROSS JOIN json_each(CASE WHEN fields.type = 'array'
+    THEN fields.value ELSE json_array(fields.value) END) member
+  WHERE (kind GLOB 'reference:*' OR kind GLOB 'references:*')
+    AND EXISTS (SELECT 1 FROM access_shared
+      WHERE through = substr(kind, instr(kind, ':') + 1) AND holder = member.value)
+  ORDER BY fields.id, fields.key, member.value`;
+
+/** Read each grant once, regardless of how many people share it. */
+export function accessRevision(
+  read: (sql: string) => Iterable<{ entry: string }>,
+  hash: { update(text: string): void; digest(encoding: "hex"): string },
+) {
+  let hasDirect = false;
+  for (const { entry } of read(direct)) {
+    hasDirect = true;
+    hash.update(entry);
+  }
+  let hasShared = false;
+  for (const { entry } of read(shared)) {
+    hasShared = true;
+    hash.update(entry);
+  }
+  if (hasShared) for (const { entry } of read(memberships)) hash.update(entry);
+  return hasDirect || hasShared ? hash.digest("hex") : null;
+}
+
 /** Everything that doesn't belong to Cloudflare or SQLite. */
 export const readSchemaSql = `SELECT type, name, sql FROM sqlite_schema WHERE sql IS NOT NULL
   AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'

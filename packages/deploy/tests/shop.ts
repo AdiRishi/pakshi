@@ -178,7 +178,13 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
       { name, visitors: null, build, runtime: runtimeOf("new"), services: {} },
       folder,
       ({ source }) =>
-        Effect.sync(() => ({ source, staffRevision: null, accounts: [], files: [...erasedFiles] })),
+        Effect.sync(() => ({
+          source,
+          staffRevision: null,
+          accessRevision: null,
+          accounts: [],
+          files: [...erasedFiles],
+        })),
     );
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;

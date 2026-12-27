@@ -1,7 +1,14 @@
+import { createHash } from "node:crypto";
+
 import type { R2Object } from "@cloudflare/workers-types";
 import { erasedIds } from "@repo/accounts/runtime";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
-import { ownFolder, readStaffGrantsSql, staffRevision } from "@repo/definition/hosting";
+import {
+  accessRevision,
+  ownFolder,
+  readStaffGrantsSql,
+  staffRevision,
+} from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -77,7 +84,7 @@ const write = Effect.fnUntraced(function* (
 export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls) =>
   calls
     .handle("about", () => about)
-    .handle("erased", () =>
+    .handle("erased", ({ query }) =>
       Effect.gen(function* () {
         const {
           storage: { sql },
@@ -102,6 +109,13 @@ export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls)
           : [];
         return {
           source: source ?? null,
+          accessRevision:
+            query.restore && tables.has("access_grants")
+              ? accessRevision(
+                  (statement) => sql.exec<{ entry: string }>(statement),
+                  createHash("sha256"),
+                )
+              : null,
           staffRevision: yield* Effect.promise(() => staffRevision(grants)),
           accounts: yield* Effect.orDie(erasedIds),
           files,

@@ -274,7 +274,7 @@ it.each([
   await apply(source.staff);
   const backup = await downloadNight(source, day);
   await expect(
-    run(checkRestoreSource(backup.about, () => source.deploy.erased)),
+    run(checkRestoreSource(backup.about, () => source.deploy.restoreSource)),
   ).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
@@ -288,7 +288,7 @@ it("stops launch after an invitation is cancelled and restores the remaining tea
   } = await source.staff.call("staff.list", {});
   if (!invitation) throw new Error("Expected a pending invitation");
   const backup = await downloadNight(source, await source.night());
-  const read = () => source.deploy.erased;
+  const read = () => source.deploy.restoreSource;
   const { recheck } = await run(checkRestoreSource(backup.about, read));
   await source.staff.call("staff.cancel_invitation", { id: invitation.id });
   await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
@@ -331,7 +331,7 @@ const classes: SiteDefinition = {
 async function moveClasses(source: Awaited<ReturnType<typeof openSchool>>) {
   const fresh = await downloadNight(source, await source.night());
   const { erased, recheck } = await run(
-    checkRestoreSource(fresh.about, () => source.deploy.erased),
+    checkRestoreSource(fresh.about, () => source.deploy.restoreSource),
   );
   const copy = await openSchool(classes);
   await run(fillSite(copy.deploy, fresh, erased));
@@ -387,7 +387,7 @@ it("keeps a purchased class without reopening a gift the owner ended after the s
   expect(await source.staff.call("access.list", { accountId })).toMatchObject([purchase]);
   const old = await downloadNight(source, day);
   await expect(
-    run(checkRestoreSource(old.about, () => source.deploy.erased)),
+    run(checkRestoreSource(old.about, () => source.deploy.restoreSource)),
   ).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
@@ -419,7 +419,7 @@ it("refuses to restore a withdrawn family gift even when the members stay the sa
   });
   const old = await downloadNight(source, await source.night());
   await source.staff.call("accounts.change", { id, version, values: { name: "Asha" } });
-  const read = () => source.deploy.erased;
+  const read = () => source.deploy.restoreSource;
   const { recheck } = await run(checkRestoreSource(old.about, read));
   await run(recheck);
   expect(await source.ask("access.unshare", gift)).toEqual({ ok: null });
@@ -447,7 +447,7 @@ it("stops launch if a student leaves one family and keeps both families' remaini
       .sort((a, b) => a.localeCompare(b));
   expect(await families(source.staff, id)).toEqual(["lee", "rao"]);
   const old = await downloadNight(source, await source.night());
-  const { recheck } = await run(checkRestoreSource(old.about, () => source.deploy.erased));
+  const { recheck } = await run(checkRestoreSource(old.about, () => source.deploy.restoreSource));
   await source.staff.call("accounts.change", { id, version, values: { families: ["lee"] } });
   expect(await families(source.staff, id)).toEqual(["lee"]);
   await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });

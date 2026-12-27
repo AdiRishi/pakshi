@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
 import {
+  accessRevision,
   readStaffGrantsSql,
   restoredTable,
   restoringTable,
@@ -265,17 +267,22 @@ const openVerified = Effect.fnUntraced(function* (at: BackupFolder) {
   return { about, files, sha256, local };
 });
 
-const readGrants = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ entry: Schema.String })));
+const readGrant = Schema.decodeUnknownSync(Schema.Struct({ entry: Schema.String }));
 
 /** A complete backup on this computer. */
 export const openBackup = Effect.fn("openBackup")(
   function* (folder: string) {
     const at = yield* openFolder(folder);
     const { about, sha256, local } = yield* openVerified(at);
+    const read = (sql: string) =>
+      local
+        .prepare(sql)
+        .iterate()
+        .map((row) => readGrant(row));
     const revision =
       "staff" in about.migrations
         ? yield* Effect.tryPromise({
-            try: () => staffRevision(readGrants(local.prepare(readStaffGrantsSql).all())),
+            try: () => staffRevision([...read(readStaffGrantsSql)]),
             catch: () =>
               new RestoreRefused({
                 reason:
@@ -283,7 +290,18 @@ export const openBackup = Effect.fn("openBackup")(
               }),
           })
         : null;
-    return { at, about: { ...about, staffRevision: revision }, sha256 };
+    const access =
+      "access" in about.migrations
+        ? yield* Effect.try({
+            try: () => accessRevision(read, createHash("sha256")),
+            catch: () =>
+              new RestoreRefused({
+                reason:
+                  "Pakshi couldn't read account access in this backup. Make a new backup of the original site.",
+              }),
+          })
+        : null;
+    return { at, about: { ...about, staffRevision: revision, accessRevision: access }, sha256 };
   },
   Effect.scoped,
   Effect.catchTag("PlatformError", unreadable),

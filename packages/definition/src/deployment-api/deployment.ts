@@ -198,9 +198,13 @@ const backup = HttpApiGroup.make("backup")
       success: AboutRuntime,
     }).annotate(AlsoFor, ["backup", "restore"]),
     HttpApiEndpoint.get("erased", "/backup/erased", {
+      query: Schema.optionalKey(
+        Schema.Struct({ restore: Schema.optionalKey(Schema.Literal("true")) }),
+      ),
       success: Schema.Struct({
         source: Schema.NullOr(Schema.String),
         staffRevision: Schema.NullOr(Sha256),
+        accessRevision: Schema.NullOr(Sha256),
         accounts: Texts,
         files: Texts,
       }),

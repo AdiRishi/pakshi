@@ -16,6 +16,7 @@ const backup = {
   site: "tea",
   source: "original",
   staffRevision: null,
+  accessRevision: null,
   hasPeople: true,
   files: 0,
   missing: [],
@@ -56,7 +57,13 @@ async function computer(read: () => Effect.Success<ReturnType<typeof readRestore
     );
 }
 
-const empty = { source: "original", staffRevision: null, accounts: [], files: [] };
+const empty = {
+  source: "original",
+  staffRevision: null,
+  accessRevision: null,
+  accounts: [],
+  files: [],
+};
 
 it("requires access to the original site when restoring people but skips it for an empty backup", async () => {
   const run = await computer(() => empty);

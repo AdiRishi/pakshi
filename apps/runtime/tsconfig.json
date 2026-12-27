@@ -1,6 +1,7 @@
 {
   "extends": "@repo/typescript-config/worker.json",
   "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "node"],
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "declaration": false,
