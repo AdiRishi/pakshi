@@ -89,11 +89,11 @@ aroundAll(async (runSuite) => {
     pack("packages/pakshi-module"),
   ]);
   await run("tar", ["-xf", create], { cwd: folder.path });
-  await run(process.execPath, ["package/index.js", "my-club", "--no-install"], {
+  starter = join(folder.path, "My Club");
+  await run(process.execPath, ["package/index.js", starter, "--no-install"], {
     cwd: folder.path,
     env: { ...env, npm_config_user_agent: "pnpm" },
   });
-  starter = join(folder.path, "my-club");
   const path = join(starter, "package.json");
   const manifest: {
     dependencies: Record<string, string>;
