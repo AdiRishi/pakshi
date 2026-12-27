@@ -194,13 +194,19 @@ type Allowing<One, Asks> =
 export type OperationsOf<One> = Allowing<One, AtTheDoors>;
 /** Those that Studio can ask for. */
 export type StaffOperationsOf<One> = Allowing<One, { readonly staff: StaffNeeds }>;
-/** Those that the package of the site can ask for, as `isForSite` says. */
-export type SiteOperationsOf<One> = Allowing<
-  One,
+type ForSite =
   | { readonly visitor: true }
   | { readonly business: true }
-  | { readonly staff?: never; readonly public?: never; readonly modules?: never }
->;
+  | { readonly staff?: never; readonly public?: never; readonly modules?: never };
+
+/** Those that the package of the site can ask for, as `isForSite` says. */
+export type SiteOperationsOf<One> = Allowing<One, ForSite>;
+
+/** Names accepted by `isForAdded` when an installed module asks. */
+export type AddedOperationName<Operations extends AnyOperations> = {
+  [Name in keyof Operations]: Operations[Name]["who"] extends ForSite | OnlyModules ? Name : never;
+}[keyof Operations] &
+  string;
 
 /** What a handler of this operation gets. */
 export type InputOf<

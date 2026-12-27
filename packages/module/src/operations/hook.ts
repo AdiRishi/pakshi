@@ -47,7 +47,7 @@ export interface HookAnswer<Services> {
 /** Says what this module does at a hook, for `answers` of `defineModule`. */
 export const answerTo = <Hooks extends AnyHooks, Name extends keyof Hooks & string, Services>(
   { id, hooks }: Contract<string, AnyOperations, Hooks>,
-  name: Name,
+  name: [Hooks] extends [never] ? never : Name,
   handler: (
     input: Hooks[Name]["input"]["Type"],
   ) => Effect.Effect<Hooks[Name]["output"]["Type"], Failure, Services | Call>,

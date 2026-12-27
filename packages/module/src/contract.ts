@@ -12,6 +12,7 @@ export {
   type Tag,
 } from "./calls/contract.ts";
 export {
+  type AddedOperationName,
   type AnyHooks,
   type AnyOperations,
   type AtTheDoors,
