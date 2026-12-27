@@ -1,3 +1,4 @@
+import { placeNames } from "@repo/definition/hosting";
 import { readPairs, writePairs } from "@repo/deploy/shared";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -26,20 +27,31 @@ export type SiteLabel = typeof SiteLabel.Type;
 export const readSiteLabel = decode(SiteLabel);
 export const writeSiteLabel = (label: SiteLabel) => writePairs(Schema.encodeSync(SiteLabel)(label));
 
+const RuntimeConfig = Schema.Struct({
+  domain: Schema.NullOr(Schema.String),
+  place: Schema.NullOr(Schema.Literals(placeNames)),
+  secretsChange: Schema.String,
+});
+
 const RuntimeLabel = Schema.Struct({
   project: Schema.String,
   /** The newest version that the script has. The site's object says which one visitors get. */
   runtime: Schema.String,
   /** A hash of what the Runtime is bound to. */
   settings: Schema.String,
-  /** The other versions that the script has, with commas between them. */
+  // Cloudflare excludes commas and ampersands from Worker tags.
+  config: Schema.StringFromBase64Url.pipe(
+    Schema.decodeTo(Schema.fromJsonString(RuntimeConfig)),
+  ),
+  /** The other versions that the script has. */
   keeps: Schema.optionalKey(Schema.String),
   /** Whether it is bound to a search index. A project keeps that, because an earlier build can come back. */
   search: Schema.optionalKey(Schema.Literal("yes")),
 });
 export type RuntimeLabel = typeof RuntimeLabel.Type;
 export const readRuntimeLabel = decode(RuntimeLabel);
-export const writeRuntimeLabel = (label: RuntimeLabel) => writePairs(label);
+export const writeRuntimeLabel = (label: RuntimeLabel) =>
+  writePairs(Schema.encodeSync(RuntimeLabel)(label));
 
 const SiteMark = Schema.Struct({
   project: Schema.String,

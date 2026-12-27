@@ -1,5 +1,4 @@
 import { codesADay, entrypoints } from "@repo/cloud-edge/names";
-import type { Place } from "@repo/definition/hosting";
 import {
   filesToKeep,
   fingerprint,
@@ -25,21 +24,9 @@ const jobsAMinute = 300;
 /** What a project's Runtime is bound to, and the label of a Runtime that has all of it. */
 export const runtimeSettingsOf = Effect.fnUntraced(function* (
   project: Project,
-  {
-    version,
-    hasSearch,
-    domain,
-    place,
-    secretsChange,
-  }: {
-    readonly version: string;
-    readonly hasSearch: boolean;
-    readonly domain: string | null;
-    readonly place: Place | null;
-    /** From `lastChange`. */
-    readonly secretsChange: string;
-  },
+  { runtime, search, config }: Pick<RuntimeLabel, "runtime" | "search" | "config">,
 ) {
+  const { domain, place, secretsChange } = config;
   const toEdge = yield* edgeOf(project);
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
@@ -48,7 +35,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     runtimeBindings({
       place,
       bucket,
-      searchIndex: hasSearch ? searchIndex : null,
+      searchIndex: search ? searchIndex : null,
       address,
       studioAddress: studio,
       JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
@@ -63,11 +50,12 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     });
   const label: RuntimeLabel = {
     project: project.id,
-    runtime: version,
+    runtime,
+    config,
     // With the last change of its secrets, because a payment company is only connected when a release
     // goes live, and that must be a Runtime with the new key.
     settings: fingerprint([JSON.stringify([bindingsOf(""), secretsChange])]),
-    ...(hasSearch && { search: "yes" }),
+    ...(search && { search }),
   };
   return { bindings: bindingsOf(uploadOf(label)), label };
 });
@@ -82,7 +70,7 @@ export const isUpload = (found: RuntimeLabel | null, { runtime, settings }: Runt
   found?.runtime === runtime && found.settings === settings;
 
 /** The versions that a script has beside the one that its label names. */
-export const keptBy = ({ keeps = "" }: RuntimeLabel) => keeps.split(",").filter(Boolean);
+export const keptBy = ({ keeps = "" }: RuntimeLabel) => keeps.split("|").filter(Boolean);
 
 /**
  * Reads a Runtime once, and gives a function that uploads it as the project's script. `kept` are
@@ -112,7 +100,7 @@ export const readyToUpload = Effect.fnUntraced(function* (
         runtime.studio,
       );
   const script = runtimeScript(keptModules.flat(), runtime.version, files.modules);
-  const keeps = kept.map(({ version }) => version).join(",");
+  const keeps = kept.map(({ version }) => version).join("|");
   const code: Omit<NewScript, "assets"> = {
     main: script.main,
     modules: script.modules.map(({ name, content_type: type, content_base64 }) => ({

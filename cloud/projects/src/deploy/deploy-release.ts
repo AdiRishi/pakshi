@@ -4,12 +4,12 @@ import * as Effect from "effect/Effect";
 import { hasObjects, type NewScript, type Script, uploadScript } from "../account/scripts.ts";
 import { findRuntimeOf } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
-import { ProjectRefused } from "../outcome.ts";
+import { Later, ProjectRefused } from "../outcome.ts";
 import { namesOf } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import type { Deployment } from "./open-deployment.ts";
-import { isUpload, keptBy, readyToUpload, uploadOf } from "./runtime-script.ts";
+import { isUpload, keptBy, readyToUpload, runtimeSettingsOf, uploadOf } from "./runtime-script.ts";
 import { siteScript, uploadFiles } from "./site-script.ts";
 import { NoteRelease } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
@@ -83,23 +83,27 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     .pipe(
       // The Worker in front of the object and the shell in it are new for everybody at once, and
       // nothing tested them. If the object doesn't answer with them, the script from before comes back.
-      Effect.tapError(() => Effect.ignore(uploadBefore(deployment, found, script))),
+      Effect.tapError(() => uploadBefore(deployment, found, script)),
     );
 });
 
-/** Uploads the Runtime's script again as its label says that it was. */
-const uploadBefore = Effect.fnUntraced(function* (
-  { project, runtimeSettings }: Deployment,
+const uploadBefore = Effect.fn("uploadBefore")(function* (
+  { project, open, step }: Deployment,
   { runtime: before }: Found,
   script: Script,
 ) {
   if (!before) return;
-  const [newest, ...others] = (yield* Effect.forEach([before.runtime, ...keptBy(before)], (name) =>
+  const settings = yield* runtimeSettingsOf(project, before);
+  const [newest, ...others] = yield* Effect.forEach([before.runtime, ...keptBy(before)], (name) =>
     findRuntimeOf(project, name),
-  )).flatMap((stored) => stored ?? []);
-  if (newest?.version !== before.runtime) return;
-  const settings = { bindings: runtimeSettings.bindings, label: before };
-  yield* (yield* readyToUpload(project, newest, settings, others, null))(script);
+  );
+  if (!isUpload(before, settings.label) || !newest || !others.every((version) => version !== null))
+    return yield* new Later({
+      reason: "Pakshi couldn't reconstruct the previous Runtime and its settings.",
+    });
+  const upload = yield* readyToUpload(project, newest, settings, others, null);
+  yield* step("Restoring the previous Runtime", upload(script));
+  yield* open(before.runtime).runs({ id: uploadOf(before) });
 });
 
 /**
