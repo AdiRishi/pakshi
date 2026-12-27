@@ -77,10 +77,7 @@ export async function readStatus(project: Project): Promise<ProjectStatus> {
   };
 }
 
-export async function readState({
-  id,
-  name,
-}: Pick<Project, "id" | "name">): Promise<Omit<ProjectStatus, "earlier">> {
+export async function readState({ id, name }: Pick<Project, "id" | "name">) {
   const [project, rewind, { items: releases }] = await Promise.all([
     site.system.data.projects.get(
       { id },
@@ -116,7 +113,13 @@ export async function readState({
     }),
     preview:
       previewBuild && previewAddress !== null && previewUntil
-        ? { address: previewAddress, build: previewBuild.hash, until: previewUntil }
+        ? {
+            address: previewAddress,
+            build: previewBuild.hash,
+            until: previewUntil,
+            buildId: previewBuild.id,
+            isLive: previewBuild.id === project.liveBuildId,
+          }
         : null,
     missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
   };
@@ -148,14 +151,27 @@ export interface BuildTaken {
   readonly commit?: string | undefined;
 }
 
-/** A build of which `offerBuild` missed nothing. */
-export async function findBuild({ id: projectId, name }: Project, hash: string) {
-  const build = await site.system.data.builds.get({ projectId, hash });
+export type BuildSelection = BuildTaken | { readonly buildId: string };
+
+/** An offer establishes that the compiled files are present. Each source keeps its own record. */
+export async function findBuild({ id: projectId, name }: Project, taken: BuildSelection) {
+  if ("buildId" in taken) {
+    const reviewed = await site.system.data.builds.get({ id: taken.buildId });
+    if (reviewed?.projectId !== projectId)
+      throw new Refused({ reason: `${name} has no such preview.` });
+    return reviewed;
+  }
+  const { build: hash, commit } = taken;
+  const build = await site.system.data.builds.get({ projectId, hash, source: "unavailable" });
   if (!build)
     throw new Refused({
       reason: `${name} has no build ${hash}. \`npx pakshi deploy\` uploads one.`,
     });
-  return build;
+  if (commit === undefined) return build;
+  return site.system.data.builds.upsert(
+    { projectId, hash, source: commit },
+    { format: build.format },
+  );
 }
 
 /**
@@ -171,7 +187,7 @@ export async function offerBuild(project: Project, manifest: BuildManifest) {
   );
   if (!missing.length)
     await site.system.data.builds.upsert(
-      { projectId: project.id, hash: build },
+      { projectId: project.id, hash: build, source: "unavailable" },
       { format: manifest.definition.format },
     );
   return { build, missing: missing.map(({ hash }) => hash) };

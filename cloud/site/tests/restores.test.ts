@@ -205,7 +205,7 @@ it("notices that its records are from some minutes ago", async () => {
   expect(await countRestores()).toBe(before + 1);
 });
 
-it("ends the previews and offers that an old record has wrong, and finds the source", async () => {
+it("ends stale previews and offers without mistaking a matching Git tip for live source", async () => {
   const hugo = await invite("hugo");
   const { params, ask, visitor, projectId } = hugo;
   await hugo.deploy("one");
@@ -241,9 +241,7 @@ it("ends the previews and offers that an old record has wrong, and finds the sou
     return result ? Response.json({ success: true, errors: [], result }) : works(input, init);
   });
   await hugo.keepLive();
-  expect(await ask((cloud) => cloud.source.find({ params, payload: { release: null } }))).toEqual({
-    release: 2,
-    isLive: true,
-    commit,
-  });
+  await expect(
+    ask((cloud) => cloud.source.find({ params, payload: { release: null } })),
+  ).rejects.toThrow("wasn't saved");
 });

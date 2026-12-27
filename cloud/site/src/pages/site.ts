@@ -158,11 +158,11 @@ export const planPreview = query({
 /** Deploys the build that the page showed, whatever the preview has by now. */
 export const publishPreview = action({
   signedIn: true,
-  input: { ...one, build: field.text() },
+  input: { ...one, buildId: field.text() },
   refusals,
-  run: ({ input: { name, build }, account, refuse }) =>
+  run: ({ input: { name, buildId }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      deploy(await openProjectFor(account, name, "developer"), { build }),
+      deploy(await openProjectFor(account, name, "developer"), { buildId }),
     ),
 });
 

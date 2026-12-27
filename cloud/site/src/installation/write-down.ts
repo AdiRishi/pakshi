@@ -9,7 +9,6 @@ import { foundIn, openPlatform } from "../platform";
 import { previewIsOver } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { noteLive } from "../projects/record";
-import { findCommit } from "../projects/source";
 import { site } from "../site";
 
 // After a restore of this site from a backup, its records are older than Cloudflare. This brings
@@ -19,22 +18,14 @@ import { site } from "../site";
 export const olderThanCloudflare =
   'Its record says something else than what Cloudflare has, as after a restore of this website. So nothing was changed. "Keep what visitors get" writes down what is there now.';
 
-async function noteSource(project: Pick<Project, "id" | "name">, hash: string) {
-  const build = await site.system.data.builds.get({ projectId: project.id, hash });
-  if (!build || build.commit !== null) return;
-  const commit = await findCommit(project, hash);
-  if (commit !== null) await site.system.data.builds.update(build.id, { commit });
-}
-
 /** Writes down what a project is now. It is refused while something happens to the project. */
 export async function writeDown(
-  { id, name }: Pick<Project, "id" | "name">,
+  { id }: Pick<Project, "id" | "name">,
   { live, known, goesAt, preview }: Seen,
 ) {
   const project = await site.system.data.projects.get({ id });
   if (!project) return;
   const online = live && (await noteLive(id, live));
-  if (live) await noteSource({ id, name }, live.build);
   // It has been offline since, and only whoever did that knows why.
   const wasTakenOffline = !live && goesAt === null && project.wantedBuildId !== null;
   await site.system.data.projects

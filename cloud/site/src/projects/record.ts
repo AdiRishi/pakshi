@@ -70,17 +70,22 @@ export async function noteLive(
   online: Pick<NonNullable<Seen["live"]>, "build" | "runtime" | "release"> & {
     readonly format?: number;
   },
+  wanted?: RunningProject["wantedBuild"],
 ): Promise<Live> {
   const { build: hash, runtime, release, format } = online;
-  const key = { projectId, hash };
-  let build = await site.system.data.builds.get(key);
-  const isNew = build?.release !== release;
-  if (isNew)
-    build = await site.system.data.builds.upsert(key, {
-      release,
-      ...(format !== undefined && { format }),
-    });
-  if (!build) throw new Error("The build has no record.");
+  const key = { projectId, release };
+  const known = await site.system.data.deployments.get(key, { include: { build: true } });
+  const build =
+    wanted ??
+    (known?.build?.hash === hash
+      ? known.build
+      : await site.system.data.builds.upsert(
+          { projectId, hash, source: "unavailable" },
+          format === undefined ? {} : { format },
+        ));
+  // A different source can reuse the live files without a new provider release.
+  if (known?.buildId !== build.id)
+    await site.system.data.deployments.upsert(key, { buildId: build.id });
   await noteRelease(projectId, build);
   return { liveBuildId: build.id, liveRuntime: runtime };
 }

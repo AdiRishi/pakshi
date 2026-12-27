@@ -7,11 +7,14 @@ import type { Project } from "./projects";
 // What visitors have got, one after the other. People count these, and the platform has numbers of its
 // own, which previews and new secrets use up too.
 
+export const commitOf = (build: { readonly source: string } | null) =>
+  build && build.source !== "unavailable" ? build.source : null;
+
 const newestFirst = { orderBy: { number: "desc" } } as const;
 
-async function findNewest(projectId: string) {
+export async function findNewest(projectId: string, buildId?: string) {
   const { items } = await site.system.data.releases.list({
-    where: { projectId },
+    where: { projectId, ...(buildId && { buildId }) },
     include: { build: true },
     ...newestFirst,
     limit: 1,
@@ -50,8 +53,9 @@ export async function noteRelease(
   projectId: string,
   build: {
     readonly id: string;
-    readonly commit: string | null;
+    readonly source: string;
     readonly deployedBy: string | null;
+    readonly deployKey: string | null;
   },
 ) {
   const before = await findNewest(projectId);
@@ -82,7 +86,7 @@ export async function noteRelease(
       buildId: build.id,
       at: site.now(),
       by: deed?.by ?? deployer?.email ?? null,
-      deployKey: deed?.deployKey ?? null,
+      deployKey: deed ? deed.deployKey : build.deployKey,
       backTo: same[0]?.number ?? null,
     }));
   } catch (error) {
@@ -92,7 +96,7 @@ export async function noteRelease(
   }
   if (!before || same[0]) return;
   try {
-    await compare(project, id, { before: before.build?.commit ?? null, after: build.commit });
+    await compare(project, id, { before: commitOf(before.build), after: commitOf(build) });
   } catch (error) {
     // The release is online, and its line is there without them.
     console.error("The files of a release couldn't be compared.", error);
@@ -126,7 +130,7 @@ export async function compareLeft(
         { projectId: project.id, number: number - 1 },
         { include: { build: true } },
       );
-      await compare(project, id, { before: before?.build?.commit ?? null, after: commit });
+      await compare(project, id, { before: commitOf(before?.build ?? null), after: commit });
     }),
   );
 }
@@ -182,9 +186,9 @@ export async function listReleases(projectId: string, cursor: string | null = nu
       ...release,
       buildId,
       build: build?.hash ?? "",
-      commit: build?.commit ?? null,
+      commit: commitOf(build),
       isLive: buildId === project?.liveBuildId,
-      hasSource: build?.commit != null,
+      hasSource: commitOf(build) !== null,
     })),
     nextCursor,
   };

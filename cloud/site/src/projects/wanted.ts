@@ -15,7 +15,13 @@ import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { emailOffline } from "./offline-email";
 import { previewIsOver, previewWith, week } from "./previews";
-import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
+import {
+  type BuildSelection,
+  type BuildTaken,
+  findBuild,
+  openToChange,
+  type Project,
+} from "./projects";
 import { atRest, isOffline } from "./record";
 import { findKept, listReleases } from "./releases";
 import { noOffer } from "./transfer";
@@ -260,14 +266,12 @@ export async function wantBuild(
 /** The record of a build that `offerBuild` has taken, now with who deploys it. */
 async function takeBuild(
   project: OpenProject,
-  { build: hash, commit }: BuildTaken,
+  taken: BuildSelection,
   { accountId, deployKey }: Actor,
 ) {
-  const build = await findBuild(project, hash);
+  const build = await findBuild(project, taken);
   await site.system.data.builds.update(build.id, {
     problem: null,
-    // It keeps its first one. Otherwise a deploy key could rename the source of the live release.
-    ...(commit !== undefined && build.commit === null && { commit }),
     // Whoever deploys the live build again changes nothing about it.
     ...(build.id !== project.liveBuildId && {
       deployedBy: accountId,
@@ -282,7 +286,7 @@ async function takeBuild(
  * Puts a build online that `offerBuild` has taken. The project's own database refuses that while some
  * of a backup is missing.
  */
-export async function deploy(asked: Asked, taken: BuildTaken) {
+export async function deploy(asked: Asked, taken: BuildSelection) {
   const project = await openToChange(asked);
   await limitDeployments(asked);
   const buildId = await takeBuild(project, taken, asked.actor);
@@ -352,7 +356,7 @@ export async function rollBack(project: Asked, release: number | null) {
   const newest = live ? (live.backTo ?? live.number) : last.number + 1;
   const target =
     release === null
-      ? items.find((one) => canComeBack(one) && one.number < newest)
+      ? items.find((one) => canComeBack(one) && one.number < newest && one.build !== live?.build)
       : items.find(({ number }) => number === release);
   if (!target || !canComeBack(target)) {
     const others = items.flatMap((one) => (canComeBack(one) ? [one.number] : []));
