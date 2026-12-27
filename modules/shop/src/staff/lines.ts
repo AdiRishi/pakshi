@@ -25,11 +25,9 @@ export const receipts = (sql: SqlClient, where: Statement<object>) =>
 const readReceipts = rowsOf(
   Schema.Struct({
     id: OrderRow.fields.id,
-    paid_at: OrderRow.fields.paid_at,
     payment: Schema.String,
     amount: Schema.Int,
     refunded: Schema.Int,
-    lost: Schema.Int,
   }),
 );
 
