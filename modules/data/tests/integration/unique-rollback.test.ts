@@ -72,6 +72,20 @@ it("keeps a photo with the owner selected after a ticket code changes in the sam
   ).resolves.toMatchObject({ photo });
 });
 
+it("blocks rollback until staff repair the conflicting ticket by ID", async () => {
+  const { site, asha, tom } = await sharedTickets();
+  await expect(site.activate(1)).rejects.toMatchObject({ code: "invalid" });
+  await site.update("tickets", tom.id, { code: "G8" });
+  await site.activate(1);
+  expect(await site.get("tickets", { code: "G7" })).toEqual(asha);
+  expect(await site.get("tickets", { code: "G8" })).toMatchObject({ id: tom.id, receiver: "Tom" });
+});
+
+it("checks a formerly live definition against current tickets before preparing it again", async () => {
+  const { site } = await sharedTickets();
+  await expect(site.prepareRelease(original)).rejects.toMatchObject({ code: "invalid" });
+});
+
 it("lets two compatible releases assign the same ticket without creating another one", async () => {
   const site = await openSite(original);
   await site.release({ ...original, name: "New box office" });
@@ -82,4 +96,15 @@ it("lets two compatible releases assign the same ticket without creating another
   expect(older).toMatchObject({ receiver: "Asha" });
   expect(newer).toMatchObject({ id: older?.id, receiver: "Tom" });
   expect(await site.count("tickets")).toBe(1);
+});
+
+it("keeps the live release open for repair when an older writer reuses a code", async () => {
+  const site = await openSite(shared);
+  await site.release(original);
+  const asha = await site.create("tickets", { code: "G7", receiver: "Asha" });
+  const tom = await site.create("tickets", { code: "G7", receiver: "Tom" }, first);
+  await site.prepareRelease(original);
+  await expect(site.get("tickets", { code: "G7" })).rejects.toMatchObject(ambiguous);
+  await site.update("tickets", tom.id, { code: "G8" });
+  expect(await site.get("tickets", { code: "G7" })).toEqual(asha);
 });

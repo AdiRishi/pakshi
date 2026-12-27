@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 
 import { readWhere } from "../conditions/tests.ts";
 import { openCollections, readPlaces, type SiteCollections } from "./collections.ts";
-import { refuseSharedEmails } from "./emails.ts";
 import { indexExisting } from "./folded.ts";
 import { indexesOf } from "./indexes.ts";
 import {
@@ -62,7 +61,6 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
   }
   const there = new Map([...current].filter(([, { table }]) => tables.has(table)));
   yield* refuseBrokenPromises(next, there);
-  yield* refuseSharedEmails(there);
 
   const added = placesFor(current, known);
   const wanted = openCollections(

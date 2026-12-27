@@ -3,11 +3,13 @@ import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { adviceForMissing, isNothingInSql, keyOf, needsValue } from "@repo/fields";
 import { Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
-import type { SiteCollections } from "./collections.ts";
+import { Collections, type SiteCollections } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
+import { isEmail, refuseSharedEmails } from "./emails.ts";
 import { isContent, type Collection } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
@@ -19,14 +21,10 @@ interface Obstacle {
 
 const encodeSite = Schema.encodeEffect(Schema.fromJsonString(SiteDefinitionSchema));
 
-const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
+const readNames = rowsOf(Schema.Struct({ name: Schema.String, live: Schema.Int }));
 const readCount = rowsOf(Schema.Struct({ entries: Schema.Int }));
 
-/**
- * Refuses a definition that promises something about saved entries that isn't true. A collection
- * that a release had word for word while visitors saw it keeps its values: going back to it is how
- * somebody repairs a site, and that can't wait for old entries to be corrected.
- */
+// A previous release can still help repair missing fields. Its old keys may now match several records.
 export const refuseBrokenPromises = Effect.fnUntraced(function* (
   site: SiteDefinition,
   collections: SiteCollections,
@@ -34,17 +32,40 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const text = yield* Effect.orDie(encodeSite(site));
   const known = yield* readNames(sql`
-    SELECT mine.key AS name FROM json_each(${text}, '$.collections') mine WHERE EXISTS (
-      SELECT 1 FROM ${sql.literal(releasesThatWereLive)} earlier,
-        json_each(earlier.definition, '$.collections') theirs
-      WHERE theirs.key = mine.key AND theirs.value = mine.value)`);
-  const settled = new Set(known.map(({ name }) => name));
-  const obstacles = [...collections.values()].flatMap((collection) => [
-    ...missingLanguage(collection, site),
-    ...(settled.has(collection.name)
-      ? []
-      : [...missingValues(collection), ...sharedValues(collection)]),
+    WITH live AS (SELECT number FROM ${sql.literal(releasesThatWereLive)}
+      ORDER BY live_at DESC, number DESC LIMIT 1)
+    SELECT mine.key AS name, max(earlier.number = (SELECT number FROM live)) AS live
+    FROM ${sql.literal(releasesThatWereLive)} earlier,
+      json_each(earlier.definition, '$.collections') theirs,
+      json_each(${text}, '$.collections') mine
+    WHERE theirs.key = mine.key AND theirs.value = mine.value GROUP BY mine.key`);
+  const settled = new Map(known.map(({ name, live }) => [name, live]));
+  const changed = new Map([...collections].filter(([name]) => !settled.get(name)));
+  yield* refuseSharedEmails(changed);
+  yield* refuseObstacles([
+    ...[...collections.values()].flatMap((collection) => [
+      ...missingLanguage(collection, site),
+      ...(settled.has(collection.name) ? [] : missingValues(collection)),
+    ]),
+    ...[...changed.values()].flatMap((collection) => sharedValues(collection)),
   ]);
+});
+
+// Writes can arrive after preparation. A rollback can skip preparation altogether.
+export const checkUniqueKeys = Effect.fnUntraced(
+  function* (before: SiteDefinition | undefined) {
+    const collections = yield* Collections.all;
+    yield* refuseObstacles(
+      [...collections.values()].flatMap((collection) =>
+        sharedValues(collection, before?.collections[collection.name]),
+      ),
+    );
+  },
+  Effect.catchTag("SqlError", Effect.die),
+);
+
+const refuseObstacles = Effect.fnUntraced(function* (obstacles: readonly Obstacle[]) {
+  const { sql } = yield* Database;
   const problems = yield* Effect.forEach(
     obstacles,
     Effect.fnUntraced(function* ({ count, explain }) {
@@ -111,17 +132,27 @@ function missingValues(collection: Collection): Obstacle[] {
 }
 
 /** `get` and `upsert` find one record by a `unique` rule, so there can't be two already. */
-function sharedValues(collection: Collection): Obstacle[] {
+function sharedValues(collection: Collection, prior?: Collection["definition"]): Obstacle[] {
   const { name, definition } = collection;
   const { from, where } = savedIn(collection);
-  return (definition.unique ?? []).map((names) => {
-    const values = names.map((field) => valueOf(collection, field, "e"));
+  return (definition.unique ?? []).flatMap((names) => {
+    if (
+      prior?.made === definition.made &&
+      prior.unique?.some((rule) => Equal.equals(rule, names)) &&
+      Equal.equals(prior.showIf, definition.showIf) &&
+      names.every((field) => Equal.equals(prior.fields[field], definition.fields[field]))
+    )
+      return [];
+    const values = names.map((field) => {
+      const value = valueOf(collection, field, "e");
+      return isEmail(definition.fields[field]) ? `lower(${value})` : value;
+    });
     return {
       count: `(SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM ${from}
         WHERE ${allOf([where, ...values.map((value) => `${value} IS NOT NULL`)])}
         GROUP BY ${values.join(", ")} HAVING n > 1))`,
       explain: (entries) =>
-        `${name} can't have unique: ${JSON.stringify(names)}, because ${entries} share the same ${names.join(" and ")} with another. Change or delete those first, or leave the rule out.`,
+        `${name} can't have unique: ${JSON.stringify(names)}, because ${entries} share the same ${names.join(" and ")} with another. Give those records distinct values by ID first, or leave the rule out.`,
     };
   });
 }

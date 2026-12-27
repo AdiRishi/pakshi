@@ -10,7 +10,8 @@ import { contentsIn, type Objects } from "./contents.ts";
 import { assignment, type Collection, isContent, storedValue, tablesOf } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
-const isEmail = (field: FieldDefinition) => field.kind === "text" && field.format === "email";
+export const isEmail = (field: FieldDefinition | undefined) =>
+  field?.kind === "text" && field.format === "email";
 
 /**
  * A text that is an email address is saved and looked up in small letters. What was saved before
