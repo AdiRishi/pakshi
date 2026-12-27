@@ -1,5 +1,6 @@
 import { connect } from "@pakshi/module/added";
 import { contract, job, operation } from "@pakshi/module/contract";
+import { html, pageRoutes, show } from "@pakshi/module/pages";
 import {
   Call,
   Database,
@@ -15,8 +16,10 @@ import { AddedModules, adopt } from "@repo/kernel";
 import type { OperationsOf } from "@repo/module/contract";
 import { openModules } from "@repo/testing/modules";
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 const seat = { seat: Schema.Int };
 const bookings = contract("school-bookings", {
@@ -37,6 +40,12 @@ const bookings = contract("school-bookings", {
 });
 const confirm = job("school-bookings.confirm", seat);
 const readSeats = rowsOf(Schema.Struct(seat));
+const confirmed = Effect.fnUntraced(function* () {
+  const { sql } = yield* Database;
+  return (yield* readSeats(sql`SELECT seat FROM school_bookings_confirmed`)).map(
+    ({ seat }) => seat,
+  );
+});
 const bookingModule = defineModule(bookings, {
   migrations: [["CREATE TABLE school_bookings_confirmed (seat INTEGER PRIMARY KEY) STRICT"]],
   handlers: {
@@ -46,13 +55,24 @@ const bookingModule = defineModule(bookings, {
         return yield* new Refusal({ code: "condition", message: "Book as a visitor." });
       return `${(yield* Site).address}/seats/${seat}`;
     }),
-    confirmed: Effect.fnUntraced(function* () {
-      const { sql } = yield* Database;
-      return (yield* readSeats(sql`SELECT seat FROM school_bookings_confirmed`)).map(
-        ({ seat }) => seat,
-      );
-    }),
+    confirmed,
   },
+  pages: pageRoutes([
+    {
+      method: "GET",
+      path: "/pakshi/modules/school-bookings/seats",
+      answer: Effect.fnUntraced(function* (visit) {
+        const seats = yield* Effect.orDie(confirmed());
+        const { address } = yield* Site;
+        const { actor } = yield* Call;
+        return yield* show(visit, {
+          title: "Seats",
+          body: html`<p>${seats.length} confirmed</p>
+            ${actor === "visitor" && html`<a href="${address}/book">Book</a>`}`,
+        });
+      }),
+    },
+  ]),
   jobs: [
     doing(confirm, ({ seat }) =>
       Database.use(({ sql }) => sql`INSERT INTO school_bookings_confirmed VALUES (${seat})`),
@@ -60,10 +80,11 @@ const bookingModule = defineModule(bookings, {
   ],
 });
 
-it("confirms only bookings the installed module accepted for a visitor", async () => {
-  const added = connect([bookingModule]);
-  const site = await openModules({
-    modules: adopt(added, []).modules,
+const added = connect([bookingModule]);
+const { modules } = adopt(added, []);
+const openSchool = () =>
+  openModules({
+    modules,
     layer: (storage) => AddedModules.layer(added, { storage, address: "https://school.example" }),
     definition: {
       format: siteFormat,
@@ -76,6 +97,9 @@ it("confirms only bookings the installed module accepted for a visitor", async (
       handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
     },
   });
+
+it("confirms only bookings the installed module accepted for a visitor", async () => {
+  const site = await openSchool();
   const call = site.asking<OperationsOf<typeof bookings>>();
   await expect(call("school-bookings.book", { seat: 4 })).rejects.toMatchObject({
     code: "condition",
@@ -86,4 +110,28 @@ it("confirms only bookings the installed module accepted for a visitor", async (
   expect(await call("school-bookings.confirmed", {})).toEqual([]);
   await site.settle();
   expect(await call("school-bookings.confirmed", {})).toEqual([5]);
+});
+
+it("shows visitors the confirmed seat count and a booking link on the installed page", async ({
+  onTestFinished,
+}) => {
+  const site = await openSchool();
+  const pages = modules[0]?.pages;
+  assert.isDefined(pages);
+  const web = HttpRouter.toWebHandler(
+    pages.pipe(Layer.provideMerge(Layer.succeedContext(site.context))),
+    { disableLogger: true },
+  );
+  onTestFinished(web.dispose);
+  const call = site.asking<OperationsOf<typeof bookings>>();
+  await call("school-bookings.book", { seat: 7 }, { actor: "visitor" });
+  await site.settle();
+  const response = await site.serve(web.handler)(
+    new Request("https://school.example/pakshi/modules/school-bookings/seats"),
+    { actor: "visitor" },
+  );
+  expect(response.status).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("1 confirmed");
+  expect(body).toContain("https://school.example/book");
 });

@@ -1,7 +1,7 @@
 import { connect } from "@pakshi/module/added";
 import { contract, job, operation } from "@pakshi/module/contract";
 import { accounts } from "@pakshi/module/contracts";
-import { pageRoutes, goOn } from "@pakshi/module/pages";
+import { goOn, html, pageRoutes, show } from "@pakshi/module/pages";
 import {
   answerTo,
   Call,
@@ -86,7 +86,7 @@ connect([
   defineModule(booking, {
     ...parts,
     attention,
-    pages: pageRoutes<never>([
+    pages: pageRoutes([
       {
         method: "GET",
         path: "/pakshi/modules/school-booking/seats",
@@ -100,3 +100,23 @@ connect([
     ],
   }),
 ]);
+
+const seatsPage = pageRoutes([
+  {
+    method: "GET",
+    path: "/pakshi/modules/school-booking/available",
+    answer: (visit) => show(visit, { title: "Seats", body: html`<p>Open</p>` }),
+  },
+]);
+connect([defineModule(booking, { ...parts, pages: seatsPage })]);
+
+const smsPage = pageRoutes([
+  {
+    method: "POST",
+    path: "/pakshi/modules/school-booking/notify",
+    answer: (visit) => Effect.andThen(send(), goOn(visit, "/seats")),
+  },
+]);
+// @ts-expect-error The adapter cannot supply SMS to page handlers.
+// oxlint-disable-next-line effecttsgo/missing-layer-context
+defineModule(booking, { ...parts, pages: smsPage });

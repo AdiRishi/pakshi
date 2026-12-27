@@ -62,7 +62,7 @@ export const pageRoutes = <Services, RequestCall = never>(
 ) =>
   HttpRouter.use(
     Effect.fnUntraced(function* (router) {
-      const services = yield* Effect.context<Services>();
+      const services = yield* Effect.context<Exclude<Services, RequestCall>>();
       for (const route of routes)
         yield* router.add(
           route.method,
