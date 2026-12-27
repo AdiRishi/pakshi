@@ -58,9 +58,9 @@ export function Figure({ label, value, change, link, children }: FigureProps) {
   );
 }
 
-/** Figures side by side, with a line between them. */
+/** Figures side by side. */
 export const Figures = ({ children }: { children: ReactNode }) => (
-  <div className="border-border grid grid-cols-2 gap-x-8 gap-y-5 border-y py-4 empty:hidden lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+  <div className="ui-panel grid grid-cols-2 gap-x-8 gap-y-5 empty:hidden lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
     {children}
   </div>
 );

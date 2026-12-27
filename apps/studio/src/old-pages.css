@@ -6,8 +6,8 @@
   --color-wash: var(--ui-muted);
   --color-line: var(--ui-border);
   --color-ink: var(--ui-foreground);
-  --color-accent: var(--ui-foreground);
-  --color-accent-wash: var(--ui-muted);
+  --color-accent: var(--ui-primary);
+  --color-accent-wash: var(--ui-accent);
   --color-action: var(--ui-primary);
   --color-action-hover: color-mix(in oklab, var(--ui-primary) 85%, var(--ui-background));
   --color-action-ink: var(--ui-primary-foreground);
@@ -18,10 +18,14 @@
   --color-danger-wash: color-mix(in oklab, var(--ui-destructive) 10%, var(--ui-background));
   --color-danger-action: var(--ui-destructive);
   --color-danger-action-ink: var(--ui-background);
-  --color-veil: color-mix(in oklab, var(--ui-background) 70%, transparent);
+  --color-veil: var(--ui-overlay);
 
   --text-3xl: 1.75rem;
   --text-3xl--line-height: 2.125rem;
+
+  --radius-lg: var(--ui-radius);
+  --radius-xl: calc(var(--ui-radius) * 1.5);
+  --radius-2xl: calc(var(--ui-radius) * 2);
 
   --shadow-pop: var(--ui-shadow), 0 0 0 1px var(--ui-border);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);

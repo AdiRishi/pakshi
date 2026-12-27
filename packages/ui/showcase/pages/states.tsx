@@ -50,7 +50,7 @@ export function StatesPage() {
         />
       }
     >
-      <div className="grid max-w-3xl gap-10">
+      <div className="grid max-w-3xl gap-4">
         <Section title="Buttons">
           <div className="flex flex-wrap gap-2">
             <Button variant="solid" label="Publish" onAction={() => wait(1500)} />

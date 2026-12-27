@@ -2,6 +2,7 @@
   padding: 0.125rem 0.375rem;
   overflow: hidden;
   border: 1px solid var(--ui-border);
+  border-radius: calc(var(--ui-radius) - 2px);
   border-inline-start: 3px solid var(--ui-foreground);
   background: var(--ui-background);
   font-size: 0.75rem;
@@ -28,6 +29,8 @@
   max-height: min(48rem, 80dvh);
   overflow-y: auto;
   border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
 
   h3 {
     padding: 0.5rem;

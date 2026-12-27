@@ -11,7 +11,7 @@ interface ToolsProps {
 export const Tools = ({ label, children }: ToolsProps) => (
   <Toolbar
     aria-label={label}
-    className="bg-background border-border sticky top-0 z-10 flex flex-wrap items-center gap-0.5 border-b p-0.5"
+    className="bg-background border-border rounded-t-ui sticky top-0 z-10 flex flex-wrap items-center gap-0.5 border-0 border-b p-0.5"
   >
     {children}
   </Toolbar>

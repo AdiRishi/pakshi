@@ -9,7 +9,7 @@ interface BarsProps {
 export function Bars({ title, items, format }: BarsProps) {
   const highest = Math.max(0, ...items.map(({ value }) => value)) || 1;
   return (
-    <figure className="m-0 grid content-start gap-3">
+    <figure className="ui-panel m-0 grid content-start gap-3">
       <figcaption>
         <h3 className="text-sm">{title}</h3>
       </figcaption>

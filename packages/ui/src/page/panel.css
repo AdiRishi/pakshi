@@ -1,0 +1,77 @@
+/* A list, a section or a form lies on a panel. In something that is framed already, it is flat. */
+.ui-panel {
+  padding: var(--ui-inset);
+  border: 1px solid var(--ui-border);
+  border-radius: calc(var(--ui-radius) * 1.5);
+  background: var(--ui-background);
+
+  &:is(.ui-panel *, .ui-next *, [data-slot$="-content"] *) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+}
+
+/* Its rows reach the edges, and so do those of a list in a section. */
+.ui-list.ui-panel {
+  padding: 0;
+
+  &:is(.ui-panel *) {
+    margin-inline: calc(var(--ui-inset) * -1);
+  }
+  &:is([data-slot$="-content"] *) {
+    --ui-inset: 0.5rem;
+    margin-inline: 0;
+  }
+}
+
+/* Nothing there, not yet, or not any more. */
+.ui-panel.ui-state {
+  padding-block: 2rem;
+
+  &:is(.ui-list *) {
+    padding-inline: var(--ui-inset);
+  }
+}
+
+.ui-list > .ui-late {
+  padding: 0.75rem var(--ui-inset) 1.25rem;
+}
+
+/* What a record waits for. Nothing else on a page is tinted like this. */
+.ui-next {
+  padding: 1rem 1.125rem;
+  border: 1px solid color-mix(in oklab, var(--ui-primary) 40%, var(--ui-accent));
+  border-radius: calc(var(--ui-radius) * 1.5);
+  background: var(--ui-accent);
+
+  @media (width >= 48rem) {
+    form > [type="submit"] {
+      justify-self: start;
+      min-width: 9rem;
+    }
+  }
+}
+
+.ui-notice {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+
+  &:not([data-tone="neutral"]) {
+    border-color: color-mix(in oklab, var(--tone) 35%, var(--ui-background));
+    background: color-mix(in oklab, var(--tone) 7%, var(--ui-background));
+  }
+  > svg {
+    color: var(--tone, var(--ui-muted-foreground));
+  }
+  &[data-tone="waiting"] {
+    --tone: var(--ui-warning);
+  }
+  &[data-tone="good"] {
+    --tone: var(--ui-success);
+  }
+  &[data-tone="bad"] {
+    --tone: var(--ui-destructive);
+  }
+}

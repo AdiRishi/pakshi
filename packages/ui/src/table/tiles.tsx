@@ -46,7 +46,7 @@ export function Tiles<Row extends { readonly id: string }>({
     <ul
       aria-label={label}
       aria-busy={isLoading}
-      className="grid grid-cols-2 gap-x-4 gap-y-6 p-1 aria-busy:opacity-60 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-6"
+      className="grid grid-cols-2 gap-x-4 gap-y-6 px-(--ui-inset) py-1 aria-busy:opacity-60 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-6"
     >
       {rows.map((row) => {
         const name = title.textOf(row);
@@ -100,7 +100,7 @@ export function Tiles<Row extends { readonly id: string }>({
   if (!onSelect) return list;
   return (
     <>
-      <label className="flex w-fit items-center gap-2 p-1 pb-3">
+      <label className="flex w-fit items-center gap-2 px-(--ui-inset) pt-1 pb-3">
         <Checkbox
           checked={selected.length === ids.length || (selected.length > 0 && "indeterminate")}
           onCheckedChange={(next) =>
