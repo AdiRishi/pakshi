@@ -174,7 +174,9 @@ it("does not restore a project login when a former member rejoins", async () => 
   await expect(me()).rejects.toThrow(LoginNeeded);
   expect((await visitor.run(() => addMember({ team, email, role: "developer" }))).ok).toBe(true);
   await expect(me()).rejects.toThrow(LoginNeeded);
-  expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([{ name: "verbena-site" }]);
+  expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([
+    { name: "verbena-site" },
+  ]);
 });
 
 it("keeps an operator's pending restore in place when a project login asks to deploy", async () => {
