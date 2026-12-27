@@ -42,6 +42,8 @@ interface RichTextBlock<Blocks extends object> {
 export type RichTextDocument<Blocks extends object = StoredBlocks> = Holder<"doc", Blocks>;
 
 /** What a `RichTextValue` really holds. */
-export interface StoredRichText extends RichTextValue<StoredBlocks> {
-  readonly document: RichTextDocument;
+export interface StoredRichText<
+  Blocks extends object = StoredBlocks,
+> extends RichTextValue<Blocks> {
+  readonly document: RichTextDocument<Blocks>;
 }

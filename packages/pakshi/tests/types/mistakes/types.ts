@@ -582,6 +582,7 @@ const magazine = defineSite({
   },
 });
 const tale = (await magazine.data.stories.get({ id: "id" }))!;
+is<Same<Extract<keyof typeof tale.body, "document">, never>>();
 look(
   RichText({
     value: tale.body,

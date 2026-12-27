@@ -5,6 +5,7 @@ import type {
   RichTextNode,
   RichTextValue,
   Simplify,
+  StoredRichText,
 } from "@repo/module/site";
 import { Fragment, type ReactNode } from "react";
 
@@ -22,15 +23,17 @@ export function RichText<Blocks extends object>({
 }: { value: RichTextValue<Blocks>; className?: string } & ({} extends Blocks
   ? { blocks?: undefined }
   : { blocks: Simplify<Renderers<Blocks>> })): ReactNode {
-  if (!value.document)
-    throw new TypeError("Use formatted text from a field, markdown() or html().");
-  return <div className={className}>{showAll(value.document.content, blocks)}</div>;
+  // SAFETY: Pakshi keeps the document on every rich text value but hides it from site code.
+  const { document } = value as StoredRichText<Blocks>;
+  return <div className={className}>{showAll(document.content, blocks)}</div>;
 }
 
 const showAll = <Blocks extends object>(
   nodes: readonly RichTextNode<Blocks>[] = [],
   blocks?: Renderers<Blocks>,
-) => nodes.map((node, place) => <Fragment key={place}>{show(node, blocks)}</Fragment>);
+) =>
+  // Nodes stay in place in a read-only document, so their positions are stable keys.
+  nodes.map((node, place) => <Fragment key={place}>{show(node, blocks)}</Fragment>);
 
 function show<Blocks extends object>(
   node: RichTextNode<Blocks>,
