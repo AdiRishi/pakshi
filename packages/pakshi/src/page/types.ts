@@ -160,15 +160,15 @@ export interface ActionOptions<I, R, X, G> extends OtherNames {
   /** What the page passes, described with `field`. Pakshi checks it, and `<ActionForm>` shows what is wrong beside each input. */
   input?: InputProblems<I>;
   /**
-   * Only for somebody who is signed in. Pakshi asks before `run`, so nothing has happened yet for
-   * anybody else: they sign in, and the action is done with what they typed.
+   * Pakshi checks the account before `run`. A guest must sign in first. An `<ActionForm>` can
+   * resume a submission in the same tab if the browser can keep the inputs.
    */
   signedIn?: G;
   /**
    * Reasons of your own to say no, each with the sentence for the visitor:
    * `{ too_late: "Bookings close an hour before." }`. With one of Pakshi's codes, it stands in place of
-   * Pakshi's sentence: `{ full: "The last place has just gone." }`. That for `sign_in` stands on the
-   * sign-in page and says what goes on afterwards: `{ sign_in: "Sign in, and your place is booked." }`.
+   * Pakshi's sentence: `{ full: "The last place has just gone." }`. The sign-in page shows `sign_in`
+   * when a form will submit again: `{ sign_in: "Sign in to request a place." }`.
    */
   refusals?: X;
   /** How often one visitor may do it. More is refused as "too_many". */

@@ -48,7 +48,13 @@ export async function keep(waiting: Omit<Waiting, "at">) {
   const entries = await open();
   const before = sessionStorage.getItem(inThisTab);
   if (before !== null) entries.delete(before);
-  await done(entries.put({ ...waiting, at: Date.now() }, id));
+  entries.put({ ...waiting, at: Date.now() }, id);
+  // The write can succeed before the browser checks its storage quota at commit.
+  const { transaction } = entries;
+  await new Promise<void>((resolve, reject) => {
+    transaction.addEventListener("complete", () => resolve());
+    transaction.addEventListener("abort", () => reject(transaction.error));
+  });
   sessionStorage.setItem(inThisTab, id);
   const back = new URL(location.href);
   back.searchParams.delete(actionParameter);
@@ -92,13 +98,6 @@ async function takeOut(): Promise<Waiting | undefined> {
 }
 
 let cameBackFor: ReturnType<typeof takeOut> | undefined;
-
-/** This page without what the sign-in added to its address. */
-export function withoutGoOn({ href }: Location) {
-  const { pathname, searchParams, hash } = new URL(href);
-  searchParams.delete(goOnParameter);
-  return pathname + (searchParams.size ? `?${searchParams}` : "") + hash;
-}
 
 /**
  * Gives a form what waited for it, once. If somebody has done something on the page already, such as

@@ -78,6 +78,10 @@ Keep queries and actions in server files. Import only their exported queries, ac
 
 Anyone can call either without your page. Validate input with fields, including IDs passed in `values`. Check permission inside `run` before using `site.system`. With `signedIn: true`, `run` gets the current `account`.
 
-`<ActionForm>` keeps input through sign-in and can resume the action. With `useAction(save)`, call `run({ title })` and show `pending` or `refused.message`. After sign-in the visitor presses again.
+With JavaScript, `<ActionForm>` can resume once in the same tab within 15 minutes of submission. Use stable `values` such as a class ID to distinguish forms that call the same action. If a session expires and a different account signs in, the visitor must review the form and submit it again.
+
+For a private journal or photo, mark the action input `private: true` and use a [signed-in query](./accounts.mdx) in the page loader so guests sign in before they start. Pakshi cannot resume a form with private values, more than 10 MiB of files in total, or unavailable browser storage. The sign-in link opens a new tab so the visitor can return to the original form and submit it. Without JavaScript, sign in before filling out the form. A native submission cannot carry answers through sign-in.
+
+With `useAction(save)`, call `run({ title })` and show `pending` or `refused.message`. After sign-in the visitor presses again.
 
 When you call an action directly or await `run`, check `answer.ok` first. If it is false, read [the refusal code](./errors.mdx). If the action can return either data or a redirect, check `answer.go === null` before using `answer.value`. A redirect returns the destination in `answer.go` and leaves `answer.value` undefined.

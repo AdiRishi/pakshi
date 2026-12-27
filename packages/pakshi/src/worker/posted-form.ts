@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { Context } from "../calling/context.ts";
-import { actionParameter, parts } from "../page/pack.ts";
+import { actionParameter, formPage, parts } from "../page/pack.ts";
 import type { PostedForm } from "../page/typed.ts";
 import { offlineFor } from "./page.ts";
 
@@ -47,7 +47,7 @@ export async function answerPostedForm(
   visit: Context,
   answer: (request: Request) => Promise<Response> | Response,
 ) {
-  const { origin, pathname, searchParams } = new URL(request.url);
+  const { origin } = new URL(request.url);
   const form = await request.formData().catch(() => null);
   if (!form)
     return new Response(offlineFor(request, visit.site.definition)("retry"), { status: 400 });
@@ -64,8 +64,7 @@ export async function answerPostedForm(
   const { sent } = posted;
   // It was refused before it ran, or it leads somewhere else, or it is a file.
   if (!sent || !ran.headers.has("x-tss-serialized")) return ran;
-  searchParams.delete(actionParameter);
-  const here = searchParams.size ? `${pathname}?${searchParams}` : pathname;
+  const here = formPage(request.url);
   if (sent.signIn) return goTo(`${sent.signIn.at}?${new URLSearchParams({ returnTo: here })}`);
   if (sent.answer.ok) {
     if (sent.answer.go !== null) return goTo(sent.answer.go);

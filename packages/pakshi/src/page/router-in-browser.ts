@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 
 import type { HeadAt } from "../calling/context.ts";
+import { forgetActionForms } from "../form-page.browser.ts";
 import { followLanguage } from "./follow-language.ts";
 import { headOf, keepHeads } from "./heads-in-browser.ts";
 import { fillHeads, pathOfPage } from "./heads.ts";
@@ -54,6 +55,7 @@ export const prepareRouter =
       await hydrate?.call(router.options, data);
     };
     fillHeads(router, headOf);
+    router.subscribe("onBeforeNavigate", forgetActionForms);
     keepPage(router);
     return router;
   };

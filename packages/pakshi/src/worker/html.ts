@@ -1,6 +1,7 @@
 interface RewrittenElement {
   getAttribute(name: string): string | null;
   remove(): void;
+  removeAndKeepContent(): void;
   onEndTag(handler: () => void): void;
 }
 /** Cloudflare's own class, which changes a page while it goes by. */
@@ -12,12 +13,14 @@ interface HtmlRewriter {
 
 /**
  * Takes out what TanStack Start adds to a page even without `<Scripts />`: links that load the site's
- * JavaScript early, and after the end of the page a copy of its data for that JavaScript.
+ * JavaScript early, and after the end of the page a copy of its data for that JavaScript. Browsers
+ * with scripting enabled still hide noscript, so unwrap the native sign-in link on these pages.
  */
 export function withoutScripts(page: Response) {
   let ended = false;
   return new HTMLRewriter()
     .on('link[rel="modulepreload"]', { element: (link) => link.remove() })
+    .on("noscript[data-pakshi-sign-in]", { element: (tag) => tag.removeAndKeepContent() })
     .on("html", {
       element: (html) =>
         html.onEndTag(() => {
