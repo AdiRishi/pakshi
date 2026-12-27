@@ -1,4 +1,4 @@
-import { wireDate, wireMoney } from "@repo/definition/wire";
+import { type SubscriptionRenewal, wireDate, wireMoney } from "@repo/definition/wire";
 import type {
   Actor,
   Problem,
@@ -80,10 +80,12 @@ export interface Subscription<
   readonly pausedUntil: Date | null;
   /**
    * "automatic", or "by_link" when the bank wants the buyer's approval each time, so Pakshi emails
-   * them. "off" means that it was cancelled and stops at `paidUntil`. "paid" means that the last part of
+   * them. "held" means a restore left automatic renewal without current buyer approval.
+   * Pakshi sends no payment request and access lasts through `paidUntil`.
+   * "off" means that it was cancelled and stops at `paidUntil`. "paid" means that the last part of
    * a price is paid, so nothing more is charged and it stays for good.
    */
-  readonly renewal: "automatic" | "by_link" | "off" | "paid";
+  readonly renewal: SubscriptionRenewal;
   /** For a price in parts, how many payments are made, as in `{ paid: 2, of: 3 }`. Otherwise `null`. */
   readonly parts: { readonly paid: number; readonly of: number } | null;
   readonly lastPaymentFailed: boolean;
