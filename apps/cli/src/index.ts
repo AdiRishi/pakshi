@@ -38,7 +38,16 @@ const installation = {
 };
 const host = Command.make(
   "host",
-  installation,
+  {
+    ...installation,
+    approvedRuntimeAdditions: Flag.String("approved-runtime-additions").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "Replace approvals for all projects with comma-separated SHA-256 hashes of independently reviewed added-modules.js files. Include versions still in use. Use none to clear or omit this flag to keep approvals.",
+      ),
+    ),
+  },
   answerWith(() => import("./commands/host.ts").then(({ host }) => host)),
 ).pipe(
   Command.withDescription("Install or update Pakshi for an organization in its Cloudflare account"),

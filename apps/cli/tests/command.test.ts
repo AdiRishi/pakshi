@@ -62,3 +62,12 @@ it("asks for a scoped account token before hosting outside a project", async () 
   expect(permissions).toContainEqual({ key: "workers_observability", type: "read" });
   expect(permissions).not.toContainEqual(expect.objectContaining({ key: "api_tokens" }));
 });
+
+it("rejects a shortened Runtime hash before asking for account access", async () => {
+  const { pakshi } = await openFolder();
+  const result = await pakshi("host", "--approved-runtime-additions", "2733a76bdaed", "--json");
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    error: { code: "HostError", message: expect.stringContaining("SHA-256") },
+  });
+});
