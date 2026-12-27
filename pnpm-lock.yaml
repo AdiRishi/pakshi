@@ -2378,6 +2378,9 @@ importers:
       '@repo/invoices':
         specifier: workspace:*
         version: link:../../modules/invoices
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@repo/module':
         specifier: workspace:*
         version: link:../module
