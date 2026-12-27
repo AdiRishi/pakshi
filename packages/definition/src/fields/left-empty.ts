@@ -6,6 +6,12 @@ const isObject = (value: Json | undefined): value is { readonly [name: string]: 
 const isBlankText = (value: Json) => typeof value === "string" && !value.trim();
 const parts = new Set<Json | undefined>(["image", "block", "horizontalRule"]);
 
+/** Staff clear the field by removing the last choice. Site code can still write an explicit []. */
+export const selectedValues = (
+  field: Extract<FieldDefinition, { kind: "select" | "reference" }>,
+  values: readonly string[],
+) => (field.optional && values.length === 0 ? null : values);
+
 /** Whether a formatted text has something beside its words, such as a picture. */
 export const hasParts = (document: Json) =>
   isObject(document) &&

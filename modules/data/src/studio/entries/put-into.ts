@@ -1,4 +1,4 @@
-import { permissionOn } from "@repo/definition";
+import { permissionOn, selectedValues } from "@repo/definition";
 import { Call, mayDo, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -36,7 +36,7 @@ export const putInto = Effect.fnUntraced(function* (input: StaffInput<"content.p
     id,
     revision: input.revision ?? entry.revision,
     language: languages[0],
-    values: { [field]: next },
+    values: { [field]: selectedValues(reference.field, next) },
   });
   const online = before?.published.map(({ language }) => language) ?? [];
   // Whatever else waits in the draft goes online only when somebody has looked at it.

@@ -1,3 +1,4 @@
+import { selectedValues } from "@repo/definition";
 import {
   Button,
   GroupField,
@@ -14,7 +15,7 @@ import { searchPeople, useChoices } from "../lists/filters.ts";
 import { useTitleOf } from "./describe.ts";
 import { useOwn, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
-import { readText, readTexts, selectedValues } from "./values.ts";
+import { readText, readTexts } from "./values.ts";
 import { words } from "./words.ts";
 
 /** Chooses one or several entries of another collection by their titles, and keeps their IDs. */

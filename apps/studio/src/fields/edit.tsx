@@ -1,4 +1,10 @@
-import { labelOf, type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
+import {
+  labelOf,
+  selectedValues,
+  type FieldDefinition,
+  type Fields,
+  isLeftEmpty,
+} from "@repo/definition";
 import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
@@ -45,7 +51,6 @@ import {
   readPrice,
   readText,
   readTexts,
-  selectedValues,
   type Values,
 } from "./values.ts";
 import { words } from "./words.ts";

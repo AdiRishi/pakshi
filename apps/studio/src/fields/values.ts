@@ -1,4 +1,10 @@
-import { hasParts, startOf, type FieldDefinition, type Fields } from "@repo/definition";
+import {
+  hasParts,
+  selectedValues,
+  startOf,
+  type FieldDefinition,
+  type Fields,
+} from "@repo/definition";
 import { type Json, type StoredFile, type StoredImage } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
@@ -110,11 +116,6 @@ export const readObject = reader(JsonObject);
 export const readTexts = (value: Json | undefined): readonly string[] =>
   z.safeParse(z.array(z.string()), value).data ?? [];
 
-export const selectedValues = (
-  field: Extract<FieldDefinition, { kind: "select" | "reference" }>,
-  values: readonly string[],
-) => (field.optional && values.length === 0 ? null : values);
-
 /** One item of a list, or one block. Pakshi gives an ID to an item that has none. */
 export interface Item extends Values {
   readonly id: string;
@@ -122,8 +123,12 @@ export interface Item extends Values {
 const readItemList = reader(z.array(z.catchall(z.object({ id: z.string() }), Json)));
 export const readItems = (value: Json | undefined): readonly Item[] => readItemList(value) ?? [];
 
-/** Whether its value is a list, which is empty and not missing when nothing is there. */
-export const holdsMany = (field: FieldDefinition) =>
+export function clearedValue(field: FieldDefinition) {
+  if ("many" in field && field.many) return selectedValues(field, []);
+  return field.kind === "list" || field.kind === "blocks" ? [] : null;
+}
+
+const holdsMany = (field: FieldDefinition) =>
   field.kind === "list" || field.kind === "blocks" || ("many" in field && field.many === true);
 
 export const canBeEmpty = (field: FieldDefinition) =>

@@ -122,3 +122,42 @@ it("restores reordered booking sections and their translations when staff show t
     ],
   });
 });
+
+it("shows the waitlist to visitors as soon as staff remove the last linked club", async () => {
+  const clubs = collection("records", { name: { kind: "text" } });
+  const courses = collection(
+    "content",
+    {
+      clubIds: { kind: "reference", to: "clubs", many: true, optional: true },
+      waitlist: { kind: "text", optional: true },
+    },
+    { showIf: { waitlist: { clubIds: null } } },
+  );
+  const site = await openSite(siteOf({ clubs, courses }));
+  const { id } = await site.create("clubs", { name: "Pottery" });
+  const page = { collection: "courses", id: "weekends" };
+  const draft = await site.staff("content.save_draft", {
+    ...page,
+    language: "en",
+    seo: null,
+    revision: null,
+    values: { clubIds: [id], waitlist: "Join" },
+  });
+  const live = await site.staff("content.publish", {
+    ...page,
+    languages: ["en"],
+    revision: draft.revision,
+  });
+  const waiting = async () =>
+    (await site.list("courses", { where: { waitlist: "Join" } }, visitor)).items;
+  expect(await waiting()).toEqual([]);
+
+  await site.staff("content.put_into", {
+    ...page,
+    revision: live.revision,
+    field: "clubIds",
+    target: id,
+    isIn: false,
+  });
+  expect(await waiting()).toMatchObject([{ id: page.id, clubIds: null, waitlist: "Join" }]);
+});
