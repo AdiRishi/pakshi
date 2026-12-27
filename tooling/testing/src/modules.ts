@@ -34,6 +34,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { atTime } from "./clock.ts";
 import { inObject } from "./site-object.ts";
@@ -150,10 +151,12 @@ export async function openModules<Services, E>({
     return inObject(() => Effect.runPromise(clock ? atTime(() => clock.now, ready) : ready));
   };
 
+  // Module tests choose their own dependencies, including ones absent from the site definition.
+  const selected = modules.map((module) => Struct.omit(module, ["installWhen"]));
   await run(
     migrate(
-      [releasesModule, jobsModule, limitsModule, activityModule, webhooksModule, ...modules],
-      "all",
+      [releasesModule, jobsModule, limitsModule, activityModule, webhooksModule, ...selected],
+      definition,
     ),
   );
 

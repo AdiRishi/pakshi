@@ -103,7 +103,7 @@ function reasonOf(error: MigrationFailed | RuleBroken | SqlError) {
  */
 export const migrate = Effect.fn("migrate")(function* (
   modules: readonly MigrationsOf[],
-  definition: SiteDefinition | null | "all",
+  definition: SiteDefinition | null,
 ) {
   const { sql, batch, transaction } = yield* Database;
   yield* sql`CREATE TABLE IF NOT EXISTS pakshi_migrations (
@@ -119,8 +119,7 @@ export const migrate = Effect.fn("migrate")(function* (
   );
   const pending = [];
   for (const { id: module, migrations, tablePrefix, installWhen } of modules) {
-    const requested =
-      !installWhen || definition === "all" || (definition && installWhen(definition));
+    const requested = !installWhen || (definition && installWhen(definition));
     if (!requested && !installed.has(`${module} 1`)) continue;
     for (const [index, statements] of migrations.entries()) {
       const number = index + 1;

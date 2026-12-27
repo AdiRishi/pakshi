@@ -40,6 +40,7 @@ export class Database extends Context.Service<
   {
     /** Builds statements, and runs the ones that you `yield*`. */
     readonly sql: SqlClient;
+    /** Installed tables stay available after a site stops using the module. */
     readonly hasModule: (id: string) => boolean;
     /**
      * Saves everything that `work` writes, or nothing of it if it fails. It runs in one go, so

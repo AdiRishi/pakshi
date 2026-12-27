@@ -57,6 +57,7 @@ const readMessage = messageReader(SiteMessage);
 
 function siteCalls(parts: typeof modules) {
   const groups = parts.flatMap(({ calls }) => calls ?? []);
+  // Only staff can publish, even when site code acts for the business.
   const operations = parts
     .flatMap((one) => one.operations ?? [])
     .filter(({ about }) => isForSite(about.who));
