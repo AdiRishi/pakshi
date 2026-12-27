@@ -103,7 +103,7 @@ export const words = inLanguages({
 
     move: "Move to another team",
     moveWhy:
-      "The site stays as it is. Its deploy keys and its preview end, and only the other team can open and deploy it then. If you don't lead that team, one of its leads has to take it first.",
+      "The site stays as it is. Its deploy keys and its previews end, and only the other team can open and deploy it then. If you don't lead that team, one of its leads has to take it first.",
     moveTo: "Team",
     moveIt: "Move it",
     moved: (team: string) => `It is in ${team} now`,
@@ -111,13 +111,13 @@ export const words = inLanguages({
 
     offline: "Take the site offline",
     offlineWhy:
-      "Visitors find no site, and nobody can deploy. The data, the files and Studio stay.",
+      "Visitors find no site, and nobody can deploy. Its previews end for good. The data, the files and Studio stay.",
     offlineReason: "The reason, for the other leads",
     offlineIt: "Take it offline",
     offlineDone: "The site goes offline now",
     delete: "Delete the site",
     deleteWhy:
-      "It goes offline at once. Its records, files and Studio go in a week, and until then a lead can bring it back. Nobody can use its name again.",
+      "It goes offline at once, and its previews end for good. Its records, files and Studio go in a week, and until then a lead can bring it back. Nobody can use its name again.",
     deleteAsk: (name: string) => `Delete ${name}?`,
 
     onlyLeads: "A lead of the team can change this.",
@@ -229,7 +229,7 @@ export const words = inLanguages({
 
     move: "Donner à une autre équipe",
     moveWhy:
-      "Le site reste comme il est. Ses clés de déploiement et son aperçu prennent fin, et seule l'autre équipe peut alors l'ouvrir et le déployer. Si vous n'êtes pas responsable de cette équipe, un de ses responsables doit d'abord le reprendre.",
+      "Le site reste comme il est. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre équipe peut alors l'ouvrir et le déployer. Si vous n'êtes pas responsable de cette équipe, un de ses responsables doit d'abord le reprendre.",
     moveTo: "Équipe",
     moveIt: "Le donner",
     moved: (team) => `Il est maintenant dans ${team}`,
@@ -237,13 +237,13 @@ export const words = inLanguages({
 
     offline: "Mettre le site hors ligne",
     offlineWhy:
-      "Les visiteurs ne trouvent aucun site, et personne ne peut déployer. Les données, les fichiers et Studio restent.",
+      "Les visiteurs ne trouvent aucun site, et personne ne peut déployer. Ses aperçus prennent fin pour de bon. Les données, les fichiers et Studio restent.",
     offlineReason: "La raison, pour les autres responsables",
     offlineIt: "Mettre hors ligne",
     offlineDone: "Le site est mis hors ligne",
     delete: "Supprimer le site",
     deleteWhy:
-      "Il est hors ligne tout de suite. Ses données, ses fichiers et son Studio partent dans une semaine, et d'ici là un responsable peut le faire revenir. Personne ne peut réutiliser son nom.",
+      "Il est hors ligne tout de suite, et ses aperçus prennent fin pour de bon. Ses données, ses fichiers et son Studio partent dans une semaine, et d'ici là un responsable peut le faire revenir. Personne ne peut réutiliser son nom.",
     deleteAsk: (name) => `Supprimer ${name} ?`,
 
     onlyLeads: "Un responsable de l'équipe peut changer ceci.",
