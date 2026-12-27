@@ -55,7 +55,7 @@ export function Tiles<Row extends { readonly id: string }>({
           <li
             key={row.id}
             data-selected={isChosen || undefined}
-            className="group focus-within:outline-ring data-selected:outline-foreground relative min-w-0 focus-within:outline-2 focus-within:outline-offset-2 data-selected:outline-2 data-selected:outline-offset-2"
+            className="group focus-within:outline-ring data-selected:outline-primary relative min-w-0 focus-within:outline-2 focus-within:outline-offset-2 data-selected:outline-2 data-selected:outline-offset-2"
           >
             <Thumbnail medium={tile.medium(row)} />
             <p className="mt-2 truncate">

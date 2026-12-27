@@ -62,7 +62,7 @@ function Picker({ search, room, onPick, onClose }: PickerProps) {
           <span className="relative block">
             <Thumbnail medium={medium} />
             {ids.includes(medium.id) && (
-              <span className="bg-foreground text-background absolute end-1 top-1 p-0.5">
+              <span className="bg-primary text-primary-foreground absolute end-1 top-1 p-0.5">
                 <Check aria-hidden className="size-4" />
               </span>
             )}
@@ -124,7 +124,7 @@ const Picture = ({ value, children }: { value: string; children: ReactNode }) =>
     { value },
     {
       className:
-        "focus-visible:outline-ring min-w-0 cursor-pointer data-selected:outline-foreground data-selected:outline-2 data-selected:outline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2",
+        "focus-visible:outline-ring min-w-0 cursor-pointer data-selected:outline-primary data-selected:outline-2 data-selected:outline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2",
       children,
     },
     "div",
