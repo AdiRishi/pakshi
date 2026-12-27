@@ -135,6 +135,7 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         reasonFor(reason),
         said(triesAgain ? "alert.triesAgain" : "alert.anotherWay"),
       ),
+    refund_restored: ({ amount }) => said("alert.refund_restored", { amount }),
     refund_unclear: ({ amount, said: words }) =>
       together(said("alert.refund_unclear", { amount }), inBrackets(words)),
     refund_short: ({ amount, gave, asked, provider }) =>

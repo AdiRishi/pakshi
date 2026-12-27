@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 import * as String from "effect/String";
 import * as Struct from "effect/Struct";
@@ -19,6 +20,9 @@ const readHoldings = rowsOf(
   Schema.Struct({ payment: Schema.String, source: Schema.String, amount: Schema.Int }),
 );
 
+// Restores can share a timestamp with a checkout or a refund. Each adds a row to the snapshot.
+export const restoreGeneration = (sql: SqlClient) =>
+  sql`SELECT count(*) AS generation FROM pakshi_restores WHERE restored_at > 0`;
 const readGeneration = Schema.decodeUnknownEffect(
   Schema.Tuple([Schema.Struct({ generation: Schema.Int })]),
 );
@@ -51,9 +55,11 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       Effect.provideService(Jobs, jobs),
     );
 
-    // Restores can share a timestamp with a checkout. Each adds one row to the restored snapshot.
-    const generation = sql`SELECT count(*) AS generation FROM pakshi_restores WHERE restored_at > 0`;
-    const currentApproval = sql`state = 'paid' AND agreement_after = (${generation})`;
+    const generation = restoreGeneration(sql).pipe(
+      Effect.flatMap((rows) => Effect.orDie(readGeneration(rows))),
+      Effect.map(([row]) => row.generation),
+    );
+    const currentApproval = sql`state = 'paid' AND agreement_after = (${restoreGeneration(sql)})`;
     const termColumns = sql.literal(
       Object.keys(PaymentTerms.fields).map(String.camelToSnake).join(", "),
     );
@@ -157,10 +163,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       },
       attempts: {
         ...attempts,
-        generation: generation.pipe(
-          Effect.flatMap((rows) => Effect.orDie(readGeneration(rows))),
-          Effect.map(([row]) => row.generation),
-        ),
+        generation,
         hasCurrentApproval: (id: string) =>
           Effect.map(
             sql`SELECT 1 FROM payments_attempts WHERE id = ${id} AND ${currentApproval}`,
@@ -181,6 +184,12 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       },
       refunds: {
         ...refunds,
+        insert: (refund: Omit<Refund, "generation">) =>
+          Effect.flatMap(generation, (current) =>
+            refunds.insert({ ...refund, generation: current }),
+          ),
+        restored: (refund: Refund) =>
+          Effect.map(generation, (current) => refund.generation !== current),
         /** The same for a refund. */
         isStill: ({ id, state, tries, failures, amount }: Refund) =>
           Effect.map(

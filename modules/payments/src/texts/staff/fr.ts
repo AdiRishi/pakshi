@@ -125,6 +125,8 @@ export const fr = translation<typeof en>()({
     "Remboursez autrement, par exemple par virement, puis indiquez-le sur la page du paiement.",
   "alert.refund_unseen":
     "De l'argent doit revenir à l'acheteur, et quelqu'un doit s'en occuper. Ceux qui voient l'argent le trouvent sous Paiements.",
+  "alert.refund_restored":
+    "Pakshi ne peut pas confirmer si les {amount} ont été remboursés depuis la sauvegarde. Vérifiez les opérations chez le prestataire de paiement et sur le relevé bancaire avant tout remboursement. Ne marquez le remboursement comme effectué qu'après avoir vérifié le transfert.",
   "alert.refund_unclear":
     "{amount} doivent être remboursés, et Pakshi ne sait pas si c'est fait. Il continue de vérifier.",
   "alert.refund_short":
@@ -209,7 +211,7 @@ export const fr = translation<typeof en>()({
   "pretend.leave": "Revenir sans payer",
   "pretend.over": "Cette page est fermée.",
   "note.was_marked":
-    "Selon {staff}, les {amount} de {provider} étaient pour le remboursement déjà marqué comme fait. L'acheteur doit encore récupérer les autres {amount}. Pakshi les envoie maintenant.",
+    "Selon {staff}, les {amount} de {provider} étaient pour le remboursement déjà marqué comme fait. L'acheteur doit encore récupérer les autres {amount}.",
   "alert.which_refund":
     "Quelqu'un a remboursé {amount} chez {provider}, et deux remboursements de ce paiement ont ce montant.",
   "alert.markedOne": "L'un date du {moment}, et il était déjà marqué comme fait.",

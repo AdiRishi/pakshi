@@ -35,13 +35,12 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     /** What somebody has decided to give back, also in the dashboard. */
     let due = 0;
     /** What staff marked as given back, and `later` is the refund that they made in the dashboard then. */
-    let marks: {
+    const marks: {
       readonly refund: string;
       readonly reference: string;
       readonly minorUnits: number;
       readonly later: string | null;
     }[] = [];
-    let marksInBackup = 0;
     const transfersOf = (all: typeof marks) => all.filter(({ later }) => later === null);
     const sum = (all: readonly { readonly minorUnits: number }[]) =>
       all.reduce((total, { minorUnits }) => total + minorUnits, 0);
@@ -125,8 +124,11 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       },
       staff: async () => {
         const alert = pick(await site.staff("money.alerts", {}));
-        if (alert?.refund) await settleRefund(alert.refund);
-        else if (alert?.asksWhichRefund) await answer(alert.about);
+        if (alert?.refund) {
+          if (alert.canTryAgain) await settleRefund(alert.refund);
+          else if (given.has(alert.refund))
+            await site.staff("money.refund_is_done", { refund: alert.refund });
+        } else if (alert?.asksWhichRefund) await answer(alert.about);
         else if (alert) await site.staff("money.solved", { about: alert.about });
       },
       returned: async () => {
@@ -145,15 +147,11 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       backup: async () => {
         if (!restore) {
           restore = await site.backUp();
-          marksInBackup = marks.length;
           return;
         }
         await site.advance(60_000);
         await restore();
         restore = null;
-        // Nobody but the forgotten database knew of these, so they go out again.
-        due += sum(transfersOf(marks.slice(marksInBackup)));
-        marks = marks.slice(0, marksInBackup);
       },
     };
     const { refund, takenBack, decision, staff } = things;
@@ -178,8 +176,11 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       await site.advance(5 * day);
       for (const { about, asksWhichRefund } of await site.staff("money.alerts", {}))
         if (asksWhichRefund) await answer(about);
-      for (const { refund } of await site.staff("money.alerts", {}))
-        if (refund) await site.staff("money.refund_again", { refund });
+      for (const { refund, canTryAgain } of await site.staff("money.alerts", {})) {
+        if (!refund) continue;
+        if (canTryAgain) await site.staff("money.refund_again", { refund });
+        else if (given.has(refund)) await site.staff("money.refund_is_done", { refund });
+      }
     }
     await site.advance(5 * day);
     const { bank, ours } = await checkBooks(site);
@@ -209,17 +210,19 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     );
     const disputed = sum(back.filter(({ why }) => why === "dispute"));
     expect(sum(back) + sum(transfersOf(marks))).toBeLessThanOrEqual(due + disputed);
-    // What the site's own reports list is what each payment says that went back.
+    // The payment reserves both completed refunds and unresolved transfers.
     const time = { from: null, until: null, accountId: null, cursor: null };
     const isBeyond = new Set(beyond.map(({ payment }) => payment));
     const { items } = await site.call("payments.all", time);
-    for (const { refunded, refunds } of items.filter(({ id }) => !isBeyond.has(id)))
-      expect(sum(refunds.map(({ amount }) => ({ minorUnits: amount.$money[0] })))).toBe(
-        refunded?.$money[0] ?? 0,
-      );
-    const silent = await site.rows(`SELECT id FROM payments_refunds r WHERE state <> 'done'
-    AND NOT EXISTS (SELECT 1 FROM payments_attention WHERE solved_at IS NULL
-      AND alert ->> 'refund' = r.id)`);
-    expect(silent).toEqual([]);
+    for (const { id, refunded, refunds } of items.filter(({ id }) => !isBeyond.has(id))) {
+      const payment = await site.staff("money.payment", { id });
+      const held = payment.refunds.filter(({ state }) => state !== "done" && state !== "won");
+      for (const one of held)
+        expect(payment.alerts).toContainEqual(
+          expect.objectContaining({ refund: one.id, canTryAgain: false }),
+        );
+      const total = [...refunds, ...held].reduce((sum, { amount }) => sum + amount.$money[0], 0);
+      expect(total).toBe(refunded?.$money[0] ?? 0);
+    }
   },
 );

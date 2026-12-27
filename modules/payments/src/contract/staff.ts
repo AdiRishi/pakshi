@@ -99,7 +99,7 @@ const Alerts = Schema.Array(
     subscription: Text,
     /** The money that should go back, for `money.refund_is_done` and `money.refund_again`. */
     refund: Text,
-    /** The provider can be asked again. It can't for money that staff took themselves. */
+    /** A restored refund or a payment taken by hand needs staff verification instead of a retry. */
     canTryAgain: Schema.Boolean,
     /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */
     isUncounted: Schema.Boolean,
@@ -433,7 +433,7 @@ export const money = contract("money", {
       thing: "payment",
     }),
     refund_was_marked: operation({
-      says: "Says that what the provider gave back was the refund that staff had marked. Pakshi sends the other one.",
+      says: "Says that what the provider gave back was the refund that staff had marked. The other refund is still due.",
       input: { about: Schema.String },
       output: Schema.Void,
       who: refunding,

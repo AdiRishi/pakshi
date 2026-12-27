@@ -118,6 +118,8 @@ export const en = {
     "Give it back another way, for example by bank transfer, and then say at the payment that it's done.",
   "alert.refund_unseen":
     "Money has to go back to the buyer, and that needs somebody. Whoever sees money finds it under Payments.",
+  "alert.refund_restored":
+    "Pakshi can't confirm whether {amount} went back after the backup. Check the payment provider and bank records before issuing any refund. Mark it as refunded only after you verify the transfer.",
   "alert.refund_unclear":
     "{amount} should go back, and Pakshi can't tell whether it did. It keeps looking.",
   "alert.refund_short":
@@ -197,7 +199,7 @@ export const en = {
   "pretend.leave": "Go back without paying",
   "pretend.over": "This page is closed.",
   "note.was_marked":
-    "{staff} says that the {amount} from {provider} was for the refund that was marked as given back. The buyer still has to get the other {amount}, so Pakshi sends it now.",
+    "{staff} says that the {amount} from {provider} was for the refund that was marked as given back. The other {amount} is still due.",
   "alert.which_refund":
     "Somebody gave {amount} back at {provider}, and two refunds of this payment have that amount.",
   "alert.markedOne": "One is from {moment}, and it was marked as given back before.",
