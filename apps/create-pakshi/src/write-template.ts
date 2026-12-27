@@ -29,6 +29,7 @@ const installed = async (dependencies: Manifest["dependencies"]) =>
 const site = await readManifest(starter);
 const newSite: Manifest = {
   ...site,
+  scripts: { ...site.scripts, test: "vitest run" },
   dependencies: await installed(site.dependencies),
   devDependencies: await installed(site.devDependencies),
 };

@@ -41,7 +41,8 @@
     },
     "test": {
       "dependsOn": ["compile"],
-      "env": ["CI"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tooling/testing/src/test-args.ts"],
+      "env": ["CI", "PAKSHI_TEST_ARGS"]
     },
     "dev": {
       "dependsOn": ["^compile"],

@@ -4,7 +4,7 @@
   "description": "Tests that run whole sites, in a browser and from Node.",
   "type": "module",
   "scripts": {
-    "test": "playwright install chromium --only-shell && vitest run ${E2E_SHARD:+--shard=$E2E_SHARD}",
+    "test": "playwright install chromium --only-shell && node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p app"
   },
   "devDependencies": {

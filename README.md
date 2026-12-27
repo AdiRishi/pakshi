@@ -62,7 +62,7 @@ Worker line numbers can refer to transformed code. In Node, you can also select 
 
 `test:files` matches paths inside each package. For example, `pnpm test:files shop` finds files named after the shop but skips the tests in `modules/shop`. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails. Some tests live outside the level folders, so use `pnpm test` for the whole suite.
 
-Turbo includes the file and name filters in its cache key. A new filter can trigger recompilation. Repeating the same command can reuse the build. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
+These commands include filters in the test cache key. Changing the filter reuses compiled packages. Pass test arguments through `pnpm test`. Passing them directly to `turbo run test --` also changes every compile key. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
 
 Under Turbo, the simulated Runtime tests use the compiled Worker. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
 

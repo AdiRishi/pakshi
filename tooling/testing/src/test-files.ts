@@ -1,7 +1,8 @@
-import { spawnSync } from "node:child_process";
 import { hash } from "node:crypto";
 import { globSync, readFileSync } from "node:fs";
 import { normalize, sep } from "node:path";
+
+import { runTests } from "./test.ts";
 
 const [argument, ...args] = process.argv.slice(2);
 const check = argument === "--check";
@@ -54,18 +55,16 @@ if (argument === "--case") {
   selection = [filter];
 }
 
-const silent = [...workspaces].filter(
-  (workspace) => !JSON.parse(readFileSync(`${workspace}/package.json`, "utf8")).scripts?.test,
-);
-if (silent.length) {
-  console.error(`Nobody runs these tests. Add a "test" script to package.json of:`);
-  for (const workspace of silent) console.error(`- ${workspace}`);
+const runner = "node ../../tooling/testing/src/test-args.ts";
+const unsupported = [...workspaces].filter((workspace) => {
+  const { scripts } = JSON.parse(readFileSync(`${workspace}/package.json`, "utf8"));
+  return !scripts?.test?.includes(runner);
+});
+if (unsupported.length) {
+  console.error(`Use "${runner} vitest run" in the test script to support test filters:`);
+  for (const workspace of unsupported) console.error(`- ${workspace}`);
   process.exitCode = 1;
 } else if (!check) {
   const packages = [...workspaces].map((workspace) => `--filter=./${workspace}`);
-  const result = spawnSync("turbo", ["run", "test", ...packages, "--", ...selection], {
-    stdio: "inherit",
-  });
-  if (result.error) throw result.error;
-  process.exitCode = result.status ?? 1;
+  runTests(packages, selection);
 }

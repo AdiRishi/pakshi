@@ -11,7 +11,7 @@
   },
   "scripts": {
     "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-bundle/dist/local-worker.js dist/ && cp node_modules/@repo/runtime-bundle/dist/texts.json dist/ && cp src/test-worker.js dist/ && cp -r node_modules/@repo/runtime-bundle/dist/studio-files dist/",
-    "test": "vitest run",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {

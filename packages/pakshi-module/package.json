@@ -25,7 +25,7 @@
   },
   "scripts": {
     "compile": "build-package",
-    "test": "vitest run",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests && node tests/types/check.ts"
   },
   "devDependencies": {
