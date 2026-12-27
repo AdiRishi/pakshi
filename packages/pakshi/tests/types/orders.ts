@@ -1,0 +1,21 @@
+import type { OpenedOrder, Order } from "pakshi";
+import { expectTypeOf } from "vitest";
+
+import type { Answer } from "../../src/calling/calls.ts";
+import { site } from "../blocks-site/site.ts";
+
+expectTypeOf<NonNullable<Answer<"orders.one">>>().toEqualTypeOf<Order>();
+expectTypeOf<NonNullable<Answer<"shop.orders.get">>>().toEqualTypeOf<OpenedOrder>();
+
+const order = await site.system.shop.orders.get({ id: "order-1" });
+const receipt = await site.shop.orders.get({ link: "receipt-link" });
+expectTypeOf(order).toEqualTypeOf<Order | null>();
+expectTypeOf(receipt).toEqualTypeOf<OpenedOrder | null>();
+
+if (receipt) {
+  expectTypeOf(receipt).not.toHaveProperty("buyer");
+  expectTypeOf(receipt).not.toHaveProperty("accountId");
+}
+
+// @ts-expect-error A visitor needs the receipt link to look up an order.
+await site.shop.orders.get({ id: "order-1" });
