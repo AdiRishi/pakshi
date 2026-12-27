@@ -83,7 +83,10 @@ export function Search() {
           items: [
             ...items.map((item) => ({
               id: idOf(item),
-              label: item.label,
+              label:
+                item.replacement && item.replacement.label !== item.label
+                  ? `${item.label} · ${item.replacement.label}`
+                  : item.label,
               icon: <item.icon aria-hidden />,
               onAction: () => go(linkTo(item)),
             })),

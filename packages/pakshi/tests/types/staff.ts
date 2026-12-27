@@ -47,6 +47,11 @@ school.tile("journal-count", {
 defineSite({
   ...definition,
   studio: {
+    replace: [
+      { screen: { collection: "attendance" }, page: "register" },
+      // @ts-expect-error Studio cannot replace a hidden collection.
+      { screen: { collection: "journals" }, page: "notes" },
+    ],
     menu: [
       { collection: "attendance" },
       // @ts-expect-error Studio cannot open a hidden collection from the menu.
@@ -98,5 +103,13 @@ defineSite({
         opensOn: { group: "Teaching", items: [{ collection: "attendance" }] },
       },
     },
+  },
+});
+
+defineSite({
+  ...definition,
+  studio: {
+    // @ts-expect-error Staff settings cannot be replaced.
+    replace: [{ screen: "settings", page: "team" }],
   },
 });

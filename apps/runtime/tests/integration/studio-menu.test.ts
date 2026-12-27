@@ -87,6 +87,18 @@ it("opens the same pages for a teacher and the owner looking as that teacher", a
   expect(await owner.call("studio.open", {})).toMatchObject({ opensOn: null, menu: studio.menu });
 });
 
+it("only replaces a list for staff who can open both the list and the custom page", async () => {
+  const screen = { collection: "visits" };
+  const replace = [{ screen, page: "plan" }];
+  await openSite({ ...school, studio: { menu: [screen], replace } });
+  const owner = await openAsOwner();
+  expect(await owner.call("studio.open", {})).toMatchObject({ replace });
+  const teacher = await openAsColleague(owner, "Tom", "teacher");
+  expect(await teacher.call("studio.open", {})).toMatchObject({ menu: [], replace: [] });
+  const helper = await openAsColleague(owner, "Hana", "helper");
+  expect(await helper.call("studio.open", {})).toMatchObject({ menu: [screen], replace: [] });
+});
+
 it("drops the landing page and its group when a role loses access", async () => {
   const plan = { page: "plan" };
   const teacher = { opensOn: plan, menu: [{ group: "Teaching", items: [plan] }] };

@@ -19,7 +19,7 @@ function said(item: StudioMenuItem) {
 
 /** The menu that a site writes for Studio, and its own names for the pages there. */
 export function checkStudio(site: Checked) {
-  const { names = {}, menu, byRole = {} } = site.studio ?? {};
+  const { names = {}, menu, replace = [], byRole = {} } = site.studio ?? {};
   const { collections, handlers } = site;
   const seen = {
     ...site,
@@ -74,9 +74,20 @@ export function checkStudio(site: Checked) {
   const roles = new Set(["owner", ...starterRoles, ...Object.keys(site.roles ?? {})]);
   const named = studioPages.filter((page) => names[page] !== undefined);
   const sameName = findTwice(Object.values(names));
+  const repeated = findTwice(replace.map(({ screen }) => said(screen)));
   return [
     ...named.flatMap((page) => missing("studio.names", page)),
     ...checkMenu("studio.menu", menu),
+    ...replace.flatMap(({ screen, page }) => [
+      ...checkItem("studio.replace", screen),
+      ...checkItem("studio.replace", { page }),
+      ...(typeof screen !== "string" && collections[screen.collection]?.made === "single"
+        ? [`studio.replace has ${said(screen)}, which opens an editor. Choose a list instead.`]
+        : []),
+    ]),
+    ...(repeated === undefined
+      ? []
+      : [`studio.replace has ${repeated} twice. Choose one page for it.`]),
     ...Object.entries(byRole).flatMap(([role, { opensOn, menu }]) => {
       const place = `studio.byRole.${role}`;
       return [

@@ -16,6 +16,7 @@ export {
   SiteTextsSchema,
   StudioMenuEntry,
   StudioMenuItem,
+  StudioReplacement,
   StudioSchema,
 } from "./site/site-schema.ts";
 export { describeIssue, strictly } from "./strictly.ts";

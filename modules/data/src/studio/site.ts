@@ -189,6 +189,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         return named !== undefined && opens(page) ? [[page, named]] : [];
       }),
     ),
+    replace: (studio?.replace ?? []).filter(
+      ({ screen, page }) => isTheirs(screen) && isTheirs({ page }),
+    ),
     menu: menu?.flatMap(entriesFor) ?? null,
     opensOn: opensOn !== null && isTheirs(opensOn) ? opensOn : null,
   };

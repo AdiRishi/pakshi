@@ -5,6 +5,7 @@ import {
   RecordsViewSchema,
   StudioMenuEntry,
   StudioMenuItem,
+  StudioReplacement,
 } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
@@ -169,6 +170,7 @@ export const studio = contract("studio", {
         menu: Schema.NullOr(Schema.Array(StudioMenuEntry)),
         /** Where a visit without a direct link starts. `null` for Home. */
         opensOn: Schema.NullOr(StudioMenuItem),
+        replace: Schema.Array(StudioReplacement),
       }),
       who: { staff: { can: "any staff" } },
       reads: true,

@@ -7,6 +7,7 @@ import {
 import type { Place, PlaceGroup } from "@repo/ui";
 import {
   Link,
+  trimPathRight,
   useLocation,
   useMatches,
   useRouter,
@@ -24,7 +25,7 @@ import {
 import { useMemo } from "react";
 
 import { useWords } from "../i18n/words.ts";
-import { arrange, firstPage } from "./arrange.ts";
+import { arrange, findPage } from "./arrange.ts";
 import { useCan } from "./me.ts";
 import { useSite, type Collection, type Site } from "./site.ts";
 import { useWaiting, type Waits } from "./waiting.ts";
@@ -59,6 +60,7 @@ export interface MenuItem {
   readonly icon: LucideIcon;
   /** A page of Studio's own, by the name that a site has for it in its menu. */
   readonly page?: StudioPage;
+  readonly replacement?: { readonly page: string; readonly label: string };
   /** Where something can wait for staff. The menu says how much does. */
   readonly waits?: Waits;
 }
@@ -121,7 +123,11 @@ export const contextFor = (site: Site, can: PageContext["can"]): PageContext => 
 
 /** Everything that this person can open, in the order of the parts. */
 export function useMenuItems(): readonly MenuItem[] {
-  return useItemsFor(usePageContext());
+  return useItemsFor(usePageContext()).items;
+}
+
+export function useFirstPage() {
+  return useItemsFor(usePageContext()).first;
 }
 
 /** What the pages are called: in the words of the business, or else in those of Studio. */
@@ -143,7 +149,7 @@ export function useNewOne() {
   };
 }
 
-function useItemsFor(context: PageContext): readonly MenuItem[] {
+function useItemsFor(context: PageContext) {
   const names = usePageNames();
   const language = useWords({ en: "en", fr: "fr" } as const);
   const { routesById } = useRouter();
@@ -153,7 +159,20 @@ function useItemsFor(context: PageContext): readonly MenuItem[] {
         ? []
         : (staticData?.menu?.({ ...context, names, language }) ?? []),
     );
-    return parts.flatMap((part) => items.filter((item) => item.part === part));
+    const all = parts.flatMap((part) => items.filter((item) => item.part === part));
+    const first = findPage(all, context.site.opensOn);
+    if (!context.site.replace.length) return { all, first, items: all };
+
+    // A site can still name the custom page explicitly in a role's menu or landing page.
+    const destinations = new Map(all.map((item) => [item, item]));
+    for (const { screen, page } of context.site.replace) {
+      const original = findPage(all, screen);
+      const custom = findPage(all, { page });
+      if (!original || !custom) continue;
+      destinations.set(original, { ...original, replacement: { page, label: custom.label } });
+      destinations.delete(custom);
+    }
+    return { all, first, items: [...destinations.values()] };
   }, [routesById, context, names, language]);
 }
 
@@ -202,18 +221,23 @@ export const linkTo = ({ link }: Pick<MenuItem, "link">) => link as LinkProps;
 export const linkToBegin = ({ link }: Beginning) => link() as LinkProps;
 
 /** The menu in groups. An owner opens the one for the website, and an editor sees all of its pages. */
-export const useMenu = () => useMenuFor(usePageContext()).places;
+export const useMenu = () => useMenuFor(usePageContext());
 
 /** The menu that somebody with other permissions gets. */
 export function useMenuFor(context: PageContext) {
-  const items = useItemsFor(context);
+  const { items, all, first } = useItemsFor(context);
   const router = useRouter();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const pathTo = (item: MenuItem) => router.buildLocation(linkTo(item)).pathname;
+  const replacement = Object.keys(search).some((key) => key !== "as")
+    ? undefined
+    : items.find((item) => item.replacement && pathTo(item) === trimPathRight(pathname))
+        ?.replacement;
   const { allProducts, daily, website, reports } = useWords(words);
   const names = usePageNames();
 
   const isHere = (item: MenuItem) => {
-    const to = router.buildLocation(linkTo(item)).pathname;
+    const to = pathTo(item);
     return pathname === to || (item.link.to !== "/" && pathname.startsWith(`${to}/`));
   };
   const countOf = (inside: readonly MenuItem[]) => {
@@ -252,7 +276,7 @@ export function useMenuFor(context: PageContext) {
   const places = context.site.menu
     ? [
         ...items.filter(({ part }) => part === "home").map(placeOf),
-        ...arrange(items, context.site.menu).flatMap(({ group, items: inside }) =>
+        ...arrange(all, context.site.menu).flatMap(({ group, items: inside }) =>
           group === null ? inside.map(placeOf) : inOne(inside, group, Folder),
         ),
         ...items.filter(({ part }) => part === "settings").map(placeOf),
@@ -277,7 +301,8 @@ export function useMenuFor(context: PageContext) {
   // Closing the only group would hide most of what this person has.
   const hasOneGroup = places.filter((place) => "places" in place).length === 1;
   return {
-    firstPageName: firstPage(items, context.site.opensOn)?.label ?? names.home,
+    replacement: replacement?.page,
+    firstPageName: first?.label ?? names.home,
     places: places.map((place) =>
       "places" in place && hasOneGroup ? { ...place, startsOpen: true } : place,
     ),

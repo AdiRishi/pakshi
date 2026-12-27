@@ -15,12 +15,11 @@ function isIt({ page, link: { params = {} } }: Named, wanted: StudioMenuItem) {
     : page === undefined && params["collection"] === wanted.collection;
 }
 
-/** A role can start on a page that is missing from its menu but available through Find. */
-export function firstPage<Item extends Named>(
+export function findPage<Item extends Named>(
   items: readonly Item[],
-  opensOn: StudioMenuItem | null,
+  wanted: StudioMenuItem | null,
 ) {
-  return opensOn === null ? undefined : items.find((item) => isIt(item, opensOn));
+  return wanted === null ? undefined : items.find((item) => isIt(item, wanted));
 }
 
 /**

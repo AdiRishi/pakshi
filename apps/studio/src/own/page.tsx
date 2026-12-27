@@ -58,7 +58,11 @@ async function load(client: QueryClient, name: string) {
 }
 
 export function OwnPage() {
-  const { page: name } = route.useParams();
+  const { page } = route.useParams();
+  return <SitePage name={page} />;
+}
+
+export function SitePage({ name }: { name: string }) {
   const { pages } = useSite();
   const page = pages.find((one) => one.name === name);
   const query = useQuery({
