@@ -152,6 +152,7 @@ export const migrations: Migrations = [
       kind TEXT NOT NULL CHECK (kind IN ('asked', 'undelivered', 'dispute', 'dashboard')),
       cause TEXT NOT NULL, target TEXT, once TEXT, asked INTEGER,
       state TEXT NOT NULL CHECK (state IN ('asked', 'processing', 'done', 'failed', 'by_hand')),
+      generation INTEGER NOT NULL CHECK (generation >= 0),
       name TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0,
       look_at INTEGER, created_at INTEGER NOT NULL, done_at INTEGER,
       counts_at INTEGER, failures INTEGER NOT NULL DEFAULT 0,

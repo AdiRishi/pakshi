@@ -559,6 +559,157 @@ it("counts a refund once if staff mark it before the provider lists it", async (
   await booksAgree(site);
 });
 
+async function refusedRefund() {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ title: "Pottery lesson", amount: 2400 });
+  await site.bank.feel({ refunds: "refused" });
+  await refund(site, id);
+  const [alert] = await site.staff("money.alerts", {});
+  assert(alert?.refund && alert.canTryAgain);
+  return { site, buyer, id, request: { refund: alert.refund } };
+}
+
+it("does not pay another £24 after a restore loses the staff record of a bank transfer", async () => {
+  const { site, buyer, id, request } = await refusedRefund();
+  const restore = await site.backUp();
+  await site.staff("money.refund_is_done", request);
+  expect((await site.staff("money.payment", { id })).isBack).toBe(true);
+
+  await restore();
+  await site.bank.feel({ refunds: "done" });
+  await buyer.refund(id);
+  await site.advance(7 * day);
+  expect(await wentBack(site)).toEqual([]);
+  expect(await buyer.payment(id)).toMatchObject({ status: "refunded", refunded: money(2400) });
+  expect(await reported(site)).toEqual({ file: [], refunds: [] });
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isBack: false,
+    left: money(0),
+    refunds: [{ id: request.refund, amount: money(2400), state: "by_hand" }],
+    alerts: [{ ...request, canTryAgain: false }],
+  });
+
+  await site.staff("money.refund_is_done", request);
+  const restoredCompletion = await site.backUp();
+  await restoredCompletion();
+  await site.advance(2 * day);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isBack: true,
+    refunds: [{ id: request.refund, amount: money(2400), state: "done" }],
+    story: expect.arrayContaining([
+      expect.objectContaining({ words: expect.stringContaining("Mira") }),
+    ]),
+    alerts: [],
+  });
+  expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+  expect(await wentBack(site)).toEqual([]);
+});
+
+it("blocks stale staff retries before recovery runs and through a second restore", async () => {
+  const { site, id, request } = await refusedRefund();
+  const other = await browserOf(site, "ben").buy({ amount: 1200 });
+  const restore = await site.backUp();
+  await restore();
+  await site.bank.feel({ refunds: "done", answers: false });
+  const held = async () => {
+    const [alert] = await site.staff("money.alerts", {});
+    assert(alert);
+    expect(alert).toMatchObject({ ...request, payment: id, canTryAgain: false });
+    await expect(site.staff("money.solved", { about: alert.about })).rejects.toMatchObject({
+      code: "condition",
+    });
+    await expect(site.staff("money.refund_again", request)).rejects.toMatchObject({
+      code: "condition",
+    });
+  };
+  await held();
+  await site.advance(day);
+  const resume = await site.backUp();
+  await resume();
+  await held();
+
+  await site.bank.feel({ answers: true });
+  await refund(site, other);
+  await site.advance(7 * day);
+  await held();
+  expect(await wentBack(site)).toEqual([1200]);
+  expect((await site.staff("money.payment", { id: other })).isBack).toBe(true);
+});
+
+it("recognizes a provider retry completed after the backup without paying it again", async () => {
+  const { site, id, request } = await refusedRefund();
+  const restore = await site.backUp();
+  await site.bank.feel({ refunds: "done" });
+  await site.staff("money.refund_again", request);
+  await site.settleDown();
+  expect(await wentBack(site)).toEqual([2400]);
+
+  await restore();
+  await site.advance(2 * day);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isBack: true,
+    refunds: [{ id: request.refund, state: "done" }],
+    alerts: [],
+  });
+  expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+  expect(await wentBack(site)).toEqual([2400]);
+});
+
+it("keeps a restored refund open when a separate dashboard refund has the same amount", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ amount: 4800 });
+  await site.bank.feel({ refunds: "refused" });
+  await refund(site, id, { amount: 2400, once: "first" });
+  const [alert] = await site.staff("money.alerts", {});
+  assert(alert?.refund);
+  const restore = await site.backUp();
+  const [paid] = await site.bank.payments();
+  assert(paid);
+  await site.bank.takeBack(paid.reference, "refund", 2400);
+  await restore();
+  await site.advance(2 * day);
+
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isBack: false,
+    left: money(0),
+    alerts: expect.arrayContaining([
+      expect.objectContaining({ refund: alert.refund, canTryAgain: false }),
+    ]),
+  });
+  expect((await reported(site)).refunds).toEqual([money(2400)]);
+  expect(await wentBack(site)).toEqual([2400]);
+});
+
+it("settles a held refund when the bank later confirms the exact transfer", async () => {
+  let visible = false;
+  const site = await openSite({
+    bankIs: (provider) => ({
+      history: null,
+      lookRefund: (asked) => (visible ? provider.lookRefund(asked) : Effect.succeed(null)),
+    }),
+  });
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ amount: 2400 });
+  await site.bank.feel({ refunds: "refused" });
+  await refund(site, id);
+  const restore = await site.backUp();
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(day);
+  const [transfer] = await site.bank.refunds();
+  assert(transfer);
+  await restore();
+  await site.advance(day);
+  expect((await site.staff("money.payment", { id })).isBack).toBe(false);
+
+  visible = true;
+  await notify(site, { id: transfer.id });
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id })).toMatchObject({ isBack: true, alerts: [] });
+  expect(await wentBack(site)).toEqual([2400]);
+});
+
 it("sends nothing after staff gave it back, whatever a try from before a restore came to", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");

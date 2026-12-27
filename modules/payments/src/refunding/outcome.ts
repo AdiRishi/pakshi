@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
+import type { Alert } from "../books/story.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import type { Amount, Reason, RefundStanding } from "../provider/index.ts";
 import { refundCurrencyError } from "../providers.ts";
@@ -49,21 +50,32 @@ export const later = Effect.fnUntraced(function* (row: Refund, said: string) {
     );
 });
 
+const waitForStaff = Effect.fnUntraced(function* (
+  row: Refund,
+  alert: Extract<Alert, { _tag: "refund_restored" | "refund_by_hand" }>,
+) {
+  const { refunds, alertStaff } = yield* Books;
+  yield* refunds.update(row.id, { state: "by_hand", lookAt: null, countsAt: null });
+  yield* alertStaff(refundAlert(row.id), { payment: row.source }, alert);
+});
+
+export const holdRestored = (row: Refund) =>
+  waitForStaff(row, { _tag: "refund_restored", refund: row.id, amount: sumOf(row) });
+
 /** `account` is the one that has the money, if the keys are for another one. */
 export const byHand = Effect.fnUntraced(function* (
   row: Refund,
   provider: string,
   account: string | null = null,
 ) {
-  const { refunds, alertStaff } = yield* Books;
-  // It went back already, and staff would give it back a second time.
-  if (row.state === "done") return yield* refunds.update(row.id, { lookAt: null });
-  yield* refunds.update(row.id, { state: "by_hand", lookAt: null, countsAt: null });
-  yield* alertStaff(
-    refundAlert(row.id),
-    { payment: row.source },
-    { _tag: "refund_by_hand", refund: row.id, amount: sumOf(row), provider, account },
-  );
+  if (row.state === "done") return yield* (yield* Books).refunds.update(row.id, { lookAt: null });
+  yield* waitForStaff(row, {
+    _tag: "refund_by_hand",
+    refund: row.id,
+    amount: sumOf(row),
+    provider,
+    account,
+  });
 });
 
 /** Writes down what the provider says about a refund that it knows. */

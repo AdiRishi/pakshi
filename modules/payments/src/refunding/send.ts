@@ -4,7 +4,7 @@ import { Books } from "../books/books.ts";
 import type { Refund } from "../books/rows.ts";
 import { Providers } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
-import { byHand, fail, later, record, sumOf, writeAnswer } from "./outcome.ts";
+import { byHand, fail, holdRestored, later, record, sumOf, writeAnswer } from "./outcome.ts";
 import { compareTakenBack } from "./taken-back.ts";
 
 /** Asks the provider to give one part of the money back, or looks how that went. */
@@ -34,7 +34,8 @@ const send = Effect.fnUntraced(function* (row: Refund) {
     return yield* writeAnswer(row, byHand(row, provider.name, attempt.account));
   if (!provider.refunds || attempt.reference === null)
     return yield* writeAnswer(row, byHand(row, provider.name));
-  if (row.state === "asked" || row.state === "failed") {
+  const restored = row.state !== "done" && (yield* refunds.restored(row));
+  if (!restored && (row.state === "asked" || row.state === "failed")) {
     // Somebody can have given it back in the provider's dashboard since the last try.
     const gone = yield* compareTakenBack(attempt).pipe(
       Effect.as(null),
@@ -44,21 +45,24 @@ const send = Effect.fnUntraced(function* (row: Refund) {
     if (!(yield* refunds.isStill(row))) return false;
   }
   const asked = { id: row.name, payment: attempt.reference, amount: sumOf(row) };
-  // What went back already is only looked at, so that it can't go back a second time.
-  const standing = yield* (
-    row.state === "done" ? provider.lookRefund(asked) : provider.refund(asked)
+  const result = yield* (
+    restored || row.state === "done" ? provider.lookRefund(asked) : provider.refund(asked)
   ).pipe(Effect.result);
-  if (standing._tag === "Success")
+  if (result._tag === "Failure")
     return yield* writeAnswer(
       row,
-      standing.success
-        ? record(row, standing.success, provider.name)
-        : Effect.asVoid(refunds.update(row.id, { lookAt: null })),
+      result.failure._tag === "ProviderUnclear"
+        ? later(row, result.failure.message)
+        : fail(row, { because: "refused", said: result.failure.message }),
     );
+  const standing = result.success;
+  // The provider can't rule out a separate bank transfer after the backup.
+  if (restored && (!standing || standing.state === "failed"))
+    return yield* writeAnswer(row, holdRestored(row));
   return yield* writeAnswer(
     row,
-    standing.failure._tag === "ProviderUnclear"
-      ? later(row, standing.failure.message)
-      : fail(row, { because: "refused", said: standing.failure.message }),
+    standing
+      ? record(row, standing, provider.name)
+      : Effect.asVoid(refunds.update(row.id, { lookAt: null })),
   );
 });

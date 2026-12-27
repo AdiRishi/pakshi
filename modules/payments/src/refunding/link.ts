@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Books } from "../books/books.ts";
+import { Books, restoreGeneration } from "../books/books.ts";
 import type { Attempt, Cause, Refund } from "../books/rows.ts";
 import type { Amount, PaymentProvider } from "../provider/index.ts";
 import { lookRefund } from "../providers.ts";
@@ -67,7 +67,9 @@ export const linkToOurs = Effect.fnUntraced(function* (
 ) {
   const { sql, refunds, solved } = yield* Books;
   const isMarked = sql`state = 'done' AND counts_at IS NOT NULL AND amount = ${amount.minorUnits}`;
+  // An equal amount on this payment cannot identify a transfer lost in a restore.
   const ours = yield* refunds.find(sql`attempt_id = ${attempt.id}
+    AND (generation = (${restoreGeneration(sql)}) OR id = ${marking})
     AND kind IN ('asked', 'undelivered') AND (state IN ('asked', 'failed', 'by_hand')
       OR ${cause._tag === "dashboard" ? isMarked : sql`0`})`);
   const known = ours.map((row) => ({ row, said: sent.get(row.id) }));

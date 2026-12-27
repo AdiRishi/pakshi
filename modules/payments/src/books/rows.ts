@@ -311,6 +311,8 @@ export const Attempt = Schema.Struct({
 export type Attempt = typeof Attempt.Type;
 
 export const Refund = Schema.Struct({
+  /** A restore can lose a manual transfer made after this request. */
+  generation: Schema.Int,
   id: Schema.String,
   /** The refunds of one decision have the same. */
   request: Schema.String,
@@ -385,10 +387,10 @@ export const newAttempt = (
 /** Money that Pakshi gives back, and that it hasn't asked the provider for. */
 export const newRefund = (
   refund: Given<
-    Omit<Refund, "name" | "countsAt">,
+    Omit<Refund, "name" | "countsAt" | "generation">,
     "target" | "once" | "asked" | "state" | "tries" | "failures" | "doneAt" | "took"
   >,
-): Refund => ({
+): Omit<Refund, "generation"> => ({
   name: refund.id,
   target: null,
   once: null,

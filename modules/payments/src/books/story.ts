@@ -110,6 +110,7 @@ export const Alert = Schema.TaggedUnion({
     reference: Text,
   },
   refund_failed: { refund: Text, amount: Amount, reason: Reason, triesAgain: Schema.Boolean },
+  refund_restored: { refund: Text, amount: Amount },
   refund_unclear: { refund: Text, amount: Amount, said: Text },
   /** The provider gave back another amount than it was asked for. `amount` is what is missing. */
   refund_short: { refund: Text, amount: Amount, gave: Amount, asked: Amount, provider: Text },

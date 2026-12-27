@@ -13,6 +13,7 @@ import { Providers } from "../providers.ts";
 import { askFirst } from "../refunding/ask-first.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
+import { holdRestored, sumOf } from "../refunding/outcome.ts";
 import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { wayOf } from "../rules/by-hand.ts";
@@ -190,8 +191,14 @@ const sendAgain = Effect.fnUntraced(function* (id: string) {
 export const refundAgain = Effect.fnUntraced(function* (
   input: InputOf<typeof money, "refund_again">,
 ) {
-  const { id } = yield* openRefund(input.refund);
-  yield* sendAgain(id);
+  const { refunds } = yield* Books;
+  const refund = yield* openRefund(input.refund);
+  if (yield* refunds.restored(refund))
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said("alert.refund_restored", { amount: sumOf(refund) }),
+    );
+  yield* sendAgain(refund.id);
 });
 
 /** What the provider gave back counts for the marked refund, and the other one is owed again. */
@@ -211,7 +218,8 @@ export const refundWasMarked = Effect.fnUntraced(function* ({
   // The bookkeeper may have a file with the marked one, so it stays on that day.
   yield* refunds.update(taken.id, { took, countsAt: marked.countsAt });
   yield* refunds.update(marked.id, { countsAt: null });
-  yield* sendAgain(owed.id);
+  if (yield* refunds.restored(owed)) yield* holdRestored(owed);
+  else yield* sendAgain(owed.id);
   yield* noLongerInDoubt(marked.id);
   yield* note(
     { payment: found.payment },

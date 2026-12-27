@@ -101,11 +101,14 @@ const lookAtMoney = Effect.fnUntraced(function* ({ id, state }: Attempt) {
   yield* doAt(takenBackJob, id);
 });
 
-const lookAtRefund = Effect.fnUntraced(function* ({ id, state, countsAt }: Refund) {
+const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
+  const { refunds } = yield* Books;
+  const { id, state, countsAt, lookAt } = refund;
   // A bank can send money back after the provider has called the refund done. One that something
   // from outside stands for is over.
-  if (state === "done" && countsAt !== null)
-    yield* (yield* Books).refunds.update(id, { lookAt: yield* Clock.currentTimeMillis });
+  const recheck =
+    state === "done" ? countsAt !== null : lookAt === null && (yield* refunds.restored(refund));
+  if (recheck) yield* refunds.update(id, { lookAt: yield* Clock.currentTimeMillis });
   yield* doAt(sendRefundJob, id);
 });
 
