@@ -17,6 +17,7 @@ import { alertsAbout } from "./alerts.ts";
 import {
   accountOfBuyer,
   contains,
+  heldMemberships,
   membershipLine,
   membershipLines,
   paymentLines,
@@ -27,9 +28,12 @@ import { membershipsTable } from "./lists.ts";
 import { missing } from "./payments.ts";
 
 /** All of them, for whoever chooses many. */
-export const chooseMemberships = Effect.fnUntraced(function* (asked: typeof MembershipsAsked.Type) {
-  const { sql, subscriptions } = yield* Books;
-  const held = sql`(paused = 0 AND paused_until IS NULL AND ${subscriptions.withoutApproval})`;
+export const chooseMemberships = Effect.fnUntraced(function* (
+  asked: typeof MembershipsAsked.Type,
+  holds: typeof heldMemberships = heldMemberships,
+) {
+  const { sql } = yield* Books;
+  const held = sql`(paused = 0 AND paused_until IS NULL AND ${yield* holds})`;
   const shown = {
     running: sql`state IN ('active', 'waiting')`,
     failing: sql`failed_at IS NOT NULL AND state = 'active' AND renews = 1
@@ -52,10 +56,11 @@ export const searchMemberships = Effect.fnUntraced(function* (
 ) {
   const { sql, subscriptions } = yield* Books;
   const { search, show, where = {} } = asked;
-  const chosen = yield* chooseMemberships(asked);
+  const holds = yield* Effect.cached(heldMemberships);
+  const chosen = yield* chooseMemberships(asked, holds);
   const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
   const rows = inOrderOf(ids, yield* subscriptions.find(isOneOf(sql, "id", ids)));
-  return { items: yield* membershipLines(rows), nextCursor, total, seen };
+  return { items: yield* membershipLines(rows, holds), nextCursor, total, seen };
 });
 
 export const showMembership = Effect.fnUntraced(function* ({

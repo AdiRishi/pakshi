@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
-import { chargesAlone, Providers, providerNameFor } from "../providers.ts";
+import { automaticRenewals, providerNameFor } from "../providers.ts";
 import { graceDays, isPaidUp, nextStep, noticeFor } from "../rules/renewals.ts";
 
 const byLink = { kind: "by_link" } as const;
@@ -15,15 +15,18 @@ export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
   if (isPaidUp(one)) return { kind: "paid" } as const;
   if (!one.renews || one.replacedBy !== null) return { kind: "off" } as const;
   if (!one.method) return byLink;
+  const name = yield* providerNameFor(one.currency);
+  if (name !== one.provider) return byLink;
+  const terms = yield* automaticRenewals(name, one.currency);
+  if (!terms || (terms.account !== null && terms.account !== one.account)) return byLink;
+  if (terms.most !== null && one.price > terms.most) return byLink;
+
   const { attempts } = yield* Books;
   if (one.approvedBy === null || !(yield* attempts.hasCurrentApproval(one.approvedBy)))
     return { kind: "held" } as const;
   if (one.needsBuyer) return byLink;
-  const name = yield* providerNameFor(one.currency);
-  const provider = yield* (yield* Providers).get(name);
-  if (name !== one.provider || provider.account !== one.account) return byLink;
-  const alone = chargesAlone(provider, { minorUnits: one.price, currency: one.currency });
-  return alone ? ({ kind: "automatic", takesHours: alone.takesHours } as const) : byLink;
+  if (terms.account === null) return yield* terms.error;
+  return { kind: "automatic", takesHours: terms.takesHours } as const;
 });
 
 export const knownRenewal = (one: Subscription) =>

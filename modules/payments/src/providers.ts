@@ -93,13 +93,32 @@ export const providerNameFor = Effect.fnUntraced(function* (currency: string) {
   });
 });
 
-/** How a provider can charge this amount again without the buyer. `null` if it can't. */
-export function chargesAlone({ renewals }: PaymentProvider, { minorUnits, currency }: Amount) {
+function automaticTerms({ renewals }: PaymentProvider, currency: string) {
   if (renewals.kind === "by_link") return null;
-  const most = renewals.most?.(currency) ?? null;
-  if (most !== null && minorUnits > most) return null;
-  return { takesHours: renewals.takesHours(currency), savesForNothing: renewals.savesForNothing };
+  return {
+    most: renewals.most?.(currency) ?? null,
+    takesHours: renewals.takesHours(currency),
+    savesForNothing: renewals.savesForNothing,
+  };
 }
+
+/** How a provider can charge this amount again without the buyer. `null` if it can't. */
+export function chargesAlone(provider: PaymentProvider, { minorUnits, currency }: Amount) {
+  const terms = automaticTerms(provider, currency);
+  return terms && (terms.most === null || minorUnits <= terms.most) ? terms : null;
+}
+
+/** Missing keys alone cannot turn an automatic agreement into a request for payment. */
+export const automaticRenewals = Effect.fnUntraced(function* (name: string, currency: string) {
+  const { get, about } = yield* Providers;
+  const current = yield* Effect.result(get(name));
+  if (current._tag === "Failure") {
+    if ((yield* about(name))?.renewals === "by_link") return null;
+    return { account: null, most: null, error: current.failure };
+  }
+  const terms = automaticTerms(current.success, currency);
+  return terms && { account: current.success.account, ...terms };
+});
 
 /** A site goes online before its owner has the keys. Until then nothing starts and no place is held. */
 export const checkKeys = Effect.fnUntraced(function* (currency: string) {
