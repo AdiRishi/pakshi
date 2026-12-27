@@ -11,12 +11,13 @@ import {
   useUi,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
 import { ask } from "../api.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
+import { firstPage } from "../shell/arrange.ts";
 import { linkTo, useMayOpen, useMenuItems } from "../shell/menu.tsx";
 import { loadPart } from "../shell/part.ts";
 import { linkToPlace } from "../shell/places.ts";
@@ -32,6 +33,12 @@ const ShopParts = lazy(async () => ({ default: (await shopParts()).ShopParts }))
 const BeforeSelling = lazy(async () => ({ default: (await shopParts()).BeforeSelling }));
 
 export function HomePage() {
+  const { home } = getRouteApi("/studio/").useSearch();
+  const first = firstPage(useMenuItems(), useSite().opensOn);
+  return !home && first ? <Navigate {...linkTo(first)} replace /> : <Home />;
+}
+
+function Home() {
   const { language, timeZone } = useUi();
   const query = useQuery(attentionQuery);
   const day = new Date(useNow()).toLocaleDateString(language, {

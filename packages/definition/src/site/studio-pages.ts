@@ -1,5 +1,5 @@
 import type { Permission } from "./permissions.ts";
-import type { CollectionDefinition } from "./site.ts";
+import type { CollectionDefinition, SiteDefinition } from "./site.ts";
 
 /** The pages of Studio that aren't about one collection. Home and Settings have their place. */
 export const studioPages = [
@@ -71,4 +71,10 @@ export function missingFor(page: StudioPage, site: Seen) {
 export function opensPage(page: StudioPage, site: Seen, may: (needs: Permission) => boolean) {
   const [, needs] = about[page];
   return missingFor(page, site) === undefined && (needs === null || may(needs));
+}
+
+/** The site's choices before applying the permissions of the person or role. */
+export function navigationFor(studio: SiteDefinition["studio"], role: string | undefined) {
+  const own = role === undefined ? undefined : studio?.byRole?.[role];
+  return { menu: own?.menu ?? studio?.menu ?? null, opensOn: own?.opensOn ?? null };
 }

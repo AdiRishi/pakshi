@@ -57,7 +57,7 @@ export type {
   Where,
 } from "./site/site.ts";
 export { domainsIn, isAtDomain, isOpenTo, type Join } from "./site/join.ts";
-export { opensPage, studioPages, type StudioPage } from "./site/studio-pages.ts";
+export { navigationFor, opensPage, studioPages, type StudioPage } from "./site/studio-pages.ts";
 export type { SiteLook } from "./site/look.ts";
 export {
   type Needs,
@@ -68,6 +68,8 @@ export {
   permissionToSee,
   type PressedBy,
   type StaffRights,
+  type StarterRole,
+  starterRoles,
   type Verb,
   withWhatComes,
 } from "./site/permissions.ts";

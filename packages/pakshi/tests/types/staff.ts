@@ -43,3 +43,49 @@ defineSite({
     ],
   },
 });
+
+defineSite({
+  ...definition,
+  roles: { tutor: { label: "Tutor", can: ["attendance.read"] } },
+  studio: {
+    byRole: {
+      tutor: { opensOn: { page: "register" }, menu: [{ collection: "attendance" }] },
+      editor: { opensOn: { collection: "attendance" } },
+      // @ts-expect-error The role was renamed to tutor.
+      teacher: { opensOn: { page: "register" } },
+    },
+  },
+});
+
+defineSite({
+  ...definition,
+  studio: {
+    byRole: {
+      editor: {
+        // @ts-expect-error A hidden collection cannot be a landing page.
+        opensOn: { collection: "journals" },
+        menu: [
+          {
+            group: "Teaching",
+            items: [
+              // @ts-expect-error The collection name is attendance.
+              { collection: "attendence" },
+            ],
+          },
+        ],
+      },
+    },
+  },
+});
+
+defineSite({
+  ...definition,
+  studio: {
+    byRole: {
+      writer: {
+        // @ts-expect-error A group is not a page.
+        opensOn: { group: "Teaching", items: [{ collection: "attendance" }] },
+      },
+    },
+  },
+});

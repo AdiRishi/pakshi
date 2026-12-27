@@ -1,6 +1,10 @@
 import { isOfShop } from "./shop.ts";
 import type { SiteDefinition } from "./site.ts";
 
+/** The roles Pakshi offers besides the owner and the site's own roles. */
+export const starterRoles = ["manager", "packer", "editor", "writer", "bookkeeper"] as const;
+export type StarterRole = (typeof starterRoles)[number];
+
 /** What staff can be allowed to do in the parts of Pakshi itself. */
 export const partPermissions = [
   "website.read",

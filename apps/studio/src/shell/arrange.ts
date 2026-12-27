@@ -15,6 +15,14 @@ function isIt({ page, link: { params = {} } }: Named, wanted: StudioMenuItem) {
     : page === undefined && params["collection"] === wanted.collection;
 }
 
+/** A role can start on a page that is missing from its menu but available through Find. */
+export function firstPage<Item extends Named>(
+  items: readonly Item[],
+  opensOn: StudioMenuItem | null,
+) {
+  return opensOn === null ? undefined : items.find((item) => isIt(item, opensOn));
+}
+
 /**
  * The entries in the order of the site, some of them in a group. Whatever isn't there for this
  * person leaves no gap, and neither does a group with nothing in it.

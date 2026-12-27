@@ -104,6 +104,7 @@ export const words = inLanguages({
     settingsWhy: "Only an owner can change the team and its roles.",
     differentParts: "Different for some of it",
 
+    opensOn: (page: string) => `Studio opens on ${page}.`,
     theirMenu: (role: string) => `What ${role} sees`,
     thisRole: "this role",
     never: (what: readonly string[]) =>
@@ -217,6 +218,7 @@ export const words = inLanguages({
     settingsWhy: "Seul un propriétaire peut changer l'équipe et ses rôles.",
     differentParts: "Autrement pour une partie",
 
+    opensOn: (page) => `Studio s’ouvre sur ${page}.`,
     theirMenu: (role) => `Ce que voit : ${role}`,
     thisRole: "ce rôle",
     never: (what) => `Jamais : ${new Intl.ListFormat("fr", { type: "disjunction" }).format(what)}.`,

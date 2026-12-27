@@ -32,7 +32,11 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
       modules: { visits: siteModule({
         id:"clinic-visits", package:"#visits", studio:{today:{label:"Today", needs:"home.read"}}
       }) },
-      studio: {menu: [{page:"clinic-visits/today"}, {page:"desk"}]},
+      roles: { reception: { label: "Receptionist", can: ["home.read"] } },
+      studio: {
+        menu: [{page:"clinic-visits/today"}, {page:"desk"}],
+        byRole: { reception: { opensOn: {page:"desk"}, menu: [{page:"desk"}] } },
+      },
     });
   `,
   );
@@ -79,6 +83,23 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   const inside = page.frameLocator("main iframe");
   await expect(inside.getByText("Private frame")).toBeVisible();
   await menu.getByRole("link", { name: "Today", exact: true }).click();
+  await expect(inside.getByText("7 patients")).toBeVisible();
+
+  const today = new URL(page.url());
+  today.searchParams.set("as", "reception");
+  await page.goto(new URL("/studio/settings/roles/reception", studio).href);
+  const preview = page.getByRole("list", { name: "What Receptionist sees" });
+  await expect(preview).toContainText("Reception");
+  await expect(preview).not.toContainText("Today");
+  await page.getByRole("button", { name: "See Studio with this role" }).click();
+  await expect(inside.getByText("Private frame")).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Today", exact: true })).toHaveCount(0);
+  const home = menu.getByRole("link", { name: "Home" });
+  await home.click();
+  await expect(home).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(inside.getByText("Private frame")).toBeVisible();
+  await page.goto(today.href);
   await expect(inside.getByText("7 patients")).toBeVisible();
 }, 90_000);
 

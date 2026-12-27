@@ -1,4 +1,4 @@
-import { PermissionSchema } from "@repo/definition/schema";
+import { PermissionSchema, StudioSchema } from "@repo/definition/schema";
 import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -92,6 +92,8 @@ export const team = contract("staff", {
       says: "The roles of this site, and every permission that a role can have.",
       input: {},
       output: Schema.Struct({
+        /** The menu and first page to preview as an owner edits a role. */
+        studio: StudioSchema,
         /** The owner's is the first. Nobody can change that one. */
         roles: Schema.Array(
           Schema.Struct({

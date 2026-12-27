@@ -1,3 +1,4 @@
+import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
@@ -57,6 +58,45 @@ it("gives everybody the menu of the site, without the names of what they may not
   expect(forHana.menu).toEqual([
     { group: "Desk", items: [{ collection: "visits" }, { report: "months" }] },
   ]);
+});
+
+it("opens the same pages for a teacher and the owner looking as that teacher", async () => {
+  const desk = { page: "plan" };
+  const byRole = {
+    teacher: { opensOn: desk, menu: [desk, { page: "class" }, "payments"] },
+    helper: { opensOn: { collection: "visits" } },
+  } as const;
+  await openSite({ ...school, studio: { ...studio, byRole } });
+  const owner = await openAsOwner();
+  const teacher = await openAsColleague(owner, "Tom", "teacher");
+  const preview = createStaffClient({ send: owner.send, asRole: () => "teacher" });
+  for (const person of [teacher, preview]) {
+    const opened = await person.call("studio.open", {});
+    expect(opened.opensOn).toEqual(desk);
+    expect(opened.menu).toEqual([desk]);
+    expect(opened.collections.map(({ name }) => name)).toEqual(["lessons"]);
+    await expect(person.call("studio.page", { name: "class" })).rejects.toMatchObject({
+      code: "not_allowed",
+    });
+  }
+  const helper = await openAsColleague(owner, "Hana", "helper");
+  expect(await helper.call("studio.open", {})).toMatchObject({
+    opensOn: { collection: "visits" },
+    menu: [{ group: "Desk", items: [{ collection: "visits" }, { report: "months" }] }],
+  });
+  expect(await owner.call("studio.open", {})).toMatchObject({ opensOn: null, menu: studio.menu });
+});
+
+it("drops the landing page and its group when a role loses access", async () => {
+  const plan = { page: "plan" };
+  const teacher = { opensOn: plan, menu: [{ group: "Teaching", items: [plan] }] };
+  const site = { ...school, studio: { byRole: { teacher } } };
+  await openSite(site);
+  const owner = await openAsOwner();
+  const tom = await openAsColleague(owner, "Tom", "teacher");
+  expect((await tom.call("studio.open", {})).opensOn).toEqual(plan);
+  await openSite({ ...site, roles: { teacher: { label: "Teacher", can: ["visits.read"] } } });
+  expect(await tom.call("studio.open", {})).toMatchObject({ opensOn: null, menu: [], pages: [] });
 });
 
 it("limits page queries to the reader's lists even when the reader could change them", async () => {

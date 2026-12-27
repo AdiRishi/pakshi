@@ -1,11 +1,12 @@
+import { starterRoles } from "../site/permissions.ts";
 import { isOfShop } from "../site/shop.ts";
-import type { SiteDefinition, StudioMenuItem } from "../site/site.ts";
+import type { SiteDefinition, StudioMenuEntry, StudioMenuItem } from "../site/site.ts";
 import { missingFor, studioPages, type StudioPage } from "../site/studio-pages.ts";
 import { findTwice } from "./find.ts";
 
 type Checked = Pick<
   SiteDefinition,
-  "studio" | "collections" | "accounts" | "payments" | "shop" | "menus"
+  "studio" | "roles" | "collections" | "accounts" | "payments" | "shop" | "menus"
 > &
   Partial<Pick<SiteDefinition, "handlers">>;
 
@@ -18,7 +19,7 @@ function said(item: StudioMenuItem) {
 
 /** The menu that a site writes for Studio, and its own names for the pages there. */
 export function checkStudio(site: Checked) {
-  const { names = {}, menu = [] } = site.studio ?? {};
+  const { names = {}, menu, byRole = {} } = site.studio ?? {};
   const { collections, handlers } = site;
   const seen = {
     ...site,
@@ -30,8 +31,7 @@ export function checkStudio(site: Checked) {
       ? []
       : [`${place} has "${page}", and this site has no ${part}. Leave it out.`];
   };
-  const checkItem = (item: StudioMenuItem) => {
-    const place = "studio.menu";
+  const checkItem = (place: string, item: StudioMenuItem) => {
     if (typeof item === "string") return missing(place, item);
     if ("page" in item)
       return handlers && !handlers.pages?.some(({ name }) => name === item.page)
@@ -56,21 +56,37 @@ export function checkStudio(site: Checked) {
         ]
       : [];
   };
-  const items = menu.flatMap((entry) =>
-    typeof entry !== "string" && "group" in entry ? entry.items : [entry],
-  );
-  const twice = findTwice(items.map(said));
+  const checkMenu = (place: string, entries: readonly StudioMenuEntry[] = []) => {
+    const items = entries.flatMap((entry) =>
+      typeof entry !== "string" && "group" in entry ? entry.items : [entry],
+    );
+    const twice = findTwice(items.map(said));
+    return [
+      ...items.flatMap((item) => checkItem(place, item)),
+      ...entries.flatMap((entry) =>
+        typeof entry !== "string" && "group" in entry && !entry.items.length
+          ? [`The group "${entry.group}" of ${place} has nothing in it. Add items, or remove it.`]
+          : [],
+      ),
+      ...(twice === undefined ? [] : [`${place} has ${twice} twice. Remove one of them.`]),
+    ];
+  };
+  const roles = new Set(["owner", ...starterRoles, ...Object.keys(site.roles ?? {})]);
   const named = studioPages.filter((page) => names[page] !== undefined);
   const sameName = findTwice(Object.values(names));
   return [
     ...named.flatMap((page) => missing("studio.names", page)),
-    ...items.flatMap(checkItem),
-    ...menu.flatMap((entry) =>
-      typeof entry !== "string" && "group" in entry && !entry.items.length
-        ? [`The group "${entry.group}" of studio.menu has nothing in it. Add items, or remove it.`]
-        : [],
-    ),
-    ...(twice === undefined ? [] : [`studio.menu has ${twice} twice. Remove one of them.`]),
+    ...checkMenu("studio.menu", menu),
+    ...Object.entries(byRole).flatMap(([role, { opensOn, menu }]) => {
+      const place = `studio.byRole.${role}`;
+      return [
+        ...(roles.has(role)
+          ? []
+          : [`${place} names an unknown role. Choose one of ${[...roles].join(", ")}.`]),
+        ...(opensOn === undefined ? [] : checkItem(`${place}.opensOn`, opensOn)),
+        ...checkMenu(`${place}.menu`, menu),
+      ];
+    }),
     ...(sameName === undefined
       ? []
       : [`studio.names has "${sameName}" for two pages. Give one of them another name.`]),

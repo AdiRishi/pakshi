@@ -118,7 +118,18 @@ export const StudioMenuEntry = Schema.Union([
   StudioMenuItem,
   Schema.Struct({ group: Name, items: Schema.Array(StudioMenuItem) }),
 ]);
-const Studio = Schema.Struct({
+const StudioMenu = Schema.Array(StudioMenuEntry);
+export const StudioSchema = Schema.Struct({
+  menu: optional(StudioMenu),
+  byRole: optional(
+    Schema.Record(
+      Name,
+      Schema.Struct({
+        opensOn: optional(StudioMenuItem),
+        menu: optional(StudioMenu),
+      }),
+    ),
+  ),
   /** What this business calls the pages, as in `{ people: "Students" }`. */
   names: optional(
     Schema.Struct({
@@ -135,8 +146,6 @@ const Studio = Schema.Struct({
       visits: optional(Name),
     } satisfies { readonly [P in StudioPage]: Schema.Top }),
   ),
-  /** Without it, Studio puts everything into an order of its own. */
-  menu: optional(Schema.Array(StudioMenuEntry)),
 });
 
 const Menu = Schema.Struct({
@@ -317,7 +326,7 @@ export const SiteDefinitionSchema = Schema.Struct({
   ),
   search: optional(Schema.Record(Name, Names)),
   menus: optional(Schema.Record(Name, Menu)),
-  studio: optional(Studio),
+  studio: optional(StudioSchema),
   pages: Schema.Struct({
     signIn: optional(Path),
     /** Where somebody starts who signs in without coming from a page of the site. */

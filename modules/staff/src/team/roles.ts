@@ -3,6 +3,8 @@ import {
   type Permission,
   permissionsIn,
   type SiteDefinition,
+  type StarterRole,
+  starterRoles,
   withWhatComes,
 } from "@repo/definition";
 import { PermissionSchema } from "@repo/definition/schema";
@@ -34,38 +36,19 @@ const owner: Omit<Role, "can"> = {
 /** The roles that a site starts with, for what it has. An owner can change and delete them. */
 function readyRoles(site: SiteDefinition): readonly Role[] {
   const all = [...permissionsIn(site).keys()];
-  const ready: readonly Role[] = [
-    {
-      id: "manager",
-      label: forStaff.said("roles.manager"),
-      help: forStaff.said("roles.managerHelp"),
-      can: all.filter((one) => one !== "settings.edit"),
-    },
-    {
-      id: "packer",
-      label: forStaff.said("roles.packer"),
-      help: forStaff.said("roles.packerHelp"),
-      can: ["orders.fulfil", "stock.edit"],
-    },
-    {
-      id: "editor",
-      label: forStaff.said("roles.editor"),
-      help: forStaff.said("roles.editorHelp"),
-      can: ["website.publish", "products.publish"],
-    },
-    {
-      id: "writer",
-      label: forStaff.said("roles.writer"),
-      help: forStaff.said("roles.writerHelp"),
-      can: ["website.edit", "products.edit"],
-    },
-    {
-      id: "bookkeeper",
-      label: forStaff.said("roles.bookkeeper"),
-      help: forStaff.said("roles.bookkeeperHelp"),
-      can: ["payments.read", "orders.read"],
-    },
-  ];
+  const grants = {
+    manager: all.filter((one) => one !== "settings.edit"),
+    packer: ["orders.fulfil", "stock.edit"],
+    editor: ["website.publish", "products.publish"],
+    writer: ["website.edit", "products.edit"],
+    bookkeeper: ["payments.read", "orders.read"],
+  } satisfies Record<StarterRole, readonly Permission[]>;
+  const ready = starterRoles.map((id): Role => ({
+    id,
+    label: forStaff.said(`roles.${id}`),
+    help: forStaff.said(`roles.${id}Help`),
+    can: grants[id],
+  }));
   const own = Object.entries(site.roles ?? {}).map(([id, { label, can }]): Role => ({
     id,
     label,

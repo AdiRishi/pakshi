@@ -28,6 +28,8 @@ export interface Staff extends StaffRights {
   readonly id: string;
   readonly name: string;
   readonly email: string;
+  /** The role in Studio, including the one an owner is looking at. Imports have none. */
+  readonly role?: string;
   /** The one that they use Studio in. */
   readonly language: TextLanguage;
 }

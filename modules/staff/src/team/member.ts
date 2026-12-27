@@ -83,13 +83,14 @@ export const lookAs = Effect.fnUntraced(function* (member: Member["Service"], id
 
 /** The same person, as the other modules know them. */
 export const staffOf = (
-  { id, name, email, permissions, hasAuthenticator, isDeveloper }: Member["Service"],
+  { id, name, email, role, permissions, hasAuthenticator, isDeveloper }: Member["Service"],
   language: TextLanguage,
   sentCode = false,
 ): Staff => ({
   id,
   name,
   email,
+  role: role.id,
   permissions,
   hasAuthenticator,
   passedSecondStep: sentCode || isDeveloper,
