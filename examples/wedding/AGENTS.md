@@ -1,20 +1,9 @@
-# Working on this site
+# Working on Leela and Tomasz's wedding
 
-This site runs on Pakshi. You haven't seen this framework before, so don't guess its names. Look at how this site does something similar, and read the comments in the types in `node_modules/pakshi` for an exact name.
+For a populated guest list, follow the [local walkthrough](README.md). For Pakshi APIs, use the installed guides in `node_modules/pakshi/dist/docs/` in this workspace or `node_modules/pakshi/docs/` in a packaged install.
 
-`src/site.ts` says what the site stores and which features it has. Everything else imports `site` from it.
+- **Invitations and photos.** Resolve the token with `findHousehold` in `src/invitation.ts` before reading guests or photos with `site.system`. Anyone with a valid link can see the shared album. Only that household can change its answers.
+- **RSVPs.** Keep the whole household in one batch. Use the guest IDs, ages and invited events on file to decide which answers count. Change limits in `src/wedding.ts` and capacity rules in `src/site.ts`.
+- **Languages.** Edit the English and Polish form and email text in `src/words.ts`. The event descriptions and travel notes live in `texts/`.
 
-## Commands
-
-- `npm run dev` starts the site and Studio, where staff work, and prints both addresses.
-- `npm run check` builds the site, runs the tests and checks the types. It must pass before you are done.
-
-## Mistakes that no error shows
-
-- `list({ limit: 100 })` brings 100, also if there are more. For all of them use `all()`, and for their number `total: true`.
-- Reads leave private fields out. With `withPrivate: true`, look at `opened`, and return only the fields that the page needs. `site.system` opens everything, so check who is asking first.
-- `site` acts for the visitor. Of the records, `site.data` has only their own. `site.system` acts for the business and reaches everybody's, so check who is asking before a page returns them. In `src/handlers` only `site.system` works.
-- Give an action to `<ActionForm>` or to `useAction`. Only the form keeps what somebody typed while they sign in, and then goes on by itself.
-- Anybody can call a query and an action with any input, also without your page. Check in `run` who is asking.
-- The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
-- Show money with `price.text`. `price.minorUnits` is in pence or paise.
+Run `pnpm check` here. For RSVP changes, repeat the walkthrough and verify the child's meal and both bus seats survive the adult's change.
