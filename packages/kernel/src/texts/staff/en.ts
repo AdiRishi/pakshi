@@ -18,6 +18,9 @@ export const en = {
   "job.gone": "This isn't there any more. Somebody else may have tried it again.",
   "job.often": "This happened {count} times, first on {since}.",
   "job.over": "Pakshi has stopped trying.",
+  "job.restoredWebhook": 'Check the "{name}" webhook, reference {reference}',
+  "job.checkDelivery":
+    'The site accepted this message at {received} before the backup. Check whether it was processed. Choose "Try again" only if the work is still needed, or "Dismiss" if it was already done.',
   "job.handler": '"{name}" failed',
   "job.goneHandler":
     "The site has no handler with this name any more, so nothing did this for {event}.",

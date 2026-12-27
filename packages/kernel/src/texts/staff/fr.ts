@@ -23,6 +23,9 @@ export const fr = translation<typeof en>()({
   "job.gone": "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
   "job.often": "C'est arrivé {count} fois, la première le {since}.",
   "job.over": "Pakshi a arrêté d'essayer.",
+  "job.restoredWebhook": "Vérifiez le webhook « {name} », référence {reference}",
+  "job.checkDelivery":
+    "Le site a accepté ce message le {received} avant la sauvegarde. Vérifiez s’il a été traité. Choisissez « Réessayer » uniquement si le travail reste à faire, ou « Ignorer » s’il est déjà fait.",
   "job.handler": "« {name} » n'a pas marché",
   "job.goneHandler": "Le site n'a plus rien de ce nom, donc rien n'a été fait pour {event}.",
   "job.loop":

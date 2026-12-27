@@ -34,10 +34,11 @@ const Listed = Schema.Struct({
   times: Schema.fromJsonString(Schema.NonEmptyArray(Schema.Int)),
   ids: Schema.fromJsonString(Schema.NonEmptyArray(Schema.String)),
   can_run_again: Schema.BooleanFromBit,
-  status: Schema.Literals(["retrying", "failed"]),
+  status: Schema.Literals(["retrying", "failed", "unconfirmed"]),
   says: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
   request: Schema.NullOr(Schema.String),
   failed_at: Schema.Int,
+  saved_at: Schema.NullOr(Schema.Int),
 });
 
 /** For a job that only whoever built the site can make sense of. */
@@ -87,11 +88,7 @@ interface FailedJob {
 /** As many lines as somebody reads, and more kinds than usually break at once. */
 const most = 20;
 
-/**
- * The jobs that failed in the last 30 days and haven't succeeded since. All of one kind are one line,
- * so that a handler which fails for everybody doesn't hide the others. The first line of each kind
- * comes before the second one of any.
- */
+// Each unconfirmed receipt needs its own decision. Group ordinary failures by kind.
 export const findFailedJobs = Effect.fnUntraced(function* <Services>(
   modules: readonly Module<Services>[],
   { onlyGivenUp = false }: { readonly onlyGivenUp?: boolean } = {},
@@ -105,12 +102,13 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
     Result: Listed,
     // Beside a single `max`, SQLite takes the other columns from the row that has it.
     execute:
-      () => sql`SELECT name, kind, payload, is_forgotten, can_run_again, status, says, request,
+      () => sql`SELECT name, kind, payload, is_forgotten, can_run_again, status, says, request, saved_at,
           max(failed_at) AS failed_at, json_group_array(id) AS ids,
           json_group_array(failed_at) AS times
         FROM (SELECT *, coalesce(iif(name = ${runHandler._tag}, payload ->> 'handler', name), name)
-            AS kind FROM pakshi_jobs_failed ${onlyGivenUp ? sql`WHERE status = 'failed'` : sql``})
+            AS kind FROM pakshi_jobs_failed ${onlyGivenUp ? sql`WHERE status <> 'retrying'` : sql``})
         GROUP BY kind, status, can_run_again, is_forgotten,
+          iif(status = 'unconfirmed', id, NULL),
           iif(name IN (SELECT value FROM json_each(${names})), error || coalesce(says, ''), '')
         ORDER BY row_number() OVER (PARTITION BY kind ORDER BY max(failed_at) DESC),
           max(failed_at) DESC LIMIT ${most}`,
@@ -125,11 +123,18 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
       says,
       request,
       failed_at,
+      saved_at,
       kind,
       ...job
     }) => {
       const { needs, title, advice, isQuiet = false } = explain(modules, job);
-      const isOver = status === "failed";
+      const isOver = status !== "retrying";
+      const unconfirmed = status === "unconfirmed";
+      const warning = unconfirmed
+        ? forStaff.said("job.checkDelivery", {
+            received: { moment: saved_at ?? failed_at, timeZone },
+          })
+        : says;
       const since = Math.min(...times);
       const ofMany = ids.length > 1 ? many.get(job.name)?.(ids.length) : undefined;
       const often =
@@ -139,8 +144,15 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
       const shown: Noticed = {
         needs,
         section: "problem",
-        title: ofMany ?? title,
-        detail: [ofMany ? "" : often, isOver ? over : goesOn, says ?? advice ?? ""].filter(Boolean),
+        title: unconfirmed
+          ? forStaff.said("job.restoredWebhook", {
+              name: kind.slice(kind.indexOf(":") + 1),
+              reference: ids[0].slice(-12),
+            })
+          : (ofMany ?? title),
+        detail: unconfirmed
+          ? (warning ?? "")
+          : [ofMany ? "" : often, isOver ? over : goesOn, says ?? advice ?? ""].filter(Boolean),
         count: null,
         at: failed_at,
         by: null,
@@ -154,7 +166,7 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
         often: ofMany ? "" : often,
         since,
         at: failed_at,
-        says,
+        says: warning,
         canRunAgain,
         request,
         isQuiet,
@@ -180,7 +192,7 @@ const givenUp = Effect.fnUntraced(function* <Services>(
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const jobs = yield* readFailed(sql`SELECT id, name, payload, is_forgotten FROM pakshi_jobs_failed
-    WHERE ${isOneOf(sql, "id", ids)} AND status = 'failed'
+    WHERE ${isOneOf(sql, "id", ids)} AND status <> 'retrying'
       AND ${toRun ? sql`can_run_again = 1` : sql`1`}`);
   const theirs = jobs.filter((job) => mayDo(staff, explain(modules, job).needs));
   if (theirs.length) return theirs.map(({ id }) => id);

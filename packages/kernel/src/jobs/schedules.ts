@@ -82,5 +82,5 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
     );
   for (const { name } of wanted) known.delete(name);
   for (const name of known.keys()) yield* sql`DELETE FROM pakshi_schedules WHERE name = ${name}`;
-  yield* sql`DELETE FROM pakshi_jobs_failed WHERE failed_at < ${now - keepFailures}`;
+  yield* sql`DELETE FROM pakshi_jobs_failed WHERE status <> 'unconfirmed' AND failed_at < ${now - keepFailures}`;
 });

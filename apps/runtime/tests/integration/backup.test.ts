@@ -1,11 +1,11 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { type DeployerPurpose, newDeployerKey, whichReleasePath } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import type { Door } from "../../src/door.ts";
 import { inDatabase, rows } from "../support/database.ts";
-import { openSite } from "../support/studio.ts";
+import { askAsSite, handlersSeen, openAsOwner, openSite, settle } from "../support/studio.ts";
 import { backupInfo, openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
@@ -42,6 +42,56 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
   ];
   const run = inDatabase((sql) => statements.forEach((statement) => sql.exec(statement)));
   await expect(run).resolves.toBeUndefined();
+});
+
+it("lets staff retry one restored warehouse message and dismiss another", async () => {
+  await openSite(definition);
+  const receive = async (parcel: string) => {
+    const response = await askAsSite(
+      "webhooks.received",
+      {
+        webhook: "arrived",
+        id: parcel,
+        body: { parcel },
+        headers: {},
+        wrong: null,
+      },
+      null,
+    );
+    expect(response.status).toBe(200);
+  };
+  await receive("tea");
+  await receive("rice");
+
+  const { rules } = await backupInfo();
+  const { post } = await openDeployer();
+  const batch = [
+    {
+      sql: "INSERT INTO pakshi_restores VALUES (?, ?, ?)",
+      params: ["warehouse", Date.now(), Date.now()],
+    },
+    ...rules.afterwards.map((sql) => ({ sql })),
+  ];
+  expect((await post("/deploy/database", JSON.stringify({ batch }))).status).toBe(200);
+  const owner = await openAsOwner();
+  const delivered = async () => (await handlersSeen()).filter((name) => name === "webhook:arrived");
+  const unresolved = async () =>
+    (await owner.call("attention.list", {})).filter((item) => item.failedJobs);
+  await settle();
+  expect(await delivered()).toEqual([]);
+  const notices = await unresolved();
+  expect(notices).toHaveLength(2);
+  const [first, second] = notices;
+  assert.isDefined(first?.failedJobs);
+  assert.isDefined(second?.failedJobs);
+  expect(first.title).not.toBe(second.title);
+  await owner.call("jobs.dismiss", { ids: first.failedJobs.ids });
+  await owner.call("jobs.run_again", { ids: second.failedJobs.ids });
+  await receive("tea");
+  await receive("rice");
+  await settle();
+  expect(await delivered()).toEqual(["webhook:arrived"]);
+  expect(await unresolved()).toEqual([]);
 });
 
 it("gives and takes the files of a backup", async () => {

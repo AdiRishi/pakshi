@@ -22,8 +22,10 @@ export const jobMigrations: Migrations = [
     `CREATE TABLE pakshi_jobs_failed (
       id TEXT PRIMARY KEY, revision TEXT NOT NULL, name TEXT NOT NULL,
       payload TEXT NOT NULL CHECK (json_valid(payload)),
-      can_run_again INTEGER NOT NULL CHECK (can_run_again IN (0, 1)), status TEXT NOT NULL CHECK (status IN ('retrying', 'failed')),
-      attempts INTEGER NOT NULL CHECK (attempts > 0), error TEXT NOT NULL, says TEXT, request TEXT,
+      can_run_again INTEGER NOT NULL CHECK (can_run_again IN (0, 1)),
+      status TEXT NOT NULL CHECK (status IN ('retrying', 'failed', 'unconfirmed')),
+      attempts INTEGER NOT NULL CHECK (attempts > 0 OR (attempts = 0 AND status = 'unconfirmed')),
+      error TEXT NOT NULL, says TEXT, request TEXT,
       failed_at INTEGER NOT NULL, is_forgotten INTEGER NOT NULL DEFAULT 0 CHECK (is_forgotten IN (0, 1)),
       release INTEGER, saved_at INTEGER) STRICT`,
     `CREATE INDEX pakshi_jobs_failed_at ON pakshi_jobs_failed (failed_at)`,
@@ -43,6 +45,14 @@ export const jobsModule: Module = {
     // The clock makes them again. A job of the site that was due meanwhile doesn't run.
     without: ["pakshi_schedules"],
     afterwards: [
+      // The source may have handled these messages after the snapshot.
+      `INSERT OR REPLACE INTO pakshi_jobs_failed
+        (id, revision, name, payload, can_run_again, status, attempts, error, failed_at, release, saved_at)
+        SELECT j.id, j.revision, j.name, j.payload, 1, 'unconfirmed', j.attempts,
+          'Webhook outcome unknown after restore', CAST(unixepoch('subsec') * 1000 AS INTEGER),
+          j.release, i.received_at
+        FROM pakshi_jobs j JOIN pakshi_incoming i ON i.job_id = j.id`,
+      `DELETE FROM pakshi_jobs WHERE EXISTS (SELECT 1 FROM pakshi_incoming WHERE job_id = pakshi_jobs.id)`,
       // The site itself was doing these. What was planned for later still has to happen.
       `DELETE FROM pakshi_jobs WHERE state <> 'blocked_release'
         AND (due_at <= ${timeOfCopy} OR attempts > 0)`,
