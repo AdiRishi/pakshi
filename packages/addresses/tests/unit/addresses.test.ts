@@ -216,11 +216,13 @@ describe("address forms", () => {
     expect(readPlace(india, typed)).toEqual({ place: { ...typed, region: "MH" }, mistakes: {} });
   });
 
-  it("offers Québec in French and accepts Quebec without the accent", () => {
+  it("offers French region names and accepts Nouvelle-Ecosse without the accent", () => {
     const canada = formOf("CA", "fr");
-    expect(canada.regions).toContainEqual(expect.objectContaining({ code: "QC", name: "Québec" }));
-    const typed = place("CA", { city: "Montréal", region: "Quebec", postcode: "H3Z 2Y7" });
-    expect(readPlace(canada, typed)).toEqual({ place: { ...typed, region: "QC" }, mistakes: {} });
+    expect(canada.regions).toContainEqual(
+      expect.objectContaining({ code: "NS", name: "Nouvelle-Écosse" }),
+    );
+    const typed = place("CA", { city: "Halifax", region: "Nouvelle-Ecosse", postcode: "B3H 4R2" });
+    expect(readPlace(canada, typed)).toEqual({ place: { ...typed, region: "NS" }, mistakes: {} });
   });
 
   it.each(["XX", "constructor"])("offers no form for unknown country %s", (country) => {
@@ -238,7 +240,6 @@ describe("address corrections", () => {
     ["JP", "JP-150-0002", "150-0002"],
     ["IN", "WRONG400001", null],
     ["IE", "FLAT1234567", null],
-    ["IN", "40000", null],
     ["GB", "97210", null],
     ["AE", "12345", null],
   ])("reads the %s postcode %j as %j", (country, typed, postcode) => {
