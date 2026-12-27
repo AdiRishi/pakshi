@@ -88,13 +88,11 @@ export const takenIsDecided = Effect.fnUntraced(function* (payment: string, only
   return true;
 });
 
-/** A staff refund resolves all pending decisions on the payment. Leaving the sale unchanged resolves one. */
 export const decideTaken = Effect.fnUntraced(function* (
   payment: string,
-  leftAsIs?: { about: string; staff: string },
+  leftAsIs: { about: string; staff: string },
 ) {
   const { note } = yield* Books;
-  const decided = yield* takenIsDecided(payment, leftAsIs?.about);
-  if (decided && leftAsIs)
+  if (yield* takenIsDecided(payment, leftAsIs.about))
     yield* note({ payment }, { _tag: "left_as_it_is", staff: leftAsIs.staff });
 }, transaction);

@@ -11,7 +11,6 @@ import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { Providers } from "../providers.ts";
 import { askFirst } from "../refunding/ask-first.ts";
-import { decideTaken } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
 import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
@@ -117,7 +116,6 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     seen,
     left,
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
-  yield* decideTaken(payment);
 });
 
 /** Nobody pays it any more, so whatever has arrived for it goes back. */
