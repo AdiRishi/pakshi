@@ -92,6 +92,7 @@ export function followSite({ site, storage, worker, run, waitUntil, wakeAt }: Su
   /** Everybody that asked as another release than the live one since the Runtime began to look. */
   const others = new Set<number>();
   let live: number | null | undefined;
+  let refusedActivation: number | undefined;
   let looking = kv.get<Looking>(lookingKey) ?? null;
   let looked = kv.get<number>(lookedKey) ?? 0;
   let look: Promise<void> | undefined;
@@ -168,7 +169,21 @@ export function followSite({ site, storage, worker, run, waitUntil, wakeAt }: Su
   }
 
   async function makeLive(number: number) {
-    await inTurn(() => run(goLive(number)));
+    try {
+      await inTurn(() => run(goLive(number)));
+    } catch (error) {
+      if (error instanceof Refusal && refusedActivation !== number) {
+        refusedActivation = number;
+        await run(
+          log.error(
+            "The site could not go live. Check /pakshi/release on the candidate site for repair instructions.",
+            error,
+          ),
+        );
+      }
+      throw error;
+    }
+    refusedActivation = undefined;
     live = number;
     if (worker !== null) kv.put(workerKey, worker);
   }
