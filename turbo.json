@@ -25,7 +25,13 @@
   "tasks": {
     "compile": {
       "dependsOn": ["^compile"],
-      "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts", "$TURBO_ROOT$/LICENSE"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!tests/**",
+        "!vitest.config.ts",
+        "$TURBO_ROOT$/LICENSE",
+        "$TURBO_ROOT$/tooling/packaging/src/compile.ts"
+      ],
       "outputs": ["dist/**"],
       "outputLogs": "errors-only"
     },

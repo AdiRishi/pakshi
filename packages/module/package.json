@@ -12,7 +12,7 @@
     "./site": "./dist/site.js"
   },
   "scripts": {
-    "compile": "rm -rf dist && tsc",
+    "compile": "node ../../tooling/packaging/src/compile.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

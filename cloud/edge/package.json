@@ -7,7 +7,7 @@
     "./names": "./dist/names.js"
   },
   "scripts": {
-    "compile": "rm -rf dist && tsc",
+    "compile": "node ../../tooling/packaging/src/compile.ts",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
