@@ -4,6 +4,7 @@ import { FieldsSchema } from "../fields/fields-schema.ts";
 import { May, Name, Names, Path, PermissionSchema, structOf } from "../shared-schema.ts";
 import type { SiteTexts } from "../texts/said.ts";
 import type { SiteCourier } from "../wire/courier.ts";
+import type { EmailDefaults, SiteEmailMessage } from "../wire/email.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
@@ -195,6 +196,24 @@ export const Handlers = Schema.Struct({
 });
 
 const ByName = Schema.Record(Name, Schema.String);
+export const EmailValues = Schema.Record(Name, Schema.Union([Schema.String, Schema.Finite]));
+const EmailMessage = structOf<SiteEmailMessage>()({
+  title: Name,
+  when: Name,
+  revision: Schema.Int.check(Schema.isGreaterThan(0)),
+  example: EmailValues,
+  editable: Schema.Array(Schema.Literals(["subject", "heading", "opening", "note"])),
+  defaults: Schema.Record(
+    Name,
+    structOf<EmailDefaults>()({
+      subject: Name,
+      heading: Name,
+      opening: Name,
+      note: optional(Schema.String),
+      facts: Schema.Record(Name, Name),
+    }),
+  ),
+});
 const ByCurrency = Schema.Record(Name, Schema.Int);
 const PaymentProvider = structOf<SitePaymentProvider>()({
   title: Name,
@@ -260,6 +279,7 @@ export const SiteDefinitionSchema = Schema.Struct({
   email: optional(
     Schema.Struct({
       from: Name,
+      messages: optional(Schema.Record(Name, EmailMessage)),
       /** "site" when the site brings a provider, which runs there as `provider:email.send`. */
       provider: optional(Schema.Literal("site")),
     }),

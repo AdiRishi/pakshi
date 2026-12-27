@@ -1,3 +1,4 @@
+import { strayBraces } from "@repo/definition/check";
 import {
   Call,
   Database,
@@ -19,20 +20,12 @@ const readLanguages = rowsOf(Schema.Struct({ email: Schema.String, language: Sch
 /** "en" of "en-GB". Whoever reads that one gets what is said in English. */
 const mainOf = (tag: string) => new Intl.Locale(tag).language;
 
-/** The first braces that hold no value of this email. Its reader would see them as they are. */
-export const strayBraces = (text: string, labels: ShownEmail["labels"]) =>
-  /\{[^{}]*\}?|\}/u.exec(
-    text.replaceAll(/\{(\w+)\}/gu, (whole, name: string) =>
-      Object.hasOwn(labels, name) ? "" : whole,
-    ),
-  )?.[0];
-
 /**
  * What staff say in one email in one language. A place whose words have a value that the email no
  * longer has follows Pakshi again, and is in `outdated`.
  */
 export const readOwnTexts = Effect.fnUntraced(function* (
-  { id, labels }: Pick<ShownEmail, "id" | "labels">,
+  { id, labels, canChange }: Pick<ShownEmail, "id" | "labels" | "canChange">,
   language: string,
 ) {
   const { sql } = yield* Database;
@@ -41,7 +34,7 @@ export const readOwnTexts = Effect.fnUntraced(function* (
       AND language IN (${language}, ${mainOf(language)}) ORDER BY language = ${language}`),
   );
   const texts: { [Place in EmailPlace]?: string } = {};
-  for (const { place, text } of rows) texts[place] = text;
+  for (const { place, text } of rows) if (canChange.includes(place)) texts[place] = text;
   const outdated = emailPlaces.filter(
     (place) => strayBraces(texts[place] ?? "", labels) !== undefined,
   );
@@ -52,12 +45,11 @@ export const readOwnTexts = Effect.fnUntraced(function* (
 /** The languages of the site in which each email has words of the staff. */
 export const readChanged = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const { languages } = (yield* Call).release.definition;
   const rows = yield* Effect.orDie(
     readLanguages(sql`SELECT DISTINCT email, language FROM email_texts`),
   );
   const byEmail = Map.groupBy(rows, ({ email }) => email);
-  return (email: string) =>
+  return (email: string, languages: readonly string[]) =>
     languages.filter((tag) =>
       byEmail.get(email)?.some(({ language }) => language === tag || language === mainOf(tag)),
     );

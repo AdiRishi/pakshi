@@ -10,6 +10,7 @@ import type { EmailPart, EmailPurpose, OutgoingEmail, SiteEmailPart } from "./wi
 export { FieldsSchema } from "./fields/fields-schema.ts";
 export { PermissionSchema } from "./shared-schema.ts";
 export {
+  EmailValues,
   JoinSchema,
   RecordsViewSchema,
   SiteTextsSchema,

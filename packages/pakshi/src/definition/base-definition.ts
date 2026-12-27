@@ -83,7 +83,11 @@ export function baseDefinition(
       ),
     }),
     ...(email && {
-      email: { from: email.from, ...(email.provider && { provider: "site" }) },
+      email: {
+        from: email.from,
+        ...(email.provider && { provider: "site" }),
+        ...(email.messages && { messages: email.messages }),
+      },
     }),
     ...(accounts && {
       accounts: {

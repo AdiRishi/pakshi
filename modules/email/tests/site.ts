@@ -1,5 +1,6 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
+import type { SiteEmailMessage } from "@repo/definition/wire";
 import { noFiles } from "@repo/files/pretend";
 import { attentionModule } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
@@ -113,7 +114,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
-  const { queue, during, ask, asking, deliver, rows } = await openModules({
+  const { queue, during, ask, asking, deliver, rows, release } = await openModules({
     definition,
     modules: [
       email,
@@ -155,6 +156,12 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
 
   return {
     queue,
+    publishMessages: (messages: Readonly<Record<string, SiteEmailMessage>>) =>
+      release({
+        ...definition,
+        languages: ["en", "fr"],
+        email: { from: "hello@school.example", messages },
+      }),
     /** `site.system.email.send`, from a visitor's request or from the event or job that `run` names. */
     send: (
       { to, subject = "Hello", text = "See you soon.", ...more }: Asks,

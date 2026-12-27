@@ -24,6 +24,7 @@ type Sending = Pick<NewEmail, "once" | "secret" | "attachments">;
 interface Name {
   readonly key: string;
   readonly forgetAt: number | null;
+  readonly destination?: string | null;
 }
 
 const make = Effect.gen(function* () {
@@ -37,6 +38,7 @@ const make = Effect.gen(function* () {
    * `about` is all of it, because one run can send several to the same person.
    */
   const nameOf = Effect.fnUntraced(function* <About>({ once }: Sending, about: About) {
+    if (typeof once === "object") return { ...once, forgetAt: null };
     if (once !== undefined) return { key: yield* hash("once", once), forgetAt: null };
     const { run } = yield* Call;
     if (run === null) return null;
@@ -54,11 +56,23 @@ const make = Effect.gen(function* () {
   });
 
   /** Takes the name, unless an email has it already. */
-  const claim = Effect.fnUntraced(function* ({ key, forgetAt }: Name) {
+  const claim = Effect.fnUntraced(function* ({ key, forgetAt, destination = null }: Name) {
     yield* sql`DELETE FROM email_once WHERE forget_at < ${yield* Clock.currentTimeMillis}`;
-    const taken = yield* sql`INSERT INTO email_once (key, forget_at) VALUES (${key}, ${forgetAt})
+    const taken =
+      yield* sql`INSERT INTO email_once (key, forget_at, destination) VALUES (${key}, ${forgetAt}, ${destination})
       ON CONFLICT DO NOTHING RETURNING key`;
-    return taken.length > 0;
+    if (taken.length) return true;
+    if (destination !== null) {
+      const changed =
+        yield* sql`SELECT 1 FROM email_once WHERE key = ${key} AND destination IS NOT ${destination}`;
+      if (changed.length)
+        return yield* new Refusal({
+          code: "condition",
+          fields: ["to"],
+          message: "This message already has a different recipient for the same once key.",
+        });
+    }
+    return false;
   });
 
   /** Saves what goes to each person, all of it or nothing. */
@@ -70,8 +84,10 @@ const make = Effect.gen(function* () {
       staffPermission?: Permission,
     ) {
       const { secret, attachments = [] } = sending;
-      if (!letters.length)
-        return yield* log.warning("Nobody of the staff gets emails, so this one has no reader");
+      if (!letters.length) {
+        yield* log.warning("Nobody of the staff gets emails, so this one has no reader");
+        if (typeof sending.once !== "object") return;
+      }
       const name = yield* nameOf(sending, about);
       // One job for each person, so that one bad address doesn't hold up the others.
       const deliveries = letters.map((letter): typeof deliverJob.payloadSchema.Type => ({

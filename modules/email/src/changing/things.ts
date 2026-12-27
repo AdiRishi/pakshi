@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { templatesFor } from "../named.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { readFile } from "./logo.ts";
 
@@ -32,7 +33,7 @@ export const emailThing =
   (input) =>
     Effect.gen(function* () {
       const id = idIn(input);
-      const kind = emails().find((one) => one.id === id);
+      const kind = (yield* templatesFor(emails)).find((one) => one.id === id);
       if (!kind) return null;
       const { sql } = yield* Database;
       const rows = yield* readRows(

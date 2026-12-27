@@ -1,15 +1,18 @@
 import type { Reader } from "@repo/definition/texts";
-import { Call, type ShownEmail, Site } from "@repo/module/runtime";
+import { Call, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { composeEmail } from "../writing/compose.ts";
-import { type OwnTexts, writeEmail } from "../writing/write.ts";
+import { type OwnTexts, type Template, writeEmail } from "../writing/write.ts";
 import { readLogo } from "./logo.ts";
 import { readOwnTexts } from "./texts.ts";
 
 /** An email as somebody could get it now. Without `own`, it has the words that staff have saved. */
 export const drawEmail = Effect.fnUntraced(function* <Services>(
-  kind: ShownEmail<Services>,
+  kind: Pick<
+    Template<Services>,
+    "id" | "labels" | "canChange" | "example" | "to" | "texts" | "defaults"
+  >,
   reader: Reader,
   own?: OwnTexts,
 ) {

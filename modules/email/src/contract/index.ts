@@ -1,4 +1,4 @@
-import { EmailRecipientSchema, SiteEmailPartSchema } from "@repo/definition/schema";
+import { EmailRecipientSchema, EmailValues, SiteEmailPartSchema } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -62,6 +62,21 @@ export const email = contract("email", {
       waits: true,
       thing: "sent_email",
     }),
+    send_named: operation({
+      says: "Sends a named email once for this event, in the chosen language.",
+      input: {
+        to: EmailRecipientSchema,
+        message: Schema.NonEmptyString,
+        language: Schema.String,
+        values: EmailValues,
+        once: Schema.NonEmptyString,
+        replyTo: Schema.NullOr(Schema.String),
+        unsubscribe: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Void,
+      waits: true,
+      thing: "sent_email",
+    }),
     standing: operation({
       says: "Whether the emails of the site go out, and how the last one went.",
       input: {},
@@ -96,7 +111,7 @@ export const email = contract("email", {
       reads: true,
     }),
     open: operation({
-      says: "One email with its sentences in every language of the site, for somebody who changes them.",
+      says: "One email with its sentences in each language it supports, for somebody who changes them.",
       input: { id: Schema.String },
       output: Schema.Struct({
         ...about,

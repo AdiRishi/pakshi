@@ -1,5 +1,7 @@
 import type { OwnName } from "@repo/definition";
 import type { FirstWordOfPakshi } from "@repo/definition/check";
+import type { Places } from "@repo/definition/texts";
+import type { EmailDefaults, SiteEmailMessage } from "@repo/definition/wire";
 import type {
   Collection,
   Collections,
@@ -233,7 +235,21 @@ type Option<S, K, O, Written> = [K, O] extends ["accounts", "fields"]
       ? Currencies<Written>
       : [K, O] extends ["payments", "currencyFrom"]
         ? CurrencyField<S extends { accounts: { fields: infer F } } ? F : {}, Written>
-        : Written;
+        : [K, O] extends ["email", "messages"]
+          ? { readonly [Name in keyof Written]: CheckedEmail<Written[Name]> }
+          : Written;
+
+type UsedIn<Copy> = Copy extends EmailDefaults
+  ? Places<Extract<Copy[keyof Copy], string>> | keyof Copy["facts"]
+  : never;
+type CheckedEmail<M> = M extends SiteEmailMessage
+  ? Exclude<UsedIn<M["defaults"][keyof M["defaults"]]>, keyof M["example"]> extends infer Unknown
+    ? [Unknown] extends [never]
+      ? M
+      : Problem<`This email uses "${Unknown & string}". Declare it in example.`>
+    : never
+  : M;
+
 type CurrencyField<F, Name> = Name extends keyof F
   ? F[Name] extends { kind: "select" }
     ? Name

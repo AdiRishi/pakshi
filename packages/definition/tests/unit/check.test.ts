@@ -365,3 +365,36 @@ it("limits a payment provider to its own key prefix", () => {
 it.each(["stripe", "pakshi", "google"])("reserves the provider name %s", (id) => {
   expect(checkProvider(id, [], "payment provider")).toEqual([expect.stringContaining(id)]);
 });
+
+it("refuses a translation that drops a protected email fact or uses an unknown value", () => {
+  const defaults = {
+    en: {
+      subject: "Booked",
+      heading: "Your place",
+      opening: "Hello {student}",
+      facts: { seats: "Seats" },
+    },
+    fr: { subject: "Réservé", heading: "Votre place", opening: "Bonjour {name}", facts: {} },
+  };
+  const booking = {
+    title: "Booking",
+    when: "When a student signs up.",
+    revision: 1,
+    editable: [],
+    example: { student: "Ada", seats: 2 },
+    defaults,
+  };
+  const site = siteOf(
+    {},
+    {
+      languages: ["en", "fr"],
+      email: { from: "hello@school.example", messages: { booking } },
+    },
+  );
+  expect(checkDefinition(site)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining("fr.facts"),
+      expect.stringContaining("{name}"),
+    ]),
+  );
+});

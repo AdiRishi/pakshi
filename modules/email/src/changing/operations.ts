@@ -1,12 +1,5 @@
-import type { SiteDefinition } from "@repo/definition";
-import {
-  findText,
-  isPlural,
-  type Reader,
-  readerOf,
-  type Said,
-  write,
-} from "@repo/definition/texts";
+import { strayBraces } from "@repo/definition/check";
+import { findText, isPlural, type Reader, type Said, write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
@@ -21,17 +14,19 @@ import * as Effect from "effect/Effect";
 
 import type { email } from "../contract/index.ts";
 import { Email } from "../email.ts";
+import { templatesFor } from "../named.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import type { OwnTexts } from "../writing/write.ts";
+import type { OwnTexts, Template } from "../writing/write.ts";
 import { drawEmail } from "./draw.ts";
-import { readChanged, readOwnTexts, saveOwnTexts, strayBraces } from "./texts.ts";
+import { readChanged, readOwnTexts, saveOwnTexts } from "./texts.ts";
 
 const longest = { subject: 200, heading: 200, opening: 2000, note: 2000, button: 60 } as const;
 const anHour = { most: 20, minutes: 60 };
 
-type Kind = Pick<ShownEmail, "canChange" | "labels" | "texts">;
+type Kind = Pick<Template, "canChange" | "labels" | "texts" | "defaults">;
 
-const pakshisTexts = ({ texts }: Pick<Kind, "texts">, reader: Reader) => {
+const defaultTexts = ({ texts, defaults }: Kind, reader: Reader) => {
+  if (defaults) return defaults(reader);
   const own: { [Place in EmailPlace]?: string } = {};
   for (const place of emailPlaces) {
     const text = findText(texts[place] ?? "", reader)?.text;
@@ -40,30 +35,17 @@ const pakshisTexts = ({ texts }: Pick<Kind, "texts">, reader: Reader) => {
   return own;
 };
 
-/**
- * Whether this site sends it. The first part of its ID is the part of the site that it belongs to, so
- * nobody finds emails about orders on a site without a shop.
- */
-const isSent = ({ id, to }: Pick<ShownEmail, "id" | "to">, site: SiteDefinition) =>
-  site.email !== undefined &&
-  to === "visitors" &&
-  Object.entries(site).some(([part, value]) => value !== undefined && id.startsWith(`${part}.`));
-
 /** What staff do with the emails to visitors. `emails` are those of all modules. */
 export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]) => {
-  const all = Effect.map(Call, ({ release }) =>
-    emails().filter((one) => isSent(one, release.definition)),
-  );
+  const all = templatesFor(emails);
 
   const none = () => staffRefusal("not_found", forStaff.said("change.none"));
   const find = Effect.fnUntraced(function* (id: string) {
     const found = (yield* all).find((one) => one.id === id);
     return found ?? (yield* none());
   });
-  const readerIn = Effect.fnUntraced(function* (language: string) {
-    const { definition } = (yield* Call).release;
-    return definition.languages.includes(language) ? readerOf(language, definition) : yield* none();
-  });
+  const readerIn = (kind: Template<Services>, language: string) =>
+    kind.languages.includes(language) ? Effect.succeed(kind.readerFor(language)) : none();
 
   const draw = Effect.fnUntraced(function* ({
     id,
@@ -71,7 +53,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     texts,
   }: InputOf<typeof email, "preview">) {
     const kind = yield* find(id);
-    const reader = yield* readerIn(language);
+    const reader = yield* readerIn(kind, language);
     const staff = yield* staffReader;
     if (!texts) return yield* drawEmail(kind, reader);
     const { own, problems } = check(kind, texts, { reader, staff, path: "texts" });
@@ -82,17 +64,16 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     list: Effect.fn("email.list")(function* () {
       const reader = yield* staffReader;
       const changed = yield* readChanged;
-      return (yield* all).map(({ id, title, when }) => ({
+      return (yield* all).map(({ id, title, when, languages }) => ({
         id,
         title: write(title, reader),
         when: write(when, reader),
-        changed: changed(id),
+        changed: changed(id, languages),
       }));
     }),
     open: Effect.fn("email.open")(function* ({ id }: InputOf<typeof email, "open">) {
       const kind = yield* find(id);
       const staff = yield* staffReader;
-      const { languages } = (yield* Call).release.definition;
       return {
         id,
         title: write(kind.title, staff),
@@ -103,13 +84,13 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
           label: write(label, staff),
         })),
         languages: yield* Effect.forEach(
-          languages,
+          kind.languages,
           Effect.fnUntraced(function* (language) {
-            const reader = yield* readerIn(language);
+            const reader = kind.readerFor(language);
             return {
               language,
               ...(yield* readOwnTexts(kind, language)),
-              pakshis: pakshisTexts(kind, reader),
+              pakshis: defaultTexts(kind, reader),
             };
           }),
         ),
@@ -125,7 +106,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
       const looked = yield* Effect.forEach(
         Object.entries(texts),
         Effect.fnUntraced(function* ([language, changes]) {
-          const reader = yield* readerIn(language);
+          const reader = yield* readerIn(kind, language);
           const edited = emailPlaces.flatMap((place) => {
             const change = changes[place];
             return change ? [{ place, ...change }] : [];
@@ -182,7 +163,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
 
 /** Leaves out what says the same as Pakshi, and finds what couldn't be filled in. */
 function check(
-  { canChange, labels, texts: names }: Kind,
+  kind: Kind,
   texts: OwnTexts,
   {
     reader,
@@ -190,7 +171,8 @@ function check(
     path,
   }: { readonly reader: Reader; readonly staff: Reader; readonly path: string },
 ) {
-  const pakshis = pakshisTexts({ texts: names }, reader);
+  const { canChange, labels } = kind;
+  const pakshis = defaultTexts(kind, reader);
   const own: { [Place in EmailPlace]?: string } = {};
   const problems = emailPlaces.flatMap((place) => {
     const isLong = place === "opening" || place === "note";

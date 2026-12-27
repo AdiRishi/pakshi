@@ -23,7 +23,13 @@ export const pretendEmail = (keep: (email: Written) => void) =>
   Layer.succeed(Email, {
     send: ({ to, subject, parts, once, attachments }) =>
       Effect.sync(() =>
-        keep({ to, subject, text: plainText(parts), once, attached: namesOf(attachments) }),
+        keep({
+          to,
+          subject,
+          text: plainText(parts),
+          once: typeof once === "object" ? once.key : once,
+          attached: namesOf(attachments),
+        }),
       ),
     tell: (kind, facts, { to, reader, once, attachments }) =>
       Effect.sync(() => {

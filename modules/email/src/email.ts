@@ -7,14 +7,14 @@ import type * as Effect from "effect/Effect";
 
 import type { StaffReader } from "./staff-addresses.ts";
 
-interface Sending<To = string> {
+interface Sending<To = string, Once = string> {
   readonly to: To;
   readonly replyTo?: string | undefined;
   /**
    * Of all emails with this name, only the first is sent, ever. Start it with the name of your
    * module, as in "payments:receipt:<id>".
    */
-  readonly once?: string | undefined;
+  readonly once?: Once | undefined;
   /**
    * Whether it holds what only its reader may know: a code, or a link that lets them in without a
    * password. Its subject and its text are then nowhere in the database, so neither staff nor a backup
@@ -42,7 +42,10 @@ export interface Attachment {
 }
 
 /** An email in words that somebody has written already. */
-export interface NewEmail extends Sending<string | { readonly staff: Permission }> {
+export interface NewEmail extends Sending<
+  string | { readonly staff: Permission },
+  string | { readonly key: string; readonly destination: string }
+> {
   readonly subject: string;
   readonly parts: readonly EmailPart[];
   /** Of its words, or `null` if nobody knows. */
@@ -62,7 +65,7 @@ interface ToStaff extends Sending {
   readonly otherwise?: TextLanguage;
 }
 /** What `defineEmail` gives, as far as sending needs it. */
-type Kind<Facts> = Pick<EmailKind<Facts>, "id" | "labels" | "texts" | "write">;
+type Kind<Facts> = Pick<EmailKind<Facts>, "id" | "labels" | "texts" | "write" | "canChange">;
 
 /**
  * Emails from the site to visitors and staff.
