@@ -10,7 +10,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
-import { afterAll, inject, vi } from "vitest";
+import { afterAll, inject, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 
 import { allowComputer } from "../src/command/logins";
@@ -93,6 +93,9 @@ function skipPauses() {
 /** Does something else right before the next request to an address with these letters. */
 export function before(address: string, work: () => Promise<void>) {
   const { fetch } = globalThis;
+  onTestFinished(() => {
+    globalThis.fetch = fetch;
+  });
   globalThis.fetch = async (input, init) => {
     if (decodeURIComponent(new Request(input).url).includes(address)) {
       globalThis.fetch = fetch;
@@ -287,6 +290,22 @@ export async function openInstallation() {
       return items.map((deed) => `${describeDeed(deed)} (${deed.by})`);
     },
   };
+}
+
+/** Gives an account another address on Pakshi's own page, with the code that goes there. */
+export async function changeAddress(visitor: TestVisitor, email: string) {
+  const origin = await visitor.run(async () => new URL(site.url("/")).origin);
+  const post = (path: `/${string}`, body: Record<string, string>) =>
+    visitor.fetch(path, {
+      method: "POST",
+      body: new URLSearchParams(body),
+      headers: { Origin: origin },
+    });
+  await post("/pakshi/account/email", { email });
+  await local.advance("0 minutes");
+  const sent = (await local.emails()).findLast(({ to }) => to === email);
+  const code = /\d{4} \d{4}/u.exec(sent?.text ?? "")?.[0] ?? "";
+  await post("/pakshi/account/email/code", { email, code });
 }
 
 /** Puts somebody new into the team of somebody else, and connects their computer. */
