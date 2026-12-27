@@ -1,14 +1,12 @@
-import * as Effect from "effect/Effect";
+import type * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
-import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
-import { type Failure, onlyRefusals } from "../calls/failure.ts";
-import { decodeInput } from "../calls/input.ts";
+import type { Failure } from "../calls/failure.ts";
 import type { Module, Pages } from "../module.ts";
 import type { HookAnswer } from "./hook.ts";
 import type { AnyOperation, AnyOperations, Contract } from "./operation.ts";
-import { type Runnable, runnable } from "./run.ts";
+import { type Runnable, runnable, checkedHandler } from "./run.ts";
 
 type Handler<One extends AnyOperation, Services> = (
   input: One["input"]["Type"],
@@ -101,16 +99,12 @@ export function defineModule<Name extends string, Services>(
 ): Defined<Services> {
   const all = Record.map(
     operations,
-    ({ says, who, reads, inPreview, waits, logging, many, ...schemas }, name) => {
-      // Another module gives values and no JSON, and they have to fit all the same.
-      const check = decodeInput(Schema.toType(schemas.input));
-      return {
-        about: { says, who, reads, inPreview, waits, logging, ...(many && { many }) },
-        schemas,
-        ...runnable(`${id}.${name}`, schemas, handlers[name]),
-        runValues: (input: never) => onlyRefusals(Effect.flatMap(check(input), handlers[name])),
-      };
-    },
+    ({ says, who, reads, inPreview, waits, logging, many, ...schemas }, name) => ({
+      about: { says, who, reads, inPreview, waits, logging, ...(many && { many }) },
+      schemas,
+      ...runnable(`${id}.${name}`, schemas, handlers[name]),
+      runValues: checkedHandler(schemas.input, handlers[name]),
+    }),
   );
   return { ...rest, id, operations: Object.values(all), work: jobs ?? [] };
 }

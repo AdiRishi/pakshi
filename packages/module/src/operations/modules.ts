@@ -9,18 +9,9 @@ import type { Module } from "../module.ts";
 import { Refusal } from "../refusal.ts";
 import { checkNames, inTheirOrder, type Joined } from "./hook.ts";
 import { blaming, inOneGo } from "./in-one-go.ts";
-import {
-  type AnyHooks,
-  type AnyOperation,
-  type AnyOperations,
-  type Contract,
-  isForAdded,
-} from "./operation.ts";
-import type { RunnableOperation } from "./run.ts";
+import { type AnyHooks, type AnyOperations, type Contract, isForAdded } from "./operation.ts";
+import { type Input, ModuleInput, type RunnableOperation, type Schemas } from "./run.ts";
 
-type Schemas = Pick<AnyOperation, "input" | "output">;
-/** What the contract says that it takes. */
-type Input = AnyOperation["input"]["Type"];
 type Work<Output> = Effect.Effect<Output, Refusal, Call | Database>;
 
 /**
@@ -75,11 +66,10 @@ export class Modules extends Context.Service<
       return operation;
     });
     return Layer.succeed(Modules, {
-      ask: (name, input) =>
+      ask: (name, input, schemas) =>
         Effect.flatMap(find(name), (operation) =>
           withServices<unknown, Services>(
-            // SAFETY: `ask` takes the input from the contract that this operation belongs to.
-            asked(operation, operation.runValues(input as never)),
+            asked(operation, operation.runValues(new ModuleInput(input, schemas))),
           ),
         ),
       askAsJson: (name, input) =>
@@ -137,10 +127,10 @@ const told = Effect.fnUntraced(function* <Services>(
   const [first] = installed;
   if (!first) return [];
   const isInOneGo = !reads || (yield* InTransaction);
+  const request = new ModuleInput(input, schemas);
   const all = Effect.forEach(installed, ({ module, hook, run }) => {
     const part = { module, doing: hook };
-    // SAFETY: `tell` takes the input from the contract that this hook belongs to.
-    const work = blaming(part, forTheBusiness(run(input as never, schemas))).pipe(
+    const work = blaming(part, forTheBusiness(run(request))).pipe(
       Effect.withSpan(`${hook} ${module}`),
     );
     return isInOneGo ? inOneGo(part, work) : work;

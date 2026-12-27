@@ -1,10 +1,11 @@
+import { strictly } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
-import { decodeInput } from "../calls/input.ts";
+import { checkValues, decodeInput, invalidInput } from "../calls/input.ts";
 import type { Refusal } from "../refusal.ts";
 import type { AboutOperation, AnyOperation } from "./operation.ts";
 
@@ -14,14 +15,49 @@ export interface Runnable<Services> {
   readonly name: string;
   readonly run: (input: Json) => Effect.Effect<Json, Refusal, Services | Call>;
 }
-/** The same for another module, whose values don't become JSON on the way. */
-type RunValues<Services> = (input: never) => Effect.Effect<unknown, Refusal, Services | Call>;
+
+export type Schemas = Pick<AnyOperation, "input" | "output">;
+export type Input = Schemas["input"]["Type"];
+
+/** An in-process call carries the caller's codecs in case the module lives across the JSON boundary. */
+export class ModuleInput {
+  readonly #schemas: Schemas;
+  readonly value: unknown;
+
+  constructor(value: Input, schemas: Schemas) {
+    this.value = value;
+    this.#schemas = schemas;
+  }
+
+  viaJson<Services>(run: Runnable<Services>["run"]) {
+    const { input, output } = this.#schemas;
+    const encode = Schema.encodeUnknownEffect(Schema.toCodecJson(input), strictly);
+    const decode = Schema.decodeEffect(Schema.toCodecJson(output));
+    return encode(this.value).pipe(
+      Effect.mapError(invalidInput),
+      Effect.flatMap(run),
+      Effect.flatMap((answer) => Effect.orDie(decode(answer))),
+    );
+  }
+}
+
+export type RunValues<Services> = (
+  input: ModuleInput,
+) => Effect.Effect<unknown, Refusal, Services | Call>;
 export interface RunnableOperation<Services> extends Runnable<Services> {
   readonly about: AboutOperation;
   /** What somebody sends, and what they get. */
-  readonly schemas: Pick<AnyOperation, "input" | "output">;
+  readonly schemas: Schemas;
   readonly runValues: RunValues<Services>;
 }
+
+export const checkedHandler = <A extends Input, Services>(
+  schema: Schema.Codec<A, unknown>,
+  handler: (input: A) => Effect.Effect<unknown, Failure, Services | Call>,
+): RunValues<Services> => {
+  const check = checkValues(schema);
+  return ({ value }) => onlyRefusals(Effect.flatMap(check(value), handler));
+};
 
 /** Checks what somebody sent, does it, and writes the answer as JSON. */
 export const runnable = <Input, Output, Services>(
@@ -35,7 +71,7 @@ export const runnable = <Input, Output, Services>(
   },
   handler: (input: Input) => Effect.Effect<Output, Failure, Services | Call>,
 ): Runnable<Services> => {
-  const decode = decodeInput(input);
+  const decode = decodeInput(Schema.toCodecJson(input));
   const encode = Schema.encodeEffect(Schema.toCodecJson(output));
   return {
     name,

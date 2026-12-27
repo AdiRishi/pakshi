@@ -239,7 +239,7 @@ const adoptOne = (module: AddedModule): Module<Services> => {
         about: { ...about, logging: { log: "never" } },
         schemas: anything,
         run,
-        runValues: run,
+        runValues: (input) => input.viaJson(run),
       };
     }),
     work: jobs.map(({ name, payloadVersion }) => ({
@@ -248,23 +248,11 @@ const adoptOne = (module: AddedModule): Module<Services> => {
       run: (payload) =>
         asking(module, name, (started, call) => started.runJob(name, payload, call)),
     })),
-    answers: hooks.map(({ hook, after }) => ({
-      hook,
-      after,
-      run: Effect.fnUntraced(function* (input, schemas) {
-        const sent = yield* Effect.orDie(
-          Schema.encodeUnknownEffect(Schema.toCodecJson(schemas.input))(input),
-        );
-        const answer = yield* asking(module, hook, (started, call) =>
-          started.join(hook, sent, call),
-        );
-        return yield* Effect.orDie(
-          Schema.decodeUnknownEffect(Schema.toCodecJson(schemas.output))(answer),
-        );
-      }),
-      runAsJson: (input) =>
-        asking(module, hook, (started, call) => started.join(hook, input, call)),
-    })),
+    answers: hooks.map(({ hook, after }) => {
+      const runAsJson = (input: Json) =>
+        asking(module, hook, (started, call) => started.join(hook, input, call));
+      return { hook, after, run: (input) => input.viaJson(runAsJson), runAsJson };
+    }),
     schedules,
     // The clock leaves out a module that can't say it, and nobody would hear of that.
     prepare: (definition) =>

@@ -86,6 +86,23 @@ it("lets modules join in one after the other, those that others wait for first",
   );
 });
 
+it("refuses a hook answer that expects a different member identifier", async () => {
+  const byId = contract("members", {
+    operations: {},
+    hooks: {
+      left: hook({ says: "Forget a member.", input: { id: Schema.Int }, output: Schema.String }),
+    },
+  });
+  const choir = await openChoir({
+    id: "register",
+    migrations: [],
+    answers: [answerTo(byId, "left", ({ id }) => Effect.succeed(`Removed ${id}`))],
+  });
+  expect(await choir.ask("members.leave", { name: "Asha" })).toMatchObject({
+    refused: { code: "invalid", message: expect.stringMatching(/\bid\b/u) },
+  });
+});
+
 it("saves nothing at all if one module refuses", async () => {
   const choir = await openChoir(
     joins("records", forgets("records")),

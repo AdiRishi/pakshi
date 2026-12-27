@@ -93,10 +93,17 @@ const wishes = contract("acme-wishes", {
       input: {
         book: Schema.String,
         to: Schema.String,
+        deposit: Schema.optionalKey(Schema.Int),
         how: Schema.Literals(["well", "badly", "by fire"]),
       },
       output: Schema.Struct({ left: Schema.Int }),
       who: { staff: { can: "any staff" }, business: true },
+    }),
+    due: operation({
+      says: "Give the return date for a loan.",
+      input: { borrowed: Schema.Date },
+      output: Schema.DateFromString,
+      reads: true,
     }),
     leaflet: operation({
       says: "Prints something about all wishes.",
@@ -121,16 +128,18 @@ const wishesModule: Module<GivenServices> = defineModule(wishes, {
     ],
   ],
   handlers: {
-    grant: Effect.fnUntraced(function* ({ book, to, how }) {
+    grant: Effect.fnUntraced(function* ({ how, ...loan }) {
+      const { book } = loan;
       const { sql } = yield* Database;
       yield* sql`DELETE FROM acme_wishes_books WHERE book = ${book}`;
-      yield* ask(books, "lend", { book, to });
+      yield* ask(books, "lend", loan);
       if (how === "by fire") yield* ask(books, "burn", {});
       if (how === "badly")
         return yield* new Refusal({ code: "condition", message: "It fell down." });
       yield* yield* (yield* Jobs).save(remindJob, { book });
       return { left: yield* countWishes };
     }),
+    due: ({ borrowed }) => Effect.succeed(new Date(borrowed.getTime() + 7 * 86_400_000)),
     leaflet: ({ inside }) =>
       inside
         ? Effect.flatMap(Database, ({ transaction }) => transaction(ask(books, "print", {})))
@@ -215,6 +224,13 @@ it("saves what a module of the site and one of Pakshi write together, or nothing
   ]);
 });
 
+it("refuses a deposit the installed module passes to a lender that does not accept one", async () => {
+  const call = asking(await openLibrary());
+  await expect(
+    call("acme-wishes.grant", { book: "Emma", to: "Asha", how: "well", deposit: 500 }),
+  ).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("deposit") });
+});
+
 it("lets it join in at a hook, and undoes everything if it refuses or waits there", async () => {
   const library = await openLibrary();
   const call = asking(library);
@@ -238,6 +254,12 @@ it("lets it join in at a hook, and undoes everything if it refuses or waits ther
   atHook = Effect.void;
   await call("books.lose", { book: "Middlemarch" });
   expect(await wishesNow()).toContainEqual({ book: "Middlemarch of 1970" });
+});
+
+it("passes dates both ways when a built-in module asks an installed module", async () => {
+  const library = await openLibrary();
+  const due = await library.during(ask(wishes, "due", { borrowed: new Date("2027-03-28") }));
+  expect(due).toEqual(new Date("2027-04-04"));
 });
 
 it("waits for what takes a while, and never inside a transaction", async () => {
