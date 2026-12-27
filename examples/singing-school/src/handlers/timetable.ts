@@ -58,18 +58,27 @@ site.action("classes", "call-off", {
     why: field.text({ multiline: true, label: "What should I tell them?" }),
   },
   async run({ record: weekly, input: { day, why }, refuse }) {
-    if (weekdayOf(day) !== weekly.weekday)
+    const classId = weekly.id;
+    const close = (starts: Date) => site.system.data.daysOff.upsert({ classId, starts }, {});
+    const scheduled = weekdayOf(day) === weekly.weekday ? site.at(day, weekly.time) : null;
+    if (scheduled) await close(scheduled);
+
+    const nextDay = Temporal.PlainDate.from(day).add({ days: 1 }).toString();
+    const bookings = await site.system.data.bookings.all({
+      where: { classId, starts: { gte: site.at(day, "00:00"), lt: site.at(nextDay, "00:00") } },
+      include: { account: true },
+    });
+    if (!scheduled && !bookings.length)
       return refuse(
         `Nothing is called off. This class is on ${weekly.weekday}s, and that day is a ${weekdayOf(day)}.`,
       );
-    const starts = site.at(day, weekly.time);
-    await site.system.data.daysOff.upsert({ classId: weekly.id, starts }, {});
+    const otherTimes = new Set(bookings.map(({ starts }) => +starts));
+    if (scheduled) otherTimes.delete(+scheduled);
+    for (const time of otherTimes) await close(new Date(time));
+
     let told = 0;
     const toCall: string[] = [];
-    for await (const { id, paymentId, account, timeZone } of site.system.data.bookings.all({
-      where: { classId: weekly.id, starts: { gte: starts, lte: starts } },
-      include: { account: true },
-    })) {
+    for (const { id, paymentId, account, timeZone, starts } of bookings) {
       if (account?.email) {
         await site.system.email.send({
           to: account.email,

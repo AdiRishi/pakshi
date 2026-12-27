@@ -75,7 +75,7 @@ it("refuses a cancelled booking even after the same singer books again", async (
   expect(await register(meeting.classId)).toMatchObject([{ student: "Bala", present: false }]);
 });
 
-it("keeps a called-off class visible but refuses attendance on a phone booking", async () => {
+it("can still call off a phone booking after the weekday changes", async () => {
   const meeting = await publishClass("Voices", day);
   const singer = await student("Dev");
   const place = await singer.run(() =>
@@ -88,6 +88,7 @@ it("keeps a called-off class visible but refuses attendance on a phone booking",
   const [row] = await register(meeting.classId);
   expect(row?.student).toBe("Dev");
   expect(row?.payment ?? null).toBeNull();
+  await local.publish("classes", { weekday: "Thursday" }, { id: meeting.classId });
   await local.press("classes", "call-off", meeting.classId, {
     day,
     why: "Asha has lost her voice.",
@@ -129,4 +130,40 @@ it("keeps a paid singer on the original register when the school moves the class
   await local.press("bookings", "attendance", row.booking, { present: true });
   const room = await singer.run(() => openRoom({}));
   expect(room.attendance).toMatchObject([{ who: "Lina", starts }]);
+});
+
+it("calls off both times after an edit, only for the selected class and day", async () => {
+  const original = await publishClass("Duets", day);
+  const other = await publishClass("Harmony", day);
+  const singer = await student("rani");
+  const reserve = async (meeting: typeof original) => {
+    const sale = await singer.run(() => book({ ...meeting, who: "Rani", timeZone }));
+    await local.pay(placeAfter(sale));
+  };
+  await reserve(original);
+  await reserve(other);
+  await reserve({ ...original, starts: inChennai("2026-12-09", "18:30") });
+  await local.publish("classes", { time: "19:30" }, { id: original.classId });
+  await reserve({ ...original, starts: inChennai(day, "19:30") });
+
+  await local.press("classes", "call-off", original.classId, { day, why: "No duets today." });
+
+  const room = await singer.run(() => openRoom({}));
+  expect(room.visits).toMatchObject([
+    { title: "Harmony", starts: inChennai(day, "18:30") },
+    { title: "Duets", starts: inChennai("2026-12-09", "18:30") },
+  ]);
+  const payments = await singer.run(() => Array.fromAsync(site.payments.all()));
+  expect(payments.flatMap(({ refunded }) => (refunded ? [refunded.text] : []))).toEqual([
+    "₹800",
+    "₹800",
+  ]);
+  const notices = (await local.emails()).filter(
+    ({ to, text }) => to === "rani@example.com" && text.includes("No duets today."),
+  );
+  expect(notices.map(({ subject }) => subject).toSorted()).toEqual([
+    expect.stringContaining("08:00"),
+    expect.stringContaining("09:00"),
+  ]);
+  expect(await register(original.classId)).toMatchObject([{ calledOff: true }]);
 });

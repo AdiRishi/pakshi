@@ -20,6 +20,8 @@ The demo uses a temporary copy, simulates payments and prints email in the termi
 
 The register follows Chennai time. The visitor sees local times and can book until an hour before class. If Meena books for another day, her payment appears in Studio immediately and her name appears on the register that day. Imported places show **No payment linked**.
 
+If Asha changes a class time, existing bookings keep their original time. **Call off one day** cancels every time for that class on the selected Chennai date. Families get an email with the time they booked and a refund or their free place back.
+
 ## Follow the code
 
 - The [site definition](src/site.ts) sets currencies, staff roles and menus. The [booking package](../booking/README.md) supplies the capacity and attendance rules.
