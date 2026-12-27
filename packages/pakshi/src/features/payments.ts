@@ -283,6 +283,8 @@ type Renews<S extends SiteDefinition> = FirstPrice<S> & {
     | {
         /** A gift or a fee that sells nothing, once or again and again. */
         every?: Every;
+        first?: never;
+        times?: never;
         creates?: never;
         opens?: never;
       }
