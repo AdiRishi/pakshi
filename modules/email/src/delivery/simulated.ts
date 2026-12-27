@@ -9,10 +9,6 @@ import { Delivery } from "./delivery.ts";
 
 const Stored = Schema.fromJsonString(OutgoingEmailSchema);
 
-/**
- * Keeps the emails in the database, for tests and development. It has no binding and can't reach the
- * site, so nothing leaves the computer, whatever the site asks for.
- */
 export const simulatedDelivery = Layer.effect(
   Delivery,
   Effect.gen(function* () {

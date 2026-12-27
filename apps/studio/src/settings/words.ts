@@ -51,7 +51,7 @@ export const words = inLanguages({
     unclear: (_: string, provider: string) =>
       `${provider} isn't responding at the moment. Try again in a few minutes.`,
     pretend: (_: string, provider: string) =>
-      `This website runs on a computer for trying things out. Nobody really pays, and nothing is sent to ${provider}.`,
+      `Pakshi simulates payments. Nobody is charged and ${provider} receives no payment details.`,
     missingNext:
       "Give it to whoever looks after your website, by phone or with a password manager. Don't send it by email.",
     notices: (provider: string) =>
@@ -71,7 +71,7 @@ export const words = inLanguages({
       unclear: (courier: string) =>
         `${courier} isn't responding at the moment. Until it does, your team can send parcels another way.`,
       pretend: (courier: string) =>
-        `This website runs on a computer for trying things out. Nothing is booked at ${courier}.`,
+        `Pakshi simulates shipping. No parcels are booked with ${courier}.`,
     },
     courierNotices: (courier: string) =>
       `${courier} can tell Pakshi at once where a parcel is. Give it this address:`,
@@ -101,7 +101,7 @@ export const words = inLanguages({
         `They would come from ${address}. Send yourself one to see whether it arrives.`,
       missing: (address: string) =>
         `Nobody gets emails from ${address} yet. Ask whoever looks after your website to deploy it again.`,
-      pretend: () => "This website runs on a computer for trying things out. No email leaves it.",
+      pretend: () => "Emails go only to the test inbox.",
     },
     tryEmail: "Send me one",
     isTried: "It's on its way to you",
@@ -188,7 +188,7 @@ export const words = inLanguages({
     unclear: (_, provider) =>
       `${provider} ne répond pas en ce moment. Réessayez dans quelques minutes.`,
     pretend: (_, provider) =>
-      `Ce site tourne sur un ordinateur pour des essais. Personne ne paie vraiment, et rien n'est envoyé à ${provider}.`,
+      `Pakshi simule les paiements. Aucun montant n'est débité et ${provider} ne reçoit aucune donnée de paiement.`,
     missingNext:
       "Donnez-le à la personne qui s'occupe de votre site, par téléphone ou avec un gestionnaire de mots de passe. Ne l'envoyez pas par e-mail.",
     notices: (provider) =>
@@ -208,7 +208,7 @@ export const words = inLanguages({
       unclear: (courier) =>
         `${courier} ne répond pas pour le moment. D'ici là, votre équipe peut envoyer les colis autrement.`,
       pretend: (courier) =>
-        `Ce site tourne sur un ordinateur pour faire des essais. Rien n'est réservé chez ${courier}.`,
+        `Pakshi simule les envois. Aucune expédition n'est réservée auprès de ${courier}.`,
     },
     courierNotices: (courier) =>
       `${courier} peut dire aussitôt à Pakshi où se trouve un colis. Donnez-lui cette adresse :`,
@@ -238,7 +238,7 @@ export const words = inLanguages({
         `Ils partiraient de ${address}. Envoyez-vous-en un pour voir s'il arrive.`,
       missing: (address) =>
         `Personne ne reçoit encore d'e-mails de ${address}. Demandez à la personne qui s'occupe de votre site de le déployer à nouveau.`,
-      pretend: () => "Ce site tourne sur un ordinateur pour des essais. Aucun e-mail n'en part.",
+      pretend: () => "Les e-mails arrivent uniquement dans la boîte de réception de test.",
     },
     tryEmail: "M'en envoyer un",
     isTried: "Il est en route vers vous",
