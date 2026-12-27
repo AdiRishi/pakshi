@@ -24,6 +24,7 @@ import { invalid, nameOf } from "../starting/sale.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { askFirst, wentBackBefore } from "./ask-first.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
+import { takenIsDecided } from "./decide.ts";
 import { readFacts } from "./facts.ts";
 
 /** What the site or a member of staff asks for. */
@@ -217,6 +218,8 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     once,
     asked: amount?.minorUnits ?? null,
   });
+  const refundsRest = left && left.$money[0] > 0 && amount?.minorUnits === left.$money[0];
+  if (keep && refundsRest && "payment" in target) yield* takenIsDecided(target.payment);
 });
 
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */

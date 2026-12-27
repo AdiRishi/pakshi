@@ -175,7 +175,6 @@ export const findAttention: FindAttention<Modules> = Effect.gen(function* () {
 export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {
   const { sql, solved, wantsDecision } = yield* Books;
   const [taken] = yield* openAlerts(1, sql`a.about = ${about} AND ${wantsDecision}`);
-  // They leave it as it is, and that is a decision too.
-  if (taken?.payment) yield* decideTaken(taken.payment, yield* staffName);
+  if (taken?.payment) yield* decideTaken(taken.payment, { about, staff: yield* staffName });
   else yield* solved(about);
 });
