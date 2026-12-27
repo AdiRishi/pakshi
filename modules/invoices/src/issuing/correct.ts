@@ -52,7 +52,15 @@ export const correct = Effect.fnUntraced(function* ({
   const now = yield* Clock.currentTimeMillis;
   const { document } = wrong;
   const { currency, language, number, issuedOn, suppliedOn, seller } = document;
-  const about = { source, sourceId, issuer: issuer.id, currency, language, place: null };
+  const about = {
+    source,
+    sourceId,
+    ...(wrong.sourceAttempt !== undefined && { sourceAttempt: wrong.sourceAttempt }),
+    issuer: issuer.id,
+    currency,
+    language,
+    place: null,
+  };
   const next = yield* nextNumber(issuer, "invoice", dayOf(now, issuer.timeZone));
   const taken = yield* write(
     {

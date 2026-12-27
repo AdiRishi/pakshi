@@ -82,6 +82,7 @@ const issue = Effect.fnUntraced(function* (
     ...document,
     source,
     sourceId,
+    ...(payment.paidBy !== null && { sourceAttempt: payment.paidBy }),
     issuer: null,
     currency,
     language,

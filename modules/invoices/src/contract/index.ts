@@ -82,6 +82,8 @@ export const invoices = contract("invoices", {
         once: Schema.String,
         kind: Kind,
         ...source,
+        /** The attempt that paid for this purchase, if the source tracks attempts. */
+        sourceAttempt: Schema.optionalKey(Schema.String),
         /** `null` for the main one, or for whoever issued what a credit note takes back. */
         issuer: Schema.NullOr(Schema.String),
         currency: Schema.String,
@@ -142,6 +144,7 @@ export const invoices = contract("invoices", {
       output: Schema.Array(
         Schema.Struct({
           sourceId: Schema.String,
+          sourceAttempt: Schema.NullOr(Schema.String),
           number: Schema.String,
           title: Schema.String,
           buyer: Schema.String,

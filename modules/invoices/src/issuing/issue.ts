@@ -163,6 +163,7 @@ export const write = Effect.fnUntraced(function* (
     secret: newSecret(16),
     source,
     sourceId,
+    ...(asked.sourceAttempt !== undefined && { sourceAttempt: asked.sourceAttempt }),
     issuerId: issuer.id,
     prefix,
     count,

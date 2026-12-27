@@ -21,7 +21,6 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
-import { names } from "../books/names.ts";
 import { Alert } from "../books/story.ts";
 import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
@@ -56,14 +55,14 @@ const findLostSales = Effect.fnUntraced(function* (lost: ReadonlySet<string>) {
   const sales = new Map<string, LostSale>();
   if (!lost.size) return sales;
   const { sql } = yield* Database;
-  const { triesOf } = yield* names;
   const restores = yield* readRestores(sql`SELECT taken_at AS "from", restored_at AS until
     FROM pakshi_restores WHERE restored_at > 0`);
   for (const { from, until } of restores) {
     const period = { source: "payments", from: from - mayBeOlder, until };
     const issued = yield* Effect.orDie(ask(invoices, "issued_between", period));
-    for (const { sourceId, ...sale } of issued)
-      for (const { name } of yield* triesOf(sourceId)) if (lost.has(name)) sales.set(name, sale);
+    for (const sale of issued)
+      if (sale.sourceAttempt !== null && lost.has(sale.sourceAttempt))
+        sales.set(sale.sourceAttempt, sale);
   }
   return sales;
 });

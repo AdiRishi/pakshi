@@ -17,6 +17,7 @@ export const Kept = Schema.Struct({
   secret: Schema.String,
   source: Schema.String,
   sourceId: Schema.String,
+  sourceAttempt: Schema.optionalKey(Schema.String),
   issuerId: Schema.String,
   /** Its place in the series of the issuer. */
   prefix: Schema.String,
