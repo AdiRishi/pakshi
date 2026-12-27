@@ -16,6 +16,7 @@ const atOnce = 100;
 export const tidyJob = call("shop.tidy", { input: {}, output: Schema.Void });
 
 const readGoods = rowsOf(Schema.Struct({ goods: Schema.String }));
+const readOrderIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /**
  * Forgets carts that nobody touched for a month, and with whose they were, drafts and orders that nobody
@@ -34,8 +35,8 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
     sql`DELETE FROM shop_bookings WHERE state = 'offered' AND at < ${now - day}`,
   ]);
   // Each has a job of its own at its last day. This finds what a restore or a crash left behind.
-  const late = yield* sql<{ id: string }>`SELECT id FROM shop_orders WHERE status = 'placed'
-    AND paid_at IS NULL AND pay_until <= ${now} AND fulfilment_state = 'unsent' LIMIT ${atOnce}`;
+  const late = yield* readOrderIds(sql`SELECT id FROM shop_orders WHERE status = 'placed'
+    AND paid_at IS NULL AND pay_until <= ${now} AND fulfilment_state = 'unsent' LIMIT ${atOnce}`);
   yield* batch(yield* Effect.forEach(late, ({ id }) => closeUnpaidAt(id, now)));
 
   // The bank could still answer about these when their orders went.

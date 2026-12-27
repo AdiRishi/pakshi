@@ -1,7 +1,8 @@
 import { chooseLanguage } from "@repo/data";
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { writeOptions } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
@@ -47,6 +48,8 @@ const touch = Effect.fnUntraced(function* (owner: string) {
     ON CONFLICT (owner) DO UPDATE SET updated_at = excluded.updated_at`;
 });
 
+const readProducts = rowsOf(Schema.Struct({ product: Schema.String }));
+
 export const addToCart = Effect.fn("shop.cart.add")(function* ({
   language: asked,
   variantId,
@@ -64,8 +67,9 @@ export const addToCart = Effect.fn("shop.cart.add")(function* ({
       fields: ["note"],
     });
   const language = yield* chooseLanguage(asked);
-  const [known] = yield* sql<{ product: string }>`SELECT product FROM shop_variants
-    WHERE id = ${variantId}`;
+  const [known] = yield* readProducts(
+    sql`SELECT product FROM shop_variants WHERE id = ${variantId}`,
+  );
   const offered = known && (yield* offeredBy([known.product], language)).get(variantId);
   if (!offered)
     return yield* new Refusal({

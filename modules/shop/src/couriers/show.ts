@@ -6,10 +6,12 @@ import {
   Database,
   mayDo,
   type ReadThing,
+  rowsOf,
   Site,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Connection, type couriers } from "../contract/couriers.ts";
 import { weightsOf } from "../delivery/rows.ts";
@@ -103,6 +105,8 @@ export const presentBooking = Effect.fnUntraced(function* (row: BookingRow) {
   };
 });
 
+const readBookedServices = rowsOf(Schema.Struct({ service: Schema.String }));
+
 export const showBookings = Effect.fnUntraced(function* ({ order: id }: Input<"of_order">) {
   const { sql } = yield* Database;
   const rows = yield* findBookings(sql`b.order_id = ${id} AND b.state <> 'offered'`);
@@ -112,8 +116,8 @@ export const showBookings = Effect.fnUntraced(function* ({ order: id }: Input<"o
   const order = yield* orderById(id);
   const lines = order ? toSendOf(order, (yield* linesOf([id])).get(id) ?? []) : [];
   const weightOf = yield* weightsOf(lines.flatMap(({ variant }) => variant ?? []));
-  const [lastService] = yield* sql<{ service: string }>`SELECT service FROM shop_bookings
-    WHERE delivery_id = ${order?.delivery_id ?? null} AND state = 'booked' ORDER BY at DESC LIMIT 1`;
+  const [lastService] = yield* readBookedServices(sql`SELECT service FROM shop_bookings
+    WHERE delivery_id = ${order?.delivery_id ?? null} AND state = 'booked' ORDER BY at DESC LIMIT 1`);
   return {
     bookings: yield* Effect.forEach(rows, presentBooking),
     weights: Object.fromEntries(lines.map(({ id, variant }) => [id, weightOf(variant ?? "")])),

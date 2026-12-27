@@ -1,6 +1,7 @@
 import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { cartOfOrder } from "./cart/owner.ts";
 import { askForMoney } from "./checkout/pay.ts";
 import { deliveryOf, quoteFor } from "./checkout/quote.ts";
 import { findOrders } from "./orders/rows.ts";
@@ -22,8 +23,7 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
   const { sql } = yield* Database;
   const [order] = yield* findOrders(sql`secret = ${secret} AND status = 'draft'`);
   if (!order) return yield* missing(`There is no open order at ${address}.`);
-  const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
-    WHERE order_id = ${order.id}`;
+  const cart = yield* cartOfOrder(order.id);
   const place = {
     line1: "1 Mill Street",
     line2: "",

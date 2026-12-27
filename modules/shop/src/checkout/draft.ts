@@ -4,7 +4,7 @@ import { placeForm } from "@repo/addresses/world";
 import { Database, readerFor } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { isTheirs } from "../cart/owner.ts";
+import { cartOfOrder, isTheirs } from "../cart/owner.ts";
 import { findOrders, type OrderRow } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { completed, type Typed, typedFor } from "./answers.ts";
@@ -23,8 +23,7 @@ export const findCheckout = Effect.fnUntraced(function* (secret: string) {
   if (!hasModule("shop")) return { order: null, draft: null };
   const [order] = yield* findOrders(sql`secret = ${secret}`);
   if (!order || !(yield* isTheirs)(order)) return { order: null, draft: null };
-  const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
-    WHERE order_id = ${order.id}`;
+  const cart = yield* cartOfOrder(order.id);
   const draft: Draft | null =
     cart && order.status === "draft" ? { order, owner: cart.owner } : null;
   return { order, draft };
