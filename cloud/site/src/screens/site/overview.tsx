@@ -292,14 +292,13 @@ function Now() {
 const isRecent = (done: Date) => done.getTime() > Date.now() - 24 * 60 * 60 * 1000;
 
 function Preview() {
-  const { name, preview, live, working, newerThanPreview } = useSite();
+  const { name, preview, working, newerThanPreview } = useSite();
   const text = useWords(words);
   const { momentInside, day } = useFormat();
   const publishing = useAction(publishPreview);
   const stopping = useAction(stopPreview);
   if (!preview) return null;
-  const { address, build, until } = preview;
-  const isLive = live?.build === build;
+  const { address, build, buildId, until, isLive } = preview;
 
   /** The question says what the version leaves behind, so it is asked for right before. */
   async function ask() {
@@ -336,7 +335,7 @@ function Preview() {
         confirm: text.previewPut,
       },
       async () => {
-        await orSay(publishing.run)({ name, build });
+        await orSay(publishing.run)({ name, buildId });
       },
     );
   }

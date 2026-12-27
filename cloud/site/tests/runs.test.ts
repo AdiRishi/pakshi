@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import { readReleases } from "../src/pages/site";
 import { takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { before, invite, local } from "./cloud";
@@ -25,13 +26,26 @@ it("goes back to the release that visitors have, also if nobody had written it d
   const broken = await kate.upload("broken");
   // The run of the second build has given it to visitors, and hears then that it isn't wanted.
   before("/deploy/activate", () => kate.want(broken));
-  await kate.deploy("two");
+  const build = await kate.upload("two");
+  const commit = "b".repeat(40);
+  await kate.ask((cloud) =>
+    cloud.project.deploy({ params: kate.params, payload: { build, commit } }),
+  );
   await local.advance("3 minutes");
 
   expect(await kate.page()).toBe("two");
   const status = await kate.status();
   expect(status).toMatchObject({ live: { release: 2 }, working: null, refused: { build: broken } });
   expect(status.earlier.map(({ release }) => release)).toEqual([1]);
+  const source = () =>
+    kate.ask((cloud) => cloud.source.find({ params: kate.params, payload: { release: 2 } }));
+  expect(await source()).toEqual({ commit, release: 2, isLive: true });
+  const { items } = await kate.visitor.run(() =>
+    readReleases({ name: kate.params.project, cursor: null }),
+  );
+  expect(items[0]).toMatchObject({ number: 2, by: "kate@example.com" });
+  await kate.takeOffline();
+  expect(await source()).toEqual({ commit, release: 2, isLive: true });
 });
 
 it("puts a newer build online soon after the run before it has stopped", async () => {
@@ -88,7 +102,7 @@ it("starts a run again that died, and tells an administrator what the platform f
   // As it is when the Worker stops right after a deployment was written down.
   await nina.visitor.run(async () => {
     const { id } = await site.system.data.builds.upsert(
-      { projectId: nina.projectId, hash: build },
+      { projectId: nina.projectId, hash: build, source: "unavailable" },
       { deployedBy: nina.accountId, deployedAt: site.now() },
     );
     await site.system.data.projects.update(nina.projectId, {

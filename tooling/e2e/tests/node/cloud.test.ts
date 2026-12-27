@@ -202,7 +202,10 @@ it("takes somebody from an invitation to a site online, lets them look after it,
 
   const pageOf = async (name = "walks") => (await account.visit(name).json()).page;
   await writePage("Down the hill");
-  const { address: shown } = JSON.parse((await pakshi("preview", "--prebuilt", "--json")).answer);
+  const preview = async () => JSON.parse((await pakshi("preview", "--prebuilt", "--json")).answer);
+  const { commit } = await preview();
+  const { address: shown, commit: repeated } = await preview();
+  expect(repeated).toBe(commit);
   const { hostname } = new URL(shown);
   expect([await pageOf(hostname.split(".")[0]), await pageOf()]).toEqual([
     "Down the hill",

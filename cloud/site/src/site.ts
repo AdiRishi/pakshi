@@ -237,20 +237,29 @@ export const site = defineSite({
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         hash: field.text(),
-        /** What it was built from, in the project's repository in Cloudflare Artifacts. */
-        commit: field.text({ optional: true }),
+        /** A Git commit in Cloudflare Artifacts, or "unavailable" for files without source. */
+        source: field.text(),
         // Not a reference, so that a build stays when somebody leaves.
         deployedBy: field.text({ optional: true }),
         /** Deploy key that it came with. */
         deployKey: field.text({ optional: true }),
         deployedAt: field.datetime({ optional: true }),
-        release: field.number({ optional: true }),
         problem: field.text({ optional: true }),
         /** It says with which versions of the Runtime the build works. */
         format: field.number({ optional: true }),
       },
-      unique: [["projectId", "hash"]],
+      unique: [["projectId", "hash", "source"]],
       indexes: [["projectId", "deployedAt"]],
+    }),
+    /** The build selected for a provider release, recorded before traffic can switch. */
+    deployments: records({
+      staff: "hidden",
+      fields: {
+        projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
+        release: field.number(),
+        buildId: field.reference({ to: "builds", whenDeleted: "delete" }),
+      },
+      unique: [["projectId", "release"]],
     }),
     /** What visitors got, one line each time that it was another build. */
     releases: records({

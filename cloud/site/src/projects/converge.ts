@@ -39,9 +39,15 @@ const gone = {
 const noRun = { run: null, step: null, trouble: null } as const;
 
 /** A release that visitors get has to be in the record first. See `known` in cloud/projects. */
-const noteRelease = (projectId: string) => async (release: number) => {
-  await site.system.data.projects.update(projectId, { newestRelease: release });
-};
+const noteRelease =
+  ({ id: projectId, wantedBuildId }: RunningProject) =>
+  async (release: number) => {
+    await site.system.batch((data) => {
+      data.projects.update(projectId, { newestRelease: release });
+      if (wantedBuildId)
+        data.deployments.upsert({ projectId, release }, { buildId: wantedBuildId });
+    });
+  };
 
 /**
  * The project, as long as its record names this run. A deployment stops here if whoever began it was
@@ -74,7 +80,7 @@ async function bringAbout(
         const now = await openAllowed(run);
         return now && wantedOf(now);
       },
-      noteRelease: noteRelease(project.id),
+      noteRelease: noteRelease(project),
       report,
     });
   if (!isUpgrade(project) || isOffline(project) || round < patience) return ask();
@@ -128,7 +134,7 @@ async function finish(run: Run, project: RunningProject, outcome: Done) {
   // An upgrade of the Runtime can bring the last build again while the next one waits for a secret.
   const isTheirs = project.refusedBuildId === null;
   await saveFor(run, {
-    ...(await noteLive(project.id, { ...wanted, release })),
+    ...(await noteLive(project.id, { ...wanted, release }, project.wantedBuild)),
     ...noRun,
     missingKeys,
     cantPay: missingKeys.length > 0,

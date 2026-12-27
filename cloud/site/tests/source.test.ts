@@ -3,6 +3,7 @@ import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
 import { addKey } from "../src/command/keys";
+import { openSite, publishPreview } from "../src/pages/site";
 import { commandOf, invite, local } from "./cloud";
 
 it("lets a deploy key save the source and never read it", async () => {
@@ -74,7 +75,7 @@ it("takes one new commit for the branch from a push, and nothing else", async ()
   expect(await push()).toBe(409);
 });
 
-it("knows what each release was built from", async () => {
+it("keeps the original source for each release when deployments reuse identical files", async () => {
   const pete = await invite("pete");
   const { params, ask } = pete;
   const deploy = async (page: "one" | "two", commit?: string) => {
@@ -94,9 +95,56 @@ it("knows what each release was built from", async () => {
   await expect(find(null)).rejects.toThrow("The source of release 2 of pete-site wasn't saved");
   // It takes three deployments a minute.
   await local.advance("2 minutes");
-  // A key could otherwise rename the source of what is live. Without one, a later one is welcome.
   await deploy("two", "b".repeat(40));
   await deploy("two", "c".repeat(40));
-  expect(await find(null)).toMatchObject({ release: 2, commit: "b".repeat(40) });
+  await expect(find(2)).rejects.toThrow("wasn't saved");
+  expect(await find(3)).toEqual({ release: 3, isLive: false, commit: "b".repeat(40) });
+  expect(await find(null)).toEqual({ release: 4, isLive: true, commit: "c".repeat(40) });
   await expect(find(7)).rejects.toThrow("has no release 7");
+});
+
+it("promotes the reviewed source after another preview reuses its files", async () => {
+  const sana = await invite("sana");
+  const { ask, params, upload, visitor } = sana;
+  await sana.deploy("one");
+  const build = await upload("two");
+  const preview = (commit: string) =>
+    ask((cloud) => cloud.project.preview({ params, payload: { build, commit } }));
+  const name = params.project;
+  const approved = "a".repeat(40);
+  await preview(approved);
+  const reviewed = await visitor.run(() => openSite({ name }));
+  if (!reviewed.preview) throw new Error("No preview to publish.");
+  const { buildId } = reviewed.preview;
+  await preview("b".repeat(40));
+  await visitor.run(() => publishPreview({ name, buildId }));
+  await local.advance("0 minutes");
+  expect(await ask((cloud) => cloud.source.find({ params, payload: { release: 2 } }))).toEqual({
+    commit: approved,
+    release: 2,
+    isLive: true,
+  });
+});
+
+it("skips identical files on default rollback but allows an explicit source revision", async () => {
+  const shop = await invite("shop");
+  const { ask, params } = shop;
+  await shop.deploy("one");
+  const build = await shop.upload("two");
+  const first = "a".repeat(40);
+  for (const commit of [first, "b".repeat(40)]) {
+    await ask((cloud) => cloud.project.deploy({ params, payload: { build, commit } }));
+    await local.advance("0 minutes");
+  }
+  await local.advance("2 minutes");
+  const rollBack = (release: number | null) =>
+    ask((cloud) => cloud.project.rollBack({ params, payload: { release } }));
+  expect(await rollBack(null)).toMatchObject({ release: 1 });
+  await local.advance("0 minutes");
+  expect(await shop.page()).toBe("one");
+  await rollBack(2);
+  await local.advance("0 minutes");
+  expect(
+    await ask((cloud) => cloud.source.find({ params, payload: { release: null } })),
+  ).toMatchObject({ commit: first });
 });

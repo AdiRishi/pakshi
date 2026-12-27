@@ -116,6 +116,12 @@ const save = Effect.fnUntraced(function* (
     // Without its text, as for a commit that somebody pushed by hand, the history begins again.
     const parent =
       newest && (yield* writeCommit(newest.text)) === newest.commit ? newest.commit : null;
+    if (
+      parent &&
+      newest?.text.startsWith(`tree ${tree}\n`) &&
+      newest.text.endsWith(`\n\n${commitMessageOf(build)}\n`)
+    )
+      return parent;
     // Git then doesn't look for the files of the parent, which a deploy key can't read.
     if (parent !== null) yield* fs.writeFileString(join(repository, "shallow"), `${parent}\n`);
     const seconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);

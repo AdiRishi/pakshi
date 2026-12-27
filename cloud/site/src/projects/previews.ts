@@ -57,13 +57,10 @@ const isEnded = () =>
 export const putPreview = async (project: Asked, taken: BuildTaken) =>
   noted(project, { what: "preview.made" }, () => makePreview(project, taken));
 
-async function makePreview(project: Asked, { build: hash, commit }: BuildTaken) {
+async function makePreview(project: Asked, taken: BuildTaken) {
   await openToChange(project);
   await limitTo(6, "preview", project.id);
-  const { id: previewBuildId, commit: known } = await findBuild(project, hash);
-  // It keeps its first one, as for a deployment.
-  if (commit !== undefined && known === null)
-    await site.system.data.builds.update(previewBuildId, { commit });
+  const { id: previewBuildId, hash } = await findBuild(project, taken);
   const until = new Date(site.now().getTime() + week);
   const { address, problem } = foundIn(
     await openPlatform().putPreview(project, hash, {
