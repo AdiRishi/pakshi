@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
  * belongs to somebody else in the account.
  */
 
+const PreviewId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u));
 const Id = Schema.String.check(Schema.isUUID());
 const Name = Schema.String.check(Schema.makeFilter((name) => refuseProjectName(name) ?? true));
 const Project = Schema.Struct({ id: Id, name: Name });
@@ -61,8 +62,15 @@ const door = {
     BuildId,
     Schema.Struct({ hash: FileHash, body: Schema.instanceOf(ReadableStream) }),
   ],
-  putPreview: [Project, BuildId, Schema.Struct({ claim: Callback, note: Callback })],
-  endPreview: [Project, Schema.optional(Callback)],
+  previewRuntime: [],
+  putPreview: [
+    Project,
+    Schema.Struct({ build: BuildId, runtime: Version, until: Schema.Date }),
+    Schema.Struct({ claim: Callback, note: Callback }),
+  ],
+  endPreview: [Project, PreviewId],
+  previewLink: [Project, PreviewId, Schema.String],
+  previewEmails: [Project, PreviewId, Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))],
   isNameTaken: [Name],
   setSecret: [
     Project,
@@ -115,7 +123,7 @@ const door = {
 const checkOf = <A>(schema: Schema.Codec<A, unknown>) =>
   Schema.decodeUnknownSync(Schema.toType(schema));
 
-type Method = (...args: never[]) => Promise<object | null | void>;
+type Method = (...args: never[]) => Promise<unknown>;
 const checkWanted = checkOf(Answer);
 const checkNames = checkOf(Names);
 

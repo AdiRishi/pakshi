@@ -1,201 +1,229 @@
-import { nothingToPreview } from "@repo/cloud-contract/preview";
-import { addressAt } from "@repo/cloud-contract/project-name";
-import { entrypoints, newPreviewName, scriptNames } from "@repo/cloud-edge/names";
+import { randomBytes } from "node:crypto";
+
+import { previewExpiry } from "@repo/cloud-edge/names";
+import { SimulationApi } from "@repo/definition/deployment-api";
+import type { OutgoingEmail } from "@repo/definition/wire";
 import {
-  type BuildManifest,
+  createBucket,
+  deleteBucket,
+  findBucket,
   openPage,
-  partsOfVersion,
-  siteBindings,
+  orderHeaders,
   testRelease,
 } from "@repo/deploy/shared";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as HttpApiClient from "effect/http-api/HttpApiClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 
-import { deleteObject, jsonObject } from "../account/bucket.ts";
+import { deleteObject, jsonObject, listObjects } from "../account/bucket.ts";
 import { deleteScript, uploadScript } from "../account/scripts.ts";
+import { claimKey, claimOf, environment, mostPreviews, previewIds } from "../builds/previews.ts";
 import { runtimeForBuild } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
-import { holding } from "../lease.ts";
-import { ProjectRefused } from "../outcome.ts";
-import { Platform, type Project } from "../platform.ts";
+import { checkLease, holding } from "../lease.ts";
+import { Later, ProjectRefused } from "../outcome.ts";
+import { namesOf, Platform, type Project, siteAddress, studioAddress } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
-import { lookAt, seenIn } from "./look.ts";
-import { openRuntime } from "./runtime-client.ts";
-import { uploadOf } from "./runtime-script.ts";
-import { settingsOf, siteScript, uploadFiles, versionOf } from "./site-script.ts";
-import { edgeOf } from "./to-edge.ts";
+import { scriptsOf } from "./look.ts";
+import { keyFor, openRuntime } from "./runtime-client.ts";
+import { readyToUpload, runtimeSettingsOf, uploadOf } from "./runtime-script.ts";
+import { siteSettingsOf, siteScript, uploadFiles, versionOf } from "./site-script.ts";
 
-/** What the bucket knows of a project's preview, so that everything that ends it can find it. */
-const Placed = Schema.Struct({
-  /** Of its script, and the start of its address. */
-  name: Schema.String,
-  build: Schema.String,
-});
-const placeOf = (project: Project) => `${folderOf(project)}preview`;
-const fileOf = (project: Project) => jsonObject(placeOf(project), Placed);
-
-/** `null` if the project has none. */
-export const findPreview = (project: Project) => fileOf(project).read;
-
-const scriptOf = (name: string) =>
-  Effect.map(Platform, ({ prefix, previews }) => ({
-    namespace: previews,
-    name: scriptNames.site(prefix, name),
-  }));
-/** Where people find a preview. */
-export const addressOf = (name: string) =>
-  Effect.map(Platform, ({ sitesDomain }) => addressAt(name, sitesDomain));
-
-/** What a project is now, for a record that should say the same. */
-export const findLive = Effect.fn("findLive")(function* (project: Project) {
-  const { site, runtime, mark } = yield* lookAt(project);
-  const preview = yield* findPreview(project);
-  return seenIn(site, runtime, mark, preview && (yield* addressOf(preview.name)));
-});
-
-/**
- * It has no secret, no workflows, and only the door of the Runtime that changes nothing. No Runtime
- * is bound to it, so nobody can run a handler of the build.
- */
-const previewSettings = Effect.fnUntraced(function* (
-  project: Project,
-  { definition }: BuildManifest,
-) {
-  const toEdge = yield* edgeOf(project);
-  return settingsOf((release, version) =>
-    siteBindings(definition, {
-      PAKSHI: toEdge(entrypoints.previewToRuntime, { release }),
-      WORKFLOWS: null,
-      PREVIEW: { type: "plain_text", text: "yes" },
-      VERSION: { type: "json", json: { id: version } },
-    }),
-  );
-});
-
-/**
- * The record of a preview is elsewhere. Both of these run while nobody else changes the project, so
- * the record and Cloudflare always say the same. If one rejects, `putPreview` does as well.
- */
-export interface PreviewRecord {
-  /** Before anything is there. */
-  readonly claim: () => Promise<void>;
-  /** Once the build is at its address. */
-  readonly note: (address: string) => Promise<void>;
+interface Request {
+  readonly build: string;
+  readonly runtime: string;
+  readonly until: Date;
 }
 
-const place = Effect.fnUntraced(function* (project: Project, build: string, record: PreviewRecord) {
-  const { site, runtime } = yield* lookAt(project);
-  if (!site || !runtime)
-    return yield* new ProjectRefused({ reason: nothingToPreview(project.name) });
-  const manifest = yield* readBuild(project, build);
-  const { pakshi } = partsOfVersion(runtime.runtime);
-  const candidate = yield* runtimeForBuild(project, pakshi, manifest);
-  yield* checkBuild(manifest, candidate, site, []);
-  if (candidate.version !== runtime.runtime)
-    return yield* new ProjectRefused({
-      reason: `This build of ${project.name} has other modules than the live site, and a preview works with those. Deploy it instead.`,
-    });
-  // The live Runtime isn't bound to one, and only a deployment starts another Runtime.
-  if (manifest.definition.search && runtime.search !== "yes")
-    return yield* new ProjectRefused({
-      reason: `The live site of ${project.name} has no search yet, so a preview can't show one. Deploy the search first.`,
-    });
-  const open = yield* openRuntime(project);
-  const settings = yield* previewSettings(project, manifest);
-  const label: SiteLabel = {
-    project: project.id,
-    build,
-    runtime: pakshi,
-    worker: uploadOf(runtime),
-    release: yield* open().prepare(manifest.definition),
-    format: manifest.definition.format,
-    settings: settings.settings,
-  };
+export interface Preview extends Request {
+  readonly id: string;
+  readonly address: string;
+  readonly studio: string;
+  readonly release: number;
+}
 
-  yield* Effect.promise(() => record.claim());
-  const before = yield* findPreview(project);
-  const name = before?.name ?? newPreviewName(project.name);
-  // Before the script, because nobody would find one that isn't written down.
-  if (!before) yield* fileOf(project).write({ name, build });
-  const script = yield* scriptOf(name);
-  const { script: content, rules } = yield* siteScript(project, manifest, settings, label);
-  const proof = yield* uploadFiles(project, script, manifest, null);
-  yield* orCantStart(
-    uploadScript(script, { ...content, assets: { proof, workerFirst: false, rules } }),
-  );
-  if (before) yield* fileOf(project).write({ name, build });
-  const address = yield* addressOf(name);
-  yield* Effect.promise(() => record.note(address));
-  return { address, label };
+export type PreviewEmail = Pick<OutgoingEmail, "id" | "to" | "subject" | "text">;
+
+interface PreviewRecord {
+  readonly claim: (id: string) => Promise<void>;
+  readonly note: (preview: Preview) => Promise<void>;
+}
+
+const scriptsFor = Effect.fnUntraced(function* (preview: Project) {
+  const { site, runtime } = yield* scriptsOf(preview);
+  return { runtime, site: { ...site, namespace: (yield* Platform).previews } };
 });
 
-/** Waits until the build answers, and says what is wrong with it, or `null`. */
-const findProblem = (address: string, label: SiteLabel) =>
-  testRelease({
+const expires = ({ name }: Project) => jsonObject(previewExpiry(name), Schema.Finite);
+
+/** Revoke both addresses first. Leave the claim until every resource is gone. */
+export const removePreview = Effect.fn("removePreview")(function* (project: Project, id: string) {
+  const preview = environment(id);
+  yield* deleteObject(previewExpiry(preview.name));
+  const { site, runtime } = yield* scriptsFor(preview);
+  yield* deleteScript(site);
+  yield* deleteScript(runtime);
+  const { bucket } = yield* namesOf(preview);
+  if ((yield* findBucket(bucket)) && !(yield* deleteBucket(bucket, "10 seconds")))
+    return yield* new Later({ reason: "Cloudflare is still deleting the preview's files." });
+  const folder = folderOf(preview);
+  for (const { key } of yield* listObjects(folder)) yield* deleteObject(folder + key);
+  yield* deleteObject(claimKey(project, id));
+});
+
+export const endPreview = (project: Project, id: string) =>
+  holding(
+    project,
+    Effect.gen(function* () {
+      if (yield* claimOf(project, id).read) yield* removePreview(project, id);
+      return {};
+    }),
+  );
+
+const week = 7 * 24 * 60 * 60 * 1000;
+
+const place = Effect.fnUntraced(function* (
+  project: Project,
+  asked: Request,
+  record: PreviewRecord,
+  bundled: string,
+) {
+  const { build, runtime, until } = asked;
+  if (runtime !== bundled)
+    return yield* new ProjectRefused({
+      reason: "Use the Runtime installed with this Pakshi Cloud for a preview.",
+    });
+  const now = yield* Clock.currentTimeMillis;
+  if (until.getTime() <= now || until.getTime() > now + week)
+    return yield* new ProjectRefused({ reason: "A preview can stay for up to a week." });
+  if ((yield* previewIds(project)).length >= mostPreviews)
+    return yield* new ProjectRefused({
+      reason: "End an existing preview before creating another.",
+    });
+
+  const manifest = yield* readBuild(project, build);
+  const candidate = yield* runtimeForBuild(project, runtime, manifest);
+  yield* checkBuild(manifest, candidate, null, []);
+  const id = randomBytes(16).toString("hex");
+  const preview = environment(id);
+  const { bucket } = yield* namesOf(preview);
+  const target = yield* scriptsFor(preview);
+  const address = yield* siteAddress(preview);
+  const studio = yield* studioAddress(preview);
+  const settings = yield* runtimeSettingsOf(preview, {
+    runtime: candidate.version,
+    config: { domain: null, place: null, secretsChange: "" },
+  });
+  const site = yield* siteSettingsOf(preview, manifest);
+  yield* Effect.promise(() => record.claim(id));
+  yield* claimOf(project, id).write(build);
+  return yield* Effect.gen(function* () {
+    yield* createBucket(bucket);
+    const upload = yield* readyToUpload(
+      target.runtime,
+      candidate,
+      {
+        ...settings,
+        label: { ...settings.label, project: project.id },
+      },
+      [],
+      null,
+    );
+    yield* uploadScript(target.runtime, upload);
+    // The Runtime answers the deployment API at its own Studio address during preparation.
+    yield* expires(preview).write(until.getTime());
+    const open = yield* openRuntime(preview);
+    const worker = uploadOf(settings.label);
+    const next = open(candidate.version);
+    yield* next.runs({ id: worker });
+    const release = yield* next.prepare(manifest.definition);
+    const label: SiteLabel = {
+      project: project.id,
+      build,
+      runtime,
+      worker,
+      release,
+      format: manifest.definition.format,
+      settings: site.settings,
+    };
+    const { script, rules } = yield* siteScript(project, manifest, site, label);
+    const proof = yield* uploadFiles(project, target.site, manifest, null);
+    yield* checkLease(project);
+    yield* orCantStart(
+      uploadScript(target.site, {
+        ...script,
+        assets: { proof, workerFirst: false, rules },
+      }),
+    );
+    yield* open().activate(release);
+    const ready = { ...asked, id, address, studio, release };
+    yield* Effect.promise(() => record.note(ready));
+    return { ready, label };
+  }).pipe(Effect.onError(() => removePreview(project, id).pipe(Effect.ignore)));
+});
+
+export const putPreview = Effect.fn("putPreview")(function* (
+  project: Project,
+  asked: Request,
+  record: PreviewRecord,
+  bundled: string,
+) {
+  const { ready, label } = yield* holding(project, place(project, asked, record, bundled));
+  const problem = yield* testRelease({
     version: versionOf(label),
     release: label.release,
-    open: openPage(address),
+    open: openPage(ready.address),
   }).pipe(
     Effect.as(null),
     Effect.catchTags({
       SiteCrashed: () =>
-        Effect.succeed(
-          "It can't show its pages. Often a page reads a secret, and a preview has none.",
-        ),
+        Effect.succeed("It can't show its pages. Check whether a page needs a secret."),
       NoAnswer: () =>
         Effect.succeed("It didn't answer in time. Open the address again in a minute."),
     }),
   );
-
-/** Ends once the project's preview is over or shows another build. The address then never answers. */
-const waitUntilReplaced = (project: Project, build: string) =>
-  findPreview(project).pipe(
-    Effect.delay("3 seconds"),
-    Effect.repeat({ until: (found) => found?.build !== build }),
-    Effect.as("Somebody ended it, or put another build there."),
-  );
-
-/**
- * Shows a build beside the live site, with the live data. A project has one preview, which keeps its
- * address until it ends. With a `problem` it is there all the same.
- */
-export const putPreview = Effect.fn("putPreview")(function* (
-  project: Project,
-  build: string,
-  record: PreviewRecord,
-) {
-  const { address, label } = yield* holding(project, place(project, build, record));
-  // Without holding the project, because it can take a minute, and a suspension must not wait for it.
-  const problem = yield* Effect.raceFirst(
-    findProblem(address, label),
-    waitUntilReplaced(project, build),
-  );
-  return { address, problem };
+  return { ...ready, problem };
 });
 
-/** For work that holds the project already. */
-export const removePreview = Effect.fnUntraced(function* (
-  project: Project,
-  { name }: Pick<typeof Placed.Type, "name">,
-) {
-  yield* deleteScript(yield* scriptOf(name));
-  yield* deleteObject(placeOf(project));
+const active = Effect.fnUntraced(function* (project: Project, id: string) {
+  const preview = environment(id);
+  const until = (yield* claimOf(project, id).read) && (yield* expires(preview).read);
+  if (!until || until <= (yield* Clock.currentTimeMillis))
+    return yield* new ProjectRefused({ reason: "This preview is no longer available." });
+  return preview;
 });
 
-/**
- * Also for a project that has no preview. The next one gets another address. `isOver` runs while
- * nobody else changes the project, and with `false` the preview stays.
- */
-export const endPreview = Effect.fn("endPreview")(
-  (project: Project, isOver: () => Promise<boolean>) =>
-    holding(
-      project,
-      Effect.gen(function* () {
-        const found = (yield* Effect.promise(() => isOver())) ? yield* findPreview(project) : null;
-        if (found) yield* removePreview(project, found);
-        return {};
-      }),
-    ),
-);
+export const previewLink = (project: Project, id: string, email: string) =>
+  holding(
+    project,
+    Effect.gen(function* () {
+      const open = yield* openRuntime(yield* active(project, id));
+      return yield* open().linkForOwner(email);
+    }),
+  );
+
+export const previewEmails = (project: Project, id: string, skip: number) =>
+  holding(
+    project,
+    Effect.gen(function* () {
+      const preview = yield* active(project, id);
+      const headers = orderHeaders(yield* keyFor(preview, "everything"));
+      const client = yield* HttpApiClient.make(SimulationApi, {
+        baseUrl: yield* studioAddress(preview),
+        transformClient: HttpClient.mapRequest(HttpClientRequest.setHeaders(headers)),
+      });
+      const messages = yield* client.simulation.emails({ query: { skip } });
+      const emails: readonly PreviewEmail[] = messages.map(({ id, to, subject, text }) => ({
+        id,
+        to,
+        subject,
+        text,
+      }));
+      return { emails };
+    }),
+  );

@@ -6,7 +6,7 @@ import { scriptNames } from "./names.ts";
 
 /** Who asks: `Door` in `apps/runtime`. Without one it is the Runtime's public address. */
 interface Door {
-  readonly door: "site" | "preview";
+  readonly door: "site";
   readonly release: number;
 }
 

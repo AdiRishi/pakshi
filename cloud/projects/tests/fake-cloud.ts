@@ -374,7 +374,6 @@ export function fakeCloud() {
     const secrets = script.bindings.flatMap(({ type, name, text }) =>
       type === "secret_text" ? [[name, text]] : [],
     );
-    // No Runtime is bound to a preview, so nobody can run what is in it.
     const trusted =
       bindingOf(runtime, "SITE")?.entrypoint === "ToSite" && !bindingOf(script, "PREVIEW");
     return Response.json(
@@ -408,6 +407,14 @@ export function fakeCloud() {
     if (url.pathname.startsWith("/studio/")) {
       const file = version.workerFirst ? version.files.get(url.pathname) : undefined;
       return new Response(file, { status: file ? 200 : 404 });
+    }
+    if (
+      url.pathname === "/simulation/emails" &&
+      bindingOf(script, "SIMULATED")?.text === "preview"
+    ) {
+      const check = new Request(new URL("/deploy/status", url), { headers: request.headers });
+      const allowed = await fakeRuntime(version, database, check, account.files, { hasKey });
+      return allowed.ok ? Response.json([]) : allowed;
     }
     if (url.pathname !== "/deploy/candidate")
       return fakeRuntime(version, database, request, account.files, { hasKey });

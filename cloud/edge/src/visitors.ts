@@ -2,12 +2,12 @@ import { refuseProjectName, studioSuffix } from "@repo/cloud-contract/project-na
 
 import type { Bindings } from "./bindings.ts";
 import { isMissing } from "./errors.ts";
-import { directory, isPreviewName } from "./names.ts";
+import { directory, isPreviewName, previewExpiry } from "./names.ts";
 import { runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
   Bindings,
-  "INSTALLATION" | "SITES" | "PREVIEWS" | "RUNTIMES" | "DIRECTORY" | "SITES_DOMAIN"
+  "BUILDS" | "INSTALLATION" | "SITES" | "PREVIEWS" | "RUNTIMES" | "DIRECTORY" | "SITES_DOMAIN"
 >;
 
 /** Only Cloudflare writes this part of a request. */
@@ -42,10 +42,15 @@ async function askSite(
  * The address is all that keeps others out. So whatever a build says about itself, no search engine
  * finds its preview, not even a picture there, and no other site hears where a visitor comes from.
  */
-async function showPreview(request: Request, env: Addresses, name: string) {
-  const answer = await askSite(request, env, "PREVIEWS", name);
+async function showPreview(request: Request, env: Addresses, name: string, studio: boolean) {
+  const expiry = await env.BUILDS.get(previewExpiry(name));
+  if (!expiry || !(Number(await expiry.text()) > Date.now())) return null;
+  const answer = studio
+    ? await runtimeOf(env, name).fetch(request)
+    : await askSite(request, env, "PREVIEWS", name);
   if (!answer) return null;
   const shown = new Response(answer.body, answer);
+  shown.headers.set("Cache-Control", "private, no-store");
   shown.headers.set("X-Robots-Tag", "noindex");
   shown.headers.set("Referrer-Policy", "same-origin");
   return shown;
@@ -75,12 +80,13 @@ async function answer(request: Request, env: Addresses) {
     const name = hostname.slice(0, -env.SITES_DOMAIN.length - 1);
     if (name.endsWith(studioSuffix)) {
       const project = name.slice(0, -studioSuffix.length);
+      if (isPreviewName(project)) return showPreview(request, env, project, true);
       if (refuseProjectName(project)) return null;
       return runtimeOf(env, project).fetch(request);
     }
     if (isFromAnotherProject(request))
       return new Response("Another site can't send this.", { status: 403 });
-    if (isPreviewName(name)) return showPreview(request, env, name);
+    if (isPreviewName(name)) return showPreview(request, env, name, false);
     if (refuseProjectName(name)) return null;
     return askSite(request, env, "SITES", name);
   }

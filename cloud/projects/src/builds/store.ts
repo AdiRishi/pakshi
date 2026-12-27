@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { isPreviewName, previewFolder } from "@repo/cloud-edge/names";
 import { BuildId, BuildManifest, encodeBuild } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -16,7 +17,8 @@ import type { Project } from "../platform.ts";
 
 const allFolders = "projects/";
 /** The folder of a project in the bucket with all builds. */
-export const folderOf = ({ id }: Project) => `${allFolders}${id}/`;
+export const folderOf = ({ id, name }: Project) =>
+  isPreviewName(name) ? previewFolder(name) : `${allFolders}${id}/`;
 /** The IDs of all projects that have one. */
 export const listFolderOwners = listFolders(allFolders);
 const filesFolder = (project: Project) => `${folderOf(project)}files/`;

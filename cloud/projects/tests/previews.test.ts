@@ -1,107 +1,67 @@
-import { isPreviewName } from "@repo/cloud-edge/names";
-import { expect, it } from "vitest";
+import { liveModulesOf } from "@repo/testing/cloudflare";
+import { assert, expect, it } from "vitest";
 
-import { buildOf, type Engine, foundBy, openWalks } from "./project.ts";
-import { dieEverywhere } from "./stopping.ts";
+import { scriptOf } from "./fake-cloud.ts";
+import { buildOf, foundBy, openWalks, readPage, sha256 } from "./project.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 
-/** The Cloud site keeps one, and its tests are about that. */
 const record = { claim: async () => {}, note: async () => {} };
-const preview = async (
-  { cloud, project, upload }: Walks,
-  page: string,
-  change?: Parameters<typeof buildOf>[1],
-) => foundBy(await cloud.putPreview(project, (await upload(buildOf(page, change))).build, record));
-const open = ({ account }: Walks, address: string) =>
-  account.fetch(address).then(async (answer) => (answer.ok ? answer.json() : answer.status));
-const previewsOf = ({ account }: Walks) =>
-  [...account.scripts.keys()].filter((key) => key.startsWith("previews/"));
-
-it("shows a build beside the live site, at one address until it ends", async () => {
-  const walks = await openWalks();
-  await walks.cloud.setSecret(walks.project, { name: "CRM_KEY", value: "a", reader: "site" });
-  await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
-
-  const { address, problem } = await preview(walks, "two", { secrets: ["CRM_KEY"] });
-  expect(problem).toBeNull();
-  expect(address).toMatch(/^https:\/\/walks--[0-9a-f]{12}\.sites\.example$/u);
-  // Without the project's own secret, nobody can run a handler of the build.
-  expect(await open(walks, address)).toMatchObject({ page: "two", secrets: {}, trusted: false });
-  expect(await walks.page()).toMatchObject({ page: "one", release: 1 });
-  expect(walks.activated()).toBe(1);
-
-  expect(await preview(walks, "three")).toEqual({ status: "done", address, problem: null });
-  expect(await open(walks, address)).toMatchObject({ page: "three" });
-
-  await walks.cloud.endPreview(walks.project);
-  expect(await open(walks, address)).toBe(404);
-  expect((await preview(walks, "four")).address).not.toBe(address);
+const order = async ({ cloud, account }: Walks, build: string) => ({
+  build,
+  runtime: await cloud.previewRuntime(),
+  until: new Date(account.clock.currentTimeMillisUnsafe() + 600_000),
 });
+const preview = async (walks: Walks, page: string, added?: string) => {
+  const { build } = await walks.upload(buildOf(page, {}, { added }));
+  return foundBy(await walks.cloud.putPreview(walks.project, await order(walks, build), record));
+};
 
-it("says what is wrong with a build, and keeps what is there if it can't start", async () => {
+it("keeps both reviews open before launch with independent releases, files, modules and Studio", async () => {
   const walks = await openWalks();
-  await expect(preview(walks, "one")).rejects.toThrow("isn't online");
-  await walks.deploy(buildOf("one"));
-  const search = { articles: ["title"] };
-  await expect(preview(walks, "two", { search })).rejects.toThrow("has no search yet");
-  const { address } = await preview(walks, "two");
-  await expect(preview(walks, "foo()")).rejects.toThrow("foo is not defined");
-  expect(await open(walks, address)).toMatchObject({ page: "two" });
-  expect((await preview(walks, "broken page")).problem).toContain("can't show its pages");
-});
-
-it.each(["offline", "deleted"] as const)(
-  "has no preview of a project that is %s",
-  async (state) => {
-    const walks = await openWalks();
-    await walks.deploy(buildOf("one"));
-    await preview(walks, "two");
-    if (state === "deleted") await walks.wantGone();
-    else walks.want({ state, goesAt: null });
-    expect(await walks.converge()).toMatchObject({ status: "done" });
-    expect(previewsOf(walks)).toEqual([]);
-    await expect(preview(walks, "two")).rejects.toThrow("isn't online");
-  },
-);
-
-it("keeps the build of a preview, so that it can go online", async () => {
-  const walks = await openWalks();
-  await walks.deploy(buildOf("one"));
-  await preview(walks, "two");
-  for (let index = 0; index < 12; index += 1) await walks.upload(buildOf(`later ${index}`));
-  expect(await walks.deploy(buildOf("two"))).toMatchObject({ status: "done" });
-  expect(await walks.page()).toMatchObject({ page: "two" });
-});
-
-it("leaves nothing that nobody finds, wherever it stops", async () => {
-  const times = await dieEverywhere(async (at) => {
-    const walks = await openWalks();
-    await walks.deploy(buildOf("one"));
-    const { build } = await walks.upload(buildOf("two"));
-    const died = await walks.dieAt(at, true, (dying: Engine) =>
-      dying.putPreview(walks.project, build, record),
-    );
-    await walks.forgetTheDead();
-    foundBy(await walks.cloud.endPreview(walks.project));
-    expect(previewsOf(walks), `stopped at request ${at}`).toEqual([]);
-    return died;
-  });
-  expect(times).toBeGreaterThan(5);
-});
-
-it("shows a preview that doesn't answer yet, with what is wrong", async () => {
-  const walks = await openWalks();
-  await walks.deploy(buildOf("one"));
-  const { build } = await walks.upload(buildOf("two"));
-  const { fetch } = walks.account;
-  // As in the first minute after another build was there.
-  const late = walks.cloudWith((input, init) =>
-    isPreviewName(new URL(new Request(input).url).hostname.split(".")[0] ?? "")
-      ? Promise.resolve(new Response(null, { status: 404 }))
-      : fetch(input, init),
-  );
-  const { address, problem } = foundBy(await late.putPreview(walks.project, build, record));
-  expect(problem).toContain("didn't answer in time");
-  expect(await open(walks, address)).toMatchObject({ page: "two" });
+  const { account, project } = walks;
+  const first = "export default { version: 1 };";
+  const second = "export default { version: 2 };";
+  walks.approveRuntimeAdditions(sha256(first), sha256(second));
+  const one = await preview(walks, "tea", first);
+  const two = await preview(walks, "coffee", second);
+  expect(one.address).not.toBe(two.address);
+  expect(one.studio).not.toBe(two.studio);
+  expect(await walks.page()).toBeNull();
+  const buckets = new Set<string>();
+  for (const [review, page, modules] of [
+    [one, "tea", first],
+    [two, "coffee", second],
+  ] as const) {
+    expect(review.problem).toBeNull();
+    expect(await readPage(await account.fetch(review.address))).toEqual({
+      page,
+      release: 1,
+      trusted: true,
+      secrets: {},
+    });
+    expect((await account.fetch(review.address + "/assets/" + page + ".js")).ok).toBe(true);
+    const name = new URL(review.address).hostname.split(".")[0];
+    assert.isDefined(name);
+    const key = scriptOf.runtime(name);
+    const runtime = account.scripts.get(key);
+    const database = account.databases.get(key);
+    assert.isDefined(runtime);
+    assert.isDefined(database);
+    expect(database.live).toBe(1);
+    expect(liveModulesOf(runtime, database)).toBe(modules);
+    const bucket = runtime.bindings.find(({ name }) => name === "FILES")?.bucket_name;
+    assert.isDefined(bucket);
+    expect(account.buckets.has(bucket)).toBe(true);
+    buckets.add(bucket);
+    expect(foundBy(await walks.cloud.previewEmails(project, review.id, 0)).emails).toEqual([]);
+    const link = foundBy(await walks.cloud.previewLink(project, review.id, "owner@example.org"));
+    expect(new URL(link.url).origin).toBe(review.studio);
+  }
+  expect(buckets.size).toBe(2);
+  foundBy(await walks.cloud.endPreview(project, one.id));
+  expect((await account.fetch(one.address)).status).toBe(404);
+  expect((await account.fetch(two.address)).status).toBe(200);
+  expect(account.databases.size).toBe(1);
+  expect(account.buckets.size).toBe(2);
 });

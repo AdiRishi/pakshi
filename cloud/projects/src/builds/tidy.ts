@@ -3,9 +3,10 @@ import * as Effect from "effect/Effect";
 
 import { deleteObject, listObjects } from "../account/bucket.ts";
 import { lookAt } from "../deploy/look.ts";
-import { findPreview } from "../deploy/preview.ts";
 import { keptBy } from "../deploy/runtime-script.ts";
+import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
+import { claimOf, previewIds } from "./previews.ts";
 import { buildKey, buildsFolder, fileKey, listFiles, readBuild } from "./store.ts";
 
 /** Builds that nobody has put online, such as those of earlier previews. The newest ones stay. */
@@ -34,12 +35,19 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   if (builds.length <= mostOthers + 1 && bytes <= mostBytes) return stored;
 
   const { site, runtime } = yield* lookAt(project);
-  const preview = yield* findPreview(project);
-  const inUse = [site, preview].flatMap((found) => (found ? [found.build] : []));
+  const pinned = yield* Effect.forEach(
+    yield* previewIds(project),
+    (id) => claimOf(project, id).read,
+  );
+  const inUse = new Set([
+    offered.build,
+    ...(site ? [site.build] : []),
+    ...pinned.filter((hash) => hash !== null),
+  ]);
   const newestFirst = builds
     .toSorted((a, b) => b.writtenAt - a.writtenAt)
     .map(({ key }) => key.replace(/\.json$/u, ""));
-  const first = new Set([offered.build, ...inUse, ...needed]);
+  const first = new Set([...inUse, ...needed]);
   const others = newestFirst.filter((build) => !first.has(build)).slice(0, mostOthers);
   const keptBuilds = new Set<string>();
   const kept = new Map<string, number>();
@@ -53,7 +61,11 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
           );
     if (!manifest) continue;
     const more = [...filesOf(manifest)].filter(([hash]) => !kept.has(hash));
-    if (sumOf(kept.values()) + sumOf(more.map(([, { size }]) => size)) > mostBytes) break;
+    if (sumOf(kept.values()) + sumOf(more.map(([, { size }]) => size)) > mostBytes) {
+      if (inUse.has(build))
+        return yield* new ProjectRefused({ reason: "End a preview to make room for this build." });
+      break;
+    }
     keptBuilds.add(build);
     for (const [hash, { size }] of more) kept.set(hash, size);
   }

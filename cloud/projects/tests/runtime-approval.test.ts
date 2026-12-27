@@ -109,19 +109,20 @@ it("leaves the live release alone if its Runtime file is missing", async () => {
   expect(school.addedModules()).toBe(tools);
 });
 
-it("requires current approval when a new preview uses the live Runtime", async () => {
+it("requires current approval when a new preview uses the same module as production", async () => {
   const school = await openWalks();
   school.approveRuntimeAdditions(sha256(tools));
   await school.deploy(buildOf("equipment", {}, { added: tools }));
   const { build } = await school.upload(buildOf("new page", {}, { added: tools }));
+  const asked = { build, runtime: await school.cloud.previewRuntime(), until: new Date(600_000) };
   const record = { claim: async () => {}, note: async () => {} };
   school.approveRuntimeAdditions();
-  expect(await school.cloud.putPreview(school.project, build, record)).toMatchObject({
+  expect(await school.cloud.putPreview(school.project, asked, record)).toMatchObject({
     status: "refused",
     reason: expect.stringContaining(sha256(tools)),
   });
   school.approveRuntimeAdditions(sha256(tools));
-  expect(await school.cloud.putPreview(school.project, build, record)).toMatchObject({
+  expect(await school.cloud.putPreview(school.project, asked, record)).toMatchObject({
     status: "done",
   });
 });
