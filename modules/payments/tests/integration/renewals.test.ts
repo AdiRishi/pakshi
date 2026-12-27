@@ -428,7 +428,7 @@ it("charges on time after the site moved to another merchant account", async () 
   await booksAgree(site);
 });
 
-it("sends a renewal link after the school retires its automatic provider", async () => {
+async function switchToLinks() {
   const site = await openSite();
   const asha = browserOf(site, "asha");
   await asha.buy(club);
@@ -436,9 +436,49 @@ it("sends a renewal link after the school retires its automatic provider", async
   site.retireProvider("pretend");
   await site.advance(day);
   await site.advanceTo(at("2027-04-08T09:00"));
+  return { site, asha };
+}
+
+it("sends a renewal link after the school retires its automatic provider", async () => {
+  const { site, asha } = await switchToLinks();
   expect(await asha.plans()).toMatchObject([{ renewal: "by_link" }]);
   expect(linkIn(site)).not.toBe("");
+  const restore = await site.backUp();
+  await restore();
   await site.advanceTo(at("2027-04-20T09:00"));
   expect(await asha.plans()).toEqual([]);
+  expect(await site.bank.charges()).toEqual([]);
+});
+
+it("keeps renewing by link after restoring a payment made with the new provider", async () => {
+  const { site, asha } = await switchToLinks();
+  await asha.payAt(linkIn(site));
+  const restore = await site.backUp();
+
+  await restore();
+  const [plan] = await asha.plans();
+  if (!plan) throw new Error("Missing April membership");
+  expect(plan).toMatchObject({
+    renewal: "by_link",
+    paidUntil: { $date: "2027-05-10T08:00:00.000Z" },
+  });
+  const list = { search: "", cursor: null };
+  expect(await site.staff("money.memberships", { ...list, show: "running" })).toMatchObject({
+    items: [{ id: plan.id, state: "active" }],
+  });
+  expect(await site.staff("money.memberships", { ...list, show: "stopped" })).toMatchObject({
+    items: [],
+  });
+  expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
+    state: "active",
+    next: { what: "remind" },
+    card: null,
+  });
+  await site.advanceTo(at("2027-05-08T09:00"));
+  await asha.payAt(linkIn(site));
+  expect(await asha.plans()).toMatchObject([
+    { renewal: "by_link", paidUntil: { $date: "2027-06-10T08:00:00.000Z" } },
+  ]);
+  expect(await charged(site)).toEqual([1200, 1200, 1200]);
   expect(await site.bank.charges()).toEqual([]);
 });
