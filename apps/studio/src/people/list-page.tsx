@@ -329,8 +329,6 @@ function People({ accounts }: { accounts: Accounts }) {
     collection: { name: "accounts", label: names.people },
     area: "people",
     asked,
-    total: total ?? 0,
-    seen: seen ?? "",
   });
   return (
     <Page
@@ -349,6 +347,7 @@ function People({ accounts }: { accounts: Accounts }) {
         label={names.people}
         rows={rows}
         total={total}
+        seen={seen}
         title={{
           name: "name",
           label: text.name,

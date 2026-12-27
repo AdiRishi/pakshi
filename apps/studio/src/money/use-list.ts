@@ -20,6 +20,7 @@ import {
   withKnownColumns,
   type ListAddress,
 } from "../lists/address.ts";
+import type { ListPage } from "../lists/read-selected.ts";
 import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
@@ -34,16 +35,10 @@ type Asked<Show> = {
   readonly where: Readonly<Record<string, Json>>;
   readonly orderBy: readonly (readonly ["at" | "amount", "asc" | "desc"])[];
 };
-interface Page<Row> {
-  readonly items: readonly Row[];
-  readonly nextCursor: string | null;
-  readonly total: number | null;
-  readonly seen: string | null;
-}
 type Read<Row, Show> = (
   input: Asked<Show> & { limit: number; cursor: string | null; total?: boolean },
   options: { signal: AbortSignal },
-) => Promise<Page<Row>>;
+) => Promise<ListPage<Row>>;
 
 /** One that the page has by itself. */
 type MoneyList<Show> = SavedView & { readonly show: Show };
@@ -138,7 +133,7 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
       queryKey: [operation, input],
       queryFn: ({ signal }) => read(input, { signal }),
       enabled: !open.isBroken && !(views.isLoading && search.list !== undefined),
-      placeholderData: keepPreviousData<Page<Row>>,
+      placeholderData: keepPreviousData<ListPage<Row>>,
     });
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
   const { data: counted } = useQuery(pageOf(firstPage));
@@ -160,16 +155,17 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
     /** Which of the page's own lists it is, or which one a saved list started from. */
     show: open.show,
     /** For whoever does something to many of them. */
-    now: { asked, total: total ?? 0, seen: counted?.seen ?? "" },
+    asked,
     /** For `<LostFilters>`. */
     known: wanted,
     /** For the table. */
     table: {
       rows,
       total,
+      seen: counted?.seen,
       columns,
       filters,
-      chosenIn: JSON.stringify({ ...asked, orderBy: null }),
+      chosenIn: JSON.stringify({ operation, ...asked, orderBy: null }),
       view: toView(address, first.id),
       onView: (next: ListView) => {
         whileHere(async () => onAddress(toAddress(next)));

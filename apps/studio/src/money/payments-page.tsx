@@ -110,8 +110,8 @@ export function PaymentsPage() {
       cell: ({ at }) => moment(at),
     },
   ];
-  const { table, known, search, show, now } = usePayments(columns);
-  const bills = useManyBills(now);
+  const { table, known, search, show, asked } = usePayments(columns);
+  const bills = useManyBills(asked);
   return (
     <Page
       title={names.payments}

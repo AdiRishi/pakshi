@@ -45,7 +45,7 @@ export function MembershipsPage() {
     name: text.membershipLists[show],
     view: {},
   });
-  const { table, known, show, now } = useMoneyList({
+  const { table, known, show, asked } = useMoneyList({
     operation: "money.memberships",
     lists: [list("running"), list("failing"), list("stopped"), list("over")],
     filters: [
@@ -72,7 +72,7 @@ export function MembershipsPage() {
     onAddress: (address) =>
       navigate({ to: "/payments/memberships", search: address, replace: true }),
   });
-  const many = useManyMemberships(now);
+  const many = useManyMemberships(asked);
   return (
     <Page title={text.memberships} tabs={<MoneyTabs />}>
       <LostFilters asked={search} known={known} />

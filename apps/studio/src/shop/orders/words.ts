@@ -55,6 +55,7 @@ export const words = inLanguages({
       count === 1
         ? "1 order was left alone. It isn't on its way."
         : `${shown} orders were left alone. They aren't on their way.`,
+    selectionChanged: "The orders changed. Review the list and select them again.",
     areDelivered: (count: number, shown: string) =>
       count === 1 ? "1 order is delivered" : `${shown} orders are delivered`,
     areTakenBack: (count: number, shown: string) =>
@@ -360,6 +361,7 @@ export const words = inLanguages({
       count === 1
         ? "1 commande est restée telle quelle : elle n'est pas en route."
         : `${shown} commandes sont restées telles quelles : elles ne sont pas en route.`,
+    selectionChanged: "Les commandes ont changé. Vérifiez la liste et sélectionnez-les à nouveau.",
     areDelivered: (count: number, shown: string) =>
       count === 1 ? "1 commande est livrée" : `${shown} commandes sont livrées`,
     areTakenBack: (count: number, shown: string) =>

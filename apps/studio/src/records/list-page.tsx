@@ -204,8 +204,6 @@ function Records({ collection }: { collection: Collection }) {
     collection,
     area: isForm ? "forms" : "records",
     asked,
-    total: total ?? 0,
-    seen: seen ?? "",
     titles: query.data?.titles ?? [],
     rows: rows ?? [],
     isDeleted,
@@ -252,6 +250,7 @@ function Records({ collection }: { collection: Collection }) {
         label={label}
         rows={rows}
         total={total}
+        seen={seen}
         title={{ ...title, linkTo }}
         columns={columns}
         filters={isDeleted ? [] : filters}
