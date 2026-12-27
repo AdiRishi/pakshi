@@ -39,7 +39,7 @@ import { exportDatabase, finishRestore, openDoor, planBackup, startRestore } fro
 import { openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { readFailures, readRequest } from "../projects/failures";
-import { endPreview, putPreview } from "../projects/previews";
+import { endPreview, listPreviews, putPreview } from "../projects/previews";
 import {
   findProblems,
   linkForAccount,
@@ -139,7 +139,7 @@ const onProject = Layer.succeed(
         if (!isAllowed(target.role, needed)) return yield* new LeadNeeded();
         return yield* Effect.provideService(call, CurrentProject, {
           ...target,
-          consent: { login: caller.login, ownership: target.ownership },
+          credential: { login: caller.login, scoped: true },
         });
       }
       const found = yield* answer(
@@ -149,7 +149,9 @@ const onProject = Layer.succeed(
         DeployKeyRefused,
       );
       if ("keyId" in caller) yield* answer(() => noteUse(caller));
-      return yield* Effect.provideService(call, CurrentProject, found);
+      const credential =
+        "keyId" in caller ? { keyId: caller.keyId } : { login: caller.login, scoped: false };
+      return yield* Effect.provideService(call, CurrentProject, { ...found, credential });
     }),
   ),
 );
@@ -218,7 +220,10 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
       forProject((project) => rollBack(project, payload.release), Refused),
     )
     .handle("preview", ({ payload }) => onPlatform((project) => putPreview(project, payload)))
-    .handle("endPreview", () => onPlatform(endPreview))
+    .handle("previews", () => forProject(listPreviews))
+    .handle("endPreview", ({ params }) =>
+      onPlatform((project) => endPreview(project, params.preview)),
+    )
     .handle("ownerLink", ({ payload }) =>
       onPlatform((project) => linkForOwner(project, payload.email)),
     ),

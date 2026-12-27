@@ -38,7 +38,6 @@ it("keeps the live site and ends the old team's access when the receiving lead a
   expect(await status(emma, carl)).toMatchObject({ live: { release: 1 } });
   await expect(status(carl, carl)).rejects.toThrow(NoProject);
   await expect(status({ ask: ci }, carl)).rejects.toThrow(DeployKeyRefused);
-  // Its code is Carl's, and it would read the live data for whoever has the link.
   expect((await fetch(preview.address)).status).toBe(404);
   expect(await carl.page()).toBe("one");
   await local.advance("0 minutes");

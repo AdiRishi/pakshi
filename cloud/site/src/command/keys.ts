@@ -11,7 +11,7 @@ import {
 import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noteIn } from "../deeds/note";
 import { findStanding, onlyWith, type Asked } from "../people/people";
-import { dropPreview } from "../projects/previews";
+import { retiringPreviews } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { site } from "../site";
 import { openLogin } from "./logins";
@@ -48,14 +48,16 @@ export async function listKeys(projectId: string) {
 export async function endKey(project: Asked, id: string) {
   const key = await site.system.data.deployKeys.get({ id });
   if (key?.projectId !== project.id) return;
+  const previews = await retiringPreviews(project);
   await asLongAsAllowed(project, () =>
     site.system.batch((data) => {
       onlyWith(data, project.right);
+      previews.save(data);
       data.deployKeys.delete(id, { forever: true });
       noteIn(data, project.actor, { what: "deploy_key.ended", project, about: key.name });
     }),
   );
-  await dropPreview(project.id);
+  await previews.clear();
 }
 
 /** Whether deploy keys that somebody made go on. */

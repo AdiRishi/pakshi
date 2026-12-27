@@ -4,7 +4,6 @@ import { type BatchOf, type RecordOf, refused } from "pakshi";
 import { noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
 import type { By } from "../people/save";
-import { previewWith } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { atRest } from "../projects/record";
 import { start } from "../projects/wanted";
@@ -37,7 +36,6 @@ async function upgrade(
         skippedRuntime: null,
         skippedRuntimeWhy: null,
         trouble: null,
-        ...(await previewWith(project, version)),
       },
       { if: atRest, ...(alsoSave && { alsoSave }) },
     );

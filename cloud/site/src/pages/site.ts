@@ -6,7 +6,13 @@ import { listDeeds } from "../deeds/list";
 import { openProjectFor } from "../people/people";
 import { addressesOf } from "../platform";
 import { stateOf } from "../projects/list";
-import { endPreview, leftBehindByPreview, week } from "../projects/previews";
+import {
+  activeReviews,
+  endPreview,
+  leftBehindByPreview,
+  previewEmails,
+  previewLink,
+} from "../projects/previews";
 import { linkForOwner, readState } from "../projects/projects";
 import { compareLeft, findKept, isLeft, listReleases } from "../projects/releases";
 import {
@@ -35,25 +41,27 @@ export const openSite = query({
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
     const isLead = isAllowed(project.role, "lead");
-    const [{ notices: _, ...status }, offer, team] = await Promise.all([
+    const [{ notices: _, ...status }, offer, team, reviews] = await Promise.all([
       readState(project),
       findOffer(project),
       site.system.data.teams.get({ id: project.teamId }),
+      activeReviews(project),
     ]);
     const deleter =
       project.deletedBy === null ? null : await site.system.accounts.get({ id: project.deletedBy });
-    // A preview stays for a week, so its end says when somebody made it.
+    const { live } = status;
     const newer =
-      status.live && status.preview && status.live.since.getTime() > +status.preview.until - week
-        ? await site.system.data.releases.get({
-            projectId: project.id,
-            number: status.live.release,
-          })
+      live && reviews.some(({ createdAt }) => live.since > createdAt)
+        ? await site.system.data.releases.get({ projectId: project.id, number: live.release })
         : null;
     return {
       ...status,
-      /** What visitors have got since the preview was made. */
-      newerThanPreview: newer && { release: newer.number, by: newer.by },
+      previews: reviews.map(({ preview, isLive, createdAt }) => ({
+        ...preview,
+        isLive,
+        newerThanPreview:
+          newer && newer.at > createdAt ? { release: newer.number, by: newer.by } : null,
+      })),
       stoppedDomain: project.stoppedDomain,
       /** Cloudflare gives some visitors the release before for a while. */
       isSpreading:
@@ -135,34 +143,51 @@ export const goBack = action({
     }),
 });
 
+const selection = { ...one, id: field.text() };
+
+export const openPreviewLink = action({
+  signedIn: true,
+  input: selection,
+  refusals,
+  run: ({ input: { name, id }, account, refuse }) =>
+    orRefuse(refuse, async () => previewLink(await openProjectFor(account, name, "developer"), id)),
+});
+
+export const readPreviewEmails = action({
+  signedIn: true,
+  input: { ...selection, skip: field.number({ min: 0 }) },
+  refusals,
+  run: ({ input: { name, id, skip }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      previewEmails(await openProjectFor(account, name, "developer"), id, skip),
+    ),
+});
+
 export const stopPreview = action({
   signedIn: true,
-  input: one,
+  input: selection,
   refusals,
-  run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () =>
-      endPreview(await openProjectFor(account, input.name, "developer")),
-    ),
+  run: ({ input: { name, id }, account, refuse }) =>
+    orRefuse(refuse, async () => endPreview(await openProjectFor(account, name, "developer"), id)),
 });
 
 /** What putting a preview online would leave behind. It is asked right before somebody decides. */
 export const planPreview = query({
   signedIn: true,
-  input: { ...one, build: field.text() },
-  run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    return answerOf(() => leftBehindByPreview(project, input.build));
+  input: selection,
+  run: async ({ input: { name, id }, account }) => {
+    const project = await orNotFound(openProjectFor(account, name, "developer"));
+    return answerOf(() => leftBehindByPreview(project, id));
   },
 });
 
-/** Deploys the build that the page showed, whatever the preview has by now. */
 export const publishPreview = action({
   signedIn: true,
-  input: { ...one, buildId: field.text() },
+  input: selection,
   refusals,
-  run: ({ input: { name, buildId }, account, refuse }) =>
+  run: ({ input: { name, id }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      deploy(await openProjectFor(account, name, "developer"), { buildId }),
+      deploy(await openProjectFor(account, name, "developer"), { preview: id }),
     ),
 });
 

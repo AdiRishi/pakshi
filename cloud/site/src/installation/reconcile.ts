@@ -6,7 +6,8 @@ import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { foundIn, limitTo, openPlatform } from "../platform";
-import { previewIsOver } from "../projects/previews";
+import { withdraw } from "../projects/previews";
+import type { Project } from "../projects/projects";
 import { wantedOf } from "../projects/record";
 import { site } from "../site";
 import { tellLimits } from "./limits";
@@ -26,17 +27,23 @@ async function compare() {
     records.set(project.id, project);
   }
   await limitTo(20, "compare", "all projects");
+  const rows = await site.system.data.previews.all();
   const { previews, ...found } = foundIn(await openPlatform().reconcile(projects));
-  const addresses = new Map(previews.map(({ id, address }) => [id, address]));
-  /** Projects with a preview that their record doesn't know, or without the one that it names. */
-  const otherPreviews = [...records.values()].flatMap(
-    ({ id, name, previewAddress, previewUntil }) => {
-      const address = addresses.get(id) ?? null;
-      // Without an address, somebody makes it now.
-      const isNew = previewAddress === null && previewUntil !== null && previewUntil > site.now();
-      return address === previewAddress || isNew ? [] : [{ id, name, address }];
-    },
-  );
+  const hosted = new Map(previews.map(({ preview, address }) => [preview, address]));
+  const otherPreviews: { project: Project; preview: string; address: string | null }[] = [];
+  for (const { id, projectId, ready } of rows) {
+    const project = records.get(projectId);
+    const address = hosted.get(id) ?? null;
+    if (project && ready && ready.address !== address)
+      otherPreviews.push({ project, preview: id, address });
+    hosted.delete(id);
+  }
+  // A claim written while the host was listing its resources belongs to a new review.
+  for (const { id, preview, address } of previews) {
+    const project = records.get(id);
+    if (project && hosted.has(preview) && !(await site.system.data.previews.get({ id: preview })))
+      otherPreviews.push({ project, preview, address });
+  }
   return { ...found, otherPreviews, records };
 }
 
@@ -92,14 +99,14 @@ export async function findDifferences(): Promise<readonly Difference[]> {
       release: live?.release ?? null,
       goesAt: goesAt === null ? null : new Date(goesAt),
     })),
-    ...otherPreviews.map(({ name, address }): Difference => ({ kind: "preview", name, address })),
+    ...otherPreviews.map(({ project, address }): Difference => ({
+      kind: "preview",
+      name: project.name,
+      address,
+    })),
   ];
 }
 
-/**
- * Puts each project that isn't as its record says among those that need somebody. A
- * preview that its record doesn't know ends, because nobody could end it, and it reads live data.
- */
 export async function markDifferences() {
   const [{ missing, mismatched, behind, otherPreviews, records }] = await Promise.all([
     compare(),
@@ -116,15 +123,14 @@ export async function markDifferences() {
         ] as const,
     ),
   ]);
-  const others = new Set(otherPreviews.map(({ id }) => id));
+  for (const { project, preview } of otherPreviews) await withdraw(project, preview);
   for (const { id, version, run, trouble: before } of records.values()) {
     const trouble = run === null && before === null ? troubles.get(id) : undefined;
-    const isOther = others.has(id);
-    if (trouble === undefined && !isOther) continue;
+    if (trouble === undefined) continue;
     await site.system.data.projects
       .update(
         id,
-        { ...(trouble !== undefined && { trouble }), ...(isOther && previewIsOver()) },
+        { trouble },
         // Something can have happened to it since the look at its record.
         { if: { version } },
       )

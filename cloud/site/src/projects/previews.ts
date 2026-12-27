@@ -1,96 +1,133 @@
-import { Refused } from "@repo/cloud-contract";
-import { type RecordOf, refused } from "pakshi";
+import { NoProject, Refused } from "@repo/cloud-contract";
+import { mostPreviews } from "@repo/cloud-projects/rules";
+import type { BatchOf, ChangesOf } from "pakshi";
 
-import { failWith } from "../data/refusals";
-import { noted } from "../deeds/note";
-import { refuseVersion } from "../installation/runtimes";
-import { onlyWith, type Asked } from "../people/people";
+import { failWith, ignore } from "../data/refusals";
+import { asLongAsAllowed, noted } from "../deeds/note";
+import { handOut, onlyForCaller, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
+import { isOffline } from "./record";
 
-/** So long a preview stays, and the data of a deleted project. */
 export const week = 7 * 24 * 60 * 60 * 1000;
+const tenMinutes = 10 * 60 * 1000;
 
-const none = { previewAddress: null, previewBuildId: null } as const;
-/**
- * The record of a project whose preview is over. The time stays there until the job has looked
- * whether something is left in Cloudflare.
- */
-export const previewIsOver = () => ({ ...none, previewUntil: site.now() });
+const ended = () =>
+  new Refused({ reason: "This preview has ended. Make another one to review it." });
 
-/**
- * What changes about the preview of a project that gets this version of the Runtime. It reads through
- * the project's Runtime, so it ends if the new one can't work with its build.
- */
-export async function previewWith(
-  { previewBuildId, liveRuntime }: PreviewedProject,
-  version: string,
-) {
-  if (previewBuildId === null || version === liveRuntime) return {};
-  const [build, runtime] = await Promise.all([
-    site.system.data.builds.get({ id: previewBuildId }),
-    site.system.data.runtimes.get({ name: version }),
-  ]);
-  return build && runtime && refuseVersion(build.format, runtime) !== null ? previewIsOver() : {};
+function authorize(data: BatchOf<typeof site.system>, asked: Asked) {
+  onlyForCaller(data, asked);
+  const { teamId, ownership } = asked;
+  data.projects.update(
+    asked.id,
+    { teamId },
+    { if: { teamId, ownership, takenOffline: false, dataGoesAt: null } },
+  );
 }
-type PreviewedProject = Pick<
-  RecordOf<typeof site.system.data.projects>,
-  "previewBuildId" | "liveRuntime"
->;
 
-/** Writes into the record, or gives `false` if somebody has changed it so that this isn't right. */
-async function writeIf(...change: Parameters<typeof site.system.data.projects.update>) {
+export const putPreview = (asked: Asked, taken: BuildTaken) =>
+  noted(asked, { what: "preview.made" }, () => makePreview(asked, taken));
+
+async function makePreview(asked: Asked, taken: BuildTaken) {
+  await openToChange(asked);
+  await limitTo(6, "preview", asked.id);
+  const { id: buildId, hash: build } = await findBuild(asked, taken);
+  const engine = openPlatform();
+  const runtime = await engine.previewRuntime();
+  const until = new Date(site.now().getTime() + week);
+  const projectId = asked.id;
+  let claimed: string | undefined;
   try {
-    await site.system.data.projects.update(...change);
-    return true;
+    const result = foundIn(
+      await engine.putPreview(
+        asked,
+        { build, runtime, until },
+        {
+          async claim(id) {
+            await asLongAsAllowed(asked, () =>
+              site.system.batch((data) => {
+                authorize(data, asked);
+                data.previews.create(
+                  {
+                    projectId,
+                    buildId,
+                    runtime,
+                    until: new Date(site.now().getTime() + tenMinutes),
+                  },
+                  { id },
+                );
+              }),
+            ).catch(
+              failWith(`A site can have up to ${mostPreviews} previews. End one first.`, "full"),
+            );
+            claimed = id;
+          },
+          async note({ id, address, studio, release }) {
+            if (id !== claimed) throw ended();
+            await site.system
+              .batch((data) => {
+                authorize(data, asked);
+                data.previews.update(
+                  id,
+                  { until, ready: { address, studio, release } },
+                  { if: { projectId, buildId, until: { gt: site.now() } } },
+                );
+              })
+              .catch(failWith(ended, "condition", "not_found"));
+          },
+        },
+      ),
+    );
+    await reviewedBuild(asked, result.id);
+    return result;
   } catch (error) {
-    if (!refused(error, "condition")) throw error;
-    return false;
+    if (claimed) await withdraw(asked, claimed);
+    throw error;
   }
 }
 
-const isEnded = () =>
-  new Refused({ reason: "While this preview was made, somebody ended it. Try again." });
-
-/** Shows a build that `offerBuild` has taken, in place of the preview that the project has. */
-export const putPreview = async (project: Asked, taken: BuildTaken) =>
-  noted(project, { what: "preview.made" }, () => makePreview(project, taken));
-
-async function makePreview(project: Asked, taken: BuildTaken) {
-  await openToChange(project);
-  await limitTo(6, "preview", project.id);
-  const { id: previewBuildId, hash } = await findBuild(project, taken);
-  const until = new Date(site.now().getTime() + week);
-  const { address, problem } = foundIn(
-    await openPlatform().putPreview(project, hash, {
-      // The time comes first, so that the job ends the preview also if this stops halfway.
-      async claim() {
-        const isOnline = { takenOffline: false, dataGoesAt: null };
-        await site.system
-          .batch((data) => {
-            onlyWith(data, project.right);
-            data.projects.update(project.id, { previewUntil: until }, { if: isOnline });
-          })
-          .catch(failWith(isEnded, "condition", "not_found"));
-      },
-      async note(previewAddress) {
-        const isWanted = { previewUntil: { gt: site.now() } };
-        const preview = { previewAddress, previewBuildId };
-        if (!(await writeIf(project.id, preview, { if: isWanted }))) throw isEnded();
-      },
-    }),
+export async function activeReviews({ id: projectId, ownership }: Pick<Asked, "id" | "ownership">) {
+  const rows = await site.system.data.previews.all({
+    where: { projectId, until: { gt: site.now() } },
+    include: { project: true, build: true },
+    orderBy: { until: "desc" },
+  });
+  return rows.flatMap(({ project, id, build, ready, runtime, until, createdAt }) =>
+    project && project.ownership === ownership && !isOffline(project) && ready && build
+      ? [
+          {
+            preview: { id, ...ready, runtime, until, build: build.hash },
+            isLive: build.id === project.liveBuildId,
+            createdAt,
+          },
+        ]
+      : [],
   );
-  // It can take a minute until the preview answers.
-  if ((await site.system.data.projects.get({ id: project.id }))?.previewAddress !== address)
-    throw isEnded();
-  return { address, until, problem };
 }
 
-/** The saved values that visitors' version has, and this build of a preview doesn't use. */
-export async function leftBehindByPreview(project: Project, hash: string) {
+export async function listPreviews(asked: Asked) {
+  return (await activeReviews(asked)).map(({ preview }) => preview);
+}
+
+export async function reviewedBuild(asked: Asked, id: string) {
+  const row = await site.system.data.previews.get(
+    { id },
+    { include: { project: true, build: true } },
+  );
+  if (!row?.ready || !row.build || row.projectId !== asked.id || row.until <= site.now())
+    throw ended();
+  if (row.project?.ownership !== asked.ownership || isOffline(row.project))
+    throw new NoProject({ project: asked.name });
+  return { build: row.build, project: row.project };
+}
+
+export async function leftBehindByPreview(project: Asked, id: string) {
+  const review = await reviewedBuild(project, id);
+  if (review.project.liveBuildId === null)
+    return { values: [], remarks: [], keptUntil: site.now(), isKnown: true };
   await limitTo(20, "plan of a preview", project.id, "minute");
-  const { leftBehind } = foundIn(await openPlatform().findLeftBehind(project, hash));
+  const { leftBehind } = foundIn(await openPlatform().findLeftBehind(project, review.build.hash));
   if (!leftBehind) return { values: [], remarks: [], keptUntil: site.now(), isKnown: false };
   return {
     isKnown: true,
@@ -100,69 +137,108 @@ export async function leftBehindByPreview(project: Project, hash: string) {
   };
 }
 
-/** Nobody finds the preview any more. Also for a project that has none. */
-export async function endPreview(project: Project) {
-  foundIn(
-    await openPlatform().endPreview(project, async () => {
-      await site.system.data.projects.update(project.id, previewIsOver());
-      return true;
-    }),
+async function forReviewer<A>(asked: Asked, id: string, work: () => Promise<A>) {
+  await reviewedBuild(asked, id);
+  return handOut(asked, async () => {
+    const result = await work();
+    await reviewedBuild(asked, id);
+    return result;
+  });
+}
+
+export async function previewLink(asked: Asked, id: string) {
+  await limitTo(20, "preview-link", asked.id);
+  return forReviewer(asked, id, async () => {
+    const { url, expiresAt } = foundIn(
+      await openPlatform().previewLink(asked, id, asked.actor.email),
+    );
+    return { url, expiresAt: new Date(expiresAt) };
+  });
+}
+
+export async function previewEmails(asked: Asked, id: string, skip: number) {
+  await limitTo(60, "preview-emails", asked.id, "minute");
+  return forReviewer(asked, id, async () =>
+    foundIn(await openPlatform().previewEmails(asked, id, skip)),
   );
 }
 
-/** Takes away what may be left of a preview that is over. What doesn't work now, the job does later. */
-async function clear({ id, name }: Pick<Project, "id" | "name">) {
+export async function endPreview(asked: Asked, id: string) {
+  await asLongAsAllowed(asked, () =>
+    site.system.batch((data) => {
+      authorize(data, asked);
+      data.previews.update(id, { until: site.now() }, { if: { projectId: asked.id } });
+    }),
+  );
+  await clear(asked, id);
+}
+
+type HostProject = Pick<Project, "id" | "name">;
+
+async function clear(project: HostProject, id: string) {
+  foundIn(await openPlatform().endPreview(project, id));
+  await site.system.data.previews.delete(id, { forever: true }).catch(ignore("not_found"));
+}
+
+async function tryClear(project: HostProject, id: string) {
   try {
-    const { status } = await openPlatform().endPreview({ id, name }, async () => {
-      // Somebody can have made another one a moment ago.
-      const until = (await site.system.data.projects.get({ id }))?.previewUntil;
-      return !!until && until <= site.now();
-    });
-    if (status === "done")
-      await writeIf(
-        id,
-        { ...none, previewUntil: null },
-        { if: { previewUntil: { lte: site.now() } } },
-      );
+    await clear(project, id);
   } catch (error) {
-    console.error(`The preview of ${name} is over, and couldn't be ended.`, error);
+    console.error(`Couldn't end preview ${id} of ${project.name}. Cleanup will retry.`, error);
   }
 }
 
-/** For the previews whose week is over, and for what may be left of others. */
+export async function withdraw(project: HostProject, id: string) {
+  await site.system.data.previews.update(id, { until: site.now() }).catch(ignore("not_found"));
+  await tryClear(project, id);
+}
+
+/** An interrupted claim and a withdrawn review both stay due until the host confirms removal. */
 export async function endOldPreviews() {
-  const over = { previewUntil: { lte: site.now() } };
-  for await (const project of site.system.data.projects.all({ where: over })) await clear(project);
-}
-
-// For projects that somebody can't deploy any more. The code of a preview can be theirs, and it reads
-// the live data for whoever has the link.
-
-export async function dropPreview(projectId: string) {
-  const project = await site.system.data.projects.get({ id: projectId });
-  if (!project?.previewUntil) return;
-  await site.system.data.projects.update(project.id, previewIsOver());
-  await clear(project);
-}
-
-/** Those that somebody of these teams made until then, or for `null` somebody of any team. */
-const madeUntil = (time: Date, teams: readonly string[] | null) => ({
-  previewUntil: { lte: new Date(time.getTime() + week) },
-  ...(teams && { teamId: { in: teams } }),
-});
-
-/** Ends the previews of these teams, or for `null` all of them. What doesn't work now, the job does later. */
-export async function closePreviews(teams: readonly string[] | null, madeBefore = site.now()) {
-  const theirs = site.system.data.projects.all({ where: madeUntil(madeBefore, teams) });
-  for await (const { id } of theirs) await site.system.data.projects.update(id, previewIsOver());
-  await endOldPreviews();
-}
-
-/** The projects where one of those still answers. */
-export async function listOpenPreviews(teams: readonly string[] | null, madeBefore: Date) {
-  const left = await site.system.data.projects.all({
-    where: madeUntil(madeBefore, teams),
-    orderBy: { name: "asc" },
+  const due = site.system.data.previews.all({
+    where: { until: { lte: site.now() } },
+    include: { project: true },
   });
-  return left.map(({ name }) => name);
+  for await (const { id, project } of due) if (project) await tryClear(project, id);
+}
+
+/** A claim also writes the project, so the version check covers the whole set of reviews. */
+export async function retiringPreviews(
+  { id, name, teamId, ownership }: Pick<Asked, "id" | "name" | "teamId" | "ownership">,
+  expectedVersion?: string,
+) {
+  const version = expectedVersion ?? (await site.system.data.projects.get({ id }))?.version;
+  if (version === undefined) throw new NoProject({ project: name });
+  const rows = await site.system.data.previews.all({ where: { projectId: id } });
+  return {
+    save(
+      data: BatchOf<typeof site.system>,
+      changes: ChangesOf<typeof site.system.data.projects> = { teamId },
+    ) {
+      data.projects.update(id, changes, { if: { version, teamId, ownership } });
+      for (const row of rows) data.previews.update(row.id, { until: site.now() });
+    },
+    async clear() {
+      for (const row of rows) await tryClear({ id, name }, row.id);
+    },
+  };
+}
+
+async function madeBeforeRemoval(teams: readonly string[] | null, at: Date) {
+  const rows = await site.system.data.previews.all({
+    where: { createdAt: { lte: at } },
+    include: { project: true },
+  });
+  return rows.flatMap(({ id, project }) =>
+    project && (!teams || teams.includes(project.teamId)) ? [{ id, project }] : [],
+  );
+}
+
+export async function closePreviews(teams: readonly string[] | null, at = site.now()) {
+  for (const { id, project } of await madeBeforeRemoval(teams, at)) await withdraw(project, id);
+}
+
+export async function listOpenPreviews(teams: readonly string[] | null, at: Date) {
+  const rows = await madeBeforeRemoval(teams, at);
+  return [...new Set(rows.map(({ project }) => project.name))].sort();
 }

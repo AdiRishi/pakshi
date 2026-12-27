@@ -5,7 +5,7 @@ import { site } from "../site";
 import type { Project } from "./projects";
 
 // What visitors have got, one after the other. People count these, and the platform has numbers of its
-// own, which previews and new secrets use up too.
+// own, which new secrets use up too.
 
 export const commitOf = (build: { readonly source: string } | null) =>
   build && build.source !== "unavailable" ? build.source : null;
@@ -140,11 +140,12 @@ const keptReleases = 10;
 
 /** The builds that a project has to keep: what it is about to get, and its last releases. */
 export async function listNeededBuilds(projectId: string) {
-  const [project, { items }] = await Promise.all([
+  const [project, previews, { items }] = await Promise.all([
     site.system.data.projects.get(
       { id: projectId },
-      { include: { liveBuild: true, wantedBuild: true, refusedBuild: true, previewBuild: true } },
+      { include: { liveBuild: true, wantedBuild: true, refusedBuild: true } },
     ),
+    site.system.data.previews.all({ where: { projectId }, include: { build: true } }),
     site.system.data.releases.list({
       where: { projectId },
       include: { build: true },
@@ -152,7 +153,7 @@ export async function listNeededBuilds(projectId: string) {
       limit: 100,
     }),
   ]);
-  const now = [project?.wantedBuild, project?.refusedBuild, project?.previewBuild];
+  const now = [project?.wantedBuild, project?.refusedBuild, ...previews.map(({ build }) => build)];
   const released = [project?.liveBuild, ...items.map(({ build }) => build)];
   const hashesOf = (builds: typeof released) => [
     ...new Set(builds.flatMap((build) => (build ? [build.hash] : []))),
