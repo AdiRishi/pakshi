@@ -3,8 +3,14 @@ import { Call, Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
+import { moneyText } from "./money-text.ts";
 import type { ProviderSettings } from "./provider-tools/settings.ts";
-import type { Amount, PaymentProvider, ProviderUnclear } from "./provider/index.ts";
+import {
+  type Amount,
+  type PaymentProvider,
+  ProviderUnclear,
+  type Refund,
+} from "./provider/index.ts";
 import { siteAddress } from "./site.ts";
 
 /** What staff read about a company before anybody has its keys. */
@@ -51,6 +57,37 @@ export const eachProviderOnce = Effect.map(Providers, (all) => {
         : Effect.tap(all.get(name), (found) => Effect.sync(() => known.set(name, found)));
     },
   });
+});
+
+export const refundCurrencyError = (provider: string, currency: string, amount: Amount) =>
+  amount.currency === currency
+    ? null
+    : new ProviderUnclear({
+        message: `${provider} reported ${moneyText(amount, "en")} back on a payment in ${currency}.`,
+        keyRefused: false,
+      });
+
+/** A partial list could make a refund look unsent or a dispute resolved. */
+export const readTakenBack = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  payment: string,
+  currency: string,
+) {
+  const all = yield* provider.takenBack(payment);
+  for (const { amount } of all) {
+    const error = refundCurrencyError(provider.name, currency, amount);
+    if (error) return yield* error;
+  }
+  return all;
+});
+
+export const lookRefund = Effect.fnUntraced(function* (provider: PaymentProvider, asked: Refund) {
+  const standing = yield* provider.lookRefund(asked);
+  if (standing?.state === "done") {
+    const error = refundCurrencyError(provider.name, asked.amount.currency, standing.amount);
+    if (error) return yield* error;
+  }
+  return standing;
 });
 
 /** The names in `payments.currencies`, each of them once. */

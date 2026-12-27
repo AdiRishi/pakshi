@@ -7,8 +7,8 @@ import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
-import { moneyText } from "../money-text.ts";
 import type { Amount, Reason, RefundStanding } from "../provider/index.ts";
+import { refundCurrencyError } from "../providers.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { refundAlert } from "./link.ts";
 import { owedAgain, takeOut } from "./what-is-gone.ts";
@@ -88,8 +88,8 @@ export const record = Effect.fnUntraced(function* (
     return;
   }
   const gave = standing.amount;
-  if (gave.currency !== amount.currency)
-    return yield* later(row, `${provider} gave back ${moneyText(gave, "en")}.`);
+  const error = refundCurrencyError(provider, amount.currency, gave);
+  if (error) return yield* later(row, error.message);
   yield* refunds.update(row.id, {
     state: "done",
     amount: gave.minorUnits,

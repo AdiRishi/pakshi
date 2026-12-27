@@ -16,7 +16,7 @@ import {
   ProviderUnclear,
   type Standing,
 } from "../provider/index.ts";
-import { Providers } from "../providers.ts";
+import { Providers, readTakenBack } from "../providers.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { periodWhileCharging, renewalOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -155,7 +155,7 @@ const check = Effect.fnUntraced(function* (
   if (answer.state !== "paid") return answer;
   const { amount: has, reference } = answer;
   if (has.minorUnits === attempt.amount && has.currency === attempt.currency) return answer;
-  const taken = yield* provider.takenBack(reference).pipe(Effect.result);
+  const taken = yield* readTakenBack(provider, reference, has.currency).pipe(Effect.result);
   if (taken._tag === "Failure") return unclear(attempt, taken.failure);
   return goneIn(taken.success) >= has.minorUnits
     ? nobodyPaid

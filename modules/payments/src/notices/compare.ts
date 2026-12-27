@@ -19,7 +19,7 @@ import {
   ProviderUnclear,
   type TakenBack,
 } from "../provider/index.ts";
-import { Providers, providersIn, providerTitle } from "../providers.ts";
+import { Providers, providersIn, providerTitle, readTakenBack } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -478,7 +478,7 @@ const reportUnknown = Effect.fnUntraced(function* (
       name,
       provider,
       one,
-      isTouched ? yield* goneOf(provider, payment) : intact,
+      isTouched ? yield* goneOf(provider, payment, one.amount.currency) : intact,
       meanings.get(one.id)?.payment ?? null,
     );
   }
@@ -488,8 +488,12 @@ const reportUnknown = Effect.fnUntraced(function* (
 const intact = { back: 0, isDisputed: false };
 
 /** What the owner doesn't have any more of a payment. A bank can still decide a dispute for them. */
-const goneOf = Effect.fnUntraced(function* (provider: PaymentProvider, payment: string) {
-  const all = yield* provider.takenBack(payment);
+const goneOf = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  payment: string,
+  currency: string,
+) {
+  const all = yield* readTakenBack(provider, payment, currency);
   const isOpen = ({ why, decided }: TakenBack) => why === "dispute" && decided === null;
   return { back: goneIn(all.filter((one) => !isOpen(one))), isDisputed: all.some(isOpen) };
 });
@@ -532,9 +536,11 @@ const followUnknown = Effect.fnUntraced(function* (
       AND (alert ->> 'isDisputed' = 1 OR alert -> 'at' ->> 'payment'
         IN (SELECT value FROM json_each(${JSON.stringify(takenBack)})))
     ORDER BY at LIMIT ${mostAtOnce}`);
-  for (const { alert } of open)
-    if (alert._tag === "unknown_money" && alert.at)
-      yield* transaction(saveUnknown(yield* goneOf(provider, alert.at.payment), alert));
+  for (const { alert } of open) {
+    if (alert._tag !== "unknown_money" || !alert.at) continue;
+    const gone = yield* goneOf(provider, alert.at.payment, alert.amount.currency);
+    yield* transaction(saveUnknown(gone, alert));
+  }
 });
 
 const tellOfUnknown = Effect.fnUntraced(function* (

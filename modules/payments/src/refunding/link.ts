@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import type { Attempt, Cause, Refund } from "../books/rows.ts";
 import type { Amount, PaymentProvider } from "../provider/index.ts";
+import { lookRefund } from "../providers.ts";
 
 /** What names the alert for a refund that Pakshi can't send. */
 export const refundAlert = (id: string) => `refund:${id}`;
@@ -25,7 +26,7 @@ export const isUnsent = Effect.fnUntraced(function* (
 ) {
   if (!provider.refunds || attempt.reference === null) return true;
   const asked = { id: name, payment: attempt.reference, amount: { minorUnits, currency } };
-  const standing = yield* provider.lookRefund(asked);
+  const standing = yield* lookRefund(provider, asked);
   return standing === null || standing.state === "failed";
 });
 
