@@ -49,7 +49,10 @@ it("asks for what the site needs to know, on Pakshi's page, before somebody is i
   const page = ownPageIn(site, browser);
   await page.send(asha);
   const { to } = await page.check(await site.codeFor(asha), "/courses");
-  expect(await page.open()).toMatchObject({ isSignedIn: false });
+  expect(await page.open("/courses")).toMatchObject({
+    isSignedIn: false,
+    details: "/pakshi/sign-in/details?returnTo=https%3A%2F%2Fschool.example%2Fcourses",
+  });
   const done = await browser.submit(await browser.open(to ?? ""), "/pakshi/sign-in/details", {
     "field.school": "Hill Road",
   });

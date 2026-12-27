@@ -31,12 +31,12 @@ import {
   splitAbout,
   type AccountFields,
 } from "../fields/kinds.ts";
+import { missingFields } from "../fields/required.ts";
 import { readAnswered, type Faults } from "../fields/values.ts";
 import { savePerson } from "../people/change.ts";
 import { deleteAccount } from "../people/delete.ts";
 import { accountSettings, type SignedInRow } from "../people/rows.ts";
 import { endAllSessions, noSession } from "../sessions/sessions.ts";
-import { missingFields } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forOwner, isRecent, signInAgain } from "./owner.ts";
 import { accountPath, newAddressPath, signOutPath } from "./paths.ts";

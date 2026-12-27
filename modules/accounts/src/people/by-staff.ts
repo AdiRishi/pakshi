@@ -71,6 +71,6 @@ export const invitePerson = Effect.fn("accounts.invite")(function* ({
   id,
   version,
 }: Input<"invite">) {
-  const row = yield* updatePerson(id, {}, { letIn: true, asksLater: true, version });
+  const row = yield* updatePerson(id, {}, { account: "invite", version });
   yield* emailInvitation(yield* asAccount(row), yield* whoAsks);
 });

@@ -109,13 +109,78 @@ it("lets nobody in on an invited site whom staff only wrote down, until they inv
     to: ines,
     subject: "Vous avez un compte chez Tom & <Asha>",
   });
+  expect(await site.events()).toMatchObject([
+    {
+      name: "account.created",
+      event: { needsDetails: true, account: { id, school: null, tier: "Gold" } },
+    },
+  ]);
+});
+
+it("joins an invited caller once with her original customer ID, tier and completed school", async () => {
+  const tier = { kind: "text", visitor: "read" } as const;
+  const site = await openSite({ accounts: { join: "invited", fields: { school, tier } } });
+  const order = { email: ines, name: "Ines", phone: "+23051234567", language: "fr" };
+  const id = await site.findOrAdd(order);
+  await change(site, id, { tier: "Gold" });
+  await site.ask("accounts.invite", { id });
   const browser = site.browser();
-  expect((await site.events()).map(({ name }) => name)).toEqual(["account.created"]);
+  const details = await signIn(site, browser, ines, "/orders");
+  const visitor = visitorOf(browser);
+  const path = "/pakshi/sign-in/details";
+  expect(details.url.pathname).toBe(path);
+  expect(await site.currentId(visitor)).toBeNull();
+  expect(await site.ask("accounts.current", {}, { visitor })).toEqual({ ok: null });
+  expect(await site.ask("accounts.open", { id })).toMatchObject({
+    ok: { invitedAt: expect.any(Number), joinedAt: null, values: { tier: "Gold" } },
+  });
+  const resumed = await browser.open("/pakshi/sign-in?returnTo=/orders");
+  const invalid = await browser.submit(resumed, path, { "field.school": " " });
+  expect(invalid.status).toBe(422);
+  const created = { name: "account.created", event: { account: { id, school: null } } };
+  expect(await site.events()).toMatchObject([created]);
+
+  const done = await browser.submit(invalid, path, {
+    "field.school": "Hill Road",
+    "field.tier": "Silver",
+  });
+  expect(done.url.pathname).toBe("/orders");
+  await browser.submit(resumed, path, { "field.school": "Old Road" });
+  const account = { id, school: "Hill Road", tier: "Gold", ...order };
+  expect(await site.ask("accounts.current", {}, { visitor })).toMatchObject({ ok: account });
+  expect(await site.findOrAdd(order)).toBe(id);
+  expect(await site.events()).toMatchObject([
+    created,
+    { name: "account.joined", event: { account } },
+  ]);
+});
+
+it("lets the site complete an invitation without signing in the customer", async () => {
+  const site = await openSite({ accounts: { fields: { school } } });
+  const id = await addCaller(site);
+  await site.ask("accounts.invite", { id });
+  expect(await site.ask("accounts.get", { by: { id } })).toEqual({ ok: null });
+  expect(await site.ask("accounts.page", everybody)).toMatchObject({ ok: { items: [] } });
+  const person = { email: ines, school: "Old Road" };
+  const missing = { refused: { code: "invalid", fields: ["school"] } };
+  expect(await site.ask("accounts.add", { person, invite: null })).toMatchObject(missing);
+  expect(await site.ask("accounts.update", { id, changes: { name: "Inez" } })).toMatchObject(
+    missing,
+  );
+  const browser = site.browser();
   await signIn(site, browser, ines);
+  const account = { id, name: "Ines", school: "Hill Road" };
+  expect(await site.ask("accounts.update", { id, changes: { school: "Hill Road" } })).toMatchObject(
+    { ok: account },
+  );
+  expect(await site.ask("accounts.get", { by: { email: ines } })).toMatchObject({ ok: account });
+  expect(await site.ask("accounts.page", everybody)).toMatchObject({ ok: { items: [account] } });
+  expect(await site.currentId(visitorOf(browser))).toBeNull();
+  expect((await browser.open("/pakshi/sign-in?returnTo=/orders")).url.pathname).toBe("/orders");
   expect(await site.currentId(visitorOf(browser))).toBe(id);
-  expect((await site.events()).map(({ name }) => name)).toEqual([
-    "account.created",
-    "account.joined",
+  expect(await site.events()).toMatchObject([
+    { name: "account.created" },
+    { name: "account.joined", event: { account } },
   ]);
 });
 

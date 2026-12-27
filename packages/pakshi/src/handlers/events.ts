@@ -10,7 +10,7 @@ import type {
 
 import type { RecordLists } from "../data/client-types.ts";
 import type { Extension, SiteDefinition, Language } from "../definition/site-definition.ts";
-import type { AccountOf, PersonOf } from "../features/accounts.ts";
+import type { AccountCreated, AccountOf, PersonOf } from "../features/accounts.ts";
 import {
   paymentForOwner,
   subscriptionForOwner,
@@ -93,9 +93,9 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
     }[FormNames<S["data"]>];
   } & (S["accounts"] extends object
     ? {
-        /** Somebody can sign in from now on, because they joined or somebody added them. */
-        "account.created": { readonly account: AccountOf<S> };
-        /** They signed in for the first time. It comes once for each person. */
+        /** Staff can invite somebody before they supply all required details. Check `needsDetails` first. */
+        "account.created": AccountCreated<S>;
+        /** They finished signing in for the first time, including all required details. */
         "account.joined": { readonly account: AccountOf<S> };
         /** A person is gone, also one without an account. Pakshi has already stopped their subscriptions and deleted the records that they owned. */
         "account.deleted": { readonly accountId: string };

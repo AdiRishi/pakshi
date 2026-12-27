@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { aboutFields, accountFields, splitAbout } from "../fields/kinds.ts";
+import { missingDetails } from "../fields/required.ts";
 import { StoredFields } from "../fields/values.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -44,7 +45,11 @@ export const encodeFields = (stored: Stored) =>
 
 /** Tells the site about a person who can sign in from now on. */
 export const tellCreated = Effect.fnUntraced(function* (account: PersonRow) {
-  return yield* (yield* Events).save("account.created", { account: yield* describeRow(account) });
+  const missing = missingDetails((yield* Call).release.definition, account);
+  return yield* (yield* Events).save("account.created", {
+    needsDetails: Object.keys(missing).length > 0,
+    account: yield* describeRow(account),
+  });
 });
 
 export const refuseBlocked = staffRefusal("not_allowed", forStaff.said("person.blocked"));

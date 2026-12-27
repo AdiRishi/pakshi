@@ -164,6 +164,7 @@ export const accounts = contract("accounts", {
       },
       output: Schema.Struct({
         isSignedIn: Schema.Boolean,
+        details: Schema.NullOr(Schema.String),
         /** The page of the site that they go to afterwards, as a link has it. */
         returnTo: Schema.String,
         /** Where a code went. After the first time, it is shortened, as in "a…@home.example". */

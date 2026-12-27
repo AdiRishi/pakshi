@@ -5,6 +5,7 @@ import {
   cameFrom,
   form as formTo,
   formParts,
+  goOn,
   hidden,
   html,
   Html,
@@ -20,10 +21,12 @@ import { accountSettings } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
 import { addressAfter } from "../sign-in/browser.ts";
 import { sendCode, tooOften } from "../sign-in/code.ts";
+import { pendingRegistration } from "../sign-in/enter.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
 import { whatWaits } from "../sign-in/waiting.ts";
 import { forVisitors } from "../texts/index.ts";
 import { showCodeForm } from "./code.ts";
+import { detailsAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 
 /** Says what happens after the sign-in with a form that waits, and offers to delete it. */
@@ -151,6 +154,7 @@ export const signInRoutes = [
       );
       // They are in already, for example in another window.
       if (yield* Effect.orDie(findSession)) return yield* leave(visit, new URL(href));
+      if (yield* Effect.orDie(pendingRegistration)) return yield* goOn(visit, detailsAddress(href));
       return yield* showSignIn(visit, href);
     }),
   ),
