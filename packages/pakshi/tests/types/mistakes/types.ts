@@ -54,6 +54,7 @@ food.on("account.created", {
   name: "Check the invitation",
   run({ account, needsDetails }) {
     is<Same<typeof account.email, string>>();
+    look(account.tier.trim());
     if (needsDetails) is<Same<typeof account.school, string | null>>();
     else look(account.school.trim());
   },

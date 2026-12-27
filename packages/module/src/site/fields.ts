@@ -135,7 +135,8 @@ interface Common<O extends boolean, P extends boolean, S extends May, V extends 
    * In `accounts`: what the person may do with this field themselves. The default is "edit": they
    * fill it in when they join, and change it on their account page. With "read" they see it there,
    * and only staff and your code set it, such as the partner that they belong to. With "hidden" they
-   * are never shown it. A required one that they can't fill in needs a default.
+   * are never shown it. A required field they can't fill in needs a default unless staff supply it
+   * on an invitation-only site. A field with `changeNeeds` always needs a default or `optional: true`.
    *
    * In a `form()`, "hidden" keeps the field for staff and for your code. A value for it that comes from a
    * visitor is refused.
