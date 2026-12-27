@@ -28,9 +28,11 @@
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests && node tests/types/check.ts"
   },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:"
+  },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
-    "@cloudflare/workers-types": "catalog:",
     "@repo/access": "workspace:*",
     "@repo/accounts": "workspace:*",
     "@repo/data": "workspace:*",

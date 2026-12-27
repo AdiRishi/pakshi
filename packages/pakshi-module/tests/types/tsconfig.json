@@ -4,6 +4,7 @@
     "types": ["node"],
     "jsx": "react-jsx",
     "exactOptionalPropertyTypes": false,
+    "skipLibCheck": false,
     "declaration": false,
     "declarationMap": false,
     "noEmit": true
