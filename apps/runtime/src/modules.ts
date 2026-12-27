@@ -13,6 +13,7 @@ import {
   webhooksModule,
   whenLiveOf,
 } from "@repo/kernel";
+import { dispatcherOf } from "@repo/module/host";
 import { Database, type Module, type ServicesOf } from "@repo/module/runtime";
 import { modulesWith } from "@repo/modules/runtime";
 import * as Effect from "effect/Effect";
@@ -41,22 +42,18 @@ export const faultOfAdded = fault;
 type Services = ServicesOf<(typeof pakshis | typeof fromSite)[number]>;
 const parts: readonly Module<Services>[] = [...pakshis, ...fromSite];
 
-const problems = problemsModule(parts, (kind, factsFor, once) =>
-  Email.use(({ tellStaff }) => tellStaff(kind, factsFor, { to: "staff", secret: false, once })),
-);
-
-/** Every email that Pakshi sends for a site. */
-export const emails = [...parts, problems].flatMap(({ emails = [] }) => emails);
-
 const assemble = (installed: readonly Module<Services>[]) => [
   ...installed,
-  problems,
+  problemsModule(installed, (kind, factsFor, once) =>
+    Email.use(({ tellStaff }) => tellStaff(kind, factsFor, { to: "staff", secret: false, once })),
+  ),
   attentionModule(installed),
   findModule(installed),
   notesModule(installed),
 ];
 
 export const modules = assemble(parts);
+export const emails = modules.flatMap(({ emails = [] }) => emails);
 const optional = parts.filter((part) => part.installWhen);
 
 // Preparing another release can install storage while the previous release still serves requests.
@@ -80,5 +77,11 @@ export const pagesInPreview = Layer.mergeAll(
   ...modules.flatMap(({ pagesInPreview }) => pagesInPreview ?? []),
 );
 
-export const whenLive = whenLiveOf(modules);
-export const installed = forInstalled((parts) => ({ parts, onActivation: whenLiveOf(parts) }));
+export const installed = forInstalled((parts) => ({
+  parts,
+  onActivation: whenLiveOf(parts),
+  jobs: dispatcherOf(
+    parts.flatMap(({ jobs }) => jobs ?? []),
+    parts.flatMap(({ work }) => work ?? []),
+  ),
+}));

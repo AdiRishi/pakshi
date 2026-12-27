@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 
 import type { Door } from "../../src/door.ts";
 import { inDatabase, rows } from "../support/database.ts";
+import { openSite } from "../support/studio.ts";
 import { backupInfo, openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
@@ -18,10 +19,21 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
+it("can disconnect a site with no payment provider before and after deployment", async () => {
+  const { post } = await openDeployer();
+  const disconnect = async () => (await post("/deploy/disconnect", "{}")).json();
+  expect(await disconnect()).toEqual({ webhooks: [] });
+  await openSite(definition);
+  expect(await disconnect()).toEqual({ webhooks: [] });
+});
+
 it("only has rules for a backup that fit the tables of the modules", async () => {
   const { post } = await openDeployer();
   await post("/deploy/prepare", JSON.stringify(definition));
-  const { without, files, afterwards, withoutKey } = (await backupInfo()).rules;
+  const { migrations, rules } = await backupInfo();
+  expect(migrations).not.toHaveProperty("payments");
+  expect(migrations).not.toHaveProperty("invoices");
+  const { without, files, afterwards, withoutKey } = rules;
   const statements = [
     ...without.map((table) => `DELETE FROM ${table}`),
     ...files,

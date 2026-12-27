@@ -129,11 +129,20 @@ it("says which property of a definition is wrong", async () => {
   expect(await wrong.json()).toMatchObject({ refused: expect.stringContaining("langauges") });
 });
 
-it("returns 404 for order and checkout links on a site without a shop", async () => {
+it("returns 404 for sales and billing links on a site that has never taken payments", async () => {
   await deploy();
   const checkout = "/pakshi/checkout/missing";
-  expect((await onSite("/pakshi/order/missing")).status).toBe(404);
-  expect((await onSite(checkout)).status).toBe(404);
+  for (const path of [
+    checkout,
+    "/pakshi/order/missing",
+    "/pakshi/pay/missing",
+    "/pakshi/subscriptions/missing",
+    "/pakshi/invoices/missing",
+    "/pakshi/invoices/zip/missing",
+  ]) {
+    const { status } = await onSite(path);
+    expect({ path, status }).toEqual({ path, status: 404 });
+  }
   const submitted = await onSite(checkout, {
     method: "POST",
     headers: { Origin: "https://site.example" },

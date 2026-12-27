@@ -237,6 +237,7 @@ const forOrders = defineModule(orderMoney, {
 export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => {
   const own = defineModule(payments, {
     migrations,
+    installWhen: (site) => !!site.payments,
     // Pakshi makes these secrets again when a release goes live.
     backup: {
       without: ["payments_webhooks"],

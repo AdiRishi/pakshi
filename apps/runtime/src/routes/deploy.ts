@@ -129,7 +129,9 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
       }).pipe(orRefuse),
     )
     .handle("disconnect", () =>
-      calling({ actor: "business" }, disconnectProviders).pipe(
+      Effect.flatMap(hasTable("payments_webhooks"), (installed) =>
+        installed ? calling({ actor: "business" }, disconnectProviders) : Effect.succeed([]),
+      ).pipe(
         // Pakshi only makes one when a release goes live, and there was none.
         Effect.catchTag("Refusal", () => Effect.succeed([])),
         Effect.map((webhooks) => ({ webhooks })),

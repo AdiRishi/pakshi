@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { minute, isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
-import { Call } from "@repo/module/runtime";
+import { Call, Database } from "@repo/module/runtime";
 import {
   goOn,
   html,
@@ -44,6 +44,7 @@ const oneYear = 365 * 24 * 60 * 60;
 const patience = minute;
 
 const findPayment = Effect.fnUntraced(function* (visit: Visit) {
+  if (!(yield* Database).hasModule("payments")) return null;
   const { sql, payments } = yield* Books;
   const [payment] = yield* payments.find(sql`secret = ${visit.params["secret"] ?? ""}`);
   return payment ?? null;

@@ -1,3 +1,4 @@
+import { Database } from "@repo/module/runtime";
 import { button, form, goOn, hidden, html, notice, show, type Visit } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -17,6 +18,7 @@ import { message, readerIn, trouble, writingFor } from "./look.ts";
 
 /** With the page in the language of the subscription, which its emails have too. */
 const openPage = Effect.fnUntraced(function* (asked: Visit) {
+  if (!(yield* Database).hasModule("payments")) return { one: null, visit: asked };
   const { sql, subscriptions } = yield* Books;
   const [one] = yield* subscriptions.find(sql`secret = ${asked.params["secret"] ?? ""}`);
   if (!one) return { one: null, visit: asked };
