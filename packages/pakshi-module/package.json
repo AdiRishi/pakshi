@@ -38,6 +38,7 @@
     "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/invoices": "workspace:*",
+    "@repo/kernel": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/packaging": "workspace:*",
     "@repo/pages": "workspace:*",

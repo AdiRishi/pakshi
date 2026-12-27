@@ -1,6 +1,9 @@
 import {
+  contract as runtimeContract,
   operation as anyOperation,
-  type StaffNeeds,
+  type AnyOperations,
+  type AtTheDoors,
+  type Contract as RuntimeContract,
   type OnlyModules,
   type Operation,
 } from "@repo/module/contract";
@@ -9,8 +12,6 @@ import type * as Schema from "effect/Schema";
 /** What a module says about itself, for the site and for other modules. */
 export {
   type AnyOperations,
-  type Contract,
-  contract,
   type InputOf,
   job,
   type Operation,
@@ -19,21 +20,21 @@ export {
 } from "@repo/module/contract";
 export { WireDate, WireMoney } from "@repo/definition/schema";
 
+export type Contract<Id extends string, Operations extends AnyOperations> = RuntimeContract<
+  Id,
+  Operations
+>;
+
+export const contract: <const Id extends string, const Operations extends AnyOperations>(
+  id: Id,
+  parts: { readonly operations: Operations; readonly hooks?: never },
+) => Contract<Id, Operations> = runtimeContract;
+
 /**
  * Who may ask. Without any of these, only the code of the site may, for the business. A `visitor` asks
  * for their own things, and the handler has to see to that. With `modules`, only other modules may.
  */
-interface WhoMayAsk {
-  readonly visitor?: true;
-  readonly business?: true;
-  readonly modules?: true;
-  /** A Studio page of this module can ask for a read with this permission. */
-  readonly staff?: StaffNeeds;
-}
-
-type Asked<Allowed> = Allowed extends { readonly modules: true }
-  ? OnlyModules
-  : Pick<Allowed, keyof Allowed & ("visitor" | "business" | "staff")>;
+type WhoMayAsk = OnlyModules | (AtTheDoors & { readonly public?: never });
 
 interface Parts<Input extends Schema.Struct.Fields, Output extends Schema.Top> {
   /** A sentence for whoever looks for it. */
@@ -55,12 +56,11 @@ export function operation<
   Output extends Schema.Top,
   const Allowed extends WhoMayAsk,
 >(
-  parts: Parts<Input, Output> & { readonly who: Allowed } & (Allowed extends {
-      readonly staff: StaffNeeds;
-    }
-      ? { readonly reads: true }
-      : {}),
-): Operation<Input, Output, Asked<Allowed>>;
+  parts: Parts<Input, Output> & { readonly who: Allowed } & (
+      | { readonly reads: true }
+      | { readonly who: { readonly staff?: never } }
+    ),
+): Operation<Input, Output, Allowed>;
 export function operation(parts: Parts<Schema.Struct.Fields, Schema.Top>) {
   return anyOperation(parts);
 }
