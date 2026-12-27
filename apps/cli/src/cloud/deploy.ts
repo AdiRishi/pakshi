@@ -7,8 +7,10 @@ import {
   secretWarnings,
   type SiteBuild,
 } from "@repo/deploy";
+import { encodeBuild } from "@repo/deploy/shared";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -18,7 +20,7 @@ import type { Answer } from "../output.ts";
 import { isSpreading } from "../spreading.ts";
 import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
-import { saveSource } from "./source/save.ts";
+import { readSnapshot, saveSource } from "./source/save.ts";
 import { whatStaysHere } from "./source/stays-here.ts";
 import { waitUntilLive } from "./wait.ts";
 
@@ -35,7 +37,7 @@ export const pack = Effect.fnUntraced(function* (site: SiteBuild) {
 });
 
 /** Sends the files that the platform doesn't have yet, and gives the ID of the build. */
-export const upload = Effect.fnUntraced(function* (
+const uploadFiles = Effect.fnUntraced(function* (
   { cloud, params }: CloudProject,
   { manifest, files }: Effect.Success<ReturnType<typeof pack>>,
 ) {
@@ -55,6 +57,20 @@ export const upload = Effect.fnUntraced(function* (
   if ((yield* offer).missing.length) return yield* notArrived;
   return build;
 });
+
+export const upload = Effect.fnUntraced(function* (
+  project: CloudProject,
+  site: Effect.Success<ReturnType<typeof pack>>,
+) {
+  const { build: expected } = yield* encodeBuild(site.manifest);
+  const snapshot = yield* Effect.result(readSnapshot(project, expected));
+  const build = yield* uploadFiles(project, site);
+  if (build !== expected) return yield* notArrived;
+  if (Result.isFailure(snapshot))
+    return { build, source: { commit: null, problem: snapshot.failure.message } };
+  yield* report("Saving the source");
+  return { build, source: yield* saveSource(project, build, snapshot.success) };
+}, Effect.scoped);
 
 /** Whoever puts a project online for the first time also needs a way into its Studio. */
 const openStudio = ({ cloud, params }: CloudProject, studio: string) =>
@@ -126,9 +142,7 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   });
   yield* confirmLeftBehind(given, name, describeLeftBehind(leftBehind));
   const started = yield* Clock.currentTimeMillis;
-  const build = yield* upload(project, site);
-  yield* report("Saving the source");
-  const source = yield* saveSource(project, build);
+  const { build, source } = yield* upload(project, site);
   const { commit } = source;
   yield* cloud.project.deploy({ params, payload: { build, ...(commit !== null && { commit }) } });
   const { release, ...after } = yield* waitUntilLive(project, build);

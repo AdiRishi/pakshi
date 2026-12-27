@@ -5,7 +5,7 @@
 export { RestoreRefused } from "./backup/errors.ts";
 export { readProgress } from "./backup/progress.ts";
 export { rewindDatabase } from "./backup/rewind.ts";
-export { BuildId, BuildManifest, filesOf } from "./build/manifest.ts";
+export { BuildId, BuildManifest, encodeBuild, filesOf } from "./build/manifest.ts";
 export { fingerprint } from "./build/fingerprint.ts";
 export {
   partsOfVersion,

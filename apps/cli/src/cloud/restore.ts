@@ -1,12 +1,11 @@
 import { Refused } from "@repo/cloud-contract";
-import { fillSite, openBackup, report, secretsToSet, type SiteBuild } from "@repo/deploy";
+import { fillSite, openBackup, secretsToSet, type SiteBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import { erasedSince } from "../erased.ts";
 import { pack, upload } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";
-import { saveSource } from "./source/save.ts";
 import { patiently, waitUntilDone, waitUntilLive } from "./wait.ts";
 
 /**
@@ -25,9 +24,10 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
   const erased = yield* erasedSince(folder, confirm)(backup.about);
-  const build = yield* upload(project, yield* Effect.flatMap(buildSite, pack));
-  yield* report("Saving the source");
-  const { commit, problem } = yield* saveSource(project, build);
+  const {
+    build,
+    source: { commit, problem },
+  } = yield* upload(project, yield* Effect.flatMap(buildSite, pack));
   const secrets = yield* cloud.data.startRestore({
     params,
     payload: { build, backup: id, ...(commit !== null && { commit }) },

@@ -71,10 +71,11 @@ const OnCloud = Schema.Struct({
 /** What pakshi.json says: a site in its owner's account, or the name of a project on Pakshi Cloud. */
 type Project = OwnSite | typeof OnCloud.Type;
 
-const ManifestFile = Schema.Struct({
+export const ManifestFile = Schema.Struct({
   name: Schema.optionalKey(Schema.String),
   dependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   devDependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  optionalDependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 
 export type Manifest = typeof ManifestFile.Type;

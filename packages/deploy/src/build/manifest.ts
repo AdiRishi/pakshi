@@ -2,8 +2,10 @@ import { createHash } from "node:crypto";
 
 import { noAddedModules } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { fingerprint } from "./fingerprint.ts";
 import type { SiteBuild } from "./read-build.ts";
 
 /** The SHA-256 of a file's bytes, in hexadecimal digits. */
@@ -41,6 +43,15 @@ export type BuildManifest = typeof BuildManifest.Type;
 
 /** Names a stored build. It is the `fingerprint` of its manifest. */
 export const BuildId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u));
+
+const Stored = Schema.fromJsonString(BuildManifest);
+
+/** What is kept of a build, and the hash of that, which is its ID. */
+export const encodeBuild = (manifest: BuildManifest) =>
+  Effect.map(Schema.encodeEffect(Stored)(manifest).pipe(Effect.orDie), (text) => ({
+    text,
+    build: fingerprint([text]),
+  }));
 
 /** Each file of a build once. */
 export const filesOf = ({ modules, assets, added }: BuildManifest) =>

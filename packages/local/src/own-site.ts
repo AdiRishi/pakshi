@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** What `pakshi.json` says of a site in its owner's account. The command checks it. */
+/** Settings read by Vite. The command checks the full project configuration. */
 interface OwnSite {
+  readonly cloud?: string;
   readonly account?: string;
   readonly name?: string;
   readonly address?: string;

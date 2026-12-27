@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import { buildSite } from "../build.ts";
 import { pack, upload } from "../cloud/deploy.ts";
 import type { CloudProject } from "../cloud/site.ts";
-import { saveSource } from "../cloud/source/save.ts";
 import { day } from "../day.ts";
 import type { Answer } from "../output.ts";
 import { withProject } from "../with-site.ts";
@@ -16,12 +15,10 @@ const put = Effect.fnUntraced(function* (project: CloudProject, prebuilt: boolea
   // Before the build, which takes long.
   const { live } = yield* cloud.project.status({ params });
   if (!live) return yield* new Refused({ reason: nothingToPreview(name) });
-  const build = yield* upload(
-    project,
-    yield* Effect.flatMap(buildSite({ again: !prebuilt }), pack),
-  );
-  yield* report("Saving the source");
-  const { commit, problem: sourceProblem } = yield* saveSource(project, build);
+  const {
+    build,
+    source: { commit, problem: sourceProblem },
+  } = yield* upload(project, yield* Effect.flatMap(buildSite({ again: !prebuilt }), pack));
   yield* report("Putting the preview at its address, which can take a minute");
   const { address, until, problem } = yield* cloud.project.preview({
     params,

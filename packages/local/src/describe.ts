@@ -116,6 +116,7 @@ export async function describeBuild(root: string, output: string, warn: (line: s
       `\n/${hashedAssets}/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n`,
     );
     await nameWorker(root, output, definition);
+    return added.sources;
   } finally {
     await miniflare.dispose();
   }
