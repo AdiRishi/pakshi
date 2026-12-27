@@ -54,32 +54,32 @@ export type KeptAs<V extends "read" | "hidden", F extends Fields> = keyof {
 
 export interface ListField<
   F extends Fields,
-  O extends boolean,
-  P extends boolean,
+  O extends boolean = boolean,
+  P extends boolean = boolean,
   S extends May = May,
 > extends Field<"list", unknown, unknown, O, false, P, S> {
   readonly fields: F;
 }
 export interface GroupField<
   F extends Fields,
-  O extends boolean,
-  P extends boolean,
+  O extends boolean = boolean,
+  P extends boolean = boolean,
   S extends May = May,
 > extends Field<"group", unknown, unknown, O, false, P, S> {
   readonly fields: F;
 }
 export interface BlocksField<
   B extends Record<string, Fields>,
-  O extends boolean,
-  P extends boolean,
+  O extends boolean = boolean,
+  P extends boolean = boolean,
   S extends May = May,
 > extends Field<"blocks", unknown, unknown, O, false, P, S> {
   readonly types: B;
 }
 export interface ReferenceField<
-  To extends string,
-  Many extends boolean,
-  O extends boolean,
+  To extends string = string,
+  Many extends boolean = boolean,
+  O extends boolean = boolean,
   S extends May = May,
   V extends May = May,
 > extends Field<

@@ -4,15 +4,15 @@ import type { BlocksField, Field, Fields, GroupField, ListField } from "./fields
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
 type ValueOf<X, P extends boolean> =
-  X extends ListField<infer F, any, any>
+  X extends ListField<infer F>
     ? readonly Simplify<{ readonly id: string } & Read<F, P>>[]
-    : X extends GroupField<infer F, any, any>
+    : X extends GroupField<infer F>
       ? Read<F, P>
-      : X extends BlocksField<infer B, any, any>
+      : X extends BlocksField<infer B>
         ? readonly {
             [K in keyof B]: Simplify<{ readonly id: string; readonly type: K } & Read<B[K], P>>;
           }[keyof B][]
-        : X extends Field<any, infer V, any, any, any, any>
+        : X extends Field<string, infer V, unknown>
           ? V
           : never;
 
@@ -40,7 +40,7 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
  */
 export type Filled<F extends Fields> = Read<WithWholePrices<F>, true>;
 type WithWholePrices<F extends Fields> = {
-  readonly [K in keyof F]: F[K] extends Field<"price", any, infer All, infer O, any, any, any, any>
+  readonly [K in keyof F]: F[K] extends Field<"price", unknown, infer All, infer O>
     ? Field<"prices", All, All, O, false, false>
     : F[K] extends ListField<infer Inside, infer O, infer P>
       ? ListField<WithWholePrices<Inside>, O, P>
@@ -52,13 +52,13 @@ type WithWholePrices<F extends Fields> = {
 type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;
 
 type InputOf<X, InTest extends boolean = false> =
-  X extends ListField<infer F, any, any>
+  X extends ListField<infer F>
     ? readonly Simplify<{ readonly id?: string } & New<F, InTest>>[]
-    : X extends GroupField<infer F, any, any>
+    : X extends GroupField<infer F>
       ? New<F, InTest>
-      : X extends BlocksField<infer B, any, any>
+      : X extends BlocksField<infer B>
         ? readonly BlockInput<B, InTest>[]
-        : X extends Field<any, any, infer V, any, any, any>
+        : X extends Field<string, unknown, infer V>
           ? V | (InTest extends true ? TextInTest<X> : NotAString<X>)
           : never;
 /** Nothing has this type. It is what the compiler says about a text in the place of a formatted one. */
@@ -125,7 +125,7 @@ type Letters = AnyOf<{
 }>;
 type Test<V> = V | { readonly not: V } | { readonly in: readonly V[] };
 export type Filter<X> =
-  X extends Field<infer K, infer V, any, infer O, any, any>
+  X extends Field<infer K, infer V, unknown, infer O>
     ? | (K extends "text" | "slug" | "date" ? Test<string> | Ordered<string> | Letters : never)
       | (K extends "time" ? Test<string> | Ordered<string> : never)
       | (K extends "number" ? Test<number> | Ordered<number> : never)

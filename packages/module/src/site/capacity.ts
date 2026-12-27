@@ -5,7 +5,7 @@ import type { Simplify, Where } from "./field-values.ts";
 import type { Fields, ReferenceField } from "./fields.ts";
 
 type OneReference<F extends Fields> = {
-  [K in keyof F]: F[K] extends ReferenceField<any, false, false> ? K : never;
+  [K in keyof F]: F[K] extends ReferenceField<string, false, false> ? K : never;
 }[keyof F];
 export interface CapacityRule {
   readonly name?: string;
@@ -116,7 +116,7 @@ type LeftOfOne<F extends Fields, Q, O> = <const N extends NamesOf<Q>>(
     : [which: PlaceOfOne<F, Extract<OneRule<Q>, { name: N }>, O>]
 ) => Promise<number>;
 
-export type Left<F extends Fields, Q, O> = Q extends { max: any } | readonly { max: any }[]
+export type Left<F extends Fields, Q, O> = Q extends { max: unknown } | readonly { max: unknown }[]
   ? [NamesOf<Q>] extends [never]
     ? IsUnion<CountsOf<Q>> extends true
       ? Wrong<Say<"mixedCounts">>
