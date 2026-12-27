@@ -161,7 +161,7 @@ it("ends outstanding approvals and logins even when a project moves back to the 
 });
 
 it("does not restore a project login when a former member rejoins", async () => {
-  const tea = await invite("mint");
+  const tea = await invite("verbena");
   const { visitor, teamId: team, params } = tea;
   const email = "sam@example.com";
   const developer = await join(tea, email, "developer");
@@ -174,7 +174,7 @@ it("does not restore a project login when a former member rejoins", async () => 
   await expect(me()).rejects.toThrow(LoginNeeded);
   expect((await visitor.run(() => addMember({ team, email, role: "developer" }))).ok).toBe(true);
   await expect(me()).rejects.toThrow(LoginNeeded);
-  expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([{ name: "mint-site" }]);
+  expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([{ name: "verbena-site" }]);
 });
 
 it("keeps an operator's pending restore in place when a project login asks to deploy", async () => {
