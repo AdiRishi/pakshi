@@ -38,6 +38,9 @@ const columns = [
   "paidOut",
 ] as const;
 
+const row = (cells: Record<(typeof columns)[number], Cell>) =>
+  columns.map((column) => cells[column]);
+
 const Text = Schema.NullOr(Schema.String);
 const readLines = rowsOf(
   Schema.Struct({
@@ -153,42 +156,46 @@ export const exportPayments = Effect.fnUntraced(function* ({
     const way = wayOf(line);
     return way ? say(`way.${way}`) : line.provider;
   };
-  const bank = (item: Settled | null): readonly Cell[] =>
+  const bank = (item: Settled | null) =>
     item
-      ? [
-          wireMoney(item.fee, item.currency),
-          wireMoney(item.amount - item.fee, item.currency),
-          item.currency,
-          item.payout,
-          day.format(item.paid_out_at),
-        ]
-      : ["", "", "", "", ""];
-  const ofBooks = ({ line, item }: Compared["lines"][number]): readonly Cell[] => [
-    day.format(line.at),
-    say(`kind.${line.kind}`),
-    wireMoney(line.amount, line.currency),
-    line.currency,
-    line.title,
-    line.buyer_name ?? "",
-    line.buyer_email ?? "",
-    paidWith(line),
-    line.reference ?? "",
-    line.id,
-    ...bank(item),
-  ];
-  const ofBank = (item: Settled): readonly Cell[] => [
-    day.format(item.paid_out_at),
-    say("kind.other"),
-    wireMoney(item.amount, item.currency),
-    item.currency,
-    say("export.notInBooks", { what: item.title ?? item.refund ?? item.payment ?? item.id }),
-    "",
-    "",
-    item.provider,
-    item.payment ?? "",
-    "",
-    ...bank(item),
-  ];
+      ? {
+          fee: wireMoney(item.fee, item.currency),
+          received: wireMoney(item.amount - item.fee, item.currency),
+          receivedCurrency: item.currency,
+          payout: item.payout,
+          paidOut: day.format(item.paid_out_at),
+        }
+      : { fee: "", received: "", receivedCurrency: "", payout: "", paidOut: "" };
+  const ofBooks = ({ line, item }: Compared["lines"][number]) =>
+    row({
+      date: day.format(line.at),
+      kind: say(`kind.${line.kind}`),
+      amount: wireMoney(line.amount, line.currency),
+      currency: line.currency,
+      title: line.title,
+      name: line.buyer_name ?? "",
+      email: line.buyer_email ?? "",
+      provider: paidWith(line),
+      reference: line.reference ?? "",
+      id: line.id,
+      ...bank(item),
+    });
+  const ofBank = (item: Settled) =>
+    row({
+      date: day.format(item.paid_out_at),
+      kind: say("kind.other"),
+      amount: wireMoney(item.amount, item.currency),
+      currency: item.currency,
+      title: say("export.notInBooks", {
+        what: item.title ?? item.refund ?? item.payment ?? item.id,
+      }),
+      name: "",
+      email: "",
+      provider: item.provider,
+      reference: item.payment ?? "",
+      id: "",
+      ...bank(item),
+    });
   const unknown = others.filter((item) => isIn(item.paid_out_at));
 
   const byPayout = () => {
@@ -209,19 +216,19 @@ export const exportPayments = Effect.fnUntraced(function* ({
       const { provider, paid_out_at: at } = first.item;
       return [
         ...parts.map(({ cells }) => cells),
-        [
-          day.format(at),
-          say("kind.payout"),
-          "",
-          "",
-          say("export.sum"),
-          "",
-          "",
+        row({
+          date: day.format(at),
+          kind: say("kind.payout"),
+          amount: "",
+          currency: "",
+          title: say("export.sum"),
+          name: "",
+          email: "",
           provider,
-          "",
-          "",
+          reference: "",
+          id: "",
           ...bank({ ...first.item, amount, fee }),
-        ],
+        }),
       ];
     });
   };

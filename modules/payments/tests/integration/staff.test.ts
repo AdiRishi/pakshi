@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import type { money as contract } from "../../src/contract/staff.ts";
 import { ProviderUnclear, type Settled } from "../../src/provider/index.ts";
 import { browserOf, listOf } from "../people.ts";
-import { day, mira, money, openSite, type TestSite } from "../site.ts";
+import { day, minute, mira, money, openSite, type TestSite } from "../site.ts";
 
 const email = "asha@home.example";
 const all = { search: "", show: "all", cursor: null } as const;
@@ -273,45 +273,49 @@ it("keeps payments with test keys out of sums and the bookkeeper's file", async 
   expect(lines[2]).toContain(",refund,-2.00,GBP,");
 });
 
-it("says in the file for the bookkeeper what the bank got for each payment, and when", async () => {
+it("exports receipts, refunds and unsettled sales under the French headings", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
-  const id = await asha.buy({ title: "A course", amount: 5000 });
-  await asha.buy({ title: "A class", amount: 1000 });
-  await (
-    await lookAtRefund(site, id)
-  )(2000, true, "click");
-  await site.advance(day);
-  // It arrived after the last payout.
-  await asha.buy({ title: "A workshop", amount: 700 });
-  await site.hourly();
-  const { csv } = await site.staff("money.export", {
-    from: 0,
-    until: site.now() + day,
-    by: "sale",
+  const course = await asha.buy({
+    title: "A course",
+    amount: 5000,
+    buyer: { name: "Verma, Asha", email, place: null },
   });
-  const [head = "", ...lines] = csv.trim().split("\r\n");
-  const columns = head.split(",");
-  const parts = (line: string) => {
-    const cells = line.split(",");
-    const at = (name: string) => cells[columns.indexOf(name)];
-    return ["Title", "Amount", "Fee", "Arrived in the bank", "Payout", "Paid out on"].map(at);
-  };
-  // Two of them arrived at the same moment, and nothing says which one comes first.
-  expect(new Set(lines.map(parts))).toEqual(
-    new Set([
-      ["A course", "50.00", "0.50", "49.50", "PAYOUT 2027-03-11", "2027-03-11"],
-      ["A class", "10.00", "0.10", "9.90", "PAYOUT 2027-03-11", "2027-03-11"],
-      ["A course", "-20.00", "0.00", "-20.00", "PAYOUT 2027-03-11", "2027-03-11"],
-      ["A workshop", "7.00", "", "", "", ""],
-    ]),
+  site.sleepUntil(site.now() + minute);
+  const lesson = await asha.buy({ title: "A class", amount: 1000 });
+  await site.advance(day);
+  const refund = await lookAtRefund(site, course);
+  await refund(2000, true, "click");
+  await site.advance(day);
+  const workshop = await asha.buy({ title: "A workshop", amount: 700 });
+  await site.hourly();
+
+  const paid = await site.bank.payments();
+  const reference = (amount: number) =>
+    paid.find(({ minorUnits }) => minorUnits === amount)?.reference;
+  const { name, csv } = await site.staff(
+    "money.export",
+    {
+      from: Date.parse("2027-03-10T00:00:00Z"),
+      until: Date.parse("2027-03-13T00:00:00Z"),
+      by: "sale",
+    },
+    { staff: { ...mira, language: "fr" } },
   );
+  expect(name).toBe("payments-2027-03-10-to-2027-03-12.csv");
+  expect(csv.split("\r\n")).toEqual([
+    "\uFEFFDate,Type,Montant,Devise,Titre,Nom,E-mail,Prestataire,Référence du prestataire,Paiement,Frais,Arrivé à la banque,Devise de la banque,Virement,Viré le",
+    `2027-03-10,paiement,50.00,GBP,A course,"Verma, Asha",asha@home.example,pretend,${reference(5000)},${course},0.50,49.50,GBP,PAYOUT 2027-03-11,2027-03-11`,
+    `2027-03-10,paiement,10.00,GBP,A class,,asha@home.example,pretend,${reference(1000)},${lesson},0.10,9.90,GBP,PAYOUT 2027-03-11,2027-03-11`,
+    `2027-03-11,remboursement,-20.00,GBP,A course,"Verma, Asha",asha@home.example,pretend,${reference(5000)},${course},0.00,-20.00,GBP,PAYOUT 2027-03-12,2027-03-12`,
+    `2027-03-12,paiement,7.00,GBP,A workshop,,asha@home.example,pretend,${reference(700)},${workshop},,,,,`,
+    "",
+  ]);
 });
 
-it("puts all that a payout had into the file by payout, also from the month before", async () => {
+it("exports the whole April payout in euros including a March sale in pounds", async () => {
   let reference = "";
-  const payout = (id: string, on: string) => ({ id, at: new Date(`${on}T00:00:00Z`) });
-  const april = payout("PAYOUT-APRIL", "2027-04-01");
+  const april = { id: "PAYOUT-APRIL", at: new Date("2027-04-01T00:30:00+01:00") };
   const euros = (minorUnits: number) => ({ minorUnits, currency: "EUR" });
   const euroMoney = (minorUnits: number) => ({ $money: [minorUnits, "EUR"] });
   const site = await openSite({
@@ -339,28 +343,25 @@ it("puts all that a payout had into the file by payout, also from the month befo
     },
   });
   await site.advanceTo(Date.parse("2027-03-31T20:00:00Z"));
-  await browserOf(site, "asha").buy({ title: "A course", amount: 5000 });
+  const course = await browserOf(site, "asha").buy({ title: "A course", amount: 5000 });
   reference = (await site.bank.payments())[0]?.reference ?? "";
   await site.advance(2 * day);
 
   const midnight = (on: string) => Date.parse(`${on}T00:00:00+01:00`);
   const inApril = { from: midnight("2027-04-01"), until: midnight("2027-05-01") };
-  const file = async (by: "sale" | "payout") =>
-    (await site.staff("money.export", { ...inApril, by })).csv.trim().split("\r\n").slice(1);
-  const byPayout = await file("payout");
-  expect(byPayout.map((line) => line.split(",").slice(0, 5))).toEqual([
-    ["2027-03-31", "payment", "50.00", "GBP", "A course"],
-    ["2027-04-01", "other", "-4.00", "EUR", "Not in the books: re_1"],
-    ["2027-04-01", "other", "4.00", "EUR", "Not in the books: re_1"],
-    ["2027-04-01", "other", "-0.90", "EUR", "Not in the books: Fee of the account"],
-    ["2027-04-01", "payout", "", "", "All of this payout"],
-  ]);
-  expect(byPayout.at(-1)?.split(",").slice(-5)).toEqual([
-    "1.70",
-    "55.70",
-    "EUR",
-    "PAYOUT-APRIL",
-    "2027-04-01",
+  const { name, csv } = await site.staff("money.export", { ...inApril, by: "payout" });
+  expect(name).toBe("payouts-2027-04-01-to-2027-04-30.csv");
+  const other = [
+    `2027-04-01,other,-4.00,EUR,Not in the books: re_1,,,pretend,${reference},,0.00,-4.00,EUR,PAYOUT-APRIL,2027-04-01`,
+    `2027-04-01,other,4.00,EUR,Not in the books: re_1,,,pretend,${reference},,0.00,4.00,EUR,PAYOUT-APRIL,2027-04-01`,
+    "2027-04-01,other,-0.90,EUR,Not in the books: Fee of the account,,,pretend,,,0.00,-0.90,EUR,PAYOUT-APRIL,2027-04-01",
+  ];
+  expect(csv.split("\r\n")).toEqual([
+    "\uFEFFDate,Kind,Amount,Currency,Title,Name,Email,Provider,Provider's reference,Payment,Fee,Arrived in the bank,Currency of the bank,Payout,Paid out on",
+    `2027-03-31,payment,50.00,GBP,A course,,asha@home.example,pretend,${reference},${course},1.70,56.60,EUR,PAYOUT-APRIL,2027-04-01`,
+    ...other,
+    "2027-04-01,payout,,,All of this payout,,,pretend,,,1.70,55.70,EUR,PAYOUT-APRIL,2027-04-01",
+    "",
   ]);
   const { from, until } = inApril;
   const steps = [from, midnight("2027-04-02"), midnight("2027-04-03")];
@@ -384,7 +385,8 @@ it("puts all that a payout had into the file by payout, also from the month befo
     },
   ]);
   // The books of April don't have the sale of March, and still have what nobody knows.
-  expect(await file("sale")).toHaveLength(3);
+  const sales = await site.staff("money.export", { ...inApril, by: "sale" });
+  expect(sales.csv.split("\r\n").slice(1)).toEqual([...other, ""]);
 });
 
 it("tells staff once the payouts can't be read for three days, until they can again", async () => {
