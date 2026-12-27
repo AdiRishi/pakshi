@@ -97,13 +97,25 @@ function startPage(start: Start, port: MessagePort) {
         queryFn: () => ask("module", operation, input),
       });
     },
-    openAction: (
+    openAction(
       collection: string,
       id: string,
       action: string,
       initial: ActionRequest["initial"] = {},
-    ) =>
-      port.postMessage({ kind: "action", collection, id, action, initial } satisfies ActionRequest),
+    ) {
+      const opener = document.activeElement;
+      // Studio returns focus to the iframe, but the browser can leave it on the frame's body.
+      if (opener instanceof HTMLElement && opener !== document.body)
+        window.addEventListener(
+          "focus",
+          () => {
+            if (opener.isConnected && document.activeElement === document.body)
+              opener.focus({ preventScroll: true });
+          },
+          { once: true },
+        );
+      port.postMessage({ kind: "action", collection, id, action, initial } satisfies ActionRequest);
+    },
     openRecord: (collection: string, id: string) =>
       port.postMessage({ kind: "open", collection, id }),
   };

@@ -103,7 +103,9 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   await expect(inside.getByText("7 patients")).toBeVisible();
 }, 90_000);
 
-it("shows the shift staff confirmed on the volunteer page", async ({ onTestFinished }) => {
+it("lets staff read offers, schedule a shift and open a volunteer's answer", async ({
+  onTestFinished,
+}) => {
   const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
   const folder = join(site, "src/studio");
   await mkdir(folder);
@@ -187,15 +189,22 @@ it("shows the shift staff confirmed on the volunteer page", async ({ onTestFinis
   const inside = page.frameLocator("main iframe");
   await expect(inside.getByRole("alert")).toContainText("Check the filters");
   await expect(inside.getByText("Nora on standby")).toBeVisible();
-  await inside.getByRole("button", { name: "Schedule" }).click();
+  const schedule = inside.getByRole("button", { name: "Schedule" });
+  await schedule.press("Enter");
   const review = page.getByRole("dialog", { name: "Assign shift" });
   await expect(review).toContainText("Nora");
   const shift = review.getByRole("textbox", { name: "Shift" });
   await expect(shift).toHaveValue("Friday morning");
+  await page.keyboard.press("Escape");
+  await expect(schedule).toBeFocused();
+  await page.keyboard.press("Enter");
   await shift.fill("Friday evening");
   await review.getByRole("button", { name: "Assign shift" }).click();
   await expect(inside.getByText("Nora on Friday evening")).toBeVisible();
-  await inside.getByRole("button", { name: "Nora" }).click();
+  await expect(schedule).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(inside.getByRole("button", { name: "Nora" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Nora" })).toContainText("Free on Fridays");
 }, 90_000);
 
