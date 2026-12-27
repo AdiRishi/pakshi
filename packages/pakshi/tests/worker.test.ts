@@ -1,9 +1,9 @@
 import type { Json } from "@repo/definition/wire";
 import { action, content, defineSite, field, form, query, records } from "pakshi";
-import { serve } from "pakshi/worker";
-import { expect, it, vi } from "vitest";
+import { serve, type SiteBindings } from "pakshi/worker";
+import { assert, expect, it, vi } from "vitest";
 
-import { inHandlers, openSite } from "./support/site-worker.ts";
+import { inHandlers, openSite, type WorkflowEvent } from "./support/site-worker.ts";
 
 const makeSite = () =>
   defineSite({
@@ -18,6 +18,43 @@ const makeSite = () =>
       enquiries: form({ fields: { name: field.text() } }),
     },
   });
+
+it("holds a reminder when the upgraded workflow would send it to the tutor instead of the student", async () => {
+  const pending: WorkflowEvent[] = [];
+  const reminders: string[] = [];
+  const workflows: NonNullable<SiteBindings["WORKFLOWS"]> = {
+    async createBatch({ instances }) {
+      for (const { id, params } of instances) pending.push({ instanceId: id, payload: params });
+      return { errors: [] };
+    },
+    async get() {
+      return { status: async () => ({ status: "running" }), restart: async () => {} };
+    },
+  };
+  function school(student: string) {
+    const site = makeSite();
+    const reminder = inHandlers(() =>
+      site.workflow("reminder", {
+        input: { audience: field.select({ options: [student, "tutor"] }) },
+        run: ({ input, step }) =>
+          step.do("Send reminder", async () => {
+            reminders.push(input.audience === student ? "Asha" : "Mira");
+          }),
+      }),
+    );
+    return { ...openSite(site, { workflows }), reminder };
+  }
+
+  const original = school("student");
+  await original.visit(() => original.reminder.start({ audience: "student" }, { id: "wheel" }));
+  const [event] = pending;
+  assert.isDefined(event);
+  const upgraded = school("learner");
+  await expect(upgraded.runWorkflow(event)).rejects.toMatchObject({ code: "condition" });
+  expect(reminders).toEqual([]);
+  await original.runWorkflow(event);
+  expect(reminders).toEqual(["Asha"]);
+});
 
 it("never mixes up two visitors at the same time", async () => {
   const site = makeSite();

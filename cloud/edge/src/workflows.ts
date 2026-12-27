@@ -43,6 +43,11 @@ class Run extends RpcTarget {
     this.#count = count;
   }
 
+  async status() {
+    const { status } = await this.#run.status();
+    return { status };
+  }
+
   async restart(options: WorkflowInstanceRestartOptions) {
     await this.#count();
     await this.#run.restart(options);

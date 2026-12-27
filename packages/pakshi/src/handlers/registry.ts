@@ -39,7 +39,7 @@ export class HandlerRegistry {
     workflows: [],
   };
   /** What Cloudflare Workflows runs, by the names in `listed`. */
-  readonly workflows = new Map<string, RunWorkflow>();
+  readonly workflows = new Map<string, { run: RunWorkflow; inputVersion: () => Promise<string> }>();
   /** What other services call, by the name in the address. */
   readonly webhooks = new Map<string, WrittenWebhook>();
   /** What happens to a message for another service where nothing is sent. A test keeps them. */

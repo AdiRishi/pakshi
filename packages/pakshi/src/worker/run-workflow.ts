@@ -87,20 +87,31 @@ export async function runWorkflow(
   const started: StartedStep[] = [];
   const facts = { handler: `workflow:${workflow}` };
   try {
-    const run = workflows.get(workflow);
-    if (!run) throw new Error(`This version of the site has no workflow "${workflow}".`);
+    const current = workflows.get(workflow);
+    if (!current || payload.inputVersion !== (await current.inputVersion()))
+      throw new RefusalError({
+        code: "condition",
+        message: `This version of the site cannot read the saved input for "${workflow}". Ask the developer to restore a compatible workflow before trying again.`,
+      });
     const step = stepOf(cloudflare, context, started, facts);
     // SAFETY: `start` wrote an object with the fields of the workflow.
-    await runIn(context, () => run({ input: decode(input) as ValueObject, step }));
+    await runIn(context, () => current.run({ input: decode(input) as ValueObject, step }));
   } catch (error) {
+    if (!isRefusal(error) && context.workflows) {
+      const instance = await context.workflows.get(instanceId);
+      const { status } = await instance.status();
+      if (status === "paused" || status === "waitingForPause") throw error;
+    }
     tellFailure("A workflow failed", context.work, facts, error);
-    const from = started.find(({ isDone }) => !isDone) ?? started.at(-1);
-    await cloudflare.do("Tell staff that it failed", settings, () =>
+    const report = "Tell staff that it failed";
+    // Restarting from the beginning would repeat steps completed before an upgrade.
+    const from = started.find(({ isDone }) => !isDone) ?? { name: report, count: 1 };
+    await cloudflare.do(report, settings, () =>
       runIn(context, () =>
         ask("workflows.failed", {
           workflow,
           id: instanceId,
-          from: from ? { name: from.name, count: from.count } : null,
+          from: { name: from.name, count: from.count },
           error: error instanceof Error ? error.message : String(error),
           refusal: isRefusal(error) ? refusalOf(error) : null,
         }),
