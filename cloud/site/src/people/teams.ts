@@ -4,7 +4,7 @@ import { failWith } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import { site } from "../site";
 import { onlyWith } from "./people";
-import type { By } from "./save";
+import { type By, save } from "./save";
 
 const isTaken = (name: string) =>
   new Refused({ reason: `There is a team called "${name}" already.` });
@@ -30,21 +30,22 @@ export async function renameTeam({ actor, right }: By, id: string, name: string)
 }
 
 /** Its people stay in the organization. The database refuses it for a team that still has a project. */
-export async function deleteTeam({ actor, right }: By, id: string) {
+export async function deleteTeam(by: By, id: string) {
   const team = await site.system.data.teams.get({ id });
   if (!team) return;
-  if ((await site.system.data.teams.count()) === 1)
+  const { items } = await site.system.data.teams.list({ where: { id: { not: id } }, limit: 1 });
+  const [other] = items;
+  if (!other)
     throw new Refused({ reason: "There has to be a team. You can give this one another name." });
-  await site.system
-    .batch((data) => {
-      onlyWith(data, right);
-      data.teams.delete(id, { forever: true });
-      noteIn(data, actor, { what: "team.deleted", about: team.name });
-    })
-    .catch(
-      failWith(
-        `${team.name} still has websites. Move them to another team first. One that somebody deleted is there until its data goes, a week later.`,
-        "in_use",
-      ),
-    );
+  await save(by, (data) => {
+    // An empty update checks existence at commit without overwriting a concurrent rename.
+    data.teams.update(other.id, {});
+    data.teams.delete(id, { forever: true });
+    noteIn(data, by.actor, { what: "team.deleted", about: team.name });
+  }).catch(
+    failWith(
+      `${team.name} still has websites. Move them to another team first. One that somebody deleted is there until its data goes, a week later.`,
+      "in_use",
+    ),
+  );
 }
