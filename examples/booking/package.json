@@ -1,0 +1,27 @@
+{
+  "name": "@example/booking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Limited places and attendance on a Pakshi site's own bookings.",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "compile": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "pakshi": "workspace:*",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "pakshi": "^0.0.0"
+  }
+}

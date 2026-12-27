@@ -1,3 +1,4 @@
+import { bookingFields, groupBookings } from "@example/booking";
 import { content, defineSite, field, records, single } from "pakshi";
 
 import { CHENNAI, weekdays } from "./when";
@@ -175,18 +176,14 @@ export const site = defineSite({
     }),
     bookings: records({
       label: "Places in classes",
-      owned: true,
-      whenAccountDeleted: "delete",
-      staff: "read",
+      ...groupBookings({ classId: "places" }),
       fields: {
         classId: field.reference({ to: "classes" }),
-        starts: field.datetime(),
+        ...bookingFields,
         who: field.text({ maxLength: 60, label: "Who comes" }),
         timeZone: field.text({ label: "Their time zone" }),
       },
-      capacity: { max: { classId: "places" }, per: ["starts"] },
       unique: [["accountId", "classId", "starts", "who"]],
-      indexes: ["starts", ["accountId", "starts"]],
     }),
     lessons: records({
       label: "Lessons alone",

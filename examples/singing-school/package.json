@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@example/booking": "workspace:*",
     "@fontsource-variable/anek-tamil": "^5.3.1",
     "@fontsource-variable/arima": "^5.3.1",
     "@tanstack/react-router": "catalog:",
