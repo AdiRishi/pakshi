@@ -104,6 +104,75 @@ test("somebody who types the old value again sees what a colleague saves later",
   expect(valueOf("Title")).toBe("Long kurta");
 });
 
+test("an acknowledged edit leaves no unsaved changes", async () => {
+  show(<Editor />);
+  await type("Text", "Green");
+  await press("Save");
+  expect(valueOf("Text")).toBe("Green");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+test.each(["Blue", "Red"])(
+  "a late save keeps the newer text %s available to save",
+  async (text) => {
+    const reply = Promise.withResolvers<void>();
+    const saved: string[] = [];
+    show(
+      <Editor
+        save={async (product) => {
+          saved.push(product.text);
+          await reply.promise;
+        }}
+      />,
+    );
+
+    await type("Text", "Green");
+    await press("Save");
+    expect(saved).toEqual(["Green"]);
+    await type("Text", text);
+    expect(valueOf("Text")).toBe(text);
+
+    await act(async () => reply.resolve());
+    expect(valueOf("Text")).toBe(text);
+    await press("Save");
+    expect(saved).toEqual(["Green", text]);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await press("Colleague");
+    expect(valueOf("Text")).toBe("Red");
+  },
+);
+
+test("undoing a refused edit leaves the field clean for a colleague's next change", async () => {
+  const reply = Promise.withResolvers<Refused<Product>>();
+  show(<Editor save={() => reply.promise} />);
+  await type("Text", "Green");
+  await press("Save");
+  await type("Text", "Blue");
+  await act(async () => reply.resolve({ mistakes: { text: "Green is unavailable." } }));
+
+  expect(valueOf("Text")).toBe("Blue");
+  expect(screen.queryByText("Green is unavailable.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  await press("Colleague");
+  expect(valueOf("Text")).toBe("Red");
+});
+
+test("only errors for values still in the form survive a late refusal", async () => {
+  const reply = Promise.withResolvers<Refused<Product>>();
+  show(<Editor save={() => reply.promise} />);
+  await type("Title", "Shirt");
+  await type("Text", "Green");
+  await press("Save");
+  await type("Text", "Yellow");
+  await act(async () =>
+    reply.resolve({ mistakes: { title: "Duplicate title.", text: "Green is unavailable." } }),
+  );
+
+  expect(screen.getByText("Duplicate title.")).toBeTruthy();
+  expect(screen.queryByText("Green is unavailable.")).toBeNull();
+  expect(valueOf("Text")).toBe("Yellow");
+});
+
 test("what the server refuses stands at its field until somebody changes that", async () => {
   const answers: (Refused<Product> | undefined)[] = [
     { mistakes: { title: "Another product has this title." }, problem: "Nothing was saved." },
@@ -122,7 +191,7 @@ test("what the server refuses stands at its field until somebody changes that", 
   expect(screen.getByText("Product saved")).toBeTruthy();
 });
 
-function TwoForms({ onSend }: { onSend: (what: string) => void }) {
+function TwoForms({ onSend }: { onSend: (what: string) => void | Promise<void> }) {
   const about = useForm({
     saved: { title: "Kurta" },
     save: async () => onSend("title"),
@@ -160,6 +229,29 @@ test("nothing of a page is sent while a form in its narrow column has a mistake"
   await type("Price", "2,499.50");
   await press("Save");
   expect(sent).toEqual(["title", "249950 from 2026-12-28"]);
+});
+
+test("an undo in the second section survives while the first section saves", async () => {
+  const title = Promise.withResolvers<void>();
+  const prices: string[] = [];
+  show(
+    <TwoForms
+      onSend={(what) => {
+        if (what === "title") return title.promise;
+        prices.push(what);
+      }}
+    />,
+  );
+  await type("Title", "Long kurta");
+  await type("Price", "2000");
+  await press("Save");
+  expect(prices).toEqual([]);
+  await type("Price", "1899");
+  await act(async () => title.resolve());
+  expect(prices).toEqual(["200000 from 2026-12-28"]);
+
+  await press("Save");
+  expect(prices).toEqual(["200000 from 2026-12-28", "189900 from 2026-12-28"]);
 });
 
 test("no key publishes, only a press on the button", async () => {
