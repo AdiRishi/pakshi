@@ -213,3 +213,124 @@ it("stops writing to somebody who has left the team", async () => {
   await olga.call("forms.save_settings", { ...settings, revision, notify: [], reply: {} });
   expect(await olga.call("attention.list", {})).not.toContainEqual(notice);
 });
+
+const withReply = (revision: number) =>
+  siteOf({
+    ...site,
+    languages: ["en", "fr", "hi"],
+    collections: {
+      enquiries: {
+        ...siteWith({ family, clay: { kind: "number", optional: true } }).collections["enquiries"]!,
+        reply: "enquiry.received",
+      },
+    },
+    email: {
+      from: "hello@site.example",
+      messages: {
+        "enquiry.received": {
+          title: "Enquiry confirmation",
+          when: "A visitor sends an enquiry.",
+          revision,
+          editable: ["opening"],
+          example: { name: "Ada", family: "Rao", clay: 500 },
+          defaults: {
+            en: {
+              subject: "Enquiry received",
+              heading: "Thank you",
+              opening: "Hello {name}{family}, we will write within two days.",
+              facts: { clay: "Clay in grams" },
+            },
+            fr: {
+              subject: "Demande reçue",
+              heading: "Merci",
+              opening: "Nous répondrons sous deux jours.",
+              facts: { clay: "Argile en grammes" },
+            },
+          },
+        },
+      },
+    },
+  });
+
+it("uses one named reply without Studio and keeps the daily limit and visitor link filter", async () => {
+  await openSite(withReply(1));
+  const email = "asha@home.example";
+  await send({ name: "evil.", family: "com", email });
+  const first = await emailsTo(email);
+  expect(first).toMatchObject([
+    { text: expect.stringContaining("Hello, we will write within two days.") },
+  ]);
+  expect(first[0]?.text).not.toContain("Clay in grams");
+  await send({ name: "Asha", email });
+  await send({ name: "Asha", email });
+  await send({ name: "Asha", email });
+  const inbox = await emailsTo(email);
+  expect(inbox).toHaveLength(3);
+  expect(
+    inbox.some(({ text }) => text.includes("Hello Asha, we will write within two days.")),
+  ).toBe(true);
+});
+
+it("uses the fallback language for the form reply, staff edits and formatted answers", async () => {
+  await openSite(withReply(1));
+  const olga = await openAsOwner();
+  const { siteReply } = await olga.call("forms.settings", { collection });
+  if (!siteReply) throw new Error("No automatic reply in form settings.");
+  await olga.call("email.change", {
+    id: siteReply.id,
+    texts: { en: { opening: { from: null, to: "Welcome {name}, you requested {clay} grams." } } },
+  });
+  const email = "ada@home.example";
+  await send({ name: "Ada", clay: "120000", email }, "/hi/contact");
+  expect(await emailsTo(email)).toMatchObject([
+    {
+      subject: "Enquiry received",
+      text: expect.stringContaining(
+        "Welcome Ada, you requested 120,000 grams.\n\nClay in grams\n120,000",
+      ),
+    },
+  ]);
+});
+
+it("edits one confirmation across releases and resumes the previous form reply only when undeclared", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const earlier = {
+    ...settings,
+    notify: ["desk@site.example"],
+    reply: { en: { subject: "Enquiry", text: "We will write within one day." } },
+  };
+  const { revision } = await olga.call("forms.save_settings", earlier);
+  await openSite(withReply(1));
+  const opened = await olga.call("forms.settings", { collection });
+  expect(opened.reply).toEqual(earlier.reply);
+  if (!opened.siteReply) throw new Error("No automatic reply in form settings.");
+  const { id, title } = opened.siteReply;
+  expect(title).toBe("Enquiry confirmation");
+  await olga.call("email.change", {
+    id,
+    texts: { fr: { opening: { from: null, to: "Bonjour {name}, à demain." } } },
+  });
+  await expect(olga.call("forms.save_settings", { ...settings, revision })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await olga.call("forms.save_settings", { ...earlier, revision, thanks: { en: "Thanks" } });
+  const asha = { name: "Asha", email: "asha@home.example" };
+  await send(asha, "/fr/contact");
+  expect(await emailsTo(asha.email)).toMatchObject([
+    { text: expect.stringContaining("Bonjour Asha, à demain.") },
+  ]);
+  expect(await emailsTo("desk@site.example")).toMatchObject([{ replyTo: asha.email }]);
+
+  await openSite(withReply(2));
+  await send({ ...asha, email: "ben@home.example" }, "/fr/contact");
+  expect(await emailsTo("ben@home.example")).toMatchObject([
+    { text: expect.stringContaining("sous deux jours") },
+  ]);
+  await openSite(site);
+  await send({ ...asha, email: "cam@home.example" });
+  expect(await emailsTo("cam@home.example")).toMatchObject([
+    { text: expect.stringContaining("within one day") },
+  ]);
+  expect(await emailsTo(asha.email)).toHaveLength(1);
+});

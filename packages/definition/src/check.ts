@@ -1,7 +1,7 @@
 import { checkJoin, checkLanguages, checkSecrets, checkTimeZone } from "./check/basics.ts";
 import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
-import { checkEmails } from "./check/email.ts";
+import { checkEmails, checkReply } from "./check/email.ts";
 import { checkEvents } from "./check/events.ts";
 import { checkFields } from "./check/fields.ts";
 import { checkLook } from "./check/look.ts";
@@ -57,6 +57,7 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkTodo(name, collection),
       ...checkViews(name, collection),
       ...checkRetain(name, collection),
+      ...checkReply(name, collection, site),
     ]),
     ...checkLabels(site),
     ...checkDeleting(site),

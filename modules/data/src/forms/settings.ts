@@ -1,6 +1,7 @@
 import { labelOf, permissionOn } from "@repo/definition";
+import { strayBraces } from "@repo/definition/check";
 import { isEmailAddress } from "@repo/definition/values";
-import { strayBraces } from "@repo/email";
+import { namedTemplate } from "@repo/email";
 import {
   Call,
   Database,
@@ -11,6 +12,7 @@ import {
   transaction,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -82,7 +84,7 @@ export const formsInNeed = Effect.gen(function* () {
   return all.flatMap(({ form: name, settings }) => {
     const form = collections.get(name);
     if (!form) return [];
-    const hasReply = Object.keys(settings.reply).length > 0;
+    const hasReply = form.definition.reply === undefined && Object.keys(settings.reply).length > 0;
     const isOutdated = hasReply && (!addressField(form) || strayIn(form, settings).length > 0);
     return [
       ...(settings.lostReader ? [{ form, says: "form.lostReader" } as const] : []),
@@ -130,9 +132,12 @@ export const openSettings = Effect.fnUntraced(function* ({
   const { definition } = (yield* Call).release;
   const address = addressField(form);
   const settings = yield* settingsOf(name);
+  const { reply } = form.definition;
+  const message = reply === undefined ? null : yield* namedTemplate(reply);
   return {
     ...settings,
-    stray: [...new Set(strayIn(form, settings))],
+    siteReply: message && { id: message.id, title: message.title },
+    stray: message ? [] : [...new Set(strayIn(form, settings))],
     sitesNotify: sitesNotify(form),
     sendsEmails: definition.email !== undefined,
     repliesTo: address ? labelOf(address.name, address.field) : null,
@@ -176,6 +181,13 @@ const cleanThanks = Effect.fnUntraced(function* (thanks: Settings["thanks"]) {
 
 const cleanReply = Effect.fnUntraced(function* (form: Collection, reply: Settings["reply"]) {
   const saved = (yield* settingsOf(form.name)).reply;
+  if (form.definition.reply !== undefined) {
+    if (!Equal.equals(reply, saved))
+      return yield* staffRefusal("condition", forStaff.said("form.siteReply"), {
+        collection: form.name,
+      });
+    return saved;
+  }
   const { languages } = (yield* Call).release.definition;
   const values = valuesFor(form);
   const clean: { [language: string]: Settings["reply"][string] } = {};

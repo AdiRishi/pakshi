@@ -18,10 +18,12 @@ function template(name: string, message: SiteEmailMessage, definition: SiteDefin
   const base = defaults[first]!;
   const inLanguage = (reader: Reader) => defaults[reader.tag]!;
   const write = (values: Named["values"], reader: Reader) => {
-    const rows = Object.entries(inLanguage(reader).facts).map(([key, label]): EmailRow => [
-      label,
-      fillIn(`{${key}}`, values, reader),
-    ]);
+    const rows: EmailRow[] = [];
+    for (const [key, label] of Object.entries(inLanguage(reader).facts)) {
+      const value = values[key];
+      if (value === undefined || value === "") continue;
+      rows.push([label, fillIn(`{${key}}`, values, reader)]);
+    }
     return { values, parts: rows.length ? [{ facts: rows }] : [] };
   };
   return {
@@ -70,18 +72,43 @@ const isSent = ({ id, to }: Pick<ShownEmail, "id" | "to">, site: SiteDefinition)
 const invalid = (field: string, message: string) =>
   new Refusal({ code: "invalid", fields: [field], message });
 
+export const namedTemplate = Effect.fnUntraced(function* (name: string) {
+  const { definition } = (yield* Call).release;
+  const messages = definition.email?.messages ?? {};
+  const message = Object.hasOwn(messages, name) ? messages[name] : undefined;
+  if (!message) return yield* invalid("message", "Choose a message declared in email.messages.");
+  return { ...template(name, message, definition), inputs: message.example };
+});
+
+/** Form answers need filtering after staff words and defaults have been combined. */
+export const writeNamedReply = Effect.fnUntraced(function* (
+  name: string,
+  language: string,
+  fill: (
+    words: Readonly<Record<string, string>>,
+    reader: Reader,
+  ) => {
+    readonly words: Readonly<Record<string, string>>;
+    readonly values: Readonly<Record<string, string>>;
+  },
+) {
+  const kind = yield* namedTemplate(name);
+  const reader = kind.readerFor(language);
+  const own = yield* readOwnTexts(kind, reader.tag);
+  const { words, values } = fill({ ...kind.defaults(reader), ...own.texts }, reader);
+  return writeEmail(kind, { ...kind.write(values, reader), instead: words }, reader);
+});
+
 export const namedLetter = Effect.fnUntraced(function* ({
   message: name,
   values,
   language,
 }: Named) {
+  const kind = yield* namedTemplate(name);
   const { definition } = (yield* Call).release;
-  const messages = definition.email?.messages ?? {};
-  const message = Object.hasOwn(messages, name) ? messages[name] : undefined;
-  if (!message) return yield* invalid("message", "Choose a message declared in email.messages.");
   if (!definition.languages.includes(language))
     return yield* invalid("language", "Choose a language of this site.");
-  const { example } = message;
+  const { inputs: example } = kind;
   for (const [key, sample] of Object.entries(example)) {
     const value = values[key];
     if (typeof value !== typeof sample || (typeof value === "string" && !value.trim()))
@@ -89,7 +116,6 @@ export const namedLetter = Effect.fnUntraced(function* ({
   }
   if (Object.keys(values).length !== Object.keys(example).length)
     return yield* invalid("values", "Only include values declared in the message example.");
-  const kind = template(name, message, definition);
   const reader = kind.readerFor(language);
   const own = yield* readOwnTexts(kind, reader.tag);
   return writeEmail(kind, kind.write(values, reader), reader, own.texts);

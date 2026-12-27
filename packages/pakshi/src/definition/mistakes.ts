@@ -78,7 +78,7 @@ type NamesPerson<F> = {
 }[keyof F];
 /** Without the fields that can't exist, which their builder has reported already. */
 type Possible<F> = { [K in keyof F as [F[K]] extends [never] ? never : K]: F[K] };
-type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop> =
+type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop, Messages> =
   C extends Collection<Collection["made"], infer F, readonly Rule[], infer O, infer Q>
     ? | BadReference<D, Possible<F>, HasShop>
       | BadMax<D, F, Q>
@@ -89,6 +89,11 @@ type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop> =
             : 'owned needs accounts. Add accounts to the site, or needs: ["accounts"] to the extension.'
           : never)
       | (HasAccounts extends true ? never : NamesPerson<Possible<F>>)
+      | (C extends { reply: infer Name extends string }
+          ? Name extends Messages
+            ? never
+            : `The reply "${Name}" needs a message with that name in email.messages.`
+          : never)
       | (C extends { notifies: true }
           ? HasEmail extends true
             ? never
@@ -102,10 +107,13 @@ export type DataCheck<
   L extends string = never,
   HasEmail = true,
   HasShop = false,
+  Messages = string,
 > = {
-  readonly [N in keyof D]: [Across<D, D[N], HasAccounts, L, HasEmail, HasShop>] extends [never]
+  readonly [N in keyof D]: [Across<D, D[N], HasAccounts, L, HasEmail, HasShop, Messages>] extends [
+    never,
+  ]
     ? D[N]
-    : Problem<Across<D, D[N], HasAccounts, L, HasEmail, HasShop>>;
+    : Problem<Across<D, D[N], HasAccounts, L, HasEmail, HasShop, Messages>>;
 };
 
 /** The fields of something that isn't a collection, such as what staff fill in before a button runs. */
@@ -280,7 +288,8 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
       S extends { accounts: object } ? true : false,
       LanguagesOf<S>,
       S extends { email: object } ? true : false,
-      S extends { shop: object } ? true : false
+      S extends { shop: object } ? true : false,
+      S extends { email: { messages: infer M } } ? keyof M : never
     >
   : K extends "accounts" | "payments" | "shop" | "pages" | "email"
     ? Options<S, K>

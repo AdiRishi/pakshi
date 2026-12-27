@@ -1,4 +1,4 @@
-import { defineSite } from "pakshi";
+import { defineSite, field, form } from "pakshi";
 
 const school = {
   name: "Ceramics school",
@@ -55,4 +55,21 @@ defineSite({
       },
     },
   },
+});
+
+const fields = {
+  email: field.text({ format: "email" }),
+  student: field.text(),
+  seats: field.number(),
+};
+defineSite({
+  ...school,
+  data: { bookings: form({ fields, reply: "confirmation" }) },
+  email: { from, messages: { confirmation } },
+});
+defineSite({
+  ...school,
+  // @ts-expect-error The automatic reply has to name a message in this site.
+  data: { bookings: form({ fields, reply: "missing" }) },
+  email: { from, messages: { confirmation } },
 });

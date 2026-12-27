@@ -24,3 +24,23 @@ export const storedName = (name: string, { renamedFrom = name }: FieldDefinition
 /** Fields without `optional` in their options can never be empty. */
 export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;
+
+const isPrivate = (field: FieldDefinition) => "private" in field && field.private === true;
+
+/** The recipient of an automatic reply must be an address the visitor entered. */
+export const replyAddress = (fields: Fields) =>
+  Object.entries(sentByVisitors(fields)).find(
+    ([, field]) => field.kind === "text" && field.format === "email" && !isPrivate(field),
+  )?.[0];
+
+/** Only short, non-private answers may appear in a visitor's confirmation. */
+export const replyFields = (fields: Fields): Fields =>
+  Object.fromEntries(
+    Object.entries(sentByVisitors(fields)).filter(([, field]) => {
+      const isShort =
+        (field.kind === "text" && !field.multiline && !field.format) ||
+        (field.kind === "select" && !field.many) ||
+        ["date", "datetime", "time", "number"].includes(field.kind);
+      return isShort && !isPrivate(field);
+    }),
+  );

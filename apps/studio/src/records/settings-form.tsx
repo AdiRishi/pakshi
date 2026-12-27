@@ -11,6 +11,7 @@ import {
   useUi,
 } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -41,7 +42,7 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
   const client = useQueryClient();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
-  const { sitesNotify, sendsEmails, repliesTo, values, thanks, reply, stray } = saved;
+  const { sitesNotify, sendsEmails, repliesTo, siteReply, values, thanks, reply, stray } = saved;
   const { language: ofStudio } = useUi();
   const now = saved.notify ?? sitesNotify;
   const hasReply = Object.keys(reply).length > 0;
@@ -55,7 +56,7 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
     saved: {
       notify: kindOf(now),
       addresses: now === "staff" ? "" : now.join("\n"),
-      replies: hasReply,
+      replies: !siteReply && hasReply,
       ...Object.fromEntries(
         languages.flatMap((language) => [
           [`thanks/${language}`, thanks[language] ?? ""],
@@ -67,14 +68,15 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
     required: ["notify"],
     check: ({ notify, addresses, replies, ...written }) => ({
       addresses: notify === "addresses" && !linesOf(addresses).length ? text.oneAddress : undefined,
-      ...(replies && {
-        [`reply/${languages[0]}/subject`]: written[`reply/${languages[0]}/subject`]?.trim()
-          ? undefined
-          : text.needsReply,
-        [`reply/${languages[0]}/text`]: written[`reply/${languages[0]}/text`]?.trim()
-          ? undefined
-          : text.needsReply,
-      }),
+      ...(!siteReply &&
+        replies && {
+          [`reply/${languages[0]}/subject`]: written[`reply/${languages[0]}/subject`]?.trim()
+            ? undefined
+            : text.needsReply,
+          [`reply/${languages[0]}/text`]: written[`reply/${languages[0]}/text`]?.trim()
+            ? undefined
+            : text.needsReply,
+        }),
     }),
     save: async ({ notify, addresses, replies, ...written }) => {
       const wanted =
@@ -91,12 +93,14 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
             // What the website says itself goes on following it.
             notify: String(wanted) === String(sitesNotify) ? null : wanted,
             thanks: inEach((language) => written[`thanks/${language}`] ?? ""),
-            reply: replies
-              ? inEach((language) => ({
-                  subject: said(`reply/${language}/subject`),
-                  text: said(`reply/${language}/text`),
-                }))
-              : {},
+            reply: siteReply
+              ? reply
+              : replies
+                ? inEach((language) => ({
+                    subject: said(`reply/${language}/subject`),
+                    text: said(`reply/${language}/text`),
+                  }))
+                : {},
           });
         });
         if (refused) return refused;
@@ -158,6 +162,34 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
         <Section title={text.autoReply} description={text.autoReplyWhy}>
           {repliesTo === null ? (
             <Notice>{text.noAddressAsked}</Notice>
+          ) : siteReply ? (
+            <div className="grid gap-5">
+              <Notice
+                title={siteReply.title}
+                actions={[
+                  {
+                    label: text.openReply,
+                    link: <Link to="/settings/emails/$id" params={{ id: siteReply.id }} />,
+                  },
+                ]}
+              >
+                {text.siteReply(repliesTo)}
+              </Notice>
+              {hasReply && (
+                <details>
+                  <summary className="cursor-pointer">{text.inactiveReply}</summary>
+                  <p className="mt-2">{text.inactiveWhy}</p>
+                  {Object.entries(reply).map(([language, { subject, text: body }]) => (
+                    <div key={language} className="mt-3 wrap-anywhere" lang={language} dir="auto">
+                      <p className="font-semibold">
+                        {text.inLanguage(subject, languageName(language))}
+                      </p>
+                      <p className="whitespace-pre-wrap">{body}</p>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </div>
           ) : (
             <div className="grid gap-5">
               <CheckField
