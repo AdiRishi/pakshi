@@ -56,6 +56,7 @@ it("counts a run that a site starts again", async () => {
   const workflows = exports.Workflows({ props: { project: "walks" } });
   await workflows.createBatch({ instances: [{ id: "1", params: {} }] });
   const run = await workflows.get("1");
+  expect(await run.status()).toEqual({ status: expect.any(String) });
   // The rest of the 300 for this minute.
   await env.USAGE.getByName("walks").take("workflows", 299, { most: 300, seconds: 60 });
   expect(await run.restart({}).catch(String)).toContain("has started its 300 runs for this minute");

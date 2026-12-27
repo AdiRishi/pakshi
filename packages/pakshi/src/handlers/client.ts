@@ -248,13 +248,13 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     workflow(name: string, { input, run }: WrittenWorkflow) {
       const workflow = nameWithOwner(name, extension);
       const fields = fieldDefinitions(input, extension);
-      const definition = JSON.stringify(fields, (_, value: Json) =>
-        value instanceof Object && !Array.isArray(value)
-          ? Object.fromEntries(
-              Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-            )
-          : value,
-      );
+      const definition = JSON.stringify(fields, (key, value: Json) => {
+        if ((key === "label" || key === "help") && typeof value === "string") return undefined;
+        if (!(value instanceof Object) || Array.isArray(value)) return value;
+        return Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        );
+      });
       const inputVersion = () => sha256(definition);
       // Staff start a run again that has failed, from the step that didn't work.
       registry.add("workflow", name, extension, async (call) => {

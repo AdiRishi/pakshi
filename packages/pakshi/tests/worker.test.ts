@@ -31,11 +31,11 @@ it("holds a reminder when the upgraded workflow would send it to the tutor inste
       return { status: async () => ({ status: "running" }), restart: async () => {} };
     },
   };
-  function school(student: string) {
+  function school(student: string, label: string) {
     const site = makeSite();
     const reminder = inHandlers(() =>
       site.workflow("reminder", {
-        input: { audience: field.select({ options: [student, "tutor"] }) },
+        input: { audience: field.select({ label, options: [student, "tutor"] }) },
         run: ({ input, step }) =>
           step.do("Send reminder", async () => {
             reminders.push(input.audience === student ? "Asha" : "Mira");
@@ -45,14 +45,14 @@ it("holds a reminder when the upgraded workflow would send it to the tutor inste
     return { ...openSite(site, { workflows }), reminder };
   }
 
-  const original = school("student");
+  const original = school("student", "Who");
   await original.visit(() => original.reminder.start({ audience: "student" }, { id: "wheel" }));
   const [event] = pending;
   assert.isDefined(event);
-  const upgraded = school("learner");
+  const upgraded = school("learner", "Who");
   await expect(upgraded.runWorkflow(event)).rejects.toMatchObject({ code: "condition" });
   expect(reminders).toEqual([]);
-  await original.runWorkflow(event);
+  await school("student", "Audience").runWorkflow(event);
   expect(reminders).toEqual(["Asha"]);
 });
 

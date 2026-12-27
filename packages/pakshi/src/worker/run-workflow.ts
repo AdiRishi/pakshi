@@ -72,6 +72,18 @@ function stepOf(
   };
 }
 
+async function isPaused({ workflows }: Context, id: string) {
+  if (!workflows) return false;
+  try {
+    const instance = await workflows.get(id);
+    const { status } = await instance.status();
+    return status === "paused" || status === "waitingForPause";
+  } catch {
+    // An unavailable status must not hide the original failure from staff.
+    return false;
+  }
+}
+
 /**
  * Runs a workflow of the site, from the beginning each time that Cloudflare wakes it up. The steps
  * that are done only give their answers again.
@@ -97,11 +109,7 @@ export async function runWorkflow(
     // SAFETY: `start` wrote an object with the fields of the workflow.
     await runIn(context, () => current.run({ input: decode(input) as ValueObject, step }));
   } catch (error) {
-    if (!isRefusal(error) && context.workflows) {
-      const instance = await context.workflows.get(instanceId);
-      const { status } = await instance.status();
-      if (status === "paused" || status === "waitingForPause") throw error;
-    }
+    if (!isRefusal(error) && (await isPaused(context, instanceId))) throw error;
     tellFailure("A workflow failed", context.work, facts, error);
     const report = "Tell staff that it failed";
     // Restarting from the beginning would repeat steps completed before an upgrade.
