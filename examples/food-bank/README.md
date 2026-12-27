@@ -8,8 +8,10 @@ Run `pnpm example food-bank` at the repository root. Open both addresses it prin
 
 1. In Studio, open **Reports**, then **What is on the shelves**. Look for six tins of tuna on A3.
 2. On the visitor site, choose **Sign in**. Enter `ravi@example.com`, choose **Email me a code** and enter the eight digits from the terminal. Ravi is a warehouse volunteer.
-3. Under **Volunteer shifts**, choose **Reserve a place** for the 09:00 packing shift. Ravi now sees **Reserved**.
+3. Under **Volunteer shifts**, choose **Reserve a place** for the 09:00 packing shift. Volunteers can join throughout the day. Try **Give up my place**, then reserve it again.
 4. In Studio, open **Day to day**, then **Shift bookings**. Open **Ravi Patel**, choose **Save attendance**, tick **Present** and save. Reload the warehouse page. Ravi now sees **Present**.
+
+If a volunteer calls in sick before staff mark them present, a coordinator can choose **Release this place** on today's booking. To stop offering a shift, tick **Retired** on the shift itself. The food bank keeps the past bookings.
 
 ## Pack and deliver Sam's parcel
 
