@@ -1,7 +1,7 @@
 import { siteModule } from "@pakshi/module";
 import { contract, operation } from "@pakshi/module/contract";
 import { accounts } from "@pakshi/module/contracts";
-import { answerTo, ask } from "@pakshi/module/runtime";
+import { answerTo, ask, Refusal } from "@pakshi/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { defineSite } from "pakshi";
@@ -32,11 +32,15 @@ const register = contract("school-register", {
   },
 });
 const hooks = { booked: register.operations.count };
+const withHooks = { operations: register.operations, hooks };
 // @ts-expect-error An installed module can answer hooks but cannot raise its own.
 contract("school-register", { operations: register.operations, hooks });
+// @ts-expect-error Supplying the same hooks in a variable must also fail.
+contract("school-register", withHooks);
 
+const refuse = () => Effect.fail(new Refusal({ code: "condition", message: "Class full." }));
 // @ts-expect-error The register cannot raise a booked hook.
-answerTo(register, "booked", () => Effect.void);
+answerTo(register, "booked", refuse);
 
 export const count = ask(register, "count", {});
 export const total = ask(register, "total", {});

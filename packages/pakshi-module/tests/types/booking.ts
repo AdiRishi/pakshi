@@ -29,6 +29,10 @@ const parts = {
   migrations: [],
   handlers: { confirm: ({ seat }: { seat: number }) => Effect.succeed(String(seat)) },
 } as const;
+const withHooks = { ...booking, hooks: { confirmed: booking.operations.confirm } };
+// @ts-expect-error Installing a hand-written contract cannot add hooks.
+defineModule(withHooks, parts);
+
 const lifecycle = { prepare: () => Effect.void };
 // @ts-expect-error The adapter never runs prepare, even when supplied through a spread.
 defineModule(booking, { ...parts, ...lifecycle });

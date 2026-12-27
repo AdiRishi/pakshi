@@ -46,7 +46,7 @@ export function defineAddedModule<
   Done extends Handlers<Operations, GivenServices | Call>,
   const Options extends Parts,
 >(
-  contract: Contract<string, Operations, never>,
+  contract: Contract<string, Operations, Record<string, never>>,
   parts: Options & {
     readonly handlers: Done & { [Name in Exclude<keyof Done, keyof Operations>]: never };
   } & { [Key in Exclude<keyof Options, keyof Parts>]: never },

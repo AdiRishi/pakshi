@@ -22,14 +22,13 @@ export { WireDate, WireMoney } from "@repo/definition/schema";
 
 export type Contract<Id extends string, Operations extends AnyOperations> = RuntimeContract<
   Id,
-  Operations,
-  never
+  Operations
 >;
 
-export const contract = <const Id extends string, const Operations extends AnyOperations>(
+export const contract: <const Id extends string, const Operations extends AnyOperations>(
   id: Id,
-  parts: Omit<Contract<Id, Operations>, "id">,
-): Contract<Id, Operations> => runtimeContract<Id, Operations, never>(id, parts);
+  parts: { readonly operations: Operations; readonly hooks?: never },
+) => Contract<Id, Operations> = runtimeContract;
 
 /**
  * Who may ask. Without any of these, only the code of the site may, for the business. A `visitor` asks
