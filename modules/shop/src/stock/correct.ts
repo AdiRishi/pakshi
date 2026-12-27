@@ -58,12 +58,7 @@ export const countStock = Effect.fn("stock.count")(function* ({
     return yield* staffRefusal("invalid", forStaff.said("stock.twice"));
   if (yield* isDone(once, wanted)) return;
 
-  const known = JSON.stringify(changes.map(({ product, variant }) => [product, variant]));
-  yield* batch(
-    yield* takeVariants(
-      sql`SELECT value ->> 0 AS product, value ->> 1 AS variant FROM json_each(${known})`,
-    ),
-  ).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  yield* batch(yield* takeVariants(changes)).pipe(Effect.catchTag("RuleBroken", orRefuse));
   const standing = yield* standingOf(changes.map(({ variant }) => variant));
   for (const { variant, revision, from, to } of changes) {
     const { free, onShelf, promised, incoming, revision: current } = standing.get(variant)!;

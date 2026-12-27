@@ -1,5 +1,6 @@
-import { Database } from "@repo/module/runtime";
+import { checkRows, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
@@ -28,6 +29,7 @@ const isLike = (sql: SqlClient, { text, isStart, or = [] }: Term): Statement<obj
     ...or.map((other) => isLike(sql, other)),
   ])}`;
 
+const checkCounts = checkRows(Schema.Struct({ count: Schema.Int }));
 const few = 1000;
 /** More words than this find nothing else, and each costs a look. */
 const mostTerms = 8;
@@ -49,11 +51,11 @@ export const havingAll = Effect.fnUntraced(function* (
   if (!wanted.length) return { where: sql`1`, isShort: false };
   const counted = yield* batch(
     wanted.map(
-      (term) => sql<{ count: number }>`SELECT count(*) AS count FROM
+      (term) => sql`SELECT count(*) AS count FROM
         (SELECT 1 FROM ${rows} AND ${term} LIMIT ${few})`,
     ),
   ).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  const counts = counted.map(([row]) => row?.count ?? 0);
+  const counts = (yield* checkCounts(counted.flat())).map(({ count }) => count);
   const least = Math.min(...counts);
   const rarest = least < few ? counts.indexOf(least) : -1;
   return {

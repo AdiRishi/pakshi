@@ -1,7 +1,6 @@
 import { refuseIf } from "@repo/data";
 import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -16,9 +15,11 @@ export interface ProductVariant {
  * Gives new variants to their products, before anybody has counted them. A variant belongs to one
  * product for good, so the batch fails if another one has it.
  */
-export const takeVariants = Effect.fnUntraced(function* (variants: Statement<ProductVariant>) {
+export const takeVariants = Effect.fnUntraced(function* (pairs: readonly ProductVariant[]) {
   const { sql } = yield* Database;
   const refuse = yield* refuseIf;
+  const listed = JSON.stringify(pairs.map(({ product, variant }) => [product, variant]));
+  const variants = sql`SELECT value ->> 0 AS product, value ->> 1 AS variant FROM json_each(${listed})`;
   return [
     sql<object>`INSERT INTO shop_variants (id, product) SELECT variant, product FROM (${variants})
       WHERE true ON CONFLICT (id) DO NOTHING`,

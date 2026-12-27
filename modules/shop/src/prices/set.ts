@@ -2,8 +2,9 @@ import { refuseIf } from "@repo/data";
 import { priceFields } from "@repo/definition";
 import { inEnglish } from "@repo/definition/texts";
 import type { WireMoney } from "@repo/definition/wire";
-import { Database, isOneOf, staffRefusal } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { type ProductVariant, takeVariants } from "../catalogue/variants.ts";
@@ -22,11 +23,8 @@ export const settingPrices = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const refuse = yield* refuseIf;
-  const listed = JSON.stringify(changes.map(({ product, variant }) => ({ product, variant })));
-  const taken = yield* takeVariants(
-    sql`SELECT value ->> 'product' AS product, value ->> 'variant' AS variant
-      FROM json_each(${listed})`,
-  );
+  const taken = yield* takeVariants(changes);
+  const ids = changes.map(({ variant }) => variant);
   const other = staffRefusal("condition", forStaff.said("price.changed"));
   const setting = yield* Effect.forEach(
     changes,
@@ -60,12 +58,14 @@ export const settingPrices = Effect.fnUntraced(function* (
     ...setting.flat(),
     refuse(
       staffRefusal("invalid", forStaff.said("price.needed")),
-      sql`SELECT 1 FROM json_each(${listed}) c JOIN shop_variants v ON v.id = c.value ->> 'variant'
+      sql`SELECT 1 FROM shop_variants v
         LEFT JOIN shop_prices p ON p.variant = v.id AND p.currency = ${currency}
-        WHERE v.on_sale = 1 AND p.price IS NULL`,
+        WHERE ${isOneOf(sql, "v.id", ids)} AND v.on_sale = 1 AND p.price IS NULL`,
     ),
   ];
 });
+
+const readPriced = rowsOf(Schema.Struct({ variant: Schema.String }));
 
 /** Refuses to publish a variant that nobody has given a price, beside the place where it is missing. */
 export const refuseWithoutPrice = Effect.fnUntraced(function* (
@@ -74,9 +74,9 @@ export const refuseWithoutPrice = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const ids = shown.map(({ item }) => item);
-  const priced = yield* sql<{ variant: string }>`SELECT variant FROM shop_prices
+  const priced = yield* readPriced(sql`SELECT variant FROM shop_prices
     WHERE currency = ${currency} AND price IS NOT NULL
-      AND ${isOneOf(sql, "variant", ids)}`;
+      AND ${isOneOf(sql, "variant", ids)}`);
   const known = new Set(priced.map(({ variant }) => variant));
   const says = forStaff.said("price.missing");
   const problems = [...Map.groupBy(shown, ({ entry }) => entry).values()].flatMap((variants) =>
@@ -105,9 +105,7 @@ export const copyPrices = Effect.fnUntraced(function* (
 ) {
   const { sql, batch } = yield* Database;
   const listed = JSON.stringify(pairs);
-  const taken = yield* takeVariants(
-    sql`SELECT ${product} AS product, value ->> 1 AS variant FROM json_each(${listed})`,
-  );
+  const taken = yield* takeVariants(pairs.map(([, variant]) => ({ product, variant })));
   yield* batch([
     ...taken,
     sql`INSERT INTO shop_prices (variant, currency, price, recommended, is_staffs)
@@ -134,10 +132,7 @@ export const importPrices = Effect.fnUntraced(function* (prices: readonly Import
     })),
   );
   const listed = JSON.stringify(rows);
-  const taken = yield* takeVariants(
-    sql`SELECT value ->> 'product' AS product, value ->> 'variant' AS variant
-      FROM json_each(${listed})`,
-  );
+  const taken = yield* takeVariants(rows);
   yield* batch([
     ...taken,
     sql`INSERT INTO shop_prices (variant, currency, price, recommended, is_staffs)

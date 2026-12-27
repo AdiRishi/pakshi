@@ -1,8 +1,9 @@
-import { isOneOf, Database } from "@repo/module/runtime";
+import { isOneOf, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import type { LineRow } from "../orders/rows.ts";
+import { LineRow } from "../orders/rows.ts";
 import { today } from "./free.ts";
 
 export interface Shortage {
@@ -13,20 +14,21 @@ export interface Shortage {
 }
 export const onShelf: Shortage = { missing: 0, waiting: 0, late: 0, comesOn: null };
 
+const line = { id: LineRow.fields.id, order_id: LineRow.fields.order_id, short: Schema.Int };
+const readAllocations = rowsOf(
+  Schema.Union([
+    Schema.Struct({ ...line, delivery: Schema.String, day: Schema.String, units: Schema.Int }),
+    Schema.Struct({ ...line, delivery: Schema.Null, day: Schema.Null, units: Schema.Null }),
+  ]),
+);
+
 /**
  * Number the pieces beyond the shelf from zero. A line and a delivery each cover an interval of
  * those numbers. Only their overlap waits for that delivery. Rank all orders before filtering.
  */
 export const allocation = Effect.fnUntraced(function* (variants: Statement<object>) {
   const { sql } = yield* Database;
-  const rows = yield* sql<{
-    id: string;
-    order_id: string;
-    short: number;
-    delivery: string | null;
-    day: string | null;
-    units: number;
-  }>`WITH wanted AS (
+  const rows = yield* readAllocations(sql`WITH wanted AS (
       SELECT l.id, l.order_id, l.variant, l.to_send,
         -v.stock - sum(l.to_send) OVER (
           PARTITION BY l.variant ORDER BY o.number DESC, l.position DESC ROWS UNBOUNDED PRECEDING
@@ -44,7 +46,7 @@ export const allocation = Effect.fnUntraced(function* (variants: Statement<objec
       min(w.start + w.to_send, s.finish) - max(w.start, s.finish - s.units) AS units
     FROM wanted w LEFT JOIN supply s ON s.variant = w.variant AND s.finish > w.start
       AND s.finish - s.units < w.start + w.to_send
-    WHERE w.start + w.to_send > 0 ORDER BY s.day`;
+    WHERE w.start + w.to_send > 0 ORDER BY s.day`);
   const now = yield* today;
   const lines = new Map<string, Shortage>();
   const orders = new Map<string, Set<string>>();

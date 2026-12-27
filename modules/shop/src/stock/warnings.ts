@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, isOneOf, staffRefusal } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -29,6 +29,8 @@ export const checkWarnings = Effect.fnUntraced(function* (which: Statement<objec
         AND stock < coalesce(low_at, (SELECT low_at FROM shop_stock_settings)))`;
 });
 
+const readUpdated = rowsOf(Schema.Struct({ id: Schema.String }));
+
 export const setWarnings = Effect.fn("stock.setWarnings")(function* ({
   usual,
   changes,
@@ -39,9 +41,9 @@ export const setWarnings = Effect.fn("stock.setWarnings")(function* ({
     return yield* staffRefusal("invalid", forStaff.said("stock.twice"));
   const which = isOneOf(sql, "id", ids);
   if (changes.length) {
-    const updated = yield* sql<{ id: string }>`UPDATE shop_variants SET low_at = value ->> 'lowAt'
+    const updated = yield* readUpdated(sql`UPDATE shop_variants SET low_at = value ->> 'lowAt'
       FROM json_each(${JSON.stringify(changes)}) WHERE shop_variants.id = value ->> 'variant'
-      RETURNING id`;
+      RETURNING id`);
     if (updated.length !== changes.length) {
       const found = new Set(updated.map(({ id }) => id));
       for (const id of ids)

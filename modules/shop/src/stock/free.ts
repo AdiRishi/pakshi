@@ -1,7 +1,8 @@
 import { dayOf } from "@repo/definition/values";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { heldByOthers } from "../orders/held.ts";
 
@@ -22,19 +23,27 @@ export const available = Effect.gen(function* () {
   return sql`(v.stock + (SELECT coalesce(sum(e.units), 0) FROM shop_expected e WHERE ${yield* forSale}))`;
 });
 
+const stock = { id: Schema.String, free: Schema.NullOr(Schema.Finite) };
+const readStock = rowsOf(
+  Schema.Union([
+    Schema.Struct({ ...stock, day: Schema.String, units: Schema.Int }),
+    Schema.Struct({ ...stock, day: Schema.Null, units: Schema.Null }),
+  ]),
+);
+
 /** Free after other drafts, and the day the last piece of a purchase is expected. */
 export const freeStock = Effect.fnUntraced(function* (
   variants: readonly string[],
   order: string | null = null,
 ) {
   const { sql } = yield* Database;
-  const rows = yield* sql<{ id: string; free: number | null; day: string | null; units: number }>`
+  const rows = yield* readStock(sql`
     SELECT v.id, ${yield* available} - ${yield* heldByOthers("stock", "v.id", order)} AS free,
       e.day, e.units
     FROM json_each(${JSON.stringify([...new Set(variants)])}) wanted
       JOIN shop_variants v ON v.id = wanted.value
       LEFT JOIN shop_expected e ON ${yield* forSale}
-    ORDER BY e.day DESC`;
+    ORDER BY e.day DESC`);
   const known = Map.groupBy(rows, ({ id }) => id);
   const free = (variant: string) => {
     const row = known.get(variant)?.[0];
