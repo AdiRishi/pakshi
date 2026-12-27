@@ -299,7 +299,7 @@ it("adds and invites a parent, and says which club they run", async () => {
   await page.getByRole("combobox", { name: /Runs the club/u }).fill("Pott");
   await page.getByRole("option", { name: "Pottery" }).first().click();
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(messagesOn(page).getByText("Saved", { exact: true })).toBeVisible();
 
   const { items } = await staff.call("accounts.list", { search: "noor", cursor: null });
   const person = await staff.call("accounts.open", { id: items[0]?.id ?? "" });
@@ -477,7 +477,7 @@ it("lets a writer ask for a review, and puts it online after it came back once",
   await owner.getByRole("button", { name: "Send back" }).click();
   await owner.getByLabel("What should change?").fill("Say that it is indoors.");
   await owner.getByRole("dialog").getByRole("button", { name: "Send back" }).click();
-  await expect(owner.getByText("Wendy reads your note now")).toBeVisible();
+  await expect(messagesOn(owner).getByText("Wendy reads your note now")).toBeVisible();
 
   await openPage(writer, "Home");
   await writer.getByRole("main").getByRole("link", { name: "Winter fair" }).first().click();

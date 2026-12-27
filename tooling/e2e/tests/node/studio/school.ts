@@ -74,7 +74,7 @@ afterAll(async () => {
 });
 
 export const staff = createStaffClient({ send: runtime.askAsStaff });
-export const { emails, settle, advanceTo } = runtime;
+export const { emails, settle, advanceTo, stepTo } = runtime;
 
 /** What a visitor reads on a page of the site. */
 export const visit = async (path: string) =>

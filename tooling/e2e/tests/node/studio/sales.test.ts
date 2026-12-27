@@ -1,0 +1,30 @@
+import { expect } from "@playwright/test";
+import { it } from "vitest";
+
+import { addJumper, openPage, openStudio, order, stepTo } from "./school";
+
+it("shows the sale in today's report and exports the orders", async () => {
+  const noon = new Date("2027-03-15T12:00:00Z");
+  await stepTo(noon);
+  const { small } = await addJumper("Mitten", 3);
+  await order([small, small]);
+  const page = await openStudio();
+  await page.clock.setFixedTime(noon);
+  await openPage(page, "Orders");
+  await page.getByRole("link", { name: "Sales" }).click();
+  const best = page.getByRole("table", { name: "What sold best" });
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Paid by buyers" })).toBeVisible();
+
+  const choose = async (time: string) => {
+    await page.getByRole("combobox", { name: "When" }).click();
+    await page.getByRole("option", { name: time }).click();
+  };
+  await choose("Last month");
+  await expect(page.getByText("Nobody ordered anything in this time")).toBeVisible();
+  await choose("Today");
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download the orders" }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/^orders-.*\.csv$/u);
+});
