@@ -14,7 +14,7 @@
   },
   "scripts": {
     "compile": "build-package && node src/write-template.ts",
-    "test": "vitest run --exclude 'dist/**'",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run --exclude 'dist/**'",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "devDependencies": {

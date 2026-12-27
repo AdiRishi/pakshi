@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "compile": "rm -rf dist && vite build",
-    "test": "vitest run",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {

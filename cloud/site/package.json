@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite dev",
-    "test": "vitest run",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

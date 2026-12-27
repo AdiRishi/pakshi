@@ -11,7 +11,7 @@
   "scripts": {
     "compile": "rm -rf dist && tsc",
     "read-google": "node scripts/read-google.ts",
-    "test": "vitest run",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests && tsc -p scripts"
   },
   "dependencies": {

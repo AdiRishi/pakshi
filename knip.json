@@ -3,7 +3,7 @@
   "include": ["files", "exports", "types"],
   "workspaces": {
     "apps/cli": { "entry": ["src/{index,vite,hosted}.ts", "scripts/*.ts"] },
-    "apps/docs": { "entry": ["blume.config.ts"] },
+    "apps/docs": { "entry": ["blume.config.ts", "scripts/check-samples.ts"] },
     "apps/runtime": { "entry": ["tests/site.mjs", "tests/two-versions.ts", "tests/cut-off.ts"] },
     "cloud/edge": { "entry": ["src/{worker,between}.ts", "tests/runtimes.js"] },
     "cloud/engine": { "entry": ["src/worker.ts", "scripts/*.ts"] },

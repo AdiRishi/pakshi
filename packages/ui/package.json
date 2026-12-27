@@ -14,7 +14,7 @@
   "scripts": {
     "compile": "rm -rf dist && tsc",
     "dev": "vite showcase",
-    "test": "vitest run",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests && tsc -p showcase"
   },
   "dependencies": {

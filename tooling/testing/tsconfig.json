@@ -7,6 +7,8 @@
   },
   "include": [
     "src/cloudflare",
+    "src/test.ts",
+    "src/test-args.ts",
     "src/test-files.ts",
     "src/one-case.ts",
     "src/node.ts",
