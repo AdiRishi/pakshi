@@ -181,6 +181,18 @@ it("reports a shared course once on joining and once when the last reference cha
   expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
 });
 
+it("reports one course start for each of 51 members of the same family", async () => {
+  const site = await openSite();
+  const members = Array.from({ length: 51 }, (_, index) => `member-${index}@home.example`);
+  for (const email of members) await site.addAccount(email, { familyId: family.id });
+  await site.settle();
+
+  await site.ask("access.share", { ...family, until: null });
+  expect(await site.settle()).toEqual(
+    members.map((email) => `started ${email} courses/yoga`).toSorted(),
+  );
+});
+
 it("expires a shared course only for members of the family whose gift ran out", async () => {
   const site = await openSite();
   await site.ask("access.share", { ...family, until: { $date: inDays(1).toISOString() } });
