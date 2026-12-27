@@ -35,6 +35,15 @@ export class SiteChanged extends Schema.TaggedError<SiteChanged, { readonly bran
   }
 }
 
+export class RuntimeRecoveryConflict extends Schema.TaggedError<
+  RuntimeRecoveryConflict,
+  { readonly brand: unique symbol }
+>("@repo/deploy/RuntimeRecoveryConflict")("RuntimeRecoveryConflict", { worker: Schema.String }) {
+  override get message() {
+    return `Another command changed ${this.worker} while Pakshi was restoring the previous Runtime. The site and Runtime may no longer match. Run \`npx pakshi status\` after both commands finish. If the deployment is unfinished, run \`npx pakshi deploy\` from the source you want live.`;
+  }
+}
+
 /** Its Runtime is from before the database moved into the site's object. */
 export class OldDatabase extends Schema.TaggedError<OldDatabase, { readonly brand: unique symbol }>(
   "@repo/deploy/OldDatabase",

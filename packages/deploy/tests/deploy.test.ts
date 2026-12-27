@@ -353,6 +353,7 @@ it("gives each release the modules that it came with, as long as they are there"
   await shop.deploy({ ...buildOf("four"), added: "the module four" });
   expect(await shop.rollBack(2)).toMatchObject({ release: 2, hasOtherModules: true });
   expect(shop.addedModules()).toBe("the module four");
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: false });
 });
 
 it("finishes what stopped right before the end, before it does anything else", async () => {

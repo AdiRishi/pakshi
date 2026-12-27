@@ -69,33 +69,68 @@ it("keeps a Runtime secret changed while an upgrade waits for readiness", async 
   const result = readiness.during(attempt, () => shop.setSecret("STRIPE_SECRET_KEY", "rotated"));
   await expect.soft(result).rejects.toMatchObject({ _tag: "SiteChanged" });
   expect((await shop.plan(selling)).secrets.payments).toEqual([]);
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
 });
 
-it("keeps the next release when the reply to a Runtime rollback is lost", async () => {
-  const shop = openShop();
-  await shop.deploy(buildOf("original"));
-  const { account } = shop;
+function pauseRollback(account: FakeAccount, when: "before" | "after") {
   const original = account.liveVersion("shop-runtime")?.id;
-  const reply = pauseRequest();
+  if (!original) throw new Error("The shop needs a live Runtime.");
+  const rollback = pauseRequest();
   const earlier = openShop({
     ...account,
     async fetch(input, init) {
       const request = new Request(input, init);
-      const response = await account.fetch(request);
+      if (request.url.endsWith("/deploy/status") && request.headers.has(versionHeaderName))
+        return new Response("unavailable", { status: 503 });
       if (
         request.method === "POST" &&
         request.url.endsWith("/shop-runtime/deployments") &&
-        account.liveVersion("shop-runtime")?.id === original
+        (await request.clone().text()).includes(original)
       ) {
-        await reply.wait();
-        throw new TypeError("Connection reset");
+        if (when === "after") {
+          await account.fetch(request);
+          await rollback.wait();
+          throw new TypeError("Connection reset");
+        }
+        await rollback.wait();
       }
-      return response;
+      return account.fetch(request);
     },
   });
+  return { earlier, rollback };
+}
 
-  const attempt = earlier.deploy(buildOf("broken"), "broken shell");
-  const result = reply.during(attempt, () => shop.deploy(buildOf("newer"), "new"));
+it("keeps the next release when the reply to a Runtime rollback is lost", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"));
+  const { earlier, rollback } = pauseRollback(shop.account, "after");
+  const attempt = earlier.deploy(buildOf("earlier"), "upgrade");
+  const result = rollback.during(attempt, () => shop.deploy(buildOf("newer"), "new"));
   await expect.soft(result).rejects.toMatchObject({ _tag: "CloudflareError", status: 0 });
-  expect(await shop.status()).toMatchObject({ release: 2, runtime: shop.runtimeVersion("new") });
+  expect(await shop.status()).toMatchObject({
+    release: 2,
+    runtime: shop.runtimeVersion("new"),
+    unfinished: false,
+  });
+});
+
+it("reports a late Runtime rollback until the owner redeploys the intended build", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"));
+  const { earlier, rollback } = pauseRollback(shop.account, "before");
+  const publish = () => shop.deploy(buildOf("newer"), "new");
+  const attempt = earlier.deploy(buildOf("earlier"), "upgrade");
+  await expect.soft(rollback.during(attempt, publish)).rejects.toMatchObject({
+    _tag: "RuntimeRecoveryConflict",
+  });
+  expect(await shop.page()).toMatchObject({ page: "newer", release: 2 });
+  expect.soft(await shop.status()).toMatchObject({ release: 2, unfinished: true });
+
+  const { release } = await publish();
+  expect(await shop.page()).toMatchObject({ page: "newer", release });
+  expect(await shop.status()).toMatchObject({
+    release,
+    runtime: shop.runtimeVersion("new"),
+    unfinished: false,
+  });
 });

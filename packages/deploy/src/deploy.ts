@@ -6,12 +6,12 @@ import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { createBucket } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
-import { type NewBinding, readVersion, uploadVersion } from "./cloudflare/workers.ts";
+import { type NewBinding, readVersion, uploadVersion, type Version } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
 import { report } from "./progress.ts";
 import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
-import { SecretsMissing } from "./site/errors.ts";
+import { RuntimeRecoveryConflict, SecretsMissing } from "./site/errors.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
 import {
   filesOfRuntime,
@@ -77,6 +77,20 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
 
 /** How long a live Runtime may take to say which of its versions visitors get. */
 const patienceWithLive = "20 seconds";
+
+const restoreRuntime = Effect.fnUntraced(function* (
+  site: ClaimedWorker,
+  runtime: ClaimedWorker,
+  candidate: Version,
+) {
+  // Another release can already use this Runtime without changing its Worker ID.
+  yield* checkStillLive(site);
+  yield* replaceLive({ name: runtime.name, live: candidate }, runtime.live, { once: true });
+  // Cloudflare cannot check and switch atomically. Never repeat the write after a conflict.
+  yield* Effect.andThen(checkStillLive(site), checkStillLive(runtime)).pipe(
+    Effect.catchTag("SiteChanged", ({ worker }) => new RuntimeRecoveryConflict({ worker })),
+  );
+});
 
 /**
  * Uploads a script for the Runtime Worker that has the new version beside the one that visitors
@@ -145,16 +159,9 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     ),
   );
   if (!isFirst) yield* replaceLive(runtime, version);
-  yield* next.runs(version).pipe(
-    Effect.tapError(() => {
-      if (isFirst) return Effect.void;
-      // A newer site can already use this Runtime. A lost reply must not replay the switch over it.
-      return Effect.andThen(
-        checkStillLive(site),
-        replaceLive({ name: runtime.name, live: version }, runtime.live, { once: true }),
-      );
-    }),
-  );
+  yield* next
+    .runs(version)
+    .pipe(Effect.tapError(() => (isFirst ? Effect.void : restoreRuntime(site, runtime, version))));
   return version;
 });
 
