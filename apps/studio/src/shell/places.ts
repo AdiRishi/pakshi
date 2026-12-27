@@ -4,6 +4,10 @@ import type { Answer } from "../api.ts";
 import { linkToRecord } from "../records/link.ts";
 import type { Site } from "./site.ts";
 
+/** An explicit visit to Home bypasses the first page chosen for the role. */
+export const homeLink = ({ opensOn }: Site) =>
+  ({ to: "/", ...(opensOn !== null && { search: { home: true } }) }) as const;
+
 export type Place = Answer<"attention.waiting">[number]["opens"];
 
 /** The pages that a module can name, beside the collections of the site. */

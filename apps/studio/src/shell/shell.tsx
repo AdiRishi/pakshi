@@ -18,6 +18,7 @@ import { MeProvider, useMe } from "./me.ts";
 import { useIsHere, useMenu } from "./menu.tsx";
 import { NotFound } from "./not-found.tsx";
 import { loadPart } from "./part.ts";
+import { homeLink } from "./places.ts";
 import { Search } from "./search.tsx";
 import { SiteProvider, siteQuery, useSite } from "./site.ts";
 import { Unreachable } from "./unreachable.tsx";
@@ -88,18 +89,18 @@ function Studio() {
 }
 
 function Opened() {
-  const { name, address } = useSite();
+  const site = useSite();
   const { openWebsite } = useWords(words);
   const places = useMenu();
   const isHere = useIsHere();
   useFocusOnNewPage();
   return (
     <Frame
-      brand={name}
-      home={<Link to="/" />}
+      brand={site.name}
+      home={<Link {...homeLink(site)} />}
       site={
         <span className="text-muted-foreground flex items-center gap-1 pointer-coarse:[&_a]:py-3">
-          <TextLink link={<Anchor href={address} target="_blank" />}>{openWebsite}</TextLink>
+          <TextLink link={<Anchor href={site.address} target="_blank" />}>{openWebsite}</TextLink>
           <ExternalLink aria-hidden className="size-3.5" />
         </span>
       }

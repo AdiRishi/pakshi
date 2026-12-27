@@ -24,7 +24,7 @@ import {
 import { useMemo } from "react";
 
 import { useWords } from "../i18n/words.ts";
-import { arrange } from "./arrange.ts";
+import { arrange, firstPage } from "./arrange.ts";
 import { useCan } from "./me.ts";
 import { useSite, type Collection, type Site } from "./site.ts";
 import { useWaiting, type Waits } from "./waiting.ts";
@@ -51,7 +51,11 @@ export interface MenuItem {
    * A route of the feature, with its params. The router's own type for it would need every route,
    * and each route has this menu in it.
    */
-  readonly link: { readonly to: string; readonly params?: Readonly<Record<string, string>> };
+  readonly link: {
+    readonly to: string;
+    readonly params?: Readonly<Record<string, string>>;
+    readonly search?: object;
+  };
   readonly icon: LucideIcon;
   /** A page of Studio's own, by the name that a site has for it in its menu. */
   readonly page?: StudioPage;
@@ -80,7 +84,7 @@ export interface Beginning {
   readonly label: string;
   readonly icon: LucideIcon;
   /** Asked at the moment that somebody begins, because a new entry gets an ID of its own. */
-  readonly link: () => MenuItem["link"] & { readonly search?: object };
+  readonly link: () => MenuItem["link"];
 }
 
 export interface BeginningContext extends PageContext {
@@ -198,10 +202,10 @@ export const linkTo = ({ link }: Pick<MenuItem, "link">) => link as LinkProps;
 export const linkToBegin = ({ link }: Beginning) => link() as LinkProps;
 
 /** The menu in groups. An owner opens the one for the website, and an editor sees all of its pages. */
-export const useMenu = () => useMenuFor(usePageContext());
+export const useMenu = () => useMenuFor(usePageContext()).places;
 
 /** The menu that somebody with other permissions gets. */
-export function useMenuFor(context: PageContext): readonly (Place | PlaceGroup)[] {
+export function useMenuFor(context: PageContext) {
   const items = useItemsFor(context);
   const router = useRouter();
   const { pathname } = useLocation();
@@ -272,7 +276,10 @@ export function useMenuFor(context: PageContext): readonly (Place | PlaceGroup)[
       });
   // Closing the only group would hide most of what this person has.
   const hasOneGroup = places.filter((place) => "places" in place).length === 1;
-  return places.map((place) =>
-    "places" in place && hasOneGroup ? { ...place, startsOpen: true } : place,
-  );
+  return {
+    firstPageName: firstPage(items, context.site.opensOn)?.label ?? names.home,
+    places: places.map((place) =>
+      "places" in place && hasOneGroup ? { ...place, startsOpen: true } : place,
+    ),
+  };
 }

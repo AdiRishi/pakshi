@@ -71,7 +71,7 @@ interface RoleFormProps {
 }
 
 /** One role: its name, and as sentences what its people can do. */
-function RoleForm({ all: { roles, permissions }, role, from = [] }: RoleFormProps) {
+function RoleForm({ all: { roles, permissions, studio }, role, from = [] }: RoleFormProps) {
   const text = useWords(words);
   const navigate = useNavigate();
   const refresh = useRefreshTeam();
@@ -155,6 +155,8 @@ function RoleForm({ all: { roles, permissions }, role, from = [] }: RoleFormProp
       }}
       aside={
         <RolePreview
+          id={id}
+          studio={studio}
           name={label || text.thisRole}
           can={isOwner ? permissions.map(({ name }) => name) : can}
           isOwner={isOwner}

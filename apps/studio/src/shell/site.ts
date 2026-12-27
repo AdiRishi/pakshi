@@ -4,7 +4,7 @@ import { createContext, use } from "react";
 import { ask, type Answer } from "../api.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
 
-/** It only changes with a deployment, which this page then doesn't know about until it reloads. */
+/** The Runtime filters this for the signed-in role. A refusal or a local rebuild refreshes it. */
 export const siteQuery = { ...ask("studio.open", {}), staleTime: Infinity };
 export type Site = Answer<"studio.open">;
 export type Collection = Site["collections"][number];
