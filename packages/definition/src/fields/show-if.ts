@@ -21,16 +21,21 @@ function scalarOf(value: Json | undefined): Scalar | null {
   return Number.isNaN(time) ? null : time;
 }
 
-function passes(operator: string, value: Json | undefined, bound: Json) {
+const equals = (value: Json, wanted: Json) =>
+  wanted === null ? value === null : scalarOf(value) === scalarOf(wanted);
+
+function passes(operator: string, value: Json, bound: Json) {
   if (operator === "has") return isList(value) && value.includes(bound);
+  if (operator === "not") return !equals(value, bound);
   const [own, other] = [scalarOf(value), scalarOf(bound)];
-  if (operator === "not") return own !== other;
   if (own === null) return false;
   if (operator === "in") return isList(bound) && bound.some((one) => scalarOf(one) === own);
   if (other === null) return false;
   switch (operator) {
     case "contains":
       return foldText(String(own)).includes(foldText(String(other)));
+    case "startsWith":
+      return foldText(String(own)).startsWith(foldText(String(other)));
     case "lt":
       return own < other;
     case "lte":
@@ -48,12 +53,12 @@ const isWrapped = (value: { readonly [key: string]: Json }) =>
   "$date" in value || "$money" in value;
 
 /** Whether some values fit a condition, as the database would say for what is saved. */
-const fits = (where: Where, read: (name: string) => Json | undefined) =>
+const fits = (where: Where, read: (name: string) => Json) =>
   Object.entries(where).every(([name, wanted]) => {
     const value = read(name);
     if (isObject(wanted) && !isWrapped(wanted))
       return Object.entries(wanted).every(([operator, bound]) => passes(operator, value, bound));
-    return scalarOf(value) === scalarOf(wanted);
+    return equals(value, wanted);
   });
 
 /** What a field has while nobody has given it a value. */

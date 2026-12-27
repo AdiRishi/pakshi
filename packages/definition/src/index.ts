@@ -28,7 +28,7 @@ export {
   wrongInNumber,
   wrongInText,
 } from "./fields/plain-rules.ts";
-export { hasParts, isLeftEmpty } from "./fields/left-empty.ts";
+export { hasParts, isLeftEmpty, selectedValues } from "./fields/left-empty.ts";
 export { blockLabelOf, labelOf, withOwnLabels } from "./fields/labels.ts";
 export {
   companiesOf,

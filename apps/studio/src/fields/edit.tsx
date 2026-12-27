@@ -1,4 +1,10 @@
-import { labelOf, type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
+import {
+  labelOf,
+  selectedValues,
+  type FieldDefinition,
+  type Fields,
+  isLeftEmpty,
+} from "@repo/definition";
 import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
@@ -472,7 +478,14 @@ function SelectEdit({ value, onChange, ...props }: EditProps<"select">) {
   const own = useOwn(props);
   const known = options.map((option) => ({ value: option, label: option }));
   if (many) {
-    return <ChecksField {...own} choices={known} value={readTexts(value)} onChange={onChange} />;
+    return (
+      <ChecksField
+        {...own}
+        choices={known}
+        value={readTexts(value)}
+        onChange={(next) => onChange(selectedValues(props.field, next))}
+      />
+    );
   }
   const chosen = readText(value) ?? null;
   const isGone = chosen !== null && !options.includes(chosen);

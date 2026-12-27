@@ -1,3 +1,4 @@
+import { selectedValues } from "@repo/definition";
 import {
   Button,
   GroupField,
@@ -68,7 +69,12 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
                 isIconOnly
                 label={text.removeOne(label)}
                 icon={<X aria-hidden />}
-                onAction={() => onChange((now) => readTexts(now).filter((other) => other !== id))}
+                onAction={() =>
+                  onChange((now) => {
+                    const remaining = readTexts(now).filter((other) => other !== id);
+                    return selectedValues(props.field, remaining);
+                  })
+                }
               />
             </span>
           )}

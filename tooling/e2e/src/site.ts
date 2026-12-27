@@ -90,6 +90,15 @@ export const site = defineSite({
         title: field.text(),
         parentId: field.reference({ to: "guides", optional: true, label: "Page above" }),
         slug: field.slug({ from: "title", under: "parentId" }),
+        days: field.select({ many: true, optional: true, options: ["Saturday", "Sunday"] }),
+        clubIds: field.reference({ to: "clubs", many: true, optional: true, label: "Clubs" }),
+        booking: field.text({ optional: true }),
+        waitlist: field.text({ optional: true }),
+      },
+      showIf: {
+        clubIds: { days: { not: null } },
+        booking: { clubIds: { not: null } },
+        waitlist: { days: null },
       },
     }),
     clubs: content({

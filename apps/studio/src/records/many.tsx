@@ -15,7 +15,7 @@ import { useState, type ReactNode } from "react";
 
 import { SendBackDialog } from "../content/send-back.tsx";
 import { type Titles } from "../fields/describe.ts";
-import { canBeEmpty, holdsMany } from "../fields/values.ts";
+import { canBeEmpty, clearedValue } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { words as ofLists } from "../lists/words.ts";
 import { useManyActions } from "../many/site-actions.tsx";
@@ -203,7 +203,7 @@ function ChangeDialog({ fields, choice, onClose, ...options }: ChangeDialogProps
       const question = text.emptyTitle(label, count);
       await askAndRun(
         { kind: "delete", question, consequence, confirm: text.emptyConfirm(count) },
-        () => change(holdsMany(field) ? [] : null),
+        () => change(clearedValue(field)),
       );
     },
   });

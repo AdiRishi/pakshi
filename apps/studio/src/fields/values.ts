@@ -1,4 +1,10 @@
-import { hasParts, startOf, type FieldDefinition, type Fields } from "@repo/definition";
+import {
+  hasParts,
+  selectedValues,
+  startOf,
+  type FieldDefinition,
+  type Fields,
+} from "@repo/definition";
 import { type Json, type StoredFile, type StoredImage } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
@@ -117,8 +123,12 @@ export interface Item extends Values {
 const readItemList = reader(z.array(z.catchall(z.object({ id: z.string() }), Json)));
 export const readItems = (value: Json | undefined): readonly Item[] => readItemList(value) ?? [];
 
-/** Whether its value is a list, which is empty and not missing when nothing is there. */
-export const holdsMany = (field: FieldDefinition) =>
+export function clearedValue(field: FieldDefinition) {
+  if ("many" in field && field.many) return selectedValues(field, []);
+  return field.kind === "list" || field.kind === "blocks" ? [] : null;
+}
+
+const holdsMany = (field: FieldDefinition) =>
   field.kind === "list" || field.kind === "blocks" || ("many" in field && field.many === true);
 
 export const canBeEmpty = (field: FieldDefinition) =>
