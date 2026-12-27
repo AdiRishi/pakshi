@@ -9,8 +9,10 @@ export function NotFound() {
   const { notHere, notHereWhy, toHome } = useWords(words);
   return (
     <Page title={notHere}>
-      <p className="mb-4 max-w-prose">{notHereWhy}</p>
-      <Button label={toHome} link={<Link to="/" />} />
+      <div className="grid justify-items-start gap-4">
+        <p className="max-w-prose">{notHereWhy}</p>
+        <Button label={toHome} link={<Link to="/" />} />
+      </div>
     </Page>
   );
 }

@@ -45,7 +45,7 @@ export function FormSettings() {
         needsPerson: { kind: "publish", consequence: text.publishWhy },
       }}
     >
-      <div className="grid max-w-2xl gap-10">
+      <div className="grid max-w-2xl gap-4">
         {canSet && (
           <Loaded from={settings}>
             {(saved) => <SettingsForm collection={name} saved={saved} />}

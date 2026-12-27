@@ -93,7 +93,7 @@ export function Shell({ brand, home, site, search, menu, account, children }: Sh
         <Places menu={menu} />
         <div className="mt-auto">{account}</div>
       </header>
-      <header className="border-border bg-background sticky top-0 z-20 flex h-(--frame-top) items-center gap-2 border-b px-2 md:hidden print:hidden">
+      <header className="border-border bg-canvas sticky top-0 z-20 flex h-(--frame-top) items-center gap-2 border-b px-2 md:hidden print:hidden">
         <Drawer side="start" open={isOpen} onOpenChange={(next) => setIsOpen(next)}>
           <DrawerTrigger data-variant="quiet" aria-label={texts.shell.menu}>
             <Menu aria-hidden />
@@ -168,9 +168,10 @@ const PlaceLink = ({
     <PlainLink
       link={link}
       className={clsx(
-        "hover:bg-muted flex min-h-8 items-center gap-2 py-1 pe-2 aria-[current=page]:font-semibold pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0",
+        "hover:bg-muted rounded-ui flex min-h-8 items-center gap-2 py-1 pe-2 aria-[current=page]:font-semibold pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0",
         isBelow ? "ps-8" : "ps-2",
-        !isUnfolded && "aria-[current=page]:bg-muted",
+        !isUnfolded &&
+          "aria-[current=page]:bg-background aria-[current=page]:ring-border aria-[current=page]:[&>svg]:text-primary aria-[current=page]:ring-1",
       )}
     >
       {!isBelow && icon}

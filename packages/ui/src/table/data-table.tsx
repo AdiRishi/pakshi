@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
@@ -118,6 +119,9 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
     if (isPastEnd) goBack();
   }, [isPastEnd]);
 
+  const canNarrow = props.search !== undefined || filters.length > 0 || sorts.length > 0;
+  const hasOnlyColumnChoice = !canNarrow && !look && props.views.length < 2;
+
   const id = useId();
   const barId = `${id}-bar`;
   const clear = () => {
@@ -127,16 +131,21 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
 
   if (saved?.problem) {
     return (
-      <div id={id} className="@container">
+      <div id={id} className="ui-panel ui-list @container">
         <Views {...props} />
         <Empty title={saved.problem.title}>{saved.problem.text}</Empty>
       </div>
     );
   }
   return (
-    <div id={id} className="@container">
+    <div id={id} className="ui-panel ui-list @container">
       {(props.views.length > 1 || props.onSaveView) && <Views {...props} />}
-      <div className="flex flex-wrap items-center gap-2 py-3 print:hidden">
+      <div
+        className={clsx(
+          "flex flex-wrap items-center gap-2 px-(--ui-inset) py-3 print:hidden [.ui-views-row+&]:pt-0.5",
+          hasOnlyColumnChoice && "@max-2xl:hidden",
+        )}
+      >
         <GroupChoice {...props} />
         {props.search !== undefined && (
           <Search
@@ -154,7 +163,12 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
             onView={onView}
           />
         )}
-        <div className="ms-auto flex items-center gap-2 empty:hidden">
+        <div
+          className={clsx(
+            "ms-auto flex items-center gap-2 empty:hidden",
+            !look && "@max-2xl:hidden",
+          )}
+        >
           {look?.choice}
           {!props.tile && isTable && (
             <div className="@max-2xl:hidden">
@@ -167,13 +181,16 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           )}
         </div>
       </div>
-      {look?.shown ?? (
+      {look?.shown !== undefined ? (
+        <div className="px-(--ui-inset) pb-(--ui-inset)">{look.shown}</div>
+      ) : (
         <Rows
           {...props}
           columns={shown}
           selection={selection}
           onSelect={bulkActions && select}
           barId={count > 0 ? barId : undefined}
+          startsPanel={hasOnlyColumnChoice}
           isNarrowed={isNarrowed}
         />
       )}
@@ -195,7 +212,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
         />
       )}
       {isTable && rows !== undefined && rows.length > 0 && (
-        <div className="flex items-center justify-between gap-4 py-3 print:hidden">
+        <div className="flex items-center justify-between gap-4 px-(--ui-inset) py-3 print:hidden">
           <p className="text-muted-foreground tabular-nums">
             {isCounted && texts.table.count(rows.length, matching)}
           </p>
@@ -225,6 +242,8 @@ interface RowsProps<Row> extends DataTableProps<Row> {
   selection: Selection;
   onSelect: ((selection: Selection) => void) | undefined;
   barId: string | undefined;
+  /** Whether nothing stands above them on a narrow screen. */
+  startsPanel: boolean;
   isNarrowed: boolean;
 }
 
@@ -235,7 +254,12 @@ function Rows<Row extends { readonly id: string }>(props: RowsProps<Row>) {
   if (!rows) return <Loading lines={8} />;
   if (rows.length) {
     return (
-      <div className="relative overflow-x-auto">
+      <div
+        className={clsx(
+          "relative -mt-px overflow-x-auto",
+          props.startsPanel && "@max-2xl:rounded-t-panel",
+        )}
+      >
         {props.tile ? (
           <Tiles {...props} rows={rows} tile={props.tile} />
         ) : (

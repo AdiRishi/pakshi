@@ -55,7 +55,7 @@ export function Settings() {
   if (state === "deleted")
     return <Notice title={site.deletedNow(deletedBy)}>{text.afterItIsBack}</Notice>;
   return (
-    <div className="grid max-w-3xl gap-10">
+    <div className="grid max-w-3xl gap-4">
       <Domains canChange={isLead && canChange} />
       <Secrets canChange={canChange} />
       <Keys canChange={isLead} />

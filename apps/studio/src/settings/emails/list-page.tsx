@@ -18,7 +18,7 @@ export function EmailsPage() {
   const can = useCan();
   return (
     <Page title={pages.emails} back={useBackToSettings()}>
-      <div className="grid max-w-3xl gap-10">
+      <div className="grid max-w-3xl gap-4">
         {can("settings.edit") && <ToVisitors />}
         {can("staff.edit") && <WhoGetsThem />}
       </div>

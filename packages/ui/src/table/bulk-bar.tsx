@@ -36,7 +36,7 @@ export function BulkBar({
       id={id}
       tabIndex={-1}
       aria-label={texts.table.selectedRows}
-      className="bg-background border-foreground sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border p-2 ps-3 print:hidden"
+      className="bg-background border-primary rounded-panel shadow-ui sticky bottom-2 z-10 m-2 flex flex-wrap items-center gap-2 border p-2 ps-3 print:hidden"
     >
       <output className="font-semibold tabular-nums">{texts.table.selected(count)}</output>
       {canSelectMatching && (

@@ -29,7 +29,7 @@ export function Search({ hint, value, onChange }: SearchProps) {
       onKeyDown={(event) => {
         if (event.key === "Enter") event.preventDefault();
       }}
-      className="w-full @2xl:w-72"
+      className="min-w-0 flex-1 basis-40 @2xl:max-w-80"
     />
   );
 }

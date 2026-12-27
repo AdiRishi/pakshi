@@ -18,7 +18,10 @@ export function Month(props: DaysProps) {
   const weekday = new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" });
   const weeks = Array.from({ length: days.length / 7 }, (_, at) => days.slice(at * 7, at * 7 + 7));
   return (
-    <table aria-label={label} className="border-border w-full table-fixed border-collapse border">
+    <table
+      aria-label={label}
+      className="border-border bg-background w-full table-fixed border-collapse border"
+    >
       <thead>
         <tr>
           {days.slice(0, 7).map((day) => (

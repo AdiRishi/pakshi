@@ -28,7 +28,7 @@ export function HomePage() {
   const waiting = countStates()["toSend"] ?? 0;
   return (
     <Page title="Home">
-      <div className="grid gap-8">
+      <div className="grid gap-4">
         <Section title="Waiting for you">
           <LinkList
             label="Waiting for you"
@@ -69,7 +69,7 @@ export function HomePage() {
           />
           <Figure label="Gift cards" value="12" />
         </Figures>
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <LineChart
             title="Sales per day"
             names={{ value: "Last 14 days", before: "The 14 days before" }}

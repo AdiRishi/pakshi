@@ -153,7 +153,7 @@ const Column = ({
     { value },
     {
       "aria-label": label,
-      className: "bg-muted m-0 flex min-h-24 flex-1 list-none flex-col gap-2 p-2",
+      className: "bg-muted rounded-panel m-0 flex min-h-24 flex-1 list-none flex-col gap-2 p-2",
       children,
     },
     "ul",
@@ -167,7 +167,7 @@ const Card = ({ value, hint, children }: { value: string; hint: string; children
     {
       "aria-roledescription": hint,
       className:
-        "bg-background border-border focus-visible:outline-ring grid cursor-grab touch-manipulation gap-1 border p-3 select-none focus-visible:outline-2 data-dragging:border-dashed data-dragging:opacity-50 data-moving:border-foreground",
+        "bg-background border-border rounded-ui focus-visible:outline-ring grid cursor-grab touch-manipulation gap-1 border p-3 select-none focus-visible:outline-2 data-dragging:border-dashed data-dragging:opacity-50 data-moving:border-foreground",
       children,
     },
     "li",

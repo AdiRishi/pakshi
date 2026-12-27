@@ -35,7 +35,7 @@ export function AccountPage() {
   const close = () => setOpen(undefined);
   return (
     <Page title={text.title} facts={me.email}>
-      <div className="grid max-w-md gap-10">
+      <div className="grid max-w-md gap-4">
         <Profile />
         <Section title={text.signingIn}>
           <Facts

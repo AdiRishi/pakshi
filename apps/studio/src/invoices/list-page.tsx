@@ -147,8 +147,7 @@ export function InvoicesPage() {
   }, [address, data]);
 
   return (
-    <Page title={text.title}>
-      <MoneyTabs />
+    <Page title={text.title} tabs={<MoneyTabs />}>
       <DataTable
         label={text.title}
         rows={data?.items}

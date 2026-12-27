@@ -20,23 +20,25 @@ export function WebsiteSettings() {
   const list = (names: readonly string[]) => new Intl.ListFormat(language).format(names);
   return (
     <Page title={text.pages.website} back={useBackToSettings()}>
-      <div className="grid max-w-2xl gap-6">
-        <Facts
-          items={[
-            [text.name, name],
-            [
-              text.address,
-              <TextLink key="address" link={<Anchor href={address} target="_blank" />}>
-                {address}
-              </TextLink>,
-            ],
-            [text.languages, list(languages.map(languageName))],
-            [text.clock, timeZoneName(clock)],
-            [text.tax, tax && text.taxIs(tax.name, percent.format(tax.percent / 100))],
-            [text.currency, shop?.currency],
-            [text.delivers, shop && list(shop.deliverTo.map(countryName))],
-          ]}
-        />
+      <div className="grid max-w-2xl gap-4">
+        <div className="ui-panel">
+          <Facts
+            items={[
+              [text.name, name],
+              [
+                text.address,
+                <TextLink key="address" link={<Anchor href={address} target="_blank" />}>
+                  {address}
+                </TextLink>,
+              ],
+              [text.languages, list(languages.map(languageName))],
+              [text.clock, timeZoneName(clock)],
+              [text.tax, tax && text.taxIs(tax.name, percent.format(tax.percent / 100))],
+              [text.currency, shop?.currency],
+              [text.delivers, shop && list(shop.deliverTo.map(countryName))],
+            ]}
+          />
+        </div>
         <p className="text-muted-foreground text-pretty">{text.websiteWhy}</p>
       </div>
     </Page>

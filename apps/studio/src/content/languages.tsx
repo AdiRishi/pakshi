@@ -41,7 +41,7 @@ export function Languages({ value, standingOf, problems, onChange, other }: Lang
               type="button"
               aria-pressed={language === value}
               onClick={() => onChange(language)}
-              className="text-muted-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground -mb-px inline-flex items-center gap-2 border-b-2 border-transparent py-2 font-medium"
+              className="text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground -mb-px inline-flex items-center gap-2 border-b-2 border-transparent py-2 font-medium"
             >
               <span
                 aria-hidden

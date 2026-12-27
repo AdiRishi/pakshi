@@ -90,7 +90,7 @@ function OneCurrency({ paidOut, earlier, time }: OneCurrencyProps) {
   const { timeZone } = useClock();
   const { currency, received, fees, count, overTime, latest } = paidOut;
   return (
-    <div className="grid gap-10">
+    <div className="grid gap-4">
       <Figures>
         <Figure
           label={text.received}

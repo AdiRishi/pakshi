@@ -84,7 +84,7 @@ function Numbers({ sold, time }: { sold: Sold; time: ReportTime }) {
     />
   );
   return (
-    <div className="grid gap-10">
+    <div className="grid gap-4">
       <Figures>
         <Figure
           label={names.orders}

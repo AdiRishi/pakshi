@@ -79,7 +79,7 @@ export function ChoosePeriod<Period extends string>({
     timeZone: "UTC",
   });
   return (
-    <div className="mb-8 flex flex-wrap items-end gap-x-6 gap-y-4">
+    <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
       <div className="w-56">
         <SelectField
           label={text.when}

@@ -153,7 +153,7 @@ function Record({ collection, opened }: RecordProps) {
         next: beside(text.next, ids[at + 1]),
       }}
     >
-      <div className="grid max-w-2xl gap-10">
+      <div className="grid max-w-2xl gap-4">
         {isDeleted && (
           <Notice title={text.wasDeleted(momentInside(record.deletedAt ?? 0))} actions={deleting}>
             {text.wasDeletedWhy}

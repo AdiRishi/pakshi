@@ -64,29 +64,30 @@ export function Page({
 }: PageProps) {
   const { texts } = useUi();
   const id = useId();
+  const content = <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{children}</div>;
   return (
     <Readable
       labelledBy={id}
       className={clsx(
-        "mx-auto w-full px-4 pt-5 pb-16 has-data-save-bar:pb-0 md:px-8 md:pt-7",
+        "mx-auto w-full px-3 pt-5 pb-16 has-data-save-bar:pb-0 md:px-8 md:pt-6",
         preview === undefined && "max-w-7xl",
       )}
     >
       <Saving {...saving}>
         <title>{title}</title>
-        <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
+        <header className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-72">
             {back && (
               <PlainLink
                 link={back.link}
-                className="text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1"
+                className="text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1 pointer-coarse:-mt-3 pointer-coarse:mb-0 pointer-coarse:min-h-11"
               >
                 <ArrowLeft aria-hidden className="size-3.5 rtl:-scale-x-100" />
                 {back.label}
               </PlainLink>
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 id={id} className="text-xl wrap-anywhere">
+              <h1 id={id} className="text-xl tracking-tight wrap-anywhere">
                 {title}
               </h1>
               {state}
@@ -119,18 +120,16 @@ export function Page({
         </header>
         {tabs}
         {preview !== undefined ? (
-          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">{children}</div>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+            {content}
             <div className="sticky top-4 hidden xl:block">{preview}</div>
           </div>
         ) : aside === undefined ? (
-          children
+          content
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">{children}</div>
-            <aside className="lg:border-border grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 lg:border-s lg:ps-8">
-              {aside}
-            </aside>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            {content}
+            <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{aside}</aside>
           </div>
         )}
       </Saving>
@@ -147,9 +146,9 @@ interface NextStepProps {
 
 /** What a record waits for. It stands first on its page, so nobody has to look for it. */
 export const NextStep = ({ title, children, action }: NextStepProps) => (
-  <section className="border-foreground rounded-ui flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border p-4">
+  <section className="ui-next flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
     <div className="min-w-0 flex-1 basis-64">
-      <h2 className="text-base">{title}</h2>
+      <h2 className="text-lg">{title}</h2>
       {children !== undefined && <div className="text-muted-foreground mt-0.5">{children}</div>}
     </div>
     {action && <Button {...action} variant="solid" />}
@@ -166,7 +165,7 @@ interface SectionProps {
 export function Section({ title, description, action, children }: SectionProps) {
   const id = useId();
   return (
-    <Readable labelledBy={id} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <Readable labelledBy={id} className="ui-panel grid grid-cols-[minmax(0,1fr)] gap-3">
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div>
           <h2 id={id} className="text-base">
@@ -216,12 +215,15 @@ interface PageTabsProps {
 
 /** Links between pages that belong together. */
 export const PageTabs = ({ label, links }: PageTabsProps) => (
-  <nav aria-label={label} className="border-border mb-6 flex gap-5 overflow-x-auto border-b">
+  <nav
+    aria-label={label}
+    className="mb-4 flex [scrollbar-width:none] gap-1 overflow-x-auto shadow-[inset_0_-1px_var(--ui-border)]"
+  >
     {links.map((tab) => (
       <PlainLink
         key={tab.label}
         link={tab.link}
-        className="text-muted-foreground hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground -mb-px border-b-2 border-transparent py-2 font-medium whitespace-nowrap"
+        className="text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground rounded-none border-b-2 border-transparent px-2 py-2 font-medium whitespace-nowrap focus-visible:-outline-offset-2"
       >
         {tab.label}
       </PlainLink>

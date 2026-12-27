@@ -16,7 +16,7 @@ interface EmptyProps {
 }
 
 export const Empty = ({ title, children, action }: EmptyProps) => (
-  <div className="flex flex-col items-start gap-1.5 py-10">
+  <div className="ui-panel ui-state flex flex-col items-start gap-1.5">
     <h2 className="text-base">{title}</h2>
     {children !== undefined && (
       <div className="text-muted-foreground max-w-prose text-pretty">{children}</div>
@@ -33,7 +33,7 @@ export const Empty = ({ title, children, action }: EmptyProps) => (
 export function Loading({ lines = 5 }: { lines?: number }) {
   const { texts } = useUi();
   return (
-    <output aria-label={texts.loading} className="ui-late grid gap-3 py-3">
+    <output aria-label={texts.loading} className="ui-panel ui-late grid gap-3">
       {Array.from({ length: lines }, (_, line) => (
         <span
           key={line}
@@ -53,8 +53,11 @@ interface FailedProps {
 export function Failed({ error, onRetry }: FailedProps) {
   const { texts, explain } = useUi();
   return (
-    <div role="alert" className="flex flex-col items-start gap-1.5 py-10">
-      <h2 className="text-base">{texts.failed}</h2>
+    <div role="alert" className="ui-panel ui-state flex flex-col items-start gap-1.5">
+      <h2 className="flex items-center gap-2 text-base">
+        <CircleAlert aria-hidden className="text-destructive size-4" />
+        {texts.failed}
+      </h2>
       <p className="text-muted-foreground max-w-prose">{explain(error)}</p>
       {onRetry && (
         <div className="mt-2.5">
@@ -92,9 +95,9 @@ export function Loaded<Data>({ from: { data, error, refetch }, children }: Loade
 
 const noticeIcons = {
   neutral: <Info aria-hidden />,
-  waiting: <TriangleAlert aria-hidden className="text-warning" />,
-  good: <CircleCheck aria-hidden className="text-success" />,
-  bad: <CircleAlert aria-hidden className="text-destructive" />,
+  waiting: <TriangleAlert aria-hidden />,
+  good: <CircleCheck aria-hidden />,
+  bad: <CircleAlert aria-hidden />,
 };
 
 interface ProgressBarProps {
@@ -124,7 +127,8 @@ interface NoticeProps {
 export const Notice = ({ tone = "neutral", title, children, actions = [] }: NoticeProps) => (
   <div
     role={tone === "bad" ? "alert" : undefined}
-    className="border-border rounded-ui flex flex-wrap items-start gap-x-3 gap-y-2 border p-3 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
+    data-tone={tone}
+    className="ui-notice rounded-panel flex flex-wrap items-start gap-x-3 gap-y-2 p-3 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
   >
     {noticeIcons[tone]}
     <div className="min-w-0 flex-1 basis-56 text-pretty">

@@ -33,7 +33,7 @@ export function Failures() {
   const often = ({ count, at }: { readonly count: number; readonly at: Date }) =>
     `${text.times(count)}, ${text.last(inside(at))}`;
   return (
-    <div className="grid max-w-3xl gap-10">
+    <div className="grid max-w-3xl gap-4">
       {data.givenUp.length > 0 && (
         <Section title={text.stopped} description={text.stoppedWhy}>
           <Lines>

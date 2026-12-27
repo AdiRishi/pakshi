@@ -1,5 +1,15 @@
 import { productsCollection } from "@repo/definition";
-import { Empty, Figure, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
+import {
+  Empty,
+  Figure,
+  Figures,
+  LinkList,
+  Loaded,
+  Page,
+  Section,
+  useFormat,
+  useUi,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
@@ -59,7 +69,7 @@ function Overview({ items }: { items: readonly Item[] }) {
     .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
   if (!shop && !items.length && !tiles.length)
     return (
-      <div className="grid gap-9">
+      <div className="grid gap-4">
         <Beginning />
         <Visits />
       </div>
@@ -70,7 +80,7 @@ function Overview({ items }: { items: readonly Item[] }) {
     .slice(0, 6);
   return (
     // What stands in the first column says so, and the rest moves up beside it.
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-9 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
       <Problems items={items.filter(({ opens }) => !(isNew && opens?.place === "deliveries"))} />
       {shop && canPrepare && (isNew || !hasOrders) && (
@@ -218,11 +228,15 @@ function Visits() {
   if (!data) return null;
   const before = data.before?.visits;
   return (
-    <Figure
-      label={text.visits}
-      value={number(data.now.visits)}
-      link={<Link to="/visits" search={{ period: "week" }} />}
-      change={before ? { by: (data.now.visits - before) / before, than: text.thanWeek } : undefined}
-    />
+    <Figures>
+      <Figure
+        label={text.visits}
+        value={number(data.now.visits)}
+        link={<Link to="/visits" search={{ period: "week" }} />}
+        change={
+          before ? { by: (data.now.visits - before) / before, than: text.thanWeek } : undefined
+        }
+      />
+    </Figures>
   );
 }

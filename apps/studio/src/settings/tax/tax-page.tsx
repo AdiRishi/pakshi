@@ -127,7 +127,7 @@ function PlacePage({ place, title, back }: PlacePageProps) {
         },
       ]}
     >
-      <div className="grid max-w-3xl gap-8">
+      <div className="grid max-w-3xl gap-4">
         {!usualOf(place) && (
           <Notice tone="bad" title={text.nobodySaid}>
             {text.nothingSold}

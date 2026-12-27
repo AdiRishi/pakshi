@@ -1,4 +1,5 @@
 import { FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
+import clsx from "clsx";
 import {
   useCallback,
   useEffect,
@@ -35,7 +36,7 @@ export function Form({ form, children }: FormProps) {
   // Before a form with this ID reports itself from another place of the page.
   useLayoutEffect(() => () => forget(id), [forget, id]);
   return (
-    <FormElement form={form} onForm={report} onSubmit={saveAll}>
+    <FormElement form={form} onForm={report} onSubmit={saveAll} isPanel>
       {children}
       {/* The button that saves is outside. Without one in here, Enter in a field does nothing. */}
       <button type="submit" hidden aria-label={texts.form.save} />
@@ -49,6 +50,7 @@ interface FormElementProps extends FormProps {
   onSubmit: (form: FormHandle) => void;
   /** Its button sends, deletes or moves money, so Enter in a field only leads to the button. */
   isSerious?: boolean;
+  isPanel?: boolean;
 }
 
 /** A form for whoever has a button for it, such as `FormDialog`. */
@@ -57,6 +59,7 @@ export function FormElement({
   onForm,
   onSubmit,
   isSerious = false,
+  isPanel = false,
   children,
 }: FormElementProps) {
   const element = useRef<HTMLFormElement>(null);
@@ -102,7 +105,7 @@ export function FormElement({
       id={id}
       tabIndex={-1}
       noValidate
-      className="grid grid-cols-[minmax(0,1fr)] gap-5 outline-none"
+      className={clsx("grid grid-cols-[minmax(0,1fr)] gap-5 outline-none", isPanel && "ui-panel")}
       onSubmit={(event) => {
         event.preventDefault();
         // A form in a dialog lies in the form that opened it, as React sees it.

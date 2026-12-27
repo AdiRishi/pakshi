@@ -69,9 +69,9 @@ export function Views({
   return (
     <div
       className={clsx(
-        "border-border flex items-end gap-2 border-b print:hidden",
+        "ui-views-row flex items-center gap-2 pe-(--ui-inset) print:hidden",
         // On a phone, the two buttons would leave room for one name.
-        isChanged && onSaveView && "@max-xl:flex-wrap @max-xl:[&>.ui-views]:w-full",
+        isChanged && onSaveView && "@max-xl:flex-wrap @max-xl:pb-2.5 @max-xl:[&>.ui-views]:w-full",
       )}
     >
       <SegmentedControl
@@ -91,7 +91,7 @@ export function Views({
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
-      <div className="ms-auto flex gap-1 pb-1.5">
+      <div className="ms-auto flex gap-1">
         {isChanged && open && (
           <Button
             variant="quiet"

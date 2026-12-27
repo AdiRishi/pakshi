@@ -14,10 +14,10 @@
     white-space: nowrap;
 
     &:first-child {
-      padding-inline-start: 0.5rem;
+      padding-inline-start: var(--ui-inset);
     }
     &:last-child {
-      padding-inline-end: 0.5rem;
+      padding-inline-end: var(--ui-inset);
     }
     &[data-agent-hidden] {
       width: 1px;
@@ -34,13 +34,17 @@
     /* Takes the room that the others leave, and ends where that does. */
     &[data-text] {
       width: 100%;
-      min-width: 9rem;
+      min-width: 7rem;
       max-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     [data-slot="checkbox"] {
       margin-block-start: 0.125rem;
+    }
+    /* On the baseline, a mark would make its row taller. */
+    > .inline-flex {
+      vertical-align: top;
     }
     /* A press beside the box chooses the row, and doesn't open it. */
     &[data-agent-hidden] {
@@ -67,7 +71,9 @@
 
   thead th {
     padding-block: 0.375rem;
+    background: var(--ui-canvas);
     color: var(--ui-muted-foreground);
+    font-size: 0.8125rem;
 
     [data-slot="button"] {
       display: inline-flex;
@@ -101,13 +107,20 @@
   tr {
     border-block-end: 1px solid var(--ui-border);
   }
+  thead tr {
+    border-block-start: 1px solid var(--ui-border);
+  }
 
   tbody tr {
     position: relative;
 
-    &:hover,
+    @media (hover: hover) {
+      &:hover {
+        background: var(--ui-muted);
+      }
+    }
     &[data-selected] {
-      background: var(--ui-muted);
+      background: var(--ui-accent);
     }
 
     /* The link reaches over the whole row. Whatever else can be pressed lies above it. */
@@ -139,7 +152,7 @@
   }
 
   tbody th {
-    max-width: 24rem;
+    max-width: min(24rem, 34cqw);
     overflow: hidden;
     font-weight: 600;
     text-overflow: ellipsis;
@@ -172,6 +185,9 @@
     thead tr {
       display: block;
     }
+    thead tr:not(:has([data-agent-hidden])) {
+      border-block-end: 0;
+    }
     /* The names of the columns are only for whoever hears them. */
     thead th:not([data-agent-hidden]) {
       position: absolute;
@@ -191,7 +207,7 @@
       gap: 0.75rem;
       width: 100%;
       min-height: 2.75rem;
-      padding: 0 0.75rem;
+      padding: 0 var(--ui-inset);
 
       [data-slot="checkbox"] {
         margin: 0;
@@ -211,7 +227,7 @@
       flex-wrap: wrap;
       align-items: baseline;
       gap: 0.125rem 0.75rem;
-      padding: 0.75rem 0.25rem;
+      padding: 0.75rem var(--ui-inset);
 
       /* Ends the first line. */
       &::before {
@@ -220,7 +236,7 @@
         flex-basis: 100%;
       }
       &:has([data-agent-hidden]) {
-        padding-inline-start: 2.75rem;
+        padding-inline-start: calc(var(--ui-inset) + 1.875rem);
       }
     }
     tbody :is(th, td) {
@@ -237,7 +253,7 @@
         inset-block-start: 0;
         inset-inline-start: 0;
         z-index: 1;
-        padding: 0.75rem;
+        padding: 0.75rem var(--ui-inset);
 
         [data-slot="checkbox"]::before {
           min-width: 2.75rem;

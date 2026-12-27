@@ -197,7 +197,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
         next: beside(text.next, ids[at + 1]),
       }}
     >
-      <div className="grid max-w-2xl gap-10">
+      <div className="grid max-w-2xl gap-4">
         {held && (
           <Notice
             tone="bad"

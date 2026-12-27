@@ -66,7 +66,7 @@ function Numbers({ data }: { data: Answer<"visits.look"> }) {
       />
     );
   return (
-    <div className="grid gap-10">
+    <div className="grid gap-4">
       <Figures>
         <Figure
           label={text.visits}
@@ -91,7 +91,7 @@ function Numbers({ data }: { data: Answer<"visits.look"> }) {
           }))}
         />
       )}
-      <div className="grid gap-8 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-3">
         {list(text.pages, pages)}
         {list(text.websites, websites)}
         {list(text.countries, countries, (name) =>

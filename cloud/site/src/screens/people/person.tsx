@@ -84,7 +84,7 @@ export function Person() {
       actions={canChange ? [remove] : []}
       more={canChange ? [[administrator]] : []}
     >
-      <div className="grid max-w-2xl gap-8">
+      <div className="grid max-w-2xl gap-4">
         {removed && (
           <Notice
             tone={removed.open ? "waiting" : "good"}

@@ -225,7 +225,7 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
   return (
     <div
       className={clsx(
-        "border has-[.rich-text:focus]:outline-ring has-[.rich-text:focus]:outline-4",
+        "rounded-ui border has-[.rich-text:focus]:outline-ring has-[.rich-text:focus]:-outline-offset-1 has-[.rich-text:focus]:outline-2",
         isWrong ? "border-destructive" : "border-control",
       )}
     >

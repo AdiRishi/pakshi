@@ -54,7 +54,7 @@ function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
         isEmpty={codes.length === 0}
         empty={<Empty title={labels.none} help={labels.noneHelp} />}
       >
-        <ul className="divide-line border-line max-w-[52rem] divide-y border-y">
+        <ul className="ui-panel ui-list divide-line max-w-[52rem] divide-y">
           {codes.map((code) => (
             <Row key={code.code} code={code} onOpen={() => setOpen(code)} />
           ))}

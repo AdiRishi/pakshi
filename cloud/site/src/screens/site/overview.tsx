@@ -45,8 +45,8 @@ export function Overview() {
   const isOffline = state === "offline" || state === "deleted";
   const isNew = !live && !site.working && !site.refused && !isOffline && !site.restoring;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <div className="grid min-w-0 gap-8">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid min-w-0 gap-4">
         <Now />
         {site.preview && !isOffline && <Preview />}
         {isNew && <Start />}
@@ -59,7 +59,7 @@ export function Overview() {
           <Happened />
         </Section>
       </div>
-      <aside className="lg:border-border min-w-0 lg:border-s lg:ps-8">
+      <aside className="ui-panel min-w-0">
         <Facts
           items={[
             [

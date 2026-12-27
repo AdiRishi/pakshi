@@ -17,7 +17,7 @@ export function LineChart({ title, points, names, format, formatShort = format }
   const [isTable, setIsTable] = useState(false);
 
   return (
-    <figure className="m-0 grid gap-3">
+    <figure className="ui-panel m-0 grid gap-3">
       <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <h3 className="text-sm">{title}</h3>
         {names.before !== undefined && (

@@ -51,7 +51,7 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
         placeholder={labels.search}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        className="bg-wash placeholder:text-muted-foreground focus:ring-accent focus:bg-raised h-11 w-full rounded-lg px-9 text-base focus:ring-2 focus:outline-none focus:ring-inset lg:h-9"
+        className="bg-raised ring-control placeholder:text-muted-foreground focus:ring-accent h-11 w-full rounded-lg px-9 text-base ring-1 ring-inset focus:ring-2 focus:outline-none lg:h-9"
       />
       {text && (
         <button

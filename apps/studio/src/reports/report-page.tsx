@@ -69,8 +69,8 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
         </div>
       )}
       {hasRoom ? (
-        <div className="relative overflow-x-auto">
-          <table aria-label={report.label} className="min-w-[60%] border-collapse">
+        <div className="ui-panel ui-list relative overflow-x-auto">
+          <table aria-label={report.label} className="w-full border-collapse">
             <thead>
               <tr className="border-line border-b">
                 {columns.map(([name, field]) => (
@@ -78,7 +78,7 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
                     key={name}
                     scope="col"
                     className={clsx(
-                      "text-muted-foreground px-2 py-2 text-sm font-normal whitespace-nowrap",
+                      "text-muted-foreground bg-canvas px-2 py-2 text-xs font-normal whitespace-nowrap first:ps-(--ui-inset) last:pe-(--ui-inset)",
                       isNumber(field.kind) ? "text-right" : "text-left",
                     )}
                   >
@@ -89,13 +89,13 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
             </thead>
             <tbody>
               {rows.map((row, index) => (
-                <tr key={index} className="border-line border-b">
+                <tr key={index} className="border-line not-last:border-b">
                   {columns.map(([name, field]) => (
                     <td
                       key={name}
                       className={clsx(
-                        "max-w-80 px-2 py-2.5 wrap-anywhere",
-                        isNumber(field.kind) && "text-right",
+                        "max-w-80 px-2 py-2.5 wrap-anywhere first:ps-(--ui-inset) last:pe-(--ui-inset)",
+                        isNumber(field.kind) && "text-right tabular-nums",
                       )}
                     >
                       {describe(field, row[name], titles)}
@@ -107,9 +107,9 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
           </table>
         </div>
       ) : (
-        <ul className="divide-line border-line divide-y border-y">
+        <ul className="ui-panel ui-list divide-line divide-y">
           {rows.map((row, index) => (
-            <li key={index} className="py-4">
+            <li key={index} className="px-(--ui-inset) py-4">
               <ShowAll fields={report.columns} values={row} titles={titles} />
             </li>
           ))}

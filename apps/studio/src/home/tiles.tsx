@@ -20,7 +20,7 @@ export function Tiles() {
     tiles.slice(line * size, (line + 1) * size),
   );
   return (
-    <div className="grid *:not-first:border-t-0 lg:col-start-1">
+    <div className="grid gap-4 lg:col-start-1">
       {lines.map((line) => (
         <Figures key={line[0]?.name}>
           {line.map((tile) => (

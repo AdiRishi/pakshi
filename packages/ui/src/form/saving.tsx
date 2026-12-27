@@ -186,7 +186,7 @@ export function Saving({
           ref={holdBar}
           aria-label={texts.form.saveBar}
           data-save-bar
-          className="bg-background border-border sticky bottom-0 z-10 mt-8 flex flex-wrap items-center justify-end gap-2 border-t py-3"
+          className="bg-background border-border rounded-panel shadow-ui sticky bottom-3 z-10 my-4 flex flex-wrap items-center justify-end gap-2 border p-2.5 ps-4"
           onSubmit={(event) => {
             event.preventDefault();
             saveAll();

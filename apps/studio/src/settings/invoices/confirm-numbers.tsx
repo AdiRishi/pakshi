@@ -48,7 +48,7 @@ export function ConfirmNumbers({ issuers, back }: ConfirmNumbersProps) {
       {...(back && { back })}
       saving={{ isNew: true, submit: text.confirmButton, done: text.confirmDone }}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <Notice tone="waiting">{text.confirmWhy}</Notice>
         <Form form={form}>
           {issuers.map(({ id, legalName, next }) => (

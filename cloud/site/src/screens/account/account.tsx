@@ -22,7 +22,7 @@ export function Account() {
   const choosing = useAction(chooseLanguage);
   return (
     <Page title={text.title}>
-      <div className="grid max-w-xl gap-10">
+      <div className="grid max-w-xl gap-4">
         <Section title={text.computers} description={text.computersWhy(loginDays)}>
           {computers.length ? (
             <Lines>
