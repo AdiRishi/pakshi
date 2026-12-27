@@ -57,7 +57,7 @@ export type Confirmed =
 
 /** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
 export const confirm = Effect.fnUntraced(function* (
-  { id, currency }: Payment,
+  { id, currency, terms }: Payment,
   answer: Confirmation,
 ) {
   const name = yield* providerNameFor(currency);
@@ -77,6 +77,8 @@ export const confirm = Effect.fnUntraced(function* (
         attempt.kind === "charge" || !isThere || attempt.state === "processing"
           ? yield* settle(attempt.id)
           : yield* close(attempt);
+      if (outcome === "processing" && attempt.terms !== terms)
+        return { next: "try_later" } as const;
       if (outcome !== "failed" || isAgain) return { next: nextAfter(outcome) } as const;
     }
   }).pipe(

@@ -38,6 +38,10 @@ it("returns a late monthly payment without starting the replacement annual membe
   await site.bank.pay(checkout, { days: 2 });
   await site.advance(day);
   expect(await site.staff("money.payment", { id: next.id })).toMatchObject({ standing: "open" });
+  const waiting = await asha.agree(next.url);
+  expect(waiting.location).toBeNull();
+  expect(waiting.text).toContain("£120.00");
+  expect(asha.checkoutIn(waiting)).toBeNull();
   await site.advance(2 * day);
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1200, currency: "GBP" }]);
   expect(site.emails.at(-1)).toMatchObject({

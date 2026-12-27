@@ -54,8 +54,7 @@ export const en = {
   agree: "Agree and go on",
   back: "Go back without paying",
   changed: "The numbers have changed since you opened this page. Please look at them again.",
-  tryLater:
-    "The payment page can't be reached at the moment, and you haven't been charged. Please try again in a few minutes.",
+  tryLater: "The payment page can't be reached at the moment. Please try again in a few minutes.",
   gone: "This is no longer available",
   goneWhy: "Somebody else was faster, or it was cancelled. You haven't been charged.",
   goneBack: "Go back to the website",
