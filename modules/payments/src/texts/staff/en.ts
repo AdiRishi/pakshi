@@ -105,6 +105,8 @@ export const en = {
   "alert.backAlready": "{amount} of it went back already.",
   "alert.disputed":
     "The buyer has asked their bank for it back. Give nothing back before the bank has decided.",
+  "alert.currencyMismatch":
+    "{provider} reported a different currency for money returned on this payment. Check {reference} there. Wait for confirmation before issuing a refund. Pakshi will check again.",
   "alert.settleUnknown":
     "Look for {reference} at {provider}. Then give the money back there, or give them what they paid for.",
   "alert.settleRest":

@@ -99,6 +99,8 @@ export const Alert = Schema.TaggedUnion({
   unknown_money: {
     amount: Amount,
     back: Schema.optionalKey(Amount),
+    /** Last inconclusive check. Keep the verified refund and dispute while the currencies differ. */
+    currencyMismatchAt: Schema.optionalKey(Schema.Int),
     /** The buyer wants it back from their bank, which hasn't decided yet. */
     isDisputed: Schema.optionalKey(Schema.Boolean),
     /** What finds it again: who has it, and their own name for the payment. */

@@ -6,7 +6,7 @@ import { Books } from "../books/books.ts";
 import { names } from "../books/names.ts";
 import { newRefund, type Attempt, type Cause, type Payment, type Refund } from "../books/rows.ts";
 import type { PaymentProvider, TakenBack } from "../provider/index.ts";
-import { Providers } from "../providers.ts";
+import { lookRefund, Providers, readTakenBack } from "../providers.ts";
 import { announceRefund } from "../receipts/announce.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { pausePlans, takenAlert, takenIsDecided } from "./decide.ts";
@@ -25,7 +25,7 @@ export const compareTakenBack = Effect.fnUntraced(function* (
   if (attempt.reference === null) return;
   const provider = yield* (yield* Providers).get(attempt.provider);
   if (provider.account !== attempt.account) return;
-  const all = yield* provider.takenBack(attempt.reference);
+  const all = yield* readTakenBack(provider, attempt.reference, attempt.currency);
   const write = (taken: TakenBack) => writeDown(provider, attempt, taken, marking);
   // What is new can stand for a refund that is owed, so the books say first which ones are: a dispute
   // that was won makes one owed again, a bank can have returned one, and one can be out already.
@@ -68,7 +68,7 @@ const findReturned = Effect.fnUntraced(function* (
     AND NOT ${isOneOf(sql, "name", listed)}`);
   for (const row of missing) {
     const asked = { id: row.name, payment: reference, amount: sumOf(row) };
-    const standing = yield* provider.lookRefund(asked);
+    const standing = yield* lookRefund(provider, asked);
     // If somebody was faster, they have asked the provider too.
     if (standing?.state === "failed") yield* writeAnswer(row, record(row, standing, provider.name));
   }

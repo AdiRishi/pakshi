@@ -57,7 +57,7 @@ import {
   sweepJob,
   takenBackJob,
 } from "./jobs.ts";
-import { compareAll } from "./notices/compare.ts";
+import { checkTakenBack, compareAll } from "./notices/compare.ts";
 import { noticeRoute, readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
 import { connectProvider } from "./notices/webhooks.ts";
@@ -79,7 +79,6 @@ import { issueAgain, sendNews } from "./receipts/news.ts";
 import { closeForRecords, whenPaidFor } from "./refunding/for-records.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
-import { compareTakenBack } from "./refunding/taken-back.ts";
 import { doWhatIsDue } from "./renewing/due.ts";
 import { settle } from "./settling/settle.ts";
 import { moneyAbout } from "./staff/about.ts";
@@ -176,7 +175,7 @@ export type PaymentsServices =
 
 const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
   const found = yield* (yield* Books).attempts.one(id);
-  if (found) yield* compareTakenBack(found);
+  if (found) yield* checkTakenBack(found);
 });
 
 /** The queue brings the job again, until the provider answers. */

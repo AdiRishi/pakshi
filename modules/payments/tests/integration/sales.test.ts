@@ -2,7 +2,6 @@ import { publish, saveDraft } from "@repo/data";
 import * as Effect from "effect/Effect";
 import { assert, expect, it, vi } from "vitest";
 
-import type { PaymentProvider } from "../../src/provider/index.ts";
 import {
   browserOf,
   business,
@@ -776,18 +775,13 @@ it("looks again when the bank reports money for a page that Pakshi had given up"
 
 it("lets a buyer pay again once staff have given a wrong amount back", async () => {
   const has = { minorUnits: 500, currency: "GBP" };
-  const look: PaymentProvider["look"] = ({ id }) =>
-    Effect.succeed({
-      state: "paid",
-      amount: has,
-      at: new Date(0),
-      reference: `checkout/${id}`,
-      method: null,
-    });
-  const site = await openSite({ bankIs: { look } });
+  const site = await openSite({
+    bankIs: (bank) => ({ open: (asked) => bank.open({ ...asked, amount: has }) }),
+  });
   const guest = browserOf(site, null, "guest-1");
-  const { id, url } = await guest.start({ title: "A gift", email });
-  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  const { id, url } = await guest.start({ title: "A gift", currency: "INR", email });
+  const checkout = guest.checkoutIn(await guest.agree(url));
+  assert.isNotNull(checkout);
   await site.bank.pay(checkout);
   await guest.get(`${new URL(url).pathname}/back`);
   expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
@@ -795,6 +789,13 @@ it("lets a buyer pay again once staff have given a wrong amount back", async () 
     { payment: id, words: expect.stringContaining("Give the £5.00 back at Pretend") },
   ]);
 
+  await site.bank.takeBack(`checkout/${checkout}`, "refund", 500, "INR");
+  await site.advance(day);
+  expect(guest.checkoutIn(await guest.agree(url))).toBeNull();
+
+  const [mistake] = await site.bank.refunds();
+  assert.isDefined(mistake);
+  await site.bank.returnRefund(mistake.id);
   await site.bank.takeBack(`checkout/${checkout}`, "refund", 500);
   await site.advance(day);
   expect(await site.staff("money.alerts", {})).toEqual([]);

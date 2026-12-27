@@ -19,7 +19,13 @@ import {
   ProviderUnclear,
   type TakenBack,
 } from "../provider/index.ts";
-import { Providers, providersIn, providerTitle } from "../providers.ts";
+import {
+  Providers,
+  providersIn,
+  providerTitle,
+  readTakenBack,
+  RefundCurrencyMismatch,
+} from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -162,8 +168,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
       OR id IN (SELECT attempt_id FROM payments_refunds
         WHERE kind = 'dispute' AND (cause ->> 'decided' IS NULL
           OR cause ->> 'decided' = 'won' AND created_at > ${now - appealsWithin})))`);
-    for (const attempt of changed.slice(0, mostAtOnce))
-      yield* apart(provider, attempt.id, takenBackJob, compareTakenBack(attempt));
+    for (const attempt of changed.slice(0, mostAtOnce)) yield* checkTakenBack(attempt);
     // The clock sends these together. Each one by itself would be a question more.
     for (const { id } of changed.slice(mostAtOnce)) yield* doAt(takenBackJob, id, now + 1);
   } else if (restore?.at != null)
@@ -183,21 +188,22 @@ const compare = Effect.fnUntraced(function* (name: string) {
  * staff hear of it. A provider that doesn't answer stops all of them, because the time to compare from
  * has to stay then.
  */
-const apart = <A, E, R>(
-  { name: provider }: PaymentProvider,
-  id: string,
-  job: typeof settleJob,
-  work: Effect.Effect<A, E, R>,
-) => {
+const apart = <A, E, R>(id: string, job: typeof settleJob, work: Effect.Effect<A, E, R>) => {
   const about = `broken:${id}`;
   const goOn = Effect.fnUntraced(function* <Failure>(cause: Cause.Cause<Failure>) {
-    const isUnclear = cause.reasons.some(
-      (reason) => Cause.isFailReason(reason) && Schema.is(ProviderUnclear)(reason.error),
+    const unavailable = cause.reasons.some(
+      (reason) =>
+        Cause.isFailReason(reason) &&
+        Schema.is(ProviderUnclear)(reason.error) &&
+        !(reason.error instanceof RefundCurrencyMismatch),
     );
-    if (isUnclear || Cause.hasInterrupts(cause)) return yield* Effect.failCause(cause);
+    if (unavailable || Cause.hasInterrupts(cause)) return yield* Effect.failCause(cause);
     const { attempts, alertStaff } = yield* Books;
     yield* log.error("A payment couldn't be compared", cause);
-    const payment = (yield* attempts.one(id))?.paymentId ?? null;
+    const attempt = yield* attempts.one(id);
+    if (!attempt) return;
+    const payment = attempt.paymentId;
+    const provider = yield* providerTitle(attempt.provider);
     yield* alertStaff(about, { payment }, { _tag: "not_compared", provider });
     yield* doAt(job, id, (yield* Clock.currentTimeMillis) + hour);
   });
@@ -207,6 +213,9 @@ const apart = <A, E, R>(
     Effect.catchCause(goOn),
   );
 };
+
+export const checkTakenBack = (attempt: Attempt) =>
+  apart(attempt.id, takenBackJob, compareTakenBack(attempt));
 
 /** Settles what was paid without Pakshi knowing. `false` if more was forgotten than fits into one run. */
 const findPaid = Effect.fnUntraced(function* (
@@ -242,9 +251,9 @@ const findPaid = Effect.fnUntraced(function* (
       if (outcome === "unverified") continue;
       recovered.add(one.id);
       room--;
-      yield* apart(provider, one.id, settleJob, settle(one.id));
+      yield* apart(one.id, settleJob, settle(one.id));
     }
-    yield* lookAtUnpaid(provider, [...known.values()], room);
+    yield* lookAtUnpaid([...known.values()], room);
     left = lost.filter(({ id }) => !recovered.has(id));
     if (!recovered.size)
       return yield* reportUnknown(name, provider, left, takenBack, room, meanings);
@@ -255,17 +264,13 @@ const findPaid = Effect.fnUntraced(function* (
  * These counted as unpaid, and the provider knows better. The clock takes those that find no `room`,
  * because some never change, and they mustn't hold up a comparison.
  */
-const lookAtUnpaid = Effect.fnUntraced(function* (
-  provider: PaymentProvider,
-  known: readonly Attempt[],
-  room: number,
-) {
+const lookAtUnpaid = Effect.fnUntraced(function* (known: readonly Attempt[], room: number) {
   // The clock asks about what is on its way in any case.
   const unpaid = known.filter(({ state }) => state !== "paid" && state !== "processing");
   yield* transaction(expectMoney(unpaid.map(({ id }) => id)));
   const now = yield* Clock.currentTimeMillis;
   for (const { id } of unpaid.slice(room)) yield* doAt(settleJob, id, now + 1);
-  for (const { id } of unpaid.slice(0, room)) yield* apart(provider, id, settleJob, settle(id));
+  for (const { id } of unpaid.slice(0, room)) yield* apart(id, settleJob, settle(id));
 });
 
 /** Those that Pakshi gave up are looked at again. */
@@ -478,7 +483,7 @@ const reportUnknown = Effect.fnUntraced(function* (
       name,
       provider,
       one,
-      isTouched ? yield* goneOf(provider, payment) : intact,
+      isTouched ? yield* goneOf(provider, payment, one.amount.currency) : intact,
       meanings.get(one.id)?.payment ?? null,
     );
   }
@@ -488,8 +493,18 @@ const reportUnknown = Effect.fnUntraced(function* (
 const intact = { back: 0, isDisputed: false };
 
 /** What the owner doesn't have any more of a payment. A bank can still decide a dispute for them. */
-const goneOf = Effect.fnUntraced(function* (provider: PaymentProvider, payment: string) {
-  const all = yield* provider.takenBack(payment);
+const goneOf = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  payment: string,
+  currency: string,
+) {
+  const all = yield* readTakenBack(provider, payment, currency).pipe(
+    Effect.catchIf(
+      (error): boolean => error instanceof RefundCurrencyMismatch,
+      () => Effect.succeed(null),
+    ),
+  );
+  if (all === null) return null;
   const isOpen = ({ why, decided }: TakenBack) => why === "dispute" && decided === null;
   return { back: goneIn(all.filter((one) => !isOpen(one))), isDisputed: all.some(isOpen) };
 });
@@ -497,18 +512,24 @@ type UnknownMoney = Extract<Alert, { readonly _tag: "unknown_money" }>;
 type Gone = Effect.Success<ReturnType<typeof goneOf>>;
 
 const saveUnknown = Effect.fnUntraced(function* (
-  { back, isDisputed }: Gone,
+  gone: Gone,
   known: UnknownMoney,
   payment: string | null = null,
 ) {
   const { alertStaff, solved } = yield* Books;
   const about = aboutUnknown(known.reference);
+  if (gone === null) {
+    const currencyMismatchAt = yield* Clock.currentTimeMillis;
+    yield* alertStaff(about, { payment }, { ...known, currencyMismatchAt });
+    return;
+  }
+  const { back, isDisputed } = gone;
   const { amount } = known;
   yield* alertStaff(
     about,
     { payment },
     {
-      ...Struct.omit(known, ["back", "isDisputed"]),
+      ...Struct.omit(known, ["back", "isDisputed", "currencyMismatchAt"]),
       ...(back > 0 && { back: { ...amount, minorUnits: back } }),
       ...(isDisputed && { isDisputed }),
     },
@@ -529,12 +550,15 @@ const followUnknown = Effect.fnUntraced(function* (
   const open = yield* readUnknown(sql`SELECT alert FROM payments_attention
     WHERE solved_at IS NULL AND alert ->> '_tag' = 'unknown_money'
       AND alert -> 'at' ->> 'provider' = ${name}
-      AND (alert ->> 'isDisputed' = 1 OR alert -> 'at' ->> 'payment'
+      AND (alert ->> 'isDisputed' = 1 OR alert ->> 'currencyMismatchAt' IS NOT NULL
+        OR alert -> 'at' ->> 'payment'
         IN (SELECT value FROM json_each(${JSON.stringify(takenBack)})))
-    ORDER BY at LIMIT ${mostAtOnce}`);
-  for (const { alert } of open)
-    if (alert._tag === "unknown_money" && alert.at)
-      yield* transaction(saveUnknown(yield* goneOf(provider, alert.at.payment), alert));
+    ORDER BY alert ->> 'currencyMismatchAt' NULLS FIRST, at, about LIMIT ${mostAtOnce}`);
+  for (const { alert } of open) {
+    if (alert._tag !== "unknown_money" || !alert.at) continue;
+    const gone = yield* goneOf(provider, alert.at.payment, alert.amount.currency);
+    yield* transaction(saveUnknown(gone, alert));
+  }
 });
 
 const tellOfUnknown = Effect.fnUntraced(function* (
