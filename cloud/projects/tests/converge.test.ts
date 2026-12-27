@@ -3,7 +3,7 @@ import { setTimeout } from "node:timers/promises";
 import { expect, it } from "vitest";
 
 import { scriptOf } from "./fake-cloud.ts";
-import { buildOf, foundBy, openWalks, runtimeOf } from "./project.ts";
+import { buildOf, foundBy, openWalks, runtimeOf, sha256 } from "./project.ts";
 
 const search = { articles: ["title"] };
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
@@ -57,6 +57,7 @@ it("keeps the search of a project for the builds before", async () => {
 
 it("runs the modules that the site of a project added, until another site is live", async () => {
   const walks = await openWalks();
+  walks.approveRuntimeAdditions(sha256("the module follow"), sha256("the module count"));
   await walks.deploy(buildOf("one", {}, { added: "the module follow" }));
   expect(walks.addedModules()).toBe("the module follow");
   expect((await walks.askRuntime("/studio/index.html")).status).toBe(200);

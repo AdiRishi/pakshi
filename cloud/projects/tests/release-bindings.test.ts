@@ -2,7 +2,7 @@ import { versionHeaderName } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
 import { scriptOf } from "./fake-cloud.ts";
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { buildOf, foundBy, openWalks, sha256 } from "./project.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 
@@ -51,6 +51,7 @@ it("restores the working address and Runtime when a new main domain fails readin
 
 it("keeps the prior domain, placement and modules with the current secret until retry succeeds", async () => {
   const walks = await openWalks();
+  walks.approveRuntimeAdditions(sha256("route planner"), sha256("guide"));
   const setKey = (value: string) =>
     walks.cloud.setSecret(walks.project, { name: "CRM_KEY", value, reader: "runtime" });
   await setKey("first");

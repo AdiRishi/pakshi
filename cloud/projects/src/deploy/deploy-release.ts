@@ -15,7 +15,7 @@ import {
   scriptBusy,
   uploadScript,
 } from "../account/scripts.ts";
-import { findRuntimeOf } from "../builds/runtimes.ts";
+import { type ProjectRuntime, runtimeOfVersion } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { hasDomain } from "../claims.ts";
 import { checkLease } from "../lease.ts";
@@ -54,6 +54,8 @@ const finishLast = Effect.fn("finishLast")(function* (deployment: Deployment, { 
   const status = yield* askLive(deployment);
   const theirs = status?.releases.find(({ release }) => release === site?.release);
   if (!theirs || theirs.release === status?.live) return;
+  if (theirs.version && theirs.version !== deployment.runtime.version)
+    yield* runtimeOfVersion(deployment.project, theirs.version);
   const finish = deployment
     .open()
     .activate(theirs.release)
@@ -81,7 +83,6 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     return yield* new ProjectRefused({
       reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
     });
-  yield* claimStorage(deployment);
   const status = found.runtime ? yield* askLive(deployment) : null;
   const inCharge = status?.runtimes.live ?? null;
   // It is another one if nobody could make the release live that visitors have.
@@ -90,28 +91,27 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   )?.version;
   const there = found.runtime ? [...keptBy(found.runtime), found.runtime.runtime] : [];
   const needed = inCharge === null ? there : [inCharge, ...(forVisitors ? [forVisitors] : [])];
-  const names = [...new Set(needed)].filter((version) => version !== runtime.version);
-  const kept = (yield* Effect.forEach(names, (name) => findRuntimeOf(project, name))).flatMap(
-    (stored) => stored ?? [],
+  // Check recovery as well as the live versions before replacing the script. Reuse those exact files.
+  const previous = found.runtime ? new Set([found.runtime.runtime, ...needed]) : new Set<string>();
+  const versions = yield* Effect.forEach(previous, (name) =>
+    name === runtime.version ? Effect.succeed(runtime) : runtimeOfVersion(project, name),
   );
-  const upload = yield* readyToUpload(
-    project,
-    script,
-    runtime,
-    runtimeSettings,
-    kept,
-    found.runtime,
+  const kept = versions.filter(
+    ({ version }) => version !== runtime.version && needed.includes(version),
   );
+  yield* claimStorage(deployment);
+  const upload = yield* readyToUpload(script, runtime, runtimeSettings, kept, versions[0] ?? null);
   yield* step("Uploading Pakshi's Runtime", uploadScript(script, upload));
   yield* open(runtime.version)
     .runs({ id: uploadOf(runtimeSettings.label) })
-    .pipe(Effect.tapError(() => uploadBefore(deployment, found, script)));
+    .pipe(Effect.tapError(() => uploadBefore(deployment, found, script, versions)));
 });
 
 const uploadBefore = Effect.fn("uploadBefore")(function* (
   { project, runtimeSettings, open, step }: Deployment,
   { runtime: before, site }: Found,
   script: Script,
+  [newest, ...others]: readonly ProjectRuntime[],
 ) {
   if (!before) return;
   const { domain } = before.config;
@@ -121,15 +121,12 @@ const uploadBefore = Effect.fn("uploadBefore")(function* (
       reason: "The previous domain is no longer connected to this project.",
     });
   const settings = yield* runtimeSettingsOf(project, before);
-  const [newest, ...others] = yield* Effect.forEach([before.runtime, ...keptBy(before)], (name) =>
-    findRuntimeOf(project, name),
-  );
-  if (!isUpload(before, settings.label) || !newest || !others.every((version) => version !== null))
+  if (!isUpload(before, settings.label) || !newest)
     return yield* new Later({
       isTried: true,
       reason: "Pakshi couldn't reconstruct the previous Runtime and its settings.",
     });
-  const upload = yield* readyToUpload(project, script, newest, settings, others, null);
+  const upload = yield* readyToUpload(script, newest, settings, others, null);
   const replace = Effect.gen(function* () {
     const current = yield* lookAt(project);
     if (current.site?.release !== site?.release)

@@ -7,14 +7,13 @@ import {
   partsOfVersion,
   siteBindings,
   testRelease,
-  versionWith,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { deleteObject, jsonObject } from "../account/bucket.ts";
 import { deleteScript, uploadScript } from "../account/scripts.ts";
-import { readRuntime } from "../builds/runtimes.ts";
+import { runtimeForBuild } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
 import { holding } from "../lease.ts";
 import { ProjectRefused } from "../outcome.ts";
@@ -92,8 +91,9 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
     return yield* new ProjectRefused({ reason: nothingToPreview(project.name) });
   const manifest = yield* readBuild(project, build);
   const { pakshi } = partsOfVersion(runtime.runtime);
-  yield* checkBuild(manifest, yield* readRuntime(pakshi), site, []);
-  if (versionWith(pakshi, manifest.added?.hash ?? null) !== runtime.runtime)
+  const candidate = yield* runtimeForBuild(project, pakshi, manifest);
+  yield* checkBuild(manifest, candidate, site, []);
+  if (candidate.version !== runtime.runtime)
     return yield* new ProjectRefused({
       reason: `This build of ${project.name} has other modules than the live site, and a preview works with those. Deploy it instead.`,
     });
