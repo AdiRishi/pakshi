@@ -119,7 +119,8 @@ interface Parcel {
   /** When somebody said that of it, such as the day on which it arrived. `null` for one that was only sent. */
   readonly reportedAt: Date | null;
 }
-export interface Order {
+/** Anyone with the order's link sees these fields. */
+interface SharedOrderDetails {
   readonly id: string;
   /** Short, for people: "1042". */
   readonly number: string;
@@ -177,21 +178,29 @@ export interface Order {
   readonly total: Money;
   /** Where it goes, or `null` if the buyer collects it. */
   readonly address: Omit<Address, "name" | "phone"> | null;
-  readonly buyer: { readonly name: string; readonly email: string; readonly phone: string | null };
-  readonly accountId: string | null;
   /** `cash`: the buyer pays at the door, if staff have switched that on in Studio. */
   readonly payBy: "online" | "cash";
   /** What they still have to pay there, or `null` if they pay online or the order is cancelled. */
   readonly due: Money | null;
+  /** When the buyer placed the order, even if they paid later. */
+  readonly createdAt: Date;
+}
+/** An order for the business or the buyer's account. */
+export interface Order extends SharedOrderDetails {
+  readonly buyer: { readonly name: string; readonly email: string; readonly phone: string | null };
+  readonly accountId: string | null;
   /** Those that have left, the first one first. An order can leave in several. */
   readonly parcels: readonly Parcel[];
-  readonly createdAt: Date;
+}
+interface OpenedParcel extends Parcel {
+  /** Whether staff still have to decide what happens to a returned or lost parcel. */
+  readonly isUndecided: boolean;
 }
 /**
  * An order as its page shows it, to whoever has the address. It has no email address and no account. For
  * those, `site.system.shop.orders.get` takes its `id`.
  */
-export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcels"> {
+export interface OpenedOrder extends SharedOrderDetails {
   /**
    * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
    * left yet. `not_arrived`: a parcel was refused, or is back or
@@ -216,10 +225,7 @@ export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcel
   /** What still has to leave the shop. */
   readonly toCome: readonly PiecesOf[];
   /** Those that the buyer has or waits for come first, and then those that didn't arrive. */
-  readonly parcels: readonly (Parcel & {
-    /** Whether staff still have to decide what happens, for one that is back or lost. */
-    readonly isUndecided: boolean;
-  })[];
+  readonly parcels: readonly OpenedParcel[];
   /** `null` once `leftOut` says so. */
   readonly buyerName: string | null;
   /**
