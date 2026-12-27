@@ -65,7 +65,7 @@ interface ToStaff extends Sending {
   readonly otherwise?: TextLanguage;
 }
 /** What `defineEmail` gives, as far as sending needs it. */
-type Kind<Facts> = Pick<EmailKind<Facts>, "id" | "labels" | "texts" | "write">;
+type Kind<Facts> = Pick<EmailKind<Facts>, "id" | "labels" | "texts" | "write" | "canChange">;
 
 /**
  * Emails from the site to visitors and staff.

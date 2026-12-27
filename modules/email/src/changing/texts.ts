@@ -25,7 +25,7 @@ const mainOf = (tag: string) => new Intl.Locale(tag).language;
  * longer has follows Pakshi again, and is in `outdated`.
  */
 export const readOwnTexts = Effect.fnUntraced(function* (
-  { id, labels }: Pick<ShownEmail, "id" | "labels">,
+  { id, labels, canChange }: Pick<ShownEmail, "id" | "labels" | "canChange">,
   language: string,
 ) {
   const { sql } = yield* Database;
@@ -34,7 +34,7 @@ export const readOwnTexts = Effect.fnUntraced(function* (
       AND language IN (${language}, ${mainOf(language)}) ORDER BY language = ${language}`),
   );
   const texts: { [Place in EmailPlace]?: string } = {};
-  for (const { place, text } of rows) texts[place] = text;
+  for (const { place, text } of rows) if (canChange.includes(place)) texts[place] = text;
   const outdated = emailPlaces.filter(
     (place) => strayBraces(texts[place] ?? "", labels) !== undefined,
   );
