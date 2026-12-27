@@ -26,29 +26,33 @@ export function Account() {
         <Section title={text.computers} description={text.computersWhy(loginDays)}>
           {computers.length ? (
             <Lines>
-              {computers.map(({ id, computer, usedAt }) => (
-                <li key={id} className="flex items-center justify-between gap-4 py-3" data-line>
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{computer}</span>
-                    <span className="text-muted-foreground">
-                      {text.lastUsed(momentInside(usedAt.getTime()))}
+              {computers.map(({ id, computer, grant, usedAt }) => {
+                const access = grant ? text.oneSite[grant.access](grant.project) : text.allSites;
+                return (
+                  <li key={id} className="flex items-center justify-between gap-4 py-3" data-line>
+                    <span className="min-w-0 wrap-anywhere">
+                      <span className="block font-medium">{computer}</span>
+                      <span className="block">{access}</span>
+                      <span className="text-muted-foreground">
+                        {text.lastUsed(momentInside(usedAt.getTime()))}
+                      </span>
                     </span>
-                  </span>
-                  <Button
-                    label={text.disconnect}
-                    about={computer}
-                    onAction={async () => {
-                      await orSay(disconnecting.run)({ id });
-                    }}
-                    asks={{
-                      kind: "stop",
-                      question: text.disconnectAsk(computer),
-                      consequence: text.disconnectWhy,
-                      confirm: text.disconnect,
-                    }}
-                  />
-                </li>
-              ))}
+                    <Button
+                      label={text.disconnect}
+                      about={`${computer}, ${access}`}
+                      onAction={async () => {
+                        await orSay(disconnecting.run)({ id });
+                      }}
+                      asks={{
+                        kind: "stop",
+                        question: text.disconnectAsk(computer),
+                        consequence: text.disconnectWhy(access),
+                        confirm: text.disconnect,
+                      }}
+                    />
+                  </li>
+                );
+              })}
             </Lines>
           ) : (
             <div className="grid gap-1.5">
