@@ -13,7 +13,7 @@ export const migrations: Migrations = [
       first_price INTEGER CHECK (first_price >= 0),
       amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL,
       credit INTEGER NOT NULL DEFAULT 0 CHECK (credit >= 0),
-      terms TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+      terms TEXT NOT NULL,
       refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded BETWEEN 0 AND amount),
       creates TEXT NOT NULL, held_until INTEGER,
       opens TEXT, opens_until INTEGER, every TEXT CHECK (every IN ('week', 'month', 'quarter', 'year')),

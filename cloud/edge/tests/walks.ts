@@ -226,9 +226,9 @@ const addMembership = (order: Order) =>
     JSON.stringify({
       batch: [
         {
-          sql: `INSERT INTO payments (id, secret, title, price, amount, currency, every, creates,
+          sql: `INSERT INTO payments (id, terms, secret, title, price, amount, currency, every, creates,
               metadata, return_to, came_from, language, state, subscription_id, created_at, paid_at)
-            VALUES ('payment', 'one', 'Walks', 500, 500, 'GBP', 'year', '[]', '{}', '/', '/', 'en',
+            VALUES ('payment', 'payment', 'one', 'Walks', 500, 500, 'GBP', 'year', '[]', '{}', '/', '/', 'en',
               'paid', 'membership', 0, 0)`,
         },
         {
