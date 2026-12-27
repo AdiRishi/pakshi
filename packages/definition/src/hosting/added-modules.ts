@@ -24,3 +24,15 @@ export const addedProtocol = protocolReasons.length;
 export const addedModulesFile = "added-modules.js";
 /** What it says for a site that added none. */
 export const noAddedModules = `export default { protocol: ${addedProtocol}, modules: [] };\n`;
+
+const pagesStart = `export default { protocol: ${addedProtocol}, modules: [], studioPages:Object.fromEntries(`;
+const pagesEnd = ") };\n";
+
+/** Studio pages are browser code carried as strings by the Runtime. */
+export const studioPagesModule = (pages: readonly (readonly [string, string])[]) =>
+  pages.length ? pagesStart + JSON.stringify(pages) + pagesEnd : noAddedModules;
+
+export const studioPagesJson = (code: string) =>
+  code.startsWith(pagesStart) && code.endsWith(pagesEnd)
+    ? code.slice(pagesStart.length, -pagesEnd.length)
+    : null;
