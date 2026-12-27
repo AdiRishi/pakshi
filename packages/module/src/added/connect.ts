@@ -146,6 +146,14 @@ const describe = (module: InstallableModule<GivenServices>): AddedModule => {
   } = module;
   checkNames(id, "operation", namesOf(operations));
   checkNames(id, "job", namesOf(work));
+  const byHook = new Map<string, (typeof answers)[number]>();
+  for (const answer of answers) {
+    if (byHook.has(answer.hook))
+      throw new Error(
+        `The module ${id} answers "${answer.hook}" more than once. Combine the handlers in one answerTo call.`,
+      );
+    byHook.set(answer.hook, answer);
+  }
   const byName = <One extends { readonly name: string }>(all: readonly One[], name: string) => {
     const found = all.find((one) => one.name === name);
     if (!found) throw new Error(`${id} has no ${name}.`);
@@ -194,7 +202,7 @@ const describe = (module: InstallableModule<GivenServices>): AddedModule => {
         answer: (name, input, call) => answering(call, byName(operations, name).run(input)),
         runJob: (name, payload, call) => answering(call, byName(work, name).run(payload)),
         join: (hook, input, call) => {
-          const found = answers.find((one) => one.hook === hook);
+          const found = byHook.get(hook);
           if (!found) throw new Error(`${id} doesn't answer ${hook}.`);
           return answering(call, found.runAsJson(input));
         },
