@@ -62,5 +62,14 @@ export const preview = ({
 }) =>
   withProject(
     "This works only on Pakshi Cloud, and the site in this folder is in its owner's Cloudflare account. Nothing was changed.",
-    (project) => (isOver ? end(project) : put(project, prebuilt)),
+    (project) => {
+      if (project.grant)
+        return Effect.fail(
+          new Refused({
+            reason:
+              "Hosted previews currently use live data. A project login can't create or end one. Run `npm run build` to build locally.",
+          }),
+        );
+      return isOver ? end(project) : put(project, prebuilt);
+    },
   );

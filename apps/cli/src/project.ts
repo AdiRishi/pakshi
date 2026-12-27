@@ -1,3 +1,4 @@
+import { Refused } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { type Place, placeNames, places } from "@repo/definition/hosting";
 import { AccountId, listAccounts, Services, SiteName } from "@repo/deploy";
@@ -195,6 +196,11 @@ export const stageOwnTool = Effect.fnUntraced(function* (site: OwnSite, source: 
 });
 
 const askForProject = Effect.fnUntraced(function* (packageName: string) {
+  const login = yield* loginFile.optional;
+  if (login?.grant)
+    return yield* new Refused({
+      reason: `This login is for ${login.grant.project} only. If this is its site, write {"cloud":"${login.grant.project}"} in ${file}.`,
+    });
   const isOnCloud = (yield* canAsk)
     ? yield* Prompt.run(
         Prompt.Select({
@@ -205,7 +211,7 @@ const askForProject = Effect.fnUntraced(function* (packageName: string) {
           ],
         }),
       )
-    : yield* Effect.isSuccess(loginFile.read);
+    : login !== null;
   return isOnCloud ? yield* askForCloudProject : yield* askForOwnSite(packageName);
 });
 
