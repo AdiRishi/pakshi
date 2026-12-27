@@ -109,8 +109,8 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
     if (covers?.is_open) continue;
     const [last] = yield* readEnding(sql`SELECT closes_because FROM ${grants}
       WHERE ${itemOf(row)} AND closes_at <= ${now}
-        AND ((through IS NULL AND ${Number(row.had_direct)})
-          OR (through IS NOT NULL AND closes_at >= ${row.holds_until}))
+        AND CASE WHEN through IS NULL THEN ${Number(row.had_direct)}
+          ELSE closes_because = 'removed' OR closes_at >= ${row.holds_until} END
       ORDER BY closes_at DESC LIMIT 1`);
     const reason: Ending = last?.closes_because ?? "removed";
     yield* Effect.all(yield* events.save("access.ended", { ...payload, reason }, extension));

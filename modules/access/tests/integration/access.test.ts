@@ -128,7 +128,7 @@ it("reports one removal when the last family gift ends after a refund", async ()
   expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);
 });
 
-it("reports a family withdrawal after both personal passes expire", async () => {
+it.each(["on time", "late"])("reports a family withdrawal when checks run %s", async (timing) => {
   const site = await openSite();
   const accountId = await site.addAccount(asha, { familyId: "rao" });
   await site.ask("access.share", { ...family, until: null });
@@ -141,13 +141,15 @@ it("reports a family withdrawal after both personal passes expire", async () => 
   });
   expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
 
-  for (const day of [1, 2]) {
+  const checks = timing === "on time" ? [1, 2] : [];
+  for (const day of checks) {
     site.setTime(inDays(day));
     expect(await site.has(accountId, "courses", "yoga")).toBe(true);
     expect(await site.settle()).toEqual([]);
   }
 
   site.setTime(inDays(3));
+  expect(await site.has(accountId, "courses", "yoga")).toBe(true);
   await site.ask("access.unshare", family);
   expect(await site.has(accountId, "courses", "yoga")).toBe(false);
   expect(await site.settle()).toEqual([`ended ${asha} courses/yoga removed`]);

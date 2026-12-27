@@ -25,7 +25,7 @@ export const everyGrantText = Effect.map(Call, ({ release }) => {
   // Two fields can point at the same family. The order of the joins keeps SQLite from going through
   // all accounts for each family.
   return `(${own} UNION ALL
-    SELECT DISTINCT account_id, collection, entry, 'gift', since, until, until, 'expired', through, holder
+    SELECT DISTINCT account_id, collection, entry, 'gift', since, until, until, closes_because, through, holder
     FROM (${pointing}) CROSS JOIN access_shared USING (through, holder)) access_grants`;
 });
 export const everyGrant = Effect.gen(function* () {
@@ -62,7 +62,7 @@ export const share = Effect.fnUntraced(function* ({
     SELECT ${collection}, ${id}, value ->> 'collection', value ->> 'entry', ${now},
       ${until?.getTime() ?? null}
     FROM json_each(${JSON.stringify(items)}) WHERE true
-    ON CONFLICT DO UPDATE SET until = excluded.until,
+    ON CONFLICT DO UPDATE SET until = excluded.until, closes_because = excluded.closes_because,
       since = CASE WHEN until <= ${now} THEN excluded.since ELSE since END`;
   yield* compareMembersLater({ collection, id });
 });
@@ -71,7 +71,9 @@ export const unshare = Effect.fnUntraced(function* ({ collection, id, opens }: I
   yield* checkHolder(collection);
   const items = yield* itemsOf(opens);
   const { sql } = yield* Database;
-  yield* sql`DELETE FROM access_shared WHERE through = ${collection} AND holder = ${id}
+  const now = yield* Clock.currentTimeMillis;
+  yield* sql`UPDATE access_shared SET until = ${now}, closes_because = 'removed'
+    WHERE through = ${collection} AND holder = ${id} AND (until IS NULL OR until > ${now})
     AND EXISTS (SELECT 1 FROM json_each(${JSON.stringify(items)})
       WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
   yield* compareMembersLater({ collection, id });
