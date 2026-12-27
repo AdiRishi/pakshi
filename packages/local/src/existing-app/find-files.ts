@@ -14,16 +14,19 @@ const isTest = /\.(?:test|spec|d)\.\w+$/u;
 const looksLikeHandler =
   /\.\s*(?:on\(\s*["'][a-z]+\.\w+["']|(?:job|action|report|webhook|workflow)\(\s*["'])/u;
 
-/** An app can have browser code in src/handlers. Only load files that import its Pakshi site. */
-export async function handlersOfApp(root: string) {
-  const files = await findFiles(root, "handlers/**/*.{js,jsx,mjs,mts,ts,tsx}");
-  const site = join(root, "src/site.ts");
-  const resolver = new ResolverFactory({
+export const appResolver = () =>
+  new ResolverFactory({
     tsconfig: "auto",
     conditionNames: ["workerd", "import"],
     extensions: [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx"],
     extensionAlias: { ".js": [".js", ".ts"] },
   });
+
+/** An app can have browser code in src/handlers. Only load files that import its Pakshi site. */
+export async function handlersOfApp(root: string) {
+  const files = await findFiles(root, "handlers/**/*.{js,jsx,mjs,mts,ts,tsx}");
+  const site = join(root, "src/site.ts");
+  const resolver = appResolver();
   const handlers: string[] = [];
   const leftOut: string[] = [];
   for (const file of files) {

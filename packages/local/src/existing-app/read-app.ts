@@ -14,11 +14,11 @@ interface WranglerConfig {
   readonly pages_build_output_dir?: string | undefined;
   readonly compatibility_flags?: readonly string[];
   readonly dev: { readonly port?: number | undefined };
-  readonly build?: { readonly command?: string | undefined };
   readonly placement?: object | undefined;
   readonly services?: readonly {
     readonly binding: string;
     readonly service: string;
+    readonly entrypoint?: string | undefined;
     readonly props?: { readonly [name: string]: Json } | undefined;
   }[];
   readonly workflows?: readonly { readonly binding: string; readonly class_name: string }[];
@@ -69,12 +69,15 @@ export interface AppWorker {
   readonly isPages: boolean;
   readonly isPlaced: boolean;
   /** The binding PAKSHI. */
-  readonly pakshi: { readonly service: string; readonly isForSite: boolean } | null;
+  readonly pakshi: {
+    readonly service: string;
+    readonly entrypoint: string | undefined;
+    readonly isForSite: boolean;
+  } | null;
   /** The names of all of its bindings that Pakshi needs. */
   readonly hasWorkflows: boolean;
   /** Where visitors open it, if it has a domain of its own. */
   readonly address: string | null;
-  readonly buildCommand: string | null;
   /** Its files stand in for what the Worker would answer to somebody who opens a page. */
   readonly hidesPakshi: boolean;
 }
@@ -118,13 +121,16 @@ async function fromWrangler(root: string, file: string): Promise<AppWorker> {
     isPages: config.pages_build_output_dir !== undefined,
     isPlaced: config.placement !== undefined,
     pakshi: pakshi
-      ? { service: pakshi.service, isForSite: pakshi.props?.["door"] === "site" }
+      ? {
+          service: pakshi.service,
+          entrypoint: pakshi.entrypoint,
+          isForSite: pakshi.props?.["door"] === "site",
+        }
       : null,
     hasWorkflows: workflows.some(
       ({ binding, class_name: name }) => binding === "WORKFLOWS" && name === "Workflows",
     ),
     address: addressIn(routes.map((route) => (typeof route === "string" ? route : route.pattern))),
-    buildCommand: config.build?.command ?? null,
     hidesPakshi: hidesPakshi(assets?.not_found_handling, assets?.run_worker_first),
   };
 }
@@ -149,11 +155,14 @@ async function fromCloudflareConfig(root: string, file: string): Promise<AppWork
     isPlaced: placement !== undefined,
     pakshi:
       pakshi?.type === "worker"
-        ? { service: pakshi.worker, isForSite: pakshi.props?.["door"] === "site" }
+        ? {
+            service: pakshi.worker,
+            entrypoint: pakshi.exportName,
+            isForSite: pakshi.props?.["door"] === "site",
+          }
         : null,
     hasWorkflows: workflows?.type === "workflow",
     address: addressIn(domains.map((one) => (typeof one === "string" ? one : one.hostname))),
-    buildCommand: null,
     hidesPakshi: hidesPakshi(assets?.notFoundHandling, assets?.runWorkerFirst),
   };
 }

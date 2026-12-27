@@ -1,6 +1,7 @@
-import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { expect, it, onTestFinished } from "vitest";
 
@@ -8,7 +9,11 @@ import { copySite, siteEnv, startDev, workerName, wranglerConfig } from "./dev-s
 
 /** As Cloudflare's template for React is set up, whose Worker only sees what isn't a page. */
 const files = {
-  "package.json": JSON.stringify({ name: "orchard", type: "module" }),
+  "package.json": JSON.stringify({
+    name: "orchard",
+    type: "module",
+    dependencies: { pakshi: "0.0.0" },
+  }),
   "index.html": "<h1>The app in the browser</h1>",
   "vite.config.ts": `
 import { cloudflare } from "cloudflare-vite-plugin-1";
@@ -62,7 +67,7 @@ async function makeApp(copyOf?: string) {
     ...wranglerConfig(name),
     assets: { not_found_handling: "single-page-application" },
   };
-  await writeFile(join(app, "pakshi.json"), JSON.stringify({ name }));
+  await writeFile(join(app, "pakshi.json"), JSON.stringify({ name, ownTool: true }));
   await writeFile(join(app, "wrangler.json"), JSON.stringify(wrangler));
   for (const [path, code] of Object.entries(files)) {
     await mkdir(join(app, path, ".."), { recursive: true });
@@ -70,6 +75,45 @@ async function makeApp(copyOf?: string) {
   }
   return app;
 }
+
+it("checks an existing Vite app without rebuilding it or claiming the Worker ran", async () => {
+  const app = await makeApp();
+  const name = workerName(app, "orchard");
+  await writeFile(join(app, "wrangler.json"), JSON.stringify(wranglerConfig(name)));
+  await writeFile(join(app, ".gitignore"), ".pakshi/");
+  const command = (...args: string[]) =>
+    promisify(execFile)(process.execPath, ["node_modules/@pakshi/cli/dist/index.js", ...args], {
+      cwd: app,
+      env: siteEnv,
+    });
+  await command("generate");
+  const wrapper = await readFile(join(app, "src/pakshi.gen.ts"), "utf8");
+  await writeFile(
+    join(app, "src/site.ts"),
+    `${files["src/site.ts"]}\nconsole.log("Radio settings");`,
+  );
+  const { stdout, stderr } = await command("check", "--json");
+  expect(stderr).toContain("Radio settings");
+  expect(JSON.parse(stdout)).toMatchObject({ problems: [], mode: "vite", smokeTested: false });
+
+  await rm(join(app, "src/site.ts"));
+  await expect(command("check", "--json")).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining('"file":"src/site.ts"'),
+  });
+  await writeFile(join(app, "src/site.ts"), files["src/site.ts"]);
+  await writeFile(
+    join(app, "vite.config.ts"),
+    `import { pakshi } from "pakshi/vite";
+import { cloudflare } from "cloudflare-vite-plugin-1";
+export default ({ command }) => ({ plugins: [pakshi(), command === "build" && cloudflare()] });`,
+  );
+  await expect(command("check")).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining("@cloudflare/vite-plugin"),
+  });
+  expect(await readFile(join(app, "src/pakshi.gen.ts"), "utf8")).toBe(wrapper);
+});
 
 /** What `vite dev` or this code prints until it ends by itself. */
 async function startInVain(app: string, env: NodeJS.ProcessEnv, code?: string) {

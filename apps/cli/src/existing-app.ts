@@ -2,6 +2,8 @@ import { findProblems, isJoined, type Problem, readApp } from "@repo/local";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { AsJson } from "./output.ts";
+
 /** Why Pakshi can't do something in an app that was there before it. */
 export class AppRefused extends Schema.TaggedError<AppRefused, { readonly brand: unique symbol }>(
   "@pakshi/cli/AppRefused",
@@ -22,10 +24,24 @@ export const inApp = <A>(work: (root: string) => Promise<A>) =>
 /** Whether this folder has an app with a Worker of its own, and no site of Pakshi's own. */
 export const isApp = inApp(isJoined);
 
-export const readProblems = Effect.gen(function* () {
-  const app = yield* inApp(readApp);
-  return yield* inApp((root) => findProblems(root, app));
+// The app's config and site modules can print while loading. Keep stdout for the JSON result.
+const loadConfig = Effect.fnUntraced(function* <A>(read: (root: string) => Promise<A>) {
+  if (!(yield* AsJson)) return yield* inApp(read);
+  return yield* inApp(async (root) => {
+    const write = Object.getOwnPropertyDescriptor(process.stdout, "write");
+    process.stdout.write = process.stderr.write.bind(process.stderr);
+    try {
+      return await read(root);
+    } finally {
+      if (write) Object.defineProperty(process.stdout, "write", write);
+      else Reflect.deleteProperty(process.stdout, "write");
+    }
+  });
 });
+
+export const readWorker = loadConfig(readApp);
+export const readProblems = (app: Awaited<ReturnType<typeof readApp>>) =>
+  loadConfig((root) => findProblems(root, app));
 
 const indent = (text: string) => text.replaceAll(/^(?=.)/gmu, "   ");
 

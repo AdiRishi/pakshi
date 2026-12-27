@@ -2,12 +2,15 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { parseSync } from "vite";
+
 import { generatedFile } from "../register.ts";
+import { valuesOf } from "../statements.ts";
 import { writeGenerated } from "../with-wrangler.ts";
-import { ownWorker } from "./find-problems.ts";
 import type { AppWorker } from "./read-app.ts";
 
-const siteFile = "src/site.ts";
+export const ownWorker = "src/worker.ts";
+export const siteFile = "src/site.ts";
 
 const siteCode = (name: string) => `import { defineSite } from "pakshi";
 
@@ -34,7 +37,16 @@ export default withPakshi({ fetch: handler.fetch });
 /** Whether an app has Pakshi in it already, and isn't a site of Pakshi's own. */
 export async function isJoined(root: string) {
   const code = await readFile(join(root, generatedFile), "utf8").catch(() => "");
-  return code.includes('"pakshi/app"');
+  const { errors, module, program } = parseSync(generatedFile, code);
+  return (
+    !errors.length &&
+    valuesOf(program).includes("withPakshi") &&
+    module.staticImports.some(
+      ({ moduleRequest, entries }) =>
+        moduleRequest.value === "pakshi/app" &&
+        entries.some(({ importName, isType }) => !isType && importName.name === "joinApp"),
+    )
+  );
 }
 export const hasSiteFile = (root: string) => existsSync(join(root, siteFile));
 

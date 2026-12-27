@@ -1,8 +1,8 @@
 import { listAccounts } from "@repo/deploy";
-import { findProblems, joinFiles, readApp } from "@repo/local";
+import { joinFiles } from "@repo/local";
 import * as Effect from "effect/Effect";
 
-import { AppRefused, describeProblems, inApp } from "../existing-app.ts";
+import { AppRefused, describeProblems, inApp, readProblems, readWorker } from "../existing-app.ts";
 import type { Answer } from "../output.ts";
 import { readManifest } from "../project.ts";
 import { forCommand } from "../with-site.ts";
@@ -10,7 +10,7 @@ import { forCommand } from "../with-site.ts";
 /** The only account that this computer can use. With several, only the owner knows which it is. */
 const onlyAccount = forCommand(listAccounts).pipe(
   Effect.map((accounts) => (accounts.length === 1 ? (accounts[0]?.id ?? null) : null)),
-  Effect.catch(() => Effect.succeed(null)),
+  Effect.orElseSucceed(() => null),
 );
 
 /** Adds Pakshi to the app in this folder. It writes new files, and says what to change in the others. */
@@ -24,10 +24,10 @@ export const join = Effect.gen(function* () {
         }),
     ),
   );
-  const app = yield* inApp(readApp);
+  const app = yield* readWorker;
   const account = app.account ?? (yield* onlyAccount);
   const written = yield* inApp((root) => joinFiles(root, app, account));
-  const { problems, howToStart } = yield* inApp((root) => findProblems(root, app));
+  const { problems, howToStart } = yield* readProblems(app);
   const text = [
     written.length
       ? `Wrote ${written.join(", ")}. No file of yours was changed.`
