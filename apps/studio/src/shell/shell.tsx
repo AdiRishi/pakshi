@@ -1,4 +1,4 @@
-import { Shell as Frame, TextLink } from "@repo/ui";
+import { Loading, Shell as Frame, TextLink } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
@@ -109,10 +109,17 @@ function Opened() {
     >
       <Looking />
       <ManyWorks />
-      {isHere ? <Outlet /> : <NotFound />}
+      {/* Without it, the menu would go away while the file of a page loads. */}
+      <Suspense fallback={<PageLoads />}>{isHere ? <Outlet /> : <NotFound />}</Suspense>
     </Frame>
   );
 }
+
+const PageLoads = () => (
+  <div className="mx-auto w-full max-w-7xl px-3 pt-5 md:px-8 md:pt-6">
+    <Loading />
+  </div>
+);
 
 /** A screen reader goes on where the new page starts, and not on the link that opened it. */
 function useFocusOnNewPage() {
