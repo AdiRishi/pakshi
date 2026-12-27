@@ -198,13 +198,16 @@ export const reconcile = Effect.fn("reconcile")(function* (
     return !!project && (!named.has(kind) || project.name === name);
   };
   const sitesByOwner = new Map(sites.map((site) => [site.owner, site]));
+  const mismatched = projects.flatMap(({ id, name }) =>
+    sitesByOwner.get(id)?.mismatched ? [{ id, name }] : [],
+  );
   const behind = projects.flatMap(({ id, name, wanted }) => {
     const site = sitesByOwner.get(id);
-    if (!site) return [];
-    const { seen, mismatched } = site;
+    if (!site || site.mismatched) return [];
+    const { seen } = site;
     // One that never was online only misses its site.
     if (!seen.live && !seen.known && wanted.state === "online") return [];
-    return !mismatched && isAsWanted(wanted, seen) ? [] : [{ id, name, seen }];
+    return isAsWanted(wanted, seen) ? [] : [{ id, name, seen }];
   });
   const isBehind = new Set(behind.map(({ id }) => id));
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));
@@ -222,6 +225,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
     }),
     /** Projects that are something else than is wanted, with what they are. */
     behind,
+    mismatched,
     /** The address of each preview. */
     previews: projects.flatMap(({ id }) => {
       const address = previews.get(id);

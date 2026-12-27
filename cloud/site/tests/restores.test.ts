@@ -1,10 +1,13 @@
 import { commitMessageOf } from "@repo/cloud-contract";
 import { expect, inject, it, onTestFinished, vi } from "vitest";
+import { z } from "zod";
 
 import { limitAll, limitOne } from "../src/installation/limits";
 import { findDifferences, markDifferences, writeDownAll } from "../src/installation/reconcile";
 import { tellLeads } from "../src/installation/restores";
 import { addFromCloudflare } from "../src/installation/write-down";
+import { bringInLine, compareNow, repairAll } from "../src/pages/installation";
+import { openSite } from "../src/pages/site";
 import { openProjectFor } from "../src/people/people";
 import { site } from "../src/site";
 import { invite, type Invited, local, openInstallation } from "./cloud";
@@ -142,6 +145,64 @@ it("notices a restore, and helps with what came after the backup", async () => {
   expect(told).toEqual([
     expect.objectContaining({ text: expect.stringContaining("deploy keys that somebody ended") }),
   ]);
+});
+
+it("repairs a mismatched Runtime through the administrator's deployment action", async () => {
+  const { visitor } = await openInstallation();
+  const tea = await invite("marigold");
+  const name = tea.params.project;
+  await tea.deploy("one");
+  const send = globalThis.fetch;
+  const uploads: { url: string; headers: Headers; body: ArrayBuffer }[] = [];
+  let status: Request | undefined;
+  onTestFinished(() => void vi.stubGlobal("fetch", send));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith(name + "--pakshi") && request.method === "PUT")
+      uploads.push({
+        url: request.url,
+        headers: request.headers,
+        body: await request.clone().arrayBuffer(),
+      });
+    if (request.url.endsWith(name + "--studio.sites.example/deploy/status"))
+      status = request.clone();
+    return send(request);
+  });
+  for (const value of ["first", "second"]) {
+    await tea.ask((cloud) =>
+      cloud.secrets.set({
+        params: { ...tea.params, name: "CRM_KEY" },
+        payload: { reader: "runtime", value },
+      }),
+    );
+    await local.advance("0 minutes");
+  }
+  const [late] = uploads;
+  if (!late || !status) throw new Error("Missing Runtime upload or status request.");
+  const readWorker = async (request: Request) => {
+    const response = await send(request.clone());
+    return z.object({ worker: z.string() }).parse(await response.json()).worker;
+  };
+  const current = await readWorker(status);
+  expect(current).toBeTruthy();
+  expect((await send(late.url, { method: "PUT", headers: late.headers, body: late.body })).ok).toBe(
+    true,
+  );
+  expect(await readWorker(status)).not.toBe(current);
+  await visitor.run(markDifferences);
+  const differences = async () => {
+    const answer = await visitor.run(() => compareNow());
+    if (!answer.ok) throw new Error(answer.message);
+    return answer.value.found.filter((one) => "name" in one && one.name === name);
+  };
+  expect(await differences()).toEqual([{ kind: "runtime", name, working: false }]);
+  expect(await visitor.run(() => repairAll())).toMatchObject({ ok: true });
+  expect((await visitor.run(() => openSite({ name }))).trouble).toContain("Make it as recorded");
+  expect(await visitor.run(() => bringInLine({ name }))).toMatchObject({ ok: true });
+  await local.advance("0 minutes");
+  expect(await readWorker(status)).toBe(current);
+  expect(await differences()).toEqual([]);
+  expect(await tea.page()).toBe("one");
 });
 
 /** What the edge reads. Only this file writes it, because all test files share one directory. */

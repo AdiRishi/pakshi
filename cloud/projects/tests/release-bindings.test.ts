@@ -125,7 +125,7 @@ it("detects and repairs a late recovery upload after a successful retry", async 
   for (const request of pending) await walks.account.fetch(request);
   expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://walks.sites.example");
   const compare = async () =>
-    foundBy(await walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }])).behind;
+    foundBy(await walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }])).mismatched;
   expect(await compare()).toMatchObject([{ name: "walks" }]);
   expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
   expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://www.walks.example");
