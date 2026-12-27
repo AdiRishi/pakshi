@@ -1,5 +1,7 @@
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Zip from "effect/encoding/Zip";
+import * as Stream from "effect/Stream";
 import { expect, it } from "vitest";
 
 import { creditOf, definition, openSite, orderOf, rangrez } from "../site.ts";
@@ -106,6 +108,50 @@ it("splits India's tax by region, and gives all of it back in parts", async () =
     ["SGST", 90_000, 5186],
   ]);
   await expect(back("third", 1)).rejects.toThrow(/more than its invoices have/u);
+});
+
+it("exports each tax under its own heading on invoices and credit notes", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  const { id } = await site.saveIssuer({
+    isMain: false,
+    place: { ...rangrez.place, city: "Chandigarh", region: "CH", postcode: "160017" },
+    taxNumber: "04AABCR1234M1Z5",
+    invoiceFormat: "CH/{year}/I",
+    creditFormat: "CH/{year}/C",
+  });
+  await site.issue(
+    orderOf("chandigarh", {
+      issuer: id,
+      buyer: { name: "Taal Music School", place: null, taxNumber: "04AAPFR1234C1Z5" },
+      lines: [lesson],
+    }),
+  );
+  await site.issue(orderOf("jaipur", { lines: [lesson] }));
+  await site.issue({ ...creditOf("jaipur"), lines: { back: 59_000 } });
+  await site.settle();
+
+  const { url } = await site.ask(
+    "invoices.download",
+    { chosen: { search: null, kind: null, issuer: null, days: null, except: [] } },
+    site.asStaff,
+  );
+  const zip = await (await site.open(url)).bytes();
+  const csv = await Stream.succeed(zip).pipe(
+    Stream.pipeThroughChannel(Zip.decode()),
+    Stream.filter(({ header }) => header.path === "invoices.csv"),
+    Stream.flatMap(({ body }) => body),
+    Stream.decodeText(),
+    Stream.mkString,
+    Effect.runPromise,
+  );
+  expect(csv.split("\r\n")).toEqual([
+    "Number,Document,Date,Issued by,Tax number of the issuer,Buyer,Tax number of the buyer,Place of supply,Currency,Rate,Before tax,CGST,SGST,UTGST,Total,Corrects",
+    'CH/26-27/I00001,Invoice,2026-12-26,Rangrez Textiles Private Limited,04AABCR1234M1Z5,Taal Music School,04AAPFR1234C1Z5,"Chandigarh, India",INR,18%,1000.00,90.00,0.00,90.00,1180.00,',
+    'RJ/26-27/I00001,Invoice,2026-12-26,Rangrez Textiles Private Limited,08AABCR1234M1Z5,Meera Sharma,,"Rajasthan, India",INR,18%,1000.00,90.00,90.00,0.00,1180.00,',
+    'RJ/26-27/C00001,Credit note,2026-12-26,Rangrez Textiles Private Limited,08AABCR1234M1Z5,Meera Sharma,,"Rajasthan, India",INR,18%,-500.00,-45.00,-45.00,0.00,-590.00,RJ/26-27/I00001',
+    "",
+  ]);
 });
 
 it("keeps a document as it was when the business changes its name", async () => {

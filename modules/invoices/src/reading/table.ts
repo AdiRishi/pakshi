@@ -4,7 +4,7 @@ import { wireMoney } from "@repo/definition/wire";
 import { type Cell, toCsv } from "@repo/module/runtime";
 
 import type { Document, DocumentLine } from "../contract/index.ts";
-import { byRate } from "../rules/taxes.ts";
+import { byRate, taxTotal } from "../rules/taxes.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 const million = 1_000_000;
@@ -21,50 +21,52 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
   const taxes = [
     ...new Set(documents.flatMap((one) => one.taxes.map(({ name }) => name))),
   ].toSorted();
+  const columns = [
+    "number",
+    "kind",
+    "date",
+    "issuer",
+    "issuerNumber",
+    "buyer",
+    "taxNumber",
+    "place",
+    "currency",
+    "rate",
+    "net",
+    ...taxes.map((tax) => ({ tax })),
+    "total",
+    "corrects",
+  ] as const;
+  const headings = columns.map((column) =>
+    typeof column === "string" ? say(`table.${column}`) : column.tax,
+  );
   const rows = documents.flatMap((document) => {
     const { kind, number, issuedOn, seller, buyer, place, currency, corrects, lines } = document;
     const sign = kind === "invoice" ? 1 : -1;
     const money = (amount: number) => wireMoney(sign * amount, currency);
-    return [...Map.groupBy(lines, rateOf)].map(([rate, same]): readonly Cell[] => {
+    return [...Map.groupBy(lines, rateOf)].map(([rate, same]) => {
       const ofRate = byRate(same.flatMap((line) => line.taxes));
-      return [
+      const cells: Record<Extract<(typeof columns)[number], string>, Cell> = {
         number,
-        say(`kind.${kind}`),
-        issuedOn,
-        seller.legalName,
-        seller.taxNumber,
-        buyer.name,
-        buyer.taxNumber ?? "",
-        placeInWords(place, reader),
+        kind: say(`kind.${kind}`),
+        date: issuedOn,
+        issuer: seller.legalName,
+        issuerNumber: seller.taxNumber,
+        buyer: buyer.name,
+        taxNumber: buyer.taxNumber ?? "",
+        place: placeInWords(place, reader),
         currency,
-        `${rate / (million / 100)}%`,
-        money(same.reduce((sum, { net }) => sum + net, 0)),
-        ...taxes.map((name) => {
-          const amount = ofRate
-            .filter((tax) => tax.name === name)
-            .reduce((sum, tax) => sum + tax.amount, 0);
-          return money(amount);
-        }),
-        money(same.reduce((sum, { gross }) => sum + gross, 0)),
-        corrects.map((one) => one.number).join(", "),
-      ];
+        rate: `${rate / (million / 100)}%`,
+        net: money(same.reduce((sum, { net }) => sum + net, 0)),
+        total: money(same.reduce((sum, { gross }) => sum + gross, 0)),
+        corrects: corrects.map((one) => one.number).join(", "),
+      };
+      return columns.map((column) =>
+        typeof column === "string"
+          ? cells[column]
+          : money(taxTotal(ofRate.filter((tax) => tax.name === column.tax))),
+      );
     });
   });
-  const names = [
-    say("table.number"),
-    say("table.kind"),
-    say("table.date"),
-    say("table.issuer"),
-    say("table.issuerNumber"),
-    say("table.buyer"),
-    say("table.taxNumber"),
-    say("table.place"),
-    say("table.currency"),
-    say("table.rate"),
-    say("table.net"),
-    ...taxes,
-    say("table.total"),
-    say("table.corrects"),
-  ];
-  return toCsv([names, ...rows]);
+  return toCsv([headings, ...rows]);
 }
