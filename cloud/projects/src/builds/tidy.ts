@@ -37,21 +37,26 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   offered: Offered,
   needed: readonly string[],
 ) {
-  const [builds, stored] = yield* inventory(project);
+  const listed = yield* inventory(project);
+  const [builds, stored] = listed;
   const coming = [...filesOf(offered.manifest)].filter(([hash]) => !stored.has(hash));
   const bytes = sumOf(stored.values()) + sumOf(coming.map(([, { size }]) => size));
   if (builds.length <= mostOthers && bytes <= mostBytes) return stored;
   // A deployment or preview must not start using a build between the check and deletion.
-  return yield* holding(project, collect(project, offered, needed), "wait");
+  // During a deployment only the count limit can wait. Never skip the byte limit.
+  return yield* holding(
+    project,
+    collect(project, offered, needed, listed),
+    bytes <= mostBytes ? { contention: { skip: stored } } : {},
+  );
 });
 
 const collect = Effect.fnUntraced(function* (
   project: Project,
   offered: Offered,
   needed: readonly string[],
+  [builds, stored]: Effect.Success<ReturnType<typeof inventory>>,
 ) {
-  const [builds, stored] = yield* inventory(project);
-
   const { site, runtime } = yield* lookAt(project);
   const pinned = yield* Effect.forEach(
     yield* previewIds(project),

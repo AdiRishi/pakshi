@@ -33,8 +33,9 @@ const renewed = "15 seconds";
 const patience = "30 seconds";
 
 /** `false` if somebody else has it. */
-const claim = Effect.fnUntraced(function* (lease: LeaseFile, holder: string) {
+const claim = Effect.fnUntraced(function* (lease: LeaseFile, holder: string, existing = false) {
   const found = yield* lease.find;
+  if (existing && !found) return false;
   const now = yield* Clock.currentTimeMillis;
   if (found && found.value.holder !== holder && found.value.until > now) return false;
   // R2 lets only one of two writers replace the same object.
@@ -60,9 +61,14 @@ const giveBack = Effect.fnUntraced(function* (lease: LeaseFile, holder: string) 
 export const holding = Effect.fnUntraced(function* <A, E, R>(
   project: Project,
   work: Effect.Effect<A, E, R>,
-  contention: "return" | "wait" = "return",
+  options: {
+    readonly lease?: "offers" | "existing";
+    readonly contention?: "wait" | { readonly skip: A };
+  } = {},
 ) {
-  const lease = leaseOf(project);
+  const { contention } = options;
+  const lease =
+    options.lease === "offers" ? jsonObject(folderOf(project) + "offers", Lease) : leaseOf(project);
   const holder = randomUUID();
   const isBusy = new Later({ reason: "Something else works on this project now." });
   const hold = Effect.fnUntraced(
@@ -73,7 +79,7 @@ export const holding = Effect.fnUntraced(function* <A, E, R>(
     },
     Effect.timeoutOrElse({ duration: patience, orElse: () => Effect.fail(isBusy) }),
   );
-  const acquire = hold(claim);
+  const acquire = hold((file, owner) => claim(file, owner, options.lease === "existing"));
   if (contention === "wait")
     yield* acquire.pipe(
       Effect.retry({
@@ -82,7 +88,16 @@ export const holding = Effect.fnUntraced(function* <A, E, R>(
         schedule: Schedule.spaced("1 second"),
       }),
     );
-  else yield* acquire;
+  else if (contention) {
+    const acquired = yield* acquire.pipe(
+      Effect.as(true),
+      Effect.catchIf(
+        (error) => error === isBusy,
+        () => Effect.succeed(false),
+      ),
+    );
+    if (!acquired) return contention.skip;
+  } else yield* acquire;
   const keepHolding = hold(renew).pipe(Effect.delay(renewed), Effect.forever);
   return yield* Effect.raceFirst(work, keepHolding).pipe(
     Effect.provideService(LeaseHolder, holder),

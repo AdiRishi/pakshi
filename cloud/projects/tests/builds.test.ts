@@ -1,6 +1,10 @@
+import { setImmediate } from "node:timers/promises";
+
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { buildOf, openWalks, sha256 } from "./project.ts";
+import { fakeCloud } from "./fake-cloud.ts";
+import { buildOf, foundBy, openWalks, sha256 } from "./project.ts";
 
 it("asks for the files that it doesn't have in the right size", async () => {
   const walks = await openWalks();
@@ -60,4 +64,74 @@ it("never deploys a file that isn't what its hash says", async () => {
   });
   // The right one can take its place.
   expect(await walks.deploy(buildOf("one"))).toMatchObject({ status: "done" });
+});
+
+it("takes an upload while a deployment prevents history cleanup", async () => {
+  const walks = await openWalks();
+  const { build: older } = await walks.upload(buildOf("first"));
+  for (let i = 0; i < 8; i++) await walks.upload(buildOf(`earlier-${i}`));
+  await walks.wantBuild(buildOf("production"));
+  const next = buildOf("next");
+  const { cloud, project, account } = walks;
+  const offers: Awaited<ReturnType<typeof cloud.offerBuild>>[] = [];
+  account.before("/deploy/prepare", async () => {
+    offers.push(await cloud.offerBuild(project, next.manifest, []));
+  });
+  expect(await walks.converge()).toMatchObject({ status: "done" });
+  expect(offers[0]).toMatchObject({
+    status: "done",
+    missing: expect.arrayContaining([{ hash: sha256("next"), size: 4 }]),
+  });
+  expect(await cloud.listBuilds(project)).toMatchObject({
+    builds: expect.arrayContaining([older]),
+  });
+});
+
+it("keeps a reoffered build deployable when another upload retires old files", async () => {
+  const account = fakeCloud();
+  // Finish pending requests before the test clock advances the other upload by a second.
+  const { sleep } = account.clock;
+  account.clock.sleep = (duration) =>
+    Effect.andThen(
+      Effect.promise(() => setImmediate()),
+      sleep(duration),
+    );
+  const walks = await openWalks(account);
+  const first = buildOf("tea");
+  const { build } = await walks.upload(first);
+  for (let index = 0; index < 9; index++) await walks.upload(buildOf(`later-${index}`));
+  await Promise.all([walks.upload(buildOf("coffee")), walks.upload(first)]);
+  walks.want({
+    state: "online",
+    build,
+    runtime: await walks.cloud.previewRuntime(),
+    domain: null,
+    visitors: null,
+  });
+  foundBy(await walks.converge());
+  expect(await walks.page()).toMatchObject({ page: "tea" });
+});
+
+it("defers an oversized offer during deployment without dropping an identical accepted build", async () => {
+  const walks = await openWalks();
+  const { project, account, cloud } = walks;
+  const original = buildOf("tea");
+  const { build } = await walks.upload(original);
+  await walks.wantBuild(buildOf("production"));
+  // R2 reports sizes without reading file contents. Share the bytes for the 2 GB fixture.
+  const file = new Uint8Array(10_000_000);
+  for (let index = 0; index < 200; index++)
+    account.putObject(`projects/${project.id}/files/${sha256(String(index))}`, file);
+  const before = foundBy(await cloud.listBuilds(project)).builds;
+  const results: string[] = [];
+  account.before("/deploy/prepare", async () => {
+    for (const { manifest } of [original, buildOf("other")])
+      results.push((await cloud.offerBuild(project, manifest, [])).status);
+  });
+  foundBy(await walks.converge());
+  expect(results).toEqual(["later", "later"]);
+  expect(foundBy(await cloud.listBuilds(project)).builds).toEqual(before);
+  walks.wantAgain(build);
+  foundBy(await walks.converge());
+  expect(await walks.page()).toMatchObject({ page: "tea" });
 });

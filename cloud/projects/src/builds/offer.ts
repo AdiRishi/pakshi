@@ -3,6 +3,7 @@ import { type BuildManifest, encodeBuild, filesOf } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { writeObject } from "../account/bucket.ts";
+import { holding } from "../lease.ts";
 import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 import { buildKey, fileKey, readBuild } from "./store.ts";
@@ -64,9 +65,16 @@ export const offerBuild = Effect.fn("offerBuild")(function* (
 ) {
   yield* checkLimits(manifest);
   const { build, text } = yield* encodeBuild(manifest);
-  const known = yield* tidyBuilds(project, { build, manifest }, needed);
-  yield* writeObject(buildKey(project, build), new TextEncoder().encode(text));
-  return { build, missing: filesMissing(manifest, known) };
+  // Serialize inventory through publication with other offers, independently of deployments.
+  return yield* holding(
+    project,
+    Effect.gen(function* () {
+      const known = yield* tidyBuilds(project, { build, manifest }, needed);
+      yield* writeObject(buildKey(project, build), new TextEncoder().encode(text));
+      return { build, missing: filesMissing(manifest, known) };
+    }),
+    { lease: "offers", contention: "wait" },
+  );
 });
 
 /** Where a file goes that a build has, and how large it is. Nobody can upload anything else. */

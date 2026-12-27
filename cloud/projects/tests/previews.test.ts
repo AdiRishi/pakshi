@@ -295,3 +295,33 @@ it("limits active reviews per project and frees a place after cleanup", async ()
   foundBy(await walks.cloud.endPreview(walks.project, first.id));
   expect((await preview(walks, "eleven")).problem).toBeNull();
 });
+
+it("keeps both reviews usable while production deploys and another reviewer opens an inbox", async () => {
+  const walks = await openWalks();
+  const { project, cloud, account } = walks;
+  const first = await preview(walks, "tea");
+  const second = await preview(walks, "coffee");
+  await walks.wantBuild(buildOf("live"));
+  const answers: string[] = [];
+  account.before("/deploy/prepare", async () => {
+    account.before("/simulation/emails", async () => {
+      const link = await cloud.previewLink(project, second.id, "reviewer@school.example");
+      answers.push(link.status === "done" ? new URL(link.url).origin : link.status);
+    });
+    answers.push((await cloud.previewEmails(project, first.id, 0)).status);
+  });
+  foundBy(await walks.converge());
+  expect(answers).toEqual([second.studio, "done"]);
+});
+
+it("withholds an inbox reply when its review ends during the read", async () => {
+  const walks = await openWalks();
+  const { project, cloud, account } = walks;
+  const review = await preview(walks, "tea");
+  account.before("/simulation/emails", async () => {
+    await cloud.endPreview(project, review.id);
+  });
+  expect((await cloud.previewEmails(project, review.id, 0)).status).toBe("refused");
+  foundBy(await cloud.endPreview(project, review.id));
+  expect(account.databases.size).toBe(0);
+});

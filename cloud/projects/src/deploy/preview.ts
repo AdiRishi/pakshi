@@ -194,7 +194,9 @@ export const putPreview = Effect.fn("putPreview")(function* (
   record: PreviewRecord,
   bundled: string,
 ) {
-  const reserved = yield* holding(project, reserve(project, asked, record, bundled), "wait");
+  const reserved = yield* holding(project, reserve(project, asked, record, bundled), {
+    contention: "wait",
+  });
   const preview = environment(reserved.id);
   const { ready, label } = yield* holding(
     preview,
@@ -220,28 +222,46 @@ export const putPreview = Effect.fn("putPreview")(function* (
   return { ...ready, problem };
 });
 
-const active = Effect.fnUntraced(function* (project: Project, id: string) {
+const reviewing = Effect.fnUntraced(function* <A, E, R>(
+  project: Project,
+  id: string,
+  read: (preview: Project) => Effect.Effect<A, E, R>,
+) {
   const preview = environment(id);
-  const until = (yield* claimOf(project, id).read) && (yield* expires(preview).read);
-  if (!until || until <= (yield* Clock.currentTimeMillis))
-    return yield* new ProjectRefused({ reason: "This preview is no longer available." });
-  return preview;
+  const ended = new ProjectRefused({ reason: "This preview is no longer available." });
+  if (!(yield* claimOf(project, id).read)) return yield* ended;
+  const checkActive = Effect.gen(function* () {
+    const until = yield* expires(preview).read;
+    if (!until || until <= (yield* Clock.currentTimeMillis)) return yield* ended;
+  });
+  return yield* holding(
+    preview,
+    Effect.gen(function* () {
+      yield* checkActive;
+      const result = yield* read(preview);
+      // Withdrawal closes access before cleanup can acquire the lease.
+      yield* checkActive;
+      return result;
+    }),
+    { lease: "existing", contention: "wait" },
+  );
 });
 
 export const previewLink = (project: Project, id: string, email: string) =>
-  holding(
+  reviewing(
     project,
-    Effect.gen(function* () {
-      const open = yield* openRuntime(yield* active(project, id));
+    id,
+    Effect.fnUntraced(function* (preview) {
+      const open = yield* openRuntime(preview);
       return yield* open().linkForOwner(email);
     }),
   );
 
 export const previewEmails = (project: Project, id: string, skip: number) =>
-  holding(
+  reviewing(
     project,
-    Effect.gen(function* () {
-      const preview = yield* active(project, id);
+    id,
+    Effect.fnUntraced(function* (preview) {
       const headers = orderHeaders(yield* keyFor(preview, "everything"));
       const client = yield* HttpApiClient.make(SimulationApi, {
         baseUrl: yield* studioAddress(preview),
