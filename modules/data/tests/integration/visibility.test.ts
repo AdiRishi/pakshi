@@ -1,0 +1,124 @@
+import type { CollectionDefinition } from "@repo/definition";
+import { assert, expect, it } from "vitest";
+
+import type { Row } from "../../src/contract/index.ts";
+import { collection, openSite, signedInAs, siteOf } from "../site.ts";
+
+const languages = ["en", "fr"] as const;
+const visitor = signedInAs(null);
+const words = { kind: "text", translated: true } as const;
+
+async function prepareCourse(courses: CollectionDefinition, values: Row) {
+  const site = await openSite(siteOf({ courses }, { languages }));
+  const { id } = await site.call(
+    "drafts.save",
+    { collection: "courses", by: null, language: "en", withPrivate: false, values },
+    { staff: null },
+  );
+  assert(typeof id === "string");
+  const page = { collection: "courses", id };
+  const draft = () => site.staff("content.open", page);
+  const { state } = await draft();
+  assert.isNotNull(state);
+  let { revision } = state;
+  return {
+    draft,
+    edit: async (language: string, values: Row) => {
+      ({ revision } = await site.staff("content.save_draft", {
+        ...page,
+        language,
+        values,
+        revision,
+        seo: null,
+      }));
+    },
+    publish: async () => {
+      ({ revision } = await site.staff("content.publish", { ...page, languages, revision }));
+    },
+    online: (language: string) => site.get("courses", id, { language }, visitor),
+    matching: async (language: string, where: Row) =>
+      (await site.list("courses", { language, where }, visitor)).items,
+  };
+}
+
+it("matches a translated prefix at the start of the title only", async () => {
+  const courses = collection(
+    "content",
+    { title: words, notice: { kind: "text", optional: true } },
+    { showIf: { notice: { title: { startsWith: "ecole" } } } },
+  );
+  const course = await prepareCourse(courses, { title: "Pottery at École Nord", notice: "July" });
+  await course.edit("fr", { title: "École de poterie" });
+  await course.publish();
+
+  expect(await course.matching("fr", { notice: "July" })).toMatchObject([{ notice: "July" }]);
+  expect(await course.matching("en", { notice: "July" })).toEqual([]);
+  expect(await course.online("en")).toMatchObject({ notice: null });
+});
+
+it("restores reordered booking sections and their translations when staff show the dates again", async () => {
+  const booking = {
+    button: { kind: "group", fields: { label: words, note: { ...words, optional: true } } },
+  } as const;
+  const courses = collection(
+    "content",
+    {
+      open: { kind: "boolean" },
+      days: { kind: "select", many: true, optional: true, options: ["Sat", "Sun"] },
+      sections: { kind: "blocks", optional: true, types: { booking } },
+      waitlist: { kind: "text", optional: true },
+    },
+    {
+      showIf: { days: { open: true }, sections: { days: { not: null } }, waitlist: { days: null } },
+    },
+  );
+  const glaze = { id: "glaze", type: "booking" };
+  const wheel = { id: "wheel", type: "booking" };
+  const button = { label: "Book now", note: "Bring an apron" };
+  const course = await prepareCourse(courses, {
+    open: true,
+    days: ["Sat"],
+    waitlist: "Join",
+    sections: [
+      { ...glaze, button },
+      { ...wheel, button },
+    ],
+  });
+  const frenchGlaze = {
+    ...glaze,
+    button: { label: "Réserver un atelier", note: "Tablier fourni" },
+  };
+  const frenchWheel = { ...wheel, button: { label: "Réserver un tour", note: "Tablier fourni" } };
+  await course.edit("fr", { sections: [frenchGlaze, frenchWheel] });
+  await course.publish();
+  expect(await course.online("fr")).toMatchObject({
+    sections: [frenchGlaze, frenchWheel],
+    waitlist: null,
+  });
+  expect(await course.matching("fr", { waitlist: "Join" })).toEqual([]);
+
+  await course.edit("fr", { open: false, sections: [{ ...wheel, button: { note: null } }, glaze] });
+  await course.publish();
+  expect(await course.matching("fr", { waitlist: "Join" })).toMatchObject([
+    { days: null, sections: [], waitlist: "Join" },
+  ]);
+  expect(await course.matching("fr", { days: { has: "Sat" } })).toEqual([]);
+  const moved = [{ ...wheel, button: { label: "Réserver un tour", note: null } }, frenchGlaze];
+  const draft = await course.draft();
+  expect(draft.languages.find((one) => one.language === "fr")?.values).toMatchObject({
+    days: ["Sat"],
+    sections: moved,
+  });
+
+  await course.edit("en", { open: true });
+  await course.publish();
+  expect(await course.matching("fr", { days: { has: "Sat" } })).toMatchObject([
+    { days: ["Sat"], sections: moved, waitlist: null },
+  ]);
+  expect(await course.online("en")).toMatchObject({
+    sections: [
+      { ...wheel, button },
+      { ...glaze, button },
+    ],
+  });
+});
