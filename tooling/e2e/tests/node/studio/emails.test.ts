@@ -12,6 +12,43 @@ import {
   staff,
 } from "./school";
 
+it("lets staff edit only the greeting of a visit confirmation and test it in French", async () => {
+  const page = await openStudio({ width: 1440, height: 900 });
+  await openPage(page, "Settings");
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: "Emails" }).click();
+  await main.getByRole("link", { name: "Visit confirmation" }).click();
+  await main.getByRole("link", { name: "French" }).click();
+
+  const greeting = main.getByRole("textbox", { name: "First sentences" });
+  await expect(greeting).toHaveValue("Bonjour {parent} et {child}");
+  await expect(main.getByRole("textbox")).toHaveCount(1);
+  await greeting.fill("Bienvenue ");
+  await main.getByRole("button", { name: "child" }).click();
+  await page.keyboard.type(" et ");
+  await main.getByRole("button", { name: "parent" }).click();
+  await page.keyboard.type(" !");
+  const preview = main.frameLocator("iframe");
+  await expect(
+    preview.getByRole("paragraph").filter({ hasText: "Bienvenue Lou et Jo !" }),
+  ).toBeVisible();
+  await expect(preview.getByRole("paragraph").filter({ hasText: /Places\s*2/u })).toBeVisible();
+  await page.getByRole("button", { name: "Send it to myself" }).click();
+  await expect(messagesOn(page).getByText(/local inbox/u)).toBeVisible();
+  await settle();
+  const sent = (await emails()).find(({ subject }) => subject === "Votre visite");
+  expect(sent?.text).toContain("Bienvenue Lou et Jo !");
+  expect(sent?.text).toContain("Places\n2");
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(messagesOn(page).getByText("Email saved")).toBeVisible();
+  const { languages } = await staff.call("email.open", { id: "site.visit.confirmed@3" });
+  expect(languages.map(({ language, texts }) => [language, texts])).toEqual([
+    ["en-GB", {}],
+    ["fr", { opening: "Bienvenue {child} et {parent} !" }],
+  ]);
+});
+
 it("puts an email into the words of the staff, and buyers get those", async () => {
   const { small } = await addJumper("Autumn jumper", 5);
   const page = await openStudio({ width: 1440, height: 900 });

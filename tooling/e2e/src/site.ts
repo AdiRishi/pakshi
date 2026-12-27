@@ -6,7 +6,32 @@ export const site = defineSite({
   name: "Mill Street School",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
-  email: { from: "office@millstreet.example" },
+  email: {
+    from: "office@millstreet.example",
+    messages: {
+      "visit.confirmed": {
+        title: "Visit confirmation",
+        when: "A family books a visit.",
+        revision: 3,
+        editable: ["opening"],
+        example: { parent: "Jo", child: "Lou", seats: 2 },
+        defaults: {
+          "en-GB": {
+            subject: "Your visit",
+            heading: "Confirmed",
+            opening: "Hello {parent} and {child}",
+            facts: { parent: "Name", child: "Name", seats: "Seats" },
+          },
+          fr: {
+            subject: "Votre visite",
+            heading: "Visite confirmée",
+            opening: "Bonjour {parent} et {child}",
+            facts: { parent: "Parent", child: "Enfant", seats: "Places" },
+          },
+        },
+      },
+    },
+  },
   accounts: {
     join: "anyone",
     signInWith: ["email"],
