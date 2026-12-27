@@ -152,7 +152,6 @@ const planPayment = ({ lastPayment }: Subscription) => lastPayment ?? crypto.ran
 const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: KnownBuyer) {
   const { payments, note } = yield* Books;
   const { extension, visitor } = yield* Call;
-  yield* checkCurrency(sale);
   const purchases = (sale.for || sale.bill !== null ? [null] : purchasersOf(buyer)).flatMap(
     (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
   );
@@ -161,9 +160,12 @@ const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: Kno
   const findKnown = knownPayments(names, sale, buyer);
   const known = yield* findKnown;
   const settled = known.find((payment) => answersAgain(payment, sale));
+  const opened = known.find(({ state }) => state === "open") ?? null;
+  const verifyCurrency = checkCurrency(sale, opened);
+  // Reject a conflict before closing a checkout. Another bill can open while the bank answers.
+  if (settled || opened) yield* verifyCurrency;
   if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled) };
 
-  const opened = known.find(({ state }) => state === "open") ?? null;
   // A record has one bill of a name, whoever pays. Starting it again takes it from nobody.
   const isOthers =
     opened !== null &&
@@ -207,6 +209,7 @@ const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: Kno
   const save = transaction(
     Effect.gen(function* () {
       if (!isUnchanged(known, yield* findKnown)) return false;
+      yield* verifyCurrency;
       if (kept) {
         const { version: _, ...terms } = row;
         yield* payments.update(row.id, terms);
@@ -297,16 +300,15 @@ const isUnchanged = (before: readonly Payment[], now: readonly Payment[]) =>
 const readCurrency = rowsOf(Schema.Struct({ currency: Schema.String }));
 
 /** Everything for one record is paid in one currency, so that it can be added up. */
-const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
+const checkCurrency = Effect.fnUntraced(function* (sale: Sale, replacing: Payment | null) {
   if (!sale.for) return;
   const { sql } = yield* Books;
-  const { collection, id } = sale.for;
   const [other] = yield* readCurrency(sql`SELECT currency FROM payments
-    WHERE state IN ('processing', 'paid') AND currency <> ${sale.amount.currency}
-      AND ${moneyOf(sql, { collection, id })} LIMIT 1`);
+    WHERE state <> 'closed' AND id IS NOT ${replacing?.id ?? null}
+      AND currency <> ${sale.amount.currency} AND ${moneyOf(sql, sale.for)} LIMIT 1`);
   if (other)
     return yield* invalid(
-      `This record was paid in ${other.currency}, so it can't have a payment in ${sale.amount.currency}.`,
+      `This record already has a payment in ${other.currency}, so it can't have one in ${sale.amount.currency}.`,
       "Use the same currency for everything that is paid for one record.",
     );
 });
