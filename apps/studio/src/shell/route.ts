@@ -21,6 +21,7 @@ export const rootRoute = createRootRoute({
 export const shellRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "studio",
+  validateSearch: z.object({ standard: z.catch(z.optional(z.literal(true)), undefined) }),
   component: Shell,
   errorComponent: Crash,
 });

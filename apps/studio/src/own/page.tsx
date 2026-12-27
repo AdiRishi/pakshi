@@ -1,13 +1,15 @@
 import { Empty, Loaded, Page, useColorScheme, useUi } from "@repo/ui";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import * as z from "zod/mini";
 
 import { api } from "../api.ts";
 import { inLanguages, useWords } from "../i18n/words.ts";
+import { forgetWay } from "../lists/way.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useMe } from "../shell/me.ts";
+import { linkTo, type MenuItem } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useSite } from "../shell/site.ts";
 import { actionRequest, RequestedAction, type ActionRequest } from "./action.tsx";
@@ -18,10 +20,12 @@ import frameUrl from "./frame.tsx?worker&url";
 const route = getRouteApi("/studio/own/$page");
 const words = inLanguages({
   en: {
+    standard: "Standard view",
     invalid: "The page sent an invalid query. Check the filters and try again.",
     failed: "The site's page couldn't load. You can still use the rest of Studio.",
   },
   fr: {
+    standard: "Vue standard",
     invalid: "La requête de la page est incorrecte. Vérifiez les filtres et réessayez.",
     failed: "La page du site n'a pas pu se charger. Le reste de Studio reste disponible.",
   },
@@ -62,7 +66,19 @@ export function OwnPage() {
   return <SitePage name={page} />;
 }
 
-export function SitePage({ name }: { name: string }) {
+function listOf({ page, link }: MenuItem) {
+  if (page === "orders") return "orders.list";
+  if (page === "payments") return "money.payments";
+  if (page === "people") return "accounts";
+  return link.params?.["collection"];
+}
+
+export function SitePage({ name, replaces }: { name: string; replaces?: MenuItem }) {
+  const text = useWords(words);
+  const list = replaces && listOf(replaces);
+  useEffect(() => {
+    if (list) forgetWay(list);
+  }, [list]);
   const { pages } = useSite();
   const page = pages.find((one) => one.name === name);
   const query = useQuery({
@@ -77,8 +93,9 @@ export function SitePage({ name }: { name: string }) {
   const { permissions } = useMe();
   if (!page) return <NotFound />;
   const title = typeof page.label === "string" ? page.label : page.label[language];
+  const standard = replaces && <Link {...linkTo(replaces)} search={{ standard: true }} />;
   return (
-    <Page title={title}>
+    <Page title={title} actions={standard ? [{ label: text.standard, link: standard }] : []}>
       <Loaded from={query}>
         {(data) => (
           <Frame

@@ -90,6 +90,12 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   await expect(inside.getByText("Private frame")).toBeVisible();
   const appointments = new URL("/studio/records/appointments", studio);
   await expect(page).toHaveURL(appointments.href);
+  await page.goto(appointments.href + "?source=reminder");
+  await expect(inside.getByText("Private frame")).toBeVisible();
+  await page.getByRole("link", { name: "Standard view" }).click();
+  await expect(page.getByRole("heading", { name: "Appointments" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Appointments" })).toBeVisible();
   await page.goto(appointments.href + "?q=Nora");
   await expect(page.getByRole("heading", { name: "Appointments" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");

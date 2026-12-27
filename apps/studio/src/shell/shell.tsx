@@ -114,7 +114,7 @@ function Opened() {
       <ManyWorks />
       {/* Without it, the menu would go away while the file of a page loads. */}
       <Suspense fallback={<PageLoads />}>
-        {!isHere ? <NotFound /> : replacement ? <SitePage name={replacement} /> : <Outlet />}
+        {!isHere ? <NotFound /> : replacement ? <SitePage {...replacement} /> : <Outlet />}
       </Suspense>
     </Frame>
   );

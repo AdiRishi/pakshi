@@ -8,7 +8,6 @@ import type { Place, PlaceGroup } from "@repo/ui";
 import {
   Link,
   trimPathRight,
-  useLocation,
   useMatches,
   useRouter,
   type AnyRoute,
@@ -161,7 +160,6 @@ function useItemsFor(context: PageContext) {
     );
     const all = parts.flatMap((part) => items.filter((item) => item.part === part));
     const first = findPage(all, context.site.opensOn);
-    if (!context.site.replace.length) return { all, first, items: all };
 
     // A site can still name the custom page explicitly in a role's menu or landing page.
     const destinations = new Map(all.map((item) => [item, item]));
@@ -227,12 +225,16 @@ export const useMenu = () => useMenuFor(usePageContext());
 export function useMenuFor(context: PageContext) {
   const { items, all, first } = useItemsFor(context);
   const router = useRouter();
-  const { pathname, search } = useLocation();
+  const current = useMatches({ select: (matches) => matches.at(-1) });
+  const pathname = trimPathRight(current?.pathname ?? "/");
   const pathTo = (item: MenuItem) => router.buildLocation(linkTo(item)).pathname;
-  const replacement = Object.keys(search).some((key) => key !== "as")
+  // Only options accepted by this route open its standard view. Role preview applies to both.
+  const standard = Object.entries(current?._strictSearch ?? {}).some(
+    ([key, value]) => key !== "as" && value !== undefined,
+  );
+  const replaced = standard
     ? undefined
-    : items.find((item) => item.replacement && pathTo(item) === trimPathRight(pathname))
-        ?.replacement;
+    : items.find((item) => item.replacement && pathTo(item) === pathname);
   const { allProducts, daily, website, reports } = useWords(words);
   const names = usePageNames();
 
@@ -301,7 +303,7 @@ export function useMenuFor(context: PageContext) {
   // Closing the only group would hide most of what this person has.
   const hasOneGroup = places.filter((place) => "places" in place).length === 1;
   return {
-    replacement: replacement?.page,
+    replacement: replaced?.replacement && { name: replaced.replacement.page, replaces: replaced },
     firstPageName: first?.label ?? names.home,
     places: places.map((place) =>
       "places" in place && hasOneGroup ? { ...place, startsOpen: true } : place,
