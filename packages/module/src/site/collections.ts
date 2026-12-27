@@ -15,10 +15,10 @@ export type Rule = string | readonly string[];
 
 /** `made` says who writes: staff, your code or visitors. It decides which methods exist. */
 export interface Collection<
-  Made extends "content" | "single" | "records" | "form",
-  F extends Fields,
-  Unique extends readonly Rule[],
-  Owned extends boolean,
+  M extends Made = Made,
+  F extends Fields = Fields,
+  Unique extends readonly Rule[] = readonly Rule[],
+  Owned extends boolean = boolean,
   Capacity = {},
   Staff extends string = string,
   HasPage extends boolean = boolean,
@@ -29,7 +29,7 @@ export interface Collection<
   /** True when everybody reads what staff have approved, and `"latest"` for the versions of `.latest`. */
   Moderated extends boolean | "latest" = boolean | "latest",
 > {
-  readonly made: Made;
+  readonly made: M;
   readonly fields: F;
   readonly unique: Unique;
   readonly owned: Owned;
@@ -40,7 +40,7 @@ export interface Collection<
   readonly shared: Shared;
   readonly moderated: Moderated;
 }
-type Made = "content" | "single" | "records" | "form";
+export type Made = "content" | "single" | "records" | "form";
 
 /** Leaves `unique`, `owned` and `capacity` out, for the same reason as in `Fields`. */
 export type Collections = {
@@ -103,7 +103,7 @@ type AccountName<F extends Fields> = {
   string;
 /** One value that can be compared: no lists, and no money. */
 type Single<F extends Fields> = {
-  [K in Scalar<F>]: F[K] extends Field<infer Kind, infer V, any, any, any, any, any>
+  [K in Scalar<F>]: F[K] extends Field<infer Kind, infer V, unknown>
     ? Kind extends "money"
       ? never
       : V extends readonly unknown[]
@@ -144,8 +144,8 @@ type Special =
   | File
   | Blob
   | bigint
-  | Map<any, any>
-  | Set<any>
+  | Map<unknown, unknown>
+  | Set<unknown>
   | ((...given: never[]) => void);
 type IsSpecial<V> = NonNullable<V> extends infer X ? (X extends Special ? true : never) : never;
 /** Whether a value has something that isn't JSON. It looks two levels deep, because a type can hold itself. */
@@ -163,7 +163,7 @@ type SpecialIn<V> =
           : never);
 /** The same as a sentence, for a `field.json`. */
 type NotJson<K, X> =
-  X extends Field<"json", infer V, any, any, any, any, any>
+  X extends Field<"json", infer V, unknown>
     ? [NotPlain<V>] extends [never]
       ? never
       : `${K & string} keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().`
@@ -243,7 +243,7 @@ type OneProblem<M extends Made, F, K extends keyof F, HasPage, Staff, StaffAsk> 
       ? "Pakshi keeps the answers to staff's questions here. Choose another name."
       : OtherProblem<M, F, K, Staff>;
 type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
-  | (F[K] extends ReferenceField<any, any, any>
+  | (F[K] extends ReferenceField
       ? K extends `${string}Id` | `${string}Ids`
         ? never
         : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`

@@ -1,5 +1,5 @@
 import type { Problem } from "./advice.ts";
-import type { Collection, Collections, Scalar } from "./collections.ts";
+import type { Collection, Collections, Made, Rule, Scalar } from "./collections.ts";
 import type { Without } from "./field-values.ts";
 import type { New, Ordered, Read, Simplify, Where } from "./field-values.ts";
 import type { Field, Fields, ReferenceField } from "./fields.ts";
@@ -82,8 +82,7 @@ export type Latest<C> =
     infer V,
     infer G,
     infer K,
-    infer S,
-    any
+    infer S
   >
     ? Collection<M, F, U, O, Q, V, G, K, S, "latest">
     : never;
@@ -97,7 +96,7 @@ export type Approved<C, A> = A extends "visitor"
       infer Q,
       infer V,
       infer G,
-      any,
+      boolean,
       infer S,
       true
     >
@@ -110,13 +109,13 @@ export type ReadOne<C, P extends boolean, Language = string, Whole extends boole
   C extends Collection<
     infer M,
     infer F,
-    any,
+    readonly Rule[],
     infer O,
-    any,
-    any,
+    unknown,
+    string,
     infer G,
     infer Kept,
-    any,
+    boolean,
     infer Version
   >
     ? Simplify<
@@ -144,12 +143,11 @@ type SystemWhere<M, O> = M extends "content" | "single"
       (O extends true ? { readonly accountId?: OneOf | null | { readonly not: null } } : unknown);
 /** What a filter of one collection can have, without what its references point at. */
 type LineOf<C> =
-  C extends Collection<infer M, infer F, any, infer O>
-    ? Where<F> & SystemWhere<M, O> & CantFilter<F>
+  C extends Collection<infer M, infer F>
+    ? Where<F> & SystemWhere<M, C["owned"]> & CantFilter<F>
     : never;
 /** For whatever looks at one record alone, such as `if`. */
-export type WhereOf<C> =
-  C extends Collection<any, infer F, any, any> ? LineOf<C> & FilterById<F> : never;
+export type WhereOf<C> = C extends Collection<Made, infer F> ? LineOf<C> & FilterById<F> : never;
 /** `courseId` is called `course` where its entry is meant, and `topicIds` are `topics`. */
 type NameOfReference<K> = K extends `${infer Name}Ids`
   ? `${Name}s`
@@ -167,21 +165,10 @@ export type Actor = "visitor" | "business";
 /** Content is for everybody, and of the rest a visitor reads their own. */
 type MayRead<A, C> = A extends "business"
   ? true
-  : C extends Collection<
-        infer M,
-        any,
-        any,
-        infer O,
-        any,
-        any,
-        any,
-        any,
-        infer Shared,
-        infer Moderated
-      >
+  : C extends Collection<infer M, Fields, readonly Rule[], boolean, unknown>
     ? M extends "content" | "single"
       ? true
-      : true extends O | Shared | Moderated
+      : true extends C["owned" | "shared" | "moderated"]
         ? true
         : false
     : false;
@@ -201,8 +188,8 @@ export type ShopProducts = "shop/products";
 /** Follows a reference, as in `{ course: { level: "beginner" } }`. */
 type Through<D extends Collections, F extends Fields, A> = {
   readonly [
-    K in keyof F as F[K] extends ReferenceField<any, any, any> ? NameOfReference<K> : never
-  ]?: F[K] extends ReferenceField<infer To, any, any>
+    K in keyof F as F[K] extends ReferenceField ? NameOfReference<K> : never
+  ]?: F[K] extends ReferenceField<infer To>
     ? To extends ShopProducts
       ? Problem<`Nothing filters by what is in a product. Filter by ${K & string}.`>
       : MayRead<A, D[To]> extends true
@@ -211,7 +198,7 @@ type Through<D extends Collections, F extends Fields, A> = {
     : never;
 };
 type Line<D extends Collections, C, A> =
-  C extends Collection<any, infer F, any, any>
+  C extends Collection<Made, infer F>
     ? Omit<LineOf<C>, NotTheirs<A, C>> &
         (C extends { readonly moderated: "latest" }
           ? { readonly moderation?: ModerationState }
@@ -289,7 +276,7 @@ type FilterById<F extends Fields, Kind extends string = "reference" | "account">
   ]?: Problem<`Filter by ${K}.`>;
 };
 export type OrderOf<C> =
-  C extends Collection<infer M, infer F, any, any>
+  C extends Collection<infer M, infer F>
     ? {
         readonly [
           K in
@@ -312,22 +299,18 @@ export type KeyOf<C, A> = A extends "visitor"
     : Without<AnyKeyOf<C>, "accountId">
   : AnyKeyOf<C>;
 type AnyKeyOf<C> =
-  C extends Collection<any, infer F, infer U, infer O>
+  C extends Collection<Made, infer F>
     ? | { readonly id: string }
       | {
-          [K in keyof F]: F[K] extends Field<"slug" | "privateLink", any, any, any, any, any>
+          [K in keyof F]: F[K] extends Field<"slug" | "privateLink">
             ? { readonly [Q in K]: string }
             : never;
         }[keyof F]
-      | {
-          [I in keyof U]: U[I] extends readonly string[]
-            ? KeyFields<F, O, U[I][number]>
-            : KeyFields<F, O, U[I] & string>;
-        }[number]
+      | RuleOf<C>
     : never;
 /** The keys of the `unique` rules. A private link finds a record, and never makes one. */
 type RuleOf<C> =
-  C extends Collection<any, infer F, infer U, infer O>
+  C extends Collection<Made, infer F, infer U, infer O>
     ? {
         [I in keyof U]: U[I] extends readonly string[]
           ? KeyFields<F, O, U[I][number]>
@@ -377,10 +360,10 @@ type Pointed<
 
 /** `roomId` can bring `room`, and `authorIds` can bring `authors`. */
 export type Included<D extends Collections, C, O extends Others, Language, A> =
-  C extends Collection<any, infer F, any, infer Owned>
+  C extends Collection<Made, infer F, readonly Rule[], infer Owned>
     ? {
         readonly [
-          K in keyof F as F[K] extends ReferenceField<infer To, infer Many, any>
+          K in keyof F as F[K] extends ReferenceField<infer To, infer Many>
             ? [Pointed<D, To, O, Language, A>] extends [never]
               ? never
               : K extends `${infer Name}Id`
@@ -391,7 +374,7 @@ export type Included<D extends Collections, C, O extends Others, Language, A> =
                   ? `${Name}s`
                   : never
             : never
-        ]: F[K] extends ReferenceField<infer To, infer Many, any>
+        ]: F[K] extends ReferenceField<infer To, infer Many>
           ? Many extends true
             ? readonly Pointed<D, To, O, Language, A>[]
             : Pointed<D, To, O, Language, A> | null
