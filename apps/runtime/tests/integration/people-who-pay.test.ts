@@ -299,6 +299,64 @@ it("keeps a guest's paid course and notes on the existing app account after veri
   expect(await canOpen({ ...verified, email: "new@home.example" })).toEqual({ ok: true });
 });
 
+it("keeps a guest journal in the owner's export when the school removes journals before verification", async () => {
+  const school = await openSite({
+    ...appSchool,
+    collections: {
+      ...appSchool.collections,
+      journals: {
+        made: "records",
+        owned: true,
+        whenAccountDeleted: "delete",
+        fields: { entry: { kind: "text", private: true } },
+      },
+    },
+  });
+  const staff = await openAsOwner();
+  const ines = { id: "user_ines", email: "ines@school.example", emailVerified: false };
+  const lou = { id: "user_lou", email: "lou@home.example", emailVerified: true };
+  const sync = async (user: typeof ines, release: number) => {
+    const response = await askAsSite("accounts.sync", user, null, null, release);
+    const { ok } = await response.json<{ ok: { id: string } }>();
+    return ok.id;
+  };
+  const inesId = await sync(ines, school);
+  const louId = await sync(lou, school);
+  const course = await buyCourse(staff, ines.email);
+  const { items } = await staff.call("accounts.list", { search: ines.email, cursor: null });
+  const guest = items.find((person) => !person.hasAccount);
+  assert.isDefined(guest);
+  const write = (accountId: string, entry: string) =>
+    staff.call("records.create", {
+      collection: "journals",
+      id: crypto.randomUUID(),
+      values: { accountId, entry },
+    });
+  await write(guest.id, "First ride");
+  await write(louId, "Jump practice");
+
+  const retired = await openSite(appSchool);
+  const verified = { ...ines, emailVerified: true };
+  expect(await sync(verified, retired)).toBe(inesId);
+  await sync({ ...verified, email: "ines@home.example" }, retired);
+  await sync({ ...lou, email: ines.email }, retired);
+
+  const copy = async (id: string) => {
+    const { version } = await staff.call("accounts.open", { id });
+    return (await staff.call("accounts.copy", { id, version })).data;
+  };
+  expect(await copy(inesId)).toMatchObject({
+    person: { userId: ines.id, email: "ines@home.example" },
+    records: { journals: [{ fields: { entry: "First ride" } }] },
+    payments: [{ id: course }],
+  });
+  expect(await copy(louId)).toMatchObject({
+    person: { userId: lou.id, email: ines.email },
+    records: { journals: [{ fields: { entry: "Jump practice" } }] },
+    payments: [],
+  });
+});
+
 it("includes every merged guest ID in backup erasures when the app deletes a user", async () => {
   await openSite(appSchool);
   const staff = await openAsOwner();
