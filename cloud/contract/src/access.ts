@@ -79,6 +79,7 @@ export class CurrentProject extends Context.Service<
     readonly id: string;
     readonly name: string;
     readonly teamId: string;
+    readonly offerId: string | null;
     readonly actor: Actor;
     readonly right: Right;
   }

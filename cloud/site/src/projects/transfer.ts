@@ -1,11 +1,11 @@
-import { isAllowed, Refused } from "@repo/cloud-contract";
+import { isAllowed, Refused, type Right } from "@repo/cloud-contract";
 import type { RecordOf } from "pakshi";
 
 import { endKeysLeftIn, listKeys } from "../command/keys";
-import { asLongAsAllowed, noteIn } from "../deeds/note";
+import { noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
 import { type Asked, findStanding, type listTeams, onlyWith } from "../people/people";
-import { hasChanged, save } from "../people/save";
+import { type By, hasChanged, save } from "../people/save";
 import { limitTo } from "../platform";
 import { site } from "../site";
 import { dropPreview, previewIsOver } from "./previews";
@@ -16,7 +16,7 @@ import { emailMoved, emailOffer } from "./transfer-emails";
 // Studio stay as they are.
 
 /** The record of a project that no other team can take over. */
-export const noOffer = { offeredToId: null, offeredBy: null } as const;
+export const noOffer = { offeredToId: null, offerId: null } as const;
 
 /** Where a lead of the other team takes a project over. */
 const takeAddress = (name: string) => site.url(`/sites/${name}/take`);
@@ -35,32 +35,28 @@ export async function transferProject(project: Asked, name: string) {
   const url = takeAddress(project.name);
   const there = await findStanding(actor.accountId, team.id);
   if (there && isAllowed(there.role, "lead")) {
-    await moveProject({ ...project, version }, team, project);
+    await moveProject({ ...project, version }, team, project.right, there);
     return { team: team.name, hasMoved: true, url };
   }
   await save(project, (data) => {
+    const offerId = noteIn(data, actor, { what: "site.offered", project, about: team.name });
     data.projects.update(
       project.id,
-      { offeredToId: team.id, offeredBy: actor.accountId },
+      { offeredToId: team.id, offerId },
       { if: { teamId, takenOffline: false, dataGoesAt: null } },
     );
-    noteIn(data, actor, { what: "site.offered", project, about: team.name });
   });
   for (const to of await listLeads(team.id))
     await emailOffer({ to, by: actor.email, project: project.name, team: team.name, url });
   return { team: team.name, hasMoved: false, url };
 }
 
-export async function cancelOffer(project: Asked) {
-  const { offeredToId } = (await site.system.data.projects.get({ id: project.id })) ?? {};
-  if (!offeredToId) return;
-  await asLongAsAllowed(project, () =>
-    site.system.batch((data) => {
-      onlyWith(data, project.right);
-      data.projects.update(project.id, noOffer);
-      noteIn(data, project.actor, { what: "site.offer_ended", project });
-    }),
-  );
+export async function cancelOffer(project: Asked, offerId: string | null) {
+  if (offerId === null) return;
+  await save(project, (data) => {
+    data.projects.update(project.id, noOffer, { if: { teamId: project.teamId, offerId } });
+    noteIn(data, project.actor, { what: "site.offer_ended", project });
+  });
 }
 
 type Offered = RecordOf<typeof site.system.data.projects>;
@@ -70,13 +66,15 @@ type Offered = RecordOf<typeof site.system.data.projects>;
  * their deploy keys do. Otherwise a project could still leave with a friend of theirs.
  */
 export async function findOffer(project: Offered) {
-  const { offeredToId, offeredBy, takenOffline, dataGoesAt } = project;
-  if (offeredToId === null || offeredBy === null || takenOffline || dataGoesAt) return null;
-  const [to, by] = await Promise.all([
+  const { offeredToId, offerId, takenOffline, dataGoesAt } = project;
+  if (offeredToId === null || offerId === null || takenOffline || dataGoesAt) return null;
+  const [to, deed] = await Promise.all([
     site.system.data.teams.get({ id: offeredToId }),
-    findStanding(offeredBy, project.teamId),
+    site.system.data.deeds.get({ id: offerId }),
   ]);
-  return to && by && isAllowed(by.role, "lead") ? { to, by } : null;
+  if (!to || !deed?.person || deed.team !== project.teamId) return null;
+  const by = await findStanding(deed.person, project.teamId);
+  return by && isAllowed(by.role, "lead") ? { id: offerId, to, by } : null;
 }
 
 /** What other teams want to give to those that somebody leads. */
@@ -101,29 +99,31 @@ export async function findOfferFor(accountId: string, name: string) {
   return standing && isAllowed(standing.role, "lead") ? { project, offer, standing } : null;
 }
 
-/** Moves the project to the team that it was offered to. `to` is the one that this person has read about. */
-export async function takeOver(accountId: string, name: string, to: string) {
+export async function takeOver(accountId: string, name: string, offerId: string) {
   const found = await findOfferFor(accountId, name);
-  if (found?.offer.to.id !== to) throw hasChanged();
+  if (found?.offer.id !== offerId) throw hasChanged();
   const { project, offer, standing } = found;
-  await moveProject(project, offer.to, standing);
+  await moveProject(project, offer.to, offer.by.right, standing);
 }
 
 /**
  * Moves a project, and leaves nobody of the earlier team a way in: its deploy keys and its preview end.
  */
 async function moveProject(
-  project: Pick<Offered, "id" | "name" | "teamId" | "version">,
+  project: Pick<Offered, "id" | "name" | "teamId" | "version" | "offerId">,
   team: { readonly id: string; readonly name: string },
-  { actor, right }: Pick<Asked, "actor" | "right">,
+  senderRight: Right,
+  recipient: By,
 ) {
-  const { id, name, teamId: from } = project;
+  const { id, name, teamId: from, version, offerId } = project;
+  const { actor } = recipient;
   const [keys, leads] = await Promise.all([listKeys(id), listLeads(from)]);
-  await save({ actor, right }, (data) => {
+  await save(recipient, (data) => {
+    onlyWith(data, senderRight);
     data.projects.update(
       id,
       { teamId: team.id, ...noOffer, ...previewIsOver() },
-      { if: { teamId: from, version: project.version } },
+      { if: { teamId: from, version, offerId } },
     );
     for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
     noteIn(data, actor, { what: "site.moved", project, about: team.name });

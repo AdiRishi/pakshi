@@ -35,6 +35,7 @@ export function noteIn(
   } as const;
   data.deeds.create(line, { id });
   if (project) data.projects.update(project.id, { changedAt: site.now(), lastDeedId: id });
+  return id;
 }
 
 /** Says how something ended that began. */

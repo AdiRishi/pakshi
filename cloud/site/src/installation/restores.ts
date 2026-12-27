@@ -1,3 +1,4 @@
+import { ignore } from "../data/refusals";
 import { listAllLeads } from "../people/members";
 import { openPlatform } from "../platform";
 import { noOffer } from "../projects/transfer";
@@ -33,8 +34,10 @@ export async function lookForRestore() {
 /** Somebody can have taken one back since, or have taken the project over. */
 async function endOffers() {
   const offered = { offeredToId: { not: null } };
-  for await (const { id } of site.system.data.projects.all({ where: offered }))
-    await site.system.data.projects.update(id, noOffer);
+  for await (const { id, offerId } of site.system.data.projects.all({ where: offered }))
+    await site.system.data.projects
+      .update(id, noOffer, { if: { offerId } })
+      .catch(ignore("condition"));
 }
 
 /** Tells every lead what they have to look at again. It is safe to repeat. */

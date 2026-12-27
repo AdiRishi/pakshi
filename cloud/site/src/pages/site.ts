@@ -67,7 +67,7 @@ export const openSite = query({
       isAdministrator: project.role === "administrator",
       team: { id: project.teamId, name: team?.name ?? "" },
       needsOwner: project.needsOwner,
-      offeredTo: offer?.to.name ?? null,
+      offer: offer && { id: offer.id, team: offer.to.name },
       deletedBy: deleter?.email ?? null,
       trouble: project.trouble,
       runtime: project.liveRuntime,
@@ -188,12 +188,16 @@ export const moveToTeam = action({
     ),
 });
 
+const reviewedOffer = { ...one, offerId: field.text() };
+
 export const keepInTeam = action({
   signedIn: true,
-  input: one,
+  input: reviewedOffer,
   refusals,
   run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () => cancelOffer(await openProjectFor(account, input.name, "lead"))),
+    orRefuse(refuse, async () =>
+      cancelOffer(await openProjectFor(account, input.name, "lead"), input.offerId),
+    ),
 });
 
 /** What a lead reads before their team takes a site over, or `null` for everybody else. */
@@ -206,8 +210,9 @@ export const openOffer = query({
     const { offer, project } = found;
     const { live, address } = await readState(project);
     return {
+      id: offer.id,
       by: offer.by.actor.email,
-      team: { id: offer.to.id, name: offer.to.name },
+      team: offer.to.name,
       isOnline: live !== null,
       host: new URL(address).host,
     };
@@ -216,10 +221,10 @@ export const openOffer = query({
 
 export const takeSite = action({
   signedIn: true,
-  input: { ...one, team: field.text() },
+  input: reviewedOffer,
   refusals,
-  run: async ({ input: { name, team }, account, refuse }) => {
-    await orRefuse(refuse, () => takeOver(account.id, name, team));
+  run: async ({ input: { name, offerId }, account, refuse }) => {
+    await orRefuse(refuse, () => takeOver(account.id, name, offerId));
     return go(`/sites/${name}`);
   },
 });

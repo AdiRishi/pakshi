@@ -137,8 +137,8 @@ export const site = defineSite({
           optional: true,
           whenDeleted: "clear",
         }),
-        /** Account of who offered it. */
-        offeredBy: field.text({ optional: true }),
+        /** The site.offered deed records who offered it and which team owned it. */
+        offerId: field.reference({ to: "deeds", optional: true }),
         /** Nobody who was removed before that is in its Studio. */
         staffCheckedAt: field.datetime(),
         /** Nobody is an owner in its Studio. */
