@@ -8,6 +8,7 @@ import {
   createRewinding,
   type DeployerPurpose,
   deployerFileOf,
+  readMigrationsSql,
   restoredTable,
   restoringTable,
   rewindingTable,
@@ -208,7 +209,14 @@ export async function fakeRuntime(
       const installed = hasTable(database, "pakshi_migrations");
       return Response.json({
         version: own,
-        migrations: installed ? supported.migrations : {},
+        migrations: installed
+          ? Object.fromEntries(
+              database.sql
+                .prepare(readMigrationsSql)
+                .all()
+                .map(({ module, number }) => [module, number]),
+            )
+          : {},
         rules: installed ? shopRules : { without: [], files: [], afterwards: [], withoutKey: [] },
         supported,
       });

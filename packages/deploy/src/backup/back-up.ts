@@ -332,6 +332,7 @@ export const backUp = Effect.fn("backUp")(
       takenAt,
       runtime: version,
       migrations,
+      requiredModules: Object.values(definition.modules ?? {}).map(({ id }) => id),
       source,
       hasPeople,
       missing,

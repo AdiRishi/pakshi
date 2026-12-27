@@ -16,6 +16,8 @@ export const Backup = Schema.Struct({
   takenAt: Schema.Int,
   runtime: Schema.String,
   migrations: Migrations,
+  /** Removed modules leave tables behind, but restoring the site does not need their code. */
+  requiredModules: Schema.Array(Schema.String),
   release: Schema.Int,
   /** Only the names. Their values aren't in the backup. */
   secrets: Schema.Struct({

@@ -167,16 +167,15 @@ const checkVersion = Effect.fnUntraced(function* (
   { migrations }: { readonly migrations: typeof Migrations.Type },
   backup: Backup,
 ) {
-  const missing = Object.keys(backup.migrations).filter((module) => !(module in migrations));
-  // Only a module by another author has a hyphen in its ID.
-  const added = missing.filter((module) => module.includes("-"));
-  if (added.length)
+  const missing = backup.requiredModules.filter((module) => !Object.hasOwn(migrations, module));
+  if (missing.length)
     return yield* new RestoreRefused({
-      reason: `The backup has the data of ${added.join(", ")}, and this site doesn't add that module. Add it to \`modules\` in src/site.ts, build the site again, and restore the backup then. You can take the module out afterwards.`,
+      reason: `The saved release uses ${missing.join(", ")}. Add the missing modules to \`modules\` in src/site.ts, build the site again, and restore the backup then.`,
     });
-  const isNewer = Object.entries(backup.migrations).some(
-    ([module, number]) => number > (migrations[module] ?? 0),
-  );
+  const isNewer = Object.entries(backup.migrations).some(([module, number]) => {
+    const supported = migrations[module];
+    return supported === undefined ? !module.includes("-") : number > supported;
+  });
   if (isNewer)
     return yield* new RestoreRefused({
       reason: `The backup is from a newer version of Pakshi, ${backup.runtime}, than this site would get. Update \`@pakshi/cli\`. On Pakshi Cloud, wait until it has that version.`,

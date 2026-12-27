@@ -32,9 +32,8 @@ const handlers = {
   workflows: [{ name: "remind", input: {} }],
 };
 
-async function openBusyShop(people = 2500) {
+async function openBusyShop(people = 2500, build = buildOf("shop", { handlers })) {
   const shop = openShop();
-  const build = buildOf("shop", { handlers });
   await shop.deploy(build, "new");
   const sql = databaseOf(shop.account, "shop");
   fillShop(sql, shop.account.files, people, build.definition);
@@ -99,6 +98,31 @@ it("keeps the previous backup if a deployment installs a module during the expor
   const copy = openShop(shop.account, "copy");
   await copy.restore(folder, buildOf("copy"));
   expect(await copy.page()).toMatchObject({ page: "copy" });
+});
+
+it("restores a site without reinstalling a module the owner removed", async () => {
+  const shop = await openBusyShop(5);
+  shop.sql.exec(`
+    INSERT INTO pakshi_migrations VALUES ('acme-bookings', 1, 'first');
+    CREATE TABLE acme_bookings_classes (title TEXT NOT NULL);
+    INSERT INTO acme_bookings_classes VALUES ('Watercolour')`);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const copy = openShop(shop.account, "copy");
+  await copy.restore(folder, buildOf("copy"));
+  expect(await copy.page()).toMatchObject({ page: "copy" });
+  const next = await copy.backUp(await openFolder());
+  expect(next.migrations["acme-bookings"]).toBe(1);
+});
+
+it("refuses a restore without a module the original site still uses", async () => {
+  const bookings = { id: "acme-bookings", package: "acme-bookings", options: {} };
+  const shop = await openBusyShop(5, buildOf("school", { modules: { bookings } }));
+  shop.sql.exec("INSERT INTO pakshi_migrations VALUES ('acme-bookings', 1, 'first')");
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const copy = openShop(shop.account, "copy");
+  await expect(copy.restore(folder, buildOf("copy"))).rejects.toThrow("acme-bookings");
 });
 
 const siteKey = "the key that only the object has";
