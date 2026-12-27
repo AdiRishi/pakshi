@@ -11,7 +11,7 @@ import type { Refusal } from "../refusal.ts";
 import type { PageAsked } from "./page.ts";
 
 /** Everything that a list finds for one question, as SQL. The list reads its pages from the same. */
-export interface Chosen extends Pick<PageAsked, "from" | "where" | "order"> {
+export interface Chosen extends Pick<PageAsked, "from" | "where" | "order" | "selectionRevision"> {
   /** The ID of each, as SQL. */
   readonly id: string;
   /** What changes whenever somebody changes it, as SQL. */

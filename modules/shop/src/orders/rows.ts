@@ -37,6 +37,7 @@ export const Taxes = Schema.fromJsonString(
 export const writeTaxes = Schema.encodeSync(Taxes);
 
 export const OrderRow = Schema.Struct({
+  revision: Schema.Int,
   id: Schema.String,
   secret: Schema.String,
   link: Schema.String,

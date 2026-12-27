@@ -8,18 +8,14 @@ import {
   mostCounted,
   readPage,
   rowsOf,
+  transaction,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 
 import type { Order } from "../contract/index.ts";
-import {
-  type ListedOrder,
-  type orders as contract,
-  type OrdersAsked,
-  orderStatuses,
-} from "../contract/orders.ts";
+import { type ListedOrder, type orders as contract, orderStatuses } from "../contract/orders.ts";
 import { waitingLabels } from "../couriers/rows.ts";
 import { havingAll } from "../finding/terms.ts";
 import { parcelsThatWait } from "../orders/parcels.ts";
@@ -51,7 +47,8 @@ export const hasStatus = (sql: SqlClient, ...statuses: readonly ListedOrder["sta
 export const needsBuyer = (sql: SqlClient) =>
   hasStatus(sql, "unpaid", "to_send", "part_sent", "to_collect", "ready");
 
-type Show = (typeof OrdersAsked.Type)["show"];
+type List = InputOf<typeof contract, "list">;
+type Show = List["show"];
 /**
  * What is true of the orders in each view. For the first three, SQLite looks into the small index of what
  * is still here, because it reads the same words there. The plus signs keep it from sorting all that was
@@ -86,7 +83,7 @@ const ordersTable: MoneyTable = {
 };
 
 /** All of them, for whoever chooses many. */
-export const chooseOrders = Effect.fnUntraced(function* (asked: typeof OrdersAsked.Type) {
+export const chooseOrders = Effect.fnUntraced(function* (asked: List) {
   const { sql } = yield* Database;
   const typed = asked.search?.trim() ?? "";
   const terms = orderTermsIn(typed);
@@ -97,7 +94,8 @@ export const chooseOrders = Effect.fnUntraced(function* (asked: typeof OrdersAsk
   });
   // Signs without a word find nothing.
   const isFound = typed && !terms.length ? sql`0` : where;
-  const wanted = sql`${sql.literal(views[asked.show])} AND ${isFound}`;
+  const selected = asked.ids ? isOneOf(sql, "id", asked.ids) : sql`1`;
+  const wanted = sql`${sql.literal(views[asked.show])} AND ${isFound} AND ${selected}`;
   const number = orderNumberIn(typed);
   const [named] = yield* sql<object>`SELECT 1 FROM shop_orders WHERE number = ${number}`;
   return yield* chooseIn(ordersTable, wanted, asked, {
@@ -107,13 +105,15 @@ export const chooseOrders = Effect.fnUntraced(function* (asked: typeof OrdersAsk
   });
 });
 
-export const listOrders = Effect.fn("orders.list")(function* (
-  asked: InputOf<typeof contract, "list">,
-) {
+export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
   const { sql } = yield* Database;
   const { search, show, where = {} } = asked;
   const chosen = yield* chooseOrders(asked);
-  const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
+  const { ids, nextCursor, total, seen } = yield* pageOfIds(
+    { ...chosen, selectionRevision: "revision" },
+    [show, search, where, asked.ids ?? null],
+    asked,
+  );
   const orders = inOrderOf(ids, yield* findOrders(isOneOf(sql, "id", ids)));
   const lines = yield* linesOf(ids);
   const receipts = yield* receiptsOf(ids);
@@ -135,7 +135,7 @@ export const listOrders = Effect.fn("orders.list")(function* (
     total,
     seen,
   };
-});
+}, transaction);
 
 const queues = ["to_send", "to_collect"] as const;
 const checkQueue = checkRows(

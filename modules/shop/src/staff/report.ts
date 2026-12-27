@@ -17,7 +17,7 @@ import {
   parcelsOf,
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
-import { hereOf, itemsIn, type LineRow, linesOf, type OrderRow } from "../orders/rows.ts";
+import { hereOf, itemsIn, type LineRow, linesOf, type OrderRow, statusOf } from "../orders/rows.ts";
 import { giveBack, takeStock } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { onlyIf, placedOrder, refuseWith, saveOnce } from "./refuse.ts";
@@ -218,6 +218,21 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
   // The courier has the money of what is delivered, and of nothing else.
   if (state === "delivered" && parcel.cash_payment === null) yield* takeCash(order, parcel, at);
   else if (state !== "delivered") yield* cashNeverCame(parcel);
+}, transaction);
+
+export const markDelivered = Effect.fn("orders.markDelivered")(function* ({
+  id,
+  revision,
+}: InputOf<typeof orders, "mark_delivered">) {
+  const order = yield* placedOrder(id);
+  if (order.revision !== revision || statusOf(order) !== "sent")
+    return yield* refused(forStaff.said("order.changed"));
+  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  if (parcels.some(({ state }) => state === "refused"))
+    return yield* refused(forStaff.said("parcel.refused"));
+  for (const parcel of parcels)
+    if (parcel.state === "sent")
+      yield* reportParcel({ id, parcel: parcel.number, state: "delivered" });
 }, transaction);
 
 /** Somebody has read that a parcel arrived after all. */

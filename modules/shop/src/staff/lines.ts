@@ -65,6 +65,7 @@ export const orderLine = (
   const waiting = toSendOf(order, lines);
   return {
     id: order.id,
+    revision: order.revision,
     number: order.number === null ? null : String(order.number),
     status: statusOf(order),
     missing: lines.reduce((sum, line) => sum + missingOf(line).missing, 0),

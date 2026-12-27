@@ -108,7 +108,12 @@ export const migrations: Migrations = [
       updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER,
       person_id TEXT, issuer_id TEXT,
       pay_by TEXT NOT NULL DEFAULT 'online', cash_unit INTEGER NOT NULL DEFAULT 1,
-      released_at INTEGER, paid_once INTEGER NOT NULL DEFAULT 0) STRICT`,
+      released_at INTEGER, paid_once INTEGER NOT NULL DEFAULT 0,
+      revision INTEGER NOT NULL DEFAULT 0) STRICT`,
+    // Recounting parcels writes fulfilment_state even if one parcel changed and the order stayed sent.
+    `CREATE TRIGGER shop_orders_revision AFTER UPDATE OF status, fulfilment_state, name, email,
+      address, phone, person_id, account_id, payment_id, paid_at, released_at ON shop_orders
+      BEGIN UPDATE shop_orders SET revision = revision + 1 WHERE id = NEW.id; END`,
     `CREATE INDEX shop_orders_newest ON shop_orders (paid_at, id) WHERE paid_at IS NOT NULL`,
     `CREATE INDEX shop_orders_state ON shop_orders (status, fulfilment_state, paid_at, id)`,
     `CREATE INDEX shop_orders_account ON shop_orders (account_id, placed_at)
@@ -156,6 +161,9 @@ export const migrations: Migrations = [
       number INTEGER NOT NULL DEFAULT 1, told_at INTEGER, once TEXT,
       decided TEXT, reported_at INTEGER, looked_at INTEGER, arrived_at INTEGER,
       collect INTEGER, cash_payment TEXT) STRICT, WITHOUT ROWID`,
+    // Tracking corrections and cash receipts can change a parcel without a recount.
+    `CREATE TRIGGER shop_parcels_revision AFTER UPDATE OF tracking, tracking_url, cash_payment, arrived_at
+      ON shop_parcels BEGIN UPDATE shop_orders SET revision = revision + 1 WHERE id = NEW.order_id; END`,
     `CREATE INDEX shop_parcels_order ON shop_parcels (order_id)`,
     `CREATE INDEX shop_parcels_waiting ON shop_parcels (reported_at, id, order_id)
       WHERE arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
