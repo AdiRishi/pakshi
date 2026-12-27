@@ -1,8 +1,10 @@
 import { saveOutgoing } from "@repo/module/host";
+import { Jobs, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, assert, expect, it, vi } from "vitest";
 
-import { openKitchen } from "../kitchen.ts";
+import { listGivenUp, runTaken, takeJobs, type Taken } from "../../src/index.ts";
+import { cookJob, openKitchen, rooms } from "../kitchen.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -119,10 +121,11 @@ it("keeps a job until the time that it names, however often, as one that was tri
     expect(await kitchen.take()).toEqual([]);
     vi.setSystemTime(Date.UTC(2027, 0, 1 + day));
   }
-  // A copy of the database leaves out what was tried, so nobody gets it from both.
-  expect(await kitchen.waiting()).toMatchObject([{ attempts: 1 }]);
   kitchen.closeUntil(null);
-  await kitchen.work();
+  const [next] = await kitchen.take();
+  assert.isDefined(next);
+  expect(next.attempts).toBe(13);
+  await kitchen.finish(next);
   expect(kitchen.cooked).toEqual(["dal"]);
 });
 
@@ -277,14 +280,83 @@ it("loses no job and leaves none behind, whatever happens and wherever the objec
   expect(wrong).toEqual([]);
 }, 60_000);
 
-it("keeps a job that is saved again while it runs", async () => {
+it("keeps a replacement order when the original finishes", async () => {
   const kitchen = await openKitchen();
-  await kitchen.order("cold", "a");
-  const [cold] = await kitchen.take();
-  await kitchen.order("warm", "a");
-  if (cold) await kitchen.finish(cold);
+  await kitchen.order("dal", "table 4");
+  const [original] = await kitchen.take();
+  assert.isDefined(original);
+  await kitchen.run(
+    runTaken(original, () =>
+      Jobs.use((jobs) =>
+        Effect.flatten(jobs.save(cookJob, { dish: "roti" }, { key: "table 4" })),
+      ).pipe(Effect.orDie),
+    ),
+  );
   await kitchen.work();
-  expect(kitchen.cooked).toEqual(["cold", "warm"]);
+  expect(kitchen.cooked).toEqual(["roti"]);
+});
+
+it("lets staff retry a failed replacement after the original order finishes late", async () => {
+  const kitchen = await openKitchen();
+  await kitchen.order("dal", "table 4");
+  const [original] = await kitchen.take();
+  assert.isDefined(original);
+  const full = new Refusal({ code: "full", message: "The kitchen is full." });
+  const replace = Effect.gen(function* () {
+    yield* yield* (yield* Jobs).save(cookJob, { dish: "roti" }, { key: "table 4" });
+    const [replacement] = yield* takeJobs(rooms);
+    assert.isDefined(replacement);
+    yield* runTaken(replacement, () => full);
+  }).pipe(Effect.orDie);
+  await kitchen.run(runTaken(original, () => replace));
+
+  expect.soft(await kitchen.run(listGivenUp([]))).toMatchObject([{ what: "kitchen.cook" }]);
+  await kitchen.run(Jobs.use((jobs) => jobs.runAgain([original.id])));
+  await kitchen.work();
+  expect(kitchen.cooked).toEqual(["roti"]);
+});
+
+it("keeps the result of a retry when the original attempt outlives its lease", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  await kitchen.order("dal");
+  const [original] = await kitchen.take();
+  assert.isDefined(original);
+  const full = new Refusal({ code: "full", message: "The kitchen is full." });
+  let retry: Taken | undefined;
+  const reclaim = Effect.gen(function* () {
+    later(61);
+    yield* takeJobs(rooms);
+    later(21);
+    [retry] = yield* takeJobs(rooms);
+  }).pipe(Effect.orDie);
+  await kitchen.run(runTaken(original, () => reclaim));
+  assert.isDefined(retry);
+  await kitchen.run(runTaken(retry, () => full));
+  expect(await kitchen.run(listGivenUp([]))).toMatchObject([{ what: "kitchen.cook" }]);
+});
+
+it("retries the replacement even when its first attempt was interrupted", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  const refuse = async () => {
+    const [job] = await kitchen.take();
+    assert.isDefined(job);
+    await kitchen.run(runTaken(job, () => new Refusal({ code: "full", message: "No room." })));
+    return job.id;
+  };
+  await kitchen.order("dal", "table 4");
+  await refuse();
+  await kitchen.order("roti", "table 4");
+  await kitchen.take();
+  later(61);
+  await kitchen.take();
+  later(21);
+  const failed = await refuse();
+
+  await kitchen.run(Jobs.use((jobs) => jobs.runAgain([failed])));
+  await kitchen.work();
+  expect(kitchen.cooked).toEqual(["roti"]);
 });
 
 it("starts a scheduled job once, in the site's time zone", async () => {

@@ -137,7 +137,8 @@ async function readAll(order: Order) {
 async function letItRest(order: Order) {
   await vi.waitFor(
     async () => {
-      const due = "SELECT id FROM pakshi_jobs WHERE is_running = 1 OR attempts = 0";
+      const due =
+        "SELECT id FROM pakshi_jobs WHERE state = 'running' OR (state = 'waiting' AND attempts = 0)";
       expect(await order("database", JSON.stringify({ batch: [{ sql: due }] }))).toEqual([[]]);
     },
     { timeout: 10_000 },

@@ -1,14 +1,22 @@
 import { jobRetries } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
-import { never } from "@repo/module/host";
-import { type Call, Database, Jobs, log, type Refusal, rowsOf } from "@repo/module/runtime";
+import {
+  type Call,
+  Database,
+  Jobs,
+  log,
+  type Refusal,
+  rowsOf,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
-import { deliver, firstRetry, retryDelay } from "./deliver.ts";
+import { deliver, firstRetry } from "./deliver.ts";
 
 const Taken = Schema.Struct({
   id: Schema.String,
@@ -16,6 +24,7 @@ const Taken = Schema.Struct({
   payload: Schema.fromJsonString(Schema.Json),
   secret: Schema.NullOr(Schema.String),
   attempts: Schema.Int,
+  failures: Schema.Int,
   revision: Schema.String,
   release: Schema.NullOr(Schema.Int),
   saved_at: Schema.NullOr(Schema.Int),
@@ -71,26 +80,26 @@ const none = { secret: 0, site: 0, pakshi: 0, cut: 0 };
 export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  yield* sql`UPDATE pakshi_jobs SET is_running = 0, was_cut_off = 1,
-      due_at = CASE WHEN attempts >= ${mostAttempts} THEN ${now}
-        ELSE ${now} + ${firstRetry} * (1 << (attempts - 1)) END
-    WHERE is_running = 1 AND due_at <= ${now}`;
+  yield* sql`UPDATE pakshi_jobs SET state = 'waiting', lease_until = NULL, was_cut_off = 1, failures = failures + 1,
+      due_at = CASE WHEN failures >= ${jobRetries} THEN ${now}
+        ELSE ${now} + ${firstRetry} * (1 << failures) END
+    WHERE state = 'running' AND lease_until <= ${now}`;
   const isSite = sql`secret IS NULL AND name = ${ofSite}`;
   const isToService = sql.literal(toService);
   const isPakshi = sql`secret IS NULL AND name <> ${ofSite} AND NOT ${isToService}`;
   const [running = none] = yield* readRunning(sql`SELECT count(secret) AS secret,
         count(*) FILTER (WHERE ${isSite}) AS site, count(*) FILTER (WHERE ${isPakshi}) AS pakshi,
         count(*) FILTER (WHERE ${isPakshi} AND was_cut_off = 1) AS cut
-      FROM pakshi_jobs WHERE is_running = 1`);
-  const isDue = sql`is_running = 0 AND due_at <= ${now}`;
+      FROM pakshi_jobs WHERE state = 'running'`);
+  const isDue = sql`state = 'waiting' AND due_at <= ${now}`;
   const take = (which: Statement<object>, room: number) =>
     room <= 0
       ? Effect.succeed([])
       : readTaken(sql`UPDATE pakshi_jobs
-          SET is_running = 1, attempts = attempts + 1, due_at = ${now + believed}
+          SET state = 'running', attempts = attempts + 1, due_at = NULL, lease_until = ${now + believed}
           WHERE id IN (SELECT id FROM pakshi_jobs WHERE ${isDue} AND ${which}
             ORDER BY due_at LIMIT ${room})
-          RETURNING id, name, payload, secret, attempts, revision, release, saved_at`);
+          RETURNING id, name, payload, secret, attempts, failures, revision, release, saved_at`);
   let free = freeIn(rooms.both, running.site + running.pakshi);
 
   const takePakshis = Effect.gen(function* () {
@@ -108,7 +117,7 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
     sql`${isSite} AND (was_cut_off = 0 OR id = (SELECT id FROM pakshi_jobs
       WHERE ${isDue} AND ${isSite} AND was_cut_off = 1
         AND NOT EXISTS (SELECT 1 FROM pakshi_jobs
-          WHERE is_running = 1 AND ${isSite} AND was_cut_off = 1)
+          WHERE state = 'running' AND ${isSite} AND was_cut_off = 1)
       ORDER BY due_at LIMIT 1))`,
     Math.min(freeIn(rooms.site, running.site), free),
   );
@@ -116,12 +125,12 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
   const messages = yield* take(
     sql`id IN (SELECT id FROM pakshi_receivers r JOIN pakshi_jobs ON id IN (
       SELECT id FROM pakshi_jobs WHERE ${isToService} AND payload ->> 'webhook' = r.name
-        AND (is_running = 1 OR due_at <= ${now})
-      ORDER BY is_running DESC, due_at LIMIT ${rooms.services.places}))`,
+        AND (state = 'running' OR due_at <= ${now})
+      ORDER BY (state = 'running') DESC, due_at LIMIT ${rooms.services.places}))`,
     Math.min(rooms.services.left, mostMessages),
   );
   return [...secret, ...pakshi, ...site, ...messages];
-});
+}, transaction);
 
 const readFrom = rowsOf(Schema.Struct({ number: Schema.Int, live_at: Schema.Int }));
 const liveNow = Effect.gen(function* () {
@@ -156,46 +165,47 @@ export const isOfLaterRelease = Effect.fnUntraced(function* ({ release }: Pick<T
   return release !== null && (live === undefined || release > live.number);
 });
 
-/** Leaves a job that was taken to the release that saved it. The live one doesn't know what it is. */
-export const leaveToRelease = Effect.fnUntraced(function* ({ id, revision }: Taken) {
+const currentAttempt = (sql: SqlClient, { id, revision, attempts }: Taken) =>
+  sql`id = ${id} AND revision = ${revision} AND attempts = ${attempts} AND state = 'running'`;
+
+export const leaveToRelease = Effect.fnUntraced(function* (job: Taken) {
   const { sql } = yield* Database;
-  yield* sql`UPDATE pakshi_jobs SET is_running = 0, attempts = 0, due_at = ${never}
-    WHERE id = ${id} AND revision = ${revision}`;
+  yield* sql`UPDATE pakshi_jobs SET state = 'blocked_release', lease_until = NULL
+    WHERE ${currentAttempt(sql, job)}`;
 });
 
 /** Longer work belongs into a workflow. */
 const longest = "10 minutes";
 
-/**
- * Runs a job that was taken, and takes it off the list, or puts it back for another attempt. It never
- * fails: staff see what went wrong. If this can't even be written down, the job comes due by itself.
- * Answers whether Pakshi has given it up.
- */
+/** True when staff need to act on a new failure. */
 export const runTaken = Effect.fn("runTaken")(function* <Services>(
-  { id, name, payload, secret, attempts, revision, release, saved_at: savedAt }: Taken,
+  job: Taken,
   run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
 ) {
   const { sql } = yield* Database;
+  const { id, name, payload, secret, attempts, failures, release, saved_at: savedAt } = job;
+  const current = currentAttempt(sql, job);
+  if (!(yield* sql`SELECT 1 FROM pakshi_jobs WHERE ${current}`).length) return false;
   const opened = secret === null ? payload : (yield* Jobs).openSecret(secret);
   const isLocked = secret !== null && opened === null;
   const delivery = {
     message: { id, name, payload: opened, ...(secret !== null && { shown: payload }) },
-    attempts: Math.min(attempts, mostAttempts),
-    revision,
+    attempts,
+    claim: { current, failures, revision: job.revision },
     release,
     savedAt,
   };
-  const isMine = sql`id = ${id} AND revision = ${revision}`;
   const goOn = Effect.gen(function* () {
     const until = (yield* Clock.currentTimeMillis) + believed;
-    yield* sql`UPDATE pakshi_jobs SET due_at = ${until} WHERE ${isMine} AND is_running = 1`;
+    yield* sql`UPDATE pakshi_jobs SET lease_until = ${until}
+      WHERE ${current}`;
   }).pipe(
     Effect.catchCause((cause) => log.warning("A job can't say that it goes on", cause)),
     Effect.delay(renewal),
     Effect.repeat(Schedule.forever),
   );
   const work =
-    attempts > mostAttempts
+    failures >= mostAttempts
       ? deliver({ ...delivery, dead: "cut_off" }, run)
       : isLocked
         ? deliver({ ...delivery, dead: "locked" }, run)
@@ -207,18 +217,6 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
               }),
             ),
           );
-  const end = yield* Effect.raceFirst(work, Effect.andThen(goOn, Effect.succeed(false)));
-  if (typeof end === "object") {
-    // It has an attempt behind it, so a copy of the database takes it for one that the site is doing.
-    yield* sql`UPDATE pakshi_jobs SET is_running = 0, was_cut_off = 0, attempts = 1,
-      due_at = ${end.againAt} WHERE ${isMine}`;
-    return false;
-  }
-  if (end) {
-    yield* sql`DELETE FROM pakshi_jobs WHERE ${isMine}`;
-    return (yield* sql`SELECT 1 FROM pakshi_jobs_failed WHERE id = ${id}`).length > 0;
-  }
-  const again = (yield* Clock.currentTimeMillis) + retryDelay(attempts);
-  yield* sql`UPDATE pakshi_jobs SET is_running = 0, was_cut_off = 0, due_at = ${again} WHERE ${isMine}`;
-  return false;
+  const result = yield* Effect.raceFirst(work, goOn);
+  return result === "failed";
 });

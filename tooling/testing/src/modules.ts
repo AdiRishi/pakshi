@@ -255,7 +255,9 @@ export async function openModules<Services, E>({
 
   /** One attempt of one job. `false` means that there will be another one. */
   const deliverOne = (message: JobMessage, attempts = 1) =>
-    during(Effect.map(deliver({ message, attempts }, jobs.run), (end) => end === true));
+    during(
+      Effect.map(deliver({ message, attempts }, jobs.run), (outcome) => outcome !== "retrying"),
+    );
 
   /** Does the next thing in the queue, and says whether there was one. */
   const work = async () => {

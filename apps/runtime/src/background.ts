@@ -8,7 +8,7 @@ import {
   type Taken,
   tick,
 } from "@repo/kernel";
-import { never, runHandler, sendJob, tellJob } from "@repo/module/host";
+import { runHandler, sendJob, tellJob } from "@repo/module/host";
 import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -94,12 +94,7 @@ const minimum = (sql: SiteStorage["sql"], query: string, ...values: readonly num
 
 /** The next moment at which there is something to do, out of what the tables say and nothing else. */
 function nextIn({ sql }: SiteStorage, { after }: { readonly after: number }) {
-  const due = minimum(
-    sql,
-    "SELECT min(due_at) AS at FROM pakshi_jobs WHERE due_at > ? AND due_at < ?",
-    after,
-    never,
-  );
+  const due = minimum(sql, "SELECT min(due_at) AS at FROM pakshi_jobs WHERE due_at > ?", after);
   const planned = minimum(
     sql,
     "SELECT min(next_at) AS at FROM pakshi_schedules WHERE next_at > ?",
@@ -111,7 +106,7 @@ function nextIn({ sql }: SiteStorage, { after }: { readonly after: number }) {
   const isBusy =
     sql
       .exec(
-        `SELECT 1 FROM pakshi_jobs WHERE is_running = 1
+        `SELECT 1 FROM pakshi_jobs WHERE state = 'running'
          UNION ALL SELECT 1 FROM pakshi_jobs WHERE due_at <= ? LIMIT 1`,
         after,
       )

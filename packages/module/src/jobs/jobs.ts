@@ -43,12 +43,6 @@ interface JobsOptions {
   readonly begin: (() => void) | null;
 }
 
-/**
- * When a job is due that waits for the release that saved it: never, in milliseconds, until that one or
- * a later one is live. It goes when its release is forgotten.
- */
-export const never = Number.MAX_SAFE_INTEGER;
-
 /** Work that happens after the answer. The site's object does it, from a table of its database. */
 export class Jobs extends Context.Service<
   Jobs,
@@ -128,7 +122,7 @@ const idOf = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${ke
 const pause = "100 millis";
 /** Together some seconds. Nobody waits longer for a page. */
 const mostPauses = 60;
-const readState = rowsOf(Schema.Struct({ attempts: Schema.Int, is_running: Schema.Int }));
+const readState = rowsOf(Schema.Struct({ attempts: Schema.Int, running: Schema.BooleanFromBit }));
 const readLocked = Schema.decodeSync(Schema.fromJsonString(Schema.Json));
 
 const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
@@ -153,7 +147,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
           ${yield* currentRelease}, ${now})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
           revision = excluded.revision, release = excluded.release, saved_at = excluded.saved_at,
-          attempts = 0, is_running = 0, was_cut_off = 0`;
+          attempts = 0, failures = 0, state = 'waiting', lease_until = NULL, was_cut_off = 0`;
   });
 
   return Jobs.of({
@@ -181,11 +175,11 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
       for (let pauses = 0; pauses < mostPauses; pauses += 1) {
         yield* Effect.sleep(pause);
         const [found] = yield* readState(
-          sql`SELECT attempts, is_running FROM pakshi_jobs WHERE id = ${id}`,
+          sql`SELECT attempts, state = 'running' AS running FROM pakshi_jobs WHERE id = ${id}`,
         );
         if (!found)
           return (yield* sql`SELECT 1 FROM pakshi_jobs_failed WHERE id = ${id}`).length === 0;
-        if (found.attempts > 0 && !found.is_running) return false;
+        if (found.attempts > 0 && !found.running) return false;
       }
       return false;
     }),
@@ -193,12 +187,12 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
       const value = JSON.stringify(yield* encode(job, payload));
       const now = yield* Clock.currentTimeMillis;
       yield* sql`INSERT INTO pakshi_jobs_failed
-        (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at,
+        (id, revision, name, payload, can_run_again, status, attempts, error, says, request, failed_at,
           release, saved_at)
-        VALUES (${idOf(job, key)}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
+        VALUES (${idOf(job, key)}, ${crypto.randomUUID()}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
           ${error}, ${says && JSON.stringify(says)}, ${(yield* CurrentWork)?.request ?? null},
           ${now}, ${yield* currentRelease}, ${now})
-        ON CONFLICT (id) DO UPDATE SET payload = excluded.payload,
+        ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, revision = excluded.revision, attempts = 1,
           can_run_again = excluded.can_run_again, status = excluded.status,
           error = excluded.error, says = excluded.says, request = excluded.request,
           failed_at = excluded.failed_at, is_forgotten = 0, release = excluded.release,

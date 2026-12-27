@@ -17,7 +17,7 @@ const readDue = rowsOf(Schema.Struct({ due_at: Schema.Int }));
 export const tellAt = Effect.fnUntraced(function* (at: number) {
   const { sql } = yield* Database;
   const [planned] = yield* readDue(sql`SELECT due_at FROM pakshi_jobs
-    WHERE id = ${`${tellJob._tag}:${key}`} AND is_running = 0`);
+    WHERE id = ${`${tellJob._tag}:${key}`} AND state = 'waiting'`);
   if (planned && planned.due_at <= at) return;
   yield* yield* (yield* Jobs).save(tellJob, {}, { key, at: new Date(at) });
 });

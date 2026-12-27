@@ -52,7 +52,11 @@ it("does its jobs when they are due, and nobody has to ask for it", async () => 
 
 const settled = () =>
   soon(async () =>
-    expect(await rows("SELECT id FROM pakshi_jobs WHERE attempts = 0 OR is_running")).toEqual([]),
+    expect(
+      await rows(
+        "SELECT id FROM pakshi_jobs WHERE state = 'running' OR (state = 'waiting' AND attempts = 0)",
+      ),
+    ).toEqual([]),
   );
 const object = () => env.OBJECT.get(env.OBJECT.idFromName("site"));
 const alarm = async () =>
@@ -107,8 +111,8 @@ it("comes back for a job whose object ended during it, whoever visits first", as
   await settled();
   await rows("UPDATE pakshi_schedules SET next_at = ?", Date.now() + 3_600_000);
   await rows(
-    `INSERT INTO pakshi_jobs (id, name, payload, due_at, attempts, revision, is_running)
-      VALUES ('cut off', 'site.run', '{"handler":"job:often","input":{}}', ?, 1, 'r', 1)`,
+    `INSERT INTO pakshi_jobs (id, name, payload, lease_until, attempts, revision, state)
+      VALUES ('cut off', 'site.run', '{"handler":"job:often","input":{}}', ?, 1, 'r', 'running')`,
     Date.now() + 40_000,
   );
   await runInDurableObject(object(), (_, state) => state.abort("It ends.")).catch(() => undefined);

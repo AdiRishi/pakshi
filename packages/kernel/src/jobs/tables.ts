@@ -3,28 +3,28 @@ import type { Migrations, Module } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
   [
-    /* Work for later, until it succeeded. `due_at` is when somebody has to look at it next. While it
-       runs, that is the time until which its run is believed, so one whose object ended comes due by
-       itself. See `takeJobs` for one that `was_cut_off`. One that is saved again gets another
-       `revision`. A secret payload is locked with the site's own key, and `payload` is what staff may
-       see of it. `release` saved it at `saved_at`: see `releaseOf`. */
     `CREATE TABLE pakshi_jobs (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL,
-      secret TEXT, due_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-      revision TEXT NOT NULL, is_running INTEGER NOT NULL DEFAULT 0,
-      was_cut_off INTEGER NOT NULL DEFAULT 0, release INTEGER, saved_at INTEGER) STRICT`,
-    `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at)`,
-    `CREATE INDEX pakshi_jobs_running ON pakshi_jobs (is_running) WHERE is_running = 1`,
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload)),
+      secret TEXT, revision TEXT NOT NULL, release INTEGER, saved_at INTEGER,
+      state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'running', 'blocked_release')),
+      due_at INTEGER, lease_until INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+      failures INTEGER NOT NULL DEFAULT 0 CHECK (failures BETWEEN 0 AND attempts),
+      was_cut_off INTEGER NOT NULL DEFAULT 0 CHECK (was_cut_off IN (0, 1)),
+      CHECK ((state = 'waiting') = (due_at IS NOT NULL)),
+      CHECK ((state = 'running') = (lease_until IS NOT NULL)),
+      CHECK (state <> 'running' OR attempts > 0),
+      CHECK (state <> 'blocked_release' OR release IS NOT NULL)) STRICT`,
+    `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at) WHERE due_at IS NOT NULL`,
+    `CREATE INDEX pakshi_jobs_running ON pakshi_jobs (lease_until) WHERE state = 'running'`,
     `CREATE INDEX pakshi_jobs_to_services
-      ON pakshi_jobs (payload ->> 'webhook', is_running DESC, due_at) WHERE name = 'webhooks.send'`,
-    /* A job that failed at least once and hasn't succeeded since. `says` tells staff why, if the
-       job knows, and `request` finds its lines in the log. Without `can_run_again`, staff can only
-       dismiss it. Once somebody is erased, `is_forgotten` says that nothing is known of it any more. */
+      ON pakshi_jobs (payload ->> 'webhook', (state = 'running') DESC, due_at) WHERE name = 'webhooks.send'`,
     `CREATE TABLE pakshi_jobs_failed (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL,
-      can_run_again INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('retrying', 'failed')),
-      attempts INTEGER NOT NULL, error TEXT NOT NULL, says TEXT, request TEXT,
-      failed_at INTEGER NOT NULL, is_forgotten INTEGER NOT NULL DEFAULT 0,
+      id TEXT PRIMARY KEY, revision TEXT NOT NULL, name TEXT NOT NULL,
+      payload TEXT NOT NULL CHECK (json_valid(payload)),
+      can_run_again INTEGER NOT NULL CHECK (can_run_again IN (0, 1)), status TEXT NOT NULL CHECK (status IN ('retrying', 'failed')),
+      attempts INTEGER NOT NULL CHECK (attempts > 0), error TEXT NOT NULL, says TEXT, request TEXT,
+      failed_at INTEGER NOT NULL, is_forgotten INTEGER NOT NULL DEFAULT 0 CHECK (is_forgotten IN (0, 1)),
       release INTEGER, saved_at INTEGER) STRICT`,
     `CREATE INDEX pakshi_jobs_failed_at ON pakshi_jobs_failed (failed_at)`,
     // When staff last got an email about each kind of problem.
@@ -44,7 +44,8 @@ export const jobsModule: Module = {
     without: ["pakshi_schedules"],
     afterwards: [
       // The site itself was doing these. What was planned for later still has to happen.
-      `DELETE FROM pakshi_jobs WHERE due_at <= ${timeOfCopy} OR attempts > 0`,
+      `DELETE FROM pakshi_jobs WHERE state <> 'blocked_release'
+        AND (due_at <= ${timeOfCopy} OR attempts > 0)`,
       // Nobody tries these again, so staff have to look.
       `UPDATE pakshi_jobs_failed SET status = 'failed',
         failed_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE status = 'retrying'`,

@@ -1,5 +1,4 @@
 import { takeJobs, type Taken } from "@repo/kernel";
-import { never } from "@repo/module/host";
 import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -66,7 +65,7 @@ export const runJobNow = Effect.fn("runJobNow")(function* (name: string) {
   yield* settle;
   const id = `site.run:${schedule}@${now}`;
   const look = readRuns(sql`SELECT
-    NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = ${id} AND is_running = 1) AS isOver,
+    NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = ${id} AND state = 'running') AS isOver,
     (SELECT error FROM pakshi_jobs_failed WHERE id = ${id}) AS error`);
   // The development server starts what is due as well, and can be the first.
   for (;;) {
@@ -93,7 +92,8 @@ export const readNextDue = atSimulatedTime(
       execute: () => sql`SELECT min(at) AS at FROM (
         SELECT CASE WHEN name LIKE 'site.%' THEN next_at ELSE max(next_at, ${now + day}) END AS at
           FROM pakshi_schedules
-        UNION ALL SELECT due_at FROM pakshi_jobs WHERE due_at < ${never})`,
+        UNION ALL SELECT due_at FROM pakshi_jobs WHERE state = 'waiting'
+        UNION ALL SELECT lease_until FROM pakshi_jobs WHERE state = 'running')`,
     })();
   }),
 );
