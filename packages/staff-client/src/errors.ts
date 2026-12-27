@@ -29,7 +29,7 @@ interface FailedOptions extends ErrorOptions {
   readonly request?: string | null;
 }
 
-/** Pakshi couldn't be reached, or something broke. Trying again may help. */
+/** Pakshi couldn't be reached, or something broke. A change may have taken effect, so check before trying again. */
 export class StaffCallFailed extends Error {
   override readonly name = "StaffCallFailed";
   /** Finds the reason in the Runtime's log. `null` if the Runtime was never reached. */
