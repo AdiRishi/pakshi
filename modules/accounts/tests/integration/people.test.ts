@@ -155,6 +155,29 @@ it("joins an invited caller once with her original customer ID, tier and complet
   ]);
 });
 
+it("lets an invited customer finish after a release adds an optional field", async () => {
+  const join = "invited";
+  const site = await openSite({ accounts: { join, fields: { school } } });
+  const id = await addCaller(site);
+  await site.ask("accounts.invite", { id });
+  const browser = site.browser();
+  await signIn(site, browser, ines);
+
+  const tier = { kind: "text", visitor: "read" } as const;
+  expect(await site.deploy({ join, fields: { school, tier } })).toContain("accounts.tier");
+  const city = { kind: "text", optional: true } as const;
+  expect(await site.deploy({ join, fields: { school, city } })).toBeUndefined();
+  expect(await site.currentId(visitorOf(browser))).toBeNull();
+  const details = await browser.open("/pakshi/sign-in");
+  await browser.submit(details, "/pakshi/sign-in/details", { "field.school": "Hill Road" });
+  expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
+    ok: { id, school: "Hill Road", city: null },
+  });
+  expect(await site.deploy({ join, fields: { school, city: { kind: "text" } } })).toContain(
+    "accounts.city",
+  );
+});
+
 it("fills missing answers by email for an invited customer without sending another invitation", async () => {
   const fields = {
     school,

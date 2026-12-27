@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { foldedPerson, personColumns, PersonRow } from "../people/rows.ts";
-import { checkFields } from "./kinds.ts";
+import { checkFields, isAsked } from "./kinds.ts";
 import { requiredInSql } from "./required.ts";
 
 const readPeople = rowsOf(PersonRow);
@@ -42,9 +42,14 @@ export const prepareAccounts = Effect.fn("accounts.prepare")(
       WHERE definition -> '$.accounts.fields' = json(${fields})
         AND coalesce(definition -> '$.accounts.required', '[]') = json(${required}) LIMIT 1`;
     if (known) return;
+    const asksAtSignIn = site.accounts.join !== "app";
     const problems = yield* Effect.forEach(needed, ({ name, field, isColumn, missing }) => {
+      const canWait =
+        asksAtSignIn && isAsked(field)
+          ? sql`user_id IS NULL AND invited_at IS NOT NULL AND joined_at IS NULL`
+          : sql`0`;
       const count = sql`SELECT count(*) AS accounts FROM accounts
-        WHERE may_sign_in = 1 AND ${missing}`;
+        WHERE may_sign_in = 1 AND ${missing} AND NOT (${canWait})`;
       return Effect.map(readCount(count), ([{ accounts } = { accounts: 0 }]) => {
         const who = accounts === 1 ? "1 account has" : `${accounts} accounts have`;
         return accounts
