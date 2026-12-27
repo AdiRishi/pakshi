@@ -152,6 +152,16 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   });
 });
 
+const retryName = (row: Refund, failures: number) =>
+  nameFor("refund", row.attemptId, row.id, failures);
+
+/** A backup can predate both a refusal and its successful automatic retry. */
+export const laterRetry = Effect.fnUntraced(function* (row: Refund, id: string) {
+  for (let failures = row.failures + 1; failures <= againAfter.length; failures++)
+    if ((yield* retryName(row, failures)) === id) return failures;
+  return null;
+});
+
 export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
   const { refunds, alertStaff, solved } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
@@ -165,7 +175,7 @@ export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
     lookAt,
     countsAt: null,
     // The provider answers the same question the same way for good, so the next try is a new one.
-    name: yield* nameFor("refund", row.attemptId, row.id, failures),
+    name: yield* retryName(row, failures),
   });
   yield* solved(slowAlert(row.id));
   if (lookAt !== null) yield* doAt(sendRefundJob, row.id, lookAt);

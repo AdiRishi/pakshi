@@ -182,6 +182,30 @@ export const words = inLanguages({
         why: "Nobody can pay this any more afterwards. If it is for a membership, that one stops renewing.",
         saved: "The money goes back",
       },
+      same: {
+        action: "Same refund",
+        title: "Confirm one refund?",
+        why: "The provider return covers the original refund. No money will be sent.",
+        saved: "One refund recorded",
+      },
+      separate: {
+        action: "Separate refunds",
+        title: "Record a separate return?",
+        why: "The provider return is separate. Check the original refund if it is still open. No money will be sent.",
+        saved: "Provider return recorded separately",
+      },
+      verifyEarlier: {
+        action: "Confirm the earlier request",
+        title: "Was this the earlier refund?",
+        why: "Check the newer request separately. No money will be sent.",
+        saved: "The newer refund needs verification",
+      },
+      verifyMarked: {
+        action: "Confirm the marked refund",
+        title: "Was this the marked refund?",
+        why: "The other refund will stay on hold for verification. No money will be sent.",
+        saved: "The other refund needs verification",
+      },
       wasMarked: {
         action: "Send the other one",
         title: "Send the other one now?",
@@ -191,6 +215,8 @@ export const words = inLanguages({
     },
     wasMarked: "The marked one",
     wasOther: "The other one",
+    earlier: "Earlier request",
+    newer: "Newer request",
     stepTitle: "First, a code from your phone",
     stepWhy:
       "This needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
@@ -417,6 +443,30 @@ export const words = inLanguages({
         why: "Ensuite, plus personne ne pourra payer ceci. Si c'est pour un abonnement, il ne se renouvellera plus.",
         saved: "L'argent est en route vers l'acheteur",
       },
+      same: {
+        action: "Même remboursement",
+        title: "Confirmer un seul remboursement ?",
+        why: "Le prestataire a effectué le remboursement initial. Aucun argent ne sera envoyé.",
+        saved: "Un seul remboursement enregistré",
+      },
+      separate: {
+        action: "Remboursements distincts",
+        title: "Enregistrer un remboursement distinct ?",
+        why: "Le remboursement du prestataire est distinct. Vérifiez le remboursement initial s'il reste en attente. Aucun argent ne sera envoyé.",
+        saved: "Remboursement du prestataire enregistré séparément",
+      },
+      verifyEarlier: {
+        action: "Confirmer la demande initiale",
+        title: "Était-ce le remboursement initial ?",
+        why: "Vérifiez la nouvelle demande séparément. Aucun argent ne sera envoyé.",
+        saved: "Le nouveau remboursement reste à vérifier",
+      },
+      verifyMarked: {
+        action: "Confirmer le remboursement marqué",
+        title: "Était-ce le remboursement marqué ?",
+        why: "L'autre remboursement restera en attente de vérification. Aucun argent ne sera envoyé.",
+        saved: "L'autre remboursement reste à vérifier",
+      },
       wasMarked: {
         action: "Envoyer l'autre",
         title: "Envoyer l'autre maintenant ?",
@@ -426,6 +476,8 @@ export const words = inLanguages({
     },
     wasMarked: "Celui déjà marqué",
     wasOther: "L'autre",
+    earlier: "Demande initiale",
+    newer: "Nouvelle demande",
     stepTitle: "D'abord, un code de votre téléphone",
     stepWhy:
       "Ceci demande une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",

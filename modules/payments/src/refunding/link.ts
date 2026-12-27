@@ -64,12 +64,16 @@ export const linkToOurs = Effect.fnUntraced(function* (
   amount: Amount,
   cause: Cause,
   { marking, sent }: { readonly marking: string | null; readonly sent: ReadonlyMap<string, Sent> },
+  restored: Refund | null,
 ) {
   const { sql, refunds, solved } = yield* Books;
   const isMarked = sql`state = 'done' AND counts_at IS NOT NULL AND amount = ${amount.minorUnits}`;
   // An equal amount on this payment cannot identify a transfer lost in a restore.
-  const ours = yield* refunds.find(sql`attempt_id = ${attempt.id}
-    AND (generation = (${restoreGeneration(sql)}) OR id = ${marking})
+  const eligible = restored
+    ? sql`amount = ${amount.minorUnits} AND id <> ${restored.id}
+        AND (state <> 'done' OR generation = (${restoreGeneration(sql)}))`
+    : sql`generation = (${restoreGeneration(sql)})`;
+  const ours = yield* refunds.find(sql`attempt_id = ${attempt.id} AND ${eligible}
     AND kind IN ('asked', 'undelivered') AND (state IN ('asked', 'failed', 'by_hand')
       OR ${cause._tag === "dashboard" ? isMarked : sql`0`})`);
   const known = ours.map((row) => ({ row, said: sent.get(row.id) }));
@@ -88,12 +92,17 @@ export const linkToOurs = Effect.fnUntraced(function* (
 
   // Of several that are marked, the last one is the likeliest.
   const sorted = free.toSorted(
-    (one, other) => order(one) - order(other) || (other.doneAt ?? 0) - (one.doneAt ?? 0),
+    (one, other) =>
+      other.generation - one.generation ||
+      order(one) - order(other) ||
+      (other.doneAt ?? 0) - (one.doneAt ?? 0),
   );
   const [first] = sorted;
-  const marked = sorted.find(({ state }) => state === "done");
+  const marked = sorted.find(({ state }) => state === "done") ?? restored;
   const isDoubtful =
-    first?.amount === amount.minorUnits && first.id !== marking && first !== marked;
+    first?.amount === amount.minorUnits &&
+    (restored !== null || first.id !== marking) &&
+    first !== marked;
 
   let rest = amount.minorUnits;
   let countsAt: number | null = null;

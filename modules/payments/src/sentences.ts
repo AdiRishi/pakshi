@@ -65,6 +65,8 @@ export const sayNote = Note.match({
   taken_back: ({ cause }) => sayCause(cause),
   counted: ({ amount }) => said("note.counted", { amount }),
   owed_again: ({ amount }) => said("note.owed_again", { amount }),
+  checked_transfer: ({ staff, taken, same }) =>
+    said(same ? "note.same_transfer" : "note.separate_transfer", { staff, taken }),
   was_marked: ({ staff, amount, provider }) => said("note.was_marked", { staff, amount, provider }),
   left_as_it_is: ({ staff }) => said("note.left_as_it_is", { staff }),
   dispute_decided: ({ amount, decided }) => decision(amount, decided),
@@ -108,15 +110,25 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         said("alert.decide"),
         pauses ? said("alert.pauses") : null,
       ),
-    which_refund: ({ amount, provider, marked, owed }) =>
-      together(
-        said("alert.which_refund", { amount, provider }),
-        said("alert.markedOne", { moment: { moment: marked.since, timeZone } }),
-        sayCause(marked.cause),
-        said("alert.owedOne", { moment: { moment: owed.since, timeZone } }),
-        sayCause(owed.cause),
-        said("alert.whichOne", { provider }),
-      ),
+    refund_match: ({ amount, provider, taken, since }) =>
+      said("alert.refund_match", { amount, provider, taken, moment: { moment: since, timeZone } }),
+    which_refund: ({ amount, provider, marked, owed, held, taken }) =>
+      held
+        ? said("alert.whichHeld", {
+            amount,
+            provider,
+            taken,
+            earlier: { moment: marked.since, timeZone },
+            newer: { moment: owed.since, timeZone },
+          })
+        : together(
+            said("alert.which_refund", { amount, provider }),
+            said("alert.markedOne", { moment: { moment: marked.since, timeZone } }),
+            sayCause(marked.cause),
+            said("alert.owedOne", { moment: { moment: owed.since, timeZone } }),
+            sayCause(owed.cause),
+            said("alert.whichOne", { provider }),
+          ),
     won_back: ({ amount }) => said("alert.won_back", { amount }),
     unknown_money: ({ amount, back, isDisputed, currencyMismatchAt, provider, email, reference }) =>
       together(

@@ -2,17 +2,17 @@ import { isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { Books } from "../books/books.ts";
-import { names } from "../books/names.ts";
+import { Books, restoreGeneration } from "../books/books.ts";
+import { manualRefundName, names } from "../books/names.ts";
 import { newRefund, type Attempt, type Cause, type Payment, type Refund } from "../books/rows.ts";
-import type { PaymentProvider, TakenBack } from "../provider/index.ts";
+import type { Amount, PaymentProvider, TakenBack } from "../provider/index.ts";
 import { lookRefund, Providers, readTakenBack } from "../providers.ts";
 import { announceRefund } from "../receipts/announce.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { pausePlans, takenAlert, takenIsDecided } from "./decide.ts";
-import { isUnsent, linkToOurs, type Sent } from "./link.ts";
-import { record, sumOf, writeAnswer } from "./outcome.ts";
-import { putBack, takeOut } from "./what-is-gone.ts";
+import { isUnsent, linkToOurs, noLongerInDoubt, refundAlert, type Sent } from "./link.ts";
+import { laterRetry, record, sumOf, writeAnswer } from "./outcome.ts";
+import { putBack, reserveReturn, takeOut } from "./what-is-gone.ts";
 
 /**
  * Compares what went back for one payment with our books. What Pakshi didn't ask for is a dispute, or
@@ -37,7 +37,14 @@ export const compareTakenBack = Effect.fnUntraced(function* (
     if (!known) return decided !== "won";
     return known.cause._tag === "dispute" && known.cause.decided === "won" && decided === "lost";
   };
-  if (all.some(takesMoney)) yield* findReturned(provider, attempt, all);
+  if (all.some(takesMoney)) {
+    yield* findReturned(provider, attempt, all);
+    // Identify our retries before a dashboard return of the same amount can claim them.
+    const { isOurs } = yield* names;
+    for (const taken of all)
+      if (taken.why === "refund" && isOurs(taken.id) && takesMoney(taken))
+        yield* transaction(recoverRetry(attempt, taken, provider));
+  }
   for (const taken of all)
     if (rows.some(({ name, state }) => name === taken.id && state !== "done"))
       yield* transaction(findSent(provider, taken));
@@ -74,7 +81,6 @@ const findReturned = Effect.fnUntraced(function* (
   }
 });
 
-const whichAlert = (id: string) => `which:${id}`;
 const nameOf = ({ id: refund, cause, createdAt: since }: Refund) => ({ refund, cause, since });
 
 /** What is known before the books change: the attempt, its provider, and what that has said. */
@@ -97,9 +103,14 @@ const takeAway = Effect.fnUntraced(function* (
 ) {
   const { note, alertStaff } = yield* Books;
   const about = { payment: payment.id };
-  const { rest, countsAt, inDoubt, took } = yield* linkToOurs(attempt, amount, cause, asked);
   // Otherwise it was a second payment for the same thing, or one that went back already.
   const isTheirs = payment.paidBy === attempt.id && payment.state === "paid";
+  const restored =
+    cause._tag === "dashboard" && isTheirs ? yield* restoredTransfer(attempt, amount) : null;
+  // A restored transfer cannot claim a return while a current refund could still go out.
+  const linked = yield* linkToOurs(attempt, amount, cause, asked, restored);
+  const { rest, countsAt, inDoubt, took } = linked;
+  if (restored && !took.length) return yield* checkTransfer(restored, { id, amount }, provider);
   const gone = rest > 0 && isTheirs ? yield* takeOut(payment, rest) : { took: [], total: 0 };
   const pauses = rest > 0 && isTheirs && (yield* pausePlans(payment.id));
   if (rest < amount.minorUnits)
@@ -107,15 +118,19 @@ const takeAway = Effect.fnUntraced(function* (
       _tag: "counted",
       amount: { ...amount, minorUnits: amount.minorUnits - rest },
     });
-  if (inDoubt)
-    yield* alertStaff(whichAlert(id), about, {
+  if (inDoubt) {
+    const held = inDoubt.marked.state !== "done";
+    if (held) yield* awaitDecision(inDoubt.marked);
+    yield* alertStaff(`which:${id}:${inDoubt.marked.id}:${inDoubt.owed.id}`, about, {
       _tag: "which_refund",
+      held,
       taken: id,
       amount,
       provider: provider.name,
       marked: nameOf(inDoubt.marked),
       owed: nameOf(inDoubt.owed),
     });
+  }
   if (rest > 0)
     yield* alertStaff(takenAlert(id), about, {
       _tag: "taken_back",
@@ -124,6 +139,79 @@ const takeAway = Effect.fnUntraced(function* (
       beyond: gone.total < rest,
     });
   return { total: gone.total, countsAt, took: [...took, ...gone.took] };
+});
+
+const recoverRetry = Effect.fnUntraced(function* (
+  attempt: Attempt,
+  taken: TakenBack,
+  provider: PaymentProvider,
+) {
+  const { sql, refunds } = yield* Books;
+  const candidates = yield* refunds.find(sql`attempt_id = ${attempt.id}
+    AND generation <> (${restoreGeneration(sql)}) AND state <> 'done'`);
+  for (const row of candidates) {
+    const failures = yield* laterRetry(row, taken.id);
+    if (failures === null) continue;
+    yield* refunds.update(row.id, { name: taken.id, failures });
+    return yield* record(row, { state: "done", amount: taken.amount, at: taken.at }, provider.name);
+  }
+});
+
+// A held alternative looks settled while staff decide. A second return can still cover it.
+const restoredTransfer = Effect.fnUntraced(function* (attempt: Attempt, amount: Amount) {
+  const { sql, refunds } = yield* Books;
+  const candidates = yield* refunds.find(sql`attempt_id = ${attempt.id}
+    AND generation <> (${restoreGeneration(sql)}) AND kind IN ('asked', 'undelivered')
+    AND amount = ${amount.minorUnits}
+    AND (state IN ('asked', 'by_hand', 'failed') OR (state = 'done' AND counts_at IS NOT NULL)
+      OR id IN (SELECT alert ->> '$.marked.refund' FROM payments_attention
+        WHERE solved_at IS NULL AND alert ->> 'held' = 1))`);
+  for (const row of candidates)
+    if (
+      row.state !== "done" ||
+      row.countsAt === null ||
+      row.name === (yield* manualRefundName(attempt.id, row.id))
+    )
+      return row;
+  return null;
+});
+
+// The dashboard entry carries the amount until staff identify the refund.
+const awaitDecision = Effect.fnUntraced(function* (row: Refund) {
+  const { refunds, solved } = yield* Books;
+  yield* refunds.update(row.id, {
+    state: "done",
+    lookAt: null,
+    countsAt: null,
+    doneAt: row.state === "done" ? row.doneAt : null,
+  });
+  yield* solved(refundAlert(row.id));
+});
+
+const checkTransfer = Effect.fnUntraced(function* (
+  row: Refund,
+  taken: Pick<TakenBack, "id" | "amount">,
+  provider: PaymentProvider,
+) {
+  const { alertStaff } = yield* Books;
+  // Count the provider movement once. Keep the possible second transfer out of
+  // the available balance until staff can check the independent bank record.
+  const { took } = yield* reserveReturn(row.source, row.amount);
+  yield* noLongerInDoubt(row.id);
+  yield* awaitDecision(row);
+  yield* alertStaff(
+    `match:${row.id}:${taken.id}`,
+    { payment: row.source },
+    {
+      _tag: "refund_match",
+      taken: taken.id,
+      requested: row.id,
+      amount: taken.amount,
+      provider: provider.name,
+      since: row.createdAt,
+    },
+  );
+  return { took, total: 0, countsAt: row.countsAt };
 });
 
 /**

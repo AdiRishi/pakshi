@@ -559,15 +559,17 @@ it("counts a refund once if staff mark it before the provider lists it", async (
   await booksAgree(site);
 });
 
-async function refusedRefund() {
+async function refusedRefund(amount = 2400) {
   const site = await openSite();
   const buyer = browserOf(site, "asha");
-  const id = await buyer.buy({ title: "Pottery lesson", amount: 2400 });
+  const id = await buyer.buy({ title: "Pottery lesson", amount });
   await site.bank.feel({ refunds: "refused" });
-  await refund(site, id);
+  await refund(site, id, { amount: 2400, once: "first" });
   const [alert] = await site.staff("money.alerts", {});
-  assert(alert?.refund && alert.canTryAgain);
-  return { site, buyer, id, request: { refund: alert.refund } };
+  const [paid] = await site.bank.payments();
+  assert(alert?.refund && alert.canTryAgain && paid);
+  const dashboard = () => site.bank.takeBack(paid.reference, "refund", 2400);
+  return { site, buyer, id, request: { refund: alert.refund }, dashboard };
 }
 
 it("does not pay another £24 after a restore loses the staff record of a bank transfer", async () => {
@@ -656,30 +658,244 @@ it("recognizes a provider retry completed after the backup without paying it aga
   expect(await wentBack(site)).toEqual([2400]);
 });
 
-it("keeps a restored refund open when a separate dashboard refund has the same amount", async () => {
-  const site = await openSite();
-  const buyer = browserOf(site, "asha");
-  const id = await buyer.buy({ amount: 4800 });
-  await site.bank.feel({ refunds: "refused" });
-  await refund(site, id, { amount: 2400, once: "first" });
-  const [alert] = await site.staff("money.alerts", {});
-  assert(alert?.refund);
+it("counts one dashboard return when staff verify it covers the restored refund", async () => {
+  const { site, buyer, id, request, dashboard } = await refusedRefund(4800);
   const restore = await site.backUp();
-  const [paid] = await site.bank.payments();
-  assert(paid);
-  await site.bank.takeBack(paid.reference, "refund", 2400);
+  await dashboard();
   await restore();
-  await site.advance(2 * day);
+  await site.advance(day);
 
-  expect(await site.staff("money.payment", { id })).toMatchObject({
+  const pending = await site.staff("money.payment", { id });
+  expect(pending).toMatchObject({
     isBack: false,
     left: money(0),
-    alerts: expect.arrayContaining([
-      expect.objectContaining({ refund: alert.refund, canTryAgain: false }),
+    alerts: [{ refundMatch: { requested: request.refund }, canTryAgain: false }],
+  });
+  expect(await buyer.payment(id)).toMatchObject({ status: "paid", refunded: money(2400) });
+  expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+  const [question] = pending.alerts;
+  assert(question?.refundMatch);
+  const { about } = question;
+  await expect(site.staff("money.solved", { about })).rejects.toMatchObject({ code: "condition" });
+  await expect(site.staff("money.refund_is_done", request)).rejects.toMatchObject({
+    code: "condition",
+  });
+
+  const resume = await site.backUp();
+  await resume();
+  await site.staff("money.refund_was_marked", { about, match: "same" });
+  await expect(
+    site.staff("money.refund_was_marked", { about, match: "separate" }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(2 * day);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    left: money(2400),
+    isBack: true,
+    story: expect.arrayContaining([
+      expect.objectContaining({ words: expect.stringContaining(question.refundMatch.taken) }),
     ]),
+    alerts: [],
+  });
+  expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+  expect(await wentBack(site)).toEqual([2400]);
+});
+
+it("keeps an unverified transfer on hold after staff identify a separate dashboard return", async () => {
+  const { site, id, request, dashboard } = await refusedRefund(4800);
+  const restore = await site.backUp();
+  await restore();
+  await site.advance(day);
+  await dashboard();
+  await site.advance(day);
+  const [question] = await site.staff("money.alerts", {});
+  assert(question?.refundMatch);
+  await site.staff("money.refund_was_marked", { about: question.about, match: "separate" });
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(2 * day);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    left: money(0),
+    isBack: false,
+    alerts: expect.arrayContaining([expect.objectContaining({ ...request, canTryAgain: false })]),
   });
   expect((await reported(site)).refunds).toEqual([money(2400)]);
+  await site.staff("money.refund_is_done", request);
+  expect(await reported(site)).toEqual({
+    file: ["24.00", "24.00"],
+    refunds: [money(2400), money(2400)],
+  });
   expect(await wentBack(site)).toEqual([2400]);
+});
+
+it.each(["same", "separate"] as const)(
+  "checks a late dashboard return against a confirmed transfer (%s)",
+  async (match) => {
+    const { site, buyer, id, request, dashboard } = await refusedRefund(4800);
+    const restore = await site.backUp();
+    await restore();
+    await site.staff("money.refund_is_done", request);
+    await dashboard();
+    await site.advance(day);
+    expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+    const [question] = await site.staff("money.alerts", {});
+    assert(question?.refundMatch);
+    await site.staff("money.refund_was_marked", { about: question.about, match });
+    expect(await site.staff("money.payment", { id })).toMatchObject({
+      left: money(match === "same" ? 2400 : 0),
+      isBack: true,
+    });
+    expect(await buyer.payment(id)).toMatchObject({
+      refunded: money(match === "same" ? 2400 : 4800),
+    });
+    expect((await reported(site)).refunds).toEqual(
+      match === "same" ? [money(2400)] : [money(2400), money(2400)],
+    );
+    expect(await wentBack(site)).toEqual([2400]);
+  },
+);
+
+async function twoRefunds(amount: number, before: "first" | "both" | "confirmed" = "first") {
+  const { site, id, request, dashboard } = await refusedRefund(7200);
+  if (before === "confirmed") await site.staff("money.refund_is_done", request);
+  const second = () => refund(site, id, { amount, once: "second" });
+  await site.advance(day);
+  if (before === "both") await second();
+  const restore = await site.backUp();
+  await restore();
+  if (before !== "both") await second();
+  const other = (await site.staff("money.alerts", {})).find(
+    (one) => one.refund && one.refund !== request.refund,
+  );
+  assert(other?.refund);
+  await dashboard();
+  return { site, id, earlier: request.refund, newer: other.refund, dashboard };
+}
+
+it.each([1000, 3600])(
+  "keeps the full %i pence due when the dashboard return matches a restored £24",
+  async (amount) => {
+    const { site, id, earlier, newer } = await twoRefunds(amount);
+    await site.advance(day);
+    const payment = await site.staff("money.payment", { id });
+    expect(payment.refunds).toContainEqual(
+      expect.objectContaining({ id: newer, amount: money(amount), state: "failed" }),
+    );
+    const decision = payment.alerts.find(({ refundMatch }) => refundMatch?.requested === earlier);
+    assert(decision);
+    await site.staff("money.refund_was_marked", { about: decision.about, match: "same" });
+    await site.bank.feel({ refunds: "done" });
+    await site.advance(2 * day);
+    expect(await wentBack(site)).toEqual([2400, amount]);
+    expect((await reported(site)).refunds).toEqual([money(amount), money(2400)]);
+    await booksAgree(site);
+  },
+);
+
+it("counts one dashboard return when staff mark the second of two restored requests", async () => {
+  const { site, earlier, newer } = await twoRefunds(2400, "both");
+  await expect(site.staff("money.refund_is_done", { refund: newer })).rejects.toMatchObject({
+    code: "condition",
+  });
+  const [question] = await site.staff("money.alerts", {});
+  assert(question?.heldRefund === earlier);
+  await site.staff("money.solved", { about: question.about });
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(7 * day);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { refund: earlier, canTryAgain: false },
+  ]);
+  expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+  expect(await wentBack(site)).toEqual([2400]);
+});
+
+it("keeps the confirmed transfer separate when the dashboard covers the newer request", async () => {
+  const { site } = await twoRefunds(2400, "confirmed");
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(2 * day);
+  const [question] = await site.staff("money.alerts", {});
+  assert(question?.asksWhichRefund);
+  await site.staff("money.solved", { about: question.about });
+  await site.advance(7 * day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect((await reported(site)).refunds).toEqual([money(2400), money(2400)]);
+  expect(await wentBack(site)).toEqual([2400]);
+});
+
+it.each(["current", "restored"])(
+  "leaves a separate retry decision for the %s request after identifying the earlier refund",
+  async (newerState) => {
+    const { site, earlier, newer } = await twoRefunds(2400);
+    await site.bank.feel({ refunds: "done" });
+    await site.advance(day);
+    if (newerState === "restored") {
+      const resume = await site.backUp();
+      await resume();
+    }
+    const [question] = await site.staff("money.alerts", {});
+    assert(question?.heldRefund === earlier && !question.canTryAgain);
+    await site.staff("money.refund_was_marked", { about: question.about });
+    await site.advance(7 * day);
+    expect(await wentBack(site)).toEqual([2400]);
+    expect(await site.staff("money.alerts", {})).toMatchObject([
+      { refund: newer, canTryAgain: newerState === "current" },
+    ]);
+    if (newerState === "current") {
+      await site.staff("money.refund_again", { refund: newer });
+      await site.settleDown();
+    }
+    expect(await wentBack(site)).toEqual(newerState === "current" ? [2400, 2400] : [2400]);
+    await booksAgree(site);
+  },
+);
+
+it("retires a stale choice when the dashboard covers both £24 requests", async () => {
+  const { site, id, dashboard, earlier } = await twoRefunds(2400);
+  await site.advance(day);
+  const [first] = await site.staff("money.alerts", {});
+  assert(first?.heldRefund === earlier);
+  await dashboard();
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(day);
+  await expect(site.staff("money.refund_was_marked", { about: first.about })).rejects.toMatchObject(
+    {
+      code: "condition",
+    },
+  );
+  const [second] = await site.staff("money.alerts", {});
+  assert(second?.refundMatch?.requested === earlier);
+  await site.staff("money.refund_was_marked", { about: second.about, match: "same" });
+  await site.advance(7 * day);
+  expect(await wentBack(site)).toEqual([2400, 2400]);
+  expect(await reported(site)).toEqual({
+    file: ["24.00", "24.00"],
+    refunds: [money(2400), money(2400)],
+  });
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    left: money(2400),
+    isBack: true,
+    alerts: [],
+  });
+});
+
+it("recovers a later automatic retry by its provider request name", async () => {
+  const { site, id, request } = await refusedRefund();
+  const restore = await site.backUp();
+  await site.bank.feel({ refunds: "bounce" });
+  await site.advance(day / 12);
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(2 * day);
+  await restore();
+  await site.advance(day);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isBack: true,
+    refunds: [{ id: request.refund, state: "done" }],
+    alerts: [],
+  });
+  expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+  expect(await site.bank.refunds()).toMatchObject([
+    { fails: true },
+    { fails: false, minorUnits: 2400 },
+  ]);
 });
 
 it("settles a held refund when the bank later confirms the exact transfer", async () => {

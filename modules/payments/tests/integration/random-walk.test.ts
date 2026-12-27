@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import type { Alerts } from "../../src/contract/staff.ts";
 import { browserOf, checkBooks, notify } from "../people.ts";
 import { day, money, openSite } from "../site.ts";
 
@@ -47,6 +48,12 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
 
     /** Refunds that a person has given back. They don't do it twice. */
     const given = new Set<string>();
+    const dashboard = new Map<string, string>();
+    const matchTransfer = async ({ about, refundMatch }: Alerts[number]) => {
+      if (!refundMatch) return;
+      const same = dashboard.get(refundMatch.taken) === refundMatch.requested;
+      await site.staff("money.refund_was_marked", { about, match: same ? "same" : "separate" });
+    };
     /** They give it back in the dashboard or by bank transfer, or let Pakshi try again. */
     const settleRefund = async (refund: string) => {
       if (given.has(refund)) return null;
@@ -76,11 +83,13 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
         const isMade =
           way === "markFirst" && (await site.bank.takeBack(reference, "refund", minorUnits));
         const later = isMade ? ((await site.bank.refunds()).at(-1)?.id ?? null) : null;
+        if (later) dashboard.set(later, refund);
         marks.push({ refund, reference, minorUnits, later });
         return null;
       }
       if (!(await site.bank.takeBack(reference, "refund", minorUnits))) return null;
       given.add(refund);
+      dashboard.set((await site.bank.refunds()).at(-1)?.id ?? "", refund);
       // Not everybody marks it.
       return way === "dashboard" ? null : site.staff("money.refund_is_done", { refund });
     };
@@ -129,6 +138,7 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
           else if (given.has(alert.refund))
             await site.staff("money.refund_is_done", { refund: alert.refund });
         } else if (alert?.asksWhichRefund) await answer(alert.about);
+        else if (alert?.refundMatch) await matchTransfer(alert);
         else if (alert) await site.staff("money.solved", { about: alert.about });
       },
       returned: async () => {
@@ -174,8 +184,10 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     await site.bank.feel({ refunds: "done", answers: true });
     for (let round = 0; round < 4; round += 1) {
       await site.advance(5 * day);
-      for (const { about, asksWhichRefund } of await site.staff("money.alerts", {}))
-        if (asksWhichRefund) await answer(about);
+      for (const alert of await site.staff("money.alerts", {})) {
+        if (alert.asksWhichRefund) await answer(alert.about);
+        if (alert.refundMatch) await matchTransfer(alert);
+      }
       for (const { refund, canTryAgain } of await site.staff("money.alerts", {})) {
         if (!refund) continue;
         if (canTryAgain) await site.staff("money.refund_again", { refund });

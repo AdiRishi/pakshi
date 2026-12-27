@@ -58,3 +58,6 @@ export const keptOnce = (once: string) => hash("once", once);
 /** For a refund that the site or staff have named themselves, so that it is one after a restore too. */
 export const nameOfOnce = (attempt: string, payment: string, target: string, once: string) =>
   nameFor("refund", attempt, "once", target, once, payment);
+
+export const manualRefundName = (attempt: string, refund: string) =>
+  nameFor("refund", attempt, refund, "by_hand");

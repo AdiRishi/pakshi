@@ -5,12 +5,15 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { keptOnce, nameFor } from "../books/names.ts";
+import { keptOnce, manualRefundName } from "../books/names.ts";
 import type { Attempt } from "../books/rows.ts";
+import type { Alert } from "../books/story.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { Providers } from "../providers.ts";
+import { announceRefund } from "../receipts/announce.ts";
 import { askFirst } from "../refunding/ask-first.ts";
+import { pausePlans, takenAlert } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
 import { holdRestored, sumOf } from "../refunding/outcome.ts";
@@ -19,11 +22,12 @@ import { compareTakenBack } from "../refunding/taken-back.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
+import { tellOrder } from "../settling/order-changed.ts";
 import { settle } from "../settling/settle.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { openAlerts } from "./alerts.ts";
 import { staffName } from "./lines.ts";
-import { missing } from "./payments.ts";
+import { missing, paymentOf } from "./payments.ts";
 
 const nameOnce = (once: string) => `staff:${once}`;
 
@@ -148,7 +152,10 @@ const openRefund = Effect.fnUntraced(function* (id: string) {
   const refund = yield* (yield* Books).refunds.one(id);
   if (!refund) return yield* missing();
   if (refund.state === "done")
-    return yield* staffRefusal("condition", forStaff.said("refund.done"));
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said(refund.countsAt === null ? "refund.changed" : "refund.done"),
+    );
   return refund;
 });
 
@@ -168,12 +175,17 @@ export const refundIsDone = Effect.fnUntraced(function* ({
 const markDone = Effect.fnUntraced(function* (id: string) {
   const { refunds, solved, note } = yield* Books;
   const refund = yield* refunds.one(id);
-  if (!refund || refund.state === "done") return;
+  if (!refund) return;
+  if (refund.state === "done") {
+    if (refund.countsAt === null && (yield* refunds.restored(refund)))
+      return yield* staffRefusal("condition", forStaff.said("refund.changed"));
+    return;
+  }
   const doneAt = yield* Clock.currentTimeMillis;
   yield* refunds.update(id, {
     state: "done",
     // No provider knows this name, so nothing that it says can make the refund owed again.
-    name: yield* nameFor("refund", refund.attemptId, id, "by_hand"),
+    name: yield* manualRefundName(refund.attemptId, id),
     doneAt,
     lookAt: null,
     countsAt: refund.countsAt ?? doneAt,
@@ -201,13 +213,61 @@ export const refundAgain = Effect.fnUntraced(function* (
   yield* sendAgain(refund.id);
 });
 
-/** What the provider gave back counts for the marked refund, and the other one is owed again. */
+const resolveTransfer = Effect.fnUntraced(function* (
+  alert: Extract<Alert, { _tag: "refund_match" }>,
+  match: NonNullable<InputOf<typeof money, "refund_was_marked">["match"]>,
+) {
+  const { refunds, holdings, payments, note, alertStaff } = yield* Books;
+  const transfer = yield* refunds.one(alert.taken);
+  const original = yield* refunds.one(alert.requested);
+  if (!transfer || !original) return yield* missing();
+  const { source, amount, took, cause } = transfer;
+  const about = { payment: source };
+  yield* note(about, {
+    _tag: "checked_transfer",
+    staff: yield* staffName,
+    taken: transfer.id,
+    same: match === "same",
+  });
+  if (match === "same") {
+    for (const part of took) yield* holdings.add(part.payment, source, part.amount);
+    yield* refunds.update(transfer.id, {
+      took: [{ payment: original.paymentId, amount, refund: original.id }],
+    });
+    return;
+  }
+
+  const payment = yield* paymentOf(source);
+  const total = totalOf(took);
+  yield* payments.addRefunded(source, total);
+  if (original.doneAt === null) yield* holdRestored(original);
+  else {
+    yield* refunds.update(original.id, { countsAt: original.doneAt });
+    yield* refunds.update(transfer.id, { countsAt: transfer.createdAt });
+  }
+  yield* alertStaff(takenAlert(transfer.id), about, {
+    _tag: "taken_back",
+    cause,
+    pauses: yield* pausePlans(source),
+    beyond: total < amount,
+  });
+  if (total > 0) yield* announceRefund(transfer.id, source, { amount: total });
+  yield* tellOrder(payment.goods);
+});
+
+/** Matches one provider return to the refund staff identified. */
 export const refundWasMarked = Effect.fnUntraced(function* ({
   about,
+  match,
 }: InputOf<typeof money, "refund_was_marked">) {
-  const { sql, refunds, note } = yield* Books;
+  const { sql, refunds, note, solved } = yield* Books;
   const [found] = yield* openAlerts(1, sql`a.about = ${about}`);
-  if (found?.alert?._tag !== "which_refund")
+  if (match && found?.alert?._tag === "refund_match") {
+    yield* resolveTransfer(found.alert, match);
+    yield* solved(about);
+    return;
+  }
+  if (match || found?.alert?._tag !== "which_refund")
     return yield* staffRefusal("condition", forStaff.said("refund.answered"));
   const { amount, provider, ...ids } = found.alert;
   const taken = yield* refunds.one(ids.taken);
@@ -216,13 +276,15 @@ export const refundWasMarked = Effect.fnUntraced(function* ({
   if (!taken || !marked || !owed) return yield* missing();
   const took = [{ payment: marked.paymentId, amount: amount.minorUnits, refund: marked.id }];
   // The bookkeeper may have a file with the marked one, so it stays on that day.
-  yield* refunds.update(taken.id, { took, countsAt: marked.countsAt });
+  yield* refunds.update(taken.id, { took, countsAt: marked.countsAt ?? taken.countsAt });
   yield* refunds.update(marked.id, { countsAt: null });
-  if (yield* refunds.restored(owed)) yield* holdRestored(owed);
+  if (found.restored) yield* holdRestored(owed);
   else yield* sendAgain(owed.id);
   yield* noLongerInDoubt(marked.id);
   yield* note(
     { payment: found.payment },
-    { _tag: "was_marked", staff: yield* staffName, amount, provider },
+    ids.held
+      ? { _tag: "checked_transfer", staff: yield* staffName, taken: taken.id, same: true }
+      : { _tag: "was_marked", staff: yield* staffName, amount, provider },
   );
 });
