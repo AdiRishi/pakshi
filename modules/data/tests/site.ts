@@ -28,6 +28,7 @@ import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import type { ImportCall } from "../src/contract/importing.ts";
 import {
   type Change,
   type DataCall,
@@ -37,7 +38,7 @@ import {
 } from "../src/contract/index.ts";
 import type { DataStaffCall } from "../src/contract/staff.ts";
 import { Collections } from "../src/index.ts";
-import { dataModule } from "../src/runtime.ts";
+import { dataModule, importModule } from "../src/runtime.ts";
 
 export const collection = (
   made: CollectionDefinition["made"],
@@ -205,7 +206,7 @@ export async function openSite(
   const site = await openModules({
     ...(storage && { storage }),
     definition: first,
-    modules: [dataModule, accessModule, ...others],
+    modules: [dataModule, accessModule, importModule, ...others],
     layer: Collections.layer.pipe(
       Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
     ),
@@ -241,6 +242,7 @@ export async function openSite(
     during,
     call,
     staff: site.asking<DataStaffCall>(),
+    importing: site.asking<ImportCall>(),
     prepareRelease,
     activate,
     release,

@@ -369,6 +369,7 @@ const showEntry = Effect.fnUntraced(function* (
     );
   });
 
+  const revision = crypto.randomUUID();
   return [
     ...shown,
     ...(isNew ? [] : shareValues(collection, values)).map(({ text, bound }) =>
@@ -391,11 +392,17 @@ const showEntry = Effect.fnUntraced(function* (
       ...(isPlanned && { plannedBy: entry.planned_by ?? null }),
     })),
     // Somebody can have asked for a review of what they changed after the plan.
-    sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, ${sql.literal(withoutPlan)},
+    sql`UPDATE pakshi_entries SET revision = ${revision}, ${sql.literal(withoutPlan)},
       draft = ${writeDraft(entry.draft)}, publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
       changed = ${changed}, rewritten = ${rewritten}, lacking = ${lacking},
       last_step = ${yield* stepOf(isPlanned ? "due" : "publish")}
       WHERE collection = ${name} AND id = ${id}`,
+    ...(imported
+      ? [
+          sql`UPDATE pakshi_imported SET saved_revision = ${revision}
+            WHERE collection = ${name} AND entry = ${id}`,
+        ]
+      : []),
     ...(entry.planned ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
     ...files.use(
       ownerOf.online({ collection: name, id }),

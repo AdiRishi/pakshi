@@ -4,7 +4,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { isContent, type Collection } from "../schema/layout.ts";
-import { identifier, literal } from "../schema/text.ts";
+import { identifier } from "../schema/text.ts";
 import { isModerated } from "../writing/moderation.ts";
 
 const readStanding = rowsOf(
@@ -13,36 +13,29 @@ const readStanding = rowsOf(
     source: Schema.String,
     is_same: Schema.BooleanFromBit,
     is_published: Schema.BooleanFromBit,
-    was_published: Schema.BooleanFromBit,
   }),
 );
 
-/** SQL that says where an entry `i` that an import made stands now. */
 function standingOf(collection: Collection) {
-  const { name, table, definition } = collection;
-  if (!isContent(definition)) {
-    const waits = `EXISTS (SELECT 1 FROM pakshi_moderated m
-      WHERE m.collection = ${literal(name)} AND m.id = i.entry`;
+  const { table, definition } = collection;
+  if (isContent(definition))
     return {
-      // Only somebody who saves it changes `updated_at`.
-      isSame: `EXISTS (SELECT 1 FROM ${identifier(table)} e
-        WHERE e.id = i.entry AND e.updated_at = i.saved_at AND e.deleted_at IS NULL)`,
-      isPublished: isModerated(collection) ? `NOT ${waits})` : "1",
-      // What staff have sent back is theirs, as an entry that they took offline.
-      wasPublished: isModerated(collection) ? `${waits} AND m.state = 'sent_back')` : "1",
+      isSame: `EXISTS (SELECT 1 FROM pakshi_entries e
+        WHERE e.collection = i.collection AND e.id = i.entry
+          AND e.revision = i.saved_revision AND e.deleted_at IS NULL)`,
+      isPublished: `i.published_in IS NOT NULL AND EXISTS (
+        SELECT 1 FROM ${identifier(table)} l WHERE l.id = i.entry)`,
     };
-  }
+  const unchanged = `EXISTS (SELECT 1 FROM ${identifier(table)} e
+    WHERE e.id = i.entry AND e.version = i.saved_revision AND e.deleted_at IS NULL)`;
+  if (!isModerated(collection)) return { isSame: unchanged, isPublished: "1" };
+
+  // Sending a record back changes its moderation state without changing the record version.
+  const moderation = `SELECT 1 FROM pakshi_moderated m
+    WHERE m.collection = i.collection AND m.id = i.entry`;
   return {
-    // SQLite would read the entries themselves, and with them all of their drafts.
-    isSame: `EXISTS (SELECT 1 FROM pakshi_entries e INDEXED BY pakshi_entries_newest
-        WHERE e.collection = i.collection
-        AND e.updated_at = i.saved_at AND e.id = i.entry AND e.deleted_at IS NULL)
-      AND i.entry NOT IN (SELECT id FROM pakshi_entries INDEXED BY pakshi_entries_due
-        WHERE publish_at IS NOT NULL AND collection = ?1)`,
-    isPublished: `EXISTS (SELECT 1 FROM ${identifier(table)} l WHERE l.id = i.entry)`,
-    wasPublished: `EXISTS (SELECT 1 FROM pakshi_versions v
-      WHERE v.collection = i.collection AND v.entry = i.entry
-        AND v.published_at IS NOT NULL)`,
+    isSame: `${unchanged} AND NOT EXISTS (${moderation} AND m.state = 'sent_back')`,
+    isPublished: `NOT EXISTS (${moderation})`,
   };
 }
 
@@ -56,22 +49,27 @@ export const listImported = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { name, definition } = collection;
-  const { isSame, isPublished, wasPublished } = standingOf(collection);
+  const { isSame, isPublished } = standingOf(collection);
+  const single =
+    definition.made === "single"
+      ? `UNION ALL SELECT collection, id, '', NULL, NULL FROM pakshi_entries
+        WHERE collection = ?1 AND id NOT IN (SELECT entry FROM pakshi_imported WHERE collection = ?1)`
+      : "";
   const rows = yield* readStanding(
     sql.unsafe(
       `SELECT i.entry AS id, i.source, ${isSame} AS is_same,
-      ${isPublished} AS is_published, ${wasPublished} AS was_published
-    FROM (SELECT collection, entry, source, saved_at FROM pakshi_imported
-      ${definition.made === "single" ? "UNION ALL SELECT collection, id, '', NULL FROM pakshi_entries WHERE collection = ?1 AND id NOT IN (SELECT entry FROM pakshi_imported WHERE collection = ?1)" : ""}) i
+      ${isPublished} AS is_published
+    FROM (SELECT collection, entry, source, saved_revision, published_in FROM pakshi_imported
+      ${single}) i
     WHERE i.collection = ?1 ${only ? "AND i.entry IN (SELECT value FROM json_each(?2))" : ""}`,
       only ? [name, JSON.stringify(only)] : [name],
     ),
   );
-  return rows.map(({ id, source, is_same, is_published, was_published }) => ({
+  return rows.map(({ id, source, is_same, is_published }) => ({
     id,
     source,
     isPublished: is_published,
-    isStaffs: !is_same || (was_published && !is_published),
+    isStaffs: !is_same,
   }));
 });
 
@@ -126,15 +124,16 @@ export const rememberImported = Effect.fnUntraced(function* (
   }[],
 ) {
   const { sql } = yield* Database;
-  const there = isContent(definition)
+  const content = isContent(definition);
+  const join = content
     ? "pakshi_entries e ON e.collection = ?1 AND e.id = s.value ->> 'id'"
     : `${identifier(table)} e ON e.id = s.value ->> 'id'`;
   return sql.unsafe<object>(
-    `INSERT INTO pakshi_imported (collection, entry, source, saved_at, people)
-      SELECT ?1, e.id, s.value ->> 'source', e.updated_at, s.value ->> 'people'
-      FROM json_each(?2) s CROSS JOIN ${there} WHERE true
-      ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at,
-        people = excluded.people`,
+    `INSERT INTO pakshi_imported (collection, entry, source, saved_revision, people)
+      SELECT ?1, e.id, s.value ->> 'source', e.${content ? "revision" : "version"}, s.value ->> 'people'
+      FROM json_each(?2) s CROSS JOIN ${join} WHERE true
+      ON CONFLICT DO UPDATE SET source = excluded.source, saved_revision = excluded.saved_revision,
+        people = excluded.people${content ? ", published_in = NULL" : ""}`,
     [name, JSON.stringify(saved)],
   );
 });

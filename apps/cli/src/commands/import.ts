@@ -74,7 +74,7 @@ export const importEntries = Effect.fnUntraced(function* ({
   const isTable = done.made === "records" || done.made === "people";
   if (done.left.length)
     sentences.push(
-      `${isTable ? "Staff or the site have changed or deleted" : "Staff have changed, planned, withdrawn or deleted"} these since the last import, so they stay as they are: ${list(done.left)}.`,
+      `${isTable ? "Staff or the site have changed or deleted" : "Staff have changed, planned, published, withdrawn or deleted"} these since the last import, so they stay as they are: ${list(done.left)}.`,
     );
   if (done.uninvited)
     sentences.push(
