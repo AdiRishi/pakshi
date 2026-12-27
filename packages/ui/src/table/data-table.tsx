@@ -120,8 +120,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   }, [isPastEnd]);
 
   const canNarrow = props.search !== undefined || filters.length > 0 || sorts.length > 0;
-  // Then there is only the choice of columns, which a phone doesn't show.
-  const isBare = !canNarrow && !look && props.views.length < 2;
+  const hasOnlyColumnChoice = !canNarrow && !look && props.views.length < 2;
 
   const id = useId();
   const barId = `${id}-bar`;
@@ -144,7 +143,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
       <div
         className={clsx(
           "flex flex-wrap items-center gap-2 px-(--ui-inset) py-3 print:hidden [.ui-views-row+&]:pt-0.5",
-          isBare && "@max-2xl:hidden",
+          hasOnlyColumnChoice && "@max-2xl:hidden",
         )}
       >
         <GroupChoice {...props} />
@@ -191,6 +190,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           selection={selection}
           onSelect={bulkActions && select}
           barId={count > 0 ? barId : undefined}
+          startsPanel={hasOnlyColumnChoice}
           isNarrowed={isNarrowed}
         />
       )}
@@ -242,6 +242,8 @@ interface RowsProps<Row> extends DataTableProps<Row> {
   selection: Selection;
   onSelect: ((selection: Selection) => void) | undefined;
   barId: string | undefined;
+  /** Whether nothing stands above them on a narrow screen. */
+  startsPanel: boolean;
   isNarrowed: boolean;
 }
 
@@ -252,7 +254,12 @@ function Rows<Row extends { readonly id: string }>(props: RowsProps<Row>) {
   if (!rows) return <Loading lines={8} />;
   if (rows.length) {
     return (
-      <div className="relative -mt-px overflow-x-auto">
+      <div
+        className={clsx(
+          "relative -mt-px overflow-x-auto",
+          props.startsPanel && "@max-2xl:rounded-t-panel",
+        )}
+      >
         {props.tile ? (
           <Tiles {...props} rows={rows} tile={props.tile} />
         ) : (

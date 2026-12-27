@@ -217,6 +217,8 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
   overflow-x: auto;
   scrollbar-width: none;
   border: 0;
+  border-radius: 0;
+  border-start-start-radius: calc(var(--ui-radius) * 1.5 - 1px);
   /* A shadow at an end where the row goes on. At its real end, a cover moves over that. */
   background:
     linear-gradient(to right, var(--ui-background) 40%, transparent) left / 3rem 100% local,

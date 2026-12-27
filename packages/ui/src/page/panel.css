@@ -1,4 +1,3 @@
-/* A list, a section or a form lies on a panel. In something that is framed already, it is flat. */
 .ui-panel {
   padding: var(--ui-inset);
   border: 1px solid var(--ui-border);
@@ -13,7 +12,6 @@
   }
 }
 
-/* Its rows reach the edges, and so do those of a list in a section. */
 .ui-list.ui-panel {
   padding: 0;
 
@@ -26,7 +24,6 @@
   }
 }
 
-/* Nothing there, not yet, or not any more. */
 .ui-panel.ui-state {
   padding-block: 2rem;
 
@@ -39,7 +36,6 @@
   padding: 0.75rem var(--ui-inset) 1.25rem;
 }
 
-/* What a record waits for. Nothing else on a page is tinted like this. */
 .ui-next {
   padding: 1rem 1.125rem;
   border: 1px solid color-mix(in oklab, var(--ui-primary) 40%, var(--ui-accent));
