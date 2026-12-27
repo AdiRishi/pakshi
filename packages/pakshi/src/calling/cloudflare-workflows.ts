@@ -11,6 +11,7 @@ export interface StepPlace {
 export interface RunParameters {
   /** As the definition lists it. */
   readonly workflow: string;
+  readonly inputVersion: string;
   readonly input: Json;
   /** The site's address when the run was started, for `site.url`. */
   readonly origin: string;
@@ -29,7 +30,10 @@ export interface WorkflowsBinding {
   createBatch(options: { readonly instances: readonly NewRun[] }): Promise<{
     readonly errors: readonly { readonly code: number; readonly message: string }[];
   }>;
-  get(id: string): Promise<{ restart(options: { readonly from?: StepPlace }): Promise<void> }>;
+  get(id: string): Promise<{
+    status(): Promise<{ readonly status: string }>;
+    restart(options: { readonly from?: StepPlace }): Promise<void>;
+  }>;
 }
 
 export interface RunEvent {

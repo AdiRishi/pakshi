@@ -1,6 +1,9 @@
+import { connectToRuntime } from "@repo/local/runtime-client";
+import { createStaffClient } from "@repo/staff-client";
+import { env } from "cloudflare:workers";
 import { defineSite, field, money, records, refused } from "pakshi";
 import { startTestSite } from "pakshi/testing";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, assert, expect, it } from "vitest";
 
 const site = defineSite({
   name: "A clinic",
@@ -55,6 +58,18 @@ const book = site.workflow("book", {
   },
 });
 
+let canSend = false;
+const appointment = site.workflow("appointment", {
+  input: { email: field.text() },
+  async run({ input, step }) {
+    await step.do("Book the room", () =>
+      site.system.data.visits.create({ nurse: "Ida", room: "7" }),
+    );
+    if (!canSend) throw new Error("No confirmation template");
+    await step.do("Confirm", () => send(input.email, "Room 7"));
+  },
+});
+
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 const visitor = await local.visitor();
@@ -95,4 +110,25 @@ it("says which rule was full when a step is refused", async () => {
   const email = "tara@clinic.example";
   await visitor.run(() => book.start({ email }, { id: "visit 1" }));
   expect(await sentTo(email)).toEqual(["visits: no room"]);
+});
+
+it("lets staff fix a failed confirmation without booking the room a second time", async () => {
+  const runtime = connectToRuntime({
+    address: "http://127.0.0.1",
+    send: (request) => env.RUNTIME.fetch(request),
+    leave: async () => null,
+  });
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const email = "anne@clinic.example";
+  await visitor.run(() => appointment.start({ email }, { id: "appointment 7" }));
+  const problem = (await staff.call("attention.list", {})).find((item) => item.failedJobs);
+  assert.isDefined(problem?.failedJobs);
+  expect(await sentTo(email)).toEqual([]);
+
+  canSend = true;
+  const { ids } = problem.failedJobs;
+  await staff.call("jobs.run_again", { ids });
+  await visitor.run(async () => {});
+  expect(await sentTo(email)).toEqual(["Room 7"]);
+  await expect(staff.call("jobs.run_again", { ids })).rejects.toMatchObject({ code: "not_found" });
 });

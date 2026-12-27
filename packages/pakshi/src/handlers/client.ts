@@ -248,15 +248,26 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     workflow(name: string, { input, run }: WrittenWorkflow) {
       const workflow = nameWithOwner(name, extension);
       const fields = fieldDefinitions(input, extension);
+      const definition = JSON.stringify(fields, (key, value: Json) => {
+        if ((key === "label" || key === "help") && typeof value === "string") return undefined;
+        if (!(value instanceof Object) || Array.isArray(value)) return value;
+        return Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        );
+      });
+      const inputVersion = () => sha256(definition);
       // Staff start a run again that has failed, from the step that didn't work.
       registry.add("workflow", name, extension, async (call) => {
         // SAFETY: It is what the site itself told the Runtime when the run failed.
         const { id, from } = call as { readonly id: string; readonly from: StepPlace | null };
         const failed = await workflowsOf(currentContext()).get(id);
+        const { status } = await failed.status();
+        if (status === "complete") return null;
+        if (status !== "errored") throw new Error(`Workflow "${name}" is ${status}.`);
         await failed.restart(from ? { from } : {});
         return null;
       });
-      registry.workflows.set(workflow, run);
+      registry.workflows.set(workflow, { run, inputVersion });
       listed.workflows.push({ name: workflow, input: fields });
       return {
         async start(values: ValueObject, { id }: { readonly id: string }) {
@@ -268,6 +279,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
           if (context.onlyLooks) throw previewRedirect(context);
           const params = {
             workflow,
+            inputVersion: await inputVersion(),
             input: encodeInput(name, fields, values, { fillIn: true }),
             origin: originOf(context),
             pressedBy: context.pressedBy,

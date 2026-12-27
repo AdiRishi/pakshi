@@ -32,6 +32,7 @@ export class WorkflowRuns {
       get: async (id) => {
         const instance = await cloudflare.get(id);
         return {
+          status: () => instance.status(),
           restart: (options) => {
             this.#expect(id);
             return instance.restart(options);

@@ -1,8 +1,9 @@
 import type { SiteDefinition } from "@repo/definition";
 import { fromPakshi, type SiteCaller } from "@repo/definition/hosting";
 import type { CallAnswer, CallMessage, HandleAnswer, Json } from "@repo/definition/wire";
-import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
+import { createSiteWorker, endHandlers, type SiteBindings, startHandlers } from "pakshi/worker";
 
+export type WorkflowEvent = Parameters<ReturnType<typeof createSiteWorker>["runWorkflow"]>[0];
 type Site = Parameters<typeof createSiteWorker>[0]["site"];
 type Problem = Exclude<CallAnswer, { ok: Json }>;
 
@@ -11,6 +12,7 @@ interface Received extends CallMessage {
 }
 
 interface Surroundings {
+  readonly workflows?: SiteBindings["WORKFLOWS"];
   /** Stands in for the modules of the Runtime. */
   readonly answer?: (call: Received) => Json | Problem | Promise<Json | Problem>;
   /** Whether the Runtime says that it kept something for this browser. */
@@ -41,7 +43,13 @@ const isProblem = (answer: Json | Problem): answer is Problem =>
 /** A site's Worker, with a Runtime that remembers what it was asked. */
 export function openSite(
   site: Site,
-  { answer = () => null, remembersGuest = false, isOnline = false, pages }: Surroundings = {},
+  {
+    answer = () => null,
+    remembersGuest = false,
+    isOnline = false,
+    pages,
+    workflows,
+  }: Surroundings = {},
 ) {
   const calls: Received[] = [];
   const forwarded: string[] = [];
@@ -73,6 +81,7 @@ export function openSite(
   const env = {
     PAKSHI: { fetch: askRuntime },
     SMS_KEY: "sms-1",
+    ...(workflows && { WORKFLOWS: workflows }),
     ...(isOnline && { VERSION: { id: "v1" } }),
   };
   const open = (path: string, init?: RequestInit, caller?: SiteCaller) =>
@@ -108,14 +117,24 @@ export function openSite(
     return definition;
   };
 
-  return { calls, forwarded, open, visit, handle, readDefinition };
+  const runWorkflow = (event: WorkflowEvent) =>
+    worker.runWorkflow(
+      event,
+      {
+        do: (_name, _settings, run) => run(),
+        sleep: async () => {},
+        sleepUntil: async () => {},
+      },
+      env,
+    );
+  return { calls, forwarded, open, visit, handle, readDefinition, runWorkflow };
 }
 
 /** Adds handlers as a file in `src/handlers` does. */
-export function inHandlers(add: () => void) {
+export function inHandlers<A>(add: () => A) {
   startHandlers("a test");
   try {
-    add();
+    return add();
   } finally {
     endHandlers("a test");
   }
