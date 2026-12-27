@@ -87,6 +87,20 @@ it("keeps the last good folder after an absent night or a failed replacement", a
   );
 });
 
+it("keeps the previous backup if a deployment installs a module during the export", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  shop.account.before("/deploy/backup/files", async () => {
+    shop.sql.exec("INSERT INTO pakshi_migrations VALUES ('new-module', 1, 'first')");
+  });
+
+  await expect(shop.backUp(folder)).rejects.toMatchObject({ _tag: "BackupFailed" });
+  const copy = openShop(shop.account, "copy");
+  await copy.restore(folder, buildOf("copy"));
+  expect(await copy.page()).toMatchObject({ page: "copy" });
+});
+
 const siteKey = "the key that only the object has";
 /** As Cloudflare keeps the values of an object, and has them in its export. */
 function keepSiteKey(sql: DatabaseSync) {
@@ -386,6 +400,10 @@ it("restores a chosen night from its immutable object and names files already mi
       sql: "CREATE TABLE pakshi_restores (id TEXT PRIMARY KEY, taken_at INTEGER, restored_at INTEGER)",
     },
     { name: "photos", sql: "CREATE TABLE photos (key TEXT PRIMARY KEY, bytes INTEGER)" },
+    {
+      name: "pakshi_migrations",
+      sql: "CREATE TABLE pakshi_migrations (module TEXT, number INTEGER, checksum TEXT)",
+    },
   ].map((table) => ({ ...table, type: "table" }));
   const write = (key: string, value: Json) =>
     shop.account.files.set(root + key, Buffer.from(JSON.stringify(value)));
@@ -412,14 +430,16 @@ it("restores a chosen night from its immutable object and names files already mi
         columns: ["number", "definition", "prepared_at", "live_at", "name"],
       },
       { name: "photos", columns: ["key", "bytes"] },
+      { name: "pakshi_migrations", columns: ["module", "number", "checksum"] },
     ],
   });
   write("/first/records/0", [0, [1, JSON.stringify(build.definition), 1, 1, null]]);
   write("/first/records/1", [1, ["files/old", 4]]);
   write("/first/records/2", [1, ["files/lost", 2]]);
+  write("/first/records/3", [2, ["shop", 1, "shop"]]);
   shop.account.files.set("shop-files/files/old", Buffer.from("then"));
   await expect(shop.backUp(folder, "2026-12-26")).rejects.toThrow("no complete backup");
-  write(".json", { id: "first", pages: 3 });
+  write(".json", { id: "first", pages: 4 });
   expect(await shop.backUp(folder, "2026-12-26")).toMatchObject({
     files: 1,
     takenAt: 12345,

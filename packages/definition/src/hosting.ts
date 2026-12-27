@@ -72,6 +72,7 @@ export {
   erasedAccounts,
   snapshotPrefix,
   quoted,
+  readMigrationsSql,
   readSchemaSql,
   keptNights,
   keepObjects,

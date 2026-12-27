@@ -1,5 +1,12 @@
+import { AboutRuntime } from "@repo/definition/deployment-api";
 import { newDeployerKey } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
+import * as Schema from "effect/Schema";
+
+export async function backupInfo() {
+  const { get } = await openDeployer();
+  return Schema.decodeUnknownSync(AboutRuntime)(await (await get("/deploy/backup")).json());
+}
 
 interface Named {
   readonly headers?: { readonly [name: string]: string };

@@ -2,7 +2,6 @@ import { Email } from "@repo/email";
 import {
   activityModule,
   adopt,
-  allBackupRules,
   attentionModule,
   findModule,
   jobsModule,
@@ -80,8 +79,6 @@ export const pagesInPreview = Layer.mergeAll(
   Layer.empty,
   ...modules.flatMap(({ pagesInPreview }) => pagesInPreview ?? []),
 );
-
-export const backupRules = allBackupRules(modules);
 
 export const whenLive = whenLiveOf(modules);
 export const installed = forInstalled((parts) => ({ parts, onActivation: whenLiveOf(parts) }));

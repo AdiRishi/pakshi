@@ -7,19 +7,8 @@ import {
   ownFolder,
 } from "@repo/definition/hosting";
 
-import { backupRules, modules } from "../modules.ts";
 import { copyPage, discardSnapshot, startSnapshot } from "./snapshot.ts";
-
-export const aboutVersion = (version: string) => ({
-  version,
-  migrations: Object.fromEntries(modules.map(({ id, migrations }) => [id, migrations.length])),
-  rules: backupRules,
-});
-
-export const wantedFiles = (storage: DurableObjectStorage) =>
-  backupRules.files.flatMap((sql) =>
-    Array.from(storage.sql.exec(sql).raw<[string, number]>(), ([key, bytes]) => ({ key, bytes })),
-  );
+import { backupSource, wantedFiles } from "./source.ts";
 
 const oneDay = 86_400_000;
 
@@ -67,10 +56,11 @@ export async function backUpNight(
         )
         .one();
       const takenAt = Date.now();
-      const db = startSnapshot(storage, id, backupRules.without);
-      const files = wantedFiles(storage);
+      const source = backupSource(storage);
+      const db = startSnapshot(storage, id, source.rules.without);
+      const files = wantedFiles(storage, source.rules.files);
       const missing = await missingFiles(bucket, files);
-      const header = { ...aboutVersion(version), ...db, release, takenAt, files, missing };
+      const header = { version, ...source, ...db, release, takenAt, files, missing };
       await bucket.put(folder + "database.json", JSON.stringify(header));
       return missing.length;
     }

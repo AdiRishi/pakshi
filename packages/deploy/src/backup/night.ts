@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { AboutRuntime } from "@repo/definition/deployment-api";
+import { BackupSource } from "@repo/definition/deployment-api";
 import { nights, quoted } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,7 +13,7 @@ import { otherStatements, tableStatements } from "./tables.ts";
 
 const Marker = Schema.Struct({ id: Schema.String, pages: Schema.Int });
 const Header = Schema.Struct({
-  ...AboutRuntime.fields,
+  ...BackupSource.fields,
   files: Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int })),
   missing: Schema.Array(Schema.String),
   release: Schema.Int,

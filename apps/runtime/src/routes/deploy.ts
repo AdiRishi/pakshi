@@ -11,11 +11,12 @@ import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import { overdue } from "../backup/module.ts";
+import { backupSource } from "../backup/source.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
 import { localTools } from "../local.ts";
-import { backupRules, modules } from "../modules.ts";
+import { modules } from "../modules.ts";
 import {
   goLive,
   knownReleases,
@@ -80,7 +81,7 @@ const renewKey = Effect.fnUntraced(function* (duringRewind: boolean) {
     });
   const { storage, renewKey: renew } = yield* SiteObject;
   storage.transactionSync(() => {
-    for (const statement of backupRules.withoutKey) storage.sql.exec(statement);
+    for (const statement of backupSource(storage).rules.withoutKey) storage.sql.exec(statement);
     renew();
   });
 }, orRefuse);

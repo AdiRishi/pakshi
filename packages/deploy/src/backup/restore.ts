@@ -225,13 +225,13 @@ export const fillSite = Effect.fn("fillSite")(
     erased: Erasures,
   ) {
     const ask = runtime.askDatabase;
-    const about = yield* runtime.about;
-    yield* checkVersion(about, backup.about);
+    const { supported } = yield* runtime.about;
+    yield* checkVersion(supported, backup.about);
     const progress = yield* readProgress(ask, backup.about.id);
     const last =
       progress.kind === "whole"
         ? null
-        : yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
+        : yield* Effect.scoped(loadDatabase(ask, backup, supported.without, progress));
     const omitted = yield* uploadFiles(runtime, backup.at, new Set(erased.files));
     if (backup.about.hasPeople) {
       const ids = erased.accounts;

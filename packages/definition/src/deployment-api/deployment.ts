@@ -173,11 +173,16 @@ export type BackupRules = typeof BackupRules.Type;
 /** The number of migrations of each module. */
 export const Migrations = Schema.Record(Schema.String, Schema.Int);
 
-/** What a command has to know about this version before it copies a database or fills one. */
-export const AboutRuntime = Schema.Struct({
+export const BackupSource = Schema.Struct({
   version: Schema.String,
   migrations: Migrations,
   rules: BackupRules,
+});
+
+export const AboutRuntime = Schema.Struct({
+  ...BackupSource.fields,
+  // An empty destination can restore modules that it hasn't installed yet.
+  supported: Schema.Struct({ migrations: Migrations, without: Texts }),
 });
 
 const file = { query: { key: Schema.String } };
