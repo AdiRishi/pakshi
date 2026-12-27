@@ -1,6 +1,5 @@
 import { simulatedSession } from "@repo/accounts/runtime";
 import { SimulationApi } from "@repo/definition/deployment-api";
-import { simulatedEmails } from "@repo/email/runtime";
 import { declineRenewals, payAsBuyer, refundAsStaff } from "@repo/payments/pretend";
 import { checkOutAsBuyer } from "@repo/shop/pretend";
 import { signInDeveloper } from "@repo/staff/runtime";
@@ -12,14 +11,14 @@ import * as Layer from "effect/Layer";
 import { calling } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "../simulation/clock.ts";
 import { advanceTo, readNextDue, runJobNow, settle, stepTo } from "../simulation/run.ts";
+import { readInbox } from "./deployer.ts";
 import { onlyDeployer, orRefuse } from "./only-deployer.ts";
 
-export { pretendRoutes } from "@repo/payments/pretend";
 export { emailRoutes } from "./emails.ts";
 
 const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation", (calls) =>
   calls
-    .handle("emails", ({ query }) => orRefuse(simulatedEmails(query.skip)))
+    .handle("emails", readInbox)
     .handle("signIn", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, atSimulatedTime(simulatedSession(payload.account)))),
     )

@@ -12,10 +12,9 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import { overdue } from "../backup/module.ts";
 import { backupSource } from "../backup/source.ts";
-import { Bindings, SiteObject, Versions } from "../bindings.ts";
+import { modeOf, Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
-import { localTools } from "../local.ts";
 import { modules } from "../modules.ts";
 import {
   goLive,
@@ -150,7 +149,7 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
         orRefuse(
           calling(
             { actor: "business" },
-            linkForAccount(payload.email, { invites: localTools(bound) !== undefined }),
+            linkForAccount(payload.email, { invites: modeOf(bound) === "local" }),
           ),
         ),
       ),

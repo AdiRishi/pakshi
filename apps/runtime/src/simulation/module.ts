@@ -6,10 +6,13 @@ import * as Effect from "effect/Effect";
 
 import { simulationMigrations } from "./clock.ts";
 
-/** A developer's computer keeps the mailbox and the payment provider in the site's database. */
-export const simulation: Module<Database> = {
+export const simulation = (local: boolean): Module<Database> => ({
   id: "simulation",
-  migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],
+  migrations: [
+    ...(LOCAL_BUILD && local ? simulationMigrations : []),
+    ...simulatedEmailMigrations,
+    ...pretendMigrations,
+  ],
   answers: [
     answerTo(
       accounts,
@@ -35,4 +38,4 @@ export const simulation: Module<Database> = {
       }),
     ),
   ],
-};
+});

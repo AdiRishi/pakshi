@@ -5,8 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Bindings } from "../bindings.ts";
-import { localTools } from "../local.ts";
+import { modeOf, Bindings } from "../bindings.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 const start = job("backups.copy", {});
@@ -33,7 +32,7 @@ export const backupsModule: Module<Bindings | Database | Jobs> = {
   ],
   prepare: () =>
     Effect.gen(function* () {
-      if (localTools(yield* Bindings)) return;
+      if (modeOf(yield* Bindings) !== "live") return;
       const { sql } = yield* Database;
       yield* sql`INSERT INTO pakshi_backups (began,completed) SELECT ${yield* Clock.currentTimeMillis},NULL WHERE NOT EXISTS (SELECT 1 FROM pakshi_backups)`;
     }).pipe(Effect.orDie),
@@ -47,7 +46,7 @@ export const backupsModule: Module<Bindings | Database | Jobs> = {
     doing(start, () =>
       Effect.gen(function* () {
         const bound = yield* Bindings;
-        if (localTools(bound)) return;
+        if (modeOf(bound) !== "live") return;
         const { BACKUPS } = bound;
         const deadline = yield* due;
         if (deadline > (yield* Clock.currentTimeMillis)) yield* tellAt(deadline);

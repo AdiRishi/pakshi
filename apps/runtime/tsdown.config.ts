@@ -1,13 +1,13 @@
 import { defineConfig } from "tsdown";
 
-/** The local Worker can simulate payments and email. A deployment only gets the online Worker. */
+/** Only the local Worker includes development controls. */
 export default defineConfig(
   ["worker", "local-worker"].map((name) => ({
     entry: { [name]: "src/worker.ts" },
     define: { LOCAL_BUILD: String(name === "local-worker") },
     treeshake: {
       moduleSideEffects: [
-        { test: /\/(?:routes\/simulation|simulation\/index)\.ts$/u, sideEffects: false },
+        { test: /\/(?:routes\/simulation|simulation\/clock)\.ts$/u, sideEffects: false },
       ],
     },
     platform: "neutral",

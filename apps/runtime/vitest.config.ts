@@ -3,7 +3,7 @@ import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
 
 // Turbo builds this Worker before running tests. Direct Vitest runs need the current source.
-const simulatedWorker = process.env.TURBO_HASH ? "./dist/local-worker.js" : undefined;
+const builtWorker = (name: string) => (process.env.TURBO_HASH ? `./dist/${name}.js` : undefined);
 
 /** The Runtime Worker beside a site, with bindings of its own. */
 const besideASite = (own: { readonly [name: string]: string }, main = "./src/worker.ts") =>
@@ -11,7 +11,9 @@ const besideASite = (own: { readonly [name: string]: string }, main = "./src/wor
     main,
     miniflare: {
       // Let workerd load the bundle directly so Vite doesn't transform it again.
-      modulesRules: [{ type: "ESModule", include: ["**/dist/local-worker.js"] }],
+      modulesRules: [
+        { type: "ESModule", include: ["**/dist/local-worker.js", "**/dist/worker.js"] },
+      ],
       durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
       r2Buckets: ["FILES"],
       images: { binding: "IMAGES" },
@@ -20,6 +22,7 @@ const besideASite = (own: { readonly [name: string]: string }, main = "./src/wor
         SITE_ADDRESS: "https://site.example",
         STUDIO_ADDRESS: "https://studio.example",
       },
+      ...(own["SIMULATED"] === "preview" && { outboundService: "site" }),
       serviceBindings: { SITE: { name: "site", props: fromPakshi } },
       workers: [
         {
@@ -38,12 +41,20 @@ export default defineConfig({
     projects: [
       // What sites and commands of other versions ask, compared with what is written down of it.
       { test: { name: "promise", include: ["tests/promise/**/*.test.ts"] } },
-      mergeConfig(besideASite({ SIMULATED: "true" }, simulatedWorker), {
+      mergeConfig(besideASite({ SIMULATED: "true" }, builtWorker("local-worker")), {
         test: {
           name: "simulated",
           exclude: ["tests/versions/**", "tests/cut-off/**", "tests/following/**"],
         },
       }),
+      {
+        ...besideASite({ SIMULATED: "preview" }, builtWorker("worker")),
+        test: {
+          ...besideASite({}).test,
+          name: "preview",
+          include: ["tests/preview/**/*.test.ts"],
+        },
+      },
       // A Runtime Worker with two versions of the Runtime, as during a deployment.
       {
         ...besideASite({}, "./tests/two-versions.ts"),

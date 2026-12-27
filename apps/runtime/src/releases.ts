@@ -2,18 +2,17 @@ import { eraseAgain, erasedIds } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { removeErasedFiles } from "@repo/files/runtime";
-import { activateRelease, addRelease, findRelease } from "@repo/kernel";
+import { activateRelease, addRelease, findRelease, pretendReceivers } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
 import { Database, log, Refusal, transaction, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Bindings, SiteObject } from "./bindings.ts";
+import { modeOf, Bindings, SiteObject } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { hasTable } from "./has-table.ts";
-import { localTools } from "./local.ts";
 import { refuseMissing } from "./missing-module.ts";
-import { installed, modules } from "./modules.ts";
+import { installed, modulesFor } from "./modules.ts";
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
 const refuseHalfRestored = Effect.gen(function* () {
@@ -53,14 +52,14 @@ export const knownReleases = Effect.gen(function* () {
 const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) {
   const missing = definition && refuseMissing(definition);
   if (missing) return yield* missing;
-  const local = localTools(yield* Bindings);
-  yield* migrate(local ? [...modules, local.simulation] : modules, definition);
+  const bound = yield* Bindings;
+  yield* migrate(modulesFor(bound), definition);
   if (!definition) return;
   const { parts } = yield* installed;
   for (const part of parts) {
     if (part.prepare) yield* part.prepare(definition);
   }
-  if (local) yield* local.pretendReceivers(definition);
+  if (modeOf(bound) === "local") yield* pretendReceivers(definition);
 });
 
 /**
