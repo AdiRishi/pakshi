@@ -8,8 +8,17 @@ import {
   type SavedMethod,
 } from "../../src/provider/index.ts";
 import { browserOf, listOf, notify } from "../people.ts";
-import { day, money, openSite } from "../site.ts";
-import { booksAgree, club, silver, warnsFirst, at, eventsOf, charged } from "../subscriptions.ts";
+import { day, definition, money, openSite } from "../site.ts";
+import {
+  booksAgree,
+  club,
+  silver,
+  warnsFirst,
+  at,
+  eventsOf,
+  charged,
+  linkIn,
+} from "../subscriptions.ts";
 
 it("renews every month until the buyer stops it, and tells about each payment", async () => {
   const site = await openSite();
@@ -417,4 +426,19 @@ it("charges on time after the site moved to another merchant account", async () 
   expect(await charged(site)).toEqual([1200, 1200]);
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   await booksAgree(site);
+});
+
+it("sends a renewal link after the school retires its automatic provider", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.release({ ...definition, payments: { currencies: { GBP: "by_link" } } });
+  site.retireProvider("pretend");
+  await site.advance(day);
+  await site.advanceTo(at("2027-04-08T09:00"));
+  expect(await asha.plans()).toMatchObject([{ renewal: "by_link" }]);
+  expect(linkIn(site)).not.toBe("");
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(await asha.plans()).toEqual([]);
+  expect(await site.bank.charges()).toEqual([]);
 });
