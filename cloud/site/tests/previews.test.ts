@@ -14,6 +14,7 @@ import {
 } from "../src/pages/site";
 import { addToTeam, leaveTeam, listMembers } from "../src/people/members";
 import { openTeamFor } from "../src/people/people";
+import { endPreview } from "../src/projects/previews";
 import { site } from "../src/site";
 import {
   before,
@@ -169,31 +170,33 @@ it("accepts the same end request after a lost reply without touching another rev
   expect((await tea.status()).previews).toMatchObject([{ id: second.id }]);
 });
 
-it("warns that a withdrawn URL can still work while the host is busy and retries automatically", async () => {
+it("withdraws review access during a production deployment and reports pending cleanup", async () => {
   const tea = await invite("busy-tea");
   const { visitor, params, ask } = tea;
   const browser = await show(tea, "one");
   const cli = await show(tea, "one");
   const active = await show(tea, "two");
-  const selection = { name: params.project, id: browser.id };
-  before("/simulation/emails", async () => {
-    expect(await visitor.run(() => stopPreview(selection))).toMatchObject({
-      ok: true,
-      value: { pending: true },
-    });
-    await expect(
-      ask((cloud) => cloud.project.endPreview({ params: { ...params, preview: cli.id } })),
-    ).rejects.toThrow(NotNow);
-    expect(await visitor.run(() => publishPreview(selection))).toMatchObject({ ok: false });
+  const project = await tea.opened();
+  let pending = false;
+  let cliFailure: unknown;
+  before("/deploy/prepare", async () => {
+    // visitor.run waits for all workflows, including the deployment paused here.
+    pending = (await endPreview(project, browser.id)).pending;
+    try {
+      await ask((cloud) => cloud.project.endPreview({ params: { ...params, preview: cli.id } }));
+    } catch (error) {
+      cliFailure = error;
+    }
   });
-  await visitor.run(() => readPreviewEmails({ name: params.project, id: active.id, skip: 0 }));
+  await tea.deploy("one");
+  expect(pending).toBe(true);
+  expect(cliFailure).toBeInstanceOf(NotNow);
+  const selection = { name: params.project, id: browser.id };
+  expect(await visitor.run(() => publishPreview(selection))).toMatchObject({ ok: false });
+  expect([await read(browser.address), await read(cli.address)]).toEqual([null, null]);
   expect((await tea.status()).previews).toMatchObject([{ id: active.id }]);
   await local.advance("6 minutes");
-  expect([
-    await read(browser.address),
-    await read(cli.address),
-    await read(active.address),
-  ]).toEqual([null, null, "two"]);
+  expect([await tea.page(), await read(active.address)]).toEqual(["one", "two"]);
 });
 
 it("retries a handoff during provisioning without ending the new team's review", async () => {
