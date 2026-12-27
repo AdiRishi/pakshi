@@ -9,9 +9,10 @@ import { Charge, Checkout, Refund, type PretendBank } from "./bank.ts";
 export const address = "https://bank.invalid/";
 export const secret = "pretend";
 
-const { id, minorUnits, currency, title, returnUrl, email, expiresAt, saves } = Checkout.fields;
+const { id, minorUnits, currency, title, returnUrl, email, expiresAt, saves, quotedAt } =
+  Checkout.fields;
 const NewCheckout = Schema.fromJsonString(
-  Schema.Struct({ id, minorUnits, currency, title, returnUrl, email, expiresAt, saves }),
+  Schema.Struct({ id, minorUnits, currency, title, returnUrl, email, expiresAt, saves, quotedAt }),
 );
 const NewCharge = Schema.fromJsonString(
   Schema.Struct({ id, minorUnits, currency, method: Charge.fields.method }),

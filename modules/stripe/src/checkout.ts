@@ -5,6 +5,7 @@ import {
   type SavedMethod,
   type Standing,
 } from "@repo/payments/provider";
+import { quoteMetadata } from "@repo/payments/provider-tools";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -41,7 +42,7 @@ function questionFor(checkout: Checkout) {
   };
   const shared = {
     client_reference_id: id,
-    metadata,
+    metadata: { ...metadata, ...quoteMetadata(checkout) },
     customer_email: buyer.email ?? undefined,
     success_url: returnUrl,
     cancel_url: returnUrl,

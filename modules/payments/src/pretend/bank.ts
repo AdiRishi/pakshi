@@ -17,6 +17,7 @@ export const Checkout = Schema.Struct({
   expiresAt: Schema.Int,
   /** Keeps the card for later. */
   saves: Schema.Boolean,
+  quotedAt: Schema.optionalKey(Schema.Int),
   madeAt: Schema.Int,
   closed: Schema.Boolean,
   /** The buyer paid then. */

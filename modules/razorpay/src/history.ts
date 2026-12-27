@@ -1,4 +1,5 @@
 import type { History } from "@repo/payments/provider";
+import { quoteTime } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -49,11 +50,24 @@ export const history = (api: RazorpayApi) =>
     );
     const paid = orders.flatMap(
       ({ id: order, status, notes = {}, amount, currency }): History["paid"] => {
-        const { pakshi_checkout: checkout, pakshi_charge: charge } = ourNotes(notes);
+        const {
+          pakshi_checkout: checkout,
+          pakshi_charge: charge,
+          pakshi_quoted_at: time,
+        } = ourNotes(notes);
         const id = checkout ?? charge;
         if (status !== "paid" || id === undefined) return [];
         const { email = null, id: payment = null } = payers.get(order) ?? {};
-        return [{ id, reference: null, amount: ours(amount, currency), email, payment }];
+        return [
+          {
+            id,
+            reference: null,
+            amount: ours(amount, currency),
+            email,
+            payment,
+            ...quoteTime(time),
+          },
+        ];
       },
     );
     const takenBack = [...refunds, ...disputes].map(({ payment_id: id }) => id);

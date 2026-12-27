@@ -286,3 +286,27 @@ it("says what each day's settlement had, with the number on the bank statement",
     { kind: "other", title: "test reason", amount: { minorUnits: 1012 }, payout },
   ]);
 });
+
+it("preserves the quoted time in Razorpay history even beside malformed metadata", async () => {
+  const company = new PretendRazorpay();
+  const { run } = new Connection(company);
+
+  if (!provider.history) throw new Error("Expected Razorpay payment history");
+  const quotedAt = Date.parse("2026-12-25T09:45:00.123Z");
+  const valid = checkoutOf("INR", { quotedAt });
+  const other = checkoutOf("INR");
+  for (const checkout of [valid, other]) {
+    await run(provider.open(checkout));
+    company.pay(checkout.id);
+  }
+  const order = company.orders[1];
+  if (!order) throw new Error("Missing second order");
+  company.orders[1] = {
+    ...order,
+    notes: { pakshi_checkout: other.id, pakshi_quoted_at: "invalid" },
+  };
+  const { paid } = await run(provider.history(now));
+  expect(paid.find(({ id }) => id === valid.id)?.quotedAt).toBe(quotedAt);
+  expect(paid.find(({ id }) => id === other.id)).toMatchObject({ amount: other.amount });
+  expect(paid.find(({ id }) => id === other.id)?.quotedAt).toBeUndefined();
+});

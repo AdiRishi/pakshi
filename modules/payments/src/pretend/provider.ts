@@ -136,6 +136,7 @@ export function pretendProvider({
         returnUrl,
         email: buyer.email,
         expiresAt: expiresAt.getTime(),
+        ...(checkout.quotedAt !== undefined && { quotedAt: checkout.quotedAt }),
         saves: agreement !== null,
       };
       yield* post("checkouts", body, Bank.Checkout);
@@ -199,10 +200,19 @@ export function pretendProvider({
       const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
       const from = since.getTime();
       const paid: History["paid"] = [
-        ...checkouts.flatMap(({ id, minorUnits, currency, email, madeAt, paidAt }) => {
+        ...checkouts.flatMap(({ id, minorUnits, currency, email, madeAt, paidAt, quotedAt }) => {
           const amount = { minorUnits, currency };
           return paidAt !== null && madeAt >= from
-            ? [{ id, reference: null, amount, email, payment: `checkout/${id}` }]
+            ? [
+                {
+                  id,
+                  reference: null,
+                  amount,
+                  email,
+                  payment: `checkout/${id}`,
+                  ...(quotedAt !== undefined && { quotedAt }),
+                },
+              ]
             : [];
         }),
         ...charges.flatMap(({ id, minorUnits, currency, madeAt, outcome }) => {

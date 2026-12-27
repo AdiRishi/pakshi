@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 const OurNotes = Schema.Struct({
   pakshi_checkout: Schema.optionalKey(Schema.String),
   pakshi_charge: Schema.optionalKey(Schema.String),
+  pakshi_quoted_at: Schema.optionalKey(Schema.Json),
   pakshi_refund: Schema.optionalKey(Schema.String),
 });
 /** Razorpay writes empty notes as a list. */

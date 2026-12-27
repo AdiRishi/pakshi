@@ -15,6 +15,7 @@ const AskedCheckout = Schema.Struct({
   buyer: AskedBuyer,
   returnUrl: Schema.String,
   expiresAt: Schema.toCodecJson(Schema.Date),
+  quotedAt: Schema.optionalKey(Schema.Int),
   language: Schema.String,
   agreement: Schema.NullOr(
     Schema.Struct({
