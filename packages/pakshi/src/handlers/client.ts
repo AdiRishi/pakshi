@@ -235,11 +235,18 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         throw new Error(
           `Say in once where the ID of a message to the webhook ${name} is, so that one that comes twice runs once. Many services have it in a header, as in once: { header: "X-Shopify-Webhook-Id" }. The ID of an order or a person isn't one: every later message about it would be lost.`,
         );
-      registry.add("webhook", name, extension, async (sent) => {
+      const read = async (sent: ValueObject) => {
         // SAFETY: The Runtime gives back what `receive` sent.
         const { body, headers, eventId } = sent as ValueObject & SentMessage;
         const input = await readFields(scope, webhook, body);
-        await run({ input, body, headers: new Headers(headers), eventId });
+        return { input, body, headers: new Headers(headers), eventId };
+      };
+      registry.add("webhook", name, extension, async (sent) => {
+        await run(await read(sent));
+        return null;
+      });
+      registry.add("webhookCheck", name, extension, async (sent) => {
+        await read(sent);
         return null;
       });
       registry.webhooks.set(name, webhook);

@@ -44,9 +44,12 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
   await expect(run).resolves.toBeUndefined();
 });
 
-it("lets staff retry one restored warehouse message and dismiss another", async () => {
+it("holds a staff retry and an accepted shipment for separate decisions after restore", async () => {
   await openSite(definition);
-  const receive = async (parcel: string) => {
+  const owner = await openAsOwner();
+  const unresolved = async () =>
+    (await owner.call("attention.list", {})).filter((item) => item.failedJobs);
+  const receive = async (parcel: string, wrong: string | null = null) => {
     const response = await askAsSite(
       "webhooks.received",
       {
@@ -54,13 +57,17 @@ it("lets staff retry one restored warehouse message and dismiss another", async 
         id: parcel,
         body: { parcel },
         headers: {},
-        wrong: null,
+        wrong,
       },
       null,
     );
     expect(response.status).toBe(200);
   };
-  await receive("tea");
+  await receive("tea", "Unknown parcel");
+  const [rejected] = await unresolved();
+  assert.isDefined(rejected?.failedJobs);
+  const tea = rejected.failedJobs.ids;
+  await owner.call("jobs.run_again", { ids: tea });
   await receive("rice");
 
   const { rules } = await backupInfo();
@@ -73,20 +80,17 @@ it("lets staff retry one restored warehouse message and dismiss another", async 
     ...rules.afterwards.map((sql) => ({ sql })),
   ];
   expect((await post("/deploy/database", JSON.stringify({ batch }))).status).toBe(200);
-  const owner = await openAsOwner();
   const delivered = async () => (await handlersSeen()).filter((name) => name === "webhook:arrived");
-  const unresolved = async () =>
-    (await owner.call("attention.list", {})).filter((item) => item.failedJobs);
+  await receive("tea");
   await settle();
   expect(await delivered()).toEqual([]);
   const notices = await unresolved();
   expect(notices).toHaveLength(2);
-  const [first, second] = notices;
-  assert.isDefined(first?.failedJobs);
-  assert.isDefined(second?.failedJobs);
-  expect(first.title).not.toBe(second.title);
-  await owner.call("jobs.dismiss", { ids: first.failedJobs.ids });
-  await owner.call("jobs.run_again", { ids: second.failedJobs.ids });
+  const rice = notices.find((notice) => !notice.failedJobs?.ids.includes(tea[0]));
+  assert.isDefined(rice?.failedJobs);
+  expect(notices[0]?.title).not.toBe(notices[1]?.title);
+  await owner.call("jobs.dismiss", { ids: tea });
+  await owner.call("jobs.run_again", { ids: rice.failedJobs.ids });
   await receive("tea");
   await receive("rice");
   await settle();

@@ -18,6 +18,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
 import { forStaff } from "../texts/staff/index.ts";
+import { acceptRetry, webhookCheck } from "../webhooks/incoming.ts";
 import { deliver, firstRetry } from "./deliver.ts";
 
 const Taken = Schema.Struct({
@@ -191,6 +192,7 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
   const { sql } = yield* Database;
   const { id, name, payload, secret, attempts, failures, release, saved_at: savedAt } = job;
   const current = currentAttempt(sql, job);
+  const check = name === ofSite ? yield* webhookCheck(id, payload) : undefined;
   if (!(yield* sql`SELECT 1 FROM pakshi_jobs WHERE ${current}`).length) return false;
   const opened = secret === null ? payload : (yield* Jobs).openSecret(secret);
   const isLocked = secret !== null && opened === null;
@@ -216,13 +218,20 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
     Effect.delay(renewal),
     Effect.repeat(Schedule.forever),
   );
+  const attempt = Effect.fnUntraced(function* (name: string, payload: Json) {
+    if (check) {
+      yield* run(name, check);
+      if (!(yield* acceptRetry(current))) return;
+    }
+    return yield* run(name, payload);
+  });
   const work =
     failures >= mostAttempts
       ? deliver({ ...delivery, dead: "cut_off" }, run)
       : isLocked
         ? deliver({ ...delivery, dead: "locked" }, run)
         : deliver(delivery, (...asked) =>
-            run(...asked).pipe(
+            attempt(...asked).pipe(
               Effect.timeoutOrElse({
                 duration: longest,
                 orElse: () => Effect.die(new Error(`It took longer than ${longest}.`)),
