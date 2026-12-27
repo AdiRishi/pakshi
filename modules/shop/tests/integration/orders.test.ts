@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
-import { day, openShop, pounds, type Shop } from "../site.ts";
+import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { day, mira, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -268,7 +268,7 @@ it("treats the payment of an order as any other, for staff and for the site", as
   expect((await shop.call("payments.all", range, { visitor: asha.visitor })).items).toHaveLength(1);
 });
 
-it("lets staff find an order and take all of them away in a file", async () => {
+it("lets staff find orders waiting to be sent, oldest first", async () => {
   const shop = await openShop();
   const { id } = await sellOne(shop);
   await shop.advance(1000);
@@ -287,14 +287,55 @@ it("lets staff find an order and take all of them away in a file", async () => {
 
   await shop.staff("orders.send", { id, tracking: null });
   expect(await find("")).toEqual(["1002"]);
-  const { name, csv } = await shop.staff("shop.export_orders", {
+});
+
+it("exports paid orders and refunds under the right English and French headings", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirt = await addProduct(shop, { title: "Shirt", sizes: { S: [3000, 3] } });
+  const coat = await addProduct(shop, { title: "Coat", sizes: { M: [6000, 1] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(shirt.ids["S"] ?? "", 2);
+  await asha.add(coat.ids["M"] ?? "");
+  const id = await asha.buy(post);
+  await shop.staff("orders.send", { id, tracking: null });
+  const { lines } = await shop.staff("orders.get", { order: id });
+  await shop.staff("orders.take_back_and_refund", {
+    id,
+    once: "shirts",
+    from: "buyer",
+    things: [{ line: lines[0]?.id ?? "", quantity: 2, restock: true }],
+    amount: pounds(6000),
+  });
+  await shop.settle();
+
+  await addCode(shop, { code: "TEN", takes: { percent: 10 } });
+  await asha.add(shirt.ids["S"] ?? "");
+  await asha.useCode("TEN");
+  await asha.buy(post);
+
+  const range = {
     from: Date.parse("2027-03-10T00:00:00Z"),
     until: Date.parse("2027-03-11T00:00:00Z"),
-  });
+  };
+  const { name, csv } = await shop.staff("shop.export_orders", range);
   expect(name).toBe("orders-2027-03-10-to-2027-03-10.csv");
-  expect(csv.split("\r\n")[1]).toBe(
-    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.50,0.00,3.95,54.45,9.08,0.00,GBP',
-  );
+  expect(csv.split("\r\n")).toEqual([
+    "\uFEFFNumber,Paid on,Status,Name,Email,Phone,Address,Delivery,Things,Code,Price of the things,Discount,Price of the delivery,Total,Tax in the total,Refunded,Currency",
+    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Shirt, S × 2; Coat, M",,120.00,0.00,0.00,120.00,20.00,60.00,GBP',
+    '1002,2027-03-10,To send,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Shirt, S",TEN,30.00,3.00,3.95,30.95,5.16,0.00,GBP',
+    "",
+  ]);
+
+  const french = await shop.staff("shop.export_orders", range, {
+    staff: { ...mira, language: "fr" },
+  });
+  expect(french.csv.split("\r\n")).toEqual([
+    "\uFEFFNuméro,Payée le,État,Nom,E-mail,Téléphone,Adresse,Livraison,Articles,Code,Prix des articles,Réduction,Prix de la livraison,Total,Taxe dans le total,Remboursé,Devise",
+    '1001,2027-03-10,Envoyée,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, Royaume-Uni",Royal Mail,"Shirt, S × 2; Coat, M",,120.00,0.00,0.00,120.00,20.00,60.00,GBP',
+    '1002,2027-03-10,À envoyer,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, Royaume-Uni",Royal Mail,"Shirt, S",TEN,30.00,3.00,3.95,30.95,5.16,0.00,GBP',
+    "",
+  ]);
 });
 
 it("lets an order wait for its payment again if the cash never came", async () => {

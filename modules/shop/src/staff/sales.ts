@@ -27,26 +27,6 @@ import { receipts, receiptsOf } from "./lines.ts";
 /** They are all in memory at once. */
 const mostRows = 10_000;
 
-const columns = [
-  "number",
-  "paidOn",
-  "status",
-  "name",
-  "email",
-  "phone",
-  "address",
-  "delivery",
-  "things",
-  "code",
-  "subtotal",
-  "discount",
-  "deliveryPrice",
-  "total",
-  "tax",
-  "refunded",
-  "currency",
-] as const;
-
 /** The orders that were paid in a time, the oldest first, with what is in them and what went back. */
 const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.export_orders">) {
   const { sql } = yield* Database;
@@ -132,6 +112,26 @@ export const showSalesOverTime = Effect.fn("shop.salesOverTime")(function* ({
   }));
 });
 
+const columns = [
+  "number",
+  "paidOn",
+  "status",
+  "name",
+  "email",
+  "phone",
+  "address",
+  "delivery",
+  "things",
+  "code",
+  "subtotal",
+  "discount",
+  "deliveryPrice",
+  "total",
+  "tax",
+  "refunded",
+  "currency",
+] as const;
+
 export const exportOrders = Effect.fn("shop.exportOrders")(function* (
   time: StaffInput<"shop.export_orders">,
 ) {
@@ -142,29 +142,30 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
     dateStyle: "short",
     timeZone: release.definition.timeZone,
   });
-  const rows = (yield* paidIn(time)).map(({ order, lines, paid, refunded }): readonly Cell[] => {
+  const rows = (yield* paidIn(time)).map(({ order, lines, paid, refunded }) => {
     const amount = (minorUnits: number) => wireMoney(minorUnits, order.currency);
     const { name, address } = order;
     const { subtotal, discount, delivery, tax } = costOf(lines);
-    return [
-      order.number ?? "",
-      day.format(order.paid_at),
-      say(`state.${statusOf(order)}`),
-      name ?? "",
-      order.email ?? "",
-      order.phone ?? "",
-      address ? addressLines(address, language).join(", ") : "",
-      delivery.title,
-      itemsIn(lines).map(describeThing).join("; "),
-      order.code ?? "",
-      amount(subtotal),
-      amount(discount),
-      amount(delivery.price),
-      amount(paid),
-      amount(tax ?? 0),
-      amount(refunded),
-      order.currency,
-    ];
+    const cells: Record<(typeof columns)[number], Cell> = {
+      number: order.number ?? "",
+      paidOn: day.format(order.paid_at),
+      status: say(`state.${statusOf(order)}`),
+      name: name ?? "",
+      email: order.email ?? "",
+      phone: order.phone ?? "",
+      address: address ? addressLines(address, language).join(", ") : "",
+      delivery: delivery.title,
+      things: itemsIn(lines).map(describeThing).join("; "),
+      code: order.code ?? "",
+      subtotal: amount(subtotal),
+      discount: amount(discount),
+      deliveryPrice: amount(delivery.price),
+      total: amount(paid),
+      tax: amount(tax ?? 0),
+      refunded: amount(refunded),
+      currency: order.currency,
+    };
+    return columns.map((column) => cells[column]);
   });
   yield* checkDownload(rows.length);
   return {
