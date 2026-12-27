@@ -25,7 +25,9 @@ const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 export const returnedWithin = 45 * day;
 const returnChecks = [day, 3 * day, 7 * day, 14 * day, 30 * day, returnedWithin];
 
-const nextReturnCheck = Effect.fnUntraced(function* (id: string, doneAt: number | null) {
+export const verifyReturnNow = (lookAt: number) => ({ lookAt, tries: 1 });
+
+const scheduleReturnCheck = Effect.fnUntraced(function* (id: string, doneAt: number | null) {
   if (doneAt === null) return null;
   const now = yield* Clock.currentTimeMillis;
   const delay = returnChecks.find((after) => doneAt + after > now);
@@ -34,9 +36,9 @@ const nextReturnCheck = Effect.fnUntraced(function* (id: string, doneAt: number 
   return doneAt + delay;
 });
 
-export const watchForReturn = Effect.fnUntraced(function* ({ id, doneAt }: Refund) {
-  const lookAt = yield* nextReturnCheck(id, doneAt);
-  yield* (yield* Books).refunds.update(id, { lookAt });
+const watchForReturn = Effect.fnUntraced(function* ({ id, doneAt }: Refund) {
+  const lookAt = yield* scheduleReturnCheck(id, doneAt);
+  yield* (yield* Books).refunds.update(id, { lookAt, tries: 0 });
 });
 
 export const sumOf = ({ amount: minorUnits, currency }: Refund) => ({ minorUnits, currency });
@@ -54,15 +56,24 @@ export const writeAnswer = <E, R>(row: Refund, work: Effect.Effect<void, E, R>) 
     }),
   );
 
+const retryLookup = Effect.fnUntraced(function* ({ id, tries }: Refund, delay: number) {
+  const lookAt = (yield* Clock.currentTimeMillis) + delay;
+  yield* (yield* Books).refunds.update(id, { tries: tries + 1, lookAt });
+  yield* doAt(sendRefundJob, id, lookAt);
+});
+
+/** Only a notice or restore needs prompt retries, even after the last routine check. */
+export const retryReturnCheck = (row: Refund) =>
+  row.tries > 0 && row.tries <= 3
+    ? retryLookup(row, lookAfter(row.tries - 1))
+    : watchForReturn(row);
+
 /** Nobody knows yet. Staff hear of it once that goes on. */
 export const later = Effect.fnUntraced(function* (row: Refund, said: string) {
-  if (row.state === "done") return yield* watchForReturn(row);
-  const { refunds, alertStaff } = yield* Books;
-  const lookAt = (yield* Clock.currentTimeMillis) + lookAfter(row.tries);
-  yield* refunds.update(row.id, { tries: row.tries + 1, lookAt });
-  yield* doAt(sendRefundJob, row.id, lookAt);
+  if (row.state === "done") return yield* retryReturnCheck(row);
+  yield* retryLookup(row, lookAfter(row.tries));
   if (row.tries >= 3)
-    yield* alertStaff(
+    yield* (yield* Books).alertStaff(
       refundAlert(row.id),
       { payment: row.source },
       { _tag: "refund_unclear", refund: row.id, amount: sumOf(row), said },
@@ -128,7 +139,8 @@ export const record = Effect.fnUntraced(function* (
     state: "done",
     amount: gave.minorUnits,
     doneAt,
-    lookAt: yield* nextReturnCheck(row.id, doneAt),
+    lookAt: yield* scheduleReturnCheck(row.id, doneAt),
+    tries: 0,
     countsAt,
   });
   yield* solved(refundAlert(row.id));

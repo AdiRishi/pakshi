@@ -1262,6 +1262,29 @@ it("leaves a late bank return for staff if the provider refuses the replacement"
   expect(await reported(site)).toEqual({ file: [], refunds: [] });
 });
 
+it("recovers a late refund notice when the bank is temporarily unavailable", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ title: "Pottery course", amount: 1500 });
+  await refund(site, id);
+  await site.advance(46 * day);
+  const [sent] = await site.bank.refunds();
+  assert(sent && !sent.fails);
+
+  await site.bank.returnRefund(sent.id);
+  await site.bank.feel({ answers: false });
+  expect(await notify(site, { id: sent.id })).toBe(200);
+  await site.advance(day / 12);
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  expect(await site.bank.refunds()).toMatchObject([
+    { id: sent.id, fails: true },
+    { minorUnits: 1500, fails: false },
+  ]);
+  expect(await reported(site)).toEqual({ file: ["15.00"], refunds: [money(1500)] });
+  expect(await site.staff("money.payment", { id })).toMatchObject({ isBack: true, alerts: [] });
+});
+
 it("gives money back again after the buyer's bank returned it", async () => {
   const site = await openSite();
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });

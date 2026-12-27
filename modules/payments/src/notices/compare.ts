@@ -26,7 +26,7 @@ import {
   readTakenBack,
   RefundCurrencyMismatch,
 } from "../providers.ts";
-import { returnedWithin } from "../refunding/outcome.ts";
+import { returnedWithin, verifyReturnNow } from "../refunding/outcome.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -143,14 +143,6 @@ const compare = Effect.fnUntraced(function* (name: string) {
         log.warning("A provider may not send its notices", error),
       ),
     );
-    // It also forgot which refunds a bank has sent back since, and no provider lists those.
-    if (provider.refunds)
-      yield* refunds.updateAll(
-        sql`kind IN ('asked', 'undelivered') AND state = 'done' AND counts_at IS NOT NULL
-          AND done_at > ${restore.at - returnedWithin} AND attempt_id IN (
-            SELECT id FROM payments_attempts WHERE provider = ${name} AND account = ${account})`,
-        { lookAt: now },
-      );
   }
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
@@ -178,9 +170,22 @@ const compare = Effect.fnUntraced(function* (name: string) {
       {},
       { _tag: "compare_by_hand", provider: provider.name, since: restore.at },
     );
-  yield* sql`INSERT INTO payments_compared (provider, account, until)
-    VALUES (${name}, ${account}, ${now})
-    ON CONFLICT (provider, account) DO UPDATE SET until = excluded.until`;
+  // Provider histories omit returned refunds. Start their checks once per restore,
+  // so a comparison that keeps failing cannot restart the retry budget.
+  yield* transaction(
+    Effect.gen(function* () {
+      if (restore?.at != null && provider.refunds)
+        yield* refunds.updateAll(
+          sql`kind IN ('asked', 'undelivered') AND state = 'done' AND counts_at IS NOT NULL
+            AND done_at > ${restore.at - returnedWithin} AND attempt_id IN (
+              SELECT id FROM payments_attempts WHERE provider = ${name} AND account = ${account})`,
+          verifyReturnNow(now),
+        );
+      yield* sql`INSERT INTO payments_compared (provider, account, until)
+        VALUES (${name}, ${account}, ${now})
+        ON CONFLICT (provider, account) DO UPDATE SET until = excluded.until`;
+    }),
+  );
   return true;
 });
 

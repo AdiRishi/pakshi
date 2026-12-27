@@ -13,6 +13,7 @@ import { compareSoon, doAt, noticeJob, sendRefundJob, settleJob, takenBackJob } 
 import type { PaymentsServices } from "../module.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
+import { verifyReturnNow } from "../refunding/outcome.ts";
 import { findWebhook } from "./webhooks.ts";
 
 /** Real ones are a few kilobytes. */
@@ -106,9 +107,11 @@ const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
   const { id, state, countsAt, lookAt } = refund;
   // A bank can send money back after the provider has called the refund done. One that something
   // from outside stands for is over.
-  const recheck =
-    state === "done" ? countsAt !== null : lookAt === null && (yield* refunds.restored(refund));
-  if (recheck) yield* refunds.update(id, { lookAt: yield* Clock.currentTimeMillis });
+  if (state === "done") {
+    if (countsAt === null) return;
+    yield* refunds.update(id, verifyReturnNow(yield* Clock.currentTimeMillis));
+  } else if (lookAt === null && (yield* refunds.restored(refund)))
+    yield* refunds.update(id, { lookAt: yield* Clock.currentTimeMillis });
   yield* doAt(sendRefundJob, id);
 });
 

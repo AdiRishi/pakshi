@@ -12,8 +12,8 @@ import {
   holdRestored,
   later,
   record,
+  retryReturnCheck,
   sumOf,
-  watchForReturn,
   writeAnswer,
 } from "./outcome.ts";
 import { compareTakenBack } from "./taken-back.ts";
@@ -73,7 +73,7 @@ const send = Effect.fnUntraced(function* (row: Refund) {
     );
   const standing = result.success;
   if (row.state === "done" && (!standing || standing.state === "processing"))
-    return yield* writeAnswer(row, watchForReturn(row));
+    return yield* writeAnswer(row, retryReturnCheck(row));
   // The provider can't rule out a separate bank transfer after the backup.
   if (!standing || (restored && standing.state === "failed"))
     return yield* writeAnswer(row, holdRestored(row));
