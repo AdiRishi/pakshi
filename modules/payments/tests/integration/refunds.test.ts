@@ -763,6 +763,50 @@ it.each(["same", "separate"] as const)(
   },
 );
 
+it.each(["confirmed", "held"] as const)(
+  "does not retry a dashboard refund when an older £24 transfer is %s after restore",
+  async (older) => {
+    const site = await openSite();
+    const buyer = browserOf(site, "asha");
+    const id = await buyer.buy({ amount: 7200 });
+    await site.bank.feel({ refunds: "refused" });
+    await refund(site, id, { amount: 2400, once: "first" });
+    const [first] = await site.staff("money.alerts", {});
+    assert(first?.refund);
+    if (older === "confirmed") await site.staff("money.refund_is_done", { refund: first.refund });
+    const restore = await site.backUp();
+    await restore();
+    await site.advance(day);
+
+    await refund(site, id, { amount: 2400, once: "second" });
+    const second = (await site.staff("money.alerts", {})).find(
+      (one) => one.canTryAgain && one.refund,
+    );
+    assert(second?.refund && second.refund !== first.refund);
+    const [paid] = await site.bank.payments();
+    assert(paid);
+    await site.bank.takeBack(paid.reference, "refund", 2400);
+    await site.bank.feel({ refunds: "done" });
+    await site.advance(2 * day);
+
+    expect(await wentBack(site)).toEqual([2400]);
+    await expect(site.staff("money.refund_again", { refund: second.refund })).rejects.toMatchObject(
+      { code: "condition" },
+    );
+    const payment = await site.staff("money.payment", { id });
+    expect(payment.left).toEqual(money(2400));
+    expect(await buyer.payment(id)).toMatchObject({ refunded: money(4800) });
+    expect(payment.alerts).toMatchObject(
+      older === "confirmed"
+        ? [{ asksWhichRefund: true }]
+        : [{ refund: first.refund, canTryAgain: false }],
+    );
+    expect((await reported(site)).refunds).toEqual(
+      older === "confirmed" ? [money(2400), money(2400)] : [money(2400)],
+    );
+  },
+);
+
 it("recovers a later automatic retry by its provider request name", async () => {
   const { site, id, request } = await refusedRefund();
   const restore = await site.backUp();

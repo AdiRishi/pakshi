@@ -64,6 +64,7 @@ export const linkToOurs = Effect.fnUntraced(function* (
   amount: Amount,
   cause: Cause,
   { marking, sent }: { readonly marking: string | null; readonly sent: ReadonlyMap<string, Sent> },
+  restored: Refund | null,
 ) {
   const { sql, refunds, solved } = yield* Books;
   const isMarked = sql`state = 'done' AND counts_at IS NOT NULL AND amount = ${amount.minorUnits}`;
@@ -91,7 +92,8 @@ export const linkToOurs = Effect.fnUntraced(function* (
     (one, other) => order(one) - order(other) || (other.doneAt ?? 0) - (one.doneAt ?? 0),
   );
   const [first] = sorted;
-  const marked = sorted.find(({ state }) => state === "done");
+  const marked =
+    sorted.find(({ state }) => state === "done") ?? (restored?.state === "done" ? restored : null);
   const isDoubtful =
     first?.amount === amount.minorUnits && first.id !== marking && first !== marked;
 
