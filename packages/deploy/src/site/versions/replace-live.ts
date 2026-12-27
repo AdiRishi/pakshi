@@ -39,12 +39,12 @@ export const testBesideLive = Effect.fnUntraced(function* <A, E, R>(
   test: Effect.Effect<A, E | NoAnswer, R>,
 ) {
   yield* checkStillLive(seen);
-  yield* deployVersion(seen.name, seen.live.id, next.id);
+  yield* deployVersion(seen.name, seen.live.id, { candidate: next.id });
   return yield* test.pipe(
     // Another deployment also takes away the version that is tested here.
     Effect.tapError((error) => (error instanceof NoAnswer ? checkStillLive(seen) : Effect.void)),
   );
 });
 
-export const replaceLive = (seen: Seen, next: Version) =>
-  Effect.andThen(checkStillLive(seen), deployVersion(seen.name, next.id));
+export const replaceLive = (seen: Seen, next: Version, options: { readonly once?: true } = {}) =>
+  Effect.andThen(checkStillLive(seen), deployVersion(seen.name, next.id, options));

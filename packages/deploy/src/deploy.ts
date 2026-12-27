@@ -6,12 +6,7 @@ import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { createBucket } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
-import {
-  deployVersion,
-  type NewBinding,
-  readVersion,
-  uploadVersion,
-} from "./cloudflare/workers.ts";
+import { type NewBinding, readVersion, uploadVersion } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
 import { report } from "./progress.ts";
@@ -151,11 +146,14 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   );
   if (!isFirst) yield* replaceLive(runtime, version);
   yield* next.runs(version).pipe(
-    // The Worker in front of the object and the shell in it are new for everybody at once, and
-    // nothing tested them. If the object doesn't answer with them, the Worker from before comes back.
-    Effect.tapError(() =>
-      isFirst ? Effect.void : Effect.ignore(deployVersion(runtime.name, runtime.live.id)),
-    ),
+    Effect.tapError(() => {
+      if (isFirst) return Effect.void;
+      // A newer site can already use this Runtime. A lost reply must not replay the switch over it.
+      return Effect.andThen(
+        checkStillLive(site),
+        replaceLive({ name: runtime.name, live: version }, runtime.live, { once: true }),
+      );
+    }),
   );
   return version;
 });

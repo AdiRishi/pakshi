@@ -64,7 +64,7 @@ const hurried = () => {
       Duration.toMillis(duration) >= 10_000
         ? Effect.never
         : Effect.andThen(
-            Effect.sync(() => (now += Duration.toMillis(duration))),
+            Effect.sync(() => (now += Math.ceil(Duration.toMillis(duration)))),
             Effect.yieldNow,
           ),
   });

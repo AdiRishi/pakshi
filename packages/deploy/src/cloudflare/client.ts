@@ -75,7 +75,7 @@ interface ApiRequest {
   readonly body?: Schema.Json | FormData | Uint8Array;
   /** Uploads of assets have a token of their own. */
   readonly token?: Redacted.Redacted;
-  /** An error of Cloudflare's own is its answer here, and asking again gives the same. */
+  /** Skip automatic retries when a second request would be unsafe or pointless. */
   readonly once?: true;
 }
 export interface ApiCall<A> extends ApiRequest {
