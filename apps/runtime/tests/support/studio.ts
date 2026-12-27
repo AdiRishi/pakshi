@@ -138,18 +138,16 @@ export const setPrices = (
 /** Every list of Studio starts like this. */
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
 
-/** Lets the site make one attempt of a job, beside what else is due. */
-export async function deliverJob(
-  job: { readonly id: string; readonly name: string; readonly payload: Json },
-  attempt = 1,
-) {
+export async function deliverJob(job: {
+  readonly id: string;
+  readonly name: string;
+  readonly payload: Json;
+}) {
   await rows(
-    `INSERT OR REPLACE INTO pakshi_jobs (id, name, payload, due_at, attempts, revision)
-      VALUES (?, ?, ?, 0, ?, ?)`,
+    `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision) VALUES (?, ?, ?, 0, ?)`,
     job.id,
     job.name,
     JSON.stringify(job.payload),
-    attempt - 1,
     crypto.randomUUID(),
   );
   await settle();

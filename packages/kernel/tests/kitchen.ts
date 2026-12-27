@@ -31,7 +31,10 @@ const Orders = calls(
 );
 const Work = calls(call("kitchen.cook", { input: { dish: Schema.String }, output: Schema.Void }));
 
-const cookJob = call("kitchen.cook", { input: { dish: Schema.String }, output: Schema.Void });
+export const cookJob = call("kitchen.cook", {
+  input: { dish: Schema.String },
+  output: Schema.Void,
+});
 
 const definition: SiteDefinition = {
   format: siteFormat,
@@ -54,7 +57,7 @@ interface Life {
 }
 
 const enough = { places: 10, left: Infinity };
-const rooms = {
+export const rooms = {
   secret: enough,
   pakshi: enough,
   site: enough,

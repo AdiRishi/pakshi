@@ -10,6 +10,7 @@ import {
   advanceTo,
   askAsSite,
   deliverJob,
+  handlersSeen,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -318,7 +319,7 @@ const failToSend = (id: string, to: string) =>
 const failed = async () =>
   inDatabase((sql) => sql.exec("SELECT id, payload FROM pakshi_jobs_failed").toArray());
 
-it("takes what failed work keeps of somebody together with their record", async () => {
+it("erases failed delivery details and cancels retries when staff delete a booking", async () => {
   const { olga, accountId } = await openDesk();
   const evening = { collection: "bookings", id: "evening" };
   const values = { name: "Ravi Lee", price: pounds(20), guest: "ravi@home.example", accountId };
@@ -331,8 +332,8 @@ it("takes what failed work keeps of somebody together with their record", async 
 
   const erased = { ...evening, change: "delete", if: null, forever: true };
   await askAsSite("data.write", { changes: [erased] }, null);
-  // The job of the form is still there, and is tried once more.
-  await deliverJob({ id: "form", name: "site.run", payload }, 2);
+  await advanceTo(Date.now() + 60_000);
+  expect((await handlersSeen()).filter((name) => name === "job:broken")).toEqual(["job:broken"]);
   expect(await failed()).toEqual([{ id: "form", payload: "{}" }]);
   expect(await olga.call("attention.list", {})).toContainEqual(
     expect.objectContaining({ title: "Something failed that was about somebody who is erased" }),
