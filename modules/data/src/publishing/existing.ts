@@ -1,3 +1,4 @@
+import { selectedValues } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import type { Stored, StoredValue } from "@repo/fields";
 import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
@@ -24,29 +25,31 @@ export const withoutDeleted = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const all = yield* Collections.all;
   const cleared = [...collection.fields.values()].flatMap(({ key, field }) => {
-    const target =
-      field.kind === "reference" && field.whenDeleted === "clear" ? all.get(field.to) : undefined;
+    if (field.kind !== "reference" || field.whenDeleted !== "clear") return [];
+    const target = all.get(field.to);
     const ids = [...values.values()].flatMap((stored) => idsIn(stored[key] ?? null));
-    return target && ids.length ? [{ key, target, ids }] : [];
+    return target && ids.length ? [{ key, field, target, ids }] : [];
   });
   if (!cleared.length) return values;
-  const found = yield* Effect.forEach(cleared, ({ target, ids }) =>
-    readIds(
-      isContent(target.definition)
-        ? sql`SELECT id FROM pakshi_entries WHERE collection = ${target.name}
-            AND deleted_at IS NULL AND ${isOneOf(sql, "id", ids)}`
-        : sql`SELECT id FROM ${sql(target.table)}
-            WHERE deleted_at IS NULL AND ${isOneOf(sql, "id", ids)}`,
-    ),
-  );
-  const there = new Map(
-    cleared.map(({ key }, index) => [key, new Set((found[index] ?? []).map(({ id }) => id))]),
-  );
+  const found = yield* Effect.forEach(cleared, ({ key, field, target, ids }) => {
+    const query = isContent(target.definition)
+      ? sql`SELECT id FROM pakshi_entries WHERE collection = ${target.name}
+          AND deleted_at IS NULL AND ${isOneOf(sql, "id", ids)}`
+      : sql`SELECT id FROM ${sql(target.table)}
+          WHERE deleted_at IS NULL AND ${isOneOf(sql, "id", ids)}`;
+    return Effect.map(
+      readIds(query),
+      (rows) => [key, { field, ids: new Set(rows.map(({ id }) => id)) }] as const,
+    );
+  });
+  const references = new Map(found);
   const clean = (key: string, value: StoredValue): StoredValue => {
-    const known = there.get(key);
+    const known = references.get(key);
     if (!known || value === null) return value;
-    if (Array.isArray(value)) return idsIn(value).filter((id) => known.has(id));
-    return idsIn(value).some((id) => known.has(id)) ? value : null;
+    const ids = idsIn(value);
+    const kept = ids.filter((id) => known.ids.has(id));
+    if (kept.length === ids.length) return value;
+    return Array.isArray(value) ? selectedValues(known.field, kept) : null;
   };
   return new Map(
     [...values].map(([language, stored]): [string, Stored] => [

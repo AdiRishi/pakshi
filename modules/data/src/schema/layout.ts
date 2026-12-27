@@ -226,7 +226,8 @@ const pathOf = (key: string) => literal(`$."${key}"`);
 export function storedValue({ key, place, field }: StoredField, alias: string) {
   if (place === "column") return `${alias}.${identifier(key)}`;
   if (place === "nowhere") return "NULL";
-  const isJson = holdsMany(field) || columnTypeOf(field) === null;
+  // For choices, ->> keeps arrays as JSON text and returns SQL NULL for a cleared field.
+  const isJson = columnTypeOf(field) === null;
   return `(${alias}.more ${isJson ? "->" : "->>"} ${pathOf(key)})`;
 }
 
