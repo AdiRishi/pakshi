@@ -15,7 +15,7 @@ import type {
 import type { Account } from "../features/accounts.ts";
 import type { ProductBase } from "../features/shop.ts";
 import type { EventsOf } from "../handlers/events.ts";
-import type { RoleCheck } from "./permissions.ts";
+import type { RoleCheck, StudioCollection } from "./permissions.ts";
 import type { Extension, PaymentProvider, SiteDefinition } from "./site-definition.ts";
 
 /*
@@ -196,9 +196,11 @@ type StudioProblems<D, S> = {
 };
 type StudioItems<D, Items> = {
   readonly [I in keyof Items]: Items[I] extends { readonly collection: infer N }
-    ? N extends keyof D | `${string}/${string}`
+    ? N extends StudioCollection<D> | `${string}/${string}`
       ? Items[I]
-      : Problem<`There is no collection "${N & string}" in data.`>
+      : N extends keyof D
+        ? Problem<`"${N & string}" is hidden from staff. Leave it out of studio.menu.`>
+        : Problem<`There is no collection "${N & string}" in data.`>
     : Items[I] extends { readonly items: infer Inside }
       ? { readonly [K in keyof Items[I]]: K extends "items" ? StudioItems<D, Inside> : Items[I][K] }
       : Items[I];

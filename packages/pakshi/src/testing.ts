@@ -27,6 +27,7 @@ import {
   partsOfSite,
   type AnySite,
 } from "./define-site.ts";
+import type { StudioCollection } from "./definition/permissions.ts";
 import { accountsSystem, encodeAccount, signInPath, type Account } from "./features/accounts.ts";
 import type { Unsent } from "./handlers/outgoing.ts";
 import { sign } from "./handlers/signatures.ts";
@@ -134,7 +135,7 @@ export interface TestSite<S extends AnySite> {
   ): Promise<void>;
   /** Presses a button in Studio, and returns what it says. */
   press(
-    collection: keyof DataOf<S> & string,
+    collection: StudioCollection<DataOf<S>>,
     action: string,
     recordId: string,
     input?: ValueObject,

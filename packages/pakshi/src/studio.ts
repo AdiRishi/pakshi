@@ -5,13 +5,11 @@ import type { ComponentType } from "react";
 
 import type { StudioFiles } from "./define-site.ts";
 import type { AnyContract } from "./definition/added-module.ts";
-import type { PermissionOf } from "./definition/permissions.ts";
+import type { PermissionOf, StudioCollection } from "./definition/permissions.ts";
 import type { RegisteredDefinition } from "./register.ts";
 
 type Data = RegisteredDefinition["data"];
-type Collection = {
-  [K in keyof Data]: Data[K] extends { staff: "hidden" } ? never : K;
-}[keyof Data];
+type Collection = StudioCollection<Data>;
 type Permission = PermissionOf<RegisteredDefinition>;
 
 type Query<T> = {
