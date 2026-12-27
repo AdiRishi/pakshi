@@ -4,7 +4,7 @@ import {
   productsCollection,
   type StudioPage,
 } from "@repo/definition";
-import type { Place } from "@repo/ui";
+import type { Place, PlaceGroup } from "@repo/ui";
 import {
   Link,
   useLocation,
@@ -187,7 +187,7 @@ export function useIsHere() {
   });
 }
 
-/** With more than this, the pages of a part show only while somebody is in it. */
+/** With more than this, the groups are closed until somebody opens one or is in it. */
 const mostAtOnce = 8;
 /** With more lists than this, those that nobody waits in stand together. */
 const mostLists = 3;
@@ -197,20 +197,20 @@ export const linkTo = ({ link }: Pick<MenuItem, "link">) => link as LinkProps;
 // SAFETY: The same.
 export const linkToBegin = ({ link }: Beginning) => link() as LinkProps;
 
-/** The menu as a tree. An owner sees one line for the website, and an editor all of its pages. */
+/** The menu in groups. An owner opens the one for the website, and an editor sees all of its pages. */
 export const useMenu = () => useMenuFor(usePageContext());
 
 /** The menu that somebody with other permissions gets. */
-export function useMenuFor(context: PageContext): readonly Place[] {
+export function useMenuFor(context: PageContext): readonly (Place | PlaceGroup)[] {
   const items = useItemsFor(context);
   const router = useRouter();
   const { pathname } = useLocation();
   const { allProducts, daily, website, reports } = useWords(words);
   const names = usePageNames();
 
-  const isOpen = (item: MenuItem) => {
+  const isHere = (item: MenuItem) => {
     const to = router.buildLocation(linkTo(item)).pathname;
-    return pathname === to || pathname.startsWith(`${to}/`);
+    return pathname === to || (item.link.to !== "/" && pathname.startsWith(`${to}/`));
   };
   const countOf = (inside: readonly MenuItem[]) => {
     const waits = inside.flatMap((item) => (item.waits ? [item.waits] : []));
@@ -220,6 +220,7 @@ export function useMenuFor(context: PageContext): readonly Place[] {
     label: item.label,
     link: <Link {...linkTo(item)} activeOptions={{ exact: item.link.to === "/" }} />,
     icon: <item.icon aria-hidden />,
+    isHere: isHere(item),
     useCount: countOf([item]),
   });
 
@@ -227,52 +228,51 @@ export function useMenuFor(context: PageContext): readonly Place[] {
     inside: readonly MenuItem[],
     label: string,
     Icon: LucideIcon,
-  ): readonly Place[] => {
-    const [first] = inside;
-    if (!first || inside.length === 1) return inside.map(placeOf);
-    const isUnfolded = items.length <= mostAtOnce || inside.some(isOpen);
-    return [
-      {
-        label,
-        link: <Link {...linkTo(first)} />,
-        icon: <Icon aria-hidden />,
-        isUnfolded,
-        // Open, it leaves the number to the pages below it.
-        useCount: isUnfolded ? undefined : countOf(inside),
-        places: inside.map((item) => ({
-          ...placeOf(item),
-          // The first of them would have the name of the part again.
-          label: item.page === "products" && item.label === label ? allProducts : item.label,
-        })),
-      },
-    ];
-  };
+  ): readonly (Place | PlaceGroup)[] =>
+    inside.length < 2
+      ? inside.map(placeOf)
+      : [
+          {
+            label,
+            icon: <Icon aria-hidden />,
+            startsOpen: items.length <= mostAtOnce,
+            useCount: countOf(inside),
+            places: inside.map((item) => ({
+              ...placeOf(item),
+              // The first of them would have the name of the part again.
+              label: item.page === "products" && item.label === label ? allProducts : item.label,
+            })),
+          },
+        ];
 
-  if (context.site.menu) {
-    return [
-      ...items.filter(({ part }) => part === "home").map(placeOf),
-      ...arrange(items, context.site.menu).flatMap(({ group, items: inside }) =>
-        group === null ? inside.map(placeOf) : inOne(inside, group, Folder),
-      ),
-      ...items.filter(({ part }) => part === "settings").map(placeOf),
-    ];
-  }
-
-  return parts.flatMap((part) => {
-    const inside = items.filter((item) => item.part === part);
-    if (part === "products") return inOne(inside, names.products, Package);
-    if (part === "website") return inOne(inside, website, FileText);
-    if (part === "reports") return inOne(inside, reports, ChartNoAxesColumn);
-    if (part === "records" && inside.length > mostLists) {
-      return [
-        ...inside.filter(({ waits }) => waits).map(placeOf),
-        ...inOne(
-          inside.filter(({ waits }) => !waits),
-          daily,
-          Table2,
+  const places = context.site.menu
+    ? [
+        ...items.filter(({ part }) => part === "home").map(placeOf),
+        ...arrange(items, context.site.menu).flatMap(({ group, items: inside }) =>
+          group === null ? inside.map(placeOf) : inOne(inside, group, Folder),
         ),
-      ];
-    }
-    return inside.map(placeOf);
-  });
+        ...items.filter(({ part }) => part === "settings").map(placeOf),
+      ]
+    : parts.flatMap((part) => {
+        const inside = items.filter((item) => item.part === part);
+        if (part === "products") return inOne(inside, names.products, Package);
+        if (part === "website") return inOne(inside, website, FileText);
+        if (part === "reports") return inOne(inside, reports, ChartNoAxesColumn);
+        if (part === "records" && inside.length > mostLists) {
+          return [
+            ...inside.filter(({ waits }) => waits).map(placeOf),
+            ...inOne(
+              inside.filter(({ waits }) => !waits),
+              daily,
+              Table2,
+            ),
+          ];
+        }
+        return inside.map(placeOf);
+      });
+  // Closing the only group would hide most of what this person has.
+  const hasOneGroup = places.filter((place) => "places" in place).length === 1;
+  return places.map((place) =>
+    "places" in place && hasOneGroup ? { ...place, startsOpen: true } : place,
+  );
 }

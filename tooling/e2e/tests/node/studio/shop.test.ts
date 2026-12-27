@@ -409,7 +409,7 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
 
 it("sells a new product in two sizes and two colours", async () => {
   const page = await openStudio();
-  await openPage(page, "Products");
+  await openPage(page, "Products", "All products");
   await page.getByRole("link", { name: "New product" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Scarf");
   const add = async (choice: string, values: readonly string[]) => {
@@ -460,7 +460,7 @@ it("sets prices for several products in the list without republishing them", asy
   const first = await addJumper("Shetland jumper", 4);
   const second = await addJumper("Fair Isle jumper", 5);
   const page = await openStudio();
-  await openPage(page, "Products");
+  await openPage(page, "Products", "All products");
   await page.getByRole("button", { name: "Edit prices" }).click();
   await paste(page.getByLabel("Shetland jumper, S, Price"), "23.50\n24");
   await page.getByLabel("Fair Isle jumper, M, Price").fill("26");

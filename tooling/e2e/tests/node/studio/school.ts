@@ -105,16 +105,19 @@ export async function openStudio(size?: { width: number; height: number }) {
 /** What Studio says for a moment in a corner. It is there twice, because screen readers hear a copy. */
 export const messagesOn = (page: Page) => page.getByRole("region", { name: "Messages" });
 
-/** Goes to a page through the menu, such as "Website" and then "News". */
+/** Goes to a page through the menu, such as "News" in the group "Website". */
 export async function openPage(page: Page, ...names: readonly string[]) {
   const isPhone = (page.viewportSize()?.width ?? 0) < 768;
   if (isPhone) await page.getByRole("button", { name: "Menu" }).click();
   const menu = page.getByRole("navigation", { name: "Menu" });
-  for (const name of names) {
-    await menu
-      .getByRole("link", { name: new RegExp(`^${name}`, "u") })
-      .first()
-      .click();
+  for (const [at, one] of names.entries()) {
+    const name = new RegExp(`^${one}`, "u");
+    if (at === names.length - 1) {
+      await menu.getByRole("link", { name }).first().click();
+      return;
+    }
+    const group = menu.getByRole("button", { name });
+    if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
   }
 }
 
