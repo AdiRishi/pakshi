@@ -1,5 +1,5 @@
 import { requestingPage } from "@repo/definition/wire";
-import { Call, log } from "@repo/module/runtime";
+import { type Call, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -10,17 +10,17 @@ import { forVisitors } from "../texts/index.ts";
 import { show } from "./answers.ts";
 import { readVisit, type Visit } from "./visit.ts";
 
-type Answer<Services> = Effect.Effect<
+type Answer<Services, RequestCall> = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   never,
-  Services | Call | HttpServerRequest.HttpServerRequest
+  Services | Call | RequestCall | HttpServerRequest.HttpServerRequest
 >;
 
 /** One address of Pakshi's own pages. */
-export interface PageRoute<Services> {
+export interface PageRoute<Services, RequestCall = never> {
   readonly method: "GET" | "POST";
   readonly path: `/pakshi/${string}`;
-  readonly answer: (visit: Visit, form: FormData) => Answer<Services>;
+  readonly answer: (visit: Visit, form: FormData) => Answer<Services, RequestCall>;
 }
 
 const explain = (visit: Visit, status: number, title: string, why: string) =>
@@ -30,7 +30,7 @@ const explain = (visit: Visit, status: number, title: string, why: string) =>
     body: html`<p class="lead">${why}</p>`,
   });
 
-const serve = <Services>({ method, path, answer }: PageRoute<Services>) =>
+const serve = <Services, RequestCall>({ method, path, answer }: PageRoute<Services, RequestCall>) =>
   Effect.gen(function* () {
     const { visit, request } = yield* readVisit;
     const say = forVisitors.in(visit.language);
@@ -57,7 +57,9 @@ const serve = <Services>({ method, path, answer }: PageRoute<Services>) =>
  * Serves pages. A form that another site sends never arrives at its route, and nothing is ever kept
  * by a browser or by Cloudflare.
  */
-export const pageRoutes = <Services>(routes: readonly PageRoute<Services>[]) =>
+export const pageRoutes = <Services, RequestCall = never>(
+  routes: readonly PageRoute<Services, NoInfer<RequestCall>>[],
+) =>
   HttpRouter.use(
     Effect.fnUntraced(function* (router) {
       const services = yield* Effect.context<Services>();

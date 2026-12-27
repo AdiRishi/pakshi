@@ -20,10 +20,10 @@ import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
 
 /** Addresses of the site that a module answers, as `pageRoutes` or `HttpRouter` make them. */
-export type Pages<Services> = Layer.Layer<
+export type Pages<Services, RequestCall = Call> = Layer.Layer<
   never,
   never,
-  HttpRouter.HttpRouter | HttpRouter.Request<"Requires", Call> | Services
+  HttpRouter.HttpRouter | HttpRouter.Request<"Requires", RequestCall> | Services
 >;
 
 /**

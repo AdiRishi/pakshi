@@ -3,11 +3,11 @@ import type { Json, WireRefusal } from "@repo/definition/wire";
 
 import type { FailedWork, Noticed, Waiting } from "../attention/attention.ts";
 import type { BackupRules } from "../backup.ts";
-import type { Call } from "../calls/call.ts";
 import type { SiteStorage } from "../database/database.ts";
 import type { Migrations } from "../database/migrations.ts";
 import type { Schedule } from "../jobs/schedule.ts";
 import type { AboutOperation } from "../operations/operation.ts";
+import type { Call } from "./services.ts";
 
 /*
  * What crosses between the Runtime and the modules of other authors. A site is built with them, so
@@ -33,7 +33,7 @@ export type PlainAnswer =
 export type PlainStatement = readonly [text: string, values: readonly unknown[]];
 
 /** One request, one job or one hook, and what the module can ask for meanwhile. */
-export interface PlainCall extends Omit<Call["Service"], "after" | "extension"> {
+export interface PlainCall extends Omit<Call["Service"], "extension"> {
   readonly now: () => number;
   /** A transaction is open, so nothing can wait. */
   readonly isInside: boolean;

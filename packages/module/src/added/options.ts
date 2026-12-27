@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Call } from "../calls/call.ts";
+import { Call } from "./services.ts";
 
 /**
  * What the site chose for the module with this ID, as in

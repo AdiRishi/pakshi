@@ -13,8 +13,8 @@ import { type Runnable, runnable } from "./run.ts";
 type Handler<One extends AnyOperation, Services> = (
   input: One["input"]["Type"],
 ) => Effect.Effect<One["output"]["Type"], Failure, Services>;
-type Handlers<Operations extends AnyOperations> = {
-  readonly [Name in keyof Operations]: Handler<Operations[Name], unknown>;
+export type Handlers<Operations extends AnyOperations, Services = unknown> = {
+  readonly [Name in keyof Operations]: Handler<Operations[Name], Services>;
 };
 type ServicesOf<Done> = {
   [Name in keyof Done]: Done[Name] extends (

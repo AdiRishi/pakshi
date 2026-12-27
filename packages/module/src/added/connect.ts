@@ -4,7 +4,6 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Scheduler from "effect/Scheduler";
@@ -12,13 +11,9 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import type { Statement } from "effect/sql/Statement";
 
-import { Call } from "../calls/call.ts";
 import { Database, InTransaction } from "../database/database.ts";
-import { Jobs } from "../jobs/jobs.ts";
-import type { Module } from "../module.ts";
-import { Modules } from "../operations/modules.ts";
 import { Refusal } from "../refusal.ts";
-import { Site } from "../site-code.ts";
+import type { InstallableModule } from "./definition.ts";
 import { faultInNames } from "./names.ts";
 import {
   type Added,
@@ -30,9 +25,7 @@ import {
   type PlainStatement,
 } from "./protocol.ts";
 import { fromNow, runNow } from "./run-now.ts";
-
-/** What a module of another author can use, beside `Call`, the clock and what it asks others for. */
-export type GivenServices = Database | HttpClient.HttpClient | Jobs | Modules | Site;
+import { Call, type GivenServices, Jobs, Modules, Site } from "./services.ts";
 
 /** The call as the Runtime described it, for the services below. */
 class Plain extends Context.Service<Plain, PlainCall>()("@repo/module/Plain") {}
@@ -52,9 +45,6 @@ const answerOf = <R>(work: Effect.Effect<Json, Refusal, R>) =>
     Effect.map((ok): PlainAnswer => ({ ok })),
     Effect.catch((refusal) => Effect.succeed<PlainAnswer>({ refused: encodeRefusal(refusal) })),
   );
-
-const onlyRuntime = (what: string) =>
-  Effect.die(new Error(`A module that a site added can't use ${what}.`));
 
 /** The engine's services, as far as such a module gets them, on top of what the Runtime gives. */
 const servicesOf = ({ storage, address }: AddedHost) => {
@@ -86,16 +76,6 @@ const servicesOf = ({ storage, address }: AddedHost) => {
         send: Effect.fnUntraced(function* (job, payload) {
           yield* yield* save(job, payload);
         }),
-        saveSecret: () => onlyRuntime("Jobs.saveSecret"),
-        openSecret: () => {
-          throw new Error("A module that a site added can't use Jobs.openSecret.");
-        },
-        isDoneSoon: () => onlyRuntime("Jobs.isDoneSoon"),
-        giveUp: () => onlyRuntime("Jobs.giveUp"),
-        runAgain: () => onlyRuntime("Jobs.runAgain"),
-        forgetFailure: () => {
-          throw new Error("A module that a site added can't use Jobs.forgetFailure.");
-        },
       });
       const modules = Modules.of({
         ask: Effect.fnUntraced(function* (name, input, schemas) {
@@ -109,15 +89,13 @@ const servicesOf = ({ storage, address }: AddedHost) => {
             Schema.decodeUnknownEffect(Schema.toCodecJson(schemas.output))(answer),
           );
         }),
-        askAsJson: () => onlyRuntime("Modules.askAsJson"),
-        tell: () => onlyRuntime("hooks of its own yet"),
       });
       return Context.make(Jobs, jobs).pipe(Context.add(Modules, modules));
     }),
   );
   return Layer.mergeAll(
     onDatabase.pipe(Layer.provideMerge(Database.layer(storage))),
-    Layer.succeed(Site, { address, run: () => onlyRuntime("Site.run") }),
+    Layer.succeed(Site, { address }),
     FetchHttpClient.layer,
     Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
   );
@@ -130,9 +108,6 @@ const contextOf = (call: PlainCall, clock: Clock.Clock) => {
     Context.add(Call, {
       ...call,
       extension: null,
-      after: () => {
-        throw new Error("A module that a site added can't use Call.after. Save a job.");
-      },
     }),
     Context.add(InTransaction, call.isInside),
     Context.add(Clock.Clock, {
@@ -158,7 +133,7 @@ function checkNames(id: string, kind: string, names: readonly string[]) {
   if (fault !== null) throw new Error(fault);
 }
 
-const describe = (module: Module<GivenServices>): AddedModule => {
+const describe = (module: InstallableModule<GivenServices>): AddedModule => {
   const {
     id,
     migrations,
@@ -238,7 +213,7 @@ const describe = (module: Module<GivenServices>): AddedModule => {
  * Joins the modules that a site added, for the Runtime. The build of the site writes a file that
  * calls it. It doesn't compile for a module that needs something which such a module doesn't get.
  */
-export const connect = (modules: readonly Module<GivenServices>[]): Added => ({
+export const connect = (modules: readonly InstallableModule<GivenServices>[]): Added => ({
   protocol: addedProtocol,
   modules: modules.map(describe),
 });
