@@ -2,6 +2,7 @@ import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definitio
 import { callBody, type Json, type WireRefusal } from "@repo/definition/wire";
 import type { Input, ManyAsked, ManyDone, Output, Selection, Tag } from "@repo/module/contract";
 
+import type { BrowserClient, CallOptions } from "./browser.ts";
 import type { SignInCall, StaffCall } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
 import { uploadFile, type UploadOptions } from "./upload.ts";
@@ -13,11 +14,22 @@ type Answer<Value> =
 
 /** Cloudflare itself answers with a page if the Runtime couldn't. */
 function readAnswer<Value>(text: string): Answer<Value> {
+  const missing = { failed: "Something went wrong in Pakshi." };
+  let answer: Answer<Value> | null;
   try {
-    return JSON.parse(text);
+    answer = JSON.parse(text);
   } catch {
-    return { failed: "Something went wrong in Pakshi." };
+    return missing;
   }
+  if (!answer || typeof answer !== "object") return missing;
+  if ("ok" in answer) return answer;
+  if ("refused" in answer) {
+    const { refused } = answer;
+    return typeof refused?.code === "string" && typeof refused.message === "string"
+      ? answer
+      : missing;
+  }
+  return typeof answer.failed === "string" ? answer : missing;
 }
 
 type Fetch = (path: string, init: RequestInit) => Promise<Response>;
@@ -36,7 +48,7 @@ export interface StaffClient {
   readonly call: <const Name extends Tag<StaffCall>>(
     call: Name,
     input: Input<StaffCall, Name>,
-    options?: { readonly files?: readonly File[]; readonly signal?: AbortSignal },
+    options?: CallOptions,
   ) => Promise<Output<StaffCall, Name>>;
   /** A sandboxed Studio page can ask only for the reads that the Runtime allows it. */
   readonly pageQuery: (page: string, call: string, input: Json) => Promise<Json>;
@@ -81,16 +93,19 @@ interface Message {
   readonly many?: ManyAsked;
 }
 
-interface Options {
+interface TransportOptions {
   /** `fetch`, unless something other than a browser asks. */
   readonly send?: Fetch;
-  /** The one for sentences of the Runtime: "en" or "fr". */
-  readonly language?: () => string;
   /**
    * The ID of a role, for an owner who wants to see what it sees. The Runtime then answers with the
    * rights of that role, and refuses everything that would change something.
    */
   readonly asRole?: () => string | null;
+}
+
+interface BrowserOptions {
+  /** The one for sentences of the Runtime: "en" or "fr". */
+  readonly language?: () => string;
   /** Hears about each refusal of a call by somebody who has signed in, such as `signed_out`. */
   readonly onRefusal?: (refusal: StaffRefusal) => void;
   /**
@@ -100,13 +115,10 @@ interface Options {
   readonly askForCode?: (refusal: StaffRefusal) => Promise<string | null>;
 }
 
-export function createStaffClient({
-  send = (path, init) => fetch(path, init),
-  language = () => "en",
-  asRole = () => null,
-  onRefusal,
-  askForCode,
-}: Options = {}): StaffClient {
+function connect(
+  { language = () => "en", onRefusal, askForCode }: BrowserOptions,
+  { send = (path, init) => fetch(path, init), asRole = () => null }: TransportOptions = {},
+) {
   async function ask<Value>(path: string, init: RequestInit) {
     let text: string;
     try {
@@ -143,7 +155,7 @@ export function createStaffClient({
   /** Sends it again with a code as long as the Runtime asks for one and somebody gives it. */
   async function askWithCode<Value>(
     message: Message,
-    { files, signal }: { readonly files?: readonly File[]; readonly signal?: AbortSignal } = {},
+    { files, signal }: CallOptions = {},
   ): Promise<Value> {
     let code: string | null | undefined;
     for (;;)
@@ -159,7 +171,24 @@ export function createStaffClient({
         if (code === null || code === undefined) throw error;
       }
   }
-  const call: StaffClient["call"] = (call, input, options) => askWithCode({ call, input }, options);
+  const call = <Value>(call: Tag<StaffCall>, input: Json, options?: CallOptions) =>
+    askWithCode<Value>({ call, input }, options);
+  const signIn = <Value>(call: Tag<SignInCall>, input: Json) =>
+    post<Value>(staffSignInPath, JSON.stringify({ call, input }));
+  return { ask, post, askWithCode, call, signIn };
+}
+
+/** Creates a client on the staff origin. The browser handles the same sign-in cookie as Studio. */
+export function createBrowserClient(options: BrowserOptions = {}): BrowserClient {
+  const { call, signIn } = connect(options);
+  return { call, signIn };
+}
+
+export function createStaffClient(options: BrowserOptions & TransportOptions = {}): StaffClient {
+  const connection = connect(options, options);
+  const { ask, post, askWithCode } = connection;
+  const { call, signIn }: Pick<StaffClient, "call" | "signIn"> = connection;
+
   /** The selection only counts in the first request, and so does the input. */
   async function doMany(
     { call, input }: Omit<Message, "many">,
@@ -203,6 +232,6 @@ export function createStaffClient({
           }),
         finish: (id) => call("files.finish_upload", { id }),
       }),
-    signIn: (call, input) => post(staffSignInPath, JSON.stringify({ call, input })),
+    signIn,
   };
 }

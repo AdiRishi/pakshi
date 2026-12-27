@@ -25,6 +25,28 @@ const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI })
 console.log(await answer.text(), typeof RichText);
 `;
 
+const staffApp = `
+import { createStaffClient } from "pakshi/staff";
+
+const staff = createStaffClient();
+const { needsCode } = await staff.signIn("sign_in.start", { email: "tutor@example.org", password: "test" });
+if (needsCode) await staff.signIn("sign_in.finish", { code: "123456" });
+const { record } = await staff.call("records.open", { collection: "classes", id: "ceramics" });
+const result = await staff.call("records.run_action", {
+  collection: "classes", id: record.id, version: record.version,
+  action: "attend", input: { student: "Aya" }, language: "en",
+});
+export const message: string | null = result.message;
+// @ts-expect-error A button returns a message, not a list of records.
+result.items;
+// @ts-expect-error An existing record needs an ID.
+await staff.call("records.open", { collection: "classes" });
+// @ts-expect-error Only the CLI may import records.
+await staff.call("import.open", { collection: "classes" });
+// @ts-expect-error An authenticated operation cannot run through sign-in.
+await staff.signIn("staff.me", {});
+`;
+
 const formPage = `
 import { defineSite, field, form } from "pakshi";
 import { Form } from "pakshi/react";
@@ -72,6 +94,7 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
   await writeFile(join(project, "package.json"), JSON.stringify({ type: "module" }));
   await writeFile(join(project, "tsconfig.json"), JSON.stringify({ compilerOptions }));
   await writeFile(join(project, "site.ts"), site);
+  await writeFile(join(project, "staff.ts"), staffApp);
   await run(join(here, "node_modules/.bin/tsc"), ["-p", project]).catch(
     ({ stdout = "tsc didn't run." }: { stdout?: string }) => {
       throw new Error(stdout);

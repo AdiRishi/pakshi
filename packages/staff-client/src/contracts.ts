@@ -4,7 +4,7 @@ import type { OperationsOf, StaffOperationsOf } from "@repo/module/contract";
 import type { StaffCall as ModulesCall } from "@repo/modules/contracts";
 import type { signIn } from "@repo/staff/contract";
 
-export type StaffCall =
+export type BrowserCall =
   | ModulesCall
   // The kernel is no module, so it stands beside them.
   | StaffOperationsOf<
@@ -14,7 +14,8 @@ export type StaffCall =
       | typeof jobs
       | typeof receivers
       | typeof notes
-    >
-  // Only `pakshi import` can ask these. Studio's own address doesn't answer them.
-  | ImportCall;
+    >;
+
+// Only `pakshi import` can ask these. Studio's own address doesn't answer them.
+export type StaffCall = BrowserCall | ImportCall;
 export type SignInCall = OperationsOf<typeof signIn>;
