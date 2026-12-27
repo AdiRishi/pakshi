@@ -6,6 +6,7 @@ import type {
   Fields,
   Problem,
   ReferenceField,
+  Rule,
   ShopProducts,
   Simplify,
   Taken,
@@ -25,7 +26,7 @@ import type { Extension, PaymentProvider, SiteDefinition } from "./site-definiti
  */
 
 type BadReference<D, F, HasShop> = {
-  [K in keyof F]: F[K] extends ReferenceField<infer To, any, any>
+  [K in keyof F]: F[K] extends ReferenceField<infer To>
     ? To extends keyof D
       ? never
       : PointsNowhere<K, To, HasShop>
@@ -43,10 +44,10 @@ type BadMax<D, F, Q> = Q extends readonly (infer One)[]
   : Q extends { max: infer X extends object }
     ? {
         [K in keyof X]: K extends keyof F
-          ? F[K] extends ReferenceField<infer To extends keyof D & string, any, any>
-            ? D[To] extends Collection<any, infer T, any, any>
-              ? X[K] extends keyof T
-                ? T[X[K]] extends { kind: "number"; optional: false; whole: true }
+          ? F[K] extends ReferenceField<infer To extends keyof D & string>
+            ? D[To] extends Collection
+              ? X[K] extends keyof D[To]["fields"]
+                ? D[To]["fields"][X[K]] extends { kind: "number"; optional: false; whole: true }
                   ? never
                   : `The capacity counts "${X[K] & string}" in "${To}", which isn't a required whole number.`
                 : `The capacity counts "${X[K] & string}", and "${To}" has no such field.`
@@ -76,7 +77,7 @@ type NamesPerson<F> = {
 /** Without the fields that can't exist, which their builder has reported already. */
 type Possible<F> = { [K in keyof F as [F[K]] extends [never] ? never : K]: F[K] };
 type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop> =
-  C extends Collection<any, infer F, any, infer O, infer Q>
+  C extends Collection<Collection["made"], infer F, readonly Rule[], infer O, infer Q>
     ? | BadReference<D, Possible<F>, HasShop>
       | BadMax<D, F, Q>
       | BadDefault<Possible<F>, L>
@@ -107,7 +108,7 @@ export type DataCheck<
 
 /** The fields of something that isn't a collection, such as what staff fill in before a button runs. */
 export type FieldsBeside<D, F> = {
-  readonly [K in keyof F]: F[K] extends ReferenceField<infer To, any, any>
+  readonly [K in keyof F]: F[K] extends ReferenceField<infer To>
     ? To extends keyof D
       ? K extends `${string}Id` | `${string}Ids`
         ? F[K]
@@ -133,15 +134,14 @@ type AccountFields<
           ? Problem<`A new account has no ${K & string} yet, and visitors can't set it. Give it a default or optional: true.`>
           : F[K];
 };
+type SingleWithPath = Collection<"single"> & { readonly hasPage: true };
 /** Search looks in what staff published. */
 type SearchProblems<D, X> = {
   readonly [N in keyof X]: X[N] extends readonly []
     ? Problem<"Name the fields to look in.">
     : N extends keyof D
-      ? D[N] extends
-          | Collection<"content", infer F, any, any>
-          | Collection<"single", infer F, any, any, any, any, true>
-        ? WordProblems<N, F, X[N]>
+      ? D[N] extends Collection<"content"> | SingleWithPath
+        ? WordProblems<N, D[N]["fields"], X[N]>
         : Problem<`Search looks in what staff publish. "${N & string}" isn't content(), or a single() with a path.`>
       : Problem<`There is no collection "${N & string}" in data.`>;
 };
@@ -153,7 +153,7 @@ type WordProblems<N, F extends Fields, Names> = {
     : Problem<`"${N & string}" has no field "${Names[I] & string}".`>;
 };
 type PageNames<D> = {
-  [N in keyof D]: D[N] extends Collection<"single", any, any, any, any, any, true> ? N : never;
+  [N in keyof D]: D[N] extends SingleWithPath ? N : never;
 }[keyof D];
 /** Pages that a menu begins with exist, and their labels are there in every language. */
 type MenuProblems<D, L extends string, M> = {
@@ -213,7 +213,7 @@ type Currencies<P> = {
     : P[C];
 };
 type Extensions<S, X> = {
-  readonly [K in keyof X]: X[K] extends Extension<any, any, infer N>
+  readonly [K in keyof X]: X[K] extends Extension<unknown, unknown, infer N>
     ? [Exclude<N, keyof S>] extends [never]
       ? X[K]
       : Problem<`${K & string} needs ${Exclude<N, keyof S>}. Add it to defineSite.`>

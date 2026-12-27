@@ -15,6 +15,7 @@ import type {
   Included,
   Others,
   ReadOne,
+  Rule,
   UpsertKey,
   WhereOf,
   Changes,
@@ -30,6 +31,7 @@ import type { otherReads, otherWrites } from "./client.ts";
 import type { otherDraftWrites, publishing } from "./drafts.ts";
 import type {
   Everything,
+  FieldsOf,
   Find,
   HiddenIn,
   InLanguage,
@@ -43,13 +45,12 @@ import type {
   With,
 } from "./reads.ts";
 
-type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
+type LeftOf<C> = C extends Collection ? Left<C["fields"], C["capacity"], C["owned"]> : never;
 
 /** What somebody has written so far. A field that nobody has filled in is `null`. */
 type Draft<F extends Fields, P extends boolean> = Simplify<
   { readonly id: string } & { readonly [K in keyof Read<F, P>]: Read<F, P>[K] | null }
 >;
-type FieldsIn<C> = C extends Collection<any, infer F, any, any> ? F : never;
 
 /**
  * Every entry as staff see it in Studio, whether it is online or not. Your code writes drafts here,
@@ -130,7 +131,7 @@ interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur
   /** How much more staff can plan, by the collection's `capacity`. */
   readonly left: LeftOf<D[N]>;
   readonly drafts: A extends "business"
-    ? DraftsClient<D, N, FieldsIn<D[N]>, L>
+    ? DraftsClient<D, N, FieldsOf<D[N]>, L>
     : Unavailable<Say<"draftsOfVisitor">>;
   readonly create: Wrong<Say<"createContent">>;
   readonly update: Wrong<Say<"changeContent">>;
@@ -141,7 +142,7 @@ interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur
 interface SingleClient<C, A, All, L, Cur> {
   readonly [reads]?: { readonly of: C; readonly language: L };
   readonly drafts: A extends "business"
-    ? DraftClient<FieldsIn<C>, L>
+    ? DraftClient<FieldsOf<C>, L>
     : Unavailable<Say<"draftsOfVisitor">>;
   /**
    * Before staff first publish it, a field has its default, and `null` if it has none. So a page
@@ -392,7 +393,7 @@ type ModeratedClient<
   : OthersApproved<D, N, More, L, PricedIn<D>>;
 
 export type DataClient<D extends Collections, A extends Actor, More extends Others, L> = {
-  readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
+  readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, readonly Rule[], infer O>
     ? D[N] extends { readonly moderated: true }
       ? ModeratedClient<D, N, F, O, A, More, L>
       : ClientOf<D, N, M, F, O, A, Included<D, D[N], More, L, A>, L>
@@ -437,7 +438,7 @@ interface ContentInBatch {
   readonly delete: Wrong<Say<"changeContent">>;
 }
 export type BatchClient<D extends Collections, A extends Actor> = {
-  readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
+  readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, readonly Rule[], infer O>
     ? M extends "records" | "form"
       ? A extends "business"
         ? BatchWrites<D[N], F, O, A>
@@ -451,22 +452,19 @@ export type BatchClient<D extends Collections, A extends Actor> = {
 /** One collection, with one record. */
 export type OneNewRecord<D extends Collections> = {
   [N in RecordNames<D>]: {
-    readonly [K in N]: D[N] extends Collection<any, infer F, any, infer O>
-      ? NewForBuyer<F, O> & { readonly [Symbol.iterator]?: never }
-      : never;
+    readonly [K in N]: NewForBuyer<D[N]> & { readonly [Symbol.iterator]?: never };
   } & { readonly [K in Exclude<RecordNames<D>, N>]?: never };
 }[RecordNames<D>];
-type NewForBuyer<F extends Fields, O> = Simplify<
-  New<F> & (O extends true ? { readonly accountId?: string } : unknown)
->;
+type NewForBuyer<C> =
+  C extends Collection<"records", infer F, readonly Rule[], infer O>
+    ? Simplify<New<F> & (O extends true ? { readonly accountId?: string } : unknown)>
+    : never;
 export type RecordNames<D extends Collections> = {
-  [N in keyof D]: D[N] extends Collection<"records", any, any, any> ? N : never;
+  [N in keyof D]: D[N] extends Collection<"records"> ? N : never;
 }[keyof D];
 /** New records, by collection. In one with `owned: true` they belong to the visitor, unless you pass `accountId`. */
 export type NewRecords<D extends Collections> = {
-  readonly [N in RecordNames<D>]?: D[N] extends Collection<any, infer F, any, infer O>
-    ? NewForBuyer<F, O> | readonly NewForBuyer<F, O>[]
-    : never;
+  readonly [N in RecordNames<D>]?: NewForBuyer<D[N]> | readonly NewForBuyer<D[N]>[];
 };
 
 /** The type of what a collection returns, as in `RecordOf<typeof site.data.bookings>`. */
@@ -491,7 +489,7 @@ export type BatchOf<Site> = Site extends {
  * gets the changes from somewhere else.
  */
 export type ChangesOf<Client> = Client extends { readonly [reads]?: { readonly of: infer C } }
-  ? C extends Collection<"records" | "form", infer F, any, any>
+  ? C extends Collection<"records" | "form", infer F>
     ? Changes<F>
     : never
   : never;

@@ -37,7 +37,7 @@ interface SearchOptions<N> {
   limit?: number;
 }
 type LooksInPrivate<S extends SiteDefinition, N extends keyof S["data"]> =
-  S["data"][N] extends Collection<any, infer F, any, any>
+  S["data"][N] extends Collection<Collection["made"], infer F>
     ? S["search"] extends { readonly [K in N & string]: readonly (infer Name extends string)[] }
       ? true extends (
           Name extends keyof F ? (F[Name] extends { private: true } ? true : false) : false

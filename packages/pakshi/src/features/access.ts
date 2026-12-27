@@ -8,9 +8,9 @@ import type { Person, PersonOf } from "./accounts.ts";
 
 export type Opens<S extends SiteDefinition> = {
   /** One ID, several, or "all" for everything in this collection, now and later. */
-  readonly [
-    N in keyof S["data"] as S["data"][N] extends Collection<"single", any, any, any> ? never : N
-  ]?: string | readonly string[];
+  readonly [N in keyof S["data"] as S["data"][N] extends Collection<"single"> ? never : N]?:
+    | string
+    | readonly string[];
 };
 export interface Access<S extends SiteDefinition> {
   /** Whether the visitor may open this. `false` if they aren't signed in. `has("recipes", "all")` asks whether they may open everything in it. */
@@ -19,7 +19,7 @@ export interface Access<S extends SiteDefinition> {
 /** Where a field of accounts points, such as `families` with `familyId: field.reference({ to: "families" })`. */
 type Shared<S extends SiteDefinition> = S["accounts"] extends { readonly fields: infer F }
   ? {
-      [K in keyof F]: F[K] extends ReferenceField<infer To, any, any, any, any> ? To : never;
+      [K in keyof F]: F[K] extends ReferenceField<infer To> ? To : never;
     }[keyof F]
   : never;
 /**

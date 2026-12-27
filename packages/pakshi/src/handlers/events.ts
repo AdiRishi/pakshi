@@ -24,10 +24,10 @@ import type { StockChange } from "../features/stock.ts";
 import { ownName, recordCollections, type Scope } from "../scope.ts";
 
 type ContentNames<D> = {
-  [N in keyof D]: D[N] extends Collection<"content" | "single", any, any, any> ? N : never;
+  [N in keyof D]: D[N] extends Collection<"content" | "single"> ? N : never;
 }[keyof D];
 type FormNames<D> = {
-  [N in keyof D]: D[N] extends Collection<"form", any, any, any> ? N : never;
+  [N in keyof D]: D[N] extends Collection<"form"> ? N : never;
 }[keyof D];
 type AccessChange<S extends SiteDefinition> = {
   readonly account: PersonOf<S>;
@@ -188,7 +188,7 @@ export type NeedsFeature = Record<keyof ShopEvents<SiteDefinition>, "shop"> & {
   "subscription.ended": "payments";
 };
 type ExtensionEvents<X> = Flatten<{
-  [K in keyof X & string]: X[K] extends Extension<any, infer E>
+  [K in keyof X & string]: X[K] extends Extension<unknown, infer E>
     ? { [Name in keyof E & string as `${K}.${Name}`]: E[Name] }
     : {};
 }>;

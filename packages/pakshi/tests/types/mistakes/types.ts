@@ -138,6 +138,11 @@ is<
   >
 >();
 is<Same<Parameters<typeof hall.system.data.visits.left>[0], { readonly day: string }>>();
+records({
+  fields: { roomId: field.reference({ to: "rooms", optional: true }) },
+  // @ts-expect-error A hire without a room would have no desk limit.
+  capacity: { max: { roomId: "desks" } },
+});
 await hall.system.data.hires.list({
   where: { status: { in: ["new", "agreed"] }, paymentId: null },
   limit: 5,

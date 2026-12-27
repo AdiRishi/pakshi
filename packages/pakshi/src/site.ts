@@ -102,7 +102,7 @@ export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
 type ChoicesOf<F extends Fields> = {
   readonly [
     K in keyof F as F[K] extends { kind: "select" | "boolean" } ? K : never
-  ]?: F[K] extends Field<"select", infer V, any, any, any, any>
+  ]?: F[K] extends Field<"select", infer V, unknown>
     ? V extends readonly (infer One)[]
       ? One
       : V | readonly V[]
@@ -139,7 +139,7 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
     readonly [K in S["secrets"] extends readonly string[] ? S["secrets"][number] : never]: string;
   };
   readonly extensions: {
-    readonly [K in keyof S["extensions"]]: S["extensions"][K] extends Extension<infer M, any>
+    readonly [K in keyof S["extensions"]]: S["extensions"][K] extends Extension<infer M, unknown>
       ? M
       : never;
   };
