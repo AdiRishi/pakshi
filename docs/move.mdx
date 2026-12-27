@@ -34,9 +34,9 @@ The restore builds the site and puts it online. If interrupted, repeat it with t
 
 Keep writes paused through launch. For a backup with people or files, including missing files, Pakshi checks the original site's erasure list before copying data and again before launch. If the source is unavailable or doesn't match the backup, Pakshi stops. Restore access to the original site and repeat the restore. If an erased upload already reached the destination, keep it private and restore into a new, empty site.
 
-Pakshi also checks access at both points. It stops if staff assignments, invitations, or permissions saved in Studio for an assigned role have changed. It also stops if a direct grant, shared grant, or membership that carries access has changed. For example, a student who left a family must keep a purchased course without regaining the family's other courses.
+Pakshi also checks access at both points. It stops if staff assignments, invitations, or permissions saved in Studio for an assigned role have changed. It also stops if a direct grant, shared grant, or membership that carries access has changed.
 
-If access changed, keep the destination private. With writes still paused, take a new backup and restore it into an empty site. Check the staff roles and account reference fields in the build you plan to launch. The stored grants alone can't tell you how site code will use them.
+If access changed, keep the destination private. With writes still paused, take a new backup and restore it into an empty site. Check the staff roles and account reference fields in the build you plan to launch.
 
 Check Studio, sample records, private files, mail, payment callbacks and open orders. Verify courier purchases before sending anything again. When the new site works, disconnect the domain with `npx pakshi domain remove www.harbour.example` in the source folder. Use the real domain. [Connect it](./deploy.mdx) in the destination and allow for a gap while the address changes. Check which site receives traffic and webhooks before allowing new orders.
 

@@ -45,7 +45,6 @@ const memberships = `WITH fields AS (
       WHERE through = substr(kind, instr(kind, ':') + 1) AND holder = member.value)
   ORDER BY fields.id, fields.key, member.value`;
 
-/** Read each grant once, regardless of how many people share it. */
 export function accessRevision(
   read: (sql: string) => Iterable<{ entry: string }>,
   hash: { update(text: string): void; digest(encoding: "hex"): string },
