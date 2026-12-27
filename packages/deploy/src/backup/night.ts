@@ -9,12 +9,13 @@ import * as Schema from "effect/Schema";
 
 import type { BackupCalls } from "../site/asking/runtime-client.ts";
 import { BackupFailed, type KnownError } from "./errors.ts";
+import { WantedFiles } from "./folder.ts";
 import { otherStatements, tableStatements } from "./tables.ts";
 
 const Marker = Schema.Struct({ id: Schema.String, pages: Schema.Int });
 const Header = Schema.Struct({
   ...BackupSource.fields,
-  files: Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int })),
+  files: WantedFiles,
   missing: Schema.Array(Schema.String),
   release: Schema.Int,
   takenAt: Schema.Int,

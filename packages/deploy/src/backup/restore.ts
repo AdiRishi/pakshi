@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
-import { ownFolder, restoredTable, restoringTable, quoted } from "@repo/definition/hosting";
+import { restoredTable, restoringTable, quoted } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -18,7 +18,15 @@ import {
 import { lookAtLiveSite } from "../site/finding/look.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
-import { type Backup, type BackupFolder, openFolder, readBackup } from "./folder.ts";
+import {
+  type Backup,
+  type BackupFolder,
+  type Contents,
+  checksum,
+  type Manifest,
+  openFolder,
+  readBackup,
+} from "./folder.ts";
 import { type AskDatabase, readProgress } from "./progress.ts";
 import {
   insertRows,
@@ -98,18 +106,11 @@ const createTables = (schema: readonly SchemaItem[], id: string): readonly Datab
 
 const loadDatabase = Effect.fnUntraced(function* <E, R>(
   ask: AskDatabase<E, R>,
-  { at, about: { id } }: OpenedBackup,
+  local: DatabaseSync,
+  id: string,
   without: readonly string[],
   progress: Exclude<Effect.Success<ReturnType<typeof readProgress>>, { kind: "whole" }>,
 ) {
-  const local = yield* Effect.acquireRelease(
-    Effect.sync(() => new DatabaseSync(at.database, { readOnly: true })),
-    (opened) => Effect.sync(() => opened.close()),
-  );
-  if (!local.prepare("SELECT 1 FROM pakshi_restores WHERE id = ?").get(id))
-    return yield* new RestoreRefused({
-      reason: `${at.folder} has parts of two backups, because the last one stopped. Make it again with \`npx pakshi backup\`.`,
-    });
   const schema = readSchema(local);
   if (progress.kind === "empty") yield* ask(createTables(schema, id));
   let step = 0;
@@ -135,31 +136,30 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
   ];
 });
 
-const fileKeys = Effect.fnUntraced(function* ({ files }: BackupFolder) {
-  const fs = yield* FileSystem.FileSystem;
-  return (yield* fs.readDirectory(files)).map(decodeURIComponent);
-});
-
 const keysAtOnce = 200;
 
 const uploadFiles = Effect.fnUntraced(function* <E, R>(
   runtime: Pick<BackupCalls<E, R>, "knownFiles" | "writeFile">,
   at: BackupFolder,
+  files: Manifest["files"],
   erased: ReadonlySet<string>,
 ) {
-  const all = yield* fileKeys(at);
-  const keys = all.filter((key) => !erased.has(key));
-  for (let start = 0; start < keys.length; start += keysAtOnce) {
-    const some = keys.slice(start, start + keysAtOnce);
-    yield* report(`Uploading files, ${start} of ${keys.length} done`);
-    const known = new Set(yield* runtime.knownFiles(some));
+  const available = files.filter(({ key }) => !erased.has(key));
+  for (let start = 0; start < available.length; start += keysAtOnce) {
+    const some = available.slice(start, start + keysAtOnce);
+    yield* report(`Uploading files, ${start} of ${available.length} done`);
+    const known = new Set(yield* runtime.knownFiles(some.map(({ key }) => key)));
     yield* Effect.forEach(
-      some.filter((key) => !known.has(key)),
-      (key) => runtime.writeFile(key, at.fileOf(key)),
+      some.filter(({ key }) => !known.has(key)),
+      Effect.fnUntraced(function* (file) {
+        const path = at.fileOf(file.key);
+        yield* verifyContents(path, file);
+        yield* runtime.writeFile(file.key, path);
+      }),
       { concurrency: 8, discard: true },
     );
   }
-  return all.filter((key) => erased.has(key));
+  return files.filter(({ key }) => erased.has(key)).map(({ key }) => key);
 });
 
 /** A new site can have a newer Pakshi than the backup, but not an older one. */
@@ -186,23 +186,68 @@ const checkVersion = Effect.fnUntraced(function* (
 const unreadable = ({ message }: { readonly message: string }) =>
   Effect.fail(new RestoreRefused({ reason: `The backup can't be read: ${message}.` }));
 
+const verifyContents = Effect.fnUntraced(function* (path: string, expected: Contents) {
+  const fs = yield* FileSystem.FileSystem;
+  const { type, size } = yield* fs.lstat(path);
+  if (
+    type !== "File" ||
+    Number(size) !== expected.bytes ||
+    (yield* checksum(path)).sha256 !== expected.sha256
+  )
+    return yield* new RestoreRefused({
+      reason: `The file ${path} does not match the backup. Recover the original file before retrying.`,
+    });
+});
+
+const openVerified = Effect.fnUntraced(function* (at: BackupFolder) {
+  const { about, files, database, sha256 } = yield* readBackup(at);
+  const fs = yield* FileSystem.FileSystem;
+  if ((yield* fs.readDirectory(at.folder)).some((name) => name.startsWith("database.sqlite-")))
+    return yield* new RestoreRefused({ reason: "The backup needs a single database.sqlite file." });
+  yield* verifyContents(at.database, database);
+  const unreadableDatabase = () =>
+    new RestoreRefused({ reason: "The backup database is unreadable. Download it again." });
+  const local = yield* Effect.acquireRelease(
+    Effect.try({
+      try: () => new DatabaseSync(at.database, { readOnly: true }),
+      catch: unreadableDatabase,
+    }),
+    (opened) => Effect.sync(() => opened.close()),
+  );
+  const marker = yield* Effect.try({
+    try: () => {
+      local.exec("BEGIN");
+      return local
+        .prepare("SELECT 1 FROM pakshi_restores WHERE id = ? AND taken_at = ? AND restored_at = 0")
+        .get(about.id, about.takenAt);
+    },
+    catch: unreadableDatabase,
+  });
+  if (!marker)
+    return yield* new RestoreRefused({
+      reason: `${at.folder} has parts of two backups. Download the backup again.`,
+    });
+  const names = new Set(files.map(({ key }) => encodeURIComponent(key)));
+  const entries = yield* fs.readDirectory(at.files);
+  if (entries.length !== names.size || entries.some((name) => !names.has(name)))
+    return yield* new RestoreRefused({
+      reason: "The files in the folder do not match the backup. Download it again.",
+    });
+  yield* Effect.forEach(files, (file) => verifyContents(at.fileOf(file.key), file), {
+    concurrency: 8,
+    discard: true,
+  });
+  return { about, files, sha256, local };
+});
+
 /** A complete backup on this computer. */
 export const openBackup = Effect.fn("openBackup")(
   function* (folder: string) {
     const at = yield* openFolder(folder);
-    const about = yield* readBackup(at);
-    const keys = yield* fileKeys(at);
-    const planted = keys.find((key) => key.startsWith(ownFolder));
-    if (planted !== undefined)
-      return yield* new RestoreRefused({
-        reason: `The folder has the file ${planted}, which no backup has. Somebody has put it there to get into your site. Only use a backup that you made yourself.`,
-      });
-    if (keys.length !== about.files)
-      return yield* new RestoreRefused({
-        reason: "The backup folder does not have all its files. Download it again.",
-      });
-    return { at, about };
+    const { about, sha256 } = yield* openVerified(at);
+    return { at, about, sha256 };
   },
+  Effect.scoped,
   Effect.catchTag("PlatformError", unreadable),
 );
 export type OpenedBackup = Effect.Success<ReturnType<typeof openBackup>>;
@@ -223,6 +268,11 @@ export const fillSite = Effect.fn("fillSite")(
     backup: OpenedBackup,
     erased: Erasures,
   ) {
+    const checked = yield* openVerified(backup.at);
+    if (checked.sha256 !== backup.sha256)
+      return yield* new RestoreRefused({
+        reason: "The backup changed during the restore. Start again.",
+      });
     const ask = runtime.askDatabase;
     const { supported } = yield* runtime.about;
     yield* checkVersion(supported, backup.about);
@@ -230,8 +280,8 @@ export const fillSite = Effect.fn("fillSite")(
     const last =
       progress.kind === "whole"
         ? null
-        : yield* Effect.scoped(loadDatabase(ask, backup, supported.without, progress));
-    const omitted = yield* uploadFiles(runtime, backup.at, new Set(erased.files));
+        : yield* loadDatabase(ask, checked.local, backup.about.id, supported.without, progress);
+    const omitted = yield* uploadFiles(runtime, backup.at, checked.files, new Set(erased.files));
     if (backup.about.hasPeople) {
       const ids = erased.accounts;
       for (let i = 0; i < ids.length; i += 1000)
@@ -261,6 +311,7 @@ export const fillSite = Effect.fn("fillSite")(
       missing: backup.about.missing,
     };
   },
+  Effect.scoped,
   Effect.catchTag("PlatformError", unreadable),
 );
 

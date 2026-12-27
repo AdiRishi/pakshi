@@ -9,7 +9,6 @@ import {
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -26,61 +25,64 @@ import { findRuntime } from "../site/finding/look.ts";
 import { siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
-import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
+import {
+  type Backup,
+  type BackupFolder,
+  checksum,
+  claimFolder,
+  finishBackup,
+  type Manifest,
+  openFolder,
+  splitManifest,
+  WantedFiles,
+} from "./folder.ts";
 import { openCopy, takeNight } from "./night.ts";
 import { unpackExport } from "./unpack-export.ts";
-
-/** A file that the records of a site name. */
-const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });
-type WantedFile = typeof WantedFile.Type;
 
 const InCopy = Schema.Struct({
   source: Schema.NullOr(Schema.String),
   hasPeople: Schema.Boolean,
-  wanted: Schema.Array(WantedFile),
+  wanted: WantedFiles,
   definition: Schema.fromJsonString(SiteDefinitionSchema),
 });
 
-/** How many files travel at once. */
-const atOnce = 8;
+const validFiles = Schema.is(WantedFiles);
 
-/**
- * Downloads the files that the folder doesn't have. A file never changes, so one of an earlier
- * backup, or of one that was stopped, is still right. Returns the keys that the bucket doesn't have.
- */
 const downloadFiles = Effect.fnUntraced(function* <E, R>(
   { fileOf }: BackupFolder,
   runtime: Pick<BackupCalls<E, R>, "readFile">,
-  wanted: readonly WantedFile[],
+  wanted: WantedFiles,
+  previous: Manifest["files"] = [],
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const sizeOf = (key: string) =>
-    fs.stat(fileOf(key)).pipe(
-      Effect.map(({ size }) => Number(size)),
-      Effect.option,
-    );
+  const earlier = new Map(previous.map((file) => [file.key, file]));
   let done = 0;
-  const missing = yield* Effect.forEach(
+  const downloaded = yield* Effect.forEach(
     wanted,
     Effect.fnUntraced(function* ({ key, bytes }) {
+      const path = fileOf(key);
+      const saved = earlier.get(key);
+      if (saved && saved.bytes === bytes) {
+        const actual = yield* checksum(path);
+        if (actual.sha256 === saved.sha256) return saved;
+      }
       done += 1;
-      if (Option.contains(yield* sizeOf(key), bytes)) return [];
       if (done % 100 === 0) yield* report(`Downloading file ${done} of ${wanted.length}`);
-      if (!(yield* runtime.readFile(key, fileOf(key)))) return [key];
-      if (!Option.contains(yield* sizeOf(key), bytes))
+      if (!(yield* runtime.readFile(key, path))) return key;
+      const actual = yield* checksum(path);
+      if (actual.bytes !== bytes)
         return yield* new BackupFailed({ detail: `The file ${key} didn't arrive whole.` });
-      return [];
+      return { key, ...actual };
     }),
-    { concurrency: atOnce },
+    { concurrency: 8 },
   );
-  return missing.flat();
+  return {
+    files: downloaded.filter((file) => typeof file !== "string"),
+    missing: downloaded.filter((file) => typeof file === "string"),
+  };
 });
 
 /** Files that were deleted since an earlier backup into the same folder must not stay in it. */
-const removeOthers = Effect.fnUntraced(function* (
-  { files }: BackupFolder,
-  wanted: readonly WantedFile[],
-) {
+const removeOthers = Effect.fnUntraced(function* ({ files }: BackupFolder, wanted: WantedFiles) {
   const fs = yield* FileSystem.FileSystem;
   const names = new Set(wanted.map(({ key }) => encodeURIComponent(key)));
   for (const name of yield* fs.readDirectory(files))
@@ -239,20 +241,23 @@ export const backUp = Effect.fn("backUp")(
       yield* wholeMoment(site);
       // A file can be deleted soon after its rows are copied.
       yield* report("Downloading files");
-      yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
+      const listed = yield* site.runtime.listFiles;
+      if (!validFiles(listed))
+        return yield* new BackupFailed({ detail: "The site's file list is invalid." });
+      const downloaded = yield* downloadFiles(at, site.runtime, listed);
       yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
       const takenAt = yield* takeExport(site, unfinished);
-      return { ...about, takenAt, release: site.from.release, missing: [], files: null };
+      return {
+        ...about,
+        takenAt,
+        release: site.from.release,
+        missing: [],
+        files: null,
+        previous: downloaded.files,
+      };
     });
-    const {
-      version,
-      migrations,
-      rules,
-      takenAt,
-      release,
-      missing: knownMissing,
-      files,
-    } = yield* night === null ? current : takeNight(site.runtime, unfinished, night);
+    const snapshot = yield* night === null ? current : takeNight(site.runtime, unfinished, night);
+    const { version, migrations, rules, takenAt, release, missing: knownMissing, files } = snapshot;
     const id = randomUUID();
     const erasures = "accounts" in migrations ? yield* site.runtime.erased : null;
     const { wanted, definition, source, hasPeople } = yield* Effect.gen(function* () {
@@ -304,7 +309,11 @@ export const backUp = Effect.fn("backUp")(
     }).pipe(
       Effect.scoped,
       Effect.flatMap(Schema.decodeUnknownEffect(InCopy)),
-      Effect.catchTag("SchemaError", Effect.die),
+      Effect.catchTag("SchemaError", () =>
+        Effect.fail(
+          new BackupFailed({ detail: "The file list or release in the database is unreadable." }),
+        ),
+      ),
     );
     yield* report("Downloading files that were new");
     const erased = new Set(erasures?.files);
@@ -316,16 +325,21 @@ export const backUp = Effect.fn("backUp")(
     )
       return yield* new BackupFailed({ detail: "The file list does not match the records." });
     const available = wanted.filter(({ key }) => !erased.has(key));
-    const missing = yield* downloadFiles(at, site.runtime, available);
+    const { files: saved, missing } = yield* downloadFiles(
+      at,
+      site.runtime,
+      available,
+      files === null ? snapshot.previous : [],
+    );
     const expected = new Set<string>(knownMissing);
     if (missing.some((key) => !expected.has(key)))
       return yield* new BackupFailed({
         detail: "The files do not match the records. Missing: " + missing.join(", ") + ".",
       });
-    yield* removeOthers(at, available);
+    yield* removeOthers(at, saved);
 
-    const backup: Backup = {
-      format: 1,
+    const backup: Manifest = {
+      format: 2,
       id,
       ...site.from,
       release,
@@ -337,11 +351,12 @@ export const backUp = Effect.fn("backUp")(
       hasPeople,
       missing,
       erasedFiles,
-      files: available.length - missing.length,
+      files: saved,
+      database: yield* checksum(unfinished),
       workflows: definition.handlers.workflows.map((workflow) => workflow.name),
     };
     yield* finishBackup(at, backup, target);
-    return backup;
+    return splitManifest(backup).about;
   },
   Effect.scoped,
   Effect.catchTag("PlatformError", ({ message }) =>

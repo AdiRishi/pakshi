@@ -11,7 +11,7 @@ export class BackupFailed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/BackupFailed")("BackupFailed", { detail: Schema.String }) {
   override get message() {
-    return `The backup isn't complete. ${this.detail} Run the command again with the same folder, and it goes on with the files that are missing.`;
+    return `The backup isn't complete. ${this.detail} Run the command again with the same folder. It will download the files again.`;
   }
 }
 
@@ -55,6 +55,6 @@ export class RestoreRefused extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/RestoreRefused")("RestoreRefused", { reason: Schema.String }) {
   override get message() {
-    return `${this.reason} Nothing was changed.`;
+    return this.reason;
   }
 }
