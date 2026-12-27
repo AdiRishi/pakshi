@@ -2,7 +2,8 @@ import { waitEverywhere } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { tellOnline } from "../account/directory.ts";
-import { Later } from "../outcome.ts";
+import { checkLease } from "../lease.ts";
+import { Later, ProjectRefused } from "../outcome.ts";
 import { type Project, siteAddress } from "../platform.ts";
 import { deployRelease, uploadRuntime } from "./deploy-release.ts";
 import { type Found, lookAt } from "./look.ts";
@@ -51,7 +52,19 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     if (status.worker !== worker)
       return yield* new Later({ reason: "Waiting for the Runtime of the live release to answer." });
     if (status.live !== site.release) {
-      yield* step("Making the release live", open().activate(site.release));
+      yield* step(
+        "Making the release live",
+        Effect.andThen(checkLease(project), open().activate(site.release)),
+      ).pipe(
+        Effect.catchTags({
+          DefinitionRefused: (error) =>
+            new ProjectRefused({
+              isTried: true,
+              reason: `Visitors already get build ${site.build}. ${error.activationMessage}`,
+            }),
+          NoAnswer: () => new Later({ reason: "Waiting to confirm activation of the live build." }),
+        }),
+      );
       continue;
     }
     yield* step("Letting its workflows go on", tellOnline(project.name));

@@ -9,7 +9,7 @@ import { DefinitionRefused, NoSuchRelease } from "./site/errors.ts";
 import { lookAtLiveSite } from "./site/finding/look.ts";
 import { copyVersion } from "./site/versions/copy-version.ts";
 import { readLabel, writeLabel } from "./site/versions/label.ts";
-import { switchTo } from "./site/versions/switch.ts";
+import { activateLive, switchTo } from "./site/versions/switch.ts";
 
 /**
  * Goes back to an earlier release, or to the one before the live one. Data stays as it is, because
@@ -23,7 +23,7 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   const { releases, runtimes } = yield* client.status;
   const versionOf = (release: number) => releases.find((one) => one.release === release)?.version;
   if (wanted === live) {
-    yield* client.activate(live);
+    yield* activateLive(site, client, live);
     return { release: live, from: live, hasOtherModules: false };
   }
 

@@ -101,7 +101,7 @@ export const findTags = Effect.fn("findTags")(function* (script: Script) {
 export const uploadScript = Effect.fn("uploadScript")(function* (
   script: Script,
   { main, modules, compatibility, bindings, assets, tags, objects = [] }: NewScript,
-  mode: "deploy" | "restore" = "deploy",
+  mode: "deploy" | "restore" | "switch" = "deploy",
 ) {
   const { id } = yield* Account;
   // Cloudflare refuses a class that the script has already, so only the first upload names it.
@@ -150,6 +150,7 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
   // A delayed retry could overwrite a newer deployment.
   if (mode === "restore")
     yield* call({ ...request, once: true }).pipe(Effect.timeout("60 seconds"));
+  else if (mode === "switch") yield* call({ ...request, once: true });
   else yield* change(request);
 });
 

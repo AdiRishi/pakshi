@@ -37,6 +37,12 @@ export class SiteChanged extends Schema.TaggedError<SiteChanged, { readonly bran
   }
 }
 
+export class SiteSwitchUnconfirmed extends CloudflareError {
+  override get message() {
+    return "Cloudflare didn't confirm which release visitors get. Run `npx pakshi status` after other deployments finish. If the deployment is unfinished, run `npx pakshi deploy` from the source you want live.";
+  }
+}
+
 export class RuntimeRecoveryUnconfirmed extends CloudflareError {
   override get message() {
     return "Cloudflare didn't confirm whether the previous Runtime is live. Run `npx pakshi status`. If the Runtime doesn't answer or the deployment is unfinished, run `npx pakshi deploy` with a working build.";
@@ -68,6 +74,10 @@ export class DefinitionRefused extends Schema.TaggedError<
 >("@repo/deploy/DefinitionRefused")("DefinitionRefused", { reason: Schema.String }) {
   override get message() {
     return `Nothing was changed for visitors. ${this.reason}`;
+  }
+
+  get activationMessage() {
+    return `The Runtime refused activation, so Studio and background jobs haven't switched. ${this.reason} Deploy a compatible build with \`npx pakshi deploy\`, or use \`npx pakshi rollback <release>\` to return to a compatible release.`;
   }
 }
 
@@ -152,13 +162,13 @@ export class RuntimeFailed extends Schema.TaggedError<
   }
 }
 
-/** Visitors have the new release, and the Runtime doesn't know it. */
+/** Visitors have the new release, but activation failed or wasn't confirmed. */
 export class NotActivated extends Schema.TaggedError<
   NotActivated,
   { readonly brand: unique symbol }
 >("@repo/deploy/NotActivated")("NotActivated", { release: Schema.Int, reason: Schema.String }) {
   override get message() {
-    return `Visitors already get release ${this.release}, but Studio and background jobs still follow the one before. Run \`npx pakshi deploy\` again to finish. ${this.reason}`;
+    return `Pakshi switched visitors to release ${this.release}. ${this.reason}`;
   }
 }
 

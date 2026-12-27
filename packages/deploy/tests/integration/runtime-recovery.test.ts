@@ -155,3 +155,57 @@ it("reports a late Runtime rollback until the owner redeploys the intended build
     unfinished: false,
   });
 });
+
+function loseRuntimeSwitch(account: FakeAccount, beforeDisconnect?: () => Promise<void>) {
+  let lost = false;
+  return openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      const response = await account.fetch(request);
+      if (!lost && request.method === "POST" && request.url.endsWith("/shop-runtime/deployments")) {
+        lost = true;
+        await beforeDisconnect?.();
+        throw new TypeError("Connection reset");
+      }
+      return response;
+    },
+  });
+}
+
+it("keeps the newer site's Runtime when the previous upgrade loses its switch reply", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"));
+  const earlier = loseRuntimeSwitch(shop.account, async () => {
+    await shop.deploy(buildOf("winner"), "latest");
+  });
+  await expect.soft(earlier.deploy(buildOf("earlier"), "upgrade")).rejects.toMatchObject({
+    _tag: "CloudflareError",
+    status: 0,
+  });
+  expect(await shop.page()).toMatchObject({ page: "winner", release: 2 });
+  expect(await shop.status()).toMatchObject({
+    release: 2,
+    runtime: shop.runtimeVersion("latest"),
+    unfinished: false,
+  });
+});
+
+it("finishes the intended upgrade on a fresh deploy after losing the Runtime switch reply", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"));
+  const upgrade = buildOf("upgrade");
+  const interrupted = loseRuntimeSwitch(shop.account);
+  await expect.soft(interrupted.deploy(upgrade, "next")).rejects.toMatchObject({
+    _tag: "CloudflareError",
+    status: 0,
+  });
+  expect(await shop.page()).toMatchObject({ page: "original", release: 1 });
+  await shop.deploy(upgrade, "next");
+  expect(await shop.page()).toMatchObject({ page: "upgrade", release: 2 });
+  expect(await shop.status()).toMatchObject({
+    release: 2,
+    runtime: shop.runtimeVersion("next"),
+    unfinished: false,
+  });
+});

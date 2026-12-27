@@ -142,3 +142,35 @@ it("takes a project offline with a reason, and lets nobody deploy it", async () 
   await omar.bringBack();
   expect(await omar.page()).toBe("one");
 });
+
+it("identifies a rollback that switched pages but failed activation and offers a way back", async () => {
+  const tea = await invite("lotus");
+  const strict = await tea.deploy("one");
+  const shared = await tea.deploy("two");
+  const refused = "Two tickets share a code. Give them distinct codes by ID.";
+  const send = globalThis.fetch;
+  onTestFinished(() => void vi.stubGlobal("fetch", send));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/deploy/activate") && (await tea.page()) === "one")
+      return Response.json({ refused }, { status: 422 });
+    return send(request);
+  });
+  const rollback = async (release: number) => {
+    await tea.ask((cloud) => cloud.project.rollBack({ params: tea.params, payload: { release } }));
+    await local.advance("0 minutes");
+  };
+  await rollback(1);
+  expect(await tea.page()).toBe("one");
+  const status = await tea.status();
+  expect(status.live).toMatchObject({ build: strict, release: 3 });
+  expect(status.refused).toMatchObject({ build: strict, reason: expect.stringContaining(refused) });
+  expect(status.refused?.reason).toContain(strict);
+  expect(status.refused?.reason).toContain("pakshi rollback");
+  expect(status.earlier).toMatchObject([{ release: 2 }]);
+
+  await local.advance("2 minutes");
+  await rollback(2);
+  expect(await tea.page()).toBe("two");
+  expect(await tea.status()).toMatchObject({ live: { build: shared }, refused: null });
+});

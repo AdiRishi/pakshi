@@ -367,7 +367,10 @@ it("finishes what stopped right before the end, before it does anything else", a
       : account.fetch(input, init);
   };
   const stopped = openShop({ ...account, fetch: cut });
-  await expect(stopped.deploy(buildOf("two"), "new")).rejects.toThrow("Visitors already get");
+  await expect(stopped.deploy(buildOf("two"), "new")).rejects.toMatchObject({
+    _tag: "NotActivated",
+    release: 2,
+  });
   expect(await shop.page()).toMatchObject({ page: "two" });
   expect(shop.liveRuntime()).toBe(shop.runtimeVersion("old"));
 

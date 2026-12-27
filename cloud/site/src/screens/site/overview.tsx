@@ -172,7 +172,9 @@ function Now() {
       {site.refused && (
         <Notice tone="bad" title={text.refused}>
           <p className="wrap-anywhere whitespace-pre-wrap">{site.refused.reason}</p>
-          {live && <p className="text-muted-foreground mt-1">{text.refusedStill}</p>}
+          {live && live.build !== site.refused.build && (
+            <p className="text-muted-foreground mt-1">{text.refusedStill}</p>
+          )}
         </Notice>
       )}
       {site.needsOwner && (

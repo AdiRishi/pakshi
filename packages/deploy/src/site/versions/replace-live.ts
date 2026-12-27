@@ -55,7 +55,7 @@ export const testBesideLive = Effect.fnUntraced(function* <A, E, R>(
   test: Effect.Effect<A, E | NoAnswer, R>,
 ) {
   yield* checkStillLive(seen);
-  yield* deployVersion(seen.name, seen.live.id, { candidate: next.id });
+  yield* deployVersion(seen.name, seen.live.id, { candidate: next.id, once: true });
   return yield* test.pipe(
     // Another deployment also takes away the version that is tested here.
     Effect.tapError((error) => (error instanceof NoAnswer ? checkStillLive(seen) : Effect.void)),
