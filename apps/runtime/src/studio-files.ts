@@ -80,6 +80,7 @@ if (parent !== window) addEventListener("message", event => {
           "sandbox allow-scripts",
           "frame-ancestors 'self'",
           "default-src 'none'",
+          "img-src data:",
           "script-src 'unsafe-inline'",
           "style-src 'unsafe-inline'",
           "base-uri 'none'",
