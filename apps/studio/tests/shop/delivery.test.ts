@@ -44,6 +44,7 @@ const shop: Answer<"studio.open"> = {
   tiles: [],
   names: {},
   menu: null,
+  opensOn: null,
 };
 
 function sent(number: number, buyer: string): ListedOrder {
