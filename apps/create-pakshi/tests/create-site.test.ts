@@ -30,7 +30,11 @@ it("makes a site of its own, with versions that npm has and a .gitignore", async
 
   const site = join(folder, "My Club");
   const manifest = await readFile(join(site, "package.json"), "utf8");
-  expect(JSON.parse(manifest)).toMatchObject({ name: "my-club", private: true });
+  expect(JSON.parse(manifest)).toMatchObject({
+    name: "my-club",
+    private: true,
+    scripts: { test: expect.not.stringContaining("../") },
+  });
   expect(manifest).not.toMatch(/catalog:|workspace:/u);
   expect(await readFile(join(site, ".gitignore"), "utf8")).toContain(".pakshi/");
   expect(await readdir(join(site, "src/routes"))).toEqual(["__root.tsx", "index.tsx"]);
