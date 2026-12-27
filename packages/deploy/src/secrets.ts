@@ -29,17 +29,17 @@ const changeSecret = Effect.fn("changeSecret")(function* (
  * live again connects whoever the setting is for, so that nobody has to deploy for a key.
  */
 const changeRuntimeSecret = Effect.fnUntraced(function* (
-  runtime: ClaimedWorker,
+  { site, runtime }: Effect.Success<ReturnType<typeof claimWorkers>>,
   name: string,
   value: Redacted.Redacted | null,
   bucket: string | null,
 ) {
   const version = yield* changeSecret(runtime, name, value);
-  // Before the first deployment there is only a placeholder, which has nothing to say.
   if (!runtime.label || bucket === null) return;
   const live = yield* openRuntime(runtime, bucket);
   yield* live.runs(version);
-  yield* live.activateAgain;
+  // A private restore already reports the release that was live on the source.
+  if (site.label?.release !== undefined) yield* live.activateAgain;
 });
 
 const openWorkers = Effect.fnUntraced(function* (name: string) {
@@ -62,7 +62,7 @@ export const setSecret = Effect.fn("setSecret")(function* (
   const workers = yield* claimWorkers(found);
   const reader = secretsOfSite.includes(secret.name) ? "site" : "runtime";
   if (reader === "site") yield* changeSecret(workers.site, secret.name, secret.value);
-  else yield* changeRuntimeSecret(workers.runtime, secret.name, secret.value, found.bucket);
+  else yield* changeRuntimeSecret(workers, secret.name, secret.value, found.bucket);
   return { reader } as const;
 });
 
@@ -90,6 +90,6 @@ export const deleteSecret = Effect.fn("deleteSecret")(function* (name: string, s
   if (!inSite && !inRuntime) return false;
   const workers = yield* claimWorkers(found);
   if (inSite) yield* changeSecret(workers.site, secret, null);
-  if (inRuntime) yield* changeRuntimeSecret(workers.runtime, secret, null, found.bucket);
+  if (inRuntime) yield* changeRuntimeSecret(workers, secret, null, found.bucket);
   return true;
 });

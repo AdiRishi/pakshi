@@ -336,6 +336,36 @@ it("keeps a copy private when a photo is erased during the final release check",
   );
 });
 
+it.each(["set", "delete"])(
+  "keeps a refused restore private across a runtime secret %s until the owner resumes it",
+  async (change) => {
+    const shop = await openBusyShop(5);
+    const folder = await openFolder();
+    await shop.backUp(folder);
+    const copy = openShop(fakeAccount(), "copy");
+    const key = "STRIPE_SECRET_KEY";
+    if (change === "delete") await copy.setSecret(key, "old");
+    const broken = buildOf("copy", { payments: { currencies: { GBP: "strype" } } });
+    await expect(copy.restore(folder, broken, ["files/a"])).rejects.toThrow("strype");
+
+    if (change === "set") await copy.setSecret(key, "new");
+    else await copy.deleteSecret(key);
+    expect((await copy.listSecrets()).runtime).toEqual(change === "set" ? [key] : []);
+    const repaired = buildOf("copy");
+    await expect(copy.deploy(repaired)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+    expect(await copy.page()).toBeNull();
+
+    expect(await copy.restore(folder, repaired, ["files/a"])).toMatchObject({
+      erasedFiles: ["files/a"],
+    });
+    expect(await copy.page()).toMatchObject({ page: "copy" });
+    expect(copy.account.files.has("copy-files/files/a")).toBe(false);
+    expect(copy.account.files.get("copy-files/files/b")).toEqual(
+      new Uint8Array(Buffer.from("other")),
+    );
+  },
+);
+
 it("keeps a conflicting destination photo private and leaves it untouched", async () => {
   const shop = await openBusyShop(5);
   const folder = await openFolder();

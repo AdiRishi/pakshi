@@ -114,6 +114,21 @@ const alsoFor = (method: string, pathname: string): readonly DeployerPurpose[] =
 const hasTable = ({ sql }: FakeDatabase, name: string) =>
   sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(name) !== undefined;
 
+const hasRestoredReleases = (database: FakeDatabase) =>
+  hasTable(database, restoredTable) && hasTable(database, "pakshi_releases");
+
+/** A private restore can report the release that was live on the source. */
+function restoredRelease(database: FakeDatabase) {
+  if (!hasRestoredReleases(database)) return null;
+  return (
+    database.sql
+      .prepare(
+        "SELECT number FROM pakshi_releases WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1",
+      )
+      .get()?.["number"] ?? null
+  );
+}
+
 /** What the Runtime says to a backup about records that aren't whole. */
 function unfinishedIn(database: FakeDatabase) {
   if (hasTable(database, restoringTable)) return "restore";
@@ -271,7 +286,7 @@ export async function fakeRuntime(
         version: own,
         worker: version.id,
         accepts: acceptedFormats,
-        live: database.live,
+        live: database.live ?? restoredRelease(database),
         runtimes: { live: liveRuntimeOf(version, database), all: runtimesIn(version) },
         releases: [...database.versionsOf].map(([release, its]) => ({
           release,
@@ -347,7 +362,14 @@ export async function fakeRuntime(
           'payments.currencies names "strype", and Pakshi can\'t collect money with that.',
         );
       database.preparedBy = own;
-      const release = database.releases.push(definition);
+      const release = hasRestoredReleases(database)
+        ? Number(
+            database.sql
+              .prepare("INSERT INTO pakshi_releases (definition, prepared_at) VALUES (?, ?)")
+              .run(JSON.stringify(definition), Date.now()).lastInsertRowid,
+          )
+        : database.releases.length + 1;
+      database.releases[release - 1] = definition;
       database.versionsOf.set(release, own);
       return Response.json({ release });
     }
@@ -359,7 +381,12 @@ export async function fakeRuntime(
         return refuse(
           "The records of this site are from an earlier time, and the rewind hasn't finished. Run the same `npx pakshi rewind` again, and it goes on.",
         );
-      if (release > database.releases.length) return refuse(`There is no release ${release}.`);
+      if (!database.releases[release - 1] && release !== restoredRelease(database))
+        return refuse(`There is no release ${release}.`);
+      if (hasRestoredReleases(database))
+        database.sql
+          .prepare("UPDATE pakshi_releases SET live_at = ? WHERE number = ?")
+          .run(Date.now(), release);
       database.isResting = false;
       database.sql.exec(`DROP TABLE IF EXISTS ${restoredTable}`);
       database.live = release;

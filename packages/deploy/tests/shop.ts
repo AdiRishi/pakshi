@@ -26,12 +26,14 @@ import {
   backUp,
   Cloudflare,
   Credentials,
+  deleteSecret,
   deploySite,
   destroySite,
   findOwned,
   findWarnings,
   openToBackUp,
   linkForOwner,
+  listSecrets,
   openLiveRuntime,
   type Deployment,
   planDeployment,
@@ -253,6 +255,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     setSecret: async (secret: string, value: string, ofSite: readonly string[] = []) => {
       await run(setSecret(name, { name: secret, value: Redacted.make(value) }, ofSite));
     },
+    deleteSecret: (secret: string) => run(deleteSecret(name, secret)),
+    listSecrets: () => run(listSecrets(name)),
     addDomain: (hostname: string) => run(addDomain(name, hostname, { main: false })),
     removeDomain: (hostname: string) => run(removeDomain(name, hostname)),
     destroy: () => run(destroy),
