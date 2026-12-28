@@ -8,6 +8,7 @@ import {
   type SiteDefinition,
   siteFormat,
 } from "@repo/definition";
+import { formInputs } from "@repo/definition/wire";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import type { InputOf } from "@repo/module/contract";
@@ -24,6 +25,7 @@ import {
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -38,7 +40,7 @@ import {
 } from "../src/contract/index.ts";
 import type { DataStaffCall } from "../src/contract/staff.ts";
 import { Collections } from "../src/index.ts";
-import { dataModule, importModule } from "../src/runtime.ts";
+import { dataModule, formRoutes, importModule } from "../src/runtime.ts";
 
 export const collection = (
   made: CollectionDefinition["made"],
@@ -240,6 +242,31 @@ export async function openSite(
   return {
     queue,
     events: site.events,
+    submit: async (
+      name: string,
+      values: Record<string, string | File>,
+      visitor = signedInAs(null),
+    ) => {
+      const web = HttpRouter.toWebHandler(
+        formRoutes.pipe(Layer.provide(Layer.succeedContext(site.context))),
+        { disableLogger: true },
+      );
+      try {
+        const body = new FormData();
+        body.set(formInputs.waited, "5000");
+        for (const [field, value] of Object.entries(values)) body.set(field, value);
+        return await site.serve(web.handler)(
+          new Request(`https://site.example/pakshi/forms/${name}`, {
+            method: "POST",
+            headers: { Accept: "application/json" },
+            body,
+          }),
+          visitor,
+        );
+      } finally {
+        await web.dispose();
+      }
+    },
     fileUses: files.uses,
     during,
     call,

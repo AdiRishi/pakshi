@@ -16,6 +16,7 @@ const readAnswers = Schema.decodeUnknownOption(
 /** What somebody answered to the questions of staff, in the stored values of a form. */
 export const answersIn = (stored: Stored) =>
   Option.getOrElse(readAnswers(stored[key.answers]), () => []).map((item) => ({
+    id: item.id,
     question: item[key.question] ?? "",
     answer: item[key.answer] ?? "",
   }));

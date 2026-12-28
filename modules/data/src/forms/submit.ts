@@ -23,7 +23,7 @@ const readAnswers = Effect.fnUntraced(function* (form: FormData, questions: read
   const words = { timeZone, nameOf: () => undefined };
   const answers = Object.entries(fields).flatMap(([name, field]): Json[] => {
     const answer = textIn(name, field, stored, words);
-    return answer ? [{ question: field.label ?? name, answer }] : [];
+    return answer ? [{ id: name, question: field.label ?? name, answer }] : [];
   });
   return { answers, problems, names: Object.keys(fields) };
 });
