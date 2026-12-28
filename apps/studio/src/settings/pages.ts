@@ -9,6 +9,7 @@ export const isPageHere = {
   invoices: ({ site, can }: PageContext) => site.invoices && can("settings.edit"),
   connections: ({ can }: PageContext) => can("settings.edit"),
   languages: ({ opens }: PageContext) => opens("translations"),
+  markets: ({ site, can }: PageContext) => site.shop !== null && can("prices.edit"),
   delivery: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   locations: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   ways: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
@@ -26,6 +27,7 @@ const links = {
   connections: { to: "/settings/connections" },
   languages: { to: "/settings/languages" },
   invoices: { to: "/settings/invoices" },
+  markets: { to: "/settings/markets" },
   delivery: { to: "/settings/delivery" },
   locations: { to: "/settings/locations" },
   ways: { to: "/settings/ways" },
@@ -39,6 +41,7 @@ const links = {
 } as const satisfies Record<SettingsPage, LinkProps>;
 const all: readonly SettingsPage[] = [
   "invoices",
+  "markets",
   "tax",
   "delivery",
   "locations",

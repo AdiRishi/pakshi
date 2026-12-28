@@ -8,6 +8,8 @@ import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { couriersQuery } from "../shop/couriers/data.ts";
+import { marketsQuery } from "../shop/pricing/data.ts";
+import { useMarketName } from "../shop/pricing/use-market-name.ts";
 import { locationsQuery } from "../shop/stock/items.ts";
 import { isFailing, receiversQuery } from "./apps/data.ts";
 import { words as appWords } from "./apps/words.ts";
@@ -15,6 +17,7 @@ import { toneOfEmails } from "./connections-page.tsx";
 import { deliveriesQuery } from "./delivery/data.ts";
 import { usePriceText } from "./delivery/use-price-text.ts";
 import { issuersQuery } from "./invoices/data.ts";
+import { words as marketWords } from "./markets/words.ts";
 import { useSettingsPages } from "./pages.ts";
 import { taxPlacesQuery } from "./tax/data.ts";
 import { useRateText } from "./tax/rate-text.ts";
@@ -39,6 +42,7 @@ export function SettingsPage() {
     connections: useConnections(has("connections")),
     languages: useLanguages(),
     invoices: useInvoices(has("invoices")),
+    markets: useMarkets(has("markets")),
     delivery: useDelivery(has("delivery")),
     locations: useStockLocations(has("locations")),
     ways: useWays(has("ways")),
@@ -71,6 +75,23 @@ function useStockLocations(isHere: boolean): Line {
   const few = useFew();
   const { data } = useQuery({ ...locationsQuery, enabled: isHere });
   return { detail: data && few(data.filter(({ active }) => active).map(({ name }) => name)) };
+}
+
+function useMarkets(isHere: boolean): Line {
+  const { states } = useWords(marketWords);
+  const few = useFew();
+  const marketName = useMarketName();
+  const { data } = useQuery({ ...marketsQuery, enabled: isHere });
+  const open = data?.filter(({ isOpen }) => isOpen);
+  const unready = open?.find(({ state }) => state !== "selling");
+  return {
+    detail: open && few(open.map((market) => `${marketName(market)} ${market.currency}`)),
+    end: unready && (
+      <Mark tone="waiting">
+        {marketName(unready)}: {states[unready.state]}
+      </Mark>
+    ),
+  };
 }
 
 /** Names two of them, and counts the others. */
