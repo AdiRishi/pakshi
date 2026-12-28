@@ -3,6 +3,18 @@ import { it } from "vitest";
 
 import { addJumper, advanceTo, openStudio, staff } from "./school";
 
+async function changePrice(product: string, variant: string, price: number) {
+  await staff.call("shop.set_prices", {
+    changes: [
+      {
+        product,
+        variant,
+        price: { from: { $money: [1800, "GBP"] }, to: { $money: [price, "GBP"] } },
+      },
+    ],
+  });
+}
+
 async function prepareDraft(productName: string, buyer: string) {
   const page = await openStudio({ width: 390, height: 844 });
   await page.goto(new URL("/studio/orders", page.url()).href);
@@ -47,15 +59,7 @@ it("keeps the deposit and shows the revised balance after a price change during 
   await page.getByRole("link", { name: "Review payment link" }).press("Enter");
   const send = page.getByRole("button", { name: "Send link for £5.00" });
   await expect(send).toBeVisible();
-  await staff.call("shop.set_prices", {
-    changes: [
-      {
-        product,
-        variant: medium,
-        price: { from: { $money: [1800, "GBP"] }, to: { $money: [2200, "GBP"] } },
-      },
-    ],
-  });
+  await changePrice(product, medium, 2200);
   await send.press("Enter");
   await expect(send).not.toBeVisible();
   await page.getByRole("button", { name: "Review again" }).click();
@@ -92,6 +96,10 @@ it("compares the promised and current stock dates for just the units on preorder
     day: "2099-03-17",
     tellBuyers: false,
   });
+  await page.getByRole("link", { name: "Edit draft" }).click();
+  await page.getByRole("textbox", { name: "Phone" }).fill("+447700900123");
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await expect(page.getByText(/Previously.*2 of 3 on preorder/u)).toContainText("11 Mar");
   await page.getByRole("link", { name: "Review payment link" }).click();
   await expect(page.getByText(/Previously.*2 of 3 on preorder/u)).toContainText("11 Mar");
   await expect(page.getByText(/Now.*2 of 3 on preorder/u)).toContainText("17 Mar");
@@ -100,11 +108,13 @@ it("compares the promised and current stock dates for just the units on preorder
 });
 
 it("retires an expired payment link before issuing another one on fresh review", async () => {
-  await addJumper("Raincoat", 2);
+  const { product, medium } = await addJumper("Raincoat", 2);
   const page = await prepareDraft("Raincoat", "Cora Ward");
   const save = page.getByRole("button", { name: "Save and hold stock" });
   const review = page.getByRole("link", { name: "Review payment link" });
-  const send = page.getByRole("button", { name: "Send link for £21.95" });
+  await page.getByRole("radio", { name: /Deposit by link/u }).click();
+  await page.getByRole("textbox", { name: "Deposit amount" }).fill("5");
+  const send = page.getByRole("button", { name: "Send link for £5.00" });
   const checkout = page.getByRole("link", { name: "View buyer checkout" });
   const copy = page.getByRole("button", { name: "Copy payment link" });
   await save.click();
@@ -120,11 +130,15 @@ it("retires an expired payment link before issuing another one on fresh review",
   await expect(checkout).toHaveCount(0);
   await expect(copy).toHaveCount(0);
   await expect(page.getByText("Due today")).toHaveCount(0);
+  await changePrice(product, medium, 2200);
   await page.getByRole("link", { name: "Renew hold" }).press("Enter");
   await save.press("Enter");
-  await expect(review).toBeVisible();
+  const change = page.getByText(/previous total was £21.95.*new total is £25.95/u);
+  await expect(change).toBeVisible();
   await expect(copy).toHaveCount(0);
   await review.press("Enter");
+  await expect(change).toBeVisible();
+  await expect(page.getByText("£20.95", { exact: true })).toBeVisible();
   await send.press("Enter");
   await expect(checkout).toBeVisible();
   const next = await checkout.getAttribute("href");
@@ -146,4 +160,73 @@ it("opens a cancelled draft from its activity entry even after it leaves the dra
   await page.getByRole("link", { name: "Open it" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Draft cancelled" })).toBeVisible();
   await expect(page.getByText("Tara West", { exact: true })).toBeVisible();
+});
+
+it("shows full item prices, the named discount and separate cash rounding before placement", async () => {
+  await addJumper("Cash scarf", 3);
+  await staff.call("pricing.save_promotion", {
+    id: crypto.randomUUID(),
+    revision: 0,
+    market: "default",
+    code: "SPRING",
+    takes: { percent: 10 },
+    group: null,
+    combineWithLists: false,
+    least: null,
+    from: null,
+    until: null,
+    most: null,
+  });
+  await staff.call("ways_to_pay.save_cash", {
+    isOn: true,
+    fee: { $money: [125, "GBP"] },
+    most: null,
+    onlyWhole: true,
+    deliveries: null,
+  });
+  const page = await prepareDraft("Cash scarf", "Cara Rao");
+  await page.getByRole("textbox", { name: "Quantity of Cash scarf, M" }).fill("2");
+  await page.getByRole("textbox", { name: "Promotion code" }).fill("spring");
+  await page.getByRole("radio", { name: "Cash on delivery" }).click();
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await page.getByRole("link", { name: "Review order" }).click();
+  await expect(page.getByRole("group", { name: "Items" })).toContainText("£36.00");
+  const terms = page.getByRole("group", { name: "Payment terms" });
+  await expect(terms).toContainText(/Discount SPRING\s*-£3\.60/u);
+  await expect(terms).toContainText(/Cash rounding\s*-£0\.60/u);
+  await expect(terms).toContainText(/Due on delivery\s*£37\.00/u);
+});
+
+it("keeps an invalid deposit in the editor when the remaining payment would be too small", async () => {
+  await addJumper("Wool hat", 2);
+  const page = await prepareDraft("Wool hat", "Julie Watts");
+  await page.getByRole("radio", { name: /Deposit by link/u }).click();
+  const deposit = page.getByRole("textbox", { name: "Deposit amount" });
+  await deposit.fill("21.94");
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await expect(deposit).toHaveAttribute("aria-invalid", "true");
+  await expect(deposit).toBeFocused();
+  await deposit.fill("20");
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await expect(page.getByRole("link", { name: "Review payment link" })).toBeVisible();
+});
+
+it("offers to edit the deposit if prices fall and leave too little to pay later", async () => {
+  const { product, medium } = await addJumper("Silk tie", 1);
+  const page = await prepareDraft("Silk tie", "Lou Baker");
+  await page.getByRole("radio", { name: /Deposit by link/u }).click();
+  const deposit = page.getByRole("textbox", { name: "Deposit amount" });
+  await deposit.fill("20");
+  const save = page.getByRole("button", { name: "Save and hold stock" });
+  const review = page.getByRole("link", { name: "Review payment link" });
+  await save.click();
+  await expect(review).toBeVisible();
+  await changePrice(product, medium, 1606);
+  await review.click();
+  await expect(page.getByText(/Nobody can pay less than/u)).toBeVisible();
+  await page.getByRole("link", { name: "Edit draft" }).press("Enter");
+  await deposit.fill("15");
+  await save.click();
+  await review.click();
+  await expect(page.getByRole("button", { name: "Send link for £15.00" })).toBeVisible();
 });

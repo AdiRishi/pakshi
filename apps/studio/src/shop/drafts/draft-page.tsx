@@ -1,4 +1,5 @@
 import { describeThing } from "@repo/definition/values";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
@@ -62,6 +63,10 @@ function Customer({
   );
 }
 
+function samePrice(before: WireMoney, now: WireMoney | null) {
+  return before.$money[0] === now?.$money[0] && before.$money[1] === now.$money[1];
+}
+
 function Price({
   amount,
   before,
@@ -71,7 +76,7 @@ function Price({
 }) {
   const money = useMoney();
   const text = useWords(words);
-  const changed = before && before.$money[0] !== amount?.$money[0];
+  const changed = before && !samePrice(before, amount);
   return (
     <span className="flex flex-wrap justify-end gap-2 tabular-nums">
       {changed && (
@@ -80,7 +85,7 @@ function Price({
           {money(before)}
         </s>
       )}
-      {changed && <span className="sr-only">{text.now}</span>}
+      {changed && amount && <span className="sr-only">{text.now}</span>}
       {amount && <span>{money(amount)}</span>}
     </span>
   );
@@ -110,27 +115,61 @@ function Availability({ line, before }: { line: Line; before: Line | undefined }
   return line.waiting > 0 && <p className="text-muted-foreground">{describe(line)}</p>;
 }
 
-function Lines({ quote, saved }: { quote: Quote; saved?: Quote }) {
+function Lines({ quote, saved }: { quote: Quote; saved: Quote | null }) {
+  const text = useWords(words);
+  const money = useMoney();
   const order = useWords(orderWords);
+  const removed = saved ? [...saved.lines] : [];
+  const lines = quote.lines.map((line) => {
+    const index = removed.findIndex(
+      (item) => item.variant === line.variant && item.note === line.note,
+    );
+    return { line, before: index < 0 ? undefined : removed.splice(index, 1)[0] };
+  });
   return (
-    <Section title={order.items}>
-      <ul className="divide-border divide-y">
-        {quote.lines.map((line, position) => {
-          const before = saved?.lines[position];
-          return (
+    <>
+      {saved && (
+        <Notice tone="waiting">
+          {samePrice(saved.total, quote.total)
+            ? text.sameTotal(money(quote.total))
+            : text.changed(money(saved.total), money(quote.total))}
+        </Notice>
+      )}
+      <Section title={order.items}>
+        <ul className="divide-border divide-y">
+          {lines.map(({ line, before }, position) => (
             <li key={position} className="flex flex-wrap justify-between gap-3 py-2">
               <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
+                {before && before.quantity !== line.quantity && (
+                  <s className="text-muted-foreground">{describeThing(before)}</s>
+                )}
                 <div className="font-medium">{describeThing(line)}</div>
                 <Availability line={line} before={before} />
                 {line.note && <p className="text-muted-foreground">{line.note}</p>}
               </div>
-              <Price amount={line.total} before={before?.total} />
+              <Price amount={line.gross} before={before?.gross} />
             </li>
-          );
-        })}
-      </ul>
-    </Section>
+          ))}
+          {removed.map((line, position) => (
+            <li
+              key={`previous-${position}`}
+              className="text-muted-foreground flex flex-wrap justify-between gap-3 py-2"
+            >
+              <s className="min-w-0 flex-1 basis-36 wrap-anywhere">
+                {text.previous} · {[describeThing(line), line.note].filter(Boolean).join(" · ")}
+              </s>
+              <Price amount={null} before={line.gross} />
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </>
   );
+}
+
+function reduction(amount: WireMoney) {
+  const [minor, currency] = amount.$money;
+  return minor === 0 ? amount : wireMoney(-minor, currency);
 }
 
 function Amounts({
@@ -141,7 +180,7 @@ function Amounts({
 }: {
   quote: Quote;
   cash: boolean;
-  saved?: Quote;
+  saved: Quote | null;
   expired?: boolean;
 }) {
   const text = useWords(words);
@@ -168,12 +207,21 @@ function Amounts({
   return (
     <dl className="grid gap-2">
       {row(quote.delivery.name, quote.delivery.price, saved?.delivery.price)}
-      {(quote.discount.$money[0] > 0 || !!saved?.discount.$money[0]) &&
-        row(text.discount, quote.discount, saved?.discount)}
+      {saved?.code &&
+        saved.code !== quote.code &&
+        row(order.code(saved.code), null, reduction(saved.discount))}
+      {quote.code &&
+        row(
+          order.code(quote.code),
+          reduction(quote.discount),
+          saved?.code === quote.code ? reduction(saved.discount) : null,
+        )}
       {(quote.fee.$money[0] > 0 || !!saved?.fee.$money[0]) && row(text.fee, quote.fee, saved?.fee)}
+      {(quote.rounding.$money[0] > 0 || !!saved?.rounding.$money[0]) &&
+        row(text.rounding, reduction(quote.rounding), saved && reduction(saved.rounding))}
       {(quote.tax || saved?.tax) && row(order.tax, quote.tax, saved?.tax)}
       {row(
-        saved && saved.total.$money[0] !== quote.total.$money[0] ? text.revised : order.total,
+        saved && !samePrice(saved.total, quote.total) ? text.revised : order.total,
         quote.total,
         saved?.total,
         true,
@@ -272,7 +320,12 @@ function Summary({ draft, copy }: { draft: Draft; copy: (url: string) => Promise
           <Customer draft={draft} />
           {state !== "cancelled" && !checking && (
             <Section title={state === "expired" ? text.expiredQuote : text.quote}>
-              <Amounts quote={quote} cash={cash} expired={state === "expired"} />
+              <Amounts
+                quote={quote}
+                saved={draft.previous}
+                cash={cash}
+                expired={state === "expired"}
+              />
             </Section>
           )}
         </>
@@ -280,7 +333,7 @@ function Summary({ draft, copy }: { draft: Draft; copy: (url: string) => Promise
     >
       {shared && <Notice tone="good">{text.waiting(draft.email)}</Notice>}
       {checking ? <MayBePaid payment={draft.payment} /> : <Hold draft={draft} />}
-      <Lines quote={quote} />
+      <Lines quote={quote} saved={draft.previous} />
       {editable && (
         <Section title={text.terms}>
           <p>{cash ? order.cash : draft.deposit ? text.deposit : text.full}</p>
@@ -358,18 +411,32 @@ function Compare({ draft }: { draft: Draft }) {
         <Customer draft={draft} delivery={review.data?.current.delivery ?? draft.quote.delivery} />
       }
     >
-      <Loaded from={review}>
-        {(result) => (
-          <Confirmation
-            key={result.confirmation}
-            draft={draft}
-            review={result}
-            retry={async () => {
-              await review.refetch({ throwOnError: true });
-            }}
-          />
-        )}
-      </Loaded>
+      {review.error instanceof StaffRefusal && review.error.fields.includes("deposit") ? (
+        <Notice
+          tone="bad"
+          actions={[
+            {
+              label: text.edit,
+              link: <Link to="/orders/drafts/$id/edit" params={{ id }} />,
+            },
+          ]}
+        >
+          {review.error.message}
+        </Notice>
+      ) : (
+        <Loaded from={review}>
+          {(result) => (
+            <Confirmation
+              key={result.confirmation}
+              draft={draft}
+              review={result}
+              retry={async () => {
+                await review.refetch({ throwOnError: true });
+              }}
+            />
+          )}
+        </Loaded>
+      )}
     </Page>
   );
 }
@@ -399,19 +466,12 @@ function Confirmation({
       await navigate({ to: "/orders/drafts/$id", params: { id }, replace: true });
     },
   });
-  const previous = changed ? { saved } : {};
+  const previous = changed ? saved : null;
   return (
     <>
-      {changed && (
-        <Notice tone="waiting">
-          {saved.total.$money[0] === current.total.$money[0]
-            ? text.sameTotal(money(current.total))
-            : text.changed(money(saved.total), money(current.total))}
-        </Notice>
-      )}
-      <Lines quote={current} {...previous} />
+      <Lines quote={current} saved={previous} />
       <Section title={text.terms}>
-        <Amounts quote={current} cash={cash} {...previous} />
+        <Amounts quote={current} cash={cash} saved={previous} />
         {current.total.$money[0] === 0 && <p>{text.free}</p>}
         {link && current.dueLater.$money[0] > 0 && <p>{text.why}</p>}
         {form.problem ? (
