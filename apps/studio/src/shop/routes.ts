@@ -1,9 +1,8 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { createRoute } from "@tanstack/react-router";
-import { Boxes, PackageCheck, Tags, Shirt, TicketPercent } from "lucide-react";
+import { BadgePercent, Boxes, PackageCheck, Plus, Tags, Shirt, TicketPercent } from "lucide-react";
 import * as z from "zod/mini";
 
-import { readView } from "../listing/view.ts";
 import { readAddress } from "../lists/address.ts";
 import { readTimeAddress } from "../reports/times.ts";
 import type { MenuItem } from "../shell/menu.tsx";
@@ -57,14 +56,25 @@ const root = createRoute({
               } as const,
             ]
           : []),
-        ...(opens("codes")
+        ...(opens("priceLists")
           ? [
               {
                 part: "products",
-                page: "codes",
-                label: names.codes,
+                page: "priceLists",
+                label: names.priceLists,
+                icon: BadgePercent,
+                link: { to: "/shop/price-lists" },
+              } as const,
+            ]
+          : []),
+        ...(opens("promotions")
+          ? [
+              {
+                part: "products",
+                page: "promotions",
+                label: names.promotions,
                 icon: TicketPercent,
-                link: { to: "/shop/codes" },
+                link: { to: "/shop/promotions" },
               } as const,
             ]
           : []),
@@ -159,15 +169,83 @@ const stockItem = createRoute({
   component: lazyPage(() => import("./stock/item-page.tsx"), "ItemPage"),
 });
 
-const codes = createRoute({
+const priceLists = createRoute({
   getParentRoute: () => root,
-  path: "codes",
-  validateSearch: readView,
-  component: lazyPage(() => import("./prices/codes-page.tsx"), "CodesPage"),
-  staticData: { isHere: ({ opens }) => opens("codes") },
+  path: "price-lists",
+  staticData: {
+    isHere: ({ opens }) => opens("priceLists"),
+    beginnings: ({ names }) => [
+      {
+        id: "price_list",
+        label: names.priceList,
+        icon: Plus,
+        link: () => ({ to: "/shop/price-lists/new" }),
+      },
+    ],
+  },
 });
 
-export const shopRoute = root.addChildren([sales, codes]);
+const allPriceLists = createRoute({
+  getParentRoute: () => priceLists,
+  path: "/",
+  validateSearch: readAddress,
+  component: lazyPage(() => import("./pricing/lists-page.tsx"), "PriceListsPage"),
+});
+
+const newPriceList = createRoute({
+  getParentRoute: () => priceLists,
+  path: "new",
+  component: lazyPage(() => import("./pricing/list-page.tsx"), "NewPriceList"),
+});
+
+const onePriceList = createRoute({
+  getParentRoute: () => priceLists,
+  path: "$id",
+  component: lazyPage(() => import("./pricing/list-page.tsx"), "PriceListPage"),
+});
+
+const promotions = createRoute({
+  getParentRoute: () => root,
+  path: "promotions",
+  staticData: {
+    isHere: ({ opens }) => opens("promotions"),
+    beginnings: ({ names }) => [
+      {
+        id: "promotion",
+        label: names.promotion,
+        icon: Plus,
+        link: () => ({ to: "/shop/promotions/new" }),
+      },
+    ],
+  },
+});
+
+const allPromotions = createRoute({
+  getParentRoute: () => promotions,
+  path: "/",
+  validateSearch: readAddress,
+  component: lazyPage(() => import("./pricing/promotions-page.tsx"), "PromotionsPage"),
+});
+
+const newPromotion = createRoute({
+  getParentRoute: () => promotions,
+  path: "new",
+  // The promotion that goes on under another code.
+  validateSearch: z.object({ from: z.catch(z.optional(z.string()), undefined) }),
+  component: lazyPage(() => import("./pricing/promotion-page.tsx"), "NewPromotion"),
+});
+
+const onePromotion = createRoute({
+  getParentRoute: () => promotions,
+  path: "$id",
+  component: lazyPage(() => import("./pricing/promotion-page.tsx"), "PromotionPage"),
+});
+
+export const shopRoute = root.addChildren([
+  sales,
+  priceLists.addChildren([allPriceLists, newPriceList, onePriceList]),
+  promotions.addChildren([allPromotions, newPromotion, onePromotion]),
+]);
 export const ordersRoute = ordersRoot.addChildren([orders, send, order]);
 export const stockRoute = stockRoot.addChildren([
   stock,

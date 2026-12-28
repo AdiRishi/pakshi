@@ -1,10 +1,16 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
-  "did.pricing.save_promotion": "Saved a promotion",
-  "did.pricing.archive_promotion": "Archived a promotion",
-  "did.pricing.save_list": "Saved a price list",
-  "did.pricing.save_market": "Saved a market",
+  "did.pricing.archive_list": "Archived the price list {thing}",
+  "did.pricing.open_market": "Opened or closed the market {thing}",
+  "did.pricing.save_list": "Saved the price list {thing}",
+  "did.pricing.save_market": "Saved the market {thing}",
+  "list.changed": "A colleague has changed or archived this price list. Look at it again.",
+  "list.unpriced": "A product here has no regular price in this market yet. Set that one first.",
+  "log.currency": "Currency",
+  "log.isOpen": "Open to buyers",
+  "market.changed": "A colleague has changed this market. Look at it again.",
+  "market.invalid": "Choose a currency and at least one country.",
   "did.pricing.set_prices": "Changed the price of {thing}",
   "did.shop.set_prices": "Changed the price of {thing}",
   "price.changed": "A colleague has written another price in the meantime. Look at it again.",
@@ -16,10 +22,17 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
-  "did.pricing.save_promotion": "A enregistré une promotion",
-  "did.pricing.archive_promotion": "A archivé une promotion",
-  "did.pricing.save_list": "A enregistré une liste de prix",
-  "did.pricing.save_market": "A enregistré un marché",
+  "did.pricing.archive_list": "A archivé la liste de prix {thing}",
+  "did.pricing.open_market": "A ouvert ou fermé le marché {thing}",
+  "did.pricing.save_list": "A enregistré la liste de prix {thing}",
+  "did.pricing.save_market": "A enregistré le marché {thing}",
+  "list.changed": "Quelqu'un a modifié ou archivé cette liste de prix. Regardez-la à nouveau.",
+  "list.unpriced":
+    "Un article de la liste n'a pas encore de prix normal dans ce marché. Fixez-le d'abord.",
+  "log.currency": "Devise",
+  "log.isOpen": "Ouvert aux acheteurs",
+  "market.changed": "Quelqu'un a modifié ce marché. Regardez-le à nouveau.",
+  "market.invalid": "Choisissez une devise et au moins un pays.",
   "did.pricing.set_prices": "A changé le prix de {thing}",
   "did.shop.set_prices": "A changé le prix de {thing}",
   "price.changed": "Quelqu'un a écrit un autre prix entre-temps. Vérifiez-le à nouveau.",

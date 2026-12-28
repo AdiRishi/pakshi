@@ -1,0 +1,359 @@
+import { decimalsOf } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
+import {
+  CheckField,
+  Facts,
+  FieldRow,
+  Fields,
+  Form,
+  Loaded,
+  MoneyField,
+  Notice,
+  NumberField,
+  RadioField,
+  Section,
+  TextField,
+  TextLink,
+  toast,
+  useForm,
+  useFormat,
+} from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { Archive, RefreshCw } from "lucide-react";
+import { useState } from "react";
+
+import { api } from "../../api.ts";
+import { useNow } from "../../format/now.ts";
+import { useWords } from "../../i18n/words.ts";
+import { atFields } from "../../saving/refused.ts";
+import { usePageNames } from "../../shell/menu.tsx";
+import { NotFound } from "../../shell/not-found.tsx";
+import { Page } from "../../shell/page.tsx";
+import { followsSales } from "../data.ts";
+import { listsQuery, promotionQuery, saving } from "./data.ts";
+import { words } from "./promotion-words.ts";
+import { StandingMark, useGives } from "./promotions-page.tsx";
+import { discountOn, isTogether, stateOfList, type Promotion } from "./rules.ts";
+import { MarketField, useCurrencyOf, useWallTime, WhenFields, WhoField } from "./terms.tsx";
+import { words as termWords } from "./words.ts";
+
+export function NewPromotion() {
+  const { from } = getRouteApi("/studio/shop/promotions/new").useSearch();
+  return from === undefined ? <PromotionForm /> : <AnotherCode id={from} />;
+}
+
+function AnotherCode({ id }: { id: string }) {
+  return (
+    <Loaded from={useQuery(promotionQuery(id))}>
+      {(promotion) => (promotion ? <PromotionForm replaces={promotion} /> : <NotFound />)}
+    </Loaded>
+  );
+}
+
+export function PromotionPage() {
+  const { id } = getRouteApi("/studio/shop/promotions/$id").useParams();
+  return (
+    <Loaded from={useQuery({ ...promotionQuery(id), ...followsSales })}>
+      {(promotion) => (promotion ? <PromotionForm key={id} promotion={promotion} /> : <NotFound />)}
+    </Loaded>
+  );
+}
+
+interface Values {
+  readonly code: string;
+  readonly market: string | null;
+  readonly kind: "percent" | "amount";
+  readonly percent: number | null;
+  readonly amount: number | null;
+  readonly group: string | null;
+  readonly from: string | null;
+  readonly until: string | null;
+  readonly least: number | null;
+  readonly most: number | null;
+  readonly combines: boolean;
+}
+
+interface PromotionFormProps {
+  promotion?: Promotion;
+  /** The one that goes on under another code. */
+  replaces?: Promotion;
+}
+
+/** A discount code. Without `promotion` it is a new one. */
+function PromotionForm({ promotion, replaces }: PromotionFormProps) {
+  const text = useWords(words);
+  const terms = useWords(termWords);
+  const names = usePageNames();
+  const { number } = useFormat();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const { toField, toTime } = useWallTime();
+  const currencyOf = useCurrencyOf();
+  const givesOf = useGives();
+  const [id] = useState(() => promotion?.id ?? crypto.randomUUID());
+  const known = promotion ?? replaces;
+  const usesLeft = replaces?.most ? replaces.most - replaces.used : 0;
+
+  const form = useForm<Values>({
+    saved: {
+      code: promotion?.code ?? "",
+      market: known?.market ?? "default",
+      kind: known && "amount" in known.takes ? "amount" : "percent",
+      percent: known && "percent" in known.takes ? known.takes.percent : null,
+      amount: known && "amount" in known.takes ? known.takes.amount.$money[0] : null,
+      group: known?.group ?? null,
+      from: toField(known?.from ?? null),
+      until: toField(known?.until ?? null),
+      least: known?.least?.$money[0] ?? null,
+      most: replaces ? (usesLeft > 0 ? usesLeft : null) : (known?.most ?? null),
+      combines: known?.combineWithLists ?? false,
+    },
+    required: ({ kind }) => ["code", kind],
+    check: ({ kind, percent, amount, from, until }) => ({
+      percent:
+        kind === "percent" && percent !== null && (percent < 1 || percent > 100)
+          ? text.wholePercent
+          : undefined,
+      amount: kind === "amount" && amount === 0 ? text.aboveZero : undefined,
+      until: from !== null && until !== null && from >= until ? terms.backwards : undefined,
+    }),
+    save: (values) =>
+      atFields(() =>
+        saving(client, () =>
+          api.call("pricing.save_promotion", {
+            id,
+            revision: promotion?.revision ?? 0,
+            market: values.market ?? "default",
+            code: values.code.trim(),
+            takes:
+              values.kind === "percent"
+                ? { percent: values.percent ?? 0 }
+                : { amount: wireMoney(values.amount ?? 0, currencyOf(values.market)) },
+            group: values.group,
+            from: toTime(values.from),
+            until: toTime(values.until),
+            least: values.least ? wireMoney(values.least, currencyOf(values.market)) : null,
+            most: values.most,
+            combineWithLists: values.combines,
+            ...(replaces && { replaces: { id: replaces.id, revision: replaces.revision } }),
+          }),
+        ),
+      ),
+  });
+  const { values } = form;
+  const marketId = values.market ?? "default";
+  const currency = currencyOf(marketId);
+  const now = useNow();
+  const { data: lists = [] } = useQuery(listsQuery);
+  const period = { from: toTime(values.from), until: toTime(values.until) };
+  const beside = lists.filter(
+    (list) =>
+      list.market === marketId &&
+      isTogether(list, period) &&
+      ["active", "scheduled"].includes(stateOfList(list, now)),
+  );
+
+  const title = promotion?.code ?? (replaces ? text.anotherTitle(replaces.code) : text.add);
+  return (
+    <Page
+      title={title}
+      back={{ label: names.promotions, link: <Link to="/shop/promotions" /> }}
+      {...(promotion && {
+        state: <StandingMark standing={promotion.standing} />,
+        facts: givesOf(promotion),
+        more: [
+          [
+            {
+              label: text.another,
+              icon: <RefreshCw aria-hidden />,
+              link: <Link to="/shop/promotions/new" search={{ from: promotion.id }} />,
+            },
+          ],
+          [
+            {
+              label: text.archive,
+              icon: <Archive aria-hidden />,
+              asks: {
+                kind: "stop",
+                question: text.archiveTitle(promotion.code),
+                consequence: text.archiveWhy,
+                confirm: text.archiveDo,
+              },
+              onAction: async () => {
+                const { revision } = promotion;
+                await saving(client, () => api.call("pricing.archive_promotion", { id, revision }));
+                toast.success(text.archived(promotion.code));
+                await navigate({ to: "/shop/promotions", ignoreBlocker: true });
+              },
+            },
+          ],
+        ],
+      })}
+      saving={{
+        isNew: !promotion,
+        submit: promotion ? undefined : replaces ? text.replaceDo : text.save,
+        done: promotion ? text.saved : replaces ? text.replaced(replaces.code) : text.created,
+        onSaved: () => {
+          if (!promotion)
+            navigate({
+              to: "/shop/promotions/$id",
+              params: { id },
+              replace: true,
+              ignoreBlocker: true,
+            }).catch(reportError);
+        },
+      }}
+      aside={
+        <>
+          <Example values={values} currency={currency} />
+          <Section title={text.rules}>
+            <ul className="grid gap-2 text-pretty">
+              <li>{text.oneCode}</li>
+              <li>
+                {beside.length === 0
+                  ? text.noLists
+                  : (values.combines ? text.listsToo : text.listsStop)(
+                      beside.map(({ name }) => name),
+                    )}
+              </li>
+            </ul>
+          </Section>
+          {promotion && (
+            <Section title={text.used}>
+              <p>
+                {promotion.most === null
+                  ? number(promotion.used)
+                  : text.usedOf(number(promotion.used), number(promotion.most))}
+              </p>
+              <p className="text-muted-foreground text-pretty">{terms.pastOrders}</p>
+            </Section>
+          )}
+        </>
+      }
+    >
+      {replaces && (
+        <Notice tone="waiting" title={text.replaces(replaces.code)}>
+          {text.replacesWhy}{" "}
+          {usesLeft > 0 && text.usesLeft(number(usesLeft), number(replaces.most ?? 0))}
+        </Notice>
+      )}
+      <Form form={form}>
+        {promotion ? (
+          <Facts
+            items={[
+              [
+                text.code,
+                <>
+                  <span className="font-semibold">{promotion.code}</span>
+                  <span className="text-muted-foreground block">
+                    {text.fixedCode}{" "}
+                    <TextLink
+                      link={<Link to="/shop/promotions/new" search={{ from: promotion.id }} />}
+                    >
+                      {text.another}
+                    </TextLink>
+                  </span>
+                </>,
+              ],
+            ]}
+          />
+        ) : (
+          <TextField
+            label={text.code}
+            hint={text.codeHint}
+            {...form.field("code")}
+            onChange={(code) => form.change("code", code.toUpperCase())}
+          />
+        )}
+        <MarketField
+          isNew={!known}
+          {...form.field("market")}
+          onChange={(market) => {
+            form.change("market", market);
+            // An amount of one currency means something else in another.
+            form.change("amount", null);
+            form.change("least", null);
+          }}
+        />
+        <Fields title={text.what} description={text.whatWhy}>
+          <RadioField
+            label={text.what}
+            isLabelHidden
+            choices={[
+              { value: "percent", label: text.percent },
+              { value: "amount", label: text.amount },
+            ]}
+            {...form.field("kind")}
+            onChange={(kind) => form.change("kind", kind ?? "percent")}
+          />
+          {values.kind === "percent" ? (
+            <NumberField
+              label={text.howManyPercent}
+              unit="%"
+              min={1}
+              max={100}
+              {...form.field("percent")}
+            />
+          ) : (
+            <MoneyField label={text.howMuch} currency={currency} {...form.field("amount")} />
+          )}
+        </Fields>
+        <Fields title={text.whoAndWhen}>
+          <WhoField {...form.field("group")} />
+          <WhenFields from={form.field("from")} until={form.field("until")} />
+        </Fields>
+        <Fields title={text.limits}>
+          <FieldRow>
+            <MoneyField
+              label={text.least}
+              hint={text.leastHint}
+              currency={currency}
+              {...form.field("least")}
+            />
+            <NumberField label={text.most} hint={text.mostHint} min={1} {...form.field("most")} />
+          </FieldRow>
+          {(lists.some((list) => list.market === marketId) || values.combines) && (
+            <CheckField
+              label={text.combines}
+              hint={text.combinesHint}
+              {...form.field("combines")}
+            />
+          )}
+        </Fields>
+      </Form>
+    </Page>
+  );
+}
+
+/** An order that is easy to reckon with, and large enough for the code. */
+function Example({ values, currency }: { values: Values; currency: string }) {
+  const text = useWords(words);
+  const { money } = useFormat();
+  const { kind, percent, amount, code } = values;
+  const takes =
+    kind === "percent"
+      ? percent !== null && percent >= 1 && percent <= 100 && { percent }
+      : amount !== null && amount > 0 && { amount };
+  if (!takes || currency === "") return null;
+  const least = values.least ?? 0;
+  const subtotal = Math.max(100 * 10 ** decimalsOf(currency), least);
+  const off = discountOn(subtotal, takes);
+  return (
+    <Section title={text.example}>
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 tabular-nums [&>dd]:text-end">
+        <dt>{text.products}</dt>
+        <dd>{money(subtotal, currency)}</dd>
+        <dt className="wrap-anywhere">{code || text.code}</dt>
+        <dd>{money(-off, currency)}</dd>
+        <dt>{text.delivery}</dt>
+        <dd>{text.asUsual}</dd>
+        <dt className="font-semibold">{text.pays}</dt>
+        <dd className="font-semibold">{money(subtotal - off, currency)}</dd>
+      </dl>
+      {least > 0 && (
+        <p className="text-muted-foreground text-pretty">{text.tooSmall(money(least, currency))}</p>
+      )}
+    </Section>
+  );
+}

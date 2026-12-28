@@ -34,26 +34,29 @@ const checkVariants = checkRows(Schema.Struct({ id: Schema.String }));
 
 const likeStart = (word: string) => `% ${word.replaceAll(/[%_\\]/gu, "\\$&")}%`;
 
+/** Finds the variants with these words in their name, their options, their SKU or their barcode. */
+export const variantsNamed = Effect.fnUntraced(function* (search: string | null) {
+  const { sql } = yield* Database;
+  const [language] = (yield* Call).release.definition.languages;
+  const typed = search?.trim() ?? "";
+  const words = wordsOf(typed, language);
+  // Signs without a word find nothing.
+  if (typed && !words.length) return sql`0`;
+  return sql.and([
+    sql`1`,
+    ...words.map(
+      (word) => sql`found_by || ' ' || coalesce(barcode, '') LIKE ${likeStart(word)} ESCAPE '\\'`,
+    ),
+  ]);
+});
+
 export const listStock = Effect.fn("stock.list")(function* ({
   show,
   search,
   ...asked
 }: InputOf<typeof stock, "list">) {
   const { sql } = yield* Database;
-  const [language] = (yield* Call).release.definition.languages;
   const typed = search?.trim() ?? "";
-  const words = wordsOf(typed, language);
-  // Signs without a word find nothing.
-  const isFound =
-    typed && !words.length
-      ? sql`0`
-      : sql.and([
-          sql`1`,
-          ...words.map(
-            (word) =>
-              sql`found_by || ' ' || coalesce(barcode, '') LIKE ${likeStart(word)} ESCAPE '\\'`,
-          ),
-        ]);
   const isWanted = {
     expected: sql`id IN (SELECT c.variant FROM shop_components c JOIN shop_expected e ON e.item=c.item WHERE e.received IS NULL)`,
     all: sql`on_sale = 1`,
@@ -61,7 +64,7 @@ export const listStock = Effect.fn("stock.list")(function* ({
     low: sql`on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
     warnings: sql`on_sale = 1 AND stock IS NOT NULL AND low_since IS NOT NULL`,
   }[show];
-  const [text, values] = sql`${isWanted} AND ${isFound}`.compile();
+  const [text, values] = sql`${isWanted} AND ${yield* variantsNamed(search)}`.compile();
   const byName = [
     { value: "title COLLATE NOCASE", is: "text", direction: "asc" },
     { value: "product", is: "text", direction: "asc" },

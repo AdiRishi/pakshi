@@ -67,7 +67,7 @@ export const pricesNow = Effect.fnUntraced(function* (
     yield* readOffers(sql`SELECT p.variant, p.price, l.id AS list, l.group_id AS groupId
     FROM json_each(${wanted}) wanted JOIN shop_list_prices p ON p.variant = wanted.value
     JOIN shop_price_lists l ON l.id = p.list_id
-    WHERE l.market = ${id} AND l.currency = ${currency}
+    WHERE l.market = ${id} AND l.currency = ${currency} AND l.archived = 0
       AND (l.starts IS NULL OR l.starts <= ${now}) AND (l.ends IS NULL OR l.ends > ${now})
     ORDER BY p.price, l.id`);
   const memberships = offers.some((offer) => offer.groupId !== null) ? yield* buyerGroups : null;

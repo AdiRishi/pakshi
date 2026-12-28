@@ -492,14 +492,18 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
     freeFrom: null,
     notFor: [],
   });
-  await olga.call("shop.save_code", {
+  await olga.call("pricing.save_promotion", {
+    id: "secret",
+    market: "default",
+    revision: 0,
     code: "BIGSECRET50",
     takes: { percent: 50 },
+    group: null,
+    combineWithLists: false,
     least: null,
     from: null,
     until: null,
     most: null,
-    isNew: true,
   });
 
   const lines = await linesFor(wim);
@@ -516,7 +520,7 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
       "old_address",
       "menu",
       "delivery",
-      "code",
+      "promotion",
     ]),
   );
   for (const line of lines)

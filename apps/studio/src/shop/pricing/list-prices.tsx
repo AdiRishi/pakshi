@@ -1,0 +1,234 @@
+import { nameOfThing } from "@repo/definition/values";
+import {
+  Button,
+  DataTable,
+  Fields,
+  Mark,
+  MoneyField,
+  Notice,
+  NumberField,
+  PickSeveralField,
+  useFormat,
+  type useForm,
+  type ListView,
+} from "@repo/ui";
+import { X } from "lucide-react";
+import { useRef, useState } from "react";
+
+import { useWords } from "../../i18n/words.ts";
+import { findVariants, mostPrices, type PricedVariant } from "./data.ts";
+import { fieldOf, type ListValues } from "./list-fields.ts";
+import { words } from "./list-words.ts";
+import { percentBelow, reducedBy } from "./rules.ts";
+
+/** So many inputs are still quick to draw. */
+const rowsAtOnce = 25;
+const start: ListView = { id: "all", search: "", filters: {}, sort: null, columns: null };
+
+interface PricesOfListProps {
+  form: ReturnType<typeof useForm<ListValues>>;
+  /** Those that the list has, with their regular prices. */
+  rows: readonly PricedVariant[];
+  market: string;
+  currency: string;
+  onAdd: (variants: readonly PricedVariant[]) => void;
+}
+
+/** The products of a list, each with its price in it. */
+export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfListProps) {
+  const text = useWords(words);
+  const { money, number } = useFormat();
+  const [percent, setPercent] = useState<number | null>(null);
+  const [note, setNote] = useState<string>();
+  const [view, setView] = useState(start);
+  const [page, setPage] = useState(0);
+  // A row stays while somebody types its price, so a view keeps what it had when it was opened.
+  const [kept, setKept] = useState<ReadonlySet<string>>();
+  const found = useRef<ReadonlyMap<string, readonly PricedVariant[]>>(new Map());
+
+  const priceOf = ({ variant }: PricedVariant) => form.values[fieldOf(variant)] ?? null;
+  const regularOf = ({ price }: PricedVariant) => price?.$money[0] ?? null;
+  const empty = rows.filter((row) => priceOf(row) === null);
+  const notLower = rows.filter((row) => {
+    const [price, regular] = [priceOf(row), regularOf(row)];
+    return price !== null && regular !== null && price >= regular;
+  });
+
+  const typed = view.search.trim().toLocaleLowerCase();
+  const matching = rows
+    .filter(({ variant }) => kept?.has(variant) ?? true)
+    .filter((row) => nameOfThing(row).toLocaleLowerCase().includes(typed))
+    .map((row) => ({ ...row, id: row.variant }));
+  const pageNow = Math.min(page, Math.max(0, Math.ceil(matching.length / rowsAtOnce) - 1));
+  const shown = matching.slice(pageNow * rowsAtOnce, (pageNow + 1) * rowsAtOnce);
+
+  function add(variants: readonly PricedVariant[]) {
+    const room = mostPrices - rows.length;
+    const news = variants.filter(
+      (one) => one.price && form.values[fieldOf(one.variant)] === undefined,
+    );
+    setNote(news.length > room ? text.onlyFirst(number(mostPrices)) : undefined);
+    onAdd(news.slice(0, room));
+  }
+  const reduce = (some: readonly PricedVariant[]) => () => {
+    if (percent === null) return;
+    for (const row of some) {
+      const regular = regularOf(row);
+      if (regular !== null) form.change(fieldOf(row.variant), reducedBy(percent, regular));
+    }
+  };
+  const canReduce = percent !== null && percent >= 1 && percent <= 100;
+
+  return (
+    <Fields title={text.prices}>
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-4">
+        <div className="min-w-0 flex-1 basis-64">
+          <PickSeveralField
+            label={text.addProduct}
+            // What somebody picks goes into the list below, so the field is empty again.
+            value={[]}
+            search={async (search, { signal }) => {
+              const { items } = await findVariants(market, search, signal);
+              const products = Map.groupBy(items, ({ product }) => product);
+              // Somebody can still pick from the results before these.
+              found.current = new Map([...found.current, ...products]);
+              return {
+                items: [...products].map(([product, variants]) => ({
+                  value: product,
+                  label: variants[0]?.title ?? "",
+                  hint: variants.some(({ price }) => price)
+                    ? text.variants(variants.length, number(variants.length))
+                    : text.noPrice,
+                })),
+                hasMore: false,
+              };
+            }}
+            onChange={([chosen]) => {
+              if (!chosen) return;
+              const variants = found.current.get(chosen.value) ?? [];
+              if (variants.some(({ price }) => price)) add(variants);
+              else setNote(text.noPriceYet(chosen.label));
+            }}
+          />
+        </div>
+        <Button
+          label={text.addAll}
+          onAction={async () => add((await findVariants(market, "")).items)}
+        />
+      </div>
+      {note !== undefined && <Notice tone="waiting">{note}</Notice>}
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-end gap-3">
+          <NumberField
+            label={text.percent}
+            unit="%"
+            min={1}
+            max={100}
+            value={percent}
+            onChange={setPercent}
+          />
+          {empty.length > 0 && (
+            <Button
+              label={text.fillEmpty(empty.length, number(empty.length))}
+              isDisabled={!canReduce}
+              onAction={reduce(empty)}
+            />
+          )}
+          {empty.length < rows.length && (
+            <Button
+              label={text.setAll(rows.length, number(rows.length))}
+              isDisabled={!canReduce}
+              onAction={reduce(rows)}
+            />
+          )}
+        </div>
+      )}
+      {notLower.length > 0 && (
+        <Notice tone="waiting">
+          {text.notLowerNote(notLower.length, number(notLower.length))}
+        </Notice>
+      )}
+      <DataTable
+        label={text.prices}
+        rows={shown}
+        total={matching.length}
+        title={{ name: "variant", label: text.variant, textOf: nameOfThing }}
+        columns={[
+          {
+            name: "regular",
+            label: text.regular,
+            isNumber: true,
+            onPhone: "below",
+            cell: ({ price }) => price && money(...price.$money),
+          },
+          {
+            name: "price",
+            label: text.price,
+            isNumber: true,
+            onPhone: "beside",
+            cell: (row) => (
+              <div className="ms-auto w-32 text-start whitespace-normal">
+                <MoneyField
+                  label={text.priceOf(nameOfThing(row))}
+                  isLabelHidden
+                  currency={currency}
+                  {...form.field(fieldOf(row.variant))}
+                  value={priceOf(row)}
+                />
+              </div>
+            ),
+          },
+          {
+            name: "below",
+            label: text.below,
+            isNumber: true,
+            onPhone: "below",
+            cell: (row) => {
+              const [price, regular] = [priceOf(row), regularOf(row)];
+              if (price === null || regular === null) return null;
+              return price < regular ? (
+                text.percentBelow(number(percentBelow(price, regular)))
+              ) : (
+                <Mark tone="waiting">{text.notLower}</Mark>
+              );
+            },
+          },
+        ]}
+        actionsOf={({ variant }) => [
+          [
+            {
+              label: text.remove,
+              icon: <X aria-hidden />,
+              onAction: () => form.change(fieldOf(variant), undefined),
+            },
+          ],
+        ]}
+        search={text.searchPrices}
+        view={view}
+        onView={(next) => {
+          if (next.id !== view.id) {
+            const some = { empty, not_lower: notLower }[next.id];
+            setKept(some && new Set(some.map(({ variant }) => variant)));
+          }
+          setView(next);
+          setPage(0);
+        }}
+        views={[
+          { id: "all", name: text.allPrices, view: {} },
+          ...(empty.length || view.id === "empty"
+            ? [{ id: "empty", name: text.emptyPrices, view: {}, count: empty.length }]
+            : []),
+          ...(notLower.length || view.id === "not_lower"
+            ? [{ id: "not_lower", name: text.notLowerPrices, view: {}, count: notLower.length }]
+            : []),
+        ]}
+        pages={{
+          onPrevious: pageNow > 0 ? () => setPage(pageNow - 1) : undefined,
+          onNext:
+            (pageNow + 1) * rowsAtOnce < matching.length ? () => setPage(pageNow + 1) : undefined,
+        }}
+        empty={{ title: text.noPrices, text: text.noPricesWhy }}
+      />
+    </Fields>
+  );
+}

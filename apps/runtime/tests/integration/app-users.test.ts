@@ -253,6 +253,9 @@ it("quotes wholesale only while the signed-in customer belongs to the merchant's
   const { id } = await visit(asha);
   const group = (await staff.call("groups.create", { name: "Wholesale" })).id;
   await staff.call("groups.join", { id, group });
+  expect(await staff.call("pricing.groups", {})).toEqual([
+    { id: group, name: "Wholesale", people: 1 },
+  ]);
   const settings = {
     id: "trade",
     market: "default",

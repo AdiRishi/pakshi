@@ -12,6 +12,36 @@ export const Market = Schema.Struct({
 });
 export type Market = typeof Market.Type;
 
+/** Whether buyers in one country of a market can order. */
+const Reach = Schema.Struct({
+  country: Schema.String,
+  /** `part` if a delivery only goes to some of it, and `collect` if buyers can only come for the order. */
+  delivery: Schema.Literals(["all", "part", "collect", "none"]),
+  /**
+   * What a price there includes, without any where the shop collects none. `null` if the shop collects
+   * tax there and nobody has said how much, so that nobody can order.
+   */
+  tax: Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.String, percent: Schema.Finite }))),
+  isServed: Schema.Boolean,
+});
+
+const Readiness = Schema.Struct({
+  ...Market.fields,
+  /** Buyers can choose it. */
+  isOpen: Schema.Boolean,
+  /** `partly` if buyers in some of its countries can't order. */
+  state: Schema.Literals(["selling", "partly", "not_selling"]),
+  /** How many published variants there are, and how many of them have a price in this market. */
+  published: Schema.Int,
+  priced: Schema.Int,
+  countries: Schema.Array(Reach),
+  /** `no_provider` if the site names no payment provider for the currency, and `no_keys` if it lacks the keys. */
+  online: Schema.Literals(["works", "no_keys", "no_provider"]),
+  /** Whether buyers can pay when the order arrives. */
+  cash: Schema.Boolean,
+});
+export type Readiness = typeof Readiness.Type;
+
 const PriceList = Schema.Struct({
   id: Name,
   name: Name,
@@ -48,8 +78,16 @@ const Promotion = Schema.Struct({
   revision: Market.fields.revision,
   market: Name,
   group: Schema.NullOr(Name),
+  /** Without it, one thing at a list price keeps the code from the whole cart. */
   combineWithLists: Schema.Boolean,
 });
+const standings = ["works", "not_yet", "over", "used_up"] as const;
+const ShownPromotion = Schema.Struct({
+  ...Promotion.fields,
+  used: Schema.Int,
+  standing: Schema.Literals(standings),
+});
+export type ShownPromotion = typeof ShownPromotion.Type;
 
 const Changed = Schema.Struct({ from: Schema.NullOr(WireMoney), to: Schema.NullOr(WireMoney) });
 export const priceChanges = Schema.Array(
@@ -72,15 +110,69 @@ export const pricing = contract("pricing", {
       who: { visitor: true, business: true, staff: { can: "any staff" } },
       reads: true,
     }),
+    readiness: operation({
+      says: "Whether buyers in each country of every market can order, and what is still missing: prices, a delivery, a tax rate or a way to pay.",
+      input: {},
+      output: Schema.Array(Readiness),
+      who: editing,
+      reads: true,
+    }),
     save_market: operation({
       says: "Add a market with revision zero or update its name and destinations at the revision shown.",
       input: Market.fields,
       output: Market,
       who: editing,
+      thing: "market",
+    }),
+    open_market: operation({
+      says: "Opens a market to buyers, or closes it. Carts in a closed market go back to the default one. Orders stay as they are.",
+      input: { id: Name, revision: Market.fields.revision, isOpen: Schema.Boolean },
+      output: Schema.Void,
+      who: editing,
+      thing: "market",
+    }),
+    groups: operation({
+      says: "The customer groups that prices and promotions can be for, with how many people are in each.",
+      input: {},
+      output: Schema.Array(
+        Schema.Struct({ id: Schema.String, name: Schema.String, people: Schema.Int }),
+      ),
+      who: editing,
+      reads: true,
+    }),
+    variants: operation({
+      says: "Published variants by name, with their regular price in a market and in the default one.",
+      input: {
+        market: Name,
+        /** Words of a name, an option or a SKU. */
+        search: Schema.NullOr(Schema.String),
+        /** Only these, also if they aren't published any more. */
+        ids: Schema.optionalKey(Schema.Array(Name).check(Schema.isMaxLength(1000))),
+        /** Only those without a price in this market. */
+        unpriced: Schema.optionalKey(Schema.Boolean),
+        limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })),
+        cursor: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Struct({
+        items: Schema.Array(
+          Schema.Struct({
+            variant: Schema.String,
+            product: Schema.String,
+            title: Schema.String,
+            options: Schema.Record(Schema.String, Schema.String),
+            isPublished: Schema.Boolean,
+            price: Schema.NullOr(WireMoney),
+            usual: Schema.NullOr(WireMoney),
+          }),
+        ),
+        nextCursor: Schema.NullOr(Schema.String),
+      }),
+      who: editing,
+      reads: true,
     }),
     lists: operation({
-      says: "Read regular and scheduled price lists for this market.",
-      input: { market: Name },
+      says: "Read regular and scheduled price lists, for one market or for all of them.",
+      input: { market: Schema.optionalKey(Name) },
       output: Schema.Array(PriceList),
       who: editing,
       reads: true,
@@ -90,34 +182,56 @@ export const pricing = contract("pricing", {
       input: PriceList.fields,
       output: PriceList,
       who: editing,
+      thing: "price_list",
+    }),
+    archive_list: operation({
+      says: "Retire a price list. Orders that had its prices keep them.",
+      input: { id: Name, revision: Market.fields.revision },
+      output: Schema.Void,
+      who: editing,
+      thing: "price_list",
     }),
     promotions: operation({
-      says: "List promotion codes in a market, with eligibility and current usage.",
-      input: { market: Name, search: Schema.String, cursor: Schema.NullOr(Schema.String) },
+      says: "List promotion codes, with eligibility and current usage. The newest first.",
+      input: {
+        /** Without it, those of all markets. */
+        market: Schema.optionalKey(Name),
+        standing: Schema.optionalKey(Schema.Literals(standings)),
+        /** The start of a code. */
+        search: Schema.String,
+        cursor: Schema.NullOr(Schema.String),
+      },
       output: Schema.Struct({
-        items: Schema.Array(
-          Schema.Struct({
-            ...Promotion.fields,
-            used: Schema.Int,
-            standing: Schema.Literals(["works", "not_yet", "over", "used_up"]),
-          }),
-        ),
+        items: Schema.Array(ShownPromotion),
         nextCursor: Schema.NullOr(Schema.String),
       }),
       who: editing,
       reads: true,
     }),
+    promotion: operation({
+      says: "Read one promotion. `null` if it is archived.",
+      input: { id: Name },
+      output: Schema.NullOr(ShownPromotion),
+      who: editing,
+      reads: true,
+    }),
     save_promotion: operation({
-      says: "Create a campaign with revision zero or update its terms. Codes apply to one market.",
-      input: Promotion.fields,
+      says: "Create a campaign with revision zero or update its terms. Codes apply to one market. The code of a campaign never changes.",
+      input: {
+        ...Promotion.fields,
+        /** Archives this one at the same moment, for a campaign that goes on under another code. */
+        replaces: Schema.optionalKey(Schema.Struct({ id: Name, revision: Market.fields.revision })),
+      },
       output: Schema.Null,
       who: editing,
+      thing: "promotion",
     }),
     archive_promotion: operation({
       says: "Retire a promotion without transferring earlier redemptions when its code is reused.",
       input: { id: Name, revision: Market.fields.revision },
       output: Schema.Void,
       who: editing,
+      thing: "promotion",
     }),
     quote: operation({
       says: "Read the prices and discount accepted on a placed order, including after cancellation.",

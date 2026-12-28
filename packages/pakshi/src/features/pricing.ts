@@ -25,11 +25,25 @@ export type Markets = Calls["pricing.markets"]["output"];
 export interface Pricing {
   /** Use revision zero to add a market. Configure payment collection separately for each currency. */
   readonly saveMarket: Method<"pricing.save_market">;
-  lists(market: string): Promise<Calls["pricing.lists"]["output"]>;
+  /** Whether buyers in each country of every market can order, and what is still missing. */
+  readiness(): Promise<Calls["pricing.readiness"]["output"]>;
+  /** Closes a market to buyers, or opens it again. Their carts go back to the default market. */
+  readonly openMarket: Method<"pricing.open_market">;
+  /** The customer groups that a list or a promotion can be for. */
+  groups(): Promise<Calls["pricing.groups"]["output"]>;
+  /** Published variants with their regular price in a market, or only those that lack one there. */
+  readonly variants: Method<"pricing.variants">;
+  /** Those of one market, or of all of them. */
+  lists(market?: string): Promise<Calls["pricing.lists"]["output"]>;
   /** Set regular or scheduled prices for everyone or an account group. Times are UTC milliseconds, until exclusive. */
   readonly saveList: Method<"pricing.save_list">;
+  readonly archiveList: Method<"pricing.archive_list">;
   readonly promotions: Method<"pricing.promotions">;
-  /** A code applies once per cart. Set combineWithLists to allow an extra discount on list prices. */
+  promotion(id: string): Promise<Calls["pricing.promotion"]["output"]>;
+  /**
+   * A code applies once per cart. Set combineWithLists to allow an extra discount on list prices. The code
+   * of a campaign never changes: save a new one with `replaces` to go on under another.
+   */
   readonly savePromotion: Method<"pricing.save_promotion">;
   readonly archivePromotion: Method<"pricing.archive_promotion">;
   /** The accepted quote stays in the order currency after changes to current offers. */
@@ -47,7 +61,11 @@ const change = ({ from, to }: { readonly from: Money | null; readonly to: Money 
 
 export const pricingClient = ({ ask }: Scope): Pricing => ({
   saveMarket: (market) => ask("pricing.save_market", market),
-  lists: (market: string) => ask("pricing.lists", { market }),
+  readiness: () => ask("pricing.readiness", {}),
+  openMarket: (options) => ask("pricing.open_market", options),
+  groups: () => ask("pricing.groups", {}),
+  variants: (options) => ask("pricing.variants", options),
+  lists: (market) => ask("pricing.lists", market === undefined ? {} : { market }),
   saveList: ({ prices, ...settings }) =>
     ask("pricing.save_list", {
       ...settings,
@@ -56,6 +74,8 @@ export const pricingClient = ({ ask }: Scope): Pricing => ({
         price: wireMoney(price.minorUnits, price.currency),
       })),
     }),
+  archiveList: ({ id, revision }) => ask("pricing.archive_list", { id, revision }),
+  promotion: (id) => ask("pricing.promotion", { id }),
   promotions: (options) => ask("pricing.promotions", options),
   savePromotion: ({ takes, least, ...settings }) =>
     ask("pricing.save_promotion", {

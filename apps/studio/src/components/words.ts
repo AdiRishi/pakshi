@@ -3,11 +3,6 @@ import { inLanguages } from "../i18n/words.ts";
 export const words = inLanguages({
   en: {
     search: "Search",
-    searchIn: (what: string) => `Search ${what}`,
-    clearSearch: "Clear the search",
-    nothingFound: "Nothing found",
-    nothingFits: "Nothing fits what you're looking for.",
-    showAll: "Show all",
     more: "Show more",
     loading: "Loading",
     notLoaded: "This couldn't be loaded",
@@ -25,11 +20,6 @@ export const words = inLanguages({
   },
   fr: {
     search: "Rechercher",
-    searchIn: (what) => `Rechercher dans ${what}`,
-    clearSearch: "Effacer la recherche",
-    nothingFound: "Aucun résultat",
-    nothingFits: "Rien ne correspond à ce que vous cherchez.",
-    showAll: "Tout afficher",
     more: "Afficher la suite",
     loading: "Chargement",
     notLoaded: "Impossible de charger cette page",

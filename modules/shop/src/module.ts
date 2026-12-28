@@ -52,7 +52,6 @@ import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { catalogue } from "./parts/catalogue.ts";
-import { codes } from "./parts/codes.ts";
 import { couriers } from "./parts/couriers.ts";
 import { deliveries } from "./parts/deliveries.ts";
 import { orders } from "./parts/orders.ts";
@@ -110,7 +109,7 @@ export const shopModule: Module<
     ...products.things,
     ...prices.things,
     ...stock.things,
-    ...codes.things,
+    ...merchantPricing.things,
     ...deliveries.things,
     ...ways.things,
     ...couriers.things,
@@ -214,6 +213,5 @@ export const shopLayer = Layer.mergeAll(
   JobsLayer,
   products.layer,
   prices.layer,
-  codes.layer,
   sales.layer,
 );
