@@ -10,7 +10,6 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import type { money } from "../contract/staff.ts";
-import { announce } from "../receipts/announce.ts";
 import { correctionName } from "../receipts/documents.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { staffName } from "./lines.ts";
@@ -117,6 +116,5 @@ export const correctInvoice = Effect.fnUntraced(function* ({
     number: invoice.number,
     once,
   });
-  yield* announce("invoice_corrected", [once], about, { correction: once });
   return { id: invoice.id, number: invoice.number, colleague: null };
 }, transaction);

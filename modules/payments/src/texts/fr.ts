@@ -172,8 +172,7 @@ export const fr = translation<typeof en>()({
     "Voici la facture pour « {title} ». Elle arrive après votre reçu, car elle a dû attendre que nos comptes soient prêts.",
   "mail.lateCredit": "Avoir {number} pour {title}",
   "mail.lateCreditHeading": "Votre avoir",
-  "mail.lateCreditWhy":
-    "Voici l'avoir pour « {title} ». Il arrive après l'e-mail sur votre argent, car il a dû attendre que nos comptes soient prêts.",
+  "mail.lateCreditWhy": "Votre avoir pour « {title} » est maintenant disponible.",
   "mail.receiptHeading": "Nous avons reçu votre paiement",
   "mail.freeHeading": "C'est à vous",
   "mail.total": "Vous avez payé",
@@ -244,7 +243,7 @@ export const fr = translation<typeof en>()({
   "mail.corrected": "Une nouvelle facture : {number}",
   "mail.correctedHeading": "Nous avons corrigé votre facture",
   "mail.correctedWhy":
-    "La facture pour « {title} » n'était pas juste. {number} la remplace, et l'avoir annule l'ancienne. Vous n'avez rien à payer, et rien n'est remboursé.",
+    "La facture pour « {title} » n'était pas juste. {number} la remplace. Vous n'avez rien à payer, et rien n'est remboursé.",
   "mail.bill": "À payer : {title}",
   "mail.billHeading": "Un paiement vous attend",
   "mail.billWhy": "Merci de payer {amount} pour « {title} ».",

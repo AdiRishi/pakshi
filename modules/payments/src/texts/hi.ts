@@ -168,8 +168,7 @@ export const hi = translation<typeof en>()({
     'यह "{title}" का इनवॉइस है। यह आपकी रसीद के बाद आ रहा है, क्योंकि इसे हमारे खाते तैयार होने तक रुकना पड़ा।',
   "mail.lateCredit": "{title} के लिए क्रेडिट नोट {number}",
   "mail.lateCreditHeading": "आपका क्रेडिट नोट",
-  "mail.lateCreditWhy":
-    'यह "{title}" का क्रेडिट नोट है। यह आपके पैसे वाले ईमेल के बाद आ रहा है, क्योंकि इसे हमारे खाते तैयार होने तक रुकना पड़ा।',
+  "mail.lateCreditWhy": '"{title}" के लिए आपका क्रेडिट नोट अब तैयार है।',
   "mail.receiptHeading": "आपका भुगतान मिल गया",
   "mail.freeHeading": "यह आपका है",
   "mail.total": "कुल भुगतान",
@@ -237,7 +236,7 @@ export const hi = translation<typeof en>()({
   "mail.corrected": "नया इनवॉइस: {number}",
   "mail.correctedHeading": "हमने आपका इनवॉइस ठीक कर दिया है",
   "mail.correctedWhy":
-    '"{title}" का इनवॉइस सही नहीं था। अब उसकी जगह {number} है, और क्रेडिट नोट पुराने इनवॉइस को रद्द करता है। आपको कुछ नहीं देना है, और कोई पैसा वापस नहीं आएगा।',
+    '"{title}" का इनवॉइस सही नहीं था। अब उसकी जगह {number} है। आपको कुछ नहीं देना है, और कोई पैसा वापस नहीं आएगा।',
   "mail.bill": "भुगतान करना है: {title}",
   "mail.billHeading": "एक भुगतान बाक़ी है",
   "mail.billWhy": 'कृपया "{title}" के लिए {amount} का भुगतान करें।',

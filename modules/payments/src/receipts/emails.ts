@@ -353,7 +353,7 @@ export const correctedEmail = defineEmail({
   },
   labels: { ...labels, number: forStaff.said("value.number") },
   write: (
-    { title, invoice, credit }: { title: string; invoice: Issued; credit: Issued },
+    { title, invoice, credit }: { title: string; invoice: Issued; credit: Issued | null },
     reader,
   ) => ({
     values: { title, number: invoice.number },

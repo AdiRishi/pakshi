@@ -64,7 +64,7 @@ export const words = inLanguages({
       "The buyer can't open it, and its number stays used. If the buyer or their address is wrong, correct it. Otherwise ask your accountant.",
     rejectedAsk:
       "The buyer can't open it, and its number stays used. Give your accountant the number and this reason.",
-    rejectedReplaced: "Another invoice has taken its place, so there is nothing left to do.",
+    rejectedReplaced: "Check the replacement invoice to see whether the buyer can open it.",
 
     asIssued: "As it was issued",
     billedTo: "Billed to",
@@ -217,7 +217,8 @@ export const words = inLanguages({
       "L'acheteur ne peut pas l'ouvrir, et son numéro reste utilisé. Si l'acheteur ou son adresse n'est pas juste, corrigez la facture. Sinon, demandez à votre comptable.",
     rejectedAsk:
       "L'acheteur ne peut pas l'ouvrir, et son numéro reste utilisé. Donnez le numéro et cette raison à votre comptable.",
-    rejectedReplaced: "Une autre facture l'a remplacée, donc il ne reste rien à faire.",
+    rejectedReplaced:
+      "Consultez la facture de remplacement pour savoir si l'acheteur peut l'ouvrir.",
 
     asIssued: "Tel qu'il a été émis",
     billedTo: "Facturé à",

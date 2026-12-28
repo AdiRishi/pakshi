@@ -12,6 +12,7 @@ import type { Payment } from "../books/rows.ts";
 import { doAt, lateDocumentJob } from "../jobs.ts";
 import { isTestAccount } from "../provider-tools/account.ts";
 import { personOf } from "../starting/people.ts";
+import { announce } from "./announce.ts";
 import { lateCreditNoteEmail, lateInvoiceEmail } from "./emails.ts";
 
 const million = 1_000_000;
@@ -153,8 +154,19 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   wasDeferred,
 }: Ready) {
   const nothing = { sends: false };
-  // The two of a correction come together, in an email of their own.
-  if (from !== source || once.startsWith(correctionName(""))) return nothing;
+  if (from !== source) return nothing;
+  const prefix = correctionName("");
+  if (once.startsWith(prefix)) {
+    // The credit may be refused even when the replacement is accepted.
+    if (kind === "invoice") {
+      const correction = once.slice(prefix.length, -":invoice".length);
+      yield* announce("invoice_corrected", [correction], { payment: sourceId }, { correction });
+    } else if (wasDeferred) {
+      yield* doAt(lateDocumentJob, once);
+      return { sends: true };
+    }
+    return nothing;
+  }
   const { sql, payments } = yield* Books;
   const [news] = yield* readTold(
     kind === "invoice"
@@ -171,12 +183,13 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   return { sends: true };
 });
 
-/** The credit note and the new invoice of a correction. */
+/** The replacement invoice and its credit note if the buyer can have it too. */
 export const findCorrection = Effect.fnUntraced(function* (once: string) {
-  const [credit, invoice] = yield* Effect.forEach(["credit_note", "invoice"], (kind) =>
-    ask(invoices, "attach", { once: `${correctionName(once)}:${kind}` }),
-  );
-  return credit && invoice ? { credit, invoice } : null;
+  const name = correctionName(once);
+  const invoice = yield* ask(invoices, "attach", { once: `${name}:invoice` });
+  if (!invoice) return null;
+  const credit = yield* ask(invoices, "attach", { once: `${name}:credit_note` });
+  return { credit, invoice };
 });
 
 /** Sends the buyer a document that came after its receipt. */

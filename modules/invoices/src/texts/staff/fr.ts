@@ -46,6 +46,8 @@ export const fr = translation<typeof en>()({
   "issuer.country": "Choisissez le pays de cette entreprise.",
   "issuer.fromOne": "Les numéros commencent à 1.",
   "correct.none": "Il n'y a pas de facture à corriger.",
+  "correct.awaiting":
+    "Attendez la réponse de l'administration fiscale avant de corriger cette facture.",
   "correct.later":
     "D'autres factures attendent encore leur numéro. Réessayez quand elles seront émises.",
   "correct.wentBack": "Tout cet argent a été rendu, il ne reste donc rien à facturer.",
@@ -72,6 +74,8 @@ export const fr = translation<typeof en>()({
   "job.issue": "Une facture n'a pas été émise",
   "job.keep": "Le PDF de {number} n'est pas encore créé",
   "job.keepAdvice": "Vérifiez les archives et le service PDF, puis réessayez.",
+  "job.resume": "L'enregistrement de {number} n'a pas pu reprendre",
+  "job.resumeAdvice": "Vérifiez la connexion à l'administration fiscale d'origine et réessayez.",
   "job.other": "Les factures ont besoin d'un nouvel essai",
   "log.collects": "Collecte la taxe dans",
   "log.creditFormat": "Numéros des avoirs",

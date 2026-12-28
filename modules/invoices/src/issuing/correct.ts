@@ -35,10 +35,13 @@ export const correct = Effect.fn("invoices.correct")(function* ({
   if (credit_note && invoice) return { credit_note, invoice };
 
   const documents = yield* findStored(sql`source = ${source} AND source_id = ${sourceId}`);
-  const wrong = documents.find(
+  const original = documents.find(
     ({ content }) => content.document.kind === "invoice" && content.document.number === number,
-  )?.content;
-  if (!wrong) return yield* staffRefusal("not_found", forStaff.said("correct.none"));
+  );
+  if (!original) return yield* staffRefusal("not_found", forStaff.said("correct.none"));
+  if (original.fiscal?.status === "pending" || original.fiscal?.status === "unknown")
+    return yield* staffRefusal("condition", forStaff.said("correct.awaiting"));
+  const wrong = original.content;
   if (yield* waitsForItsNumber)
     return yield* staffRefusal("condition", forStaff.said("correct.later"));
   const left = linesLeft(wrong, documents);

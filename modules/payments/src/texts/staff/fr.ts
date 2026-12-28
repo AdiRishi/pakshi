@@ -258,7 +258,7 @@ export const fr = translation<typeof en>()({
   "email.late_invoiceWhen": "Quand une facture a dû attendre et que le reçu est parti sans elle.",
   "email.late_credit": "Avoir qui arrive plus tard",
   "email.late_creditWhen":
-    "Quand un avoir a dû attendre et que l'e-mail sur l'argent est parti sans lui.",
+    "Quand un avoir est disponible après l'envoi de l'e-mail de remboursement ou de correction.",
   "value.number": "Numéro du document",
   "email.free": "Reçu pour quelque chose de gratuit",
   "email.freeWhen": "Quand un abonnement commence sans rien coûter au début.",

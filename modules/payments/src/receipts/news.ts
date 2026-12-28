@@ -393,13 +393,16 @@ const sendEmail = Effect.fnUntraced(
         );
       }
       case "invoice_corrected": {
-        const both = yield* findCorrection(news.details.correction ?? "");
-        if (!both)
-          return yield* Effect.die(
-            new Error("The corrected documents are not ready for delivery."),
-          );
-        const files = [both.invoice.file, both.credit.file].filter((file) => file !== null);
-        return yield* tell(correctedEmail, { title, ...both }, { ...sending, attachments: files });
+        const correction = yield* findCorrection(news.details.correction ?? "");
+        if (!correction) return;
+        const files = [correction.invoice.file, correction.credit?.file ?? null].filter(
+          (file) => file !== null,
+        );
+        return yield* tell(
+          correctedEmail,
+          { title, ...correction },
+          { ...sending, attachments: files },
+        );
       }
       case "charge_soon": {
         if (!one?.method || !one.renews || manage === null) return;

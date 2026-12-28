@@ -162,8 +162,7 @@ export const ar = translation<typeof en>()({
     "هذه فاتورة «{title}». تصل بعد إيصالك لأنها انتظرت حتى أصبحت دفاترنا جاهزة لها.",
   "mail.lateCredit": "الإشعار الدائن {number} مقابل {title}",
   "mail.lateCreditHeading": "إشعارك الدائن",
-  "mail.lateCreditWhy":
-    "هذا الإشعار الدائن مقابل «{title}». يصل بعد البريد الإلكتروني عن أموالك لأنه انتظر حتى أصبحت دفاترنا جاهزة له.",
+  "mail.lateCreditWhy": "إشعارك الدائن مقابل «{title}» جاهز الآن.",
   "mail.receiptHeading": "وصلتنا دفعتك",
   "mail.freeHeading": "أصبح لك",
   "mail.total": "المبلغ المدفوع",
@@ -229,7 +228,7 @@ export const ar = translation<typeof en>()({
   "mail.corrected": "فاتورة جديدة: {number}",
   "mail.correctedHeading": "صحّحنا فاتورتك",
   "mail.correctedWhy":
-    "لم تكن فاتورة «{title}» صحيحة. تحل محلها الآن الفاتورة {number}، ويلغي الإشعار الدائن الفاتورة القديمة. لا يلزمك دفع شيء، ولن يُعاد أي مبلغ.",
+    "لم تكن فاتورة «{title}» صحيحة. تحل محلها الآن الفاتورة {number}. لا يلزمك دفع شيء، ولن يُعاد أي مبلغ.",
   "mail.bill": "مطلوب الدفع: {title}",
   "mail.billHeading": "لديك مبلغ للدفع",
   "mail.billWhy": "يُرجى دفع {amount} مقابل «{title}».",

@@ -1,5 +1,6 @@
 import { job } from "@repo/module/contract";
 import { Database, Jobs, letOthersIn, transaction, log, rowsOf } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -9,6 +10,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { today } from "../today.ts";
 import { inBucket } from "./bucket.ts";
 import { copyOf, fileOf, folder, filesInSql } from "./files.ts";
+import { resumeRegistrations } from "./fiscal.ts";
 import { Copy, findStored } from "./keep.ts";
 import { register, restoreSeries } from "./register.ts";
 import { answers, forgetBucket, hasSameBucket, newRestores } from "./restores.ts";
@@ -120,7 +122,7 @@ const saveCopy = Effect.fnUntraced(function* (
  */
 export const readBack = Effect.gen(function* () {
   const restores = yield* newRestores;
-  if (!restores.length) return;
+  if (!Arr.isReadonlyArrayNonEmpty(restores)) return;
   const { sql } = yield* Database;
   const isSame = yield* hasSameBucket;
   // A fiscal answer may arrive years after the original number was reserved.
@@ -145,8 +147,14 @@ export const readBack = Effect.gen(function* () {
     yield* sql`SELECT 1 FROM invoices_issuers WHERE until IS NULL OR EXISTS (SELECT 1 FROM invoices_series WHERE issuer_id = invoices_issuers.id) LIMIT 1`;
   const isSure = isSame && isWhole;
   const asks = isSure ? answers.sure : issuer ? answers.asked : answers.said;
-  if (!isSame) yield* forgetBucket;
-  for (const { id } of restores)
-    yield* sql`INSERT INTO invoices_read_back (restore_id, asks) VALUES (${id}, ${asks})
-      ON CONFLICT DO NOTHING`;
+  const rows = Arr.map(restores, ({ id }) => ({ restore_id: id, asks }));
+  yield* transaction(
+    Effect.gen(function* () {
+      const added = yield* sql`INSERT INTO invoices_read_back ${sql.insert(rows)}
+        ON CONFLICT DO NOTHING RETURNING restore_id`;
+      if (!added.length) return;
+      if (!isSame) yield* forgetBucket;
+      yield* resumeRegistrations;
+    }),
+  );
 });

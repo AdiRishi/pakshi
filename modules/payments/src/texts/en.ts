@@ -162,8 +162,7 @@ export const en = {
     'This is the invoice for "{title}". It comes after your receipt, because it had to wait until our books were ready for it.',
   "mail.lateCredit": "Credit note {number} for {title}",
   "mail.lateCreditHeading": "Your credit note",
-  "mail.lateCreditWhy":
-    'This is the credit note for "{title}". It comes after the email about your money, because it had to wait until our books were ready for it.',
+  "mail.lateCreditWhy": 'Your credit note for "{title}" is now ready.',
   "mail.receiptHeading": "We have your payment",
   "mail.freeHeading": "It's yours",
   "mail.total": "You paid",
@@ -229,7 +228,7 @@ export const en = {
   "mail.corrected": "A new invoice: {number}",
   "mail.correctedHeading": "We corrected your invoice",
   "mail.correctedWhy":
-    'The invoice for "{title}" wasn\'t right. {number} takes its place, and the credit note cancels the old one. You have nothing to pay, and no money goes back.',
+    'The invoice for "{title}" wasn\'t right. {number} takes its place. You have nothing to pay, and no money goes back.',
   "mail.bill": "To pay: {title}",
   "mail.billHeading": "Something to pay",
   "mail.billWhy": 'Please pay {amount} for "{title}".',
