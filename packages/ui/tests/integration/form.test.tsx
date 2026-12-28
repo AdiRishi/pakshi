@@ -1,3 +1,4 @@
+import type { Place } from "@repo/addresses";
 import {
   AddressField,
   Button,
@@ -19,7 +20,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
 
-import { controlTimeouts, press, settle, show, type } from "./show.tsx";
+import { controlTimeouts, loadPlaceForm, press, settle, show, type } from "./show.tsx";
 
 interface Product {
   readonly title: string;
@@ -571,25 +572,26 @@ test("accepting a colleague's address replaces the entire optional draft", async
   expect([valueOf("Street and number"), valueOf("Town or city")]).toEqual(["2 Mill Lane", "Leeds"]);
 });
 
+function Delivery({ sent }: { sent: Place[] }) {
+  const form = useForm({
+    saved: {
+      address: { country: "IN", line1: "", line2: "", city: "", region: "", postcode: "" },
+    },
+    save: async ({ address }) => void sent.push(address),
+  });
+  return (
+    <Page title="Order">
+      <Form form={form}>
+        <AddressField label="Deliver to" {...form.field("address")} isRequired />
+      </Form>
+    </Page>
+  );
+}
+
 test("a corrected PIN identifies Rajasthan and lets the address save", async () => {
-  const sent: string[] = [];
-  function Delivery() {
-    const form = useForm({
-      saved: {
-        address: { country: "IN", line1: "", line2: "", city: "", region: "", postcode: "" },
-      },
-      save: async ({ address }) => void sent.push(`${address.region} ${address.postcode}`),
-    });
-    return (
-      <Page title="Order">
-        <Form form={form}>
-          <AddressField label="Deliver to" {...form.field("address")} isRequired />
-        </Form>
-      </Page>
-    );
-  }
-  show(<Delivery />);
-  await settle();
+  const sent: Place[] = [];
+  show(<Delivery sent={sent} />);
+  await screen.findByLabelText("PIN code");
   await type("Street and number", "14 Civil Lines");
   await type("Town or city", "Jaipur");
   await type("PIN code", "3020");
@@ -600,7 +602,36 @@ test("a corrected PIN identifies Rajasthan and lets the address save", async () 
   await type("PIN code", "302006");
   expect(screen.getByRole("combobox", { name: "State" }).textContent).toContain("Rajasthan");
   await press("Save");
-  expect(sent).toEqual(["RJ 302006"]);
+  expect(sent).toMatchObject([{ country: "IN", region: "RJ", postcode: "302006" }]);
+});
+
+test("a country change waits for the address rules even after a failed lookup", async () => {
+  const sent: Place[] = [];
+  const lookup = Promise.withResolvers<void>();
+  let offline = true;
+  show(<Delivery sent={sent} />, async (country) => {
+    if (country === "GB" && offline) await lookup.promise;
+    return loadPlaceForm(country);
+  });
+  await screen.findByLabelText("PIN code");
+  await type("Street and number", "1 Mill Lane");
+  fireEvent.click(screen.getByRole("combobox", { name: "Country" }));
+  fireEvent.click(await screen.findByRole("option", { name: "United Kingdom" }));
+  await press("Save");
+  expect(sent).toEqual([]);
+
+  await act(async () => lookup.reject(new Error("Connection lost")));
+  expect(screen.getByText("Connection lost")).toBeTruthy();
+  await press("Save");
+  expect(sent).toEqual([]);
+  offline = false;
+  await press("Try again");
+  await screen.findByLabelText("Postcode");
+  expect(valueOf("Street and number")).toBe("1 Mill Lane");
+  await type("Town or city", "Leeds");
+  await type("Postcode", "LS1 1AA");
+  await press("Save");
+  expect(sent).toMatchObject([{ country: "GB", city: "Leeds", postcode: "LS1 1AA" }]);
 });
 
 /** A page whose dialog takes away the button that opened it. */

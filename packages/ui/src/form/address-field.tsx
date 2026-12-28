@@ -6,6 +6,7 @@ import {
   regionsAt,
   tidyPostcode,
 } from "@repo/addresses";
+import { use, useLayoutEffect } from "react";
 
 import { useUi } from "../app/context.ts";
 import { Failed } from "../page/states.tsx";
@@ -15,7 +16,7 @@ import { FieldsInside } from "./fields-inside.tsx";
 import { FieldRow } from "./form.tsx";
 import { SearchSelect } from "./search-select.tsx";
 import { TextField } from "./text-field.tsx";
-import { Unreadable } from "./unreadable.tsx";
+import { ReceivingContext, Unreadable } from "./unreadable.tsx";
 import { usePlaceForm } from "./use-place-form.ts";
 
 interface AddressFieldProps<Value extends Place> extends Omit<FieldProps<Value>, "isLabelHidden"> {
@@ -54,6 +55,11 @@ export function AddressField<Value extends Place>({
   const { texts } = useUi();
   const { country } = value;
   const { form, isReady, error: failure, retry } = usePlaceForm(country);
+  const receive = use(ReceivingContext);
+  useLayoutEffect(() => {
+    if (!country || isReady || isDisabled) return undefined;
+    return receive?.(() => {});
+  }, [country, isReady, isDisabled, receive]);
   const mistakes = form && isReady ? readPlace(form, value).mistakes : {};
 
   const fieldOf = (place: PlaceForm, part: PlacePart) => {
