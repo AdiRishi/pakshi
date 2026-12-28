@@ -1,4 +1,4 @@
-import { DataTable, toast, useFormat, useUi, type Column, type Selected } from "@repo/ui";
+import { DataTable, Loaded, toast, useFormat, useUi, type Column, type Selected } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { PackageCheck, Printer, Send } from "lucide-react";
@@ -49,14 +49,16 @@ const { useSearch } = getRouteApi("/studio/orders/");
 
 export function OrdersPage() {
   const names = usePageNames();
-  const { data: waiting } = useQuery({ ...ask("orders.waiting", {}), refetchInterval: 60_000 });
+  const query = useQuery({ ...ask("orders.waiting", {}), refetchInterval: 60_000 });
   return (
     <Page title={names.orders} tabs={<OrderTabs />}>
-      {waiting && (
-        <TeamViews operation="orders.list" collection={null}>
-          {(team) => <Orders waiting={waiting} team={team} />}
-        </TeamViews>
-      )}
+      <Loaded from={query}>
+        {(waiting) => (
+          <TeamViews operation="orders.list" collection={null}>
+            {(team) => <Orders waiting={waiting} team={team} />}
+          </TeamViews>
+        )}
+      </Loaded>
     </Page>
   );
 }
