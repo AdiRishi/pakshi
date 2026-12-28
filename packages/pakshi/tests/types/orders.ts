@@ -19,3 +19,14 @@ if (receipt) {
 
 // @ts-expect-error A visitor needs the receipt link to look up an order.
 await site.shop.orders.get({ id: "order-1" });
+
+const drafts = site.system.shop.drafts;
+const draft = await drafts.get({ id: crypto.randomUUID() });
+const { id, revision } = draft;
+const review = await drafts.review({ id, revision });
+expectTypeOf(review.current.dueNow.minorUnits).toEqualTypeOf<number>();
+await drafts.submit({ id, revision, confirmation: review.confirmation });
+// @ts-expect-error Visitors cannot create or inspect staff drafts.
+await site.shop.drafts.get({ id });
+// @ts-expect-error The exact reviewed quote must be confirmed.
+await drafts.submit({ id, revision });

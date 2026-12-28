@@ -41,6 +41,7 @@ import { getOrder } from "./order-page/open.ts";
 import { orderRoutes } from "./order-page/page.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
 import {
+  draftLink,
   orderLink,
   orderExpected,
   orderPlaced,
@@ -146,6 +147,7 @@ export const shopModule: Module<
     orderSent,
     orderReady,
     orderUnpaid,
+    draftLink,
     orderLink,
     lowStockEmail,
   ],

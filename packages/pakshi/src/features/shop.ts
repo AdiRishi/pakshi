@@ -24,6 +24,7 @@ import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 import { deliveryClient, type Delivery } from "./delivery.ts";
+import { draftsClient, type Drafts } from "./drafts.ts";
 import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
 import { stockClient, type Stock } from "./stock.ts";
 import { taxClient, type Taxes } from "./taxes.ts";
@@ -520,6 +521,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly delivery: Delivery;
   readonly taxes: Taxes;
   readonly stock: Stock;
+  readonly drafts: Drafts;
   readonly orders: {
     /** Online deposit in basis points. Null means the whole price is due at checkout. */
     depositRate(): Promise<number | null>;
@@ -682,6 +684,7 @@ export function shopClient(scope: Scope) {
     taxes: taxClient(scope),
     markets: () => ask("pricing.markets", {}),
     stock: stockClient(scope),
+    drafts: draftsClient(scope),
     products: {
       get: async (
         which: { readonly slug: string } | { readonly id: string },

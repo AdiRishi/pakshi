@@ -103,6 +103,7 @@ const buyable = ({ lines }: Pick<CartNow, "lines">) =>
 const codeOf = Effect.fnUntraced(function* (
   { code: name, currency, market, order }: Pick<CartNow, "code" | "currency" | "market" | "order">,
   things: ReturnType<typeof buyable>,
+  buyer?: string | null,
 ) {
   if (name === null) return { name, promotionId: null, takes: null, problem: null };
   const { sql } = yield* Database;
@@ -110,7 +111,7 @@ const codeOf = Effect.fnUntraced(function* (
     sql`code = ${name} AND market = ${market.id} AND currency = ${currency}`,
     order,
   );
-  const wrongGroup = code?.group && !(yield* buyerGroups).has(code.group);
+  const wrongGroup = code?.group && !(yield* buyerGroups(buyer)).has(code.group);
   const combined = !code?.combineWithLists && things.some((item) => item.list !== null);
   const problem =
     problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis) ??
@@ -119,8 +120,8 @@ const codeOf = Effect.fnUntraced(function* (
   return { name, promotionId, takes: problem ? null : (code?.takes ?? null), problem };
 });
 
-export const priceCart = Effect.fnUntraced(function* (cart: CartNow) {
+export const priceCart = Effect.fnUntraced(function* (cart: CartNow, buyer?: string | null) {
   const things = buyable(cart);
-  const code = yield* codeOf(cart, things);
+  const code = yield* codeOf(cart, things, buyer);
   return { things, code, ...totalsOf(things, code.takes) };
 });

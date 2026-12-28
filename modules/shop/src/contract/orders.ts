@@ -11,6 +11,7 @@ import {
 import * as Schema from "effect/Schema";
 
 import { parcelStates, reports } from "../rules/order.ts";
+import { draftOperations } from "./drafts.ts";
 import { Options, Order } from "./index.ts";
 import { Location } from "./stock.ts";
 
@@ -115,7 +116,7 @@ export const OrdersAsked = Schema.Struct({
    * or lost, or that arrived after staff had decided about them. `where` goes by `at`, `status`,
    * `country` and `person`, which is an ID.
    */
-  show: Schema.Literals(["to_send", "to_collect", "to_decide", "unpaid", "sent", "all"]),
+  show: Schema.Literals(["to_send", "to_collect", "to_decide", "drafts", "unpaid", "sent", "all"]),
 });
 
 const Funding = Schema.Struct({
@@ -161,6 +162,7 @@ const ofOrder = { thing: "order" } as const;
  */
 export const orders = contract("orders", {
   operations: {
+    ...draftOperations,
     list: operation({
       says: "Orders for Studio, with what staff have to know to work through them.",
       input: {

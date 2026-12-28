@@ -40,6 +40,9 @@ export const writeTaxes = Schema.encodeSync(Taxes);
 
 export const OrderRow = Schema.Struct({
   revision: Schema.Int,
+  staff_draft: Schema.BooleanFromBit,
+  draft_deposit: Schema.NullOr(Schema.Int),
+  draft_confirmation: Text,
   quote_id: Text,
   id: Schema.String,
   secret: Schema.String,

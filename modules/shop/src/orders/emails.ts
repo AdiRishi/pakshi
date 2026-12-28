@@ -65,7 +65,7 @@ interface PickUpNews extends OrderNews {
 const named = (lines: readonly LineRow[]): OrderNews["things"] =>
   lines.map(({ title, options, quantity }) => ({ title, options, quantity }));
 
-const newsOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
+export const newsOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
   return {
     number: String(order.number),
     name: order.name ?? "",
@@ -385,5 +385,39 @@ export const orderExpected = defineEmail({
       missing: 0,
       comesOn: "2027-03-01",
     })),
+  }),
+});
+
+interface DraftNews extends Pick<OrderNews, "name" | "things" | "url"> {
+  readonly total: number;
+  readonly amount: number;
+  readonly currency: string;
+}
+
+export const draftLink = defineEmail({
+  id: "shop.draft",
+  title: forStaff.said("draft.email"),
+  when: forStaff.said("draft.when"),
+  says: forVisitors,
+  texts: { subject: "mail.draft", heading: "mail.draft", opening: "mail.draftText", button: "pay" },
+  labels: { name: labels.name, amount: forStaff.said("draft.due") },
+  write: ({ name, things, url, total, amount, currency }: DraftNews, reader) => {
+    const say = forVisitors.in(reader);
+    const format = (value: number) => moneyText(value, currency, reader.locale);
+    const facts: [string, string][] = [[say("total"), format(total)]];
+    if (total > amount) facts.push([say("mail.draftBalance"), format(total - amount)]);
+    return {
+      values: { name, amount: { minorUnits: amount, currency } },
+      url,
+      parts: [thingsOf({ things }), { facts }],
+    };
+  },
+  example: Effect.succeed({
+    name: asha.name,
+    things: asha.things,
+    url: "https://site.example/pay",
+    total: 12000,
+    amount: 3000,
+    currency: "GBP",
   }),
 });

@@ -1,15 +1,12 @@
-import type { Collections } from "@repo/data";
-import type { Email } from "@repo/email";
-import type { Files } from "@repo/files";
 import { choosing, defineModule, type Module } from "@repo/module/runtime";
-import type { PaymentsServices } from "@repo/payments";
 
 import { orders as contract, OrdersAsked } from "../contract/orders.ts";
 import { countForPeople } from "../customers/orders-of.ts";
 import { orderFunding } from "../orders/funding.ts";
 import { oneOrder } from "../orders/present.ts";
 import { cancelOrder, changeBuyer, prepareCancel, replaceLink } from "../staff/change.ts";
-import { allOrders, chooseOrders, countWaiting, listOrders } from "../staff/list.ts";
+import { draftChoices, getDraft, saveDraft, reviewDraft, cancelDraft } from "../staff/drafts.ts";
+import { allOrders, chooseOrders, countWaiting, listDrafts, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
 import { showOrder, showSlips } from "../staff/orders.ts";
 import { markArrivalSeen, markDelivered, reportParcel, sendAgain } from "../staff/report.ts";
@@ -21,11 +18,20 @@ import {
   takeBackAndRefund,
 } from "../staff/returns.ts";
 import { correctSent, markCollected, markReady, markSent, stepBack } from "../staff/send.ts";
+import { submitDraft } from "../staff/submit-draft.ts";
+import type { Services } from "./services.ts";
 
 const { operations, chooses } = defineModule(contract, {
   migrations: [],
   chooses: { "orders.list": choosing(OrdersAsked, chooseOrders) },
   handlers: {
+    drafts: listDrafts,
+    draft_choices: draftChoices,
+    draft: getDraft,
+    save_draft: saveDraft,
+    review_draft: reviewDraft,
+    submit_draft: submitDraft,
+    cancel_draft: cancelDraft,
     list: listOrders,
     waiting: countWaiting,
     of_people: countForPeople,
@@ -56,10 +62,8 @@ const { operations, chooses } = defineModule(contract, {
 });
 
 /** What staff and the site's code do with orders. */
-export const orders: Required<
-  Pick<Module<PaymentsServices | Collections | Files | Email>, "operations" | "things">
-> &
-  Pick<Module<PaymentsServices | Collections | Files | Email>, "chooses"> = {
+export const orders: Required<Pick<Module<Services>, "operations" | "things">> &
+  Pick<Module<Services>, "chooses"> = {
   operations,
   ...(chooses && { chooses }),
   things: { order: orderThing },

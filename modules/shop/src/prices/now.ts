@@ -18,8 +18,8 @@ export interface Price {
   readonly recommended: number | null;
 }
 
-export const buyerGroups = Effect.gen(function* () {
-  const account = yield* (yield* CurrentAccount).id;
+export const buyerGroups = Effect.fnUntraced(function* (buyer?: string | null) {
+  const account = buyer === undefined ? yield* (yield* CurrentAccount).id : buyer;
   const memberships = account ? yield* ask(groups, "of", { id: account }) : [];
   return new Set(memberships.map(({ id }) => id));
 });
@@ -48,6 +48,7 @@ const readPrices = rowsOf(
 export const pricesNow = Effect.fnUntraced(function* (
   variants: readonly string[],
   market?: Market,
+  buyer?: string | null,
 ) {
   const { sql } = yield* Database;
   const { currency, id } = market ?? (yield* selectedMarket);
@@ -70,7 +71,9 @@ export const pricesNow = Effect.fnUntraced(function* (
     WHERE l.market = ${id} AND l.currency = ${currency} AND l.archived = 0
       AND (l.starts IS NULL OR l.starts <= ${now}) AND (l.ends IS NULL OR l.ends > ${now})
     ORDER BY p.price, l.id`);
-  const memberships = offers.some((offer) => offer.groupId !== null) ? yield* buyerGroups : null;
+  const memberships = offers.some((offer) => offer.groupId !== null)
+    ? yield* buyerGroups(buyer)
+    : null;
   for (const { variant, price, list, groupId } of offers) {
     const regular = prices.get(variant);
     if (!regular || regular.list || price >= regular.price) continue;

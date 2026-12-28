@@ -136,6 +136,8 @@ export const migrations: Migrations = [
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
       delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0, delivery_location TEXT, delivery_help TEXT, postage TEXT,
+      staff_draft INTEGER NOT NULL DEFAULT 0, draft_deposit INTEGER CHECK (draft_deposit > 0),
+      draft_confirmation TEXT,
       quote_id TEXT, quoted_at INTEGER, promotion_discount INTEGER NOT NULL DEFAULT 0 CHECK (promotion_discount >= 0),
       market TEXT NOT NULL DEFAULT 'default', currency TEXT NOT NULL, code TEXT, promotion_id TEXT REFERENCES shop_codes(id),
       fulfilment_state TEXT NOT NULL DEFAULT 'unsent',

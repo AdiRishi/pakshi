@@ -93,7 +93,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
       : null;
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
-    ...(yield* emptyCart(order)),
+    ...(order.staff_draft ? [] : yield* emptyCart(order)),
     ...(yield* endHolds(id)),
     ...(yield* takeStock(piecesHere(lines), { reason: "ordered", order: id })),
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},

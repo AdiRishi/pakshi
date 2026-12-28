@@ -1,0 +1,293 @@
+import { expect, it } from "vitest";
+
+import {
+  addCode,
+  addDeliveries,
+  addProduct,
+  allowCash,
+  aWhile,
+  browserOf,
+  stockOf,
+} from "../buyer.ts";
+import { mira, openShop, pounds } from "../site.ts";
+
+async function outfit() {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirts = await addProduct(shop, { title: "Oxford shirt", sizes: { M: [3000, 3] } });
+  const coats = await addProduct(shop, { title: "Coat", sizes: { M: [5600, 1] } });
+  const shirt = shirts.ids["M"] ?? "";
+  const coat = coats.ids["M"] ?? "";
+  const id = crypto.randomUUID();
+  const input = {
+    id,
+    revision: 0,
+    market: "default",
+    language: "en-GB",
+    accountId: "sophie",
+    name: "Sophie Bell",
+    email: "sophie@home.example",
+    phone: null,
+    address: {
+      line1: "1 Mill Street",
+      line2: "",
+      city: "Leeds",
+      region: "",
+      country: "GB",
+      postcode: "ls11aa",
+    },
+    code: null,
+    delivery: "post",
+    payBy: "online",
+    deposit: null,
+    items: [
+      { variant: shirt, quantity: 2 },
+      { variant: coat, quantity: 1 },
+    ],
+  } as const;
+  return {
+    shop,
+    id,
+    input,
+    shirt,
+    coat,
+    coats,
+    inventory: async () => (await stockOf(shop, shirts.id))(shirt),
+  };
+}
+
+it("requires fresh approval of a £4 increase and sends just one link at the accepted price", async () => {
+  const { shop, input, id, coats, inventory, shirt } = await outfit();
+  const buyer = browserOf(shop, "browser", "sophie");
+  await buyer.add(shirt);
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const key = { id, revision };
+  const before = await shop.staff("orders.review_draft", key);
+  expect(before).toMatchObject({ changed: false, saved: { total: pounds(11600) } });
+  await coats.changePrices({ M: 6000 });
+  await expect(
+    shop.staff("orders.submit_draft", { ...key, confirmation: before.confirmation }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(shop.emails).toEqual([]);
+  const review = await shop.staff("orders.review_draft", key);
+  expect(review).toMatchObject({
+    changed: true,
+    saved: { total: pounds(11600), lines: [{}, { price: pounds(5600) }] },
+    current: {
+      lines: [
+        { title: "Oxford shirt", total: pounds(6000) },
+        { title: "Coat", price: pounds(6000) },
+      ],
+      total: pounds(12000),
+      tax: pounds(2000),
+      dueNow: pounds(12000),
+      dueLater: pounds(0),
+    },
+  });
+  const send = { ...key, confirmation: review.confirmation };
+  const submitted = await shop.staff("orders.submit_draft", send);
+  await shop.settle();
+  expect(submitted).toMatchObject({ state: "submitted", url: expect.any(String) });
+  expect(await shop.staff("orders.submit_draft", send)).toMatchObject({
+    payment: submitted.payment,
+    url: submitted.url,
+  });
+  await shop.settle();
+  expect(shop.emails).toMatchObject([
+    { to: "sophie@home.example", text: expect.stringContaining(submitted.url ?? "") },
+  ]);
+  expect(await inventory()).toMatchObject({ held: 2, toSend: 0 });
+  await coats.changePrices({ M: 7000 });
+  const { bank } = await buyer.agree(submitted.url ?? "");
+  await shop.pay(bank ?? "");
+  await buyer.comeBack(submitted.url ?? "");
+  expect(await buyer.orders()).toMatchObject([{ id, total: pounds(12000), accountId: "sophie" }]);
+  expect(await shop.staff("pricing.quote", { order: id })).toMatchObject({
+    total: pounds(12000),
+    lines: [{ quantity: 2 }, { price: pounds(6000) }],
+  });
+  expect(await inventory()).toEqual({ stock: 1, held: 0, toSend: 2 });
+  expect(await buyer.cart()).toMatchObject({ count: 1 });
+});
+
+it("keeps the winning edit and its hold when a colleague saves or submits an older revision", async () => {
+  const { shop, input, id, inventory, shirt } = await outfit();
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const key = { id, revision };
+  const { confirmation } = await shop.staff("orders.review_draft", key);
+  const edited = await shop.staff("orders.save_draft", {
+    ...input,
+    revision,
+    items: [{ variant: shirt, quantity: 1 }],
+  });
+  await expect(shop.staff("orders.save_draft", { ...input, revision })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await expect(shop.staff("orders.submit_draft", { ...key, confirmation })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await expect(shop.staff("orders.cancel_draft", key)).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("orders.draft", { id })).toEqual(edited);
+  expect(await inventory()).toMatchObject({ held: 1 });
+  await shop.staff("orders.cancel_draft", { id, revision: edited.revision });
+  expect(await inventory()).toMatchObject({ held: 0 });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "cancelled" });
+  expect(await browserOf(shop, "other", "sophie").orders()).toEqual([]);
+});
+
+it("releases an expired hold and refuses to promise the same coat twice", async () => {
+  const { shop, input, id, inventory } = await outfit();
+  await addCode(shop, { code: "FIRST", takes: { percent: 10 }, most: 1 });
+  const { revision } = await shop.staff("orders.save_draft", { ...input, code: "first" });
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const other = { ...input, id: crypto.randomUUID(), code: "FIRST" };
+  await expect(shop.staff("orders.save_draft", other)).rejects.toMatchObject({ code: "condition" });
+  await shop.advance(aWhile);
+  expect(await inventory()).toMatchObject({ held: 0 });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "expired" });
+  await expect(
+    shop.staff("orders.submit_draft", { id, revision, confirmation }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("orders.save_draft", other)).toMatchObject({
+    state: "held",
+    quote: { discount: pounds(1160) },
+  });
+  await expect(shop.staff("orders.save_draft", { ...input, revision })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("allows an order editor to find products and charge cash without granting setup rights", async () => {
+  const { shop, input, id, shirt } = await outfit();
+  await allowCash(shop);
+  const staff = { ...mira, permissions: ["orders.read", "orders.edit", "payments.read"] as const };
+  const choices = await shop.staff(
+    "orders.draft_choices",
+    { market: "default", language: "en-GB", search: "Oxford", cursor: null },
+    { staff },
+  );
+  expect(choices.items).toMatchObject([{ variant: shirt, title: "Oxford shirt" }]);
+  expect(choices.deliveries).toContainEqual({ id: "post", name: "Royal Mail", collects: false });
+
+  await expect(
+    shop.staff("orders.save_draft", { ...input, accountId: "someone-else" }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  const { revision } = await shop.staff(
+    "orders.save_draft",
+    { ...input, payBy: "cash", accountId: null },
+    { staff },
+  );
+  const key = { id, revision };
+  const list = await shop.staff(
+    "orders.list",
+    { show: "drafts", limit: 10, cursor: null, search: "Sophie" },
+    { staff },
+  );
+  expect(list.items).toMatchObject([{ id, revision }]);
+  const { confirmation } = await shop.staff("orders.review_draft", key, { staff });
+  expect(
+    await shop.staff("orders.submit_draft", { ...key, confirmation }, { staff }),
+  ).toMatchObject({ state: "placed", payment: null });
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+    payBy: "cash",
+    accountId: null,
+    due: pounds(11600),
+  });
+});
+
+it("keeps a staff draft and its payment link out of a packer's reads", async () => {
+  const { shop, input, id } = await outfit();
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  const denied = { code: "not_allowed" };
+  await expect(shop.staff("orders.save_draft", input, packer)).rejects.toMatchObject(denied);
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const key = { id, revision };
+  await expect(shop.staff("orders.review_draft", key, packer)).rejects.toMatchObject(denied);
+  const { confirmation } = await shop.staff("orders.review_draft", key);
+  await shop.staff("orders.submit_draft", { ...key, confirmation });
+  await expect(shop.staff("orders.draft", { id }, packer)).rejects.toMatchObject(denied);
+  await expect(shop.staff("orders.get", { order: id }, packer)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  const list = { search: null, cursor: null, limit: 10 };
+  await expect(
+    shop.staff("orders.list", { ...list, show: "drafts" }, packer),
+  ).rejects.toMatchObject(denied);
+  for (const show of ["all", "unpaid"] as const)
+    expect(await shop.staff("orders.list", { ...list, show }, packer)).toMatchObject({ items: [] });
+});
+
+it("asks for the agreed £30 deposit, then keeps one order and one reservation through placement", async () => {
+  const { shop, input, id, inventory, coats } = await outfit();
+  const { revision } = await shop.staff("orders.save_draft", { ...input, deposit: 3000 });
+  await coats.changePrices({ M: 6000 });
+  const { confirmation, current } = await shop.staff("orders.review_draft", { id, revision });
+  expect(current).toMatchObject({
+    total: pounds(12000),
+    dueNow: pounds(3000),
+    dueLater: pounds(9000),
+  });
+  const sent = await shop.staff("orders.submit_draft", { id, revision, confirmation });
+  await shop.settle();
+  expect(shop.emails[0]?.text).toContain("£90.00");
+  expect(await inventory()).toMatchObject({ held: 2, toSend: 0 });
+  const buyer = browserOf(shop, "another");
+  const { bank } = await buyer.agree(sent.url ?? "");
+  await shop.pay(bank ?? "");
+  await buyer.comeBack(sent.url ?? "");
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+    total: pounds(12000),
+    paid: pounds(3000),
+    isReleased: false,
+  });
+  expect(await inventory()).toEqual({ stock: 1, held: 0, toSend: 2 });
+  expect(await buyer.order(id)).toMatchObject({ toPay: { amount: pounds(9000) } });
+});
+
+it("withdraws the unpaid link on cancellation", async () => {
+  const { shop, input, id, inventory } = await outfit();
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const sent = await shop.staff("orders.submit_draft", { id, revision, confirmation });
+  await shop.staff("orders.cancel_draft", { id, revision: sent.revision });
+  expect(await inventory()).toMatchObject({ held: 0 });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "cancelled", url: null });
+  expect((await browserOf(shop, "someone").agree(sent.url ?? "")).bank).toBeNull();
+});
+
+it("places free pickup without sending a payment request", async () => {
+  const { shop, input, id, inventory } = await outfit();
+  await addCode(shop, { code: "GIFT", takes: { percent: 100 }, most: 1 });
+  const { revision } = await shop.staff("orders.save_draft", {
+    ...input,
+    delivery: "collect",
+    code: "gift",
+    address: { country: "GB", line1: "", line2: "", city: "", region: "", postcode: "" },
+  });
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const placed = await shop.staff("orders.submit_draft", { id, revision, confirmation });
+  await shop.settle();
+  expect(placed).toMatchObject({ state: "placed", url: null, quote: { total: pounds(0) } });
+  expect(await inventory()).toEqual({ stock: 1, held: 0, toSend: 2 });
+  expect(await shop.paymentsAtBank()).toEqual([]);
+  expect(shop.emails.some(({ subject }) => subject === "Review your order")).toBe(false);
+});
+
+it("leaves a payment and its stock alone while the provider cannot confirm cancellation", async () => {
+  const { shop, input, id, inventory } = await outfit();
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const sent = await shop.staff("orders.submit_draft", { id, revision, confirmation });
+  const buyer = browserOf(shop, "buyer");
+  const { bank } = await buyer.agree(sent.url ?? "");
+  await shop.pay(bank ?? "");
+  await shop.bankAnswers(false);
+  const cancel = () => shop.staff("orders.cancel_draft", { id, revision: sent.revision });
+  await expect(cancel()).rejects.toMatchObject({ code: "condition" });
+  expect(await inventory()).toMatchObject({ held: 2, toSend: 0 });
+  await shop.bankAnswers(true);
+  await buyer.comeBack(sent.url ?? "");
+  await expect(cancel()).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({ paid: pounds(11600) });
+  expect(await inventory()).toEqual({ stock: 1, held: 0, toSend: 2 });
+});

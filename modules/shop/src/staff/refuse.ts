@@ -1,18 +1,20 @@
 import { orRefuse, refuseIf } from "@repo/data";
 import type { Said } from "@repo/definition/texts";
-import { Database, RuleBroken, staffRefusal } from "@repo/module/runtime";
+import { checkPerson, Database, RuleBroken, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { findOrders, isReleased, orderById } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
+export const canDraft = checkPerson(["orders.edit", "payments.read"]);
+
 const noOrder = staffRefusal("not_found", forStaff.said("order.none"));
 
 /** An order with a number, also one that waits for its money. */
 export const placedOrder = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderById(id);
-  return order && order.status !== "draft" ? order : yield* noOrder;
+  return order && order.placed_at !== null ? order : yield* noOrder;
 });
 
 /** An order that staff may pack, for a step that needs one. */
@@ -27,7 +29,8 @@ export const orderNamed = Effect.fnUntraced(function* (name: string) {
   const { sql } = yield* Database;
   const isNumber = /^\d{1,15}$/u.test(name);
   const [order] = yield* findOrders(isNumber ? sql`number = ${Number(name)}` : sql`id = ${name}`);
-  const isKnown = order && (order.status !== "draft" || order.payment_id !== null);
+  const isKnown =
+    order && (order.placed_at !== null || (!order.staff_draft && order.payment_id !== null));
   return isKnown ? order : yield* noOrder;
 });
 

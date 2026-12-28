@@ -114,7 +114,7 @@ export const presenterFor = Effect.fnUntraced(function* (orders: readonly string
 
 export const oneOrder = Effect.fn("orders.one")(function* ({ id }: { readonly id: string }) {
   const order = yield* orderById(id);
-  if (!order || order.status === "draft") return null;
+  if (!order || order.placed_at === null) return null;
   return yield* (yield* presenterFor([id]))(order);
 });
 

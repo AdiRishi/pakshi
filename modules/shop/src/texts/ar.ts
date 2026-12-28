@@ -84,6 +84,9 @@ export const ar = translation<typeof en>()({
   "code.over": "انتهت صلاحية هذا الرمز.",
   "code.usedUp": "استُنفد هذا الرمز.",
   "code.tooLittle": "هذا الرمز للطلبات بقيمة {amount} أو أكثر.",
+  "mail.draft": "راجع طلبك",
+  "mail.draftText": "مرحبًا {name}، راجع المنتجات والمجموع قبل الدفع.",
+  "mail.draftBalance": "الرصيد بعد هذه الدفعة",
   "mail.placed": "طلبك {number}",
   "mail.placedHeading": "وصلنا طلبك",
   "mail.placedText":

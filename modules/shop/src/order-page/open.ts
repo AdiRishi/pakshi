@@ -22,7 +22,7 @@ const showsAllFor = 30 * 86_400_000;
 export const orderOfLink = Effect.fnUntraced(function* (link: string) {
   const { sql, hasModule } = yield* Database;
   if (!hasModule("shop")) return null;
-  const [order] = yield* findOrders(sql`link = ${link} AND status <> 'draft'`);
+  const [order] = yield* findOrders(sql`link = ${link} AND placed_at IS NOT NULL`);
   return order ?? null;
 });
 

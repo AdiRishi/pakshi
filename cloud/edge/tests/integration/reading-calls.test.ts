@@ -85,6 +85,9 @@ const inputs = (booking: string, account: string) => ({
   "invoices.preview": { issuer, next: { invoice: null, credit_note: null } },
   "orders.all": { status: null, limit: 10, cursor: null },
   "orders.funding": { id: "order" },
+  "orders.drafts": { search: null, ...firstPage },
+  "orders.draft": { id: "ef5d3237-7cc3-42ea-90db-e7f040590826" },
+  "orders.draft_choices": { market: "default", language: "en", search: null, cursor: null },
   "orders.one": { id: "order" },
   "orders.price_of": {
     from: "shelf",
