@@ -1,5 +1,5 @@
 import type { StudioPage } from "@repo/definition";
-import type { SiteEmailMessage } from "@repo/definition/wire";
+import type { EmailAnswer, SiteEmailMessage } from "@repo/definition/wire";
 import type { Collections, Fields, Currency } from "@repo/module/site";
 
 import type { AddedModules } from "./added-module.ts";
@@ -16,7 +16,7 @@ export interface Extension<Methods, Events = {}, Needs extends string = string> 
 export interface EmailProvider {
   /** Names of the keys that it needs. `pakshi secret set` stores their values. */
   readonly secrets: readonly string[];
-  readonly send: (email: never, secrets: never) => Promise<{ readonly refused: string } | void>;
+  readonly send: (email: never, secrets: never) => Promise<EmailAnswer | void>;
 }
 
 /** A company that collects money, by another author. `C` is what it collects. */

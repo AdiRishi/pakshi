@@ -81,10 +81,13 @@ export interface EmailAttachment {
 }
 
 /** Trying again wouldn't help, for example because the address doesn't exist. */
-export interface EmailRefused {
+export type EmailRefused = {
   /** The reason, for the staff of the site. */
   readonly refused: string;
-}
+};
+
+/** Only request a retry when the service has confirmed it did not accept this email. */
+export type EmailAnswer = EmailRefused | { readonly retry: true };
 
 /** The sentences of a site message in one language. */
 export interface EmailDefaults {

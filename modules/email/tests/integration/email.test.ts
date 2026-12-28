@@ -363,6 +363,48 @@ it("sends through a provider that the site brings", async () => {
   expect(sent).toMatchObject([{ to: "asha@home.example", from: { name: "Tom & Asha's school" } }]);
 });
 
+it("retries a custom provider only when it confirms it did not accept the message", async () => {
+  let busy = true;
+  const sent: OutgoingEmail[] = [];
+  const site = await openSite({
+    answer: async (request) => {
+      if (busy) return Response.json({ ok: { retry: true } });
+      const { input } = await request.json<{ input: OutgoingEmail }>();
+      sent.push(input);
+      return Response.json({ ok: null });
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  const [message] = site.queue;
+  expect(await site.deliver(message!)).toBe(false);
+  const [pending] = await site.asStaff("email.history", {}, asEditor);
+  busy = false;
+  await site.deliverAll();
+  expect(sent).toMatchObject([{ id: pending?.id, to: "asha@home.example" }]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "accepted", attempts: 2, trouble: null },
+  ]);
+});
+
+it("holds a custom provider's message when it throws after accepting", async () => {
+  const sent: OutgoingEmail[] = [];
+  const site = await openSite({
+    answer: async (request) => {
+      const { input } = await request.json<{ input: OutgoingEmail }>();
+      sent.push(input);
+      throw new Error("Response lost");
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  site.queue.push(...site.queue);
+  await site.deliverAll();
+  expect(sent).toMatchObject([{ to: "asha@home.example" }]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "uncertain", attempts: 1 },
+  ]);
+  expect(await site.problems()).toMatchObject([{ failedJobs: { canRunAgain: false } }]);
+});
+
 const parcel = { id: "accounts.parcel", language: "en" };
 
 type Site = Awaited<ReturnType<typeof openSite>>;

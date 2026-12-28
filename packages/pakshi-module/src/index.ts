@@ -13,6 +13,7 @@ export {
 export { defineExtension } from "./extension.ts";
 export {
   defineEmailProvider,
+  type EmailAnswer,
   type EmailAttachment,
   type EmailProvider,
   type EmailRefused,

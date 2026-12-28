@@ -23,6 +23,7 @@ export type {
   SiteCourier,
 } from "./wire/courier.ts";
 export type {
+  EmailAnswer,
   EmailAttachment,
   EmailPart,
   SiteEmailPart,
