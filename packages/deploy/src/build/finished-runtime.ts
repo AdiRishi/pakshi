@@ -22,6 +22,7 @@ interface Settings {
   readonly address: string;
   readonly studioAddress: string;
   readonly hasSearch: boolean;
+  readonly visitsWorker: string | null;
 }
 
 const siteObject = "SiteObject";
@@ -36,7 +37,7 @@ const ownDomain = (address: string) => {
 
 /** The Runtime Worker as Cloudflare's Build Output describes it, for `cf deploy --prebuilt`. */
 function buildOutput(
-  { account, name, place, address, studioAddress, hasSearch }: Settings,
+  { account, name, place, address, studioAddress, hasSearch, visitsWorker }: Settings,
   version: string,
 ) {
   const names = namesOf(name);
@@ -68,6 +69,9 @@ function buildOutput(
       EMAIL: { type: "send-email" },
       ASSETS: { type: "assets" },
       SITE: { type: "worker", worker: names.site, props: fromPakshi },
+      ...(visitsWorker && {
+        VISITS: { type: "worker", worker: visitsWorker, props: { site: `external-${name}` } },
+      }),
       VERSION: { type: "version-metadata" },
       FOLLOWS_SITE: text("true"),
       SITE_ADDRESS: text(address),
@@ -92,7 +96,15 @@ function buildOutput(
 }
 
 /** The same for Wrangler, with the same files. */
-function wranglerConfig({ account, name, place, address, studioAddress, hasSearch }: Settings) {
+function wranglerConfig({
+  account,
+  name,
+  place,
+  address,
+  studioAddress,
+  hasSearch,
+  visitsWorker,
+}: Settings) {
   const names = namesOf(name);
   const domain = ownDomain(studioAddress);
   return {
@@ -119,7 +131,12 @@ function wranglerConfig({ account, name, place, address, studioAddress, hasSearc
     ai: { binding: "AI" },
     browser: { binding: "BROWSER" },
     send_email: [{ name: "EMAIL" }],
-    services: [{ binding: "SITE", service: names.site, props: fromPakshi }],
+    services: [
+      { binding: "SITE", service: names.site, props: fromPakshi },
+      ...(visitsWorker
+        ? [{ binding: "VISITS", service: visitsWorker, props: { site: `external-${name}` } }]
+        : []),
+    ],
     version_metadata: { binding: "VERSION" },
     ...(hasSearch && { vectorize: [{ binding: "VECTORS", index_name: names.searchIndex }] }),
     vars: {

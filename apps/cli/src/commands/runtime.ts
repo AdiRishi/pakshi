@@ -60,6 +60,7 @@ export const runtime = () =>
         address: address ?? (yield* workersAddress(name)),
         studioAddress: studio ?? (yield* workersAddress(names.runtime)),
         hasSearch,
+        visitsWorker: site.visitsWorker ?? null,
       };
       yield* writeFinishedRuntime(folder, withModules(code, added), settings);
       const fs = yield* FileSystem.FileSystem;
