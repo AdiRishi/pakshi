@@ -10,6 +10,7 @@ export const stockTables = [
     id TEXT PRIMARY KEY, name TEXT, created_by TEXT UNIQUE REFERENCES shop_stock_actions(once), stock INTEGER DEFAULT 0,
     counted INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0
   ) STRICT, WITHOUT ROWID`,
+  `CREATE INDEX shop_items_short ON shop_items (id) WHERE stock < 0`,
   `CREATE TABLE shop_levels (
     item TEXT NOT NULL REFERENCES shop_items(id), location TEXT NOT NULL REFERENCES shop_locations(id),
     on_shelf INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0,

@@ -17,7 +17,6 @@ export const migrations: Migrations = [
       WHERE on_sale = 1`,
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
       WHERE on_sale = 1 AND stock IS NOT NULL`,
-    `CREATE INDEX shop_variants_short ON shop_variants (id) WHERE stock < 0`,
     `CREATE INDEX shop_variants_running_out ON shop_variants
       (counted, stock, title COLLATE NOCASE, product, place, id)
       WHERE on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
