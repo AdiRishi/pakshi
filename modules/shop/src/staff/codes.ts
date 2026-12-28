@@ -64,7 +64,8 @@ export const listCodes = Effect.fnUntraced(function* ({
 
 const changedPromotion = new Refusal({
   code: "condition",
-  message: "Reload the promotion before editing it.",
+  message:
+    "Reload the promotion before editing it. To change its code, archive it and create a new promotion.",
 });
 
 export const saveCode = Effect.fnUntraced(function* (
