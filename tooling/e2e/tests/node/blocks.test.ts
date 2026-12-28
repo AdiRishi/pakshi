@@ -12,6 +12,9 @@ const shipped = join(dirname(fileURLToPath(import.meta.resolve("pakshi"))), "blo
 const blocks = await Promise.all(
   [
     "parts.ts",
+    "purchase.tsx",
+    "cart.tsx",
+    "cart-actions.ts",
     "consent.tsx",
     "sign-in.tsx",
     "sign-in-actions.ts",
@@ -48,7 +51,7 @@ export const site = defineSite({
 });
 `,
   "src/pots.ts": `
-import { action, field, query } from "pakshi";
+import { action, field, go, query } from "pakshi";
 import { site } from "./site";
 
 export const myPots = query(async () =>
@@ -64,7 +67,7 @@ export const buy = action({
   input: { variant: field.text() },
   run: async ({ input }) => {
     await site.shop.cart.add(input.variant, 2);
-    return site.shop.checkout.start();
+    return go("/bag");
   },
 });
 `,
@@ -121,6 +124,16 @@ export const Route = createFileRoute("/buy/$variant")({
       {() => <button>Buy it</button>}
     </ActionForm>
   ),
+});
+`,
+  "src/routes/bag.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { Cart } from "../blocks/cart";
+import { openCart } from "../blocks/cart-actions";
+
+export const Route = createFileRoute("/bag")({
+  loader: () => openCart(),
+  component: () => <Cart cart={Route.useLoaderData()} />,
 });
 `,
   "src/routes/checkout.tsx": `
@@ -377,6 +390,40 @@ async function openShop(context: TestContext, units: number) {
   return { ...pottery, staff, variant, language };
 }
 
+it("pays the deposit on the quantity left in the bag and then the balance", async (context) => {
+  const { address, page, staff, variant, language } = await openShop(context, 2);
+  await staff.call("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  await staff.call("shop.save_delivery", {
+    id: "pickup",
+    revision: 0,
+    name: { [language]: "Pick up" },
+    help: {},
+    goesTo: [],
+    notTo: [],
+    collects: true,
+    notFor: [],
+    price: { by: "order", price: { $money: [0, "GBP"] } },
+    freeFrom: null,
+  });
+  await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Buy it").click();
+  await button("Remove one Celadon bowl").click();
+  await expect(page.getByText("1 item", { exact: true })).toBeVisible();
+  await button("Guest checkout").click();
+  await page.getByLabel("Email address").fill("emily@home.example");
+  await page.getByLabel("Name", { exact: true }).fill("Emily Carter");
+  await page.getByRole("radio", { name: /Pick up/u }).check();
+  await button("Pay £4.50 deposit").click();
+  await expect(page.getByText("Your order: £4.50")).toBeVisible();
+  await button("Pay").click();
+  await page.getByRole("link", { name: "Review balance" }).click();
+  await button("Pay £13.50").click();
+  await button("Pay").click();
+  await expect(page.locator("dl").filter({ hasText: "Paid" })).toContainText("£18.00");
+  await expect(page.getByRole("link", { name: "Review balance" })).toBeHidden();
+}, 60_000);
+
 it("quotes the complete address and takes payment when the courier is the only delivery", async (context) => {
   const { address, page, staff, variant, language } = await openShop(context, 2);
   await staff.call("couriers.save", {
@@ -415,6 +462,7 @@ it("quotes the complete address and takes payment when the courier is the only d
   });
   await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Buy it" }).click();
+  await page.getByRole("button", { name: "Guest checkout" }).click();
   const field = (name: string) => page.getByLabel(name, { exact: true });
   const country = field("Country");
   await field("Email address").fill("emily@home.example");
@@ -449,7 +497,7 @@ it("quotes the complete address and takes payment when the courier is the only d
   await pay.click();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
-  await expect(page.getByText("£40.20")).toBeVisible();
+  await expect(page.locator("dl").filter({ hasText: "Paid" })).toContainText("£40.20");
   await expect(page.getByText("Flat 5", { exact: true })).toBeVisible();
 }, 60_000);
 
@@ -482,6 +530,7 @@ async function postalCheckout(context: TestContext) {
 
   await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Buy it" }).click();
+  await page.getByRole("button", { name: "Guest checkout" }).click();
   for (const [label, text] of Object.entries({
     "Email address": "emily@home.example",
     Name: "Emily Carter",
@@ -511,11 +560,13 @@ it("asks the buyer to check a new price that arrives while pressing Pay", async 
   );
   const payments = await staff.call("money.payments", { show: "all", search: null, cursor: null });
   expect(payments.items).toEqual([]);
+  await expect(updated).toBeDisabled();
+  await page.getByRole("checkbox", { name: /£40\.95/u }).check();
   await updated.click();
   await expect(page.getByText("Your order: £40.95")).toBeVisible();
 }, 60_000);
 
-it("requires a fresh press of Enter to accept a changed price", async (context) => {
+it("requires keyboard consent before Enter can pay a changed price", async (context) => {
   const { page, pay, staff, order, postFor } = await postalCheckout(context);
   await pay.focus();
   await expect(order).toHaveAttribute("aria-busy", "false");
@@ -527,7 +578,7 @@ it("requires a fresh press of Enter to accept a changed price", async (context) 
   for (const target of [updated, page.getByLabel("Postcode", { exact: true })]) {
     await target.focus();
     await page.keyboard.down("Enter");
-    await expect(updated).toBeEnabled();
+    await expect(updated).toBeDisabled();
     await expect(alert).toHaveText(
       "Something in your order has changed since you opened this page. Please look at it again.",
     );
@@ -535,6 +586,10 @@ it("requires a fresh press of Enter to accept a changed price", async (context) 
   await page.keyboard.up("Enter");
   const payments = await staff.call("money.payments", { show: "all", search: null, cursor: null });
   expect(payments.items).toEqual([]);
+  await page.getByRole("checkbox", { name: /£40\.95/u }).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await expect(updated).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Your order: £40.95")).toBeVisible();
 }, 60_000);
@@ -568,6 +623,7 @@ it("leads whoever has paid to the page of their order, which opens on another de
   ).toBeVisible();
   await expect(plain.getByRole("button", { name: "Pay £40.95" })).toBeVisible();
 
+  await page.getByRole("checkbox", { name: /£40\.95/u }).check();
   await page.getByRole("button", { name: "Pay £40.95" }).click();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
