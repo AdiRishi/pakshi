@@ -2,7 +2,7 @@ import { ask } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import { orderMoney } from "../../src/contract/orders.ts";
-import { browserOf } from "../people.ts";
+import { browserOf, createRecord } from "../people.ts";
 import { openMarket } from "../seller.ts";
 import { day, minute, money, openSite, type TestSite } from "../site.ts";
 import { at, charged, club, eventsOf, linkIn } from "../subscriptions.ts";
@@ -330,6 +330,36 @@ it("doesn't write that a payment failed after the buyer has paid with another tr
   await site.advance(day);
   expect(await lookAt(site, id)).toMatchObject({ standing: "paid" });
   expect(subjects(site)).toEqual(["To pay: Hall hire", expect.stringContaining("receipt")]);
+});
+
+it("leaves a bill out of what a site lists as open while the buyer may have paid it", async () => {
+  const site = await openSite();
+  const horse = await createRecord(site, "horses", { name: "Misty", accountId: "asha" });
+  const asha = browserOf(site, "asha");
+  const { url } = await asha.start({
+    for: { horses: horse },
+    once: "feed",
+    title: "Feed",
+    amount: 4735,
+  });
+  const record = { horses: horse };
+  const listed = async () => [
+    await site.call("payments.bills", { record }, { visitor: asha.visitor }),
+    await site.call("payments.bills", { record }),
+  ];
+  await asha.agree(url);
+  expect(await listed()).toMatchObject([[{ title: "Feed", url }], [{ title: "Feed", url }]]);
+  await site.bank.feel({ answers: false });
+  await asha.get(`${new URL(url).pathname}/back`);
+  expect(await listed()).toEqual([[], []]);
+
+  await site.bank.feel({ answers: true });
+  await site.advance(60 * minute);
+  expect(await listed()).toMatchObject([[{ url }], [{ url }]]);
+  await asha.payAt(url);
+  expect(await listed()).toEqual([[], []]);
+  expect(await site.call("payments.list", { record })).toMatchObject([{ status: "paid" }]);
+  expect(await charged(site)).toEqual([4735]);
 });
 
 it("shows the buyer of an order no way to pay while they may have paid it", async () => {

@@ -398,7 +398,7 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
       ? { accountId?: Problem<"site finds only what the visitor paid. Remove accountId."> }
       : { accountId?: string }),
   ): AsyncIterable<ArrivedPayment<S>>;
-  /** The bills for this record that are still open, each with the `url` where it is paid. In a page, those for a record of the visitor's own, and those that they started. */
+  /** The bills for this record that are still open, each with the `url` where it is paid. In a page, those for a record of the visitor's own, and those that they started. A bill isn't here while the buyer may have paid it and the provider hasn't answered, so an empty list doesn't prove that all is paid: `list` has what is. */
   bills(record: OneRecord<S>): Promise<readonly OpenBill<CurrencyOf<S>>[]>;
   /**
    * `refund({ bookings: booking.id })` cancels a record. It removes the record and those that go with

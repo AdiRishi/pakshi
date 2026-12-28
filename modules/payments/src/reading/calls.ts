@@ -4,6 +4,7 @@ import { afterPosition, Call, isOneOf, Refusal, takePage } from "@repo/module/ru
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
 import { moneyOf } from "../books/money-of.ts";
 import type { payments } from "../contract/index.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
@@ -104,7 +105,10 @@ export const listBills = Effect.fnUntraced(function* ({
     AND (once IS NOT NULL OR bill IS NOT NULL)
     AND for_collection = ${collection} AND for_id = ${id}`);
   const mine = yield* mayAsk;
-  const payments = (yield* owns({ collection, id })) ? found : found.filter(mine);
+  // Nobody is asked again for what they may have paid already.
+  const perhapsPaid = yield* mayBePaid(found.map((payment) => payment.id));
+  const unpaid = found.filter((payment) => !perhapsPaid.has(payment.id));
+  const payments = (yield* owns({ collection, id })) ? unpaid : unpaid.filter(mine);
   return yield* Effect.forEach(payments, (payment) =>
     Effect.map(payUrl(payment), (url) => ({
       title: payment.title,
