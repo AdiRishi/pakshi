@@ -79,6 +79,7 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   if (payment.state !== "closed" && !payment.mistaken) {
     if (payment.goods === null || (yield* isTheirBrowser(payment)))
       return yield* toReturn(visit, payment);
+    if (payment.cancelledAt !== null) return yield* message(visit, say("closed"), say("closedWhy"));
     // The page of an order says where its buyer lives, and anybody can have the link for paying it.
     const more = html`${payment.state === "processing" && html`<p><a class="button second" href="${visit.url.pathname}">${say("checkOrder")}</a></p>`}
       <p>

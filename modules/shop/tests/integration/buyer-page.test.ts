@@ -90,3 +90,27 @@ it("keeps the private order link off a balance bill shared with another payer", 
   expect(shared.html).not.toContain(new URL(order.url).pathname);
   expect(shared.text).not.toContain("Mill Street");
 });
+
+it("withdraws the deposit receipt and the remaining price on a cancelled order", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const coat = await addProduct(shop, { sizes: { M: [12000, 1] } });
+  const buyer = browserOf(shop, "buyer");
+  await buyer.add(coat.ids["M"] ?? "");
+  const { url, bank } = await buyer.goToPay({ delivery: "post" });
+  if (!bank) throw new Error("No deposit payment");
+  await shop.pay(bank);
+  const id = await buyer.orderAt(await buyer.comeBack(url));
+  const order = await buyer.order(id);
+  if (!order?.toPay) throw new Error("No balance bill");
+  const other = browserOf(shop, "another");
+  expect((await other.get(url)).text).toContain("£90.00");
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  for (const address of [url, order.toPay.url]) {
+    const page = await other.get(address);
+    expect(page.text).not.toMatch(/£90\.00|This order is paid/u);
+    expect((await other.agree(address)).bank).toBeNull();
+  }
+});
