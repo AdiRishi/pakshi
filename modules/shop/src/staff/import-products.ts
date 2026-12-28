@@ -20,6 +20,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { PublicationShelves, readShelves } from "../catalogue/categories.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { nameOfPicture, sizeKey } from "../rules/products-file.ts";
 import { tagsIn } from "../rules/tags.ts";
@@ -483,11 +484,13 @@ const importAll = Effect.fnUntraced(function* ({
     stock: 0,
     pictures: [],
   });
+  const [read, invalidate] = yield* Effect.cachedInvalidateWithTTL(readShelves, Infinity);
   const done = yield* Effect.forEach(products, (product) => {
     const rollback = categories.checkpoint();
     return importOne(product, findProduct, categories, show).pipe(
+      Effect.provideService(PublicationShelves, { read, invalidate }),
       transaction,
-      Effect.tapError(() => Effect.sync(rollback)),
+      Effect.tapError(() => Effect.map(invalidate, rollback)),
       Effect.map((one): Done["products"][number] => one),
       Effect.catchTags({
         Refusal: ({ message, says }) =>

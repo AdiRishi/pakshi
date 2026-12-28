@@ -24,7 +24,12 @@ import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
 import { checkWarnings } from "../stock/warnings.ts";
 import { checkKinds } from "../tax/kinds.ts";
-import { categoriesOfNew, namedByCategories, readShelves } from "./categories.ts";
+import {
+  categoriesOfNew,
+  namedByCategories,
+  PublicationShelves,
+  readShelves,
+} from "./categories.ts";
 import { writeOptions } from "./options.ts";
 import { optionsOf } from "./product.ts";
 import { takeVariants } from "./variants.ts";
@@ -54,6 +59,7 @@ export const followCatalogue = Effect.fnUntraced(function* ({
     entries.flatMap(({ collection, id }) => (collection === wanted ? [id] : []));
   const [products, categories] = [idsIn(productsCollection), idsIn(categoriesCollection)];
   if (categories.length) {
+    yield* (yield* PublicationShelves).invalidate;
     yield* followCategories(categories);
     yield* yield* (yield* Jobs).save(termsJob, {}, { key: "changes" });
   }
@@ -125,7 +131,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
       grams = n.value -> 'values' ->> 'grams', hs_code = n.value -> 'values' ->> 'hsCode',
       tax_class = n.value -> 'values' ->> 'taxClass'
     FROM json_each(${listed}) n WHERE v.id = n.value ->> 'item'`;
-  const shelvesOf = yield* readShelves;
+  const shelvesOf = yield* (yield* PublicationShelves).read;
   for (const some of Arr.chunksOf(products, atOnce)) {
     const writes = yield* termWrites(some, shelvesOf);
     yield* Effect.catchTag(batch(writes), "RuleBroken", orRefuse);
