@@ -5,7 +5,7 @@ import { openDoor } from "../../src/pages/frame";
 import { readDeeds } from "../../src/pages/installation";
 import { inviteAnybody, openOne, openTeam, openTeams, remind } from "../../src/pages/people";
 import { site } from "../../src/site";
-import { invite, join, local, openInstallation } from "../cloud";
+import { intercept, invite, join, local, openInstallation } from "../cloud";
 import { draw } from "../draw";
 
 const { visitor: ada, remove } = await openInstallation();
@@ -51,11 +51,11 @@ it("says what a removal still has to do until each Studio has answered", async (
   await elder.deploy("one");
   const { id } = await join(elder, "heron@example.com", "developer");
   await elder.setStaff("heron@example.com", "owner@example.com");
-  const works = globalThis.fetch;
-  globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("elder-site--studio.sites.example")
+  const recover = intercept(({ url }) =>
+    url.includes("elder-site--studio.sites.example")
       ? new Response("no", { status: 500 })
-      : works(input, init);
+      : undefined,
+  );
   await remove(id);
   await local.advance("0 minutes");
   const open = "the Studio of elder-site, which hasn&#x27;t responded yet";
@@ -63,7 +63,7 @@ it("says what a removal still has to do until each Studio has answered", async (
     new RegExp(`heron@example.com .+${open}.+Removal in progress`, "u"),
   );
   expect((await draw(ada, `/people/${id}`)).text).toContain(open);
-  globalThis.fetch = works;
+  recover();
   await local.advance("2 minutes");
   expect((await draw(ada, `/people/${id}`)).text).toContain(
     "no longer have access to this console or any Studio",

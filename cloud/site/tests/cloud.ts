@@ -6,20 +6,21 @@ import { siteFormat } from "@repo/definition";
 import { noAddedModules } from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
-import { afterAll, inject, onTestFinished, vi } from "vitest";
+import type { SiteBindings } from "pakshi/worker";
+import { afterAll, afterEach, assert, inject, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 
 import { allowComputer } from "../src/command/logins";
-import { listDeeds } from "../src/deeds/list";
-import { describeDeed } from "../src/deeds/words";
+import { findNewRuntimes } from "../src/installation/runtimes";
 import { tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
-import { openOffer } from "../src/pages/site";
+import { openOffer, readSiteDeeds } from "../src/pages/site";
 import { readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
@@ -30,21 +31,39 @@ import { foundIn, openPlatform } from "../src/platform";
 import { addProject } from "../src/projects/projects";
 import { bringBack, takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
+import type { Cloud } from "./fake-cloud";
 
 const Answer = z.object({ page: z.string() });
 type Page = "one" | "two" | "broken" | "shop";
 
-const { address, domains, engine, secrets } = inject("cloud");
+const account = new URL(crypto.randomUUID(), inject("accounts"));
+const response = await fetch(account, { method: "POST" });
+export const cloud: Cloud = await response.json();
+afterAll(async () => {
+  await fetch(account, { method: "DELETE" });
+});
+const { address, domains, engine, secrets } = cloud;
 passOn({ to: address, domains });
-// The console can advance days during a test. Preview deadlines use the same clock on both sides.
-const currentTimeMillis = () => site.now().getTime();
-const clock = Object.assign(Clock.Clock.defaultValue(), {
+// A poll can stop on elapsed time alone. The engine must see each skipped wait until the console catches up.
+let polledUntil = 0;
+afterEach(() => {
+  polledUntil = 0;
+});
+const currentTimeMillis = () => Math.max(site.now().getTime(), polledUntil);
+const clock = Clock.Clock.defaultValue();
+const sleep = clock.sleep.bind(clock);
+Object.assign(clock, {
+  sleep: (pause: Duration.Duration) => {
+    const delay = Duration.toMillis(pause);
+    if (delay > 5000) return sleep(pause);
+    return Effect.sync(() => {
+      polledUntil = currentTimeMillis() + delay;
+    });
+  },
   currentTimeMillisUnsafe: currentTimeMillis,
   currentTimeMillis: Effect.sync(currentTimeMillis),
 });
 Object.assign(env, { ENGINE: standIn({ ...engine, clock }) });
-keepLastTime();
-skipPauses();
 
 /**
  * Some jobs run every five minutes, and a test site does what is due after each step. So it starts right
@@ -55,63 +74,34 @@ const now = new Date(Math.floor(Date.now() / fiveMinutes) * fiveMinutes + 1000);
 
 export const local = await startTestSite(site, { secrets, now });
 afterAll(() => local.stop());
-
-// All test files share one account, and one of them publishes a version that doesn't work.
 const operator = await local.visitor();
-await operator.run(() =>
-  site.system.data.runtimes.create({
-    name: engine.version,
-    storedAt: site.now(),
-    releasedAt: site.now(),
-    oldestFormat: siteFormat,
-    newestFormat: siteFormat,
-  }),
-);
+await operator.run(findNewRuntimes);
 
-/**
- * All test files share one bucket, and each has a clock of its own. In the one object with the time of
- * the Cloud site, another file's time would look like a restore, or hide one.
- */
-function keepLastTime() {
-  const { fetch } = globalThis;
-  let last: ArrayBuffer | null = null;
+/** Replace a provider response until recovery or the end of the test, even after a failure. */
+export function intercept(
+  answer: (request: Request) => Response | undefined | Promise<Response | undefined>,
+) {
+  const send = globalThis.fetch;
+  const restore = () => {
+    globalThis.fetch = send;
+  };
+  onTestFinished(restore);
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
-    if (!request.url.endsWith("?key=cloud-site.json")) return fetch(request);
-    const headers = { ETag: '"last"' };
-    if (request.method === "PUT") {
-      last = await request.arrayBuffer();
-      return new Response(null, { headers });
-    }
-    return last ? new Response(last, { headers }) : new Response(null, { status: 404 });
+    return (await answer(request)) ?? send(request);
   };
-}
-
-/**
- * On real Cloudflare, a deployment looks again and again until every server has the new release. The
- * pretend one has it at once, so nobody waits for the next look. What is longer than 5 seconds limits
- * something that hangs, and stays. `quickClock` in `cloud/projects/tests` does the same.
- */
-function skipPauses() {
-  const { setTimeout } = globalThis;
-  vi.stubGlobal("setTimeout", (work: () => void, pause = 0) =>
-    setTimeout(work, pause <= 5000 ? 0 : pause),
-  );
+  return restore;
 }
 
 /** Does something else right before the next request to an address with these letters. */
 export function before(address: string, work: () => Promise<void>) {
-  const { fetch } = globalThis;
-  onTestFinished(() => {
-    globalThis.fetch = fetch;
-  });
-  globalThis.fetch = async (input, init) => {
-    if (decodeURIComponent(new Request(input).url).includes(address)) {
-      globalThis.fetch = fetch;
+  const restore = intercept(async ({ url }) => {
+    if (decodeURIComponent(url).includes(address)) {
+      restore();
       await work();
     }
-    return fetch(input, init);
-  };
+    return undefined;
+  });
 }
 
 /** A command on a computer, with a login or without one. */
@@ -248,6 +238,27 @@ export const sitesOf = async (visitor: TestVisitor) => {
 
 export type Invited = Awaited<ReturnType<typeof invite>>;
 
+export const activity = async ({ visitor, params }: Invited) =>
+  (await visitor.run(() => readSiteDeeds({ name: params.project }))).items;
+
+export async function showBuild({ ask, params, upload }: Invited, page: Page, commit?: string) {
+  const payload = { build: await upload(page), ...(commit && { commit }) };
+  return ask((cloud) => cloud.project.preview({ params, payload }));
+}
+
+/** The settings that a deployed site or a preview can read in its own environment. */
+export async function readSecrets(address: string) {
+  const answer = await fetch(address);
+  return z.object({ secrets: z.record(z.string(), z.string()) }).parse(await answer.json()).secrets;
+}
+
+export function loseStart() {
+  const { WORKFLOWS }: typeof env & Pick<SiteBindings, "WORKFLOWS"> = env;
+  assert.isDefined(WORKFLOWS);
+  const start = vi.spyOn(WORKFLOWS, "createBatch").mockRejectedValueOnce(new Error("No reply"));
+  onTestFinished(() => start.mockRestore());
+}
+
 export async function reviewOffer({ visitor }: Invited, { params }: Invited) {
   const name = params.project;
   const offer = await visitor.run(() => openOffer({ name }));
@@ -300,11 +311,6 @@ export async function openInstallation() {
     /** What the page says about somebody who was removed. */
     findRemoved: async (email: string) =>
       (await visitor.run(listRemoved)).people.find((one) => one.email === email),
-    /** Who did what with a project, the newest first. */
-    linesAbout: async ({ projectId }: Invited) => {
-      const { items } = await visitor.run(() => listDeeds({ project: projectId }));
-      return items.map((deed) => `${describeDeed(deed)} (${deed.by})`);
-    },
   };
 }
 

@@ -1,25 +1,28 @@
+import { NotNow } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { listDeeds } from "../../src/deeds/list";
-import { describeDeed } from "../../src/deeds/words";
 import { openDoor } from "../../src/pages/frame";
+import { readDeeds } from "../../src/pages/installation";
 import { openPerson } from "../../src/people/list";
 import { invitePerson, setAdministrator } from "../../src/people/members";
-import { openProjectFor } from "../../src/people/people";
+import { openAsAdministrator, openProjectFor } from "../../src/people/people";
 import { removeAddress } from "../../src/people/removal";
 import { connectDomain } from "../../src/projects/domains";
 import { saveSecrets } from "../../src/projects/secrets";
 import { site } from "../../src/site";
-import { before, changeAddress, invite, join, local, openInstallation, sitesOf } from "../cloud";
+import {
+  activity,
+  before,
+  changeAddress,
+  intercept,
+  invite,
+  join,
+  local,
+  openInstallation,
+  sitesOf,
+} from "../cloud";
 
-const {
-  visitor: ada,
-  id: adaId,
-  by: asAdministrator,
-  remove,
-  findRemoved,
-  linesAbout,
-} = await openInstallation();
+const { visitor: ada, by: asAdministrator, remove, findRemoved } = await openInstallation();
 
 it("keeps somebody out who comes with another address of their mailbox, or after their account was erased", async () => {
   // As long as there is one team, a newcomer gets into it.
@@ -92,10 +95,12 @@ it("lets nobody in with an invitation that is refused, and everybody with one th
 
   const kai = await local.visitor({ email: "kai.i@acme.example" });
   await ada.run(() => setAdministrator(by, kai.accountId ?? "", true));
-  const kais = { ...by, right: { ...by.right, id: "gone" } };
+  const kais = await kai.run(() => openAsAdministrator({ id: kai.accountId ?? "" }));
+  await ada.run(() => setAdministrator(by, kai.accountId ?? "", false));
   const stranger = { email: "private@home.example", isAdministrator: true, team: null };
   await expect(kai.run(() => invitePerson(kais, stranger))).rejects.toThrow("Only an admin");
-  await expect(local.visitor({ email: stranger.email })).resolves.toBeDefined();
+  const outsider = await local.visitor({ email: stranger.email });
+  expect(await sitesOf(outsider)).toEqual([]);
 
   await inviteTo(lead.teamId);
   expect(await findRemoved("ivy@example.com")).toBeUndefined();
@@ -165,11 +170,11 @@ it("gives an address to nobody else while the earlier account can still open a S
   const max = await join(lead, "info@example.com", "lead");
   await changeAddress(max.visitor, "max.s@home.example");
   await lead.setStaff("info@example.com", "owner@example.com");
-  const works = globalThis.fetch;
-  globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("silent-site--studio.sites.example")
+  const recover = intercept(({ url }) =>
+    url.includes("silent-site--studio.sites.example")
       ? new Response("no", { status: 500 })
-      : works(input, init);
+      : undefined,
+  );
   await remove(max.id);
   const by = await asAdministrator();
   const inviteNew = () =>
@@ -181,7 +186,7 @@ it("gives an address to nobody else while the earlier account can still open a S
       }),
     );
   await expect(inviteNew()).rejects.toThrow("on the staff of silent-site");
-  globalThis.fetch = works;
+  recover();
   await local.advance("6 minutes");
   await inviteNew();
   expect(await lead.isOnStaff("info@example.com")).toBe(false);
@@ -202,52 +207,49 @@ it("doesn't go on with a deployment that was stopped while a colleague set its s
   expect(await lead.page()).toBe("one");
 });
 
-it("changes no secret and no domain for somebody who was removed in that moment", async () => {
+it("stops after the first secret when the lead loses access during a settings change", async () => {
   const lead = await invite("moment");
   await lead.deploy("one");
   const tom = await join(lead, "tom.m@example.com", "lead");
   const asked = await tom.visitor.run(() =>
     openProjectFor({ id: tom.id }, lead.params.project, "lead"),
   );
-  const works = globalThis.fetch;
-  let isRemoved = false;
-  // He is removed while the first of two secrets is on its way.
-  globalThis.fetch = async (input, init) => {
-    if (!isRemoved && new Request(input).url.includes("/secrets")) {
-      isRemoved = true;
-      await remove(tom.id);
-    }
-    return works(input, init);
-  };
+  before("/secrets", () => remove(tom.id));
   const secrets = ["ONE_KEY", "TWO_KEY"].map(
     (name) => ({ name, value: "x", reader: "site" }) as const,
   );
   await expect(tom.visitor.run(() => saveSecrets(asked, secrets))).rejects.toThrow("no project");
-  globalThis.fetch = works;
   await expect(
     tom.visitor.run(() => connectDomain(asked, "www.evil.example", false)),
   ).rejects.toThrow("no project");
-  const lines = await linesAbout(lead);
-  expect(lines.filter((line) => line.includes("_KEY") || line.includes("evil"))).toEqual([
-    "Set the secret ONE_KEY of moment-site (tom.m@example.com)",
-  ]);
+  const { ask, params } = lead;
+  expect(await ask((cloud) => cloud.secrets.list({ params }))).toMatchObject({ site: ["ONE_KEY"] });
+  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
+  const saved = (await activity(lead)).filter(({ what }) => what === "secret.set");
+  expect(saved).toMatchObject([{ about: "ONE_KEY", by: "tom.m@example.com", state: "done" }]);
 });
 
-it("writes no line that isn't true", async () => {
-  const lead = await invite("lines");
+it("leaves no domain or successful connection in the history when DNS refuses the lookup", async () => {
+  const lead = await invite("dns");
   await lead.deploy("one");
-  const project = await lead.opened();
-  const works = globalThis.fetch;
-  globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("dns")
-      ? new Response("no", { status: 500 })
-      : works(input, init);
+  const { ask, params } = lead;
+  const hostname = "shop.lines.example";
+  intercept(({ url }) =>
+    new URL(url).hostname === "cloudflare-dns.com"
+      ? new Response(null, { status: 503, headers: { "Retry-After": "120" } })
+      : undefined,
+  );
   await expect(
-    lead.visitor.run(() => connectDomain(project, "shop.lines.example", false)),
-  ).rejects.toThrow("didn't look up");
-  globalThis.fetch = works;
-  expect((await linesAbout(lead)).filter((line) => line.startsWith("Added"))).toEqual([]);
+    ask((cloud) =>
+      cloud.domains.connect({ params: { ...params, hostname }, payload: { main: false } }),
+    ),
+  ).rejects.toThrow(NotNow);
+  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
+  expect((await activity(lead)).filter(({ what }) => what === "domain.connected")).toEqual([]);
+});
 
+it("records a role change separately from the original invitation and administrator grant", async () => {
+  const lead = await invite("lines");
   const by = await asAdministrator();
   const place = (role: "developer" | "lead") =>
     ada.run(() =>
@@ -259,14 +261,15 @@ it("writes no line that isn't true", async () => {
     );
   await place("lead");
   await place("developer");
-  const { items } = await ada.run(() => listDeeds({ person: adaId }));
-  const about = items
-    .filter((one) => one.about?.startsWith("lea.w@"))
-    .map((deed) => describeDeed(deed));
-  expect(about.toSorted()).toEqual([
-    "Invited lea.w@acme.example to Team of lines as a lead",
-    "Made lea.w@acme.example a developer of Team of lines",
-    "Made lea.w@acme.example an administrator",
+  const { items } = await ada.run(() =>
+    readDeeds({ search: "lea.w@acme.example", area: "people" }),
+  );
+  expect(
+    items.toSorted((a, b) => a.what.localeCompare(b.what)).map(({ what, role }) => [what, role]),
+  ).toEqual([
+    ["administrator.made", null],
+    ["person.invited", "lead"],
+    ["person.role", "developer"],
   ]);
 });
 
@@ -277,18 +280,18 @@ it("names what a removal can't end", async () => {
   await una.ask((cloud) =>
     cloud.data.signInLink({ params: lead.params, payload: { email: "client@home.example" } }),
   );
-  const works = globalThis.fetch;
   const staying = [{ email: "u@home.example", of: "una@example.com", why: "invited" }];
-  globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("knows-site--studio.sites.example/deploy/staff/remove")
+  const recover = intercept(({ url }) =>
+    url.includes("knows-site--studio.sites.example/deploy/staff/remove")
       ? Response.json({ removed: ["una@example.com"], hasOwner: true, staying })
-      : works(input, init);
+      : undefined,
+  );
   await remove(una.id);
   await local.advance("0 minutes");
-  globalThis.fetch = works;
+  recover();
   const person = await ada.run(() => openPerson(una.id));
-  expect(person.known.map((deed) => describeDeed(deed))).toEqual([
-    "Made a link that signs in as client@home.example on knows-site",
+  expect(person.known).toMatchObject([
+    { what: "site.sign_in_link", about: "client@home.example", project: "knows-site" },
   ]);
   expect(person.staying).toEqual([
     { email: "u@home.example", why: "invited", project: "knows-site" },

@@ -1,13 +1,30 @@
 import { siteFormat } from "@repo/definition";
 import { env } from "cloudflare:workers";
-import { beforeEach, expect, inject, it, onTestFinished, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished } from "vitest";
 
 import { giveRuntime, tryRuntime } from "../../src/installation/upgrades";
+import { openInstallation as overview } from "../../src/pages/installation";
+import { openSite } from "../../src/pages/site";
 import { openPlatform } from "../../src/platform";
 import { site } from "../../src/site";
-import { type Invited, invite, local, openInstallation, openRuntime, publish } from "../cloud";
+import {
+  cloud,
+  intercept,
+  type Invited,
+  invite,
+  local,
+  openInstallation,
+  openRuntime,
+  publish,
+} from "../cloud";
 
 const { visitor: ada, by } = await openInstallation();
+const view = ({ visitor, params }: Invited) =>
+  visitor.run(() => openSite({ name: params.project }));
+const versionOf = async (project: Invited) => (await view(project)).runtime;
+const release = async (name: string) =>
+  (await ada.run(() => overview())).versions.find((version) => version.name === name);
+
 /** What an administrator presses. */
 const tryOn = async (id: string, { params }: Invited) => {
   const actor = await by();
@@ -24,7 +41,7 @@ beforeEach(async () => {
     const { projects, runtimes } = site.system.data;
     for (const { id } of await projects.all({ where: { takenOffline: false } }))
       await projects.update(id, { takenOffline: true });
-    return runtimes.get({ name: inject("cloud").engine.version });
+    return runtimes.get({ name: cloud.engine.version });
   });
   expect.assert(own);
   await give(own.id);
@@ -34,28 +51,28 @@ it("gives a new Runtime to a project to try, and to all once an administrator sa
   const [noor, milo] = [await invite("noor"), await invite("milo")];
   await noor.deploy("one");
   await milo.deploy("one");
-  const first = (await noor.record())?.liveRuntime;
+  const first = await versionOf(noor);
   expect(first).toMatch(/^1\.0\.0-/u);
 
   await publish(noor, "2.0.0-good");
   await local.advance("2 minutes");
   await noor.deploy("two");
-  expect((await noor.record())?.liveRuntime).toBe(first);
+  expect(await versionOf(noor)).toBe(first);
 
   const { id } = await openRuntime(noor, "2.0.0-good");
   await tryOn(id, noor);
-  expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
+  expect(await versionOf(noor)).toBe("2.0.0-good");
   await local.advance("2 minutes");
-  expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
+  expect(await versionOf(noor)).toBe("2.0.0-good");
   expect(await noor.page()).toBe("two");
-  expect((await milo.record())?.liveRuntime).toBe(first);
+  expect(await versionOf(milo)).toBe(first);
   // It keeps what it tries, also when somebody deploys it.
   await noor.deploy("one");
-  expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
+  expect(await versionOf(noor)).toBe("2.0.0-good");
 
   await give(id);
   await local.advance("2 minutes");
-  expect((await milo.record())?.liveRuntime).toBe("2.0.0-good");
+  expect(await versionOf(milo)).toBe("2.0.0-good");
   expect(await milo.page()).toBe("one");
 }, 60_000);
 
@@ -80,10 +97,10 @@ it("resumes a Runtime upgrade if the engine stops before answering", async () =>
   Object.assign(env, { ENGINE: { ...ENGINE, converge } });
   await tryOn(id, livia);
   await local.advance("2 minutes");
-  expect(await livia.record()).toMatchObject({
-    liveRuntime: "2.1.0-good",
-    refusedRuntime: null,
-    run: null,
+  expect(await view(livia)).toMatchObject({
+    runtime: "2.1.0-good",
+    upgrade: null,
+    working: null,
   });
   expect(await livia.page()).toBe("one");
 });
@@ -93,35 +110,30 @@ it("leaves a project as it was if a Runtime doesn't work, and stops after some f
   const [luca] = people;
   if (!luca) throw new Error("Nobody came.");
   for (const person of people) await person.deploy("one");
-  const before = (await luca.record())?.liveRuntime;
+  const before = await versionOf(luca);
   await publish(luca, "3.0.0-bad");
   // It starts, and can't prepare a release.
-  const works = globalThis.fetch;
-  onTestFinished(() => void vi.stubGlobal("fetch", works));
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const { url, headers } = new Request(input, init);
+  const recover = intercept(({ url, headers }) => {
     return url.endsWith("/deploy/prepare") && headers.get("Pakshi-Version") === "3.0.0-bad"
       ? Response.json({ refused: "This version is broken." }, { status: 422 })
-      : works(input, init);
+      : undefined;
   });
   await local.advance("2 minutes");
   const { id } = await openRuntime(luca, "3.0.0-bad");
   await give(id);
   await local.advance("5 minutes");
 
-  const records = await Promise.all(people.map(({ record }) => record()));
+  const sites = await Promise.all(people.map(view));
   expect(await Promise.all(people.map(findRuntime))).toEqual(people.map(() => before));
   // Four got it at the same time, and the fifth never.
-  expect(records.filter((record) => record?.refusedRuntime === "3.0.0-bad")).toHaveLength(4);
-  expect(records.every((record) => record?.run === null && record.wantedRuntime === before)).toBe(
-    true,
-  );
-  expect(await openRuntime(luca, "3.0.0-bad")).toMatchObject({
-    stopped: true,
+  expect(sites.filter(({ upgrade }) => upgrade?.version === "3.0.0-bad")).toHaveLength(4);
+  expect(sites.every((site) => site.working === null && site.runtime === before)).toBe(true);
+  expect(await release("3.0.0-bad")).toMatchObject({
+    isStopped: true,
     problem: expect.stringContaining("kept the version before"),
-    projectsWithIt: 0,
+    withIt: 0,
   });
-  vi.stubGlobal("fetch", works);
+  recover();
   expect(await luca.status()).toMatchObject({ refused: null, working: null });
   // Whoever deploys now isn't stopped by it.
   await luca.deploy("two");
@@ -131,22 +143,22 @@ it("leaves a project as it was if a Runtime doesn't work, and stops after some f
 it("gives no new Runtime to a project that is offline, and to it once it comes back", async () => {
   const greta = await invite("greta");
   await greta.deploy("one");
-  const before = (await greta.record())?.liveRuntime;
+  const before = await versionOf(greta);
   await publish(greta, "4.0.0-good");
   await local.advance("1 minute");
   await greta.takeOffline();
   await give((await openRuntime(greta, "4.0.0-good")).id);
   await local.advance("3 minutes");
-  expect(await greta.record()).toMatchObject({
-    run: null,
-    liveRuntime: before,
-    refusedRuntime: null,
+  expect(await view(greta)).toMatchObject({
+    working: null,
+    runtime: before,
+    upgrade: null,
   });
   expect(await greta.page()).toBeNull();
 
   await greta.bringBack();
   await local.advance("3 minutes");
-  expect((await greta.record())?.liveRuntime).toBe("4.0.0-good");
+  expect(await versionOf(greta)).toBe("4.0.0-good");
   expect(await greta.page()).toBe("one");
 });
 
@@ -155,7 +167,7 @@ it("skips projects whose release is too old for a version, and tells their leads
   const [edith] = people;
   if (!edith) throw new Error("Nobody came.");
   for (const person of people) await person.deploy("one");
-  const before = (await edith.record())?.liveRuntime;
+  const before = await versionOf(edith);
   for (const version of ["5.0.0-new", "6.0.0-new"]) {
     await publish(edith, version, {
       oldest: siteFormat + 1,
@@ -166,8 +178,11 @@ it("skips projects whose release is too old for a version, and tells their leads
     await expect(tryOn(id, edith)).rejects.toThrow("too old");
     await give(id);
     await local.advance("3 minutes");
-    expect(await openRuntime(edith, version)).toMatchObject({ stopped: false, problem: null });
-    expect(await edith.record()).toMatchObject({ liveRuntime: before, skippedRuntime: version });
+    expect(await release(version)).toMatchObject({ isStopped: false, problem: null });
+    expect(await view(edith)).toMatchObject({
+      runtime: before,
+      upgrade: { version, isTried: false },
+    });
   }
   const told = (await local.emails()).filter(({ subject }) =>
     subject.startsWith("edith-site needs a newer version"),

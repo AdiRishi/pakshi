@@ -1,10 +1,8 @@
 import { LeadNeeded, Refused } from "@repo/cloud-contract";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { openPerson } from "../../src/people/list";
-import { deleteProject } from "../../src/projects/wanted";
-import { site } from "../../src/site";
-import { before, type Invited, invite, local, outside } from "../cloud";
+import { before, intercept, type Invited, invite, join, local, outside } from "../cloud";
 
 const backup = crypto.randomUUID();
 const earlier = new Date("2026-12-01T09:00Z");
@@ -22,23 +20,16 @@ async function fill({ ask, params }: Invited, ...statements: readonly string[]) 
 }
 
 it("lets a developer import into a project, and only a lead copy or replace its data", async () => {
-  const [zahra, yusuf] = [await invite("zahra"), await invite("yusuf")];
-  const { params, teamId } = zahra;
-  await yusuf.visitor.run(() =>
-    site.system.data.memberships.create({
-      accountId: yusuf.accountId,
-      teamId,
-      role: "developer",
-    }),
-  );
+  const zahra = await invite("zahra");
+  const { params } = zahra;
+  const yusuf = await join(zahra, "yusuf@example.com", "developer");
   await zahra.deploy("one");
   expect(await zahra.ask((cloud) => cloud.data.planBackup({ params }))).toMatchObject({
     release: 1,
     secrets: { site: [], runtime: [] },
   });
-  const { headers } = await yusuf.ask((cloud) => cloud.data.openImportDoor({ params }));
-  // It opens nothing else, and least of all Studio.
-  expect(headers["Authorization"]).toMatch(/^Bearer import\./u);
+  const { url, headers } = await yusuf.ask((cloud) => cloud.data.openImportDoor({ params }));
+  expect((await fetch(`${url}/deploy/backup`, { headers })).status).toBe(404);
   const payload = { email: "me@example.com" };
   expect((await yusuf.ask((cloud) => cloud.data.signInLink({ params, payload }))).url).toContain(
     "zahra-site",
@@ -246,17 +237,16 @@ it("takes the records back once when two people want it at the same time", async
   expect((await thea.status()).rewind).toMatchObject({ id: second.id, undo: expect.any(Date) });
 });
 
-it("leaves the data of a project alone while it is deleted or offline", async () => {
-  const [rosa, quinn] = [await invite("rosa"), await invite("quinn")];
+it("finishes an interrupted rewind only after the site comes back online", async () => {
+  const rosa = await invite("rosa");
   await rosa.deploy("one");
-  await quinn.deploy("one");
   await outside({ history: earlier });
   const rewind = ({ ask, params }: typeof rosa) =>
     ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) }));
 
   // It is wanted, and right before it begins somebody takes the site offline.
   before("/deploy/database/moment", () => rosa.takeOffline());
-  await rewind(rosa).catch(() => {});
+  await rewind(rosa);
   await local.advance("3 minutes");
   expect(await rosa.page()).toBeNull();
   await expect(rewind(rosa)).rejects.toThrow("was taken offline");
@@ -267,10 +257,16 @@ it("leaves the data of a project alone while it is deleted or offline", async ()
     working: null,
     rewind: { to: earlier, undo: expect.any(Date), problem: null },
   });
+});
 
-  const project = await quinn.opened();
-  await quinn.visitor.run(() => deleteProject(project));
-  await expect(rewind(quinn)).rejects.toThrow("is deleted");
+it("refuses rewind, backup and import while a project is marked for deletion", async () => {
+  const quinn = await invite("quinn");
+  await quinn.deploy("one");
+  const { ask, params } = quinn;
+  await ask((cloud) => cloud.deletion.start({ params }));
+  await expect(
+    ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) })),
+  ).rejects.toThrow("is deleted");
   await expect(
     quinn.ask((cloud) => cloud.data.planBackup({ params: quinn.params })),
   ).rejects.toThrow("is deleted");
@@ -285,18 +281,15 @@ it("ends a rewind that fails only when today's records are back", async () => {
   await pablo.deploy("one");
   await outside({ history: earlier });
   // The records are taken back by then, and don't fit the site.
-  const works = globalThis.fetch;
-  onTestFinished(() => void vi.stubGlobal("fetch", works));
   let isBusy = false;
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const { url } = new Request(input);
+  const recover = intercept(({ url }) => {
     if (url.endsWith("/deploy/prepare")) {
       isBusy = true;
       return new Response("It is broken.", { status: 500 });
     }
     return isBusy && url.endsWith("/deploy/database/go")
       ? new Response("It is broken.", { status: 500 })
-      : works(input, init);
+      : undefined;
   });
   await ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) }));
   await local.advance("0 minutes");
@@ -311,7 +304,7 @@ it("ends a rewind that fails only when today's records are back", async () => {
     working: null,
     rewind: { to: earlier, undo: null, problem: expect.stringContaining("problem of its own") },
   });
-  vi.stubGlobal("fetch", works);
+  recover();
   await pablo.deploy("two");
   expect(await pablo.page()).toBe("two");
 });
