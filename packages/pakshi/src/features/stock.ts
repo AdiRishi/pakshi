@@ -61,6 +61,11 @@ export interface Stock {
     options: Input<SiteCall, "stock.receive_transfer">,
   ): Promise<Answer<"stock.receive_transfer">>;
   transfers(options: Input<SiteCall, "stock.transfers">): Promise<Answer<"stock.transfers">>;
+  reserve(options: Input<SiteCall, "stock.reserve">): Promise<Answer<"stock.reserve">>;
+  release(options: Input<SiteCall, "stock.release">): Promise<Answer<"stock.release">>;
+  reservations(
+    options: Input<SiteCall, "stock.reservations">,
+  ): Promise<Answer<"stock.reservations">>;
   components(which: Input<SiteCall, "stock.components">): Promise<Answer<"stock.components">>;
   setComponents(settings: Input<SiteCall, "stock.set_components">): Promise<void>;
   locations(): Promise<Answer<"stock.locations">>;
@@ -107,6 +112,9 @@ export const stockClient = ({ ask }: Scope): Stock => ({
   transfer: (options) => ask("stock.transfer", options),
   receiveTransfer: (options) => ask("stock.receive_transfer", options),
   transfers: (options) => ask("stock.transfers", options),
+  reserve: (options) => ask("stock.reserve", options),
+  release: (options) => ask("stock.release", options),
+  reservations: (options) => ask("stock.reservations", options),
   components: (which) => ask("stock.components", which),
   setComponents: (settings) => ask("stock.set_components", settings),
   locations: () => ask("stock.locations", {}),

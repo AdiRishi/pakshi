@@ -1,6 +1,8 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.stock.reserve": "Reserved stock",
+  "did.stock.release": "Released a stock reservation",
   "did.stock.transfer": "Sent stock to another location",
   "did.stock.receive_transfer": "Recorded a stock transfer receipt",
   "did.stock.save_location": "Saved a stock location",
@@ -57,6 +59,8 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.stock.reserve": "A réservé des articles",
+  "did.stock.release": "A libéré les articles réservés",
   "did.stock.transfer": "A envoyé des articles vers un autre site",
   "did.stock.receive_transfer": "A enregistré la réception d'un transfert",
   "did.stock.save_location": "A enregistré un lieu de stockage",

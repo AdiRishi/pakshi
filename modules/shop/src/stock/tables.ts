@@ -46,4 +46,11 @@ export const stockTables = [
   ) STRICT, WITHOUT ROWID`,
   `CREATE INDEX shop_transfers_by_item ON shop_transfer_lines(item,transfer)`,
   `CREATE INDEX shop_in_transit ON shop_transfer_lines(transfer) WHERE remaining>0`,
+  `CREATE TABLE shop_reservations (
+    id TEXT NOT NULL REFERENCES shop_stock_actions(once), item TEXT NOT NULL REFERENCES shop_items(id),
+    units INTEGER NOT NULL CHECK(units>0),until INTEGER NOT NULL,at INTEGER NOT NULL,by TEXT,released INTEGER,
+    PRIMARY KEY(id,item)
+  ) STRICT`,
+  `CREATE INDEX shop_reserved ON shop_reservations(item,until) WHERE released IS NULL`,
+  `CREATE INDEX shop_reservation_history ON shop_reservations(item,at)`,
 ];

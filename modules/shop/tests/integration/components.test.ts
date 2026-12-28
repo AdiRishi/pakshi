@@ -178,3 +178,26 @@ it("keeps a bundle off the packing slip until all its missing pieces arrive", as
     {},
   ]);
 });
+
+it("reserves the full kit for a business order and releases its components exactly once", async () => {
+  const { shop, stock, shirt, bundle, ben } = await kit();
+  const hold = { id: "phone", lines: [{ variant: bundle, units: 1 }], until: shop.now() + 60000 };
+  await shop.staff("stock.reserve", hold);
+  await shop.staff("stock.reserve", hold);
+  expect((await ben.add(shirt)).total).toEqual(pounds(0));
+  await expect(
+    shop.staff("stock.reserve", { ...hold, id: "second", lines: [{ variant: shirt, units: 1 }] }),
+  ).rejects.toMatchObject({ code: "full" });
+  await shop.staff("stock.release", { id: hold.id });
+  await shop.staff("stock.release", { id: hold.id });
+  await shop.staff("stock.reserve", hold);
+  expect((await ben.cart()).total).toEqual(pounds(2000));
+  await shop.staff("stock.reserve", { ...hold, id: "second" });
+  expect(await stock()).toMatchObject([{ held: 1 }, { held: 2 }, { sellable: 0 }]);
+  await shop.advance(60000);
+  expect(await stock()).toMatchObject([{ held: 0 }, { held: 0 }, { sellable: 1 }]);
+  expect(await shop.staff("stock.reservations", { item: shirt })).toMatchObject([
+    { id: "second", status: "expired", units: 1 },
+    { id: "phone", status: "released", units: 1 },
+  ]);
+});

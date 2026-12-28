@@ -15,6 +15,7 @@ import {
 import { createItem, inventoryItem, countLevel } from "../stock/levels.ts";
 import { readLocations, saveLocation } from "../stock/locations.ts";
 import { listStock, stockHistory, stockOf } from "../stock/read.ts";
+import { reserve, release, reservations } from "../stock/reservations.ts";
 import { stockThing, warningThing } from "../stock/thing.ts";
 import { transfer, receiveTransfer, transfers } from "../stock/transfers.ts";
 import { setWarnings } from "../stock/warnings.ts";
@@ -22,6 +23,9 @@ import { setWarnings } from "../stock/warnings.ts";
 const { operations } = defineModule(contract, {
   migrations: [],
   handlers: {
+    reserve,
+    release,
+    reservations,
     transfer,
     receive_transfer: receiveTransfer,
     transfers,

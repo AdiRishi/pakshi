@@ -129,6 +129,34 @@ const ofStock = { thing: "stock" } as const;
  */
 export const stock = contract("stock", {
   operations: {
+    reserve: operation({
+      says: "Hold every component in this basket together until a time in milliseconds since 1970. Use a fresh ID for each reservation.",
+      input: { id: once, until: Schema.Int, lines: things },
+      who: editing,
+      output: Schema.Void,
+    }),
+    release: operation({
+      says: "Release a business reservation early. Checkout holds belong to the order.",
+      input: { id: once },
+      who: editing,
+      output: Schema.Void,
+    }),
+    reservations: operation({
+      says: "Read the last 100 business reservations for this item, newest first.",
+      input: { item: Name },
+      who: editing,
+      reads: true,
+      output: Schema.Array(
+        Schema.Struct({
+          id: once,
+          at: Schema.Int,
+          by: Text,
+          units: Count,
+          until: Schema.Int,
+          status: Schema.Literals(["held", "expired", "released"]),
+        }),
+      ),
+    }),
     transfer: operation({
       says: "Send these pieces to another location. Stock in transit cannot be sold. Retry with the same ID.",
       input: { id: once, from: Name, to: Name, lines: Components, note },
