@@ -142,6 +142,7 @@ const find: FindProvider = (_site, title) => ({
   wantsAddress: false,
   renewals: title === "by_link" ? "by_link" : "automatic",
   refunds: true,
+  least: () => 30,
 });
 
 type BankChange = Partial<PaymentProvider>;

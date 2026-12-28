@@ -151,13 +151,18 @@ function OneProvider({ provider }: { provider: Provider }) {
   const text = useWords(words);
   const { language } = useUi();
   const { title, state, missing, said, noticesTo } = provider;
-  const currencies = new Intl.ListFormat(language).format(provider.currencies);
+  const list = new Intl.ListFormat(language);
   return (
     <>
       <p>
         <Mark tone={tones[state]}>{text.states[state]}</Mark>
       </p>
-      <p className="text-pretty">{text[state](currencies, title)}</p>
+      {provider.currencies.length > 0 && (
+        <p className="text-pretty">{text[state](list.format(provider.currencies), title)}</p>
+      )}
+      {provider.untaken.length > 0 && (
+        <p className="text-pretty">{text.untaken(list.format(provider.untaken), title)}</p>
+      )}
       <Missing keys={missing} notices={text.notices(title)} noticesTo={noticesTo} />
       {said && <p className="text-muted-foreground wrap-anywhere">{text.said(said)}</p>}
     </>
@@ -187,7 +192,7 @@ function Missing({ keys, notices, noticesTo }: MissingProps) {
       </ol>
       <p className="text-pretty">{text.missingNext}</p>
       {noticesTo && (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <p className="text-pretty">{notices}</p>
           <CopyText text={noticesTo} label={text.copyAddress} />
         </div>

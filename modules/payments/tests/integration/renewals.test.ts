@@ -158,7 +158,7 @@ it("gives a free month once, also to somebody who stops and starts again", async
   await booksAgree(site);
 });
 
-it("emails a link after a free month if the provider can't keep a card for nothing", async () => {
+it("emails one link after a free month if the provider can't keep a card for nothing", async () => {
   const site = await openSite({ bankIs: warnsFirst });
   const asha = browserOf(site, "asha");
   const { url } = await asha.start({ ...club, first: money(0) });
@@ -169,6 +169,9 @@ it("emails a link after a free month if the provider can't keep a card for nothi
   await asha.payAt(url);
   await site.advanceTo(at("2027-04-08T09:00"));
   expect(site.emails.at(-1)?.subject).toBe("Time to pay: The club");
+  expect(await asha.plans()).toMatchObject([{ renewal: "by_link" }]);
+  await asha.payAt(linkIn(site));
+  expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
   await booksAgree(site);
 });
 

@@ -443,3 +443,63 @@ it("shows the paid end of a held renewal on the membership and the buyer's accou
     memberships: [held],
   });
 });
+
+it("doesn't take money from earlier keys as proof that people can pay with the present ones", async () => {
+  const site = await openSite();
+  await browserOf(site, "asha").buy({ title: "Pottery course", amount: 12_000 });
+  const paidAt = site.now();
+  const lastIn = async (currency: string) =>
+    (await site.staff("money.methods", {})).find((one) => one.currency === currency)?.lastPaidAt;
+  expect(await lastIn("GBP")).toBe(paidAt);
+  expect(await lastIn("INR")).toBeNull();
+  site.useAccount("second");
+  expect(await lastIn("GBP")).toBeNull();
+});
+
+it("starts nothing in a currency that the owner's account doesn't take, although its keys work", async () => {
+  const taken = new Set(["GBP", "INR"]);
+  const site = await openSite({ bankIs: { takes: (currency) => taken.has(currency) } });
+  const { id: earlier } = await site.staff("money.ask", {
+    title: "Violin, November",
+    amount: money(150_000, "INR"),
+    buyer: { name: null, email },
+    language: null,
+    due: "2027-03-20",
+    sends: false,
+    once: "earlier",
+  });
+  taken.delete("INR");
+  const providers = await site.staff("money.providers", {});
+  expect(providers.find(({ title }) => title === "pretend")).toEqual({
+    title: "pretend",
+    state: "ready",
+    currencies: ["GBP"],
+    untaken: ["INR"],
+    missing: [],
+    said: null,
+    noticesTo: null,
+  });
+  const bill = (currency: string) =>
+    site.staff("money.ask", {
+      title: "Violin, December",
+      amount: money(150_000, currency),
+      buyer: { name: null, email },
+      language: null,
+      due: "2027-03-20",
+      sends: false,
+      once: currency,
+    });
+  const refused = {
+    code: "cannot_pay",
+    message: expect.stringContaining("Nobody can pay online in INR"),
+  };
+  await expect(bill("INR")).rejects.toMatchObject(refused);
+  await expect(
+    browserOf(site, "asha").start({ title: "Pottery", amount: 90_000, currency: "INR" }),
+  ).rejects.toMatchObject(refused);
+  await bill("GBP");
+  expect((await site.staff("money.payments", { ...all, limit: 5 })).items).toHaveLength(2);
+  const cash = { way: "cash", day: "2027-03-10", buyer: null, checked: false } as const;
+  await site.staff("money.record", { payment: earlier, ...cash });
+  expect(await site.staff("money.payment", { id: earlier })).toMatchObject({ standing: "paid" });
+});

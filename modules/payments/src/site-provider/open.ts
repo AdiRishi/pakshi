@@ -7,17 +7,20 @@ import * as Redacted from "effect/Redacted";
 import { accountNamed, hashedAccount } from "../provider-tools/account.ts";
 import { ProviderUnclear } from "../provider/index.ts";
 import { type FindProvider, noticesTo } from "../providers.ts";
-import { siteProvider } from "./site-provider.ts";
+import { chargingOf, leastOf, siteProvider } from "./site-provider.ts";
 
 /** What staff read about a provider by another author. `null` if the site doesn't bring it. */
 export const findSiteProvider: FindProvider = (site, name) => {
   const about = sitePaymentProvider(site, name);
   if (!about) return null;
+  const { renewals } = about;
   return {
     title: about.title,
     settings: about.secrets,
     wantsAddress: about.notices !== undefined,
-    renewals: about.renewals ? "automatic" : "by_link",
+    renewals: renewals ? "automatic" : "by_link",
+    ...(renewals && { charging: chargingOf(renewals) }),
+    least: leastOf(about),
     refunds: about.refunds,
   };
 };

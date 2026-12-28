@@ -4,6 +4,7 @@ import { WireMoney } from "@repo/definition/schema";
 import { contract, operation, pageOf, sortedListing, Steps } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { mandateMethods } from "../provider/provider.ts";
 import { ways } from "../rules/by-hand.ts";
 import { Subscription } from "./index.ts";
 
@@ -14,6 +15,11 @@ const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String 
 const Buyer = Schema.Struct({ name: Text, email: Text });
 /** It was paid with test keys, so no real money moved. */
 const isTest = Schema.Boolean;
+/**
+ * Whether the buyer can allow later charges when nothing is due at the start. Otherwise they pay the
+ * first amount through a link, and allow the later ones with that.
+ */
+const savesForNothing = Schema.Boolean;
 /** What access opens in each collection: IDs, or "all". */
 const Opens = Schema.NullOr(OpensItems);
 
@@ -721,6 +727,8 @@ export const money = contract("money", {
         Schema.Struct({
           title: Schema.String,
           currencies: Schema.Array(Schema.String),
+          /** Those that the site names and the owner's account doesn't take. Nobody can pay online in them. */
+          untaken: Schema.Array(Schema.String),
           state: Schema.Literals([
             "ready",
             "test",
@@ -741,6 +749,39 @@ export const money = contract("money", {
       who: reading,
       reads: true,
       waits: true,
+    }),
+    methods: operation({
+      says: "What people can pay with in each currency of the site, who takes renewals, and when money last arrived. `money.providers` says whether it works now.",
+      input: {},
+      output: Schema.Array(
+        Schema.Struct({
+          currency: Schema.String,
+          /** The title in `money.providers`. */
+          provider: Schema.String,
+          /** Less than this can't be paid. */
+          least: WireMoney,
+          /** Who takes the money for each renewal of a subscription. */
+          renewals: Schema.Union([
+            /** They pay each one through a link. */
+            Schema.Struct({ by: Schema.Literal("buyer") }),
+            Schema.Struct({ by: Schema.Literal("provider"), savesForNothing }),
+            Schema.Struct({
+              by: Schema.Literal("pakshi"),
+              savesForNothing,
+              /** Above it, the buyer pays through a link. */
+              most: Schema.NullOr(WireMoney),
+              /** What the buyer can allow it with, if they choose. */
+              methods: Schema.Array(Schema.Literals(mandateMethods)),
+            }),
+          ]),
+          /** Otherwise staff give money back at the provider and write it down. */
+          refunds: Schema.Boolean,
+          /** The last payment that arrived with the account whose keys Pakshi has. */
+          lastPaidAt: Schema.NullOr(Time),
+        }),
+      ),
+      who: reading,
+      reads: true,
     }),
     payouts: operation({
       says: "What the payment companies paid into the bank account in a time, for each currency. They say it once a day. Tests stay out.",

@@ -1,3 +1,4 @@
+import { decimalsOf } from "@repo/definition/values";
 import { type PaymentProvider, ProviderRefused } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -17,6 +18,7 @@ export const about = {
   /** Pakshi has no way to give it the address for notices. */
   wantsAddress: true,
   renewals: renewals.kind,
+  least: () => least,
   refunds: false,
 };
 
@@ -30,13 +32,15 @@ export function make(keys: MipsSettings): PaymentProvider {
     .toUpperCase()
     .split(/[\s,]+/u)
     .filter(Boolean);
+  const takes = (currency: string) => decimalsOf(currency) === 2 && currencies.includes(currency);
   return {
     name: "mIPS",
     account: `${Redacted.value(keys.MIPS_MERCHANT_ID)}/${Redacted.value(keys.MIPS_ENTITY_ID)}`,
-    least: () => least,
+    least: about.least,
+    takes,
     renewals,
     refunds: about.refunds,
-    ...checkouts(api, currencies),
+    ...checkouts(api, takes),
     charge: () => new ProviderRefused({ message: "With mIPS the buyer makes every payment." }),
     lookCharge: () => Effect.succeed(null),
     forget: () => Effect.void,

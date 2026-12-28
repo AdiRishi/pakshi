@@ -162,8 +162,20 @@ const oneLocation = createRoute({
 const ways = createRoute({
   getParentRoute: () => root,
   path: "ways",
-  component: lazyPage(() => import("./ways/ways-page.tsx"), "WaysPage"),
   staticData: { isHere: isPageHere.ways },
+});
+
+const allWays = createRoute({
+  getParentRoute: () => ways,
+  path: "/",
+  component: lazyPage(() => import("./ways/methods-page.tsx"), "MethodsPage"),
+});
+
+const cash = createRoute({
+  getParentRoute: () => ways,
+  path: "cash",
+  component: lazyPage(() => import("./ways/cash-page.tsx"), "CashPage"),
+  staticData: { isHere: ({ site, can }) => site.shop !== null && can("settings.edit") },
 });
 
 const invoices = createRoute({
@@ -313,7 +325,7 @@ export const settingsRoute = root.addChildren([
   connections,
   languages,
   invoices.addChildren([issuers, newIssuer, oneIssuer]),
-  ways,
+  ways.addChildren([allWays, cash]),
   tax.addChildren([taxPlaces, taxPlace.addChildren([taxRates, taxRate, newTaxKind])]),
   locations.addChildren([allLocations, newLocation, oneLocation]),
   markets.addChildren([allMarkets, newMarket, oneMarket]),

@@ -12,25 +12,29 @@ import {
   useFormat,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { api, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
-import { useBackToSettings } from "../back.tsx";
 import { deliveriesQuery, type Delivery } from "../delivery/data.ts";
 import { waysQuery } from "./data.ts";
 import { words } from "./words.ts";
 
 type Cash = Answer<"ways_to_pay.get">["cash"];
 
-/** How buyers can pay beside the page of the provider. */
-export function WaysPage() {
+/** Whether buyers can pay whoever brings the order, and on which terms. */
+export function CashPage() {
   const text = useWords(words);
   const ways = useQuery(waysQuery);
   const deliveries = useQuery(deliveriesQuery);
   return (
-    <Page title={text.title} back={useBackToSettings()} saving={{ done: text.done }}>
+    <Page
+      title={text.cash}
+      back={{ label: text.title, link: <Link to="/settings/ways" /> }}
+      saving={{ done: text.done }}
+    >
       <Loaded from={ways}>
         {({ cash }) => (
           <Loaded from={deliveries}>
@@ -75,7 +79,7 @@ function CashForm({ cash, deliveries }: { cash: Cash; deliveries: readonly Deliv
   return (
     <div className="max-w-xl">
       <Form form={form}>
-        <Fields title={text.cash} description={text.cashWhy}>
+        <Fields title={text.terms} description={text.cashWhy}>
           <SwitchField label={text.isOn} hint={text.isOnHint} {...form.field("isOn")} />
           {form.values.isOn && (
             <>
