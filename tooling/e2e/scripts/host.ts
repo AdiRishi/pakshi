@@ -159,13 +159,17 @@ async function clean() {
   );
 }
 
-const projectFolder = join(root, "examples/starter");
+const projectFolder = join(root, "apps/create-pakshi/dist/template");
 await using temp = await mkdtempDisposable(join(tmpdir(), "host-"));
 const folder = join(temp.path, "site");
 await mkdir(folder);
 for (const file of ["package.json", "src", "tsconfig.json", "vite.config.ts"])
   await cp(join(projectFolder, file), join(folder, file), { recursive: true });
-await symlink(join(projectFolder, "node_modules"), join(folder, "node_modules"), "junction");
+await symlink(
+  join(root, "examples/starter/node_modules"),
+  join(folder, "node_modules"),
+  "junction",
+);
 const command = async (args: string[], input = "", program = cli, interrupt = false) => {
   console.info(interrupt ? "Stopping the update after the engine" : `Running pakshi ${args[0]}`);
   const child = spawn(process.execPath, [program, ...args, "--json"], {
