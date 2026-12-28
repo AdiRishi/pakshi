@@ -20,9 +20,9 @@ export function Bars({ title, items, format }: BarsProps) {
               <span className="min-w-0 truncate">{label}</span>
               <span className="tabular-nums">{format(value)}</span>
             </span>
-            <span aria-hidden className="bg-muted h-2">
+            <span aria-hidden className="bg-muted h-1 overflow-hidden rounded-full">
               <span
-                className="bg-foreground block h-full"
+                className="bg-primary block h-full rounded-full"
                 style={{ width: `${(Math.max(0, value) / highest) * 100}%` }}
               />
             </span>

@@ -9,6 +9,7 @@
 @import "./page/editor-page.css" layer(components);
 @import "./table/table.css" layer(components);
 @import "./calendar/calendar.css" layer(components);
+@import "./charts/chart.css" layer(components);
 @import "./print/print.css" layer(components);
 
 /* The classes in these files, wherever the app itself is. */

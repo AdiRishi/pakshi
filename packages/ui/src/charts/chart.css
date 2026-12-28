@@ -1,0 +1,28 @@
+.ui-chart {
+  --ts-chart-tooltip-background: var(--ui-background);
+  --ts-chart-tooltip-color: var(--ui-foreground);
+  --ts-chart-tooltip-border: 1px solid var(--ui-border);
+  --ts-chart-tooltip-border-radius: var(--ui-radius);
+  --ts-chart-tooltip-shadow: var(--ui-shadow);
+  --ts-chart-tooltip-font: 400 0.8125rem/1.4 var(--ui-font-sans);
+  --ts-chart-tooltip-padding: 0.375rem 0.625rem;
+
+  svg[role="img"] {
+    border-radius: var(--ui-radius);
+    /* A finger that moves up or down still scrolls the page. */
+    touch-action: pan-y;
+
+    /* A tap also moves the focus here. Only the keyboard needs to see it. */
+    &:focus {
+      outline: none;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ui-ring);
+      outline-offset: 4px;
+    }
+  }
+}
+
+.ui-chart-gap {
+  background: repeating-linear-gradient(135deg, var(--ui-edge) 0 2px, transparent 2px 6px);
+}
