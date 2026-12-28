@@ -263,7 +263,16 @@ export function withLanguageOf(
   collection: Collection,
   draft: Draft,
   earlier: Draft,
-  { language, languages }: { readonly language: string; readonly languages: Languages },
+  {
+    language,
+    languages,
+    seen = {},
+  }: {
+    readonly language: string;
+    readonly languages: Languages;
+    /** What visitors read in this language, if the earlier draft is the one that is online. */
+    readonly seen?: Stored | undefined;
+  },
 ): Draft {
   const fields = Object.entries(fieldsOf(collection.definition)).map(
     ([name, field]) => [keyOf(name, field), field] as const,
@@ -288,11 +297,17 @@ export function withLanguageOf(
     delete own[wordsKey];
     if (!differsByLanguage(field)) continue;
     const value = read(earlier, key, field);
+    // What was shared before a field was translated only counts for the first language. The others may
+    // have gone online with it, and only what visitors read says so.
+    const live = seen[key] ?? null;
     if (isTranslated(field)) {
+      const wasShared = (earlier.shared[key] ?? null) !== null && live !== null;
       if (value !== undefined) own[key] = value;
+      else if (wasShared) own[key] = live;
       continue;
     }
-    const words = divideWords(field, value ?? null, keyOf, was[wordsKey]).own;
+    const known = live === null ? was[wordsKey] : divideWords(field, live, keyOf).own;
+    const words = divideWords(field, value ?? null, keyOf, known).own;
     if (words.length) own[wordsKey] = words;
   }
   return {

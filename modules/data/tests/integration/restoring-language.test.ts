@@ -174,3 +174,40 @@ it("asks nobody to publish English again when French takes a course out after su
     { title: "Portes ouvertes", courses: [{ ...boats, name: "Bateaux" }] },
   ]);
 });
+
+it("reads the words that French visitors still see in sections, and none that they never saw", async () => {
+  const lessons = (more: { readonly translated?: true }): Fields[string] => ({
+    kind: "blocks",
+    types: {
+      course: {
+        lessons: {
+          kind: "list",
+          fields: { name: { ...shared, ...more }, note: { ...shared, optional: true, ...more } },
+        },
+      },
+    },
+  });
+  const course = (name: string | null, note: string | null) => [
+    { id: "a", type: "course", lessons: [{ id: "a1", name, note }] },
+  ];
+  const optional = { ...words, optional: true } as const;
+  const page = await openPage({ sections: lessons({}), motto: { ...shared, optional: true } });
+  await page.first({ sections: course("Knots", "Bring rope"), motto: "Row well" });
+  await page.publish("en", "fr");
+
+  await page.release({ sections: lessons({ translated: true }), motto: optional });
+  await page.save("en", { sections: course("Sails", null) });
+  await page.publish("en");
+  expect(await page.online()).toMatchObject([
+    { sections: course("Sails", null), motto: "Row well" },
+    { sections: course("Knots", "Bring rope"), motto: "Row well" },
+  ]);
+
+  // The version of French still has the old motto beside it, which was only ever English since.
+  await page.save("fr", { sections: course("Noeuds", null) });
+  await page.publish("fr");
+  expect(await page.online()).toMatchObject([
+    { sections: course("Sails", null), motto: "Row well" },
+    { sections: course("Noeuds", null), motto: null },
+  ]);
+});

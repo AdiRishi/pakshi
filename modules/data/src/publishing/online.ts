@@ -1,8 +1,13 @@
+import { isSameEverywhere } from "@repo/definition";
+import { textOf } from "@repo/fields";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { columnsOf, readSaved, valuesIn as valuesOfRow } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
+import type { Collection } from "../schema/layout.ts";
+import { identifier } from "../schema/text.ts";
 import { Draft, emptyDraft, type EntryName } from "./draft.ts";
 import { withLanguageOf } from "./values-in.ts";
 
@@ -16,6 +21,40 @@ interface OnlineIn extends EntryName {
 const shared = "";
 const Version = Schema.Struct({ entry: Schema.Int, language: Schema.String, draft: DraftText });
 const readVersions = rowsOf(Version);
+
+/** What visitors read of these entries, with one query for each collection. */
+const readSeen = Effect.fnUntraced(function* (
+  entries: readonly OnlineIn[],
+  collections: ReadonlyMap<string, Collection>,
+) {
+  const { sql } = yield* Database;
+  const keyOf = ({ collection, id }: EntryName, language: string) =>
+    JSON.stringify([collection, id, language]);
+  const found = yield* Effect.forEach(
+    Map.groupBy(entries, ({ collection }) => collection),
+    Effect.fnUntraced(function* ([name, those]) {
+      const collection = collections.get(name);
+      if (!collection || isSameEverywhere(collection.definition)) return [];
+      const ids = those.map(({ id }) => id);
+      const rows = yield* readSaved(
+        sql.unsafe(
+          `SELECT ${columnsOf(collection, "e", true, () => false)} FROM ${identifier(collection.table)} e
+            WHERE e.id IN (SELECT value FROM json_each(?))`,
+          [JSON.stringify(ids)],
+        ),
+      );
+      return rows.map((row) => {
+        const entry = { collection: name, id: textOf(row["id"] ?? null) };
+        return [
+          keyOf(entry, textOf(row["language"] ?? null)),
+          valuesOfRow(collection, row),
+        ] as const;
+      });
+    }),
+  );
+  const seen = new Map(found.flat());
+  return (entry: EntryName, language: string) => seen.get(keyOf(entry, language));
+});
 
 interface Published {
   /** As the versions have it. What Pakshi compares a draft with was made from this. */
@@ -43,14 +82,19 @@ const readAllPublished = Effect.fnUntraced(function* (entries: readonly OnlineIn
   const found = Map.groupBy(versions, ({ entry }) => entry);
   const collections = yield* Collections.all;
   const { languages: known } = (yield* Call).release.definition;
-  return entries.map(({ collection: name, languages }, entry): Published => {
+  const seenIn = yield* readSeen(entries, collections);
+  return entries.map(({ collection: name, id, languages }, entry): Published => {
     const draftOf = new Map(found.get(entry)?.map(({ language, draft }) => [language, draft]));
     const kept = asDraft(draftOf, languages);
     const collection = collections.get(name);
     const online = languages.reduce((draft, language) => {
       const version = draftOf.get(language);
       return collection && version
-        ? withLanguageOf(collection, draft, version, { language, languages: known })
+        ? withLanguageOf(collection, draft, version, {
+            language,
+            languages: known,
+            seen: seenIn({ collection: name, id }, language),
+          })
         : draft;
     }, kept);
     return { kept, online };
