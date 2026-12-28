@@ -561,3 +561,30 @@ it("holds a delivery with a lost response even if the queue replays it", async (
     { state: "uncertain", attempts: 1 },
   ]);
 });
+
+it("shows an outstanding handoff without reporting a failure while the provider is answering", async () => {
+  const started = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<EmailSendResult>();
+  const site = await openSite({
+    binding: {
+      send: () => {
+        started.resolve();
+        return reply.promise;
+      },
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  const work = site.deliverAll();
+  await started.promise;
+  try {
+    expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+      { state: "queued", attempts: 1, trouble: null },
+    ]);
+  } finally {
+    reply.resolve({ messageId: "receipt-3" });
+    await work;
+  }
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "accepted", attempts: 1, trouble: null },
+  ]);
+});

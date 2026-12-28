@@ -30,7 +30,7 @@ export const standing = Effect.gen(function* () {
   const [last] = yield* readLast(sql`SELECT
     (SELECT max(updated_at) FROM email_attempts WHERE sender = ${address ?? null}
       AND state IN ('accepted', 'captured')) AS sentAt, trouble, says
-    FROM email_attempts WHERE sender = ${address ?? null}
+    FROM email_attempts WHERE sender = ${address ?? null} AND state <> 'sending'
     ORDER BY updated_at DESC, number DESC LIMIT 1`);
   const { sentAt = null, trouble = null, says = null } = last ?? {};
   const connected = yield* (yield* Delivery).state;

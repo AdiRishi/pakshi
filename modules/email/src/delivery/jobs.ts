@@ -21,6 +21,7 @@ import {
   type DeliveryRefused,
   DeliveryUncertain,
 } from "./delivery.ts";
+import { providerTimeout } from "./history.ts";
 
 export const deliverJob = job("email.deliver", {
   /** Names this email to one person, also when the job runs twice. */
@@ -63,13 +64,18 @@ const readAttempt = rowsOf(Schema.Struct({ number: Schema.Int }));
 const writeSaid = Schema.encodeSync(Schema.fromJsonString(SaidSchema));
 
 const markTrouble = Effect.fnUntraced(function* (
-  error: DeliveryRefused | DeliveryFailed,
+  error: DeliveryRefused | DeliveryFailed | DeliveryUncertain,
   number: number,
 ) {
   const { sql } = yield* Database;
   const about = error._tag === "DeliveryRefused" ? error.about : "service";
-  const state = error._tag === "DeliveryRefused" ? "refused" : "retrying";
-  const says = about === "reader" || !error.says ? null : writeSaid(error.says);
+  const state = {
+    DeliveryRefused: "refused",
+    DeliveryFailed: "retrying",
+    DeliveryUncertain: "uncertain",
+  }[error._tag];
+  const why = error._tag === "DeliveryUncertain" ? forStaff.said("uncertain") : error.says;
+  const says = about === "reader" || !why ? null : writeSaid(why);
   yield* sql`UPDATE email_attempts SET state = ${state}, updated_at = ${yield* Clock.currentTimeMillis},
     trouble = ${about}, says = ${says} WHERE number = ${number}`;
 });
@@ -108,7 +114,7 @@ export const deliver = Effect.fn("email.deliver")(
     const { sql } = yield* Database;
     const { definition: site } = (yield* Call).release;
     const [queued] = yield* readBrand(sql`SELECT brand,
-      EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id} AND state = 'uncertain') AS uncertain
+      EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id} AND state IN ('sending', 'uncertain')) AS uncertain
       FROM email_deliveries WHERE id = ${id} AND skipped_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
         AND state IN ('accepted', 'captured'))`);
@@ -139,24 +145,24 @@ export const deliver = Effect.fn("email.deliver")(
     }
     // A lost response or an interrupted worker cannot prove that the provider rejected this attempt.
     const [attempt] = yield* readAttempt(sql`INSERT INTO email_attempts
-      (delivery, sender, updated_at, state, missing_files, trouble)
-      SELECT ${id}, ${from.address}, ${yield* Clock.currentTimeMillis}, 'uncertain',
-        ${attached.length - attachments.length}, 'service'
+      (delivery, sender, updated_at, state, missing_files)
+      SELECT ${id}, ${from.address}, ${yield* Clock.currentTimeMillis}, 'sending',
+        ${attached.length - attachments.length}
       WHERE NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
-        AND state IN ('accepted', 'captured', 'uncertain')) RETURNING number`);
+        AND state IN ('accepted', 'captured', 'sending', 'uncertain')) RETURNING number`);
     if (!attempt) return;
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
     const reference = yield* delivery.deliver(sending).pipe(
       Effect.timeoutOrElse({
-        duration: until === null ? "1 minute" : "5 seconds",
+        duration: until === null ? providerTimeout : "5 seconds",
         orElse: () =>
           Effect.fail(
             new DeliveryUncertain({ message: "The email service didn't answer in time." }),
           ),
       }),
-      Effect.catchTag("DeliveryUncertain", () => hold),
       Effect.tapError((error) => markTrouble(error, attempt.number)),
       Effect.catchTags({
+        DeliveryUncertain: () => hold,
         DeliveryRefused: ({ message, says }) =>
           Effect.fail(new Refusal({ code: "invalid", message, says })),
         DeliveryFailed: Effect.die,
