@@ -22,15 +22,20 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
   const cell = ({ id, title }: Row) => {
     if (!isKnown) return error ? text.unknown : "";
     const own = byProduct.get(id) ?? [];
-    const found = forBuyers(own, market ? [market] : markets);
+    const here = market ? [market] : markets;
+    const found = forBuyers(own, here);
     if (found.kind === "unpublished")
       return <span className="text-muted-foreground">{text.unpublished}</span>;
     if (found.kind === "blocked") {
-      const { by, item } = found;
+      const { by, isUnpriced, item } = found;
+      const says = [
+        text.reasons[by],
+        ...(isUnpriced && by !== "unpriced" ? [text.notIn(here.map(marketName))] : []),
+      ].join(", ");
       const stock = own.find((one) => one.isPublished && one.stock.item === item)?.stock;
       return (
         <span className="grid justify-items-start gap-0.5">
-          <Mark tone={by === "held" ? "waiting" : "bad"}>{text.reasons[by]}</Mark>
+          <Mark tone={by === "held" && !isUnpriced ? "waiting" : "bad"}>{says}</Mark>
           {stock && canCount && by !== "unpriced" && by !== "several" && (
             <span className="relative z-1 text-sm">
               <StockLink stock={stock}>

@@ -39,6 +39,8 @@ export type ForBuyers =
   | {
       readonly kind: "blocked";
       readonly by: Shortage | "unpriced" | "several";
+      /** No variant has a price in any of the markets, so stock alone doesn't help. */
+      readonly isUnpriced: boolean;
       readonly item: string | null;
     };
 
@@ -55,17 +57,21 @@ export function forBuyers(all: readonly Seen[], markets: readonly Market[]): For
       of: variants.length,
       unpriced: markets.filter(({ id }) => !variants.some(({ pricedIn }) => pricedIn.includes(id))),
     };
+  const unpriced = variants.filter(({ pricedIn }) => !isHere(pricedIn));
+  const isUnpriced = unpriced.length === variants.length;
   const reasons = new Set(
     variants.map(({ stock }) => (stock.state === "available" ? "unpriced" : stock.state)),
   );
   const items = new Set(
     variants.flatMap(({ stock }) => (stock.state === "available" ? [] : stock.item)),
   );
-  const [by = "several", ...others] = reasons;
+  const [by = "several"] = reasons;
+  const isMixed = reasons.size > 1 || (unpriced.length > 0 && !isUnpriced);
   const [item = null, ...more] = items;
   return {
     kind: "blocked",
-    by: others.length ? "several" : by,
-    item: others.length || more.length ? null : item,
+    by: isMixed ? "several" : by,
+    isUnpriced,
+    item: isMixed || more.length ? null : item,
   };
 }
