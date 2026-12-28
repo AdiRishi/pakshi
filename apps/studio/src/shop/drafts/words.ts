@@ -7,6 +7,7 @@ export const words = inLanguages({
     hold: "Save and hold stock",
     held: (until: string) => `Stock held until ${until}`,
     saved: "Draft saved",
+    recovered: "The earlier save went through. Check the saved draft before making more changes.",
     help: "Saving reserves stock and checks the price. The buyer hears nothing until you confirm the order.",
     expired:
       "The stock hold expired. Save the draft again to check availability and reserve the items.",
@@ -68,6 +69,7 @@ export const words = inLanguages({
     hold: "Enregistrer et réserver le stock",
     held: (until) => `Stock réservé jusqu’au ${until}`,
     saved: "Brouillon enregistré",
+    recovered: "Le premier enregistrement a abouti. Vérifiez le brouillon avant de le modifier.",
     help: "L’enregistrement réserve le stock et vérifie le prix. L’acheteur ne reçoit rien avant votre confirmation.",
     expired:
       "La réservation a expiré. Enregistrez le brouillon à nouveau pour vérifier et réserver les articles.",

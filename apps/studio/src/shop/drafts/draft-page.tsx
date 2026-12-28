@@ -213,9 +213,11 @@ function Summary({ draft }: { draft: Draft }) {
       aside={
         <>
           <Customer draft={draft} />
-          <Section title={text.quote}>
-            <Amounts quote={quote} cash={cash} />
-          </Section>
+          {state !== "cancelled" && (
+            <Section title={text.quote}>
+              <Amounts quote={quote} cash={cash} />
+            </Section>
+          )}
         </>
       }
     >

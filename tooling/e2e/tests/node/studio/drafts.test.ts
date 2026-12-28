@@ -3,22 +3,46 @@ import { it } from "vitest";
 
 import { addJumper, openStudio, staff } from "./school";
 
-it("keeps the deposit and shows the revised balance after a price change during review", async () => {
-  const { product, medium } = await addJumper("Field coat", 3);
+async function prepareDraft(productName: string, buyer: string) {
   const page = await openStudio({ width: 390, height: 844 });
   await page.goto(new URL("/studio/orders", page.url()).href);
   await page.getByRole("link", { name: "Draft order" }).click();
   await page.getByRole("combobox", { name: "Add an item" }).click();
-  await page.getByRole("option", { name: /Field coat, M/u }).click();
-  await page.getByRole("radio", { name: /Deposit by link/u }).click();
-  await page.getByRole("textbox", { name: "Deposit amount" }).fill("5");
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Sophie Bell");
-  await page.getByRole("textbox", { name: "Email" }).fill("sophie@home.example");
+  await page.getByRole("option", { name: productName + ", M" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(buyer);
+  await page.getByRole("textbox", { name: "Email" }).fill(buyer.split(" ")[0] + "@home.example");
   await page.getByRole("combobox", { name: "Delivery" }).click();
   await page.getByRole("option", { name: "Royal Mail" }).click();
   await page.getByRole("textbox", { name: "Street and number" }).fill("1 Mill Street");
   await page.getByRole("textbox", { name: "Town or city" }).fill("Leeds");
   await page.getByRole("textbox", { name: "Postcode" }).fill("LS1 1AA");
+  return page;
+}
+
+it("finds the reserved draft when the first save reply gets lost", async () => {
+  await addJumper("Oxford shirt", 1);
+  const page = await prepareDraft("Oxford shirt", "Nora Hill");
+  await page.route("**/staff/call", async (route) => {
+    if (!route.request().postData()?.includes('"orders.save_draft"')) return route.continue();
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await expect(page.getByRole("link", { name: "Review payment link" })).toBeVisible();
+  const { items } = await staff.call("orders.list", {
+    show: "drafts",
+    search: "Nora",
+    limit: 5,
+    cursor: null,
+  });
+  expect(items).toMatchObject([{ buyer: { name: "Nora Hill" } }]);
+});
+
+it("keeps the deposit and shows the revised balance after a price change during review", async () => {
+  const { product, medium } = await addJumper("Field coat", 3);
+  const page = await prepareDraft("Field coat", "Sophie Bell");
+  await page.getByRole("radio", { name: /Deposit by link/u }).click();
+  await page.getByRole("textbox", { name: "Deposit amount" }).fill("5");
   await page.getByRole("button", { name: "Save and hold stock" }).press("Enter");
   await page.getByRole("link", { name: "Review payment link" }).press("Enter");
   const send = page.getByRole("button", { name: "Send link for £5.00" });

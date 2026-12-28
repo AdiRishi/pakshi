@@ -1,4 +1,5 @@
 import { describeThing, nameOfThing } from "@repo/definition/values";
+import { StaffCallFailed, StaffRefusal } from "@repo/staff-client";
 import {
   AddressField,
   Button,
@@ -13,6 +14,7 @@ import {
   RadioField,
   SelectField,
   TextField,
+  toast,
   useForm,
   type Found,
 } from "@repo/ui";
@@ -91,6 +93,17 @@ function Editor({ markets, draft }: { markets: readonly Market[]; draft?: Draft 
   const call = useOrderCall();
   const ways = useQuery(waysQuery);
   const [id] = useState(() => draft?.id ?? crypto.randomUUID());
+  const uncertain = useRef(false);
+  const findPrevious = async () => {
+    try {
+      await api.call("orders.draft", { id });
+      return true;
+    } catch (error) {
+      if (!(error instanceof StaffRefusal && error.code === "not_found")) throw error;
+      uncertain.current = false;
+      return false;
+    }
+  };
   const main = markets.find(({ id }) => id === usualMarket);
   const form = useForm<Values>({
     saved: {
@@ -122,30 +135,19 @@ function Editor({ markets, draft }: { markets: readonly Market[]; draft?: Draft 
     }),
     save: (values) =>
       atFields(async () => {
-        const {
-          items,
-          name,
-          email,
-          phone,
-          accountId,
-          market,
-          language,
-          address,
-          delivery,
-          code,
-          payBy,
-          deposit,
-        } = values;
+        const { items, accountId, address, delivery, code, payBy, deposit, phone, ...buyer } =
+          values;
         if (!delivery) return;
-        await call("orders.save_draft", {
+        if (uncertain.current && (await findPrevious())) {
+          toast.warning(text.recovered);
+          return;
+        }
+        const input: Save = {
+          ...buyer,
           id,
           revision: draft?.revision ?? 0,
-          name,
-          email,
           phone: phone || null,
           accountId: accountId?.value ?? null,
-          market,
-          language,
           delivery,
           address: collects ? emptyAddress(address.country) : address,
           code: code.trim() || null,
@@ -156,7 +158,14 @@ function Editor({ markets, draft }: { markets: readonly Market[]; draft?: Draft 
             quantity: quantity ?? 0,
             ...(note && { note }),
           })),
-        });
+        };
+        try {
+          await call("orders.save_draft", input);
+        } catch (error) {
+          if (draft || !(error instanceof StaffCallFailed)) throw error;
+          uncertain.current = true;
+          if (!(await findPrevious())) throw error;
+        }
       }),
   });
   const { market, language, delivery, address, payBy } = form.values;
