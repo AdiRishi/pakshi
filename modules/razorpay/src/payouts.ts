@@ -66,5 +66,6 @@ export const payouts = (api: RazorpayApi) =>
         if (items.length < pageSize) break;
       }
     const until = day.toZonedDateTime("Asia/Kolkata").epochMilliseconds;
-    return { settled, until: new Date(until) } satisfies Payouts;
+    // The reconciliation has no settlement that failed.
+    return { settled, failed: [], until: new Date(until) } satisfies Payouts;
   });

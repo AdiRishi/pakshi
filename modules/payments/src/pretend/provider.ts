@@ -37,6 +37,7 @@ const AllCheckouts = Schema.Struct({
   checkouts: Schema.Array(Bank.Checkout),
   charges: Schema.Array(Bank.Charge),
   refunds: Schema.Array(Bank.Refund),
+  failedPayouts: Bank.Mood.fields.failedPayouts,
 });
 
 /** The reference says which kind it is, so that each charge has the same label. */
@@ -298,12 +299,13 @@ export function pretendProvider({
     }),
     /** Every midnight, what arrived until then is paid out, less one percent. */
     payouts: Effect.fn("Pretend.payouts")(function* ({ since }: { readonly since: Date }) {
-      const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
+      const { checkouts, charges, refunds, failedPayouts } = yield* get("history", AllCheckouts);
       const now = yield* Clock.currentTimeMillis;
       const settled = (one: Omit<Settled, "payout" | "fee" | "title">, at: number): Settled[] => {
         const midnight = (Math.floor(at / day) + 1) * day;
         if (midnight < since.getTime() || midnight > now) return [];
         const payout = { id: `PAYOUT ${dayOf(midnight, "UTC")}`, at: new Date(midnight) };
+        if (failedPayouts.includes(payout.id)) return [];
         const fee = Math.max(0, Math.round(one.amount.minorUnits / 100));
         return [{ ...one, fee, title: null, payout }];
       };
@@ -329,6 +331,7 @@ export function pretendProvider({
             return fails ? [] : settled({ id, kind: "back", payment, refund: id, amount }, at);
           }),
         ],
+        failed: failedPayouts.map((id) => ({ id, at: null, said: "This account is closed." })),
         until: new Date(now),
       } satisfies Payouts;
     }),

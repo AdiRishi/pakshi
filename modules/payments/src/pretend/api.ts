@@ -101,6 +101,7 @@ export const answer = Effect.fn("PretendBank.answer")(function* (
         checkouts: yield* bank.checkoutsMade,
         charges: yield* bank.chargesMade,
         refunds: yield* bank.refundsMade,
+        failedPayouts: mood.failedPayouts,
       });
     default:
       return no("Not found", 404);

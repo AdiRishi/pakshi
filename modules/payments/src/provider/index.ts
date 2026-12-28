@@ -7,6 +7,7 @@ export type {
   ChargeStanding,
   Checkout,
   Entrance,
+  FailedPayout,
   History,
   MandateMethod,
   Notice,
