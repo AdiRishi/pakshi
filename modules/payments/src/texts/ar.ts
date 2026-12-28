@@ -229,7 +229,7 @@ export const ar = translation<typeof en>()({
   "mail.corrected": "فاتورة جديدة: {number}",
   "mail.correctedHeading": "صحّحنا فاتورتك",
   "mail.correctedWhy":
-    "لم تكن فاتورة «{title}» صحيحة. تحل محلها الآن الفاتورة {number}، ويلغي الإشعار الدائن الفاتورة القديمة. لا يلزمك دفع شيء، ولن يُعاد أي مبلغ.",
+    "لم تكن فاتورة «{title}» صحيحة. تحل محلها الآن الفاتورة {number}. لا يلزمك دفع شيء، ولن يُعاد أي مبلغ.",
   "mail.bill": "مطلوب الدفع: {title}",
   "mail.billHeading": "لديك مبلغ للدفع",
   "mail.billWhy": "يُرجى دفع {amount} مقابل «{title}».",

@@ -244,7 +244,7 @@ export const fr = translation<typeof en>()({
   "mail.corrected": "Une nouvelle facture : {number}",
   "mail.correctedHeading": "Nous avons corrigé votre facture",
   "mail.correctedWhy":
-    "La facture pour « {title} » n'était pas juste. {number} la remplace, et l'avoir annule l'ancienne. Vous n'avez rien à payer, et rien n'est remboursé.",
+    "La facture pour « {title} » n'était pas juste. {number} la remplace. Vous n'avez rien à payer, et rien n'est remboursé.",
   "mail.bill": "À payer : {title}",
   "mail.billHeading": "Un paiement vous attend",
   "mail.billWhy": "Merci de payer {amount} pour « {title} ».",

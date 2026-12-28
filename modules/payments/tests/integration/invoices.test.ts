@@ -299,12 +299,13 @@ it("identifies a lost annual checkout by its invoice after the buyer switched of
   ]);
 });
 
+const office = defineModule(contract("local_office", { operations: {} }), {
+  migrations: [],
+  handlers: {},
+  answers: [answerTo(invoices, "issued", () => Effect.succeed({ authority: "local" }))],
+});
+
 it("sends an unnumbered receipt, then the confirmed invoice once", async () => {
-  const office = defineModule(contract("local_office", { operations: {} }), {
-    migrations: [],
-    handlers: {},
-    answers: [answerTo(invoices, "issued", () => Effect.succeed({ authority: "local" }))],
-  });
   const site = await openSite({ definition: vat, seller: office });
   await saveIssuer(site);
   const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
@@ -328,4 +329,61 @@ it("sends an unnumbered receipt, then the confirmed invoice once", async () => {
     { subject: "Your receipt: A class", attached: [] },
     { subject: "Invoice INV-0001 for A class", attached: ["INV-0001.pdf"] },
   ]);
+});
+
+it("sends an approved replacement once even if its credit was refused overnight", async () => {
+  const site = await openSite({ definition: vat, seller: office });
+  await saveIssuer(site);
+  const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
+  const documents = () =>
+    site.during(ask(invoices, "about", { source: "payments", sourceId: payment }));
+  const begin = (id: string) =>
+    site.during(ask(invoices, "begin_registration", { id, authority: "local" }));
+  const reject = async (id: string) => {
+    await begin(id);
+    await site.during(
+      ask(invoices, "record_registration", {
+        id,
+        authority: "local",
+        result: { status: "rejected", reason: "Missing buyer reference" },
+      }),
+    );
+  };
+  const [original] = await documents();
+  assert.isDefined(original);
+  await reject(original.id);
+  const replacement = await site.staff("money.correct_invoice", {
+    payment,
+    number: original.number,
+    name: "Asha Verma",
+    place: school.place,
+    withheld: false,
+    reason: "Buyer name",
+    once: "new-name",
+  });
+  const [, credit] = await documents();
+  assert.isDefined(credit);
+  await reject(credit.id);
+  await begin(replacement.id);
+  await site.advance(12 * 3_600_000);
+  expect(site.emails).toMatchObject([{ subject: "Your receipt: A class", attached: [] }]);
+
+  const accept = async () => {
+    await site.during(
+      ask(invoices, "record_registration", {
+        id: replacement.id,
+        authority: "local",
+        result: { status: "accepted", registration: { number: "TEST-8", code: "test" } },
+      }),
+    );
+    await site.settleDown();
+  };
+  await accept();
+  await accept();
+  expect(site.emails.slice(1)).toMatchObject([
+    { subject: "A new invoice: INV-0002", attached: ["INV-0002.pdf"] },
+  ]);
+  expect(site.emails[1]?.text).not.toContain("credit note");
+  expect(site.emails[1]?.text).not.toContain(credit.number);
+  expect(site.failures).toEqual([]);
 });

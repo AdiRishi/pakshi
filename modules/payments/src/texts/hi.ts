@@ -237,7 +237,7 @@ export const hi = translation<typeof en>()({
   "mail.corrected": "नया इनवॉइस: {number}",
   "mail.correctedHeading": "हमने आपका इनवॉइस ठीक कर दिया है",
   "mail.correctedWhy":
-    '"{title}" का इनवॉइस सही नहीं था। अब उसकी जगह {number} है, और क्रेडिट नोट पुराने इनवॉइस को रद्द करता है। आपको कुछ नहीं देना है, और कोई पैसा वापस नहीं आएगा।',
+    '"{title}" का इनवॉइस सही नहीं था। अब उसकी जगह {number} है। आपको कुछ नहीं देना है, और कोई पैसा वापस नहीं आएगा।',
   "mail.bill": "भुगतान करना है: {title}",
   "mail.billHeading": "एक भुगतान बाक़ी है",
   "mail.billWhy": 'कृपया "{title}" के लिए {amount} का भुगतान करें।',

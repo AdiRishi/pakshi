@@ -240,7 +240,7 @@ export const mfe = translation<typeof en>()({
   "mail.corrected": "Enn nouvo faktir: {number}",
   "mail.correctedHeading": "Nou finn koriz ou faktir",
   "mail.correctedWhy":
-    'Faktir pou "{title}" pa ti bon. {number} pran so plas, ek not kredi-la anil ansien-la. Ou pena nanye pou peye, ek pena larzan ki pou retourne.',
+    'Faktir pou "{title}" pa ti bon. {number} pran so plas. Ou pena nanye pou peye, ek pena larzan ki pou retourne.',
   "mail.bill": "Pou peye: {title}",
   "mail.billHeading": "Ena enn peyman pou fer",
   "mail.billWhy": 'Silvouple peye {amount} pou "{title}".',
