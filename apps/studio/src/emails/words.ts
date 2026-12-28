@@ -5,7 +5,8 @@ export const words = inLanguages({
   en: {
     from: (address: string) => `Your website sends these by itself, from ${address}.`,
     connections: "Open Connections",
-    lookThere: "Check the recipient's address. You can test the sender in Connections.",
+    lookThere:
+      "Check Delivery history for the status of this email. You can test the sender in Connections.",
     email: "Email",
     when: "When it is sent",
     form: "Form",
@@ -136,7 +137,7 @@ export const words = inLanguages({
     from: (address) => `Votre site les envoie de lui-même, depuis ${address}.`,
     connections: "Ouvrir les connexions",
     lookThere:
-      "Vérifiez l'adresse du destinataire. Vous pouvez tester l'envoi dans les connexions.",
+      "Consultez l'historique des envois pour connaître l'état de cet e-mail. Vous pouvez tester l'envoi dans les connexions.",
     email: "E-mail",
     when: "Quand il part",
     form: "Formulaire",

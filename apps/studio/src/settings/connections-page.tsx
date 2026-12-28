@@ -113,9 +113,7 @@ function Emails() {
               )}
               {(now === "uncertain" || now === "refused" || now === "unverified") && (
                 <p>
-                  <TextLink link={<Link to="/emails/history" search={{ list: "look" }} />}>
-                    {history}
-                  </TextLink>
+                  <TextLink link={<Link to="/emails/history" />}>{history}</TextLink>
                 </p>
               )}
             </>
