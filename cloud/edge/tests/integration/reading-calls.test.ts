@@ -101,10 +101,15 @@ const inputs = (booking: string, account: string) => ({
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, ...firstPage, language: null },
+  "stock.components": { variant: "1" },
   "stock.expected": { variant: "1" },
   "stock.history": { variant: "1", cursor: null },
+  "stock.item": { item: "1" },
   "stock.list": { show: "all", search: null, ...firstPage },
+  "stock.locations": {},
   "stock.of": { products: ["1"] },
+  "stock.reservations": { item: "1" },
+  "stock.transfers": {},
 });
 
 it("changes nothing on the site with any call that is marked as reading", async () => {
@@ -116,6 +121,10 @@ it("changes nothing on the site with any call that is marked as reading", async 
   await walks.addInvoice();
   await walks.addMembership();
   await walks.addOrder();
+  await walks.call("stock.count", {
+    once: "maps",
+    changes: [{ product: "1", variant: "1", revision: 0, from: 0, to: 10 }],
+  });
   const before = await walks.readAll();
   const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
   const asked = inputs(id("records_bookings"), id("accounts"));
