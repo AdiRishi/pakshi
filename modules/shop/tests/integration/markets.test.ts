@@ -46,6 +46,38 @@ it("only offers variants priced in the selected market, before counting and pagi
   expect((await browserOf(shop, "ben").add(variant)).total).toEqual(pounds(1800));
 });
 
+it("keeps the guest market and drops an incompatible account code on sign-in", async () => {
+  const shop = await openShop({ currencies: ["GBP", "EUR"], deliverTo: ["GB"] });
+  const { id, ids } = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const variant = ids["S"] ?? "";
+  await shop.staff("pricing.save_market", ireland);
+  await shop.staff("pricing.set_prices", {
+    market: "ie",
+    changes: [{ product: id, variant, price: { from: null, to: euro(2300) } }],
+  });
+  const account = browserOf(shop, "phone", "asha");
+  await addCode(shop, { code: "HOME", takes: { percent: 10 } });
+  await account.useCode("HOME");
+  const guest = browserOf(shop, "phone");
+  await shop.call("shop.cart.market", { market: "ie", language: null }, { visitor: guest.visitor });
+  await guest.add(variant);
+  const checkout = new URL(await guest.checkout()).pathname.split("/").at(-1) ?? "";
+  await shop.signIn("phone", "asha");
+  expect(await account.cart()).toMatchObject({
+    market: "ie",
+    total: euro(2300),
+    problems: [],
+    discount: null,
+  });
+  expect(
+    await shop.call(
+      "shop.open_checkout",
+      { checkout, language: null, chosen: {}, from: "GB" },
+      { visitor: account.visitor },
+    ),
+  ).toMatchObject({ country: "IE", lines: [{ total: euro(2300) }] });
+});
+
 it("checks the market destination and keeps euro sales out of sterling reports", async () => {
   const shop = await openShop({ currencies: ["GBP", "EUR"], deliverTo: ["GB"] });
   const { id, ids } = await addProduct(shop, { sizes: { S: [1800, 5] } });

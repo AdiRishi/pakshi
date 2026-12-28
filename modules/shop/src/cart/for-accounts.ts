@@ -38,7 +38,8 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
     sql`UPDATE shop_cart_lines SET owner = ${account} WHERE owner = ${from}`,
     sql`INSERT INTO shop_carts (owner, market, code, order_id, updated_at)
         SELECT ${account}, market, code, ${checkout}, updated_at FROM shop_carts WHERE owner = ${from}
-        ON CONFLICT (owner) DO UPDATE SET code = coalesce(code, CASE WHEN market IS excluded.market THEN excluded.code END),
+        ON CONFLICT (owner) DO UPDATE SET market = excluded.market,
+          code = coalesce(excluded.code, CASE WHEN market IS excluded.market THEN code END),
           order_id = coalesce(order_id, excluded.order_id), updated_at = excluded.updated_at`,
     // An account makes one order at a time, and the other must not keep anything from it, unless
     // the buyer is paying for that one.
