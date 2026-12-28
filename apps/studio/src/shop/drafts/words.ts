@@ -3,6 +3,12 @@ import { inLanguages } from "../../i18n/words.ts";
 export const words = inLanguages({
   en: {
     draft: "Draft order",
+    state: {
+      held: "Stock held",
+      expired: "Expired",
+      submitted: "Waiting for payment",
+      checking: "Checking payment",
+    },
     edit: "Edit draft",
     hold: "Save and hold stock",
     held: (until: string) => `Stock held until ${until}`,
@@ -72,6 +78,12 @@ export const words = inLanguages({
   },
   fr: {
     draft: "Brouillon de commande",
+    state: {
+      held: "Stock réservé",
+      expired: "Expiré",
+      submitted: "En attente de paiement",
+      checking: "Paiement en cours de vérification",
+    },
     edit: "Modifier le brouillon",
     hold: "Enregistrer et réserver le stock",
     held: (until) => `Fin de la réservation · ${until}`,

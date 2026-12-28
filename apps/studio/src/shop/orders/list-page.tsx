@@ -7,6 +7,7 @@ import {
   useUi,
   type Column,
   type Selected,
+  type Tone,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -40,6 +41,13 @@ import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
 
 const mostAtOnce = 500;
+
+const draftTones: Record<NonNullable<ListedOrder["draftState"]>, Tone> = {
+  held: "good",
+  expired: "neutral",
+  submitted: "waiting",
+  checking: "waiting",
+};
 
 const statuses = [
   "to_send",
@@ -177,7 +185,11 @@ function Orders(props: OrdersProps) {
       onPhone: "below",
       cell: (order) => (
         <span className="inline-flex flex-wrap gap-x-3">
-          {show === "drafts" ? <Mark>{draft.draft}</Mark> : <OrderMark order={order} />}
+          {order.draftState ? (
+            <Mark tone={draftTones[order.draftState]}>{draft.state[order.draftState]}</Mark>
+          ) : (
+            <OrderMark order={order} />
+          )}
           <LabelMark order={order} />
           {order.hasNotes && <NoteMark />}
         </span>
@@ -289,7 +301,7 @@ function Orders(props: OrdersProps) {
           textOf: titleOf,
           saysMore: ({ things, at }) => [describe(things), moment(at)].join(", "),
           linkTo: (order) =>
-            show === "drafts" ? (
+            order.draftState ? (
               <Link to="/orders/drafts/$id" params={{ id: order.id }} />
             ) : (
               <Link to="/orders/$order" params={{ order: nameOf(order) }} />

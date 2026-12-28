@@ -230,3 +230,25 @@ it("offers to edit the deposit if prices fall and leave too little to pay later"
   await review.click();
   await expect(page.getByRole("button", { name: "Send link for £15.00" })).toBeVisible();
 });
+
+it("distinguishes drafts waiting for payment from held and expired drafts", async () => {
+  await addJumper("Cotton cap", 3);
+  const page = await prepareDraft("Cotton cap", "Tess Wood");
+  const save = page.getByRole("button", { name: "Save and hold stock" });
+  const review = page.getByRole("link", { name: "Review payment link" });
+  const list = new URL("/studio/orders?list=drafts", page.url()).href;
+  const row = page.getByRole("row").filter({ hasText: "Tess Wood" });
+  await save.click();
+  await expect(review).toBeVisible();
+  await page.goto(list);
+  await expect(row).toContainText("Stock held");
+  await row.getByRole("link").click();
+  await review.click();
+  await page.getByRole("button", { name: "Send link for £21.95" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Payment link sent" })).toBeVisible();
+  await page.goto(list);
+  await expect(row).toContainText("Waiting for payment");
+  await advanceTo(new Date(Date.now() + 100 * 60_000));
+  await page.reload();
+  await expect(row).toContainText("Expired");
+});
