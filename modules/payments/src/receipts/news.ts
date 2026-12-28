@@ -22,7 +22,7 @@ import { runTheirs } from "../books/theirs.ts";
 import { orderMoney, type Payment as ShownPayment } from "../contract/index.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
-import { endsUnpaid as graceEnds, knownRenewal } from "../renewing/calendar.ts";
+import { endsUnpaid as graceEnds, shownRenewal } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { endsUnpaid } from "../settling/order-changed.ts";
@@ -253,7 +253,7 @@ const sendEmail = Effect.fnUntraced(
     const manage = one ? yield* manageUrl(one) : null;
     const { amount: back = 0, disputed = false, mistaken = false } = news.details;
 
-    const collection = one && (yield* knownRenewal(one)).kind;
+    const collection = one && (yield* shownRenewal(one)).kind;
     if (collection === "held" && renewalNotices.has(news.what)) return;
     switch (news.what) {
       case "paid": {

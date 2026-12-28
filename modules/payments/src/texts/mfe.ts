@@ -115,6 +115,8 @@ export const mfe = translation<typeof en>()({
   starts: "Li koumanse le {day}.",
   paused: "Pou lemoman nou pa pe pran nanye pou sa.",
   renews: "Nou pou pran {amount} le {day} avek {card}.",
+  waitsForProvider:
+    "Prosin peyman {amount} bizin peye le {day}. Pou lemoman nou pa kapav kontakte konpagni peyman, ek nou pa pran nanye avan sa.",
   triesAgain: "Nou pou sey {card} ankor dan bann prosin zour.",
   renewsByLink: "Prosin peyman {amount} bizin peye le {day}. Nou pou avoy ou enn lien par imel.",
   off: "Li fini le {day}. Nou pa pou pran nanye ankor.",

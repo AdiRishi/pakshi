@@ -50,10 +50,25 @@ export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
   return { kind: "automatic", takesHours: terms.takesHours } as const;
 });
 
+/** For the clock. Without the keys nobody is charged, so it looks as early as for a link. */
 export const knownRenewal = (one: Subscription) =>
   renewalOf(one).pipe(
     Effect.catchTag(["ProviderUnclear", "Refusal"], () => Effect.succeed(byLink)),
   );
+
+/**
+ * For people. Missing keys don't change what the buyer agreed to, so it stays automatic, and
+ * `waitsForKeys` says that nothing can be charged now.
+ */
+export const shownRenewal = (one: Subscription) =>
+  renewalOf(one).pipe(
+    Effect.catchTag("ProviderUnclear", () =>
+      Effect.succeed({ kind: "automatic", takesHours: 0, waitsForKeys: true } as const),
+    ),
+    Effect.catchTag("Refusal", () => Effect.succeed(byLink)),
+  );
+export const waitsForKeys = (renewal: Effect.Success<ReturnType<typeof shownRenewal>>) =>
+  "waitsForKeys" in renewal;
 
 /** How long before a charge its buyer hears of it. */
 export const noticeOf = ({ every, buyerPlace }: Pick<Subscription, "every" | "buyerPlace">) =>

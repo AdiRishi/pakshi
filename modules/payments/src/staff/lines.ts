@@ -14,7 +14,8 @@ import { uncountedOf } from "../books/uncounted.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { automaticRenewals, eachProviderOnce, Providers, providerTitle } from "../providers.ts";
-import { endsUnpaid, knownRenewal } from "../renewing/calendar.ts";
+import { endsUnpaid, shownRenewal } from "../renewing/calendar.ts";
+import { isBeingPaid } from "../renewing/next-payment.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -138,19 +139,17 @@ export const heldMemberships = Effect.gen(function* () {
       AND (value ->> 'most' IS NULL OR price <= value ->> 'most')))`;
 }).pipe(Effect.provideServiceEffect(Providers, eachProviderOnce));
 
-/** Money for a period that nobody knows the outcome of yet. */
-const bankOf = Effect.fnUntraced(function* ({ nextPayment }: Subscription) {
-  const payment = yield* (yield* Books).payments.one(nextPayment);
-  if (!payment) return { isOnItsWay: false, mayBePaid: false };
+/** What is known of the money for the next period. */
+const bankOf = Effect.fnUntraced(function* (one: Subscription) {
+  const id = one.nextPayment;
   return {
-    isOnItsWay: payment.state === "processing",
-    mayBePaid: (yield* mayBePaid([payment.id])).has(payment.id),
+    isOnItsWay: yield* isBeingPaid(one),
+    mayBePaid: id !== null && (yield* mayBePaid([id])).has(id),
   };
 });
 
 export const membershipLine = Effect.fnUntraced(function* (one: Subscription) {
-  // Without the keys of the provider nobody is charged, and the clock looks again.
-  const renewal = yield* knownRenewal(one);
+  const renewal = yield* shownRenewal(one);
   const state = stateOf(one, renewal.kind === "held");
   const bank = yield* bankOf(one);
   const at = {

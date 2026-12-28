@@ -116,6 +116,8 @@ export const fr = translation<typeof en>()({
   starts: "Il commence le {day}.",
   paused: "Rien n'est débité pour le moment.",
   renews: "{amount} seront débités le {day} avec {card}.",
+  waitsForProvider:
+    "Le prochain paiement de {amount} est dû le {day}. Nous ne pouvons pas joindre le prestataire de paiement en ce moment, et rien n'est débité d'ici là.",
   triesAgain: "Nous réessaierons {card} dans les prochains jours.",
   renewsByLink: "Le prochain paiement de {amount} est dû le {day}. Nous vous enverrons un lien.",
   off: "Il se termine le {day}. Rien d'autre ne sera débité.",

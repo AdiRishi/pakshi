@@ -108,6 +108,8 @@ export const en = {
   starts: "It starts on {day}.",
   paused: "Nothing is charged for this at the moment.",
   renews: "{amount} will be charged on {day} with {card}.",
+  waitsForProvider:
+    "The next payment of {amount} is due on {day}. We can't reach the payment company at the moment, and nothing is charged until we can.",
   triesAgain: "We'll try {card} again in the next days.",
   renewsByLink: "The next payment of {amount} is due on {day}. We'll email you a link.",
   off: "It ends on {day}. Nothing more will be charged.",

@@ -9,21 +9,14 @@ import * as Option from "effect/Option";
 import { Books } from "../books/books.ts";
 import { isBoughtAgain, openPaymentsOf } from "../books/in-parts.ts";
 import type { Subscription } from "../books/rows.ts";
-import { endsUnpaid, knownRenewal, renewalOf, stepOf } from "../renewing/calendar.ts";
+import { endsUnpaid, shownRenewal, stepOf, waitsForKeys } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
-import { endOfPlan } from "../renewing/next-payment.ts";
+import { endOfPlan, isBeingPaid } from "../renewing/next-payment.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { settle } from "../settling/settle.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { currentPerson } from "../starting/people.ts";
-import {
-  askForLink,
-  canChangeCard,
-  changeCard,
-  goesOnByLink,
-  isBeingPaid,
-  isBuyer,
-} from "./card.ts";
+import { askForLink, canChangeCard, changeCard, goesOnByLink, isBuyer } from "./card.ts";
 import { showEntrance } from "./entrance.ts";
 import { message, readerIn, signInFor, trouble, writingFor } from "./look.ts";
 
@@ -64,7 +57,8 @@ const usesCard = (one: Subscription, renewal: SubscriptionRenewal) =>
 const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const { say, money, date } = yield* writingFor(visit);
   const { price, currency, paidUntil, state, failedAt, method } = one;
-  const renewal = yield* renewalOf(one);
+  const renewal = yield* shownRenewal(one);
+  const hasNoKeys = waitsForKeys(renewal);
   if (renewal.kind === "paid")
     return html`<p class="lead">${say("allPaid", { times: String(one.times) })}</p>`;
   const renews = renewal.kind !== "off";
@@ -72,23 +66,30 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const path = `/pakshi/subscriptions/${one.secret}`;
   const now = yield* Clock.currentTimeMillis;
   const held = renewal.kind === "held";
-  const due = (yield* openPaymentsOf(one)).filter(({ bill }) => (renews && !held) || bill !== null);
+  const due = (yield* openPaymentsOf(one)).filter(
+    ({ bill }) => (renews && !held && !hasNoKeys) || bill !== null,
+  );
   const ends = yield* endOfPlan(one);
   const isCharged = renewal.kind === "automatic" || renewal.kind === "provider";
   // A buyer can stop it also while the owner's keys are missing.
   const canNow =
     one.scheduleZone === null &&
     Option.exists(yield* Effect.option(canChangeCard(one)), (card) => card.now);
-  const hasCard = method !== null && usesCard(one, renewal.kind);
+  const hasCard = method !== null && !hasNoKeys && usesCard(one, renewal.kind);
+  const isPaying = yield* isBeingPaid(one);
   const unpaid =
     failedAt !== null &&
-    [say("failed"), renews && !one.paused && say("mail.toPayEnds", { day: date(endsUnpaid(one)) })]
+    [
+      say("failed"),
+      renews && !one.paused && !hasNoKeys && say("mail.toPayEnds", { day: date(endsUnpaid(one)) }),
+    ]
       .filter(Boolean)
       .join(" ");
   const triesAgain = renewal.kind === "provider" || stepOf(one, renewal)?.what === "charge";
   const nextCharge = () => {
     if (one.paused) return say("paused");
     const next = { amount, day: date(ends) };
+    if (hasNoKeys) return isPaying ? say("onItsWayWhy") : say("waitsForProvider", next);
     if (isCharged && method && (failedAt === null || triesAgain))
       return failedAt === null
         ? say("renews", { ...next, card: method.label })
@@ -223,7 +224,7 @@ export const answerSubscription = Effect.fnUntraced(function* (asked: Visit, ans
       if (one.scheduleZone !== null) return yield* goOn(visit, path);
       yield* renewAfterAll(one.id);
       const latest = yield* (yield* Books).subscriptions.one(one.id);
-      if (!latest || (yield* knownRenewal(latest)).kind === "held") return yield* goOn(visit, path);
+      if (!latest || (yield* shownRenewal(latest)).kind === "held") return yield* goOn(visit, path);
       return yield* done("kept");
     }
     case "link": {
@@ -237,7 +238,9 @@ export const answerSubscription = Effect.fnUntraced(function* (asked: Visit, ans
     case "card": {
       if (one.scheduleZone !== null) return yield* goOn(visit, path);
       if (one.state !== "active" && one.state !== "waiting") return yield* goOn(visit, path);
-      const { kind } = yield* renewalOf(one);
+      const renewal = yield* shownRenewal(one);
+      if (waitsForKeys(renewal)) return yield* done("tryLater");
+      const { kind } = renewal;
       const held = kind === "held";
       if (
         kind === "off" ||

@@ -15,6 +15,11 @@ export const endOfPlan = Effect.fnUntraced(function* (one: Subscription) {
   return counts && payment.deal ? payment.deal.until : one.paidUntil;
 });
 
+/** The bank has yet to answer about the next period. */
+export const isBeingPaid = Effect.fnUntraced(function* ({ nextPayment }: Subscription) {
+  return (yield* (yield* Books).payments.one(nextPayment))?.state === "processing";
+});
+
 /** The ID of the payment for the period that comes next. It is the same after a restore. */
 export const nextPaymentId = ({ nameFor }: Names, one: Subscription) =>
   one.nextPayment === null

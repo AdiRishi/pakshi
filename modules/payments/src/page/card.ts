@@ -12,6 +12,7 @@ import { compareAfterRestore } from "../notices/compare.ts";
 import type { Checkout } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { renewalOf } from "../renewing/calendar.ts";
+import { isBeingPaid } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isTheirs } from "../rules/purchase.ts";
 import { siteAddress } from "../site.ts";
@@ -79,11 +80,6 @@ export const goesOnByLink = Effect.fnUntraced(function* (one: Subscription) {
   if ((yield* renewalOf(one)).kind !== "held") return false;
   if (one.paidUntil <= (yield* Clock.currentTimeMillis) || (yield* isBeingPaid(one))) return false;
   return !(yield* canChangeCard(one)).now;
-});
-
-/** The bank has yet to answer about the next period. */
-export const isBeingPaid = Effect.fnUntraced(function* ({ nextPayment }: Subscription) {
-  return (yield* (yield* Books).payments.one(nextPayment))?.state === "processing";
 });
 
 /**
