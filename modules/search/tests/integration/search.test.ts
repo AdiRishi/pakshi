@@ -381,6 +381,7 @@ it("finds a replacement code immediately, without treating similar codes as equa
   await site.settle();
   await site.publish("essays", { title: "WH-2200XM7" }, { id });
   expect(titles(await site.find("WH-2200XM7", { exact: true }))).toEqual(["WH-2200XM7"]);
+  expect(titles(await site.find(id, { exact: true }))).toEqual(["WH-2200XM7"]);
   expect(await site.find("WH-1000XM5", { exact: true })).toEqual([]);
 });
 
@@ -472,4 +473,32 @@ it("stops suggesting related articles if the source goes offline during retrieva
   withdraw = () => site.unpublish("essays", id);
   expect(await site.like("essays", id)).toEqual([]);
   expect(await site.find("Rain", { exact: true })).toEqual([]);
+});
+
+it("finds a public title even when a private transcript matches the same word better", async () => {
+  const site = await openSite(archive);
+  await site.publish("talks", {
+    title: "A long walk through the marigold garden",
+    transcript: subtitles("Marigold marigold marigold"),
+  });
+  expect(await site.find("marigold", { visitor: true })).toMatchObject([
+    { passage: { field: "title", text: "A long walk through the marigold garden" } },
+  ]);
+});
+
+it("keeps a public result when many private passages match the same code", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        notes: { title: text, memo: { kind: "text", private: true } },
+      },
+      { search: { notes: ["title", "memo"] } },
+    ),
+  );
+  for (let index = 0; index < 51; index++)
+    await site.publish("notes", { title: `Memo ${index}`, memo: "AB-2049" });
+  await site.publish("notes", { title: "AB-2049", memo: "Confirmed" });
+  await site.publish("notes", { title: "Where to find AB-2049", memo: "Confirmed" });
+  expect(titles(await site.find("AB-2049", { visitor: true, exact: true }))).toEqual(["AB-2049"]);
+  expect(titles(await site.find("2049", { visitor: true }))).toContain("Where to find AB-2049");
 });

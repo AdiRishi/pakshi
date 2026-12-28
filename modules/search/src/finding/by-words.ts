@@ -46,9 +46,18 @@ export const exactMatches = Effect.fnUntraced(function* (
   scope: Filtered,
 ) {
   const { sql } = yield* Database;
-  return yield* readExact(sql`SELECT ${sql.literal(passageColumns)} FROM passages p
-    WHERE (p.text = ${question} OR p.entry = ${question}) AND ${scopeOf(sql, language, scope)}
-    ORDER BY p.number LIMIT ${mostEntries}`);
+  const where = scopeOf(sql, language, scope);
+  // SQLite only uses the collection prefix of passages_entry when these lookups share an OR.
+  return yield* readExact(sql`WITH matched AS (
+      SELECT p.number, p.private FROM passages p WHERE p.text = ${question} AND ${where}
+      UNION
+      SELECT p.number, p.private FROM passages p WHERE p.entry = ${question} AND ${where}
+    ), ranked AS (
+      SELECT number, row_number() OVER (PARTITION BY private ORDER BY number) AS position FROM matched
+    )
+    SELECT ${sql.literal(passageColumns)} FROM ranked
+      CROSS JOIN passages p USING (number)
+      WHERE position <= ${mostEntries} ORDER BY p.number`);
 });
 
 /**
@@ -79,13 +88,17 @@ export const matchWords = Effect.fnUntraced(function* (
   // CROSS JOIN keeps SQLite from walking all passages first.
   const rows = yield* readMatches(sql`
     WITH found AS MATERIALIZED (SELECT rowid, rank FROM passage_words WHERE passage_words MATCH ${terms}),
-    best AS (SELECT p.number, min(found.rank) AS rank FROM found
+    best AS (SELECT p.number, p.private, min(found.rank) AS rank FROM found
       CROSS JOIN passages p ON p.number = found.rowid
       WHERE ${scopeOf(sql, language, scope)}
-      GROUP BY p.collection, p.entry ORDER BY rank LIMIT ${mostEntries})
-    SELECT ${sql.literal(passageColumns)}, w.words FROM best
+      GROUP BY p.collection, p.entry, p.private),
+    ranked AS (
+      SELECT number, rank, row_number() OVER (PARTITION BY private ORDER BY rank, number) AS position FROM best
+    )
+    SELECT ${sql.literal(passageColumns)}, w.words FROM ranked
       CROSS JOIN passages p USING (number)
-      CROSS JOIN passage_words w ON w.rowid = number ORDER BY best.rank`);
+      CROSS JOIN passage_words w ON w.rowid = number
+      WHERE position <= ${mostEntries} ORDER BY ranked.rank, p.number`);
   return rows.flatMap(({ words: text, ...passage }): readonly WordMatch[] => {
     const has = new Set(text.split(" "));
     const share =
