@@ -157,3 +157,61 @@ it("opens a second warehouse, fills it with a transfer and sells a set from both
     { sellable: 0 },
   ]);
 });
+
+it("offers pickup at a warehouse that already sends orders", async () => {
+  await staff.call("stock.save_location", {
+    id: "kendal",
+    revision: 0,
+    name: "Kendal warehouse",
+    active: true,
+    pickup: true,
+    instructions: null,
+    address: {
+      name: "Warehouse",
+      phone: "",
+      line1: "12 Mill Street",
+      line2: "",
+      city: "Kendal",
+      postcode: "LA9 4AB",
+      country: "GB",
+      region: "",
+    },
+  });
+  await staff.call("shop.save_delivery", {
+    id: "drivers",
+    revision: 0,
+    name: { "en-GB": "Our drivers" },
+    help: {},
+    collects: false,
+    location: "kendal",
+    goesTo: ["GB"],
+    notTo: [],
+    notFor: [],
+    price: { by: "order", price: { $money: [395, "GBP"] } },
+    freeFrom: null,
+  });
+  const page = await openStudio();
+  await page.goto(new URL("/studio/settings/locations/kendal", page.url()).href);
+  await page.getByRole("link", { name: "Add it to a way of delivery" }).click();
+  await expect(page.getByRole("combobox", { name: "Where they collect it" })).toHaveText(
+    "Kendal warehouse",
+  );
+});
+
+it("returns to the checked item on page two of a filtered inventory", async () => {
+  for (let size = 100; size <= 150; size++)
+    await staff.call("stock.create_item", { name: `Ribbon ${size} cm`, once: crypto.randomUUID() });
+
+  const page = await openStudio();
+  await page.goto(new URL("/studio/inventory?list=uncounted&q=Ribbon", page.url()).href);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const checked = page.getByRole("checkbox", { name: "Select Ribbon 150 cm" });
+  const item = page.getByRole("link", { name: "Ribbon 150 cm" });
+  await checked.click();
+  await item.click();
+  await page.getByRole("main").getByRole("link", { name: "Inventory", exact: true }).click();
+  await expect(checked).toBeChecked();
+  await expect(item).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Not counted" })).toBeChecked();
+  await expect(page.getByRole("searchbox", { name: /^Search by name/u })).toHaveValue("Ribbon");
+});

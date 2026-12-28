@@ -7,7 +7,9 @@ import { useState, type ReactNode } from "react";
 import { useWords } from "../../i18n/words.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { useCountryName } from "../../shop/countries.ts";
+import { inMarket } from "../../shop/markets.ts";
 import type { Market } from "../../shop/pricing/data.ts";
+import { unpricedProducts } from "../../shop/products/availability-filter.ts";
 import { FillPrices } from "./fill-prices.tsx";
 import { words } from "./words.ts";
 
@@ -89,7 +91,13 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
                 ? text.pricesSome(priced, number(priced), number(published))
                 : text.pricesAll(number(published))}{" "}
           <TextLink
-            link={<Link to="/content/$collection" params={{ collection: productsCollection }} />}
+            link={
+              <Link
+                to="/content/$collection"
+                params={{ collection: productsCollection }}
+                search={market.isOpen && priced < published ? unpricedProducts(market.id) : {}}
+              />
+            }
           >
             {text.openProducts}
           </TextLink>
@@ -104,11 +112,14 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
                 : "good"
           }
           action={
-            none.length > 0 && mayDeliver
-              ? { label: text.addDelivery, link: <Link to="/settings/delivery/new" /> }
+            market.isOpen && none.length > 0 && mayDeliver
+              ? {
+                  label: text.addDelivery,
+                  link: <Link to="/settings/delivery/new" search={inMarket(market)} />,
+                }
               : undefined
           }
-          who={none.length > 0 && !mayDeliver && text.askSettings}
+          who={market.isOpen && none.length > 0 && !mayDeliver && text.askSettings}
         >
           {[
             none.length > 0 && text.deliveryMissing(named(none)),

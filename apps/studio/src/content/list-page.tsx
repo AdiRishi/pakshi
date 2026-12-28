@@ -239,7 +239,11 @@ function Entries({ collection, add, team }: EntriesProps) {
   });
   const filters = useFieldFilters(collection, "content");
   const linkTo = ({ id }: Pick<Row, "id">) => (
-    <Link to="/content/$collection/$id" params={{ collection: name, id }} />
+    <Link
+      to="/content/$collection/$id"
+      params={{ collection: name, id }}
+      search={added.search ?? {}}
+    />
   );
 
   useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));

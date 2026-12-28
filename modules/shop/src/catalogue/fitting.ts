@@ -13,26 +13,29 @@ import {
 } from "../contract/staff/products.ts";
 import { marketById, markets } from "../prices/markets.ts";
 import { available } from "../stock/free.ts";
-import { isBuyable } from "./availability.ts";
+import { isBuyable, pricedIn } from "./availability.ts";
 import { termOf } from "./terms.ts";
 
 const readWanted = Schema.decodeUnknownOption(ProductsWithStock);
 const readForBuyers = Schema.decodeUnknownOption(ProductsForBuyers);
 const readIds = rowsOf(Schema.Struct({ product: Schema.String }));
 
-/** The published products of which a buyer can get something, or nothing. */
+/** Published products by availability or missing prices in the chosen market. */
 const forBuyers = Effect.fnUntraced(function* ({
   is,
   market,
   category,
 }: typeof ProductsForBuyers.Type) {
   const { sql } = yield* Database;
-  const buyable = yield* isBuyable(
-    market === undefined ? yield* markets() : [yield* marketById(market)],
-  );
+  const among = market === undefined ? yield* markets() : [yield* marketById(market)];
+  const matches =
+    is === "unpriced"
+      ? sql`EXISTS (SELECT 1 FROM shop_variants v WHERE v.product = t.product
+        AND v.on_sale = 1 AND NOT ${yield* pricedIn(among)})`
+      : yield* isBuyable(among);
   const found = yield* readIds(sql`SELECT t.product
     FROM (SELECT DISTINCT product FROM shop_variants WHERE on_sale = 1) t
-    WHERE ${is === "buyable" ? buyable : sql`NOT ${buyable}`} AND ${
+    WHERE ${is === "blocked" ? sql`NOT ${matches}` : matches} AND ${
       category === undefined
         ? sql`1`
         : sql`EXISTS (SELECT 1 FROM shop_terms s

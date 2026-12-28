@@ -17,10 +17,11 @@ export const ProductsWithStock = Schema.Literals(["sold_out", "low", "uncounted"
 export const availabilityFilter = "shop.availability";
 /**
  * What it takes. `buyable` has a variant that a buyer can put into the cart now, and `blocked` has none.
- * Without a market, any of them counts.
+ * `unpriced` has a published variant without a price, even if a different size sells.
+ * Without a market, a price in any open market counts.
  */
 export const ProductsForBuyers = Schema.Struct({
-  is: Schema.Literals(["buyable", "blocked"]),
+  is: Schema.Literals(["buyable", "blocked", "unpriced"]),
   market: Schema.optionalKey(Schema.String),
   /** Only those that this category shows, with the ones of the categories inside it. */
   category: Schema.optionalKey(Schema.String),

@@ -52,9 +52,9 @@ export const words = inLanguages({
     paymentWorks: (currency: string) => `Buyers can pay online in ${currency}.`,
     paymentCash: "Buyers can pay when the order arrives.",
     noKeys: (currency: string) =>
-      `Nobody can pay in ${currency}, because the keys of the payment provider are missing.`,
+      `Buyers can't pay online in ${currency} because the payment provider's keys are missing.`,
     noProvider: (currency: string) =>
-      `Your website doesn't take ${currency}. Whoever built it adds a payment provider for it.`,
+      `Your website doesn't take online payments in ${currency}. Ask whoever built it to add a payment provider.`,
     openWays: "Open the ways to pay",
     askSettings: "Somebody who may change the settings can do this.",
     byCountry: "By country",
@@ -157,9 +157,9 @@ export const words = inLanguages({
     paymentWorks: (currency) => `Les acheteurs peuvent payer en ligne en ${currency}.`,
     paymentCash: "Les acheteurs peuvent payer à la livraison.",
     noKeys: (currency) =>
-      `Personne ne peut payer en ${currency}, car les clés du prestataire de paiement manquent.`,
+      `Les acheteurs ne peuvent pas payer en ligne en ${currency}, car les clés du prestataire de paiement manquent.`,
     noProvider: (currency) =>
-      `Votre site ne prend pas ${currency}. La personne qui l'a créé ajoute un prestataire de paiement.`,
+      `Votre site n'accepte pas les paiements en ligne en ${currency}. Demandez à la personne qui l'a créé d'ajouter un prestataire de paiement.`,
     openWays: "Ouvrir les moyens de paiement",
     askSettings: "Une personne qui peut modifier les réglages peut le faire.",
     byCountry: "Par pays",

@@ -25,8 +25,9 @@ import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
+import { useMarketName } from "../../shop/markets.ts";
 import { locationsQuery, useLocations, type Location } from "../../shop/stock/items.ts";
-import { byMarketQuery, useMarketName } from "../delivery/data.ts";
+import { byMarketQuery } from "../delivery/data.ts";
 import { isSaved } from "./saved.ts";
 import { words } from "./words.ts";
 
@@ -184,10 +185,14 @@ function LocationForm({ location }: { location?: Location }) {
 
 /** What depends on it, before somebody changes or closes it. */
 function Now({ location }: { location: Location }) {
+  const text = useWords(words);
   return (
     <>
       {useCan()("stock.edit") && <StockThere location={location.id} />}
-      <Use location={location} />
+      <Section title={text.use}>
+        <Facts items={[[text.order, location.id === "main" ? text.first : text.afterMain]]} />
+        {location.active && location.pickup && <Pickup location={location.id} />}
+      </Section>
     </>
   );
 }
@@ -222,41 +227,39 @@ function StockThere({ location }: { location: string }) {
   );
 }
 
-function Use({ location }: { location: Location }) {
+function Pickup({ location }: { location: string }) {
   const text = useWords(words);
   const [language] = useSite().languages;
   const marketName = useMarketName();
-  const { data: markets } = useQuery({ ...byMarketQuery, enabled: location.pickup });
-  const using = markets?.flatMap((market) =>
+  const canAdd = useCan()("payments.read");
+  const { data: markets } = useQuery(byMarketQuery);
+  if (!markets) return null;
+  const methods = markets.flatMap((market) =>
     market.deliveries
-      .filter((one) => one.location === location.id)
-      .map((delivery) => ({ delivery, market })),
+      .filter((one) => one.collects && one.location === location)
+      .map(({ id, name }) => ({
+        id,
+        label: name[language] ?? text.offeredAs,
+        ...(markets.length > 1 && { detail: marketName(market) }),
+        link: <Link to="/settings/delivery/$id" params={{ id }} />,
+      })),
   );
+  if (methods.length) return <LinkList label={text.offeredAs} rows={methods} />;
   return (
-    <Section title={text.use}>
-      <Facts items={[[text.order, location.id === "main" ? text.first : text.afterMain]]} />
-      {using && !using.length && <Mark tone="waiting">{text.notOffered}</Mark>}
-      {using && (
+    <>
+      <Mark tone="waiting">{text.notOffered}</Mark>
+      {canAdd && (
         <LinkList
           label={text.offeredAs}
-          rows={
-            using.length
-              ? using.map(({ delivery: { id, name }, market }) => ({
-                  id,
-                  label: name[language] ?? text.offeredAs,
-                  ...(markets && markets.length > 1 && { detail: marketName(market) }),
-                  link: <Link to="/settings/delivery/$id" params={{ id }} />,
-                }))
-              : [
-                  {
-                    id: "delivery",
-                    label: text.offerPickup,
-                    link: <Link to="/settings/delivery/new" search={{ location: location.id }} />,
-                  },
-                ]
-          }
+          rows={[
+            {
+              id: "delivery",
+              label: text.offerPickup,
+              link: <Link to="/settings/delivery/new" search={{ location }} />,
+            },
+          ]}
         />
       )}
-    </Section>
+    </>
   );
 }

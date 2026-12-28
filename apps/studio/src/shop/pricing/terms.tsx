@@ -7,8 +7,8 @@ import { fromLocalInput, timeZoneName, toLocalInput } from "../../format/clock.t
 import { useWords } from "../../i18n/words.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
+import { useMarketName } from "../markets.ts";
 import { groupsQuery, marketsQuery } from "./data.ts";
-import { useMarketName } from "./use-market-name.ts";
 import { words } from "./words.ts";
 
 interface Period {
