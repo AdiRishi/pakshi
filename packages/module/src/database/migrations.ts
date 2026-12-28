@@ -11,10 +11,9 @@ import { rowsOf } from "./rows.ts";
 /**
  * The first entry is migration 1. Never change one that has been released. Add another.
  *
- * A migration only adds: a table, an index, or a column that may be empty or has a default. It never
- * drops, renames or restricts what was there, because older versions of the Runtime go on with the
- * same tables. One answers visitors until a deployment is done, and stays if that fails. Pakshi Cloud
- * goes back to one when a new version turns out to be bad.
+ * Migrations can add tables, views and indexes. New columns must allow nulls or have a default.
+ * Never drop, rename or restrict existing data. The previous Runtime keeps serving visitors until
+ * deployment succeeds and must still work if Pakshi Cloud rolls back the release.
  */
 export type Migrations = readonly (readonly [string, ...string[]])[];
 

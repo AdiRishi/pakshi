@@ -4,7 +4,7 @@ import { modules } from "../../src/modules.ts";
 
 const table = /^\s*(?:CREATE (?:VIRTUAL )?TABLE|ALTER TABLE)\s+(\w+)/u;
 const addsFreely =
-  /^\s*(?:CREATE (?:VIRTUAL )?TABLE|CREATE INDEX|CREATE TRIGGER|ALTER TABLE \w+ ADD|INSERT|UPDATE)\b/u;
+  /^\s*(?:CREATE (?:(?:VIRTUAL )?TABLE|INDEX|TRIGGER|VIEW)|ALTER TABLE \w+ ADD|INSERT|UPDATE)\b/u;
 /** They can refuse what an older Runtime writes, so they may only be there from the beginning. */
 const restricts = /^\s*CREATE (?:UNIQUE INDEX|TRIGGER(?=[\s\S]*\bRAISE\b))\b[\s\S]*?\bON\s+(\w+)/u;
 
