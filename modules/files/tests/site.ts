@@ -57,11 +57,21 @@ const all = { theirs: ["pages"], others: [] };
 
 /** Starts the module with a real bucket. */
 export async function openSite() {
+  const clock = { now: Date.parse("2027-05-01T10:00:00Z") };
+  const unavailable = new Set<keyof R2Bucket>();
+  const bucket = new Proxy(env.FILES, {
+    get(real, name: keyof R2Bucket) {
+      if (unavailable.has(name)) return () => Promise.reject(new Error("R2 unavailable"));
+      const value: unknown = Reflect.get(real, name);
+      return value instanceof Function ? value.bind(real) : value;
+    },
+  });
   const { context, during, runJob, serve, asking } = await openModules({
     definition,
+    clock,
     modules: [filesModule],
     layer: filesLayer({
-      bucket: env.FILES,
+      bucket,
       secret: Redacted.make("a secret of this site"),
     }),
   });
@@ -85,7 +95,7 @@ export async function openSite() {
     const waiting: Promise<unknown>[] = [];
     const ctx = { waitUntil: (work: Promise<unknown>) => waiting.push(work) };
     const response = await withStoredBody(
-      { bucket: env.FILES, images: env.IMAGES, ctx },
+      { bucket, images: env.IMAGES, ctx },
       request,
       await web.handler(request, call),
     );
@@ -94,6 +104,10 @@ export async function openSite() {
   });
 
   return {
+    unavailable,
+    setTime(when: string) {
+      clock.now = Date.parse(when);
+    },
     staff: (staff: Staff) => ({
       call: asking<OperationsOf<typeof files>>({ staff }),
       put: (id: string, part: Blob) =>
