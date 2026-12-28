@@ -149,6 +149,20 @@ const wantRelease = (
   );
 
 /**
+ * A change that withdraws the previews is only saved if nobody wrote to the project since it was read,
+ * and a look at its domain can do that in the same moment. So it reads everything once more. Whoever has
+ * lost their role is refused again.
+ */
+async function onceMoreIfChanged<Saved>(work: () => Promise<Saved>) {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof NoProject)) throw error;
+    return await work();
+  }
+}
+
+/**
  * Visitors find no site from then on. The data, the files and Studio stay. Before the first release,
  * this only keeps everybody from deploying.
  */
@@ -164,29 +178,32 @@ export async function takeOffline(asked: Asked, why: string) {
     if (!(error instanceof NotNow) && !(error instanceof Refused)) throw error;
   }
   const { email } = asked.actor;
-  const project = await site.system.data.projects.get({ id: asked.id });
-  const wasLive = project?.liveBuildId != null;
-  // A restore goes on later with the same build, and only once its data is there.
-  const endsDeployment = !wasLive && project?.restoring == null;
-  const previews = await retiringPreviews(asked, project?.version);
-  await asLongAsAllowed(asked, () =>
-    want(
-      asked.id,
-      {
-        takenOffline: true,
-        offlineBy: email,
-        offlineWhy: why,
-        ...(endsDeployment && { wantedBuildId: null, wantedRuntime: null }),
-      },
-      {
-        alsoSave(data) {
-          previews.save(data);
-          by(asked, wasLive ? "site.offline" : "site.paused", { about: why })(data);
+  const { wasLive, endedDeed } = await onceMoreIfChanged(async () => {
+    const project = await site.system.data.projects.get({ id: asked.id });
+    const wasLive = project?.liveBuildId != null;
+    // A restore goes on later with the same build, and only once its data is there.
+    const endsDeployment = !wasLive && project?.restoring == null;
+    const previews = await retiringPreviews(asked, project?.version);
+    await asLongAsAllowed(asked, () =>
+      want(
+        asked.id,
+        {
+          takenOffline: true,
+          offlineBy: email,
+          offlineWhy: why,
+          ...(endsDeployment && { wantedBuildId: null, wantedRuntime: null }),
         },
-      },
-    ),
-  );
-  if (endsDeployment) await endDeed(project?.wantedDeed ?? null, "failed");
+        {
+          alsoSave(data) {
+            previews.save(data);
+            by(asked, wasLive ? "site.offline" : "site.paused", { about: why })(data);
+          },
+        },
+      ),
+    );
+    return { wasLive, endedDeed: endsDeployment ? (project?.wantedDeed ?? null) : null };
+  });
+  await endDeed(endedDeed, "failed");
   for (const to of await listLeads(asked.teamId))
     if (to !== email)
       await (wasLive ? emailOffline : emailPaused)({ to, by: email, project: asked.name, why });
@@ -236,19 +253,21 @@ export async function deleteProject(asked: Asked) {
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
   const gone = { dataGoesAt, deletedBy: actor.accountId, trouble: null };
-  const previews = await retiringPreviews(asked);
-  await asLongAsAllowed(asked, () =>
-    start(
-      id,
-      { ...gone, ...noOffer },
-      {
-        alsoSave(data) {
-          previews.save(data);
-          by(asked, "site.deleted")(data);
+  await onceMoreIfChanged(async () => {
+    const previews = await retiringPreviews(asked);
+    await asLongAsAllowed(asked, () =>
+      start(
+        id,
+        { ...gone, ...noOffer },
+        {
+          alsoSave(data) {
+            previews.save(data);
+            by(asked, "site.deleted")(data);
+          },
         },
-      },
-    ),
-  );
+      ),
+    );
+  });
   return dataGoesAt;
 }
 
