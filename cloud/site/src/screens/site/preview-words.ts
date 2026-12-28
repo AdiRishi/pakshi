@@ -44,6 +44,7 @@ export const words = inLanguages({
     publish: "Publish this build",
     publishWith: (count: number): string =>
       count === 1 ? "Save the secret and publish" : "Save the secrets and publish",
+    notChecked: (why: string) => `This build couldn't be checked, so nothing was published. ${why}`,
     goesTo: "Visitors get it at",
     nowLive: "Online now",
     releaseIs: (release: number, build: string) => `Release ${release}, build ${build}`,
@@ -128,6 +129,7 @@ export const words = inLanguages({
     publish: "Publier ce build",
     publishWith: (count) =>
       count === 1 ? "Enregistrer le secret et publier" : "Enregistrer les secrets et publier",
+    notChecked: (why) => `Ce build n'a pas pu être vérifié, donc rien n'a été publié. ${why}`,
     goesTo: "Les visiteurs le reçoivent à",
     nowLive: "En ligne",
     releaseIs: (release, build) => `Version ${release}, build ${build}`,

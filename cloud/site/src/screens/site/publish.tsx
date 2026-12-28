@@ -11,7 +11,7 @@ import { words as settingsWords } from "./settings-words";
 
 type Site = Awaited<ReturnType<typeof openSite>>;
 export type Preview = Site["previews"][number];
-type Plan = Awaited<ReturnType<typeof planPreview>>;
+type Plan = Exclude<Awaited<ReturnType<typeof planPreview>>, { readonly problem: string }>;
 
 /** Enough of a build's name to tell it from the others. */
 export const shortBuild = ({ build }: Pick<Preview, "build">) => build.slice(0, 8);
@@ -34,6 +34,8 @@ export function Publish({ preview, about }: { readonly preview: Preview; readonl
     const chosen = site.previews.find((one) => one.id === id);
     if (!chosen) throw new SaysNo(text.gone);
     if (site.working !== null) throw new SaysNo(text.busy(name));
+    // Without the plan, nobody could say which secrets are missing.
+    if ("problem" in plan) throw new SaysNo(text.notChecked(plan.problem));
     setReview({ site, preview: chosen, plan });
   }
   return (
@@ -64,9 +66,8 @@ function PublishReview({
   const { id, createdAt, newerThanPreview: newer } = preview;
   const short = shortBuild(preview);
   const host = new URL(address).host;
-  const missing = "missing" in plan ? plan.missing : [];
-  const required = missing.filter(({ company }) => company === null);
-  const payments = missing.filter(({ company }) => company !== null);
+  const required = plan.missing.filter(({ company }) => company === null);
+  const payments = plan.missing.filter(({ company }) => company !== null);
   const form = useForm<Record<string, string>>({
     saved: Object.fromEntries(required.map(({ name }) => [name, ""])),
     required: required.map(({ name }) => name),
@@ -139,8 +140,7 @@ function PublishReview({
 function LeftBehind({ plan }: { readonly plan: Plan }) {
   const text = useWords(words);
   const { day } = useFormat();
-  if ("problem" in plan || !plan.isKnown)
-    return <p className="text-muted-foreground">{text.leavesUnknown}</p>;
+  if (!plan.isKnown) return <p className="text-muted-foreground">{text.leavesUnknown}</p>;
   const values = plan.values.map(({ place, entries }) => text.inEntries(place, entries));
   if (!values.length && !plan.remarks.length) return null;
   const keptUntil = day(plan.keptUntil.toISOString().slice(0, 10));
