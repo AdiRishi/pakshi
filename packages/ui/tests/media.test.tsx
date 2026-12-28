@@ -2,6 +2,7 @@ import {
   Form,
   FormDialog,
   MediaField,
+  MediaPicker,
   Page,
   TextField,
   useForm,
@@ -137,6 +138,34 @@ test("choosing a library logo supersedes an unfinished upload", async () => {
   await act(async () => upload.resolve(picture("replacement.png")));
   await press("Save");
   expect(saved).toEqual(["library.png"]);
+});
+
+test("a search of the library that failed can be tried again, and what was chosen stays", async () => {
+  let isDown = false;
+  const picked: string[] = [];
+  show(
+    <MediaPicker
+      isOpen
+      onOpenChange={() => {}}
+      room={1}
+      onPick={(media) => picked.push(...media.map(({ id }) => id))}
+      search={async (text) => {
+        if (isDown) throw new Error("No connection");
+        return { items: [picture(text ? "crane.png" : "quay.png")], hasMore: false };
+      }}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("option", { name: "quay.png" }));
+  isDown = true;
+  fireEvent.input(screen.getByRole("searchbox"), { target: { value: "crane" } });
+  expect(await screen.findByText("No connection")).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "quay.png" })).toBeNull();
+
+  isDown = false;
+  await press("Try again");
+  expect(await screen.findByRole("option", { name: "crane.png" })).toBeTruthy();
+  await press("Use this file");
+  expect(picked).toEqual(["quay.png"]);
 });
 
 /** Gives a field that already has two pictures and takes four, and what ends each upload. */

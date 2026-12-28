@@ -6,8 +6,9 @@ import { useState, type ReactNode } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
+import { toError } from "../app/to-error.ts";
 import { Dialog } from "../overlay/dialog.tsx";
-import { Empty, Loading } from "../page/states.tsx";
+import { Empty, Failed, Loading } from "../page/states.tsx";
 import type { Medium, SearchMedia } from "./medium.ts";
 import { pictureGrid } from "./picture-grid.ts";
 import { Thumbnail } from "./thumbnail.tsx";
@@ -67,7 +68,7 @@ function Picker({ search, room, onPick, onClose }: PickerProps) {
               </span>
             )}
           </span>
-          <span className="block truncate pt-1 text-xs">{medium.name}</span>
+          <span className="line-clamp-2 pt-1 text-xs wrap-anywhere">{medium.name}</span>
         </Picture>
       )),
     },
@@ -78,30 +79,32 @@ function Picker({ search, room, onPick, onClose }: PickerProps) {
     <>
       <Input
         type="search"
+        className="shrink-0"
         aria-label={texts.media.search}
         placeholder={texts.media.search}
         onValueChange={(text) => found.setQuery(text)}
       />
       <div className="min-h-48 overflow-y-auto">
-        {found.items.length > 0 ? (
+        {found.status === "error" ? (
+          // What it found before is the answer to another question.
+          <Failed error={toError(found.error)} onRetry={found.reload} />
+        ) : found.items.length > 0 ? (
           list
         ) : found.status === "loading" ? (
           <Loading />
         ) : (
-          <Empty title={found.status === "error" ? texts.failed : texts.table.nothingFound} />
+          <Empty title={texts.table.nothingFound} />
         )}
-        {found.hasMore && (
+        {found.status !== "error" && found.hasMore && (
           <div className="pt-3">
             <Button label={texts.media.more} onAction={found.loadMore} />
           </div>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {room > 1 && (
-          <output className="text-muted-foreground me-auto tabular-nums">
-            {texts.media.chosen(chosen.length, room)}
-          </output>
-        )}
+        <output className="text-muted-foreground me-auto min-w-0 wrap-anywhere tabular-nums">
+          {room > 1 ? texts.media.chosen(chosen.length, room) : chosen[0]?.name}
+        </output>
         <Button label={texts.cancel} onAction={onClose} />
         <Button
           variant="solid"
