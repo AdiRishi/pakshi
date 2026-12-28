@@ -415,22 +415,35 @@ it("shows the last tins as gone after a volunteer packs and delivers a parcel", 
   await expect(page.locator("body")).toContainText("Tinned tuna, 145 g, none left");
 }, 120_000);
 
-it("shows a tutor's attendance mark to the student's family", async () => {
+it("shares attendance with families and lets observers read it without payment or edit controls", async () => {
   const { page, signIn, invitation, browser } = await example("singing-school");
+  async function join(role: "tutor" | "observer", name: string) {
+    const staff = await browser.newPage();
+    await staff.goto(invitation("/studio/invitation", role));
+    await staff.getByLabel("Your name").fill(name);
+    await staff.getByLabel("Choose a password").fill("lesson with Tara");
+    await staff.getByRole("button", { name: "Get started" }).click();
+    const register = staff.frameLocator("iframe");
+    await register.locator("label").filter({ hasText: "Small voices" }).click();
+    const tara = register.getByRole("listitem").filter({ hasText: "Tara" });
+    return { staff, tara };
+  }
+
   await signIn("/come-in", "meena@example.com");
   await page.goto("/you");
   const mark = page.getByText("Tara was marked present");
   await expect(mark).toHaveCount(0);
-  const tutor = await browser.newPage();
-  await tutor.goto(invitation("/studio/invitation"));
-  await tutor.getByLabel("Your name").fill("Asha");
-  await tutor.getByLabel("Choose a password").fill("lesson with Tara");
-  await tutor.getByRole("button", { name: "Get started" }).click();
-  const register = tutor.frameLocator("iframe");
-  await register.locator("label").filter({ hasText: "Small voices" }).click();
-  await register.getByRole("button", { name: /Mark present: Tara/u }).click();
-  await tutor.getByRole("button", { name: "Save attendance" }).click();
-  await expect(register.getByRole("button", { name: /Undo: Tara/u })).toBeVisible();
+  const tutor = await join("tutor", "Asha");
+  const payment = "No payment linked";
+  await expect(tutor.tara).toContainText(payment);
+  await tutor.tara.getByRole("button", { name: /Mark present: Tara/u }).click();
+  await tutor.staff.getByRole("button", { name: "Save attendance" }).click();
+  await expect(tutor.tara.getByRole("button", { name: /Undo: Tara/u })).toBeVisible();
   await page.reload();
   await expect(mark).toBeVisible();
+
+  const observer = await join("observer", "Raj");
+  await expect(observer.tara.getByText("Present", { exact: true })).toBeVisible();
+  await expect(observer.tara).not.toContainText(payment);
+  await expect(observer.tara.getByRole("button")).toHaveCount(0);
 }, 120_000);

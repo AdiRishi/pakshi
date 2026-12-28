@@ -53,8 +53,9 @@ export async function openExample(folder: string, name: string, packed: Dependen
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL((url) => url.pathname !== path);
   }
-  function invitation(part: string) {
+  function invitation(part: string, role = "") {
     const link = steps
+      .filter((step) => step.includes(role))
       .flatMap((step) => step.split(" "))
       .find((word) => word.startsWith("http:") && word.includes(part));
     if (!link) throw new Error("Missing invitation in the " + name + " walkthrough.");
