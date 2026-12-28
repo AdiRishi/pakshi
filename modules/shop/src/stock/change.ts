@@ -1,16 +1,10 @@
-import { Call, Database, Events, rowsOf } from "@repo/module/runtime";
+import { Call, Database, Events, rowsOf, isOneOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { refreshVariants } from "./components.ts";
 import type { StockReason } from "./reasons.ts";
-
-/*
- * Only this file changes how many there are, and it writes down why. Everything here gives statements for
- * the transaction of whoever calls it. The number is shelf stock less what placed orders have claimed,
- * including what is still on its way to the shop. Something that never runs out has none, and stays so.
- */
 
 /** So many of a variant. A line that isn't a thing, such as the delivery, has none. */
 export interface Pieces {
@@ -28,6 +22,7 @@ interface Because {
   readonly source?: string;
 }
 
+const readUnlimited = rowsOf(Schema.Struct({ id: Schema.String }));
 const readParts = rowsOf(Schema.Struct({ item: Schema.String, units: Schema.Int }));
 
 /** Adds to what there is, or takes off below zero. */
@@ -49,13 +44,18 @@ export const moveStock = Effect.fnUntraced(function* (
       if (variant !== null) totals.set(variant, (totals.get(variant) ?? 0) + units);
   }
   if (!totals.size) return [];
+  if (reason !== "counted" && reason !== "endless") {
+    const unlimited = yield* readUnlimited(
+      sql`SELECT id FROM shop_items WHERE stock IS NULL AND ${isOneOf(sql, "id", [...totals.keys()])}`,
+    );
+    for (const { id } of unlimited) totals.set(id, 0);
+  }
   const events = yield* Effect.forEach(totals, ([variant, units]) =>
     save("stock.changed", { variant, units, reason, orderId: order ?? null }),
   );
   const list = JSON.stringify([...totals]);
   const moved = sql`(SELECT value ->> 0 AS variant, value ->> 1 AS units
     FROM json_each(${list}))`;
-  const unlimited = sql`v.stock IS NULL AND ${reason} <> 'endless'`;
   return [
     ...(order === undefined
       ? [
@@ -75,7 +75,7 @@ export const moveStock = Effect.fnUntraced(function* (
     )),
     sql<object>`INSERT INTO shop_stock_moves
         (item,location,source, units, free, reason, order_id, note, once, at, by)
-      SELECT v.id, ${order === undefined ? location : null},${source ?? once ?? order ?? null}, iif(${unlimited}, 0, m.units),
+      SELECT v.id, ${order === undefined ? location : null},${source ?? once ?? order ?? null}, m.units,
         v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
         ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
       FROM ${moved} m JOIN shop_items v ON v.id = m.variant`,

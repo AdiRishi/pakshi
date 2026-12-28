@@ -18,14 +18,18 @@ const forSale = Effect.gen(function* () {
       AND late.sells = 1 AND late.day < ${yield* today})`;
 });
 
+export const advanceSales = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  return sql`(SELECT coalesce(sum(e.units), 0) FROM shop_expected e WHERE ${yield* forSale})`;
+});
 export const itemSupply = Effect.gen(function* () {
   const { sql } = yield* Database;
-  return sql`(i.stock + (SELECT coalesce(sum(e.units), 0) FROM shop_expected e WHERE ${yield* forSale}))`;
+  return sql`(i.stock + ${yield* advanceSales})`;
 });
 
-export const available = Effect.fnUntraced(function* (afterHolds: boolean) {
+export const available = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const held = afterHolds ? yield* heldByOthers("stock", "i.id", null) : sql`0`;
+  const held = yield* heldByOthers("stock", "i.id", null);
   return sql`(SELECT min(max(0,${yield* itemSupply} - ${held}) / c.units)
     FROM shop_components c JOIN shop_items i ON i.id=c.item WHERE c.variant=v.id)`;
 });

@@ -201,3 +201,21 @@ it("reserves the full kit for a business order and releases its components exact
     { id: "phone", status: "released", units: 1 },
   ]);
 });
+
+it("shows only complete kits lost to a hold or gained from incoming stock", async () => {
+  const { shop, stock, sock, shirt, asha } = await kit();
+  await asha.add(sock);
+  await asha.checkout();
+  await shop.staff("stock.expect", {
+    id: "more",
+    item: shirt,
+    units: 4,
+    sells: true,
+    day: "2027-03-11",
+  });
+  expect(await stock()).toMatchObject([
+    { incoming: 4, sellable: 5 },
+    { held: 1, sellable: 4 },
+    { onShelf: 1, held: 0, incoming: 1, sells: 1, sellable: 2 },
+  ]);
+});
