@@ -10,9 +10,9 @@ export const Route = createFileRoute("/guides/$")({
 });
 
 function Guide() {
-  const { title, parent } = Route.useLoaderData();
+  const { language, title, parent } = Route.useLoaderData();
   return (
-    <article>
+    <article lang={language}>
       {parent && <a href={parent.url}>{parent.title}</a>}
       <h1>{title}</h1>
     </article>

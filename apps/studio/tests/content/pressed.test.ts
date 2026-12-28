@@ -66,3 +66,24 @@ it("does not guess between identical buttons or follow a different translation",
   expect(placeOf(click, fields, repeated, entry)).toBeUndefined();
   expect(placeOf(second, fields, repeated, { ...entry, language: "fr" })).toBeUndefined();
 });
+
+it("opens the correct Tiptap block after an image and a second quote with the same words", () => {
+  const fields: Fields = {
+    body: { kind: "richText", blocks: { quote: { credit: { kind: "text" } } } },
+  };
+  const quote = (id: string) => ({
+    type: "block",
+    attrs: { block: "quote", id, values: { credit: "Mira" } },
+  });
+  const content = [
+    { type: "image", attrs: { image: null } },
+    quote("intro"),
+    { type: "blockquote", content: [quote("closing")] },
+  ];
+  const values = { body: { $text: { document: { type: "doc", content }, plain: "" } } };
+  const pressed = {
+    pakshi: "pressed" as const,
+    field: ["home", "en", "body", "closing", "credit"],
+  };
+  expect(placeOf(pressed, fields, values, entry)).toBe("body.3.credit");
+});

@@ -21,7 +21,7 @@ export interface LivePreview {
 
 interface Page extends LivePreview {
   id: string;
-  origin: string;
+  origin: string | null;
   frame: RefObject<HTMLIFrameElement | null>;
 }
 
@@ -44,7 +44,8 @@ export function useLivePreview({
 }: Page) {
   const connected = useRef<Connected | null>(null);
   const scroll = useRef(new Map<string, number>());
-  const [otherLanguage, setOtherLanguage] = useState<string>();
+  const [mismatch, setMismatch] = useState<{ wanted: string; shown: string }>();
+  const otherLanguage = mismatch?.wanted === language ? mismatch.shown : undefined;
   const texts = (values: Values) =>
     new Map(
       targetsIn(fields, values).flatMap(({ keys, direct }) =>
@@ -54,7 +55,7 @@ export function useLivePreview({
 
   const update = useEffectEvent(() => {
     const page = connected.current;
-    if (!page || page.language !== language || !page.elements.size) return;
+    if (!origin || !page || page.language !== language || !page.elements.size) return;
     const changes = [...texts(values)].flatMap(([key, value]) =>
       (page.elements.get(key) ?? []).map((index) => [index, value]),
     );
@@ -78,7 +79,7 @@ export function useLivePreview({
       const shown = ready.data.language.toLowerCase();
       const wanted = language.toLowerCase();
       const different = shown && shown !== wanted && !wanted.startsWith(shown + "-");
-      setOtherLanguage(different ? ready.data.language : undefined);
+      setMismatch(different ? { wanted: language, shown: ready.data.language } : undefined);
       port.onmessage = ({ data }: MessageEvent<unknown>) => {
         if (typeof data === "number") scroll.current.set(language, data);
       };
@@ -93,6 +94,7 @@ export function useLivePreview({
     onPress(pressed.data);
   });
   useEffect(() => {
+    if (!origin) return;
     const listen = (event: MessageEvent) => hear(event);
     window.addEventListener("message", listen);
     return () => {
@@ -100,6 +102,6 @@ export function useLivePreview({
       connected.current = null;
       window.removeEventListener("message", listen);
     };
-  }, [language]);
+  }, [language, origin]);
   return otherLanguage;
 }

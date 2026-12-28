@@ -37,7 +37,7 @@ export function PagePreview({
 }: PagePreviewProps) {
   const text = useWords(words);
   const explain = useExplain();
-  const { address } = useSite();
+  const { address, languages } = useSite();
   const { isLooking } = useMe();
   const frame = useRef<HTMLIFrameElement>(null);
   const [chosen, setSize] = useState<keyof typeof widths>();
@@ -73,13 +73,15 @@ export function PagePreview({
     frame,
     id: entry.id,
     language,
-    origin: new URL(address).origin,
+    origin: preview.data && !isLooking ? new URL(preview.data.url).origin : null,
   });
 
   // A page that there is only one of has an address before anybody has written something.
   const fixed = path.replace("$language", language);
-  const live = state === null && !fixed.includes("$") ? new URL(fixed, address).href : undefined;
-  const page = isLooking ? undefined : (preview.data?.url ?? live);
+  const live = state === null && !fixed.includes("$") ? new URL(fixed, address) : undefined;
+  if (live && languages.length > 1 && !path.includes("$language"))
+    live.searchParams.set("language", language);
+  const page = isLooking ? undefined : (preview.data?.url ?? live?.href);
   const width = widths[size];
   const scale = Math.min(1, (available || width) / width);
   return (
