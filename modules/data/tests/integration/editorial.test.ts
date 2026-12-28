@@ -119,6 +119,10 @@ it("publishes the scheduled English revision and keeps later work private in bot
   expect(french.scheduled?.isOld).toBe(false);
   const later = await save(french.revision, "en", "Unconfirmed");
   expect(later.scheduled?.isOld).toBe(true);
+  const scheduled = await staff("content.planned", { ...article, revision: later.revision });
+  expect(scheduled.languages).toMatchObject([
+    { language: "en", values: { title: "Summer classes" }, seo: { title: "Summer classes" } },
+  ]);
   expect(await read("en")).toMatchObject({ title: "Summer" });
   vi.setSystemTime(at + 1000);
   await site.settle();
@@ -226,6 +230,9 @@ it("refuses stale cancellations and withdrawals after a publisher replaces a pla
     revision: replacement.revision,
   });
   expect(cancelled.scheduled).toBeNull();
+  await expect(
+    staff("content.planned", { ...article, revision: cancelled.revision }),
+  ).rejects.toMatchObject({ code: "condition" });
 });
 
 it("keeps a scheduled link on the same imported article after its old slug is reused", async () => {

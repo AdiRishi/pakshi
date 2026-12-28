@@ -169,6 +169,7 @@ export const fr = translation<typeof en>()({
   "publish.dateTooOld": "Cette date est trop ancienne. Vérifiez l'année.",
   "publish.dateToCome":
     "Cette date est à venir. Pour publier ce jour-là, choisissez « Publier plus tard ».",
+  "publish.noPlan": "Aucune publication n’est prévue pour ce contenu.",
   "publish.notOnline": "Ceci n'est pas en ligne, donc il n'a pas encore de date.",
   "job.goneForm":
     "Le site n’a plus de formulaire « {form} », donc personne n’a été informé de cette réponse.",

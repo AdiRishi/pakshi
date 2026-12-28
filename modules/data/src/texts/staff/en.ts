@@ -154,6 +154,7 @@ export const en = {
   "publish.goesOffline": "Goes off the website",
   "publish.dateTooOld": "This day is too long ago. Look at the year again.",
   "publish.dateToCome": "This date is still to come. To publish it then, use “Publish later”.",
+  "publish.noPlan": "There is no scheduled publication for this entry.",
   "publish.notOnline": "This isn't online, so it has no date yet.",
   "job.goneForm": 'The website has no form "{form}" any more, so nobody heard of this answer.',
   "publish.timePassed": "This time has passed. Choose a later one, or publish it now.",

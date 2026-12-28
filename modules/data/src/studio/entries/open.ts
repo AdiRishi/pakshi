@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
-import { Call, Database, rowsOf } from "@repo/module/runtime";
+import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -9,6 +9,7 @@ import { withoutHidden } from "../../conditions/hidden.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { readTree } from "../../publishing/below.ts";
 import {
+  chosenLanguages,
   emptyDraft,
   findEntry,
   findRevision,
@@ -23,6 +24,7 @@ import { findVersion } from "../../publishing/versions.ts";
 import { seoFrom } from "../../reading/pages.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
+import { forStaff } from "../../texts/staff/index.ts";
 import { namedBy } from "../../titles/references.ts";
 import { titlesAndNames } from "../../titles/title.ts";
 import { findForContent } from "../find.ts";
@@ -57,6 +59,19 @@ export const openOnline = Effect.fn("content.online")(function* (
   const published = languages.filter((language) => language in live);
   const draft = yield* readOnline(input, published);
   return yield* describeDraft(seen, draft, published);
+});
+
+export const openPlanned = Effect.fn("content.planned")(function* (
+  input: StaffInput<"content.planned">,
+) {
+  const { seen } = yield* findForContent(input.collection);
+  const { plan, planned } = yield* findRevision(input);
+  if (!plan || !planned)
+    return yield* staffRefusal("condition", forStaff.said("publish.noPlan"), {
+      collection: input.collection,
+    });
+  const { chosen } = yield* chosenLanguages(seen, plan.languages);
+  return yield* describeDraft(seen, planned, chosen);
 });
 
 /** An earlier version as a draft, to lay beside the one of today. */

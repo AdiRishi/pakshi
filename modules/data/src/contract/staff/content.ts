@@ -409,6 +409,13 @@ export const content = contract("content", {
       who: { staff: reading },
       reads: true,
     }),
+    planned: operation({
+      says: "The saved text scheduled to go online, in the chosen languages only.",
+      input: { ...entry, revision },
+      output: Schema.Struct(DraftContent),
+      who: { staff: reading },
+      reads: true,
+    }),
     discard: operation({
       says: "Reverts shared fields and live translations to what visitors see. Other translations stay in the draft.",
       input: { ...entry, revision },
