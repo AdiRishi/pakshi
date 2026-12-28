@@ -25,7 +25,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { isRecording, Player } from "../fields/player.tsx";
 import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
-import { useBackToList } from "../lists/back-to-list.ts";
+import { backToList } from "../lists/way.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
@@ -72,7 +72,6 @@ function Medium({ opened }: { opened: Opened }) {
   const languageName = useSiteLanguageName();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { isFromList, goBack, onClick } = useBackToList();
   const mayDelete = useMayChangeMedia();
   const history = useHistoryOf({ kind: "medium", collection: null, id, name });
   const canReplace = canChange && !isHeld;
@@ -103,8 +102,7 @@ function Medium({ opened }: { opened: Opened }) {
     await api.call("media.delete", { ids: [id] });
     await refreshLists(client);
     toast.success(text.isDeleted(1));
-    if (isFromList) goBack();
-    else await navigate({ to: "/media", ignoreBlocker: true });
+    await navigate({ to: "/media", ...backToList("media"), ignoreBlocker: true });
   }
   async function bringBack(wanted: string) {
     try {
@@ -118,7 +116,7 @@ function Medium({ opened }: { opened: Opened }) {
   return (
     <Page
       title={name}
-      back={{ label: names.media, link: <Link to="/media" onClick={onClick} /> }}
+      back={{ label: names.media, link: <Link to="/media" {...backToList("media")} /> }}
       facts={[
         isPicture && text.facts(width, height),
         formatBytes(bytes, locale),

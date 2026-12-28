@@ -4,7 +4,6 @@ import {
   MediaField,
   Page,
   toast,
-  useCursorPages,
   useForm,
   useFormat,
   type Action,
@@ -13,7 +12,7 @@ import {
   type SavedView,
 } from "@repo/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 
@@ -22,6 +21,7 @@ import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { useClock, useSite } from "../shell/site.ts";
 import { inGroups, mediaQuery, refreshMedia, shown, uploadFile, type Medium } from "./data.ts";
@@ -94,25 +94,12 @@ export function LibraryPage() {
     ...(shows !== "unused" && { filters: {} }),
     sort: address.sort ?? list?.view.sort ?? null,
   };
-  const start = useLocation({ select: ({ state }) => state.cursors });
-  const { cursor, pages } = useCursorPages(view, {
-    start,
-    onGo: (cursors) =>
-      whileHere(() =>
-        navigate({
-          to: "/media",
-          search: true,
-          state: { cursors },
-          replace: true,
-          resetScroll: false,
-        }),
-      ),
-  });
   const asked = {
     search: view.search.trim() || null,
     kind: list?.kind ?? kindIn(view),
     show: shows,
   };
+  const { cursor, pages, chosenIn, position } = useListPages("media", view, asked);
   const query = useQuery({
     ...mediaQuery({
       ...asked,
@@ -123,6 +110,7 @@ export function LibraryPage() {
     placeholderData: keepPreviousData,
   });
   const { items: rows, size, nextCursor } = query.data ?? {};
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));
   const add: Action = {
     label: text.add,
     icon: <Upload aria-hidden />,
@@ -142,7 +130,7 @@ export function LibraryPage() {
           label: text.added,
           isSortable: true,
           textOf: ({ name }) => name,
-          linkTo: ({ id }) => <Link to="/media/$id" params={{ id }} state={{ isFromList: true }} />,
+          linkTo: ({ id }) => <Link to="/media/$id" params={{ id }} />,
         }}
         columns={[{ name: "size", label: text.size, isSortable: true, cell: () => null }]}
         tile={{
@@ -168,7 +156,7 @@ export function LibraryPage() {
               ]
             : []
         }
-        chosenIn={JSON.stringify(asked)}
+        chosenIn={chosenIn}
         search={text.search}
         view={view}
         onView={(next) => {
