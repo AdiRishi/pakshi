@@ -303,9 +303,8 @@ export function pretendProvider({
       const now = yield* Clock.currentTimeMillis;
       const settled = (one: Omit<Settled, "payout" | "fee" | "title">, at: number): Settled[] => {
         const midnight = (Math.floor(at / day) + 1) * day;
-        if (midnight < since.getTime() || midnight > now) return [];
+        if (midnight > now) return [];
         const payout = { id: `PAYOUT ${dayOf(midnight, "UTC")}`, at: new Date(midnight) };
-        if (failedPayouts.includes(payout.id)) return [];
         const fee = Math.max(0, Math.round(one.amount.minorUnits / 100));
         return [{ ...one, fee, title: null, payout }];
       };
@@ -316,22 +315,42 @@ export function pretendProvider({
         refund: null,
         amount: { minorUnits, currency },
       });
+      const all = [
+        ...checkouts.flatMap((one) =>
+          one.arrivesAt === null || one.bounces || one.minorUnits === 0
+            ? []
+            : settled(paid(`checkout/${one.id}`, one), one.arrivesAt),
+        ),
+        ...charges.flatMap((one) =>
+          one.outcome === "paid" ? settled(paid(`charge/${one.id}`, one), one.arrivesAt) : [],
+        ),
+        ...refunds.flatMap(({ id, payment, minorUnits, currency, at, fails }) => {
+          const amount = { minorUnits: -minorUnits, currency };
+          return fails ? [] : settled({ id, kind: "back", payment, refund: id, amount }, at);
+        }),
+      ];
+      const isFailed = ({ payout }: Settled) => failedPayouts.includes(payout.id);
+      const failed = Map.groupBy(all.filter(isFailed), ({ payout }) => payout.id);
       return {
-        settled: [
-          ...checkouts.flatMap((one) =>
-            one.arrivesAt === null || one.bounces || one.minorUnits === 0
-              ? []
-              : settled(paid(`checkout/${one.id}`, one), one.arrivesAt),
-          ),
-          ...charges.flatMap((one) =>
-            one.outcome === "paid" ? settled(paid(`charge/${one.id}`, one), one.arrivesAt) : [],
-          ),
-          ...refunds.flatMap(({ id, payment, minorUnits, currency, at, fails }) => {
-            const amount = { minorUnits: -minorUnits, currency };
-            return fails ? [] : settled({ id, kind: "back", payment, refund: id, amount }, at);
-          }),
-        ],
-        failed: failedPayouts.map((id) => ({ id, at: null, said: "This account is closed." })),
+        settled: all.filter(
+          (one) => !isFailed(one) && new Date(one.payout.at).getTime() >= since.getTime(),
+        ),
+        failed: [...failed].flatMap(([id, items]) => {
+          const [first] = items;
+          if (!first) return [];
+          const minorUnits = items.reduce(
+            (sum, { amount, fee }) => sum + amount.minorUnits - fee,
+            0,
+          );
+          const amount = { ...first.amount, minorUnits };
+          return {
+            id,
+            amount,
+            paidOutAt: first.payout.at,
+            at: null,
+            said: "This account is closed.",
+          };
+        }),
         until: new Date(now),
       } satisfies Payouts;
     }),

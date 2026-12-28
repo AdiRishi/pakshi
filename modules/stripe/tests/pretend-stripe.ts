@@ -164,6 +164,8 @@ export class PretendStripe implements PretendCompany {
       automatic: boolean;
       status: string;
       reconciliation_status: string;
+      amount?: number;
+      currency?: string;
     };
     readonly had: readonly { id: string; [key: string]: Json }[];
   }[] = [];

@@ -207,6 +207,8 @@ export const fr = translation<typeof en>()({
     "Pakshi ne peut pas lire ce que {provider} a viré depuis le {day}, et cela manque dans le fichier pour la comptabilité. Vérifiez dans les réglages que la clé de {provider} peut lire les virements. Pakshi continue d'essayer.",
   "alert.payout_failed":
     "La banque a renvoyé {amount} à {provider}, donc l'argent n'est pas sur votre compte. C'était {reference}, versé le {day}.",
+  "alert.payout_never":
+    "{provider} n'a pas pu verser {amount} sur votre compte bancaire. C'était {reference}, prévu le {day}.",
   "alert.payout_seen": "{staff} l'avait trouvé sur le relevé bancaire : regardez-le de nouveau.",
   "alert.payout_retry":
     "Vérifiez le compte bancaire sur lequel {provider} verse l'argent. Il reste dans votre solde là-bas jusqu'au prochain virement.",

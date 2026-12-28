@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
@@ -99,4 +100,48 @@ it("asks about a payout that isn't on the bank statement until somebody finds it
     state: "arrived",
     checkedBy: "Mira",
   });
+});
+
+it("tells staff once of a first payout that never reached the bank account", async () => {
+  const site = await openSite();
+  await site.bank.feel({ failedPayouts: ["PAYOUT 2027-03-11"] });
+  const course = await browserOf(site, "asha").buy({ title: "Pottery course", amount: 12_000 });
+  await site.advance(day);
+  await site.advance(day);
+  await site.advance(day);
+  const [alert, ...others] = await site.staff("money.alerts", {});
+  expect(others).toEqual([]);
+  // Nothing was ever paid out, so there is no page and no line that could be taken off.
+  expect(alert).toMatchObject({ payout: null, title: "pretend PAYOUT 2027-03-11" });
+  expect(alert?.words).toContain("couldn't pay £118.80 into your bank account");
+  expect(alert?.words).toContain("This account is closed.");
+  expect(await sums(site)).toBeUndefined();
+  expect(await file(site, "2027-03-10", "2027-03-20")).toEqual([]);
+  expect(await site.staff("money.payment", { id: course })).toMatchObject({
+    standing: "paid",
+    settled: [],
+  });
+  // It stays off the list once staff have dealt with it, although the provider still lists it.
+  await site.staff("money.solved", { about: alert?.about ?? "" });
+  await site.advance(day);
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+
+it("doesn't tell of a payout that failed before anybody paid here", async () => {
+  const failed = {
+    id: "po_old",
+    amount: { minorUnits: 900, currency: "GBP" },
+    paidOutAt: "2027-02-20",
+    at: null,
+    said: null,
+  };
+  const until = new Date("2027-03-20T00:00:00Z");
+  const site = await openSite({
+    bankIs: { payouts: () => Effect.succeed({ settled: [], failed: [failed], until }) },
+  });
+  await browserOf(site, "asha").buy({ title: "Pottery course", amount: 12_000 });
+  await site.advance(day);
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
 });

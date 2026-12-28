@@ -158,9 +158,12 @@ export const Alert = Schema.TaggedUnion({
   not_compared: { provider: Text },
   /** The bookkeeper's file lacks what the bank account got since then. */
   payouts_unread: { provider: Text, since: Schema.Int },
-  /** The provider had paid it out, and its bank sent it back. `seenBy` had found it on the statement. */
+  /**
+   * The bank account didn't take it. `payout` is `null` if the provider never said that it was paid.
+   * `seenBy` had found it on the statement.
+   */
   payout_failed: {
-    payout: Text,
+    payout: Schema.NullOr(Text),
     reference: Text,
     provider: Text,
     amount: Amount,

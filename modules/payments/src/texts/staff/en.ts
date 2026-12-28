@@ -194,6 +194,8 @@ export const en = {
     "Pakshi can't read what {provider} has paid out since {day}, so the bookkeeper's file doesn't have it. Check in Settings whether the key of {provider} may read payouts. Pakshi keeps trying.",
   "alert.payout_failed":
     "The bank sent {amount} back to {provider}, so it isn't in your account. It was {reference}, paid out on {day}.",
+  "alert.payout_never":
+    "{provider} couldn't pay {amount} into your bank account. It was {reference}, due on {day}.",
   "alert.payout_seen": "{staff} had found it on the bank statement, so look there again.",
   "alert.payout_retry":
     "Check the bank account that {provider} pays into. The money is in your balance there until the next payout.",

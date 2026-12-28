@@ -200,9 +200,9 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
     not_compared: ({ provider }) => said("alert.not_compared", { provider }),
     payouts_unread: ({ provider, since }) =>
       said("alert.payouts_unread", { provider, day: { day: since, timeZone } }),
-    payout_failed: ({ reference, provider, amount, since, said: words, seenBy }) =>
+    payout_failed: ({ payout, reference, provider, amount, since, said: words, seenBy }) =>
       together(
-        said("alert.payout_failed", {
+        said(payout === null ? "alert.payout_never" : "alert.payout_failed", {
           amount,
           provider,
           reference,
