@@ -211,3 +211,31 @@ it("reads the words that French visitors still see in sections, and none that th
     { sections: course("Noeuds", null), motto: null },
   ]);
 });
+
+it("reads a name in a list as the last language to publish it left it for all", async () => {
+  const page = await openPage({ title: words, courses: courses(shared) });
+  await page.first({ title: "Open day", courses: [{ id: "a", name: "Boats", year: 1904 }] });
+  await page.save("fr", { title: "Portes ouvertes" });
+  await page.publish("en", "fr");
+  // French visitors and English ones read the new name, and only the version of French has it.
+  await page.save("en", {
+    courses: [
+      { id: "a", name: "Rowing", year: 1904 },
+      { id: "b", name: "Sails", year: 2027 },
+    ],
+  });
+  await page.publish("fr");
+
+  await page.release({ title: words, courses: courses(words) });
+  await page.save("fr", {
+    courses: [
+      { id: "a", name: "Aviron", year: 1904 },
+      { id: "b", name: "Voiles", year: 2027 },
+    ],
+  });
+  await page.publish("fr");
+  expect(await page.online()).toMatchObject([
+    { courses: [{ name: "Rowing" }, { name: "Sails" }] },
+    { courses: [{ name: "Aviron" }, { name: "Voiles" }] },
+  ]);
+});

@@ -12,6 +12,7 @@ import { askAsSite, openAsOwner, openSite, siteOf, type Studio } from "../suppor
 const optional = true;
 const fieldsWith = (more: { readonly translated?: true }): Fields => ({
   title: { kind: "text", ...more },
+  slug: { kind: "slug", from: "title", ...more },
   posters: { kind: "list", optional, ...more, fields: { image: { kind: "image" } } },
   place: { kind: "text" },
   day: { kind: "date" },
@@ -48,7 +49,10 @@ const languages = ["en", "fr"] as const;
 type Language = (typeof languages)[number];
 const atOf = (language: Language) => languages.indexOf(language);
 
-async function publishOnly(language: Language) {
+/** A poster that goes online by itself before the release: a first one, or one in place of another. */
+type Later = "added" | "replaced";
+
+async function publishOnly(language: Language, later?: Later) {
   await openSite(siteWith({}));
   const olga = await openAsOwner("Olga");
   const upload = async (name: string) => {
@@ -65,44 +69,59 @@ async function publishOnly(language: Language) {
       revision: isNew ? null : await revisionOf(olga),
     });
   const pictures = (id: string) => [{ image: { $image: { id, alt: "A poster" } } }];
-  const [first, english, french] = [
+  const [first, second, english, french] = [
     await upload("first.png"),
+    await upload("second.png"),
     await upload("english.png"),
     await upload("french.png"),
   ];
+  const publish = async (...chosen: readonly Language[]) =>
+    olga.call("content.publish", {
+      ...event,
+      languages: chosen,
+      revision: await revisionOf(olga),
+    });
+  // Nobody has touched the field before the one that is added.
+  const start = later === "added" ? {} : { posters: pictures(first) };
   await save(
     "en",
-    { title: "Open day", posters: pictures(first), place: "Hall", day: "2027-05-01", note: "Free" },
+    { title: "Open day", ...start, place: "Hall", day: "2027-05-01", note: "Free" },
     true,
   );
   await save("en", { note: null });
-  await olga.call("content.publish", {
-    ...event,
-    languages: ["en", "fr"],
-    revision: await revisionOf(olga),
-  });
+  await publish("en", "fr");
+  if (later) {
+    // It shows in both, and only the version of this language has it.
+    await save("en", { posters: pictures(second) });
+    await publish(language);
+  }
 
   await openSite(siteWith({ translated: true }));
   await save("en", { ...written.en, posters: pictures(english), note: "Bring a coat" });
   await save("fr", { ...written.fr, posters: pictures(french), note: "Prenez un manteau" });
-  await olga.call("content.publish", {
-    ...event,
-    languages: [language],
-    revision: await revisionOf(olga),
-  });
-  return { olga, first };
+  await publish(language);
+  return { olga, poster: later ? second : first };
 }
 
-const behind = [
+interface Behind {
+  readonly published: Language;
+  readonly stays: Language;
+  readonly later?: Later;
+}
+const behind: readonly Behind[] = [
   { published: "fr", stays: "en" },
   { published: "en", stays: "fr" },
-] as const;
+  { published: "en", stays: "fr", later: "added" },
+  { published: "fr", stays: "en", later: "replaced" },
+];
 
 it.each(behind)(
-  "shows and restores what visitors still see in $stays, once only $published is published",
-  async ({ published, stays }) => {
-    const { olga } = await publishOnly(published);
-    const live = { title: "Open day", place: "Garden", note: null };
+  "shows and restores what visitors still see in $stays, once only $published is published (poster $later)",
+  async ({ published, stays, later }) => {
+    const { olga, poster } = await publishOnly(published, later);
+    const image = { $image: expect.objectContaining({ id: poster }) };
+    const posters = [expect.objectContaining({ image })];
+    const live = { title: "Open day", posters, place: "Garden", note: null };
     expect(await seenIn(stays)).toMatchObject(live);
     expect(await seenIn(published)).toMatchObject(written[published]);
 
@@ -117,7 +136,8 @@ it.each(behind)(
       ...event,
       revision: await revisionOf(olga),
     });
-    expect((await draftOf(olga))[atOf(stays)]).toMatchObject(live);
+    // The draft follows the title for its address, as it did when it went online.
+    expect((await draftOf(olga))[atOf(stays)]).toMatchObject({ ...live, slug: null });
     expect((await draftOf(olga))[atOf(published)]).toMatchObject(written[published]);
     expect(state).toMatchObject({ changed: [], rewritten: [] });
     const undone = await olga.call("content.restore_version", {
@@ -131,11 +151,11 @@ it.each(behind)(
 );
 
 it.each(behind)(
-  "keeps the picture that visitors still see in $stays, also once $published is offline",
-  async ({ published, stays }) => {
-    const { olga, first } = await publishOnly(published);
-    const remove = async () => olga.call("media.delete", { ids: [first] });
-    const used = async () => (await olga.call("media.open", { id: first })).uses;
+  "keeps the picture that visitors still see in $stays, also once $published is offline (poster $later)",
+  async ({ published, stays, later }) => {
+    const { olga, poster } = await publishOnly(published, later);
+    const remove = async () => olga.call("media.delete", { ids: [poster] });
+    const used = async () => (await olga.call("media.open", { id: poster })).uses;
     expect(await used()).toMatchObject([{ id: event.id, state: "online" }]);
     await expect(remove()).rejects.toMatchObject({ code: "in_use" });
 
@@ -151,9 +171,9 @@ it.each(behind)(
 );
 
 it.each(behind)(
-  "copies what visitors see in $stays to another day, once only $published is published",
-  async ({ published, stays }) => {
-    const { olga } = await publishOnly(published);
+  "copies what visitors see in $stays to another day, once only $published is published (poster $later)",
+  async ({ published, stays, later }) => {
+    const { olga } = await publishOnly(published, later);
     const { revision, online } = await olga.call("content.before_repeat", event);
     expect(online).toEqual(["en", "fr"]);
     await olga.call("content.repeat", {

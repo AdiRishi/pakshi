@@ -266,7 +266,7 @@ export function withLanguageOf(
   {
     language,
     languages,
-    seen = {},
+    seen,
   }: {
     readonly language: string;
     readonly languages: Languages;
@@ -289,25 +289,30 @@ export function withLanguageOf(
     languages,
   });
 
-  const was = earlier.languages[language] ?? {};
-  const own: Making = { ...was };
+  const was = inLanguage(earlier, language, languages);
+  /** Visitors can read what another language published for all, which this version doesn't know. */
+  const liveOf = (key: string, field: FieldDefinition) => {
+    // Pakshi made an address where the version has none, and a copy needs another.
+    const isMade = field.kind === "slug" && (earlier.shared[key] ?? null) === null;
+    return isMade ? undefined : (seen?.[key] ?? undefined);
+  };
+  const own: Making = { ...was.own };
   for (const [key, field] of fields) {
     const wordsKey = wordsKeyOf(key);
     delete own[key];
     delete own[wordsKey];
     if (!differsByLanguage(field)) continue;
-    const value = read(earlier, key, field);
-    // What was shared before a field was translated only counts for the first language. The others may
-    // have gone online with it, and only what visitors read says so.
-    const live = seen[key] ?? null;
     if (isTranslated(field)) {
-      const wasShared = (earlier.shared[key] ?? null) !== null && live !== null;
+      const value = was.own[key];
+      const read = seen ? liveOf(key, field) : valueIn(field, key, was, keyOf);
       if (value !== undefined) own[key] = value;
-      else if (wasShared) own[key] = live;
+      else if (read !== undefined) own[key] = read;
       continue;
     }
-    const known = live === null ? was[wordsKey] : divideWords(field, live, keyOf).own;
-    const words = divideWords(field, value ?? null, keyOf, known).own;
+    // An older draft gives the first language what was shared before. Visitors can read something newer.
+    const value = valueIn(field, key, seen ? { ...was, isFirst: false } : was, keyOf) ?? null;
+    const known = seen ? divideWords(field, seen[key] ?? null, keyOf).own : was.own[wordsKey];
+    const words = divideWords(field, value, keyOf, known).own;
     if (words.length) own[wordsKey] = words;
   }
   return {
