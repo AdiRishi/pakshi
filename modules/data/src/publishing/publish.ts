@@ -51,7 +51,7 @@ import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
-import { onlyIn, readOnline } from "./online.ts";
+import { onlyIn, readPublished } from "./online.ts";
 import { savePublication } from "./products.ts";
 import { stepOf } from "./step.ts";
 import { tellSite } from "./tell-site.ts";
@@ -320,7 +320,9 @@ const showEntry = Effect.fnUntraced(function* (
   const [first] = (yield* Call).release.definition.languages;
   const shownNow = onlyIn(languages, out);
   const others = Object.keys(entry.live).filter((language) => !languages.includes(language));
-  const online = others.length ? yield* readOnline({ collection: name, id }, others) : emptyDraft;
+  const { kept, online } = others.length
+    ? yield* readPublished({ collection: name, id }, others)
+    : { kept: emptyDraft, online: emptyDraft };
   // Without what they share, which is the same in all languages from now on.
   const elsewhere = { ...online, shared: {} };
 
@@ -330,7 +332,7 @@ const showEntry = Effect.fnUntraced(function* (
   const { live, changed, rewritten } = yield* compareWithLive(collection, entry.draft, entry, {
     draft: out,
     languages,
-    online,
+    online: kept,
     elsewhere: new Map(inOthers.map(({ language, words }) => [language, words])),
   });
   const lacking = JSON.stringify([

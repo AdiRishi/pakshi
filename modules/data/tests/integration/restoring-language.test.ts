@@ -33,8 +33,14 @@ async function openPage(fields: Fields) {
       }),
     publish: async (...languages: readonly string[]) =>
       staff("content.publish", { ...page, languages, revision: await revision() }),
+    state: async () => (await open()).state,
     restore: async (number: number, language: string) =>
       staff("content.restore_version", { ...page, number, language, revision: await revision() }),
+    online: async () => {
+      const input = { ...page, revision: await revision() };
+      const { languages } = await staff("content.online", input);
+      return languages.map(({ values }) => values);
+    },
     draft: async () => {
       const { languages } = await open();
       return languages.map(({ values }) => values);
@@ -131,5 +137,40 @@ it("restores a translation that somebody had emptied as empty", async () => {
   expect(await page.draft()).toEqual([
     { title: "Open day", note: "Bring a coat" },
     { title: "Portes ouvertes", note: null },
+  ]);
+});
+
+it("still reads what is online, where a field has stopped having languages", async () => {
+  const page = await openPage({ title: words, place: words });
+  await page.first({ title: "Open day", place: "Hall" });
+  await page.save("fr", { title: "Portes ouvertes", place: "Salle" });
+  await page.publish("en", "fr");
+  await page.release({ title: words, place: shared });
+  await page.save("en", { title: "Summer fair", place: "Garden" });
+  expect(await page.online()).toEqual([
+    { title: "Open day", place: "Hall" },
+    { title: "Portes ouvertes", place: "Hall" },
+  ]);
+});
+
+it("asks nobody to publish English again when French takes a course out after such a release", async () => {
+  const page = await openPage({ title: shared, courses: courses(words) });
+  const boats = { id: "a", name: "Boats", year: 1904 };
+  await page.first({ title: "Open day", courses: [boats, { id: "b", name: "Sails", year: 2027 }] });
+  await page.save("fr", {
+    courses: [
+      { ...boats, name: "Bateaux" },
+      { id: "b", name: "Voiles", year: 2027 },
+    ],
+  });
+  await page.publish("en", "fr");
+
+  await page.release({ title: words, courses: courses(words) });
+  await page.save("fr", { title: "Portes ouvertes", courses: [{ ...boats, name: "Bateaux" }] });
+  await page.publish("fr");
+  expect(await page.state()).toMatchObject({ rewritten: [] });
+  expect(await page.online()).toMatchObject([
+    { title: "Open day", courses: [boats] },
+    { title: "Portes ouvertes", courses: [{ ...boats, name: "Bateaux" }] },
   ]);
 });

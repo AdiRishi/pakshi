@@ -1,8 +1,10 @@
-import { Database, rowsOf } from "@repo/module/runtime";
+import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { Collections } from "../schema/collections.ts";
 import { Draft, emptyDraft, type EntryName } from "./draft.ts";
+import { withLanguageOf } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
 
@@ -15,11 +17,14 @@ const shared = "";
 const Version = Schema.Struct({ entry: Schema.Int, language: Schema.String, draft: DraftText });
 const readVersions = rowsOf(Version);
 
-/**
- * What visitors see now of some entries, in their order, each as a draft. Each language is as it was
- * when it last went online, and what all of them share goes online with any of them.
- */
-export const readAllOnline = Effect.fnUntraced(function* (entries: readonly OnlineIn[]) {
+interface Published {
+  /** As the versions have it. What Pakshi compares a draft with was made from this. */
+  readonly kept: Draft;
+  /** What visitors see, where each field is kept now, also if it got languages or lost them since. */
+  readonly online: Draft;
+}
+
+const readAllPublished = Effect.fnUntraced(function* (entries: readonly OnlineIn[]) {
   if (!entries.length) return [];
   const { sql } = yield* Database;
   const wanted = entries.flatMap(({ collection, id, languages }, entry) =>
@@ -36,25 +41,48 @@ export const readAllOnline = Effect.fnUntraced(function* (entries: readonly Onli
           AND (w.value ->> 'language' = ${shared} OR EXISTS (
             SELECT 1 FROM json_each(o.languages) p WHERE p.value = w.value ->> 'language')))`);
   const found = Map.groupBy(versions, ({ entry }) => entry);
-  return entries.map(({ languages }, entry) => asDraft(found.get(entry) ?? [], languages));
+  const collections = yield* Collections.all;
+  const { languages: known } = (yield* Call).release.definition;
+  return entries.map(({ collection: name, languages }, entry): Published => {
+    const draftOf = new Map(found.get(entry)?.map(({ language, draft }) => [language, draft]));
+    const kept = asDraft(draftOf, languages);
+    const collection = collections.get(name);
+    const online = languages.reduce((draft, language) => {
+      const version = draftOf.get(language);
+      return collection && version
+        ? withLanguageOf(collection, draft, version, { language, languages: known })
+        : draft;
+    }, kept);
+    return { kept, online };
+  });
 });
 
-/** The same for one entry. */
-export const readOnline = (name: EntryName, languages: readonly string[]) =>
-  Effect.map(readAllOnline([{ ...name, languages }]), ([online]) => online ?? emptyDraft);
+/**
+ * What visitors see now of some entries, in their order, each as a draft. Each language is as it was
+ * when it last went online, and what all of them share goes online with any of them.
+ */
+export const readAllOnline = (entries: readonly OnlineIn[]) =>
+  Effect.map(readAllPublished(entries), (all) => all.map(({ online }) => online));
 
-function asDraft(versions: readonly (typeof Version.Type)[], languages: readonly string[]) {
-  const draftOf = new Map(versions.map(({ language, draft }) => [language, draft]));
-  return {
-    shared: draftOf.get(shared)?.shared ?? {},
-    languages: Object.fromEntries(
-      languages.map((language) => [language, draftOf.get(language)?.languages[language] ?? {}]),
-    ),
-    seo: Object.fromEntries(
-      languages.map((language) => [language, draftOf.get(language)?.seo[language] ?? {}]),
-    ),
-  } satisfies Draft;
-}
+/** The same for one entry, with the text as it was kept. */
+export const readPublished = (name: EntryName, languages: readonly string[]) =>
+  Effect.map(
+    readAllPublished([{ ...name, languages }]),
+    ([published]) => published ?? { kept: emptyDraft, online: emptyDraft },
+  );
+
+export const readOnline = (name: EntryName, languages: readonly string[]) =>
+  Effect.map(readPublished(name, languages), ({ online }) => online);
+
+const asDraft = (draftOf: ReadonlyMap<string, Draft>, languages: readonly string[]): Draft => ({
+  shared: draftOf.get(shared)?.shared ?? {},
+  languages: Object.fromEntries(
+    languages.map((language) => [language, draftOf.get(language)?.languages[language] ?? {}]),
+  ),
+  seo: Object.fromEntries(
+    languages.map((language) => [language, draftOf.get(language)?.seo[language] ?? {}]),
+  ),
+});
 
 /** A draft with only these languages. */
 export const onlyIn = (languages: readonly string[], { shared, ...draft }: Draft): Draft => {
