@@ -22,7 +22,8 @@ export const waysToPay = contract("ways_to_pay", {
       says: "The ways to pay that staff switch on themselves. So far that is cash on delivery.",
       input: {},
       output: Schema.Struct({ cash: Cash }),
-      who: setting,
+      // Every buyer reads the same at the checkout.
+      who: { staff: { can: "any staff" } },
       reads: true,
     }),
     save_cash: operation({

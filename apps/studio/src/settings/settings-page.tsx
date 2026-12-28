@@ -24,7 +24,7 @@ import { useRateText } from "./tax/rate-text.ts";
 import { words as taxWords } from "./tax/words.ts";
 import { rolesQuery, teamQuery } from "./team/data.ts";
 import { words as teamWords } from "./team/words.ts";
-import { waysQuery } from "./ways/data.ts";
+import { methodsQuery, waysQuery } from "./ways/data.ts";
 import { words as waysWords } from "./ways/words.ts";
 import { words } from "./words.ts";
 
@@ -171,8 +171,15 @@ function useApps(enabled: boolean): Line {
 
 function useWays(enabled: boolean): Line {
   const text = useWords(waysWords);
-  const { data } = useQuery({ ...waysQuery, enabled });
-  return { detail: data && (data.cash.isOn ? text.cashIsOn : text.onlyOnline) };
+  const few = useFew();
+  const { shop } = useSite();
+  const { data: methods } = useQuery({ ...methodsQuery, enabled });
+  const { data: ways } = useQuery({ ...waysQuery, enabled: enabled && shop !== null });
+  const names = [
+    ...(methods ?? []).map(({ currency, provider }) => text.with(currency, provider)),
+    ...(ways?.cash.isOn ? [text.cash] : []),
+  ];
+  return { detail: names.length ? few(names) : undefined };
 }
 
 function useDelivery(enabled: boolean): Line {

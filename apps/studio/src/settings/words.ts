@@ -12,7 +12,7 @@ export const words = inLanguages({
       markets: "Markets",
       delivery: "Delivery",
       locations: "Locations",
-      ways: "Ways to pay",
+      ways: "Payment methods",
       tax: "Tax",
       emails: "Emails",
       team: "Team",

@@ -12,7 +12,7 @@ export const isPageHere = {
   markets: ({ site, can }: PageContext) => site.shop !== null && can("prices.edit"),
   delivery: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   locations: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
-  ways: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
+  ways: ({ site }: PageContext) => site.payments,
   tax: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   apps: ({ site }: PageContext) => site.webhooks,
   emails: ({ can }: PageContext) => can("settings.edit"),
