@@ -8,7 +8,7 @@ import type { files } from "../contract/index.ts";
 import { checkFile, cleanName } from "../storing/checks.ts";
 import { Storage } from "../storing/storage.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { findUpload, noUpload, partsOf } from "./find.ts";
+import { findUpload, keepUploads, noUpload, partsOf } from "./find.ts";
 import { mostFor, mostMb, partBytes, sizeOf } from "./parts.ts";
 
 const readLeft = rowsOf(Schema.Struct({ id: Schema.String }));
@@ -31,6 +31,7 @@ export const startUpload = Effect.fn("files.startUpload")(function* (
   const [left] = yield* readLeft(sql`SELECT id FROM files_uploads
     WHERE staff_id = ${staff} AND name = ${name} AND type = ${type} AND bytes = ${bytes}
       AND modified = ${modified} AND is_image = ${Number(image)}
+      AND started_at > ${(yield* Clock.currentTimeMillis) - keepUploads}
     ORDER BY started_at DESC LIMIT 1`);
   if (left) {
     const arrived = yield* partsOf(left.id);
@@ -72,7 +73,9 @@ export const sendPart = Effect.fn("files.sendPart")(function* (
         Effect.fail(staffRefusal("condition", forStaff.said("upload.brokenPart"))),
       ),
     );
-  yield* sql`INSERT INTO files_upload_parts (upload_id, number, etag) VALUES (${id}, ${number}, ${etag})
-    ON CONFLICT DO UPDATE SET etag = excluded.etag`;
+  const saved = yield* sql`INSERT INTO files_upload_parts (upload_id, number, etag)
+    SELECT id, ${number}, ${etag} FROM files_uploads WHERE id = ${id}
+    ON CONFLICT DO UPDATE SET etag = excluded.etag RETURNING number`;
+  if (!saved.length) return yield* noUpload();
   return null;
 });

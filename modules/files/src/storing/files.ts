@@ -12,6 +12,7 @@ import { Addresses, publicIdIn } from "../serving/addresses.ts";
 import { checkFile, cleanName, megabyte } from "./checks.ts";
 import { cleanUpJob } from "./clean-up.ts";
 import { forgetFiles, isUnused } from "./forget.ts";
+import { saveFile } from "./save.ts";
 import { Storage } from "./storage.ts";
 import { columnsOf, Stored } from "./stored.ts";
 
@@ -43,7 +44,7 @@ const readStored = rowsOf(
 );
 
 const make = Effect.gen(function* () {
-  const { sql } = yield* Database;
+  const { sql, transaction } = yield* Database;
   const storage = yield* Storage;
   const addresses = yield* Addresses;
   const jobs = yield* Jobs;
@@ -70,22 +71,20 @@ const make = Effect.gen(function* () {
       const id = crypto.randomUUID();
       const { type, width, height } = found;
       const now = yield* Clock.currentTimeMillis;
-      // First, so that the clean-up finds the file if this stops halfway.
-      yield* sql`INSERT INTO files ${sql.insert({
-        id,
-        public_id: crypto.randomUUID(),
-        name: cleanName(file.name),
-        type,
-        bytes: body.size,
-        width,
-        height,
-        object: id,
-        added_at: now,
-        uploaded_at: now,
-        unused_since: now,
-        sent: yield* hashOf(file),
-      })}`.pipe(Effect.orDie);
+      const sent = yield* hashOf(file);
+      // If the Worker stops after writing R2, cleanup must still find the unclaimed object.
+      yield* sql`INSERT INTO files_deleted VALUES (${id}, ${now + 86_400_000})`.pipe(Effect.orDie);
       yield* storage.put(id, body);
+      yield* transaction(
+        Effect.gen(function* () {
+          yield* saveFile(
+            sql,
+            { id, name: cleanName(file.name), type, bytes: body.size, width, height },
+            sent,
+          );
+          yield* sql`DELETE FROM files_deleted WHERE id = ${id}`;
+        }),
+      ).pipe(Effect.orDie);
       return id;
     }),
 
@@ -210,7 +209,7 @@ const make = Effect.gen(function* () {
           alt,
           isInLibrary: row.in_library,
           addedAt: row.added_at,
-          replacedAt: row.uploaded_at === row.added_at ? null : row.uploaded_at,
+          replacedAt: row.object === row.id ? null : row.uploaded_at,
         }));
       });
       return new Map(described.map((file) => [file.id, file]));

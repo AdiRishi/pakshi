@@ -1,10 +1,11 @@
 import { keepObjects } from "@repo/definition/hosting";
 import { job } from "@repo/module/contract";
-import { Database, isOneOf, rowsOf, transaction } from "@repo/module/runtime";
+import { Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { keepUploads } from "../uploads/find.ts";
 import { dropUpload } from "../uploads/finish.ts";
 import { forgetFiles, isUnused } from "./forget.ts";
 import { Storage } from "./storage.ts";
@@ -15,8 +16,6 @@ const day = 86_400_000;
 const keepUnused = day;
 /** As long as records and entries that somebody deleted. */
 export const keepFormer = 30 * day;
-/** R2 forgets the parts of an upload by itself after seven days. */
-const keepUploads = 6 * day;
 /** The bucket deletes 1000 objects at a time, and an image is several. */
 const atATime = 100;
 
@@ -26,6 +25,7 @@ const readDeleted = rowsOf(Schema.Struct({ id: Schema.String }));
 /** A file goes from the database first, and from then on no record can name it. */
 const forgetOld = Effect.fnUntraced(function* (now: number) {
   const { sql } = yield* Database;
+  yield* sql`DELETE FROM files_upload_receipts WHERE expires_at <= ${now}`;
   const unused = sql`NOT in_library AND ${isUnused(sql)}`;
   const old = sql`replaced_at <= ${now - keepFormer}`;
   yield* sql`UPDATE files SET unused_since = NULL
@@ -48,6 +48,10 @@ export const cleanUp = Effect.gen(function* () {
   const left = yield* readUploads(sql`SELECT id, r2_upload FROM files_uploads
     WHERE started_at <= ${now - keepUploads} LIMIT ${atATime}`);
   yield* Effect.forEach(left, ({ id, r2_upload }) => dropUpload(id, r2_upload), { discard: true });
+  if (left.length === atATime) {
+    const next = yield* (yield* Jobs).save(cleanUpJob, {}, { key: "soon" });
+    yield* next;
+  }
   for (;;) {
     const rows = yield* readDeleted(
       sql`SELECT id FROM files_deleted WHERE remove_at<=${now} LIMIT ${atATime}`,

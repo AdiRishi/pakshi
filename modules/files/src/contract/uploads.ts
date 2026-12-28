@@ -49,7 +49,7 @@ export const uploads = {
       name: Schema.String,
       /** The MIME type that the browser gives. */
       type: Schema.String,
-      bytes: Schema.Int,
+      bytes: Schema.Int.check(Schema.isGreaterThan(0)),
       /** `lastModified` of the file, to know it again. */
       modified: Schema.Int,
       accepts: Accepts,
@@ -63,6 +63,7 @@ export const uploads = {
     }),
     ...byStaff,
   }),
+  /** The uploader may retry for six days while the same bytes are still available. */
   finish_upload: operation({
     says: "Makes a file of the parts, once every one of them is there.",
     input: { id: Schema.String },
