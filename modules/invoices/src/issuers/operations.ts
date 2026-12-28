@@ -121,7 +121,8 @@ const goOnAt = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, wanted: 
   const day = yield* todayOf(issuer);
   const now = yield* nextNumber(issuer, kind, day);
   const next = wanted ?? now.count;
-  yield* checkNumbers(issuer, kind, next);
+  const prefix = prefixFor(issuer, kind, day);
+  yield* checkNumbers(issuer, kind, prefix, next);
   if (next === now.count) return;
   if (next < 1) return yield* staffRefusal("out_of_range", forStaff.said("issuer.fromOne"));
   if (now.hasBegun && next < now.count)
@@ -130,7 +131,7 @@ const goOnAt = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, wanted: 
       forStaff.said("issuer.onlyHigher", { number: now.number }),
     );
   yield* sql`INSERT INTO invoices_series (issuer_id, kind, prefix, next)
-    VALUES (${issuer.id}, ${kind}, ${prefixFor(issuer, kind, day)}, ${next})
+    VALUES (${issuer.id}, ${kind}, ${prefix}, ${next})
     ON CONFLICT DO UPDATE SET next = excluded.next`;
 });
 

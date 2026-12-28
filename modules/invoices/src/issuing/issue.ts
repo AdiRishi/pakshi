@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { type Document, invoices, type Issuer } from "../contract/index.ts";
+import { checkNumbers } from "../issuers/check.ts";
 import { issuerAt, readFormerIssuers, readIssuers } from "../issuers/rows.ts";
 import { takeNumber } from "../issuers/series.ts";
 import { keepJob } from "../jobs.ts";
@@ -83,6 +84,7 @@ export const write = Effect.fn("invoices.write")(function* (
   }
   const corrects = credit?.corrects ?? [];
   const { prefix, count, number } = yield* takeNumber(issuer, kind, issuedOn);
+  yield* checkNumbers(issuer, kind, prefix, count);
   const sale = original ?? asked.sale;
   const document: Document = {
     kind,
@@ -139,7 +141,8 @@ export const write = Effect.fn("invoices.write")(function* (
     ? JSON.stringify({ status: "pending", authority, submission: id, at: issuedAt })
     : null;
   yield* saveKept(kept, { is_late: 0, fiscal, copy_bytes: null, pdf_bytes: null });
-  yield* yield* (yield* Jobs).save(keepJob, { id, number }, { key: id });
+  const schedule = yield* (yield* Jobs).save(keepJob, { id, number }, { key: id });
+  yield* schedule;
   return { id, kind, number, url: yield* urlOf(kept.secret) };
 });
 

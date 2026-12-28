@@ -6,7 +6,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { inBucket } from "./bucket.ts";
 import { folder } from "./files.ts";
 
-const Restore = Schema.Struct({ id: Schema.String, takenAt: Schema.Int });
+const Restore = Schema.Struct({ id: Schema.String });
 const Named = Schema.Struct({ name: Schema.String });
 
 /** The times that the database went back, of which nobody has read the copies yet. */
@@ -15,7 +15,7 @@ export const newRestores = Effect.gen(function* () {
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Restore,
-    execute: () => sql`SELECT id, taken_at AS takenAt FROM pakshi_restores
+    execute: () => sql`SELECT id FROM pakshi_restores
       WHERE restored_at > 0 AND id NOT IN (SELECT restore_id FROM invoices_read_back)`,
   });
   return yield* read();

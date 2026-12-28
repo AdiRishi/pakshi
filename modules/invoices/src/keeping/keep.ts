@@ -36,6 +36,8 @@ export const registrationOf = ({ fiscal }: Stored) =>
 export const awaitsAuthority = ({ fiscal }: Stored) =>
   fiscal !== null && fiscal.status !== "accepted";
 export const isReady = (stored: Stored) => stored.copy_bytes !== null && !awaitsAuthority(stored);
+export const readySql =
+  "(copy_bytes IS NOT NULL AND (fiscal IS NULL OR fiscal ->> 'status' = 'accepted'))";
 
 export const findStored = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;

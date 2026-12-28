@@ -18,7 +18,14 @@ import * as Stream from "effect/Stream";
 
 import type { invoices } from "../contract/index.ts";
 import { inBucket } from "../keeping/bucket.ts";
-import { findStored, isReady, openPdf, registrationOf, type Stored } from "../keeping/keep.ts";
+import {
+  findStored,
+  isReady,
+  openPdf,
+  readySql,
+  registrationOf,
+  type Stored,
+} from "../keeping/keep.ts";
 import { drawPage } from "../page/page.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { matching } from "./list.ts";
@@ -62,7 +69,7 @@ export const downloadAddress = Effect.fnUntraced(function* ({
   if (ids.length > most)
     return yield* staffRefusal("out_of_range", forStaff.said("tooMany", { most }));
   const [held] = yield* sql`SELECT 1 FROM invoices_documents WHERE ${isOneOf(sql, "id", ids)}
-    AND (copy_bytes IS NULL OR (fiscal IS NOT NULL AND fiscal ->> 'status' <> 'accepted')) LIMIT 1`;
+    AND NOT ${sql.literal(readySql)} LIMIT 1`;
   if (held) return yield* staffRefusal("condition", forStaff.said("notReady"));
   yield* checkDownload(ids.length);
   const secret = newSecret(16);

@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { Database, Jobs, letOthersIn, transaction, log } from "@repo/module/runtime";
+import { Database, Jobs, letOthersIn, transaction, log, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -8,12 +8,13 @@ import { type Kept, saveKept } from "../issuing/kept.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { today } from "../today.ts";
 import { inBucket } from "./bucket.ts";
-import { copyOf, fileOf, folder } from "./files.ts";
+import { copyOf, fileOf, folder, filesInSql } from "./files.ts";
 import { Copy, findStored } from "./keep.ts";
 import { register, restoreSeries } from "./register.ts";
 import { answers, forgetBucket, hasSameBucket, newRestores } from "./restores.ts";
 
 const readCopy = Schema.decodeEffect(Copy);
+const readFiles = rowsOf(Schema.Struct({ key: Schema.String, bytes: Schema.Int }));
 
 /** Never runs. It is only there for staff to read. */
 export const sameNumberJob = job("invoices.same_number", { number: Schema.String });
@@ -125,8 +126,14 @@ export const readBack = Effect.gen(function* () {
   // A fiscal answer may arrive years after the original number was reserved.
   const sizes = yield* listCopies;
   let isWhole = [...sizes.keys()].some((key) => key.endsWith(".json"));
+  const verified = new Set<string>();
+  for (const { key, bytes } of yield* readFiles(sql.unsafe<object>(filesInSql))) {
+    if (!key.endsWith(".json")) continue;
+    if (sizes.get(key) === bytes) verified.add(key);
+    else isWhole = false;
+  }
   for (const key of sizes.keys()) {
-    if (key.startsWith(register) || !key.endsWith(".json")) continue;
+    if (key.startsWith(register) || !key.endsWith(".json") || verified.has(key)) continue;
     isWhole = (yield* bringBack(key, sizes)) && isWhole;
     yield* letOthersIn;
   }

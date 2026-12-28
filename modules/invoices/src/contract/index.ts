@@ -33,8 +33,13 @@ export const Named = Schema.Struct({
 });
 export type Named = typeof Named.Type;
 
+export const FiscalStatus = Schema.Literals(["pending", "unknown", "accepted", "rejected"]);
+
 const Listed = Schema.Struct({
   ...Named.fields,
+  isReady: Schema.Boolean,
+  isArchived: Schema.Boolean,
+  fiscalStatus: Schema.NullOr(FiscalStatus),
   issuedOn: Schema.String,
   /** The legal name of the issuer. */
   issuer: Schema.String,
@@ -420,7 +425,7 @@ export const invoices = contract("invoices", {
         document: Document,
         /** Where the tax is due, in words such as "Rajasthan, India". */
         place: Schema.String,
-        /** The same as its page shows it. Show it in a frame of its own, without scripts. */
+        /** Empty until release. Show the finished document in a frame without scripts. */
         html: Schema.String,
         /** `null` if nobody registers documents, or until it is done. */
         registration: Schema.NullOr(Registration),

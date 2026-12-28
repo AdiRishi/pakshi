@@ -292,6 +292,9 @@ it("holds a rejected submission and keeps the rejection after restore", async ()
     isReady: false,
     fiscalisation: { status: "rejected", reason: "Missing buyer reference" },
   });
+  expect((await site.ask("invoices.list", all, site.asStaff)).items).toMatchObject([
+    { isReady: false, isArchived: true, fiscalStatus: "rejected" },
+  ]);
   expect(await site.begin(invoice.id)).toMatchObject({ action: "done" });
   await expect(site.register(invoice.id)).rejects.toMatchObject({ code: "condition" });
 });

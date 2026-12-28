@@ -20,8 +20,12 @@ const wrong = (field: keyof Issuer, says: Said) =>
   staffRefusal("invalid", says, { fields: [field] });
 
 /** Refuses numbers that the law there doesn't allow. `next` is the one that comes next. */
-export const checkNumbers = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, next: number) {
-  const prefix = prefixFor(issuer, kind, yield* todayOf(issuer));
+export const checkNumbers = Effect.fnUntraced(function* (
+  issuer: Issuer,
+  kind: Kind,
+  prefix: string,
+  next: number,
+) {
   const { number: rule } = rulesOf(issuer.place.country);
   if (!rule) return;
   if (!rule.letters.test(prefix))

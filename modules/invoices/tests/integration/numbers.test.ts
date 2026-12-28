@@ -404,3 +404,12 @@ it("refuses a credit that substitutes a different tax with the same amount", asy
   ).rejects.toMatchObject({ code: "condition" });
   expect(await site.issue(credit)).toMatchObject({ number: "RJ/26-27/C00001" });
 });
+
+it("stops a series before the next serial exceeds its configured country limit", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer({}, { next: 999_999 });
+  expect(await site.issue(orderOf("last"))).toMatchObject({ number: "RJ/26-27/I999999" });
+  await expect(site.issue(orderOf("another"))).rejects.toMatchObject({ code: "invalid" });
+  await site.saveIssuer({ invoiceFormat: "RJ2/I" }, { id });
+  expect(await site.issue(orderOf("another"))).toMatchObject({ number: "RJ2/I00001" });
+});

@@ -10,6 +10,7 @@ import {
   awaitsAuthority,
   findStored,
   keepDocument,
+  readySql,
   registrationOf,
   isReady,
 } from "../keeping/keep.ts";
@@ -28,7 +29,7 @@ export const documentsAbout = Effect.fnUntraced(function* ({ source, sourceId }:
 export const available = Effect.fnUntraced(function* ({ source, sourceId }: Input<"available">) {
   const { sql } = yield* Database;
   return yield* findNamed(sql`source = ${source} AND source_id = ${sourceId}
-    AND copy_bytes IS NOT NULL AND (fiscal IS NULL OR fiscal ->> 'status' = 'accepted')`);
+    AND ${sql.literal(readySql)}`);
 });
 
 export const copies = Effect.fnUntraced(function* ({ source, ids }: Input<"copies">) {
