@@ -32,7 +32,8 @@ export const words = inLanguages({
     other: "Autres",
     disabled: "Le suivi des visites est désactivé.",
     unavailable: "Les rapports sont indisponibles. Réessayez plus tard.",
-    partial: "Les données sont incomplètes. Les dernières visites peuvent mettre plusieurs minutes à apparaître.",
+    partial:
+      "Les données sont incomplètes. Les dernières visites peuvent mettre plusieurs minutes à apparaître.",
     none: "Aucune page vue pendant cette période",
     overTime: "Évolution des visites",
   },

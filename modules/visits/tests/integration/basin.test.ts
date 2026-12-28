@@ -3,20 +3,24 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it, onTestFinished } from "vitest";
 
 import { type Basin, basin } from "../../src/basin.ts";
+import stream from "../../stream.json" with { type: "json" };
 
 type Row = Parameters<Basin["VISITS_STREAM"]["send"]>[0][number];
-const author = { website: "news.example", country: "AU" };
+const arrival = { website: "news.example", country: "AU" };
 const zone = "Australia/Sydney";
 
 function warehouse() {
   const db = new DatabaseSync(":memory:");
   onTestFinished(() => db.close());
+  const fields = stream.schema.fields;
+  const columns = fields.map(
+    ({ name, type, required }) =>
+      `${name} ${type === "string" ? "TEXT" : "INTEGER"}${required ? " NOT NULL" : ""}`,
+  );
   db.exec(`ATTACH ':memory:' AS "default";
-    CREATE TABLE "default".visits (site TEXT, local_day TEXT, time_zone TEXT, observed_ms INTEGER,
-      route TEXT, page_view INTEGER, arrival INTEGER, referrer TEXT, referred INTEGER,
-      country TEXT, located INTEGER)`);
+    CREATE TABLE "default".visits (${columns.join(", ")}) STRICT`);
   const insert = db.prepare(`INSERT INTO "default".visits VALUES
-    ($site,$local_day,$time_zone,$observed_ms,$route,$page_view,$arrival,$referrer,$referred,$country,$located)`);
+    (${fields.map(({ name }) => "$" + name).join(", ")})`);
   const pending: Row[] = [];
   const clock = { now: Date.parse("2026-10-04T00:00:00Z") };
   const service = (site: string) =>
@@ -60,7 +64,7 @@ it("keeps delayed views and their rankings with the site that received them", as
   const { publish, service } = warehouse();
   const tea = service("tea");
   const music = service("music");
-  await tea.collect({ page: "/shared", arrival: author }, zone);
+  await tea.collect({ page: "/shared", arrival }, zone);
   await tea.collect({ page: "/story", arrival: null }, zone);
   await music.collect(
     { page: "/shared", arrival: { country: "US", website: "" } },
@@ -117,10 +121,10 @@ it("compares two full years across leap day and refreshes a late arrival in the 
     '', 0, 0, '', 0, '', 0 FROM days`);
   const tea = service("tea");
   clock.now = Date.parse("2024-02-29T23:59:59Z");
-  await tea.collect({ page: "/expired", arrival: author }, "UTC");
+  await tea.collect({ page: "/expired", arrival }, "UTC");
   publish();
   clock.now += 1000;
-  await tea.collect({ page: "/spring", arrival: author }, "UTC");
+  await tea.collect({ page: "/spring", arrival }, "UTC");
   clock.now = Date.parse("2026-03-31T10:00:00Z");
   expect(await tea.look("year", "UTC")).toMatchObject({
     status: "ready",
@@ -165,4 +169,21 @@ it.each([
     async () => Response.json({ success: true, result }),
   );
   await expect(service.look("today", zone)).rejects.toBeInstanceOf(Error);
+});
+
+it("keeps the original calendar day after a time zone change and flags the history", async () => {
+  const { clock, service, publish } = warehouse();
+  const tea = service("tea");
+  clock.now = Date.parse("2026-10-04T13:15:00Z");
+  await tea.collect({ page: "/late", arrival }, zone);
+  clock.now = Date.parse("2026-10-05T08:00:00Z");
+  await tea.collect(null, "UTC");
+  publish();
+  expect(await tea.look("today", "UTC")).toMatchObject({
+    first: "2026-10-05",
+    mixedTimeZones: true,
+    now: { visits: 1, views: 1 },
+    before: null,
+    pages: [{ name: "/late", count: 1 }],
+  });
 });
