@@ -806,8 +806,10 @@ it("makes a role for a weekend, and invites a colleague to it", async () => {
     await expect(page.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
 });
 
-/** Families that wait for a visit. */
-async function addVisits(names: readonly string[], values: { readonly note?: string } = {}) {
+async function addVisits(
+  names: readonly string[],
+  values: { readonly note?: string; readonly status?: string } = {},
+) {
   const ids = names.map(() => crypto.randomUUID());
   for (const [at, family] of names.entries())
     await staff.call("records.create", {
@@ -823,6 +825,23 @@ async function addVisits(names: readonly string[], values: { readonly note?: str
     });
   return ids;
 }
+
+it("returns to the confirmed visit on the board after leaving the Waiting table", async () => {
+  await addVisits(["The Reed family"]);
+  await addVisits(["The Silva family"], { status: "Confirmed" });
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await expect(page.getByRole("radio", { name: /^Waiting/u })).toBeChecked();
+  await expect(page.getByRole("link", { name: "The Reed family" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Show as" }).click();
+  await page.getByRole("option", { name: "Board" }).click();
+  const card = page
+    .getByRole("list", { name: "Confirmed" })
+    .getByRole("link", { name: /The Silva family/u });
+  await card.click();
+  await page.getByRole("main").getByRole("link", { name: "School visits", exact: true }).click();
+  await expect(card).toBeVisible();
+});
 
 it("deletes a whole list, goes on after the window closed, and names the one that stays", async () => {
   const names = Array.from({ length: 30 }, (_, at) => `Class outing ${at + 1}`);

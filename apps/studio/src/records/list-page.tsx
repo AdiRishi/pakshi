@@ -160,7 +160,7 @@ function Records({ collection }: { collection: Collection }) {
   useKeepWay(
     position,
     address,
-    query.isPlaceholderData ? undefined : isTable ? rows?.map(({ id }) => id) : [],
+    !isTable ? [] : query.isPlaceholderData ? undefined : rows?.map(({ id }) => id),
   );
 
   const show = (next: ListView) => {

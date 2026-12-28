@@ -21,7 +21,7 @@ import { useState, type ReactElement } from "react";
 
 import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { wayOf } from "../../lists/way.ts";
+import { backToList } from "../../lists/way.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
@@ -43,7 +43,7 @@ export function SendPage() {
   const text = useWords(words);
   const back = {
     label: names.orders,
-    link: <Link to="/orders" search={wayOf("orders.list")?.address ?? {}} />,
+    link: <Link to="/orders" {...backToList("orders.list")} />,
   };
   if (chosen) return <Parcels chosen={chosen} back={back} />;
   if (waiting.data) return <Parcels chosen={waiting.data.items.map(toParcel)} back={back} />;
