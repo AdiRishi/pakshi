@@ -18,7 +18,7 @@ export class ListeningFailed extends Schema.TaggedError<
 /** Nobody can listen any more today. */
 export class UsedUp extends Schema.TaggedError<UsedUp, { readonly brand: unique symbol }>(
   "@repo/transcripts/UsedUp",
-)("UsedUp", { says: SaidSchema }) {}
+)("UsedUp", { says: SaidSchema, retryAt: Schema.optionalKey(Schema.Int) }) {}
 
 /** The bytes aren't a recording, whatever the file is called. */
 export class NotSound extends Schema.TaggedError<NotSound, { readonly brand: unique symbol }>(

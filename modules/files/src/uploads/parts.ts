@@ -11,4 +11,6 @@ export const mostFor = ({ image, maxMb }: { readonly image: boolean; readonly ma
 export const countOf = (bytes: number) => Math.ceil(bytes / partBytes);
 /** The size of one part, or 0 for a number that the file doesn't have. */
 export const sizeOf = (bytes: number, number: number) =>
-  Math.min(Math.max(bytes - (number - 1) * partBytes, 0), partBytes);
+  Number.isInteger(number) && number > 0
+    ? Math.min(Math.max(bytes - (number - 1) * partBytes, 0), partBytes)
+    : 0;

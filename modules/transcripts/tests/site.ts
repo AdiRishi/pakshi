@@ -110,6 +110,9 @@ interface Model {
  */
 export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
   let failures = 0;
+  let untimed: string | undefined;
+  let heard = 0;
+  let beforeReply: (() => Promise<void>) | undefined;
   const ai = {
     async run(_: string, { audio }: { audio: { body: ReadableStream; contentType: string } }) {
       const sound = await new Response(audio.body).bytes();
@@ -118,6 +121,17 @@ export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
         throw new Error("Try later.");
       }
       const seconds = secondsOf(sound, audio.contentType);
+      heard += seconds;
+      if (beforeReply) {
+        const run = beforeReply;
+        beforeReply = undefined;
+        await run();
+      }
+      if (untimed !== undefined) {
+        const text = untimed;
+        untimed = undefined;
+        return { text };
+      }
       const segments = Array.from({ length: Math.ceil(seconds / 10) }, (__, index) => ({
         words: [0, 1, 2, 3].flatMap((place) => {
           const start = index * 10 + place * 2.5;
@@ -128,10 +142,22 @@ export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
             : [];
         }),
       }));
-      return { segments: segments.filter(({ words }) => words.length) };
+      return {
+        text: segments.flatMap(({ words }) => words.map(({ word }) => word)).join(""),
+        segments: segments.filter(({ words }) => words.length),
+      };
     },
   };
   return {
+    replyWithoutTimings: (text: string) => {
+      untimed = text;
+    },
+    beforeNextReply: (work: () => Promise<void>) => {
+      beforeReply = work;
+    },
+    get heardSeconds() {
+      return heard;
+    },
     /** The next so many calls get no answer. */
     fail: (times: number) => (failures = times),
     // SAFETY: Nothing else is asked of Workers AI here.
@@ -146,6 +172,7 @@ export const noModel = Layer.succeed(WorkersAi, null);
 export async function openSite(
   listening: Layer.Layer<WorkersAi>,
   clock: { now: number } = { now: Date.parse("2027-05-01T10:00:00Z") },
+  twice = false,
 ) {
   const failed: JobMessage[] = [];
   const site = await openModules({
@@ -158,7 +185,7 @@ export async function openSite(
       Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),
     ),
     caller: { staff: editor },
-    twice: true,
+    twice,
     onFailedJob: (message) => failed.push(message),
   });
   const ask = site.asking<OperationsOf<typeof transcripts>>();

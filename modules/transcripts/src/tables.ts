@@ -9,7 +9,9 @@ export const migrations: Migrations = [
     `CREATE TABLE transcripts (
       file_id TEXT PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE,
       status TEXT NOT NULL CHECK (status IN ('writing', 'failed', 'done')), why TEXT,
-      at REAL NOT NULL, byte INTEGER NOT NULL, share REAL NOT NULL, piece_seconds INTEGER NOT NULL,
+      at REAL NOT NULL CHECK (at >= 0), byte INTEGER NOT NULL CHECK (byte >= 0),
+      share REAL NOT NULL CHECK (share BETWEEN 0 AND 1), piece_seconds INTEGER NOT NULL CHECK (piece_seconds > 0),
+      lease_until INTEGER NOT NULL DEFAULT 0,
       expected_at INTEGER NOT NULL, round TEXT NOT NULL) STRICT`,
     /* What was said in each piece. A piece that is written twice breaks the key. */
     `CREATE TABLE transcripts_pieces (
@@ -18,6 +20,6 @@ export const migrations: Migrations = [
       PRIMARY KEY (file_id, at)) STRICT, WITHOUT ROWID`,
     /* What the model was asked to hear in the last day, where the host pays. It names no recording,
        because what was heard stays paid for when the recording is deleted. */
-    `CREATE TABLE transcripts_heard (heard_at INTEGER NOT NULL, seconds REAL NOT NULL) STRICT`,
+    `CREATE TABLE transcripts_heard (heard_at INTEGER NOT NULL, seconds REAL NOT NULL CHECK (seconds > 0)) STRICT`,
   ],
 ];

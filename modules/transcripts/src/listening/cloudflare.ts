@@ -1,9 +1,19 @@
-import type { Ai } from "@cloudflare/workers-types";
+import type {
+  Ai,
+  Ai_Cf_Openai_Whisper_Large_V3_Turbo_Output as WhisperOutput,
+} from "@cloudflare/workers-types";
 import { WorkersAi } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { forStaff } from "../texts/staff/index.ts";
-import { ListeningFailed, NotSound, type Phrase, type Sound, UsedUp } from "./listening.ts";
+import {
+  ListeningFailed,
+  NotSound,
+  type Phrase,
+  type Sound,
+  UsedUp,
+  type Word,
+} from "./listening.ts";
 
 /** Cloudflare lists these at https://developers.cloudflare.com/workers-ai/platform/errors/. */
 const codes = { usedUp: "3036", cannotDecode: "3030" };
@@ -27,6 +37,25 @@ const streamOf = (parts: Sound["sound"]) =>
     },
   });
 
+const missingTimings = () =>
+  new ListeningFailed({ cause: new Error("Whisper returned speech without word timings.") });
+
+const timedPhrases = Effect.fnUntraced(function* ({ text, segments = [] }: WhisperOutput) {
+  const phrases: Phrase[] = [];
+  for (const segment of segments) {
+    const words: Word[] = [];
+    for (const { word, start, end } of segment.words ?? []) {
+      if (word === undefined || start === undefined || end === undefined)
+        return yield* missingTimings();
+      words.push({ text: word, start, end });
+    }
+    if (words.length) phrases.push(words);
+    else if (segment.text?.trim()) return yield* missingTimings();
+  }
+  if (!phrases.length && text.trim()) return yield* missingTimings();
+  return phrases;
+});
+
 /** Whisper finds out by itself which language somebody speaks. */
 const listenWith =
   (ai: Ai) =>
@@ -40,13 +69,7 @@ const listenWith =
           condition_on_previous_text: false,
         }),
       catch: explain,
-    }).pipe(
-      Effect.map(({ segments = [] }) =>
-        segments.map(({ words = [] }): Phrase =>
-          words.map(({ word = "", start = 0, end = 0 }) => ({ text: word, start, end })),
-        ),
-      ),
-    );
+    }).pipe(Effect.flatMap(timedPhrases));
 
 /** The model that writes down speech. A computer without Workers AI has `null`. */
 export const listening = Effect.map(

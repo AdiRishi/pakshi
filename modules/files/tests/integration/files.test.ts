@@ -279,7 +279,7 @@ it("puts another picture behind the same ID, and keeps the former one for a mont
   await site.replace(owl, kite);
 
   const now = await visitor.describe(owl, "public");
-  expect(now).toMatchObject({ name: "kite.png", width: 20 });
+  expect(now).toMatchObject({ name: "kite.png", width: 20, replacedAt: Date.now() });
   expect((await visitor.open(now?.url ?? "")).status).toBe(200);
   // An email of last week still has this address.
   const moved = await visitor.open(before.url);
@@ -314,4 +314,105 @@ it("deletes a file of the website only when staff say so and nothing needs it", 
   expect(await visitor.describe(owl, "public")).toBeDefined();
   await site.delete(owl);
   expect(await visitor.describe(owl, "public")).toBeUndefined();
+});
+
+const staff = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@birds.example",
+  permissions: [],
+  hasAuthenticator: false,
+  passedSecondStep: false,
+  language: "en",
+} as const;
+
+const song = new File(["birds singing"], "owl.mp3", { type: "audio/mpeg" });
+const start = {
+  name: song.name,
+  type: song.type,
+  bytes: song.size,
+  modified: song.lastModified,
+  accepts: { image: false, types: null, maxMb: null },
+};
+
+it("keeps an interrupted join out of the library and cannot finish it after cancellation", async () => {
+  const { call, put } = site.staff(staff);
+  const { id } = await call("files.start_upload", start);
+  expect((await put(id, song)).status).toBe(200);
+  const head = vi.spyOn(env.FILES, "head").mockRejectedValueOnce(new Error("R2 unavailable"));
+  onTestFinished(() => head.mockRestore());
+  await expect(call("files.finish_upload", { id })).rejects.toThrow("R2 unavailable");
+  await call("files.cancel_upload", { id });
+  await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
+  expect(await site.browser({ staff }).describe(id, "private")).toBeUndefined();
+});
+
+it("starts fresh after six days even if cleanup has not run", async () => {
+  const { call, put } = site.staff(staff);
+  const { id } = await call("files.start_upload", start);
+  expect((await put(id, song)).status).toBe(200);
+  vi.setSystemTime(new Date("2027-05-07T10:00:00Z"));
+  const fresh = await call("files.start_upload", start);
+  expect(fresh.id).not.toBe(id);
+  expect(fresh.arrived).toEqual([]);
+  await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("recovers a joined picture when the first attempt to read it fails", async () => {
+  const { call, put } = site.staff(staff);
+  const file = png();
+  const { id } = await call("files.start_upload", {
+    name: file.name,
+    type: file.type,
+    bytes: file.size,
+    modified: file.lastModified,
+    accepts: { image: true, types: null, maxMb: null },
+  });
+  expect((await put(id, file)).status).toBe(200);
+  const get = vi.spyOn(env.FILES, "get").mockRejectedValueOnce(new Error("R2 unavailable"));
+  onTestFinished(() => get.mockRestore());
+  await expect(call("files.finish_upload", { id })).rejects.toThrow("R2 unavailable");
+  const browser = site.browser({ staff });
+  expect(await browser.describe(id, "private")).toBeUndefined();
+  const saved = await call("files.finish_upload", { id });
+  expect(saved).toMatchObject({ id, width: 1, height: 2 });
+  expect(await (await browser.open(saved.url)).arrayBuffer()).toEqual(await file.arrayBuffer());
+});
+
+it("removes a rejected multipart picture from the bucket", async () => {
+  const { call, put } = site.staff(staff);
+  const { id } = await call("files.start_upload", {
+    ...start,
+    name: "owl.png",
+    type: "image/png",
+    accepts: { ...start.accepts, image: true },
+  });
+  expect((await put(id, song)).status).toBe(200);
+  await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "invalid" });
+  expect(await site.browser({ staff }).describe(id, "private")).toBeUndefined();
+  vi.setSystemTime(new Date("2027-05-02T10:00:00Z"));
+  await site.cleanUp();
+  expect(await env.FILES.head("files/" + id)).toBeNull();
+});
+
+it("checks the reader before serving a private range or a cached resized image", async () => {
+  const visitor = site.browser({ guest: "mira" });
+  const stranger = site.browser({ guest: "jon" });
+  const photo = await visitor.save(await phonePhoto("nest"), image);
+  const file = await visitor.describe(photo, "private");
+  assert(file);
+  const resized = file.url + "&width=320";
+  const response = await visitor.open(resized);
+  expect(response.headers.get("Content-Type")).toBe("image/webp");
+  expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+  expect((await stranger.open(resized)).status).toBe(403);
+  const range = { Range: "bytes=0-3" };
+  expect((await visitor.open(file.url, range)).status).toBe(206);
+  expect((await stranger.open(file.url, range)).status).toBe(403);
+});
+
+it("refuses an impossible size before opening a multipart upload", async () => {
+  await expect(
+    site.staff(staff).call("files.start_upload", { ...start, bytes: -1 }),
+  ).rejects.toMatchObject({ code: "invalid" });
 });

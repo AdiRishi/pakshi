@@ -4,7 +4,10 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "did.transcripts.write": "A fait transcrire {thing}",
-  enoughToday: "Pakshi a écouté {hours} heures pour ce site aujourd'hui. Cela reprend demain.",
+  pieceTooLong:
+    "Une partie de cet enregistrement dépasse la limite quotidienne du site. Découpez-le en fichiers plus courts.",
+  enoughToday:
+    "La suite dépasserait la limite de {hours} heures sur 24 heures pour ce site. La transcription reprendra automatiquement.",
   "job.write": "La transcription de « {name} » n'est pas encore écrite",
   notHeard: "Cloudflare n'a pas pu l'écouter.",
   notHere:

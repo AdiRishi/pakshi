@@ -1,6 +1,9 @@
 export const en = {
   "did.transcripts.write": "Had {thing} written down",
-  enoughToday: "Pakshi has listened to {hours} hours for this site today. It goes on tomorrow.",
+  pieceTooLong:
+    "One part of this recording exceeds the site's daily limit. Split the recording into shorter files.",
+  enoughToday:
+    "The next part would exceed this site's {hours}-hour limit for the last 24 hours. Transcription will resume automatically.",
   "job.write": 'The transcript of "{name}" isn\'t written yet',
   notHeard: "Cloudflare could not listen to it.",
   notHere:

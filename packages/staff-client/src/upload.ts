@@ -88,5 +88,6 @@ export async function uploadFile(
     sent += 1;
     onProgress?.(sent / count);
   }
-  return finish(id);
+  signal?.throwIfAborted();
+  return persist(() => finish(id), signal);
 }

@@ -20,7 +20,6 @@ const wordsIn = (lines: readonly { readonly text: string }[]) =>
 /** How far a line is from the time of a word. */
 const lateness = ({ at }: { readonly at: number }) => Math.abs(at - Math.round(at / 2.5) * 2.5);
 
-// Each job runs twice in these tests.
 it.each([
   ["a film", film],
   ["an MP3", talk],
@@ -50,7 +49,7 @@ it("tells staff that Cloudflare didn't answer, and goes on by itself where it st
   const model = pretendModel();
   const site = await openSite(model.layer);
   const recording = await site.upload(await film());
-  model.fail(2);
+  model.fail(1);
   await site.write(recording);
   await site.settle();
   expect(await site.look(recording)).toMatchObject({
@@ -61,6 +60,28 @@ it("tells staff that Cloudflare didn't answer, and goes on by itself where it st
   const { state, lines } = await site.look(recording);
   expect(state).toBe("done");
   expect(wordsIn(lines)).toBe(everyWord);
+});
+
+it("retries speech without timestamps instead of saving silence", async () => {
+  const model = pretendModel();
+  const site = await openSite(model.layer);
+  const recording = await site.upload(tape(5));
+  model.replyWithoutTimings("row row");
+  await site.write(recording);
+  await site.settle();
+  expect(await site.look(recording)).toMatchObject({ state: "writing", share: 0 });
+  await site.tryAgain();
+  expect(wordsIn((await site.look(recording)).lines)).toBe("row row");
+});
+
+it("finishes a silent recording without inventing subtitles", async () => {
+  const model = pretendModel();
+  const site = await openSite(model.layer);
+  const recording = await site.upload(tape(5));
+  model.replyWithoutTimings("");
+  await site.write(recording);
+  await site.settle();
+  expect(await site.look(recording)).toMatchObject({ state: "done", lines: [] });
 });
 
 it("stops saying that it tries again once nobody does", async () => {
@@ -96,17 +117,50 @@ it.each([
   expect(answer.why).toContain(why);
 });
 
-it("waits for the next day when a site has used up its hours", async () => {
-  const start = Date.parse("2027-05-01T10:00:00Z");
-  const site = await openSite(pretendModel({ hoursADay: 0.07 }).layer, { now: start });
-  const recording = await site.upload(await film());
+it("submits the sound once when two workers pick up the same piece", async () => {
+  const model = pretendModel();
+  const site = await openSite(model.layer, undefined, true);
+  const recording = await site.upload(tape(20));
   await site.write(recording);
   await site.settle();
-  const waiting = await site.look(recording);
-  expect(waiting.state).toBe("writing");
-  expect(waiting.why).toContain("It goes on tomorrow.");
-  await site.advanceTo(start + 26 * 3_600_000);
   expect(await site.look(recording)).toMatchObject({ state: "done" });
+  expect(model.heardSeconds).toBe(20);
+});
+
+it("waits for the whole piece to fit in the rolling allowance and resumes at expiry", async () => {
+  const start = Date.parse("2027-05-01T10:00:00Z");
+  const model = pretendModel({ hoursADay: 0.01 });
+  const clock = { now: start };
+  const site = await openSite(model.layer, clock);
+  const transcribe = async (seconds: number) => {
+    const id = await site.upload(tape(seconds));
+    await site.write(id);
+    await site.settle();
+    return id;
+  };
+  await transcribe(20);
+  clock.now += 15 * 60_000;
+  const waiting = await transcribe(17);
+  expect(await site.look(waiting)).toMatchObject({ state: "writing", share: 0 });
+  expect(await site.look(await transcribe(16))).toMatchObject({ state: "done" });
+  await site.advanceTo(start + 86_400_000 - 1);
+  expect(model.heardSeconds).toBe(36);
+  await site.advanceTo(start + 86_400_000);
+  expect(await site.look(waiting)).toMatchObject({ state: "done" });
+  expect(model.heardSeconds).toBe(53);
+});
+
+it("discards a queued recording after replacement without paying to transcribe it", async () => {
+  const model = pretendModel();
+  const site = await openSite(model.layer);
+  const recording = await site.upload(tape(20));
+  await site.write(recording);
+  await site.replace(recording, tape(5));
+  await site.settle();
+  const result = await site.look(recording);
+  expect(result.state).toBe("done");
+  expect(wordsIn(result.lines)).toBe("row row");
+  expect(model.heardSeconds).toBe(5);
 });
 
 it("counts what a site has heard, also when its recording is deleted", async () => {
@@ -120,22 +174,31 @@ it("counts what a site has heard, also when its recording is deleted", async () 
   await site.settle();
   const answer = await site.look(second);
   expect(answer).toMatchObject({ state: "writing", share: 0 });
-  expect(answer.why).toContain("It goes on tomorrow.");
+  expect(answer.why).toContain("24 hours");
 });
 
-it("writes down what is said in the recording that replaced another, and forgets the first", async () => {
+it("takes down the finished transcript while a replacement is transcribed", async () => {
   const site = await openSite(pretendModel().layer);
-  const recording = await site.upload(await film());
+  const recording = await site.upload(tape(5));
   await site.write(recording);
   await site.settle();
-  const before = await site.look(recording);
-  await site.replace(recording, await talk());
+  expect(wordsIn((await site.look(recording)).lines)).toBe("row row");
+  await site.replace(recording, tape(10));
   expect(await site.look(recording)).toMatchObject({ state: "writing", lines: [] });
+  await site.settle();
+  expect(wordsIn((await site.look(recording)).lines)).toBe("row row row row");
+});
+
+it("ignores a late model response after staff replace the recording", async () => {
+  const model = pretendModel();
+  const site = await openSite(model.layer);
+  const recording = await site.upload(tape(20));
+  await site.write(recording);
+  model.beforeNextReply(() => site.replace(recording, tape(5)));
   await site.settle();
   const after = await site.look(recording);
   expect(after.state).toBe("done");
-  expect(after.lines.length).toBeGreaterThan(0);
-  expect(after.lines).not.toEqual(before.lines);
+  expect(wordsIn(after.lines)).toBe("row row");
 });
 
 it("shows what is said only to staff who can see the entry", async () => {

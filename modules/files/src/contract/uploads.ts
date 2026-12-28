@@ -63,6 +63,7 @@ export const uploads = {
     }),
     ...byStaff,
   }),
+  /** The uploader may retry for six days while the same bytes are still available. */
   finish_upload: operation({
     says: "Makes a file of the parts, once every one of them is there.",
     input: { id: Schema.String },

@@ -1,15 +1,23 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
+import type { OperationsOf } from "@repo/module/contract";
 import { ask, Database, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { files } from "../src/contract/index.ts";
 import { Files, type Accepts, type FileOwner } from "../src/index.ts";
-import { fileRoutes, filesLayer, filesModule, withStoredBody } from "../src/runtime.ts";
+import {
+  fileRoutes,
+  filesLayer,
+  filesModule,
+  receivePart,
+  withStoredBody,
+} from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -49,7 +57,7 @@ const all = { theirs: ["pages"], others: [] };
 
 /** Starts the module with a real bucket. */
 export async function openSite() {
-  const { context, during, runJob, serve } = await openModules({
+  const { context, during, runJob, serve, asking } = await openModules({
     definition,
     modules: [filesModule],
     layer: filesLayer({
@@ -58,7 +66,18 @@ export async function openSite() {
     }),
   });
   const web = HttpRouter.toWebHandler(
-    fileRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
+    Layer.merge(
+      fileRoutes,
+      HttpRouter.add(
+        "PUT",
+        "/staff/uploads/:id/:number",
+        receivePart.pipe(
+          Effect.provideContext(context),
+          Effect.map(HttpServerResponse.jsonUnsafe),
+          Effect.orDie,
+        ),
+      ),
+    ).pipe(Layer.provide(Layer.succeedContext(context))),
     { disableLogger: true },
   );
   // As the Runtime Worker does it in front of the site's object.
@@ -75,6 +94,14 @@ export async function openSite() {
   });
 
   return {
+    staff: (staff: Staff) => ({
+      call: asking<OperationsOf<typeof files>>({ staff }),
+      put: (id: string, part: Blob) =>
+        open(
+          new Request(`https://birds.example/staff/uploads/${id}/1`, { method: "PUT", body: part }),
+          { staff },
+        ),
+    }),
     /** Somebody with a browser of their own. */
     browser: (person: Person) => ({
       save: (file: File, accepts: Accepts) =>

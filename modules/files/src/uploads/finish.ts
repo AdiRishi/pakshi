@@ -1,74 +1,70 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, Database, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { files } from "../contract/index.ts";
 import { Files } from "../files.ts";
 import { cleanPicture, readPicture } from "../pictures/image.ts";
+import { saveFile } from "../storing/save.ts";
 import { Storage } from "../storing/storage.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { findUpload, forgetUpload, noUpload, partsOf } from "./find.ts";
+import { findUpload, keepUploads, noUpload, partsOf } from "./find.ts";
 import { countOf } from "./parts.ts";
 
-/** Makes a file of the parts. Asking again after a lost answer gives the same file. */
-export const finishUpload = Effect.fn("files.finishUpload")(function* ({
-  id,
-}: InputOf<typeof files, "finish_upload">) {
-  const { sql } = yield* Database;
-  const storage = yield* Storage;
-  const upload = yield* findUpload(id);
-  if (upload) {
-    const parts = yield* partsOf(id);
-    if (parts.length < countOf(upload.bytes))
-      return yield* staffRefusal("condition", forStaff.said("upload.unfinished"));
-    const { name, type, bytes } = upload;
-    const now = yield* Clock.currentTimeMillis;
-    // First, so that the clean-up finds the file if this stops halfway.
-    yield* sql`INSERT INTO files ${sql.insert({
-      id,
-      public_id: crypto.randomUUID(),
-      name,
-      type,
-      bytes,
-      width: 0,
-      height: 0,
-      object: id,
-      added_at: now,
-      uploaded_at: now,
-      unused_since: now,
-    })} ON CONFLICT DO NOTHING`;
-    yield* storage.joinParts(id, upload.r2_upload, parts);
-    if (upload.is_image) yield* preparePicture(id);
-    yield* transaction(forgetUpload(id));
-  }
-  const found = (yield* (yield* Files).describe([id], { private: true })).get(id);
-  return found ?? (yield* noUpload());
-});
-
-/** Reads what the picture is, and takes the place out where a phone made it. */
 const preparePicture = Effect.fnUntraced(function* (id: string) {
-  const { sql } = yield* Database;
   const storage = yield* Storage;
   const object = yield* storage.read(id);
   if (!object) return yield* Effect.die(new Error(`The bucket doesn't have the file ${id}.`));
   const bytes = new Uint8Array(yield* Effect.promise(() => object.arrayBuffer()));
-  const { picture, body } = yield* Effect.gen(function* () {
-    const picture = yield* readPicture(bytes);
-    return { picture, body: yield* cleanPicture(bytes, picture) };
-  }).pipe(Effect.tapErrorTag("Refusal", () => transaction(forgetWhole(id))));
+  const picture = yield* readPicture(bytes);
+  const body = yield* cleanPicture(bytes, picture);
   yield* storage.put(id, body);
   const { type, width, height } = picture;
-  yield* sql`UPDATE files SET type = ${type}, width = ${width}, height = ${height},
-    bytes = ${body.size} WHERE id = ${id}`;
+  return { type, width, height, bytes: body.size };
 });
 
-/** Forgets an upload together with the file that it had become. */
-const forgetWhole = Effect.fnUntraced(function* (id: string) {
+const discard = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
-  yield* forgetUpload(id);
-  yield* sql`INSERT INTO files_deleted (id) VALUES (${id})`;
-  yield* sql`DELETE FROM files WHERE id = ${id}`;
+  const removed = yield* sql`DELETE FROM files_uploads WHERE id = ${id} RETURNING id`;
+  if (!removed.length) return false;
+  // R2 may still be completing the upload when cancellation wins.
+  yield* sql`INSERT INTO files_deleted VALUES (${id}, ${(yield* Clock.currentTimeMillis) + 3_600_000})`;
+  return true;
+}, transaction);
+
+export const finishUpload = Effect.fn("files.finishUpload")(function* ({
+  id,
+}: InputOf<typeof files, "finish_upload">) {
+  const { sql } = yield* Database;
+  const upload = yield* findUpload(id);
+  if (upload) {
+    const parts = yield* partsOf(id);
+    if (parts.length !== countOf(upload.bytes))
+      return yield* staffRefusal("condition", forStaff.said("upload.unfinished"));
+    const { name, type, bytes } = upload;
+    yield* (yield* Storage).joinParts(id, upload.r2_upload, parts);
+    const metadata = upload.is_image
+      ? yield* preparePicture(id).pipe(Effect.tapErrorTag("Refusal", () => discard(id)))
+      : { type, bytes, width: 0, height: 0 };
+    yield* transaction(
+      Effect.gen(function* () {
+        const pending = yield* sql`DELETE FROM files_uploads WHERE id = ${id} RETURNING id`;
+        if (!pending.length) return;
+        yield* saveFile(sql, { id, name, ...metadata }, null);
+        yield* sql`INSERT INTO files_upload_receipts VALUES (
+          ${id}, ${upload.staff_id}, ${(yield* Clock.currentTimeMillis) + keepUploads})`;
+      }),
+    );
+  }
+  // A retry can issue a new private link only to the uploader, and only for those bytes.
+  const { staff } = yield* Call;
+  const receipt = yield* sql`SELECT file_id FROM files_upload_receipts JOIN files ON id = file_id
+    WHERE file_id = ${id} AND object = file_id AND staff_id = ${staff?.id ?? null}
+      AND expires_at > ${yield* Clock.currentTimeMillis}`;
+  if (!receipt.length) return yield* noUpload();
+  const found = (yield* (yield* Files).describe([id], { private: true })).get(id);
+  return found ?? (yield* noUpload());
 });
 
 export const cancelUpload = Effect.fn("files.cancelUpload")(function* ({
@@ -79,8 +75,6 @@ export const cancelUpload = Effect.fn("files.cancelUpload")(function* ({
   return null;
 });
 
-/** Throws away what has arrived. */
 export const dropUpload = Effect.fnUntraced(function* (id: string, upload: string) {
-  yield* (yield* Storage).dropParts(id, upload);
-  yield* transaction(forgetUpload(id));
+  if (yield* discard(id)) yield* (yield* Storage).dropParts(id, upload);
 });

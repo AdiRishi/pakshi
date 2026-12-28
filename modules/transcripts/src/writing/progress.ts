@@ -1,16 +1,22 @@
 import { SaidSchema, TranscriptLines } from "@repo/definition/schema";
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-const Progress = Schema.Struct({
-  status: Schema.Literals(["writing", "failed", "done"]),
-  why: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
+const Cursor = Schema.Struct({
   at: Schema.Finite,
   byte: Schema.Int,
   share: Schema.Finite,
   piece_seconds: Schema.Int,
+});
+export type Cursor = typeof Cursor.Type;
+export const readCursor = rowsOf(Cursor);
+
+const Progress = Schema.Struct({
+  status: Schema.Literals(["writing", "failed", "done"]),
+  why: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
+  ...Cursor.fields,
   expected_at: Schema.Int,
   round: Schema.String,
 });

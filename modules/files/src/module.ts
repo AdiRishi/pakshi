@@ -21,8 +21,8 @@ export type FileServices = Addresses | Storage;
 export const filesModule = defineModule(files, {
   migrations,
   backup: {
-    // Uploads that aren't finished are only in the old bucket.
-    without: ["files_deleted", "files_uploads", "files_upload_parts"],
+    // Upload sessions and retries belong to the source site.
+    without: ["files_deleted", "files_upload_parts", "files_uploads", "files_upload_receipts"],
     files: `SELECT 'files/' || object AS key, bytes FROM files
       UNION ALL SELECT 'files/' || object, bytes FROM files_former`,
   },

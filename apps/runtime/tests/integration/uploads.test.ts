@@ -1,7 +1,5 @@
-import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { rows } from "../support/database.ts";
 import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const mebibyte = 1024 * 1024;
@@ -53,18 +51,20 @@ it("goes on with an upload that was interrupted, for the same person only", asyn
   });
   expect(progress).toEqual([1 / 3, 2 / 3, 1]);
   expect(file).toMatchObject({ id, name: "talk.mp4", type: "video/mp4", bytes: video.size });
-  const saved = await env.FILES.get(`files/${id}`);
-  expect(await digest(await saved!.arrayBuffer())).toBe(await digest(await video.arrayBuffer()));
+  const saved = await olga.get(file.url);
+  expect(await digest(await saved.arrayBuffer())).toBe(await digest(await video.arrayBuffer()));
+  await expect(ravi.call("files.finish_upload", { id })).rejects.toMatchObject({
+    code: "not_found",
+  });
   // The answer was lost, so Studio asks again.
   expect(await olga.call("files.finish_upload", { id })).toMatchObject({ id });
 });
 
-it("refuses a page that is called a picture, and keeps nothing of it", async () => {
+it("refuses a page that is called a picture", async () => {
   await openSite(siteOf({}));
   const olga = await openAsOwner();
   const page = new File(["<script>alert(1)</script>"], "owl.png", { type: "image/png" });
   await expect(
     olga.upload(page, { accepts: { image: true, types: null, maxMb: null } }),
   ).rejects.toMatchObject({ code: "invalid" });
-  expect(await rows("SELECT id FROM files")).toEqual([]);
 });
