@@ -119,6 +119,34 @@ export const pricing = contract("pricing", {
       output: Schema.Void,
       who: editing,
     }),
+    quote: operation({
+      says: "Read the prices and discount accepted on a placed order, including after cancellation.",
+      input: { order: Name },
+      output: Schema.NullOr(
+        Schema.Struct({
+          id: Schema.String,
+          acceptedAt: Schema.Int,
+          market: Schema.String,
+          promotion: Schema.NullOr(
+            Schema.Struct({ id: Schema.String, code: Schema.String, discount: WireMoney }),
+          ),
+          lines: Schema.Array(
+            Schema.Struct({
+              variant: Schema.String,
+              list: Schema.NullOr(Schema.String),
+              quantity: Schema.Int,
+              price: WireMoney,
+              total: WireMoney,
+            }),
+          ),
+          delivery: WireMoney,
+          fee: WireMoney,
+          total: WireMoney,
+        }),
+      ),
+      who: { business: true, staff: { can: "orders.edit" } },
+      reads: true,
+    }),
     prices: operation({
       says: "Read the regular variant prices in a market before special offers.",
       input: { market: Name, products },

@@ -128,6 +128,13 @@ it("only combines a code with list prices by agreement and preserves that discou
     takes: { amount: pounds(500) },
   });
   await shop.staff("pricing.archive_promotion", { id: deal.id, revision: 3 });
+  expect(await shop.staff("pricing.quote", { order })).toMatchObject({
+    market,
+    promotion: { id: "launch", code: "WELCOME", discount: pounds(300) },
+    lines: [{ variant, list: "sale", price: pounds(1500), quantity: 2, total: pounds(2700) }],
+    delivery: pounds(395),
+    total: pounds(3095),
+  });
   expect(await buyer.order(order)).toMatchObject({
     discount: { code: "WELCOME", amount: pounds(300) },
     total: pounds(3095),
