@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { browserOf } from "../people.ts";
+import { browserOf, listOf } from "../people.ts";
 import { day, minute, openSite } from "../site.ts";
 import { at, charged, club, eventsOf, linkIn } from "../subscriptions.ts";
 
@@ -126,4 +126,29 @@ it("stays closed during a pause while the bank is still silent", async () => {
   expect(await mayWatch()).toBe(false);
   await site.advance(10 * day);
   expect(await mayWatch()).toBe(false);
+});
+
+it("keeps the locker of a guest until the bank has answered, and says so", async () => {
+  const site = await openSite({ bankIs: { renewals: { kind: "by_link" } } });
+  const guest = browserOf(site, null, "guest-1");
+  await guest.buy({
+    title: "A locker",
+    every: "month",
+    creates: { lockers: [{ number: 4 }] },
+    email: "asha@home.example",
+  });
+  const [plan] = await guest.plans();
+  await site.advanceTo(april + day);
+  const url = linkIn(site);
+  await guest.agree(url);
+  await site.bank.feel({ answers: false });
+  await guest.get(`${new URL(url).pathname}/back`);
+  await site.advanceTo(latest + 5 * day);
+  expect(await listOf(site, "lockers")).toHaveLength(1);
+  const { access } = await site.staff("money.membership", { id: plan?.id ?? "" });
+  expect(access).toEqual({ state: "open", until: null, unlessPaid: false });
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  await site.advance(day);
+  expect(await listOf(site, "lockers")).toEqual([]);
 });

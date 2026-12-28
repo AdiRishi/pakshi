@@ -170,6 +170,106 @@ it("credits an invoice paid during grace after the provider stopped the series",
   expect(await site.bank.charges()).toEqual([]);
 });
 
+/** The school takes its key away before the due day, and Stripe goes on without Pakshi. */
+async function unreadable() {
+  const school = await openScheduledSchool();
+  const { site, join } = school;
+  const { id } = await join();
+  await site.advanceTo(april - 2 * day);
+  site.retireProvider("pretend");
+  return {
+    ...school,
+    mayWatch: () => site.has("asha", "videos"),
+    shown: async () => (await site.staff("money.membership", { id })).access,
+  };
+}
+
+it("keeps access while nobody can read whether the provider took the month, and counts it once", async () => {
+  const { site, asha, bank, mayWatch, shown } = await unreadable();
+  bank.payments.set(april, paid);
+  await site.advanceTo(april + 8 * day);
+  expect(await mayWatch()).toBe(true);
+  const latest = { state: "open", until: april + 30 * day, unlessPaid: true };
+  expect(await shown()).toEqual(latest);
+  await site.advance(5 * day);
+  expect(await shown()).toEqual(latest);
+
+  site.reconnectProvider("pretend");
+  await site.advance(day);
+  expect(await mayWatch()).toBe(true);
+  expect(await asha.plans()).toMatchObject([
+    { renewal: "provider", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+  ]);
+  expect(eventsOf(site)).not.toContain("access.ended");
+  expect(eventsOf(site).filter((name) => name === "subscription.renewed")).toHaveLength(1);
+  expect(await charged(site)).toEqual([1200]);
+});
+
+it("closes 30 days after the paid day if the provider stays unreadable, and opens if it was paid", async () => {
+  const { site, bank, mayWatch, shown } = await unreadable();
+  bank.payments.set(april, paid);
+  await site.advanceTo(april + 30 * day - 1);
+  expect(await mayWatch()).toBe(true);
+  await site.advanceTo(april + 35 * day);
+  expect(await mayWatch()).toBe(false);
+  expect(await shown()).toEqual({ state: "closed", until: april + 30 * day, unlessPaid: false });
+  site.reconnectProvider("pretend");
+  await site.advance(day);
+  await site.advance(day);
+  expect(
+    await site.staff("money.payments", { search: "", show: "all", cursor: null }),
+  ).toMatchObject({ items: [{ standing: "paid" }, { standing: "paid" }] });
+});
+
+it("goes back to seven days when the provider says that its charge failed", async () => {
+  const { site, bank, mayWatch, shown } = await unreadable();
+  await site.advanceTo(april + 3 * day);
+  expect(await shown()).toMatchObject({ until: april + 30 * day });
+  bank.payments.set(april, { state: "retrying" });
+  site.reconnectProvider("pretend");
+  await site.advance(2 * 60 * 60_000);
+  expect(await shown()).toEqual({ state: "open", until: april + 7 * day, unlessPaid: true });
+  // The failure is known now, so another silence makes nothing longer.
+  site.retireProvider("pretend");
+  await site.advanceTo(april + 7 * day - 1);
+  expect(await mayWatch()).toBe(true);
+  await site.advanceTo(april + 7 * day);
+  expect(await mayWatch()).toBe(false);
+  await site.advance(2 * day);
+  expect(await mayWatch()).toBe(false);
+});
+
+it.each([
+  { stops: "and stops", cannotStop: false },
+  { stops: "and doesn't confirm that it stops", cannotStop: true },
+])("closes if the provider says after the week that the month isn't paid $stops", async (one) => {
+  const { site, bank, mayWatch } = await unreadable();
+  await site.advanceTo(april + 9 * day);
+  expect(await mayWatch()).toBe(true);
+  bank.payments.set(april, { state: "retrying" });
+  bank.cannotStop = one.cannotStop;
+  site.reconnectProvider("pretend");
+  await site.advance(3 * 60 * 60_000);
+  expect(await mayWatch()).toBe(false);
+  await site.advance(day);
+  expect(await mayWatch()).toBe(false);
+});
+
+it("keeps access while the bank still works on a charge that nobody could read before", async () => {
+  const { site, bank, mayWatch, shown } = await unreadable();
+  await site.advanceTo(april + 9 * day);
+  bank.payments.set(april, { state: "processing" });
+  site.reconnectProvider("pretend");
+  await site.advance(3 * 60 * 60_000);
+  expect(await mayWatch()).toBe(true);
+  expect(await shown()).toEqual({ state: "open", until: april + 30 * day, unlessPaid: true });
+  bank.payments.set(april, paid);
+  await site.advance(2 * 60 * 60_000);
+  expect(await mayWatch()).toBe(true);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(eventsOf(site)).not.toContain("access.ended");
+});
+
 it("enrolls only the revised £120 annual agreement, with no local debit after a month", async () => {
   const { site, asha, bank } = await openScheduledSchool();
   const id = await createRecord(site, "stays", { name: "Asha" });

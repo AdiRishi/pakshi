@@ -74,6 +74,7 @@ export function accessOf(
   if (one.owedSince !== null && opensAccount) return openTo(periodOf(one));
   if (isPaidUp(one) || isPaused(one)) return open(null);
   if (bank.isKeptOpen && one.renews && one.replacedBy === null) {
+    if (!opensAccount) return open(null);
     return openTo(periodWhileUnsettled(one));
   }
   if (bank.isOnItsWay) return open(null);
