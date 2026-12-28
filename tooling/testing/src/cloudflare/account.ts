@@ -465,11 +465,14 @@ export function fakeAccount() {
         const url = new URL(request.url);
         const page = Number(url.searchParams.get("page") ?? 1);
         const size = Number(url.searchParams.get("per_page") ?? 10);
-        return answer(
-          [...indexes]
-            .slice((page - 1) * size, page * size)
-            .map(([id, { mark }]) => instance(id, mark)),
-        );
+        const result = [...indexes]
+          .slice((page - 1) * size, page * size)
+          .map(([id, { mark }]) => instance(id, mark));
+        return Response.json({
+          success: true,
+          result,
+          result_info: { page, per_page: size, count: result.length, total_count: indexes.size },
+        });
       }
       const made = await Schema.decodeUnknownPromise(Bodies.index)(await request.json());
       if (indexes.has(made.id)) return refuse(409, 5001, "ai_search_already_exists");
@@ -480,7 +483,11 @@ export function fakeAccount() {
       return answer(made);
     }
     const index = indexes.get(name);
-    if (!index) return refuse(404, 5002, "ai_search_not_found");
+    if (!index)
+      return Response.json(
+        { success: false, errors: [{ code: 7002, message: "Instance not found" }], result: {} },
+        { status: 404 },
+      );
     if (method === "DELETE") indexes.delete(name);
     return answer(instance(name, index.mark));
   }

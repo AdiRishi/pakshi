@@ -504,6 +504,37 @@ it("tells the Runtime the main address, and another one when that is gone", asyn
   expect(await shop.page("https://shop.example")).toBeNull();
 });
 
+it("finishes deleting a site when its AI Search instance is already gone", async () => {
+  const shop = openShop();
+  await shop.deploy(withSearch("one"));
+  shop.account.indexes.clear();
+  await shop.destroy();
+  expect(shop.account.workers.size).toBe(0);
+});
+
+it.each([
+  { problem: "missing success", body: { result: [] } },
+  { problem: "malformed errors", body: { success: true, errors: {}, result: [] } },
+  { problem: "missing result", body: { success: true } },
+  { problem: "invalid result", body: { success: true, result: {} } },
+  { problem: "failure without details", body: { success: false, result: [] } },
+])("leaves a site intact when the AI Search list reports $problem", async ({ body }) => {
+  const account = fakeAccount();
+  await openShop(account).deploy(withSearch("one"));
+  const shop = openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      return new URL(request.url).pathname.endsWith("/ai-search/namespaces/default/instances")
+        ? Response.json(body)
+        : account.fetch(request);
+    },
+  });
+  await expect(shop.destroy()).rejects.toMatchObject({ _tag: "CloudflareError", status: 200 });
+  expect(await shop.page()).toEqual(online("one", 1));
+  expect([...account.indexes.keys()]).toEqual(["shop-search-1"]);
+});
+
 it("only takes and deletes what is Pakshi's", async () => {
   const account = fakeAccount();
   const shop = openShop(account);
