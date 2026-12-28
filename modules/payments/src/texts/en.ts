@@ -108,10 +108,14 @@ export const en = {
   starts: "It starts on {day}.",
   paused: "Nothing is charged for this at the moment.",
   renews: "{amount} will be charged on {day} with {card}.",
+  waitsForProvider:
+    "The next payment of {amount} is due on {day}. We can't reach the payment company at the moment, and nothing is charged until we can.",
   triesAgain: "We'll try {card} again in the next days.",
   renewsByLink: "The next payment of {amount} is due on {day}. We'll email you a link.",
   off: "It ends on {day}. Nothing more will be charged.",
   failed: "The last payment didn't work.",
+  mayBePaid:
+    "The next payment may have gone through already. We're waiting for the bank's answer, and we'll email you as soon as we know. You don't have to pay anything until then.",
   payNow: "Pay {amount} now",
   over: "It has ended.",
   stop: "Stop the subscription",
@@ -124,6 +128,10 @@ export const en = {
   stopAsked:
     "It won't renew, and it ends on {day}. We're waiting for the payment company to confirm that. If a payment still goes through, you get it back.",
   held: "Automatic renewal is on hold. Only the buyer can authorize future charges.",
+  heldLink:
+    "We can email you a link for the next payment on {day}. Nothing is charged unless you pay there.",
+  askForLink: "Email me the link",
+  linkAsked: "We'll email you the link for the next payment.",
   authorize: "Authorize automatic renewal at {amount} {every}",
   card: "Use another card",
   cardOnce: "Pay another way next time",

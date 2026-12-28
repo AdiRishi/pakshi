@@ -22,6 +22,7 @@ import { nextPaymentOf } from "./next-payment.ts";
 import { endNow } from "./over.ts";
 import { saveSubscription } from "./saving.ts";
 import { stopRenewing } from "./stop.ts";
+import { matchPlan } from "./unsettled.ts";
 
 const unresolved = (message: string) => new ProviderUnclear({ message, keyRefused: false });
 
@@ -88,7 +89,15 @@ const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscripti
   if (!expired && !stopping) return current;
   // A stopped series can still have a payable invoice after a lost reply or a failed debit.
   if (current.state === "stopped" && current.payment?.state !== "retrying") return current;
-  return yield* stopAndConfirm(schedules, { ...query, reference: current.reference });
+  const isUnpaid = !stopping && current.payment?.state === "retrying";
+  return yield* stopAndConfirm(schedules, { ...query, reference: current.reference }).pipe(
+    // It isn't paid, also if nobody confirms that the retries are over.
+    Effect.tapErrorTag("ProviderUnclear", () =>
+      isUnpaid && one.failedAt === null
+        ? Effect.flatMap(Books, ({ subscriptions }) => subscriptions.update(id, { failedAt: now }))
+        : Effect.void,
+    ),
+  );
 });
 
 const credit = Effect.fnUntraced(function* (
@@ -162,17 +171,18 @@ const applyObservation = Effect.fnUntraced(function* (
       yield* checkAgain(id, now);
     return;
   }
+  const invoice = found?.payment;
+  const stopping = mustStopSchedule(one);
   if (refusal !== undefined)
     yield* alertStaff(
       `schedule:${id}`,
       { subscription: id },
       { _tag: "schedule_refused", said: refusal },
     );
-  else yield* solved(`schedule:${id}`);
+  // The bank has yet to answer, so nobody knows more than before.
+  else if (stopping || invoice?.state !== "processing") yield* solved(`schedule:${id}`);
   if (found && found.reference !== one.scheduleReference)
     yield* saveSubscription(id, { scheduleReference: found.reference });
-  const invoice = found?.payment;
-  const stopping = mustStopSchedule(one);
   if (found && invoice?.state === "paid") {
     yield* credit(one, found.reference, invoice);
     if (!stopping) return yield* checkAgain(id, now);
@@ -186,6 +196,7 @@ const applyObservation = Effect.fnUntraced(function* (
       due: one.paidUntil,
     });
   }
+  yield* matchPlan(id);
   const unpaid = one.failedAt !== null || invoice?.state === "retrying";
   const deadline = endsUnpaid(one);
   if (!stopping && unpaid && now < deadline)
@@ -228,6 +239,7 @@ export const reconcileSchedule = Effect.fn("payments.reconcileSchedule")(functio
             { subscription: id },
             { _tag: "schedule_unclear", said: error.message },
           );
+          yield* matchPlan(id);
           yield* checkAgain(id, (yield* Clock.currentTimeMillis) + hour);
         }),
       ),

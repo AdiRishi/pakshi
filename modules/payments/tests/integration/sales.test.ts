@@ -459,8 +459,9 @@ it("collects a bill once when the bank takes payment but the reply is lost", asy
   expect(site.emails).toEqual([]);
 
   await site.bank.feel({ answers: true });
-  const retry = await buyer.start(bill);
-  await buyer.payAt(retry.url);
+  // The page asks the bank before it offers to pay, and there is nothing left to pay.
+  const retry = await buyer.get((await buyer.start(bill)).url);
+  expect(retry.location).toMatch(/^\/thanks/u);
   expect(await notify(site, { id: checkout })).toBe(200);
   await site.settleDown();
   expect(await notify(site, { id: checkout })).toBe(200);

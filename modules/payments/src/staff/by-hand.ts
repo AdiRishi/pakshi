@@ -3,9 +3,10 @@ import { records } from "@repo/data/contract";
 import type { Said } from "@repo/definition/texts";
 import { dayOf, isDay, isEmailAddress } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { ask, Call, rowsOf, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
@@ -15,6 +16,7 @@ import type { money } from "../contract/staff.ts";
 import { doAt, remindJob } from "../jobs.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
+import { Amount } from "../provider/values.ts";
 import { providerTitle } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
 import { askFirst } from "../refunding/ask-first.ts";
@@ -71,6 +73,20 @@ const checkNotArrived = Effect.fnUntraced(function* (id: string) {
   if ((yield* uncountedOf([id])).has(id)) return yield* refuse(said("record.uncounted"));
 });
 
+const readWrong = rowsOf(
+  Schema.Struct({
+    alert: Schema.fromJsonString(Schema.Struct({ provider: Schema.String, has: Amount })),
+  }),
+);
+
+/** The provider has other money for this than was asked for, and that has to go back first. */
+const checkNoWrongAmount = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Books;
+  const [wrong] = yield* readWrong(sql`SELECT alert FROM payments_attention
+    WHERE payment_id = ${id} AND solved_at IS NULL AND alert ->> '_tag' = 'wrong_amount'`);
+  if (wrong) return yield* refuse(said("record.wrongAmount", wrong.alert));
+});
+
 /** The first payment of a plan also says what happens to an older one, and only its buyer can. */
 const dealFor = Effect.fnUntraced(function* (payment: Payment, now: number) {
   if (payment.every === null) return null;
@@ -86,10 +102,12 @@ const dealFor = Effect.fnUntraced(function* (payment: Payment, now: number) {
   return deal;
 });
 
-/** The provider that was asked for this and hasn't said what became of it. */
+/** The provider that was asked for this and doesn't answer. */
 const unsureAt = Effect.fnUntraced(function* (id: string) {
   const { sql, attempts, payable } = yield* Books;
-  const last = (yield* attempts.find(sql`payment_id = ${id} AND ${payable}`)).at(-1);
+  const last = (yield* attempts.find(
+    sql`payment_id = ${id} AND ${payable} AND silent_since IS NOT NULL`,
+  )).at(-1);
   return last ? yield* providerTitle(last.provider) : null;
 });
 
@@ -190,6 +208,8 @@ export const recordPayment = Effect.fnUntraced(function* ({
       const now = yield* Clock.currentTimeMillis;
       const found = yield* broughtFor(id);
       if (yield* isWritten(found)) return;
+      // Not before the pages close, because that also finds out whether it went back.
+      yield* checkNoWrongAmount(id);
       const who = yield* whoPaid(found, buyer);
       const latest = { ...found, ...who };
       yield* payments.update(id, who);

@@ -116,10 +116,14 @@ export const fr = translation<typeof en>()({
   starts: "Il commence le {day}.",
   paused: "Rien n'est débité pour le moment.",
   renews: "{amount} seront débités le {day} avec {card}.",
+  waitsForProvider:
+    "Le prochain paiement de {amount} est dû le {day}. Nous ne pouvons pas joindre le prestataire de paiement en ce moment, et rien n'est débité d'ici là.",
   triesAgain: "Nous réessaierons {card} dans les prochains jours.",
   renewsByLink: "Le prochain paiement de {amount} est dû le {day}. Nous vous enverrons un lien.",
   off: "Il se termine le {day}. Rien d'autre ne sera débité.",
   failed: "Le dernier paiement n'a pas fonctionné.",
+  mayBePaid:
+    "Le prochain paiement est peut-être déjà passé. Nous attendons la réponse de la banque et vous écrirons dès que nous le saurons. Vous n'avez rien à payer d'ici là.",
   payNow: "Payer {amount} maintenant",
   over: "Il est terminé.",
   stop: "Arrêter l'abonnement",
@@ -132,6 +136,10 @@ export const fr = translation<typeof en>()({
   stopAsked:
     "Il n'est pas renouvelé et se termine le {day}. Nous attendons la confirmation du prestataire de paiement. Si un paiement passe quand même, il vous est rendu.",
   held: "Le renouvellement automatique est suspendu. Seul l'acheteur peut autoriser de nouveaux débits.",
+  heldLink:
+    "Nous pouvons vous envoyer un lien pour le prochain paiement le {day}. Rien n'est débité si vous n'y payez pas.",
+  askForLink: "M'envoyer le lien",
+  linkAsked: "Nous vous enverrons le lien pour le prochain paiement.",
   authorize: "Autoriser le renouvellement automatique à {amount} {every}",
   card: "Utiliser une autre carte",
   cardOnce: "Payer autrement la prochaine fois",

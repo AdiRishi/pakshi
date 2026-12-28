@@ -12,7 +12,8 @@ import { MoneyChart, useChange } from "../reports/money-chart.tsx";
 import { timeOf, type ReportTime } from "../reports/times.ts";
 import { Page } from "../shell/page.tsx";
 import { useClock } from "../shell/site.ts";
-import type { PayoutLine } from "./data.ts";
+import { OwnAlerts } from "./alerts.tsx";
+import { alertsQuery, type PayoutLine } from "./data.ts";
 import { MoneyRows } from "./evidence.tsx";
 import { PayoutMark } from "./marks.tsx";
 import { useMoney } from "./names.ts";
@@ -33,6 +34,7 @@ export function PayoutsPage() {
   const { from, until, steps } = time.now;
   const { before } = time;
   const query = useQuery(ask("money.payouts", { steps, until }));
+  const { data: alerts = [] } = useQuery(alertsQuery);
   const { data: earlier } = useQuery(
     ask("money.payouts", { steps: before.steps, until: before.until }),
   );
@@ -57,6 +59,7 @@ export function PayoutsPage() {
           navigate({ to: "/payments/payouts", search, replace: true }).catch(reportError);
         }}
       />
+      <OwnAlerts alerts={alerts.filter(({ isLostPayout }) => isLostPayout)} />
       <Loaded from={query}>
         {(all) =>
           all.length > 0 ? (

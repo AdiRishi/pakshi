@@ -46,12 +46,16 @@ const PaymentLine = Schema.Struct({
   /** When it was paid, or else when it began. */
   at: Time,
   subscription: Text,
-  /** Where the buyer can pay it, while they can. */
+  /** Nobody has paid it as far as Pakshi knows, so staff can write it down or take it back. */
+  isOpen: Schema.Boolean,
+  /** Where the buyer pays it. `null` while `mayBePaid`. */
   link: Text,
   /** The last day to pay a bill of staff, such as "2027-03-04". */
   dueOn: Text,
   /** The provider was asked for the money and hasn't said what became of it. */
   isUnsure: Schema.Boolean,
+  /** `isUnsure`, or money that isn't written down. Nobody asks the buyer again until that is known. */
+  mayBePaid: Schema.Boolean,
   isTest,
 });
 export type PaymentLine = typeof PaymentLine.Type;
@@ -80,6 +84,8 @@ export const nextSteps = [
   "cancel",
   /** The money is on its way, and the bank has yet to answer. */
   "confirm",
+  /** The buyer may have paid. Pakshi asks the provider until that is known. */
+  "find_out",
   /** Staff decide about money that was taken back. */
   "decide",
   /** A pause is over. */
@@ -158,6 +164,8 @@ const Alerts = Schema.Array(
     refund: Text,
     /** The payout that didn't arrive, for `money.payout`. */
     payout: Text,
+    /** A payout failed that was never in the books, so `money.payouts` doesn't have it. */
+    isLostPayout: Schema.Boolean,
     /** A restored refund or a payment taken by hand needs staff verification instead of a retry. */
     canTryAgain: Schema.Boolean,
     /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */

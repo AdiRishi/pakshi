@@ -1,10 +1,11 @@
-import { dayOf, isDay } from "@repo/definition/values";
+import { dayOf, hour, isDay } from "@repo/definition/values";
 import { staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { uncountedOf } from "../books/uncounted.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
+import { doAt, remindJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -40,9 +41,13 @@ export const remindOfBill = Effect.fnUntraced(function* (id: string) {
   const now = yield* Clock.currentTimeMillis;
   const payment = yield* payments.one(id);
   if (!payment || payment.remindAt === null || payment.remindAt > now) return;
-  yield* payments.update(id, { remindAt: null });
   const { state, dueOn } = payment;
-  const isToday = dueOn === dayOf(now, yield* siteTimeZone);
-  if (state === "open" && isToday && !(yield* uncountedOf([id])).has(id))
-    yield* announce("bill_due", [id, dueOn], { payment: id });
+  const isWanted = state === "open" && dueOn === dayOf(now, yield* siteTimeZone);
+  if (isWanted && (yield* mayBePaid([id])).has(id)) {
+    yield* payments.update(id, { remindAt: now + hour });
+    yield* doAt(remindJob, id, now + hour);
+    return;
+  }
+  yield* payments.update(id, { remindAt: null });
+  if (isWanted) yield* announce("bill_due", [id, dueOn], { payment: id });
 }, transaction);

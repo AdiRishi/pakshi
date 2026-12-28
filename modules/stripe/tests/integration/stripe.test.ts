@@ -298,13 +298,28 @@ it("says what was in each payout that Stripe made by itself", async () => {
       ],
     },
     { payout: { ...paid, id: "po_2", automatic: false }, had: [{ id: "ignored" }] },
-    { payout: { ...paid, id: "po_failed", status: "failed" }, had: [{ id: "ignored" }] },
+    {
+      payout: { ...paid, id: "po_never", status: "failed", amount: 700, currency: "gbp" },
+      had: [{ id: "ignored" }],
+    },
+    {
+      payout: {
+        ...paid,
+        id: "po_manual",
+        automatic: false,
+        status: "failed",
+        amount: 800,
+        currency: "gbp",
+      },
+      had: [{ id: "ignored" }],
+    },
   );
   const { payouts } = withKey(key);
   expect(payouts).not.toBeNull();
   if (!payouts) return;
   const since = new Date("2026-12-20");
-  const { settled } = await connection.run(payouts({ since, beyond: since }));
+  const { settled, failed } = await connection.run(payouts({ since, beyond: since }));
+  expect(failed).toMatchObject([{ id: "po_never", paidOutAt: "2026-12-23", at: null }]);
   const payout = { id: "po_1", at: "2026-12-23" };
   expect(settled).toMatchObject([
     {
@@ -346,6 +361,8 @@ it("reports a payout that the bank returned after Stripe had called it paid", as
   const said = "The bank account has been closed.";
   Object.assign(payout, {
     status: "failed",
+    amount: 4905,
+    currency: "gbp",
     failure_message: said,
     failure_balance_transaction: { created: Date.parse("2026-12-16T08:00:00Z") / 1000 },
   });
@@ -353,7 +370,15 @@ it("reports a payout that the bank returned after Stripe had called it paid", as
   const later = new Date("2026-12-22");
   expect(await connection.run(payouts({ since: later, beyond: later }))).toMatchObject({
     settled: [],
-    failed: [{ id: "po_1", at: new Date("2026-12-16T08:00:00Z"), said }],
+    failed: [
+      {
+        id: "po_1",
+        amount: { minorUnits: 4905, currency: "GBP" },
+        paidOutAt: "2026-12-09",
+        at: new Date("2026-12-16T08:00:00Z"),
+        said,
+      },
+    ],
   });
 });
 

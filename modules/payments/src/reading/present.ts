@@ -6,7 +6,7 @@ import { Books } from "../books/books.ts";
 import { recordFor, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import type * as Contract from "../contract/index.ts";
 import { eachProviderOnce, Providers } from "../providers.ts";
-import { knownRenewal } from "../renewing/calendar.ts";
+import { shownRenewal } from "../renewing/calendar.ts";
 import { isGivenBack } from "../rules/money.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
@@ -29,7 +29,7 @@ function statusOf(payment: Payment): Contract.Payment["status"] {
 }
 
 export const presentSubscription = Effect.fnUntraced(function* (one: Subscription) {
-  const renewal = yield* knownRenewal(one);
+  const renewal = yield* shownRenewal(one);
   return {
     id: one.id,
     title: one.title,

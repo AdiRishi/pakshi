@@ -12,6 +12,7 @@ import { runTheirs } from "../books/theirs.ts";
 import { doAt, remindJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
+import { periodOf } from "../renewing/calendar.ts";
 import { cancelWithPart, owePart } from "../renewing/parts.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { closeNextPayment } from "../renewing/stop.ts";
@@ -224,7 +225,7 @@ const owePeriod = Effect.fnUntraced(function* (
   // A pause may have moved it since.
   const paid = withoutPause(one, { now, timeZone: yield* siteTimeZone });
   const { paidFrom: starts, paidUntil: until, countedFrom: from, periods } = paid;
-  yield* saveSubscription(one.id, {
+  const owed = {
     countedFrom: from,
     periods: Math.max(0, periods - 1),
     timesPaid: Math.max(0, one.timesPaid - 1),
@@ -236,13 +237,9 @@ const owePeriod = Effect.fnUntraced(function* (
     owedSince: now,
     failedAt: now,
     failures: 0,
-  });
-  // It opens again with the payment, and the time before this period is paid.
-  yield* changeAccess(one, {
-    until: new Date(starts),
-    closesAt: new Date(now),
-    closesAs: "payment_failed",
-  });
+  };
+  yield* saveSubscription(one.id, owed);
+  yield* changeAccess(one, periodOf({ ...one, ...owed }));
   yield* note({ payment: payment.id, subscription: one.id }, { _tag: "owed" });
   return { ...deal, waits: false, starts, until, calendar: { from, periods } };
 });

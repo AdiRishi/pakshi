@@ -1,6 +1,7 @@
 import type { Reader } from "@repo/definition/texts";
+import { signInPage } from "@repo/definition/wire";
 import { Call, readerFor } from "@repo/module/runtime";
-import { notice, html, leave, show, type Html, type Visit } from "@repo/pages";
+import { notice, html, inLanguage, leave, show, type Html, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
@@ -29,6 +30,15 @@ export const writingFor = Effect.fnUntraced(function* ({ language }: Pick<Visit,
 /** Several things in a sentence, such as `"Coast" and "Fens"`. */
 export const named = (things: readonly { readonly title: string }[]) => ({
   all: things.map(({ title }) => forVisitors.said("named", { name: title })),
+});
+
+/** The page for signing in, which leads back to `returnTo`. */
+export const signInFor = Effect.fnUntraced(function* (visit: Visit, returnTo: string) {
+  const { pages, accounts } = (yield* Call).release.definition;
+  const own = visit.framed && accounts?.join !== "app" ? undefined : pages.signIn;
+  const url = new URL(own ?? signInPage, visit.url);
+  url.searchParams.set("returnTo", returnTo);
+  return (yield* inLanguage(url, visit.language.tag)).href;
 });
 
 export const message = (

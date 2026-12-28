@@ -350,6 +350,10 @@ export async function openSite({ definition: site = definition, bankIs, seller }
     retireProvider: (name: string) => {
       retired.add(name);
     },
+    /** The owner puts the keys in again. */
+    reconnectProvider: (name: string) => {
+      retired.delete(name);
+    },
     /** What a deployment does once the release is live. */
     goLive: () => during(module.whenLive?.(site) ?? Effect.void),
     /** Runs one job, as the queue does. It can bring the same one twice. */

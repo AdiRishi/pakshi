@@ -5,11 +5,15 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payer, type Subscription } from "../books/rows.ts";
 import { doAt, settleJob } from "../jobs.ts";
+import { compareAfterRestore } from "../notices/compare.ts";
 import type { Checkout } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
+import { renewalOf } from "../renewing/calendar.ts";
+import { isBeingPaid } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isTheirs } from "../rules/purchase.ts";
 import { siteAddress } from "../site.ts";
@@ -67,6 +71,37 @@ export const changeCard = Effect.fnUntraced(function* (
 const forgetCard = Effect.fnUntraced(function* (id: string) {
   yield* saveSubscription(id, { method: null, approvedBy: null });
   yield* (yield* Books).note({ subscription: id }, { _tag: "card_forgotten" });
+});
+
+/**
+ * Whether the buyer of a plan on hold can only go on by paying the next period themselves. A provider
+ * that keeps a card for nothing can take a new approval at once.
+ */
+export const goesOnByLink = Effect.fnUntraced(function* (one: Subscription) {
+  if ((yield* renewalOf(one)).kind !== "held") return false;
+  if (one.paidUntil <= (yield* Clock.currentTimeMillis) || (yield* isBeingPaid(one))) return false;
+  if (one.nextPayment !== null && (yield* mayBePaid([one.nextPayment])).size > 0) return false;
+  return !(yield* canChangeCard(one)).now;
+});
+
+/**
+ * The buyer of a plan on hold asks for a link, which goes out as for any plan that they pay themselves.
+ * Nothing uses the old agreement any more, so the provider forgets it.
+ */
+export const askForLink = Effect.fnUntraced(function* (one: Subscription) {
+  if (one.provider === null || !(yield* isBuyer(one))) return false;
+  // The bank can have taken the money for the next period after the backup.
+  yield* compareAfterRestore(one.provider);
+  return yield* transaction(
+    Effect.gen(function* () {
+      const { subscriptions, note } = yield* Books;
+      const latest = yield* subscriptions.one(one.id);
+      if (!latest || !(yield* goesOnByLink(latest))) return false;
+      yield* saveSubscription(one.id, { method: null, approvedBy: null, reminders: 0 });
+      yield* note({ subscription: one.id }, { _tag: "link_asked" });
+      return true;
+    }),
+  );
 });
 
 const askForCard = Effect.fnUntraced(function* (

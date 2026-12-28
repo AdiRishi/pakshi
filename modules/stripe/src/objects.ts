@@ -149,6 +149,10 @@ export const Payout = Schema.Struct({
 /** With what took it back expanded. https://docs.stripe.com/api/payouts/object */
 export const FailedPayout = Schema.Struct({
   id: Schema.String,
+  amount: Schema.Int,
+  currency: Schema.String,
+  arrival_date: Schema.Int,
+  automatic: Schema.Boolean,
   failure_message: Schema.optionalKey(Schema.NullOr(Schema.String)),
   failure_balance_transaction: Schema.optionalKey(
     Schema.NullOr(Schema.Struct({ created: Schema.Int })),

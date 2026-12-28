@@ -33,8 +33,9 @@ const route = getRouteApi("/studio/payments/");
 /** The currencies that somebody can ask for. Empty for whoever may not. */
 export function useAskable() {
   const mayAsk = useCan()("payments.record");
-  const { data } = useQuery({ ...providersQuery, enabled: mayAsk });
-  return [...new Set(data?.flatMap((one) => one.currencies))];
+  const { data = [] } = useQuery({ ...providersQuery, enabled: mayAsk });
+  // Another part of the page can have asked, for somebody who may only read.
+  return mayAsk ? [...new Set(data.flatMap((one) => one.currencies))] : [];
 }
 
 /**

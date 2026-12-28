@@ -10,6 +10,7 @@ import {
 import { browserOf, listOf, notify } from "../people.ts";
 import { day, definition, money, openSite } from "../site.ts";
 import {
+  askedEarly,
   booksAgree,
   club,
   silver,
@@ -357,6 +358,19 @@ it("waits for the money of a buyer who paid by link in the last days", async () 
   await site.advanceTo(at("2027-04-20T09:00"));
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   await booksAgree(site);
+});
+
+it("sends no link for a month whose debit is on its way when the buyer asks to pay another way", async () => {
+  const { site, asha } = await askedEarly(silver, 3);
+  const [plan] = await asha.plans();
+  site.emails.length = 0;
+  await asha.send(plan?.manageUrl ?? "", [["do", "card"]]);
+  await site.settleDown();
+  await site.advanceTo(at("2027-04-13T08:00"));
+  expect(site.emails.map(({ subject }) => subject)).toEqual(["Your receipt: Silver"]);
+  expect(await charged(site)).toEqual([1200, 1200]);
+  await site.advanceTo(at("2027-05-07T08:00"));
+  expect(site.emails.at(-1)?.subject).toBe("Time to pay: Silver");
 });
 
 it("charges alone again after the buyer approved one payment", async () => {

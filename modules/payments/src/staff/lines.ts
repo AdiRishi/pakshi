@@ -2,18 +2,22 @@ import { Accounts } from "@repo/accounts";
 import { write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, isOneOf, rowsOf, staffReader } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
+import { mayBePaid, silentPayments } from "../books/may-be-paid.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { automaticRenewals, eachProviderOnce, Providers, providerTitle } from "../providers.ts";
-import { endsUnpaid, knownRenewal } from "../renewing/calendar.ts";
+import { endsUnpaid, shownRenewal } from "../renewing/calendar.ts";
+import { isBeingPaid } from "../renewing/next-payment.ts";
+import { isKeptOpen } from "../renewing/unsettled.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -30,14 +34,6 @@ export const isTestPayment = Effect.map(
 export const isBill = Effect.map(
   Books,
   ({ sql }) => sql`state = 'open' AND (for_id IS NOT NULL OR renewal = 1 OR bill IS NOT NULL)`,
-);
-
-/** A provider was asked for the money of these, and hasn't said what became of it. */
-export const unsurePayments = Effect.map(
-  Books,
-  ({ sql, payable }) => sql`SELECT payment_id AS id FROM payments_attempts
-    WHERE look_at IS NOT NULL AND silent_since IS NOT NULL AND ${payable}
-      AND payment_id IS NOT NULL`,
 );
 
 /** Where a payment stands, as SQL, so that a list can also be narrowed by it. */
@@ -83,11 +79,12 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   const ids = payments.map(({ id }) => id);
   const found = yield* readStandings(sql`SELECT id, ${sql.literal(standing)} AS standing,
     ${yield* isTestPayment} AS isTest,
-    state IN ('open', 'processing') AND id IN (${yield* unsurePayments}) AS isUnsure
+    state IN ('open', 'processing') AND id IN (${yield* silentPayments}) AS isUnsure
     FROM payments WHERE ${isOneOf(sql, "id", ids)}`);
   const known = new Map(found.map((one) => [one.id, one]));
   const goingBack = yield* stillGoingBack(ids);
   const uncounted = yield* uncountedOf(ids);
+  const perhapsPaid = yield* mayBePaid(ids);
   const lines = payments.flatMap((payment) => {
     const about = known.get(payment.id);
     return about ? [{ payment, ...about }] : [];
@@ -106,8 +103,10 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         at: payment.paidAt ?? payment.createdAt,
         subscription: payment.subscriptionId,
         dueOn: state === "open" ? payment.dueOn : null,
-        link: state === "open" && !uncounted.has(id) ? yield* payUrl(payment) : null,
+        isOpen: state === "open" && !uncounted.has(id),
+        link: state === "open" && !perhapsPaid.has(id) ? yield* payUrl(payment) : null,
         isUnsure,
+        mayBePaid: (state === "open" || state === "processing") && perhapsPaid.has(id),
         isTest,
       } satisfies PaymentLine;
     }),
@@ -142,17 +141,20 @@ export const heldMemberships = Effect.gen(function* () {
       AND (value ->> 'most' IS NULL OR price <= value ->> 'most')))`;
 }).pipe(Effect.provideServiceEffect(Providers, eachProviderOnce));
 
-/** Money for a period that nobody knows the outcome of yet. */
-const isOnItsWay = Effect.fnUntraced(function* ({ nextPayment }: Subscription) {
-  const payment = yield* (yield* Books).payments.one(nextPayment);
-  return payment?.state === "processing";
+/** What is known of the money for the next period. */
+const bankOf = Effect.fnUntraced(function* (one: Subscription) {
+  const id = one.nextPayment;
+  return {
+    isOnItsWay: yield* isBeingPaid(one),
+    isKeptOpen: yield* isKeptOpen(one),
+    mayBePaid: id !== null && (yield* mayBePaid([id])).has(id),
+  };
 });
 
 export const membershipLine = Effect.fnUntraced(function* (one: Subscription) {
-  // Without the keys of the provider nobody is charged, and the clock looks again.
-  const renewal = yield* knownRenewal(one);
+  const renewal = yield* shownRenewal(one);
   const state = stateOf(one, renewal.kind === "held");
-  const waitsForBank = yield* isOnItsWay(one);
+  const bank = yield* bankOf(one);
   const at = {
     waiting: one.startsAt,
     active: one.paidUntil,
@@ -176,8 +178,8 @@ export const membershipLine = Effect.fnUntraced(function* (one: Subscription) {
     paidUntil: one.paidUntil,
     renewal: renewal.kind,
     provider: one.provider === null ? null : yield* providerTitle(one.provider),
-    next: nextOf(one, renewal, waitsForBank),
-    access: accessOf(one, renewal, waitsForBank),
+    next: nextOf(one, renewal, bank),
+    access: accessOf(one, renewal, bank, yield* Clock.currentTimeMillis),
     isTest: one.account !== null && isTestAccount(one.account),
   } satisfies MembershipLine;
 });

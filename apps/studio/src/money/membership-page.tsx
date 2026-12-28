@@ -34,6 +34,7 @@ import { OwnAlerts } from "./alerts.tsx";
 import { Buyer } from "./buyer.tsx";
 import type { Membership } from "./data.ts";
 import { MembershipMark, PaymentMark } from "./marks.tsx";
+import { MayBePaid } from "./may-be-paid.tsx";
 import { words as ofMemberships } from "./membership-words.ts";
 import { useBuyerName, useMoney, useNames } from "./names.ts";
 import { usePausing } from "./pausing/use-pausing.tsx";
@@ -189,6 +190,10 @@ function Next({ membership }: { membership: Membership }) {
   const now = useNow();
   const { texts } = useUi();
   if (!next) return null;
+  if (next.what === "find_out") {
+    const open = payments.find(({ mayBePaid }) => mayBePaid);
+    return open && <MayBePaid payment={open.id} />;
+  }
   const { title, text } = own.next[next.what];
   const known = {
     amount: money(amount),

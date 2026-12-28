@@ -115,10 +115,14 @@ export const mfe = translation<typeof en>()({
   starts: "Li koumanse le {day}.",
   paused: "Pou lemoman nou pa pe pran nanye pou sa.",
   renews: "Nou pou pran {amount} le {day} avek {card}.",
+  waitsForProvider:
+    "Prosin peyman {amount} bizin peye le {day}. Pou lemoman nou pa kapav kontakte konpagni peyman, ek nou pa pran nanye avan sa.",
   triesAgain: "Nou pou sey {card} ankor dan bann prosin zour.",
   renewsByLink: "Prosin peyman {amount} bizin peye le {day}. Nou pou avoy ou enn lien par imel.",
   off: "Li fini le {day}. Nou pa pou pran nanye ankor.",
   failed: "Dernie peyman-la pa finn marse.",
+  mayBePaid:
+    "Kapav prosin peyman-la finn deza pase. Nou pe atann repons labank, ek nou pou avoy ou enn imel kouma nou kone. Ou pena nanye pou peye avan sa.",
   payNow: "Pey {amount} aster",
   over: "Li finn fini.",
   stop: "Aret labonnman-la",
@@ -131,6 +135,10 @@ export const mfe = translation<typeof en>()({
   stopAsked:
     "Li pa pou renouvle, ek li fini le {day}. Nou pe atann ki konpagni peyman konfirme sa. Si enn peyman pase kanmem, ou gagn ou larzan back.",
   held: "Renouvleman otomatik an atant. Zis dimounn ki finn aste kapav donn so lakor pou prosin peyman.",
+  heldLink:
+    "Nou kapav avoy ou enn lien par imel le {day} pou prosin peyman. Nou pa pran nanye si ou pa peye laba.",
+  askForLink: "Avoy mwa lien-la",
+  linkAsked: "Nou pou avoy ou lien-la par imel pou prosin peyman.",
   authorize: "Otorize pou renouvle otomatikman pou {amount} {every}",
   card: "Servi enn lot kart",
   cardOnce: "Pey enn lot fason prosin fwa",

@@ -26,6 +26,7 @@ import { Alert } from "../books/story.ts";
 import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
 import { holdRestored } from "../refunding/outcome.ts";
+import { matchAccess } from "../renewing/unsettled.ts";
 import { takenByHand } from "../rules/by-hand.ts";
 import { type LostSale, sayAlert } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
@@ -122,6 +123,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     words: write(sayAlert(alert, timeZone, sale), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
     payout: payoutOf(alert),
+    isLostPayout: alert?._tag === "payout_failed" && alert.payout === null,
     canTryAgain:
       !restored &&
       alert?._tag !== "refund_match" &&
@@ -232,5 +234,8 @@ export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof
   }
   if (taken?.payment && wantsDecision(taken.alert))
     yield* decideTaken(taken.payment, { about, staff: yield* staffName });
-  else yield* solved(about);
+  else {
+    yield* solved(about);
+    yield* matchAccess(taken?.payment ?? null);
+  }
 });

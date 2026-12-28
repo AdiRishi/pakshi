@@ -25,7 +25,7 @@ export function useByHand(payment: Payment, onClose: () => void): ByHand {
   const client = useQueryClient();
   const [open, setOpen] = useState<"record" | "mistake" | "takeBack">();
   const canRecord = useCan()("payments.record");
-  const isOpen = payment.link !== null;
+  const { isOpen } = payment;
   const close = () => {
     setOpen(undefined);
     onClose();

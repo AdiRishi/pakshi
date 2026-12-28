@@ -83,6 +83,7 @@ export const fr = translation<typeof en>()({
   "note.link_sent": "L'acheteur a reçu par e-mail un lien pour payer la période suivante.",
   "note.card_changed": "L'acheteur a changé de carte : {card}.",
   "note.card_forgotten": "L'acheteur veut utiliser une autre carte pour le prochain paiement.",
+  "note.link_asked": "L'acheteur a demandé un lien pour payer la prochaine période.",
   "note.needs_buyer":
     "L'acheteur a payé quelque chose que Pakshi ne connaît pas. Il validera donc lui-même le prochain paiement.",
   "note.paused":
@@ -206,6 +207,8 @@ export const fr = translation<typeof en>()({
     "Pakshi ne peut pas lire ce que {provider} a viré depuis le {day}, et cela manque dans le fichier pour la comptabilité. Vérifiez dans les réglages que la clé de {provider} peut lire les virements. Pakshi continue d'essayer.",
   "alert.payout_failed":
     "La banque a renvoyé {amount} à {provider}, donc l'argent n'est pas sur votre compte. C'était {reference}, versé le {day}.",
+  "alert.payout_never":
+    "{provider} n'a pas pu verser {amount} sur votre compte bancaire. C'était {reference}, prévu le {day}.",
   "alert.payout_seen": "{staff} l'avait trouvé sur le relevé bancaire : regardez-le de nouveau.",
   "alert.payout_retry":
     "Vérifiez le compte bancaire sur lequel {provider} verse l'argent. Il reste dans votre solde là-bas jusqu'au prochain virement.",
@@ -323,6 +326,8 @@ export const fr = translation<typeof en>()({
     "{staff} a regardé chez {provider}, qui ne répondait pas à Pakshi, et n'y a trouvé aucun paiement.",
   "did.money.look_again": "A interrogé le prestataire au sujet de {thing}",
   "record.uncounted": "L'argent pour ceci est déjà arrivé. Pakshi doit encore l'enregistrer.",
+  "record.wrongAmount":
+    "{provider} a reçu {has} pour ceci, ce qui n'est pas le montant demandé. Remboursez d'abord cette somme chez {provider}.",
   "record.over": "Plus personne ne peut payer ceci.",
   "record.needsBuyer": "L'acheteur doit faire un choix pour cet abonnement. Envoyez-lui le lien.",
   "record.unusable": "Cela ne peut pas être payé : {why}.",

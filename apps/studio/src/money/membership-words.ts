@@ -27,10 +27,12 @@ export const words = inLanguages<{
   readonly status: string;
   readonly unconfirmed: (when: string) => string;
   readonly unpaid: (when: string) => string;
+  readonly mayBePaid: string;
   readonly turn: string;
   readonly turns: Readonly<Record<NextStep, (provider: string, isFailing: boolean) => string>>;
   readonly nobody: string;
-  readonly next: Readonly<Record<NextStep, Says>>;
+  /** `MayBePaid` says the one that is left out. */
+  readonly next: Readonly<Record<Exclude<NextStep, "find_out">, Says>>;
   readonly lists: Readonly<Record<"attention" | "running" | "stopped" | "over", string>>;
   readonly nobodyWaits: string;
   readonly nobodyWaitsWhy: string;
@@ -63,6 +65,7 @@ export const words = inLanguages<{
     status: "Status",
     unconfirmed: (when) => `Not confirmed. Paid until ${when}`,
     unpaid: (when) => `Not paid yet. Ends: ${when}`,
+    mayBePaid: "May be paid already",
     turn: "Who acts next",
     turns: {
       start: () => "Pakshi starts it",
@@ -70,12 +73,13 @@ export const words = inLanguages<{
       warn: () => "Pakshi charges it",
       remind: () => "The buyer pays by link",
       pay: () => "The buyer has the link",
-      approve: () => "The buyer allows it again",
+      approve: () => "The buyer goes on with it",
       collect: (provider) => `${provider} charges it`,
       collect_again: (provider) => `${provider} tries again`,
       enroll: (provider) => `${provider} confirms the renewal`,
       cancel: (provider) => `${provider} confirms the end`,
       confirm: (provider) => `${provider} confirms the payment`,
+      find_out: () => "Pakshi asks the provider",
       decide: () => "You decide",
       go_on: () => "Pakshi ends the pause",
       end: () => "Nobody",
@@ -109,8 +113,9 @@ export const words = inLanguages<{
         text: ({ when }) => `They have a link by email. If nobody pays, it ends: ${when}.`,
       },
       approve: {
-        title: () => "The buyer has to allow charges again",
-        text: ({ when }) => `Until they do, nothing is charged, and it ends: ${when}.`,
+        title: () => "The buyer has to say that it goes on",
+        text: ({ when }) =>
+          `They do that on their own page of the subscription. Until then nothing is charged, and it ends: ${when}.`,
       },
       collect: {
         title: ({ provider, amount, when }) => `${provider} charges ${amount}: ${when}`,
@@ -179,7 +184,7 @@ export const words = inLanguages<{
       provider: (provider) => `${provider} charges it on its own schedule`,
       enrolling: (provider) => `${provider} will charge it on its own schedule`,
       stopping: () => "No more",
-      held: () => "On hold until the buyer allows it",
+      held: () => "On hold until the buyer goes on with it",
       off: () => "No more",
       paid: () => "No more. All of it is paid.",
     },
@@ -196,6 +201,7 @@ export const words = inLanguages<{
     status: "État",
     unconfirmed: (when) => `Non confirmé. Payé jusqu'au ${when}`,
     unpaid: (when) => `Pas encore payé. Fin : ${when}`,
+    mayBePaid: "Peut-être déjà payé",
     turn: "Qui agit ensuite",
     turns: {
       start: () => "Pakshi le démarre",
@@ -203,12 +209,13 @@ export const words = inLanguages<{
       warn: () => "Pakshi débite",
       remind: () => "L'acheteur paie avec un lien",
       pay: () => "L'acheteur a le lien",
-      approve: () => "L'acheteur l'autorise de nouveau",
+      approve: () => "L'acheteur le poursuit",
       collect: (provider) => `${provider} débite`,
       collect_again: (provider) => `${provider} réessaie`,
       enroll: (provider) => `${provider} confirme le renouvellement`,
       cancel: (provider) => `${provider} confirme la fin`,
       confirm: (provider) => `${provider} confirme le paiement`,
+      find_out: () => "Pakshi interroge le prestataire",
       decide: () => "Vous décidez",
       go_on: () => "Pakshi finit la pause",
       end: () => "Personne",
@@ -241,8 +248,9 @@ export const words = inLanguages<{
         text: ({ when }) => `Le lien est dans son e-mail. Fin si personne ne paie : ${when}.`,
       },
       approve: {
-        title: () => "L'acheteur doit de nouveau autoriser les débits",
-        text: ({ when }) => `D'ici là, rien n'est débité. Fin sans autorisation : ${when}.`,
+        title: () => "L'acheteur doit dire qu'il continue",
+        text: ({ when }) =>
+          `Cela se fait sur sa propre page de l'abonnement. D'ici là, rien n'est débité. Fin sans réponse : ${when}.`,
       },
       collect: {
         title: ({ provider, amount, when }) => `${provider} débite ${amount} : ${when}`,
@@ -312,7 +320,7 @@ export const words = inLanguages<{
       provider: (provider) => `${provider} débite selon son propre calendrier`,
       enrolling: (provider) => `${provider} débitera selon son propre calendrier`,
       stopping: () => "Aucun",
-      held: () => "Suspendu jusqu'à l'autorisation de l'acheteur",
+      held: () => "Suspendu jusqu'à ce que l'acheteur continue",
       off: () => "Aucun",
       paid: () => "Aucun. Tout est payé.",
     },

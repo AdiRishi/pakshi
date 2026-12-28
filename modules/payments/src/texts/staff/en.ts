@@ -76,6 +76,7 @@ export const en = {
   "note.link_sent": "The buyer got an email with a link to pay for the next period.",
   "note.card_changed": "The buyer changed the card to {card}.",
   "note.card_forgotten": "The buyer wants to use another card for the next payment.",
+  "note.link_asked": "The buyer asked for a link to pay for the next period.",
   "note.needs_buyer":
     "The buyer paid for something that Pakshi doesn't know, so they approve the next payment themselves.",
   "note.paused":
@@ -193,6 +194,8 @@ export const en = {
     "Pakshi can't read what {provider} has paid out since {day}, so the bookkeeper's file doesn't have it. Check in Settings whether the key of {provider} may read payouts. Pakshi keeps trying.",
   "alert.payout_failed":
     "The bank sent {amount} back to {provider}, so it isn't in your account. It was {reference}, paid out on {day}.",
+  "alert.payout_never":
+    "{provider} couldn't pay {amount} into your bank account. It was {reference}, due on {day}.",
   "alert.payout_seen": "{staff} had found it on the bank statement, so look there again.",
   "alert.payout_retry":
     "Check the bank account that {provider} pays into. The money is in your balance there until the next payout.",
@@ -307,6 +310,8 @@ export const en = {
     "{staff} looked at {provider}, which didn't answer Pakshi, and found no payment there.",
   "did.money.look_again": "Asked the provider about {thing}",
   "record.uncounted": "The money for this has arrived already. Pakshi still has to write it down.",
+  "record.wrongAmount":
+    "{provider} has {has} for this, which isn't what was asked for. Give that back at {provider} first.",
   "record.over": "Nobody can pay this any more.",
   "record.needsBuyer": "The buyer has to choose something for this membership. Send them the link.",
   "record.unusable": "This can't be paid: {why}.",

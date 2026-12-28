@@ -13,6 +13,9 @@ const mostAtOnce = 10;
 /** Stripe says that a bank has five working days to send a payout back, and some take longer. */
 const failsWithin = 30 * day;
 
+/** Stripe writes a day as its midnight in UTC. */
+const dayOf = (arrival: number) => new Date(arrival * 1000).toISOString().slice(0, 10);
+
 function settledIn(
   { id: payout, arrival_date }: typeof Payout.Type,
   { id, amount, fee, currency, description, source }: typeof BalanceTransaction.Type,
@@ -31,8 +34,7 @@ function settledIn(
     amount: ours(amount, code),
     fee: ours(fee, code).minorUnits,
     title: payment === null ? description : null,
-    // A day, which Stripe writes as its midnight in UTC.
-    payout: { id: payout, at: new Date(arrival_date * 1000).toISOString().slice(0, 10) },
+    payout: { id: payout, at: dayOf(arrival_date) },
   };
 }
 
@@ -89,11 +91,24 @@ export const payouts = (api: StripeApi) =>
     );
     return {
       settled: settled.flat(),
-      failed: failed.map(({ id, failure_message, failure_balance_transaction: back }) => ({
-        id,
-        at: back ? new Date(back.created * 1000) : null,
-        said: failure_message ?? null,
-      })),
+      failed: failed
+        .filter(({ automatic: isAutomatic }) => isAutomatic)
+        .map(
+          ({
+            id,
+            amount,
+            currency,
+            arrival_date,
+            failure_message,
+            failure_balance_transaction: back,
+          }) => ({
+            id,
+            amount: ours(amount, currency.toUpperCase()),
+            paidOutAt: dayOf(arrival_date),
+            at: back ? new Date(back.created * 1000) : null,
+            said: failure_message ?? null,
+          }),
+        ),
       until: new Date(next.length < automatic.length ? last * 1000 : now),
     } satisfies Payouts;
   });

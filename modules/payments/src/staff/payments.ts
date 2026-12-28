@@ -7,6 +7,7 @@ import { Call, isOneOf, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { silentPayments } from "../books/may-be-paid.ts";
 import { moneyOf } from "../books/money-of.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
 import type { money, PaymentsAsked } from "../contract/staff.ts";
@@ -17,14 +18,7 @@ import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
 import { agreedTo, attemptLines, periodPaid, settledOf, titleOf } from "./evidence.ts";
-import {
-  accountOfBuyer,
-  contains,
-  isBill,
-  paymentLines,
-  storyOf,
-  unsurePayments,
-} from "./lines.ts";
+import { accountOfBuyer, contains, isBill, paymentLines, storyOf } from "./lines.ts";
 import { paymentsTable } from "./lists.ts";
 
 export const missing = () => staffRefusal("not_found", forStaff.said("gone"));
@@ -60,7 +54,7 @@ export const choosePayments = Effect.fnUntraced(function* (asked: typeof Payment
   // Each of them but the first has an index, so these are the words of that index.
   const shown = {
     all: sql`1`,
-    unresolved: sql`id IN (${yield* unsurePayments}
+    unresolved: sql`id IN (${yield* silentPayments}
       UNION ALL SELECT payment_id FROM payments_attempts
         WHERE look_at IS NOT NULL AND state = 'processing' AND payment_id IS NOT NULL
       UNION ALL SELECT payment_id FROM payments_attention

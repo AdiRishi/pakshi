@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Attempt, type Subscription } from "../books/rows.ts";
 import { doAt, renewJob, settleJob } from "../jobs.ts";
@@ -15,7 +16,14 @@ import { afterReminder } from "../rules/renewals.ts";
 import { deliver } from "../settling/arrive.ts";
 import { close, settle } from "../settling/settle.ts";
 import { endAccess, giveAccess } from "./access.ts";
-import { awaitingCancellation, knownRenewal, renewalOf, periodOf, stepOf } from "./calendar.ts";
+import {
+  awaitingCancellation,
+  endsUnpaid,
+  knownRenewal,
+  renewalOf,
+  periodOf,
+  stepOf,
+} from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
 import { endNow, finish } from "./over.ts";
 import { goOn } from "./pause.ts";
@@ -159,7 +167,14 @@ const warn = Effect.fnUntraced(function* (one: Subscription) {
 const remind = Effect.fnUntraced(function* (one: Subscription) {
   const { payments, note } = yield* Books;
   const { payment, isNew } = yield* nextPaymentOf(one);
-  const reminders = afterReminder(one, yield* Clock.currentTimeMillis);
+  const now = yield* Clock.currentTimeMillis;
+  // The bank may still say yes to a charge from before the buyer wanted to pay another way.
+  if (payment.state === "processing") return yield* postpone(one.id, now + untilAnswered);
+  if (!isNew && (yield* mayBePaid([payment.id])).has(payment.id))
+    return yield* postpone(one.id, now + hour);
+  // The last day to pay went by while a provider was silent, or while Pakshi didn't run.
+  if (one.reminders > 0 && now >= endsUnpaid(one)) return yield* end(one, false);
+  const reminders = afterReminder(one, now);
   const about = { payment: payment.id, subscription: one.id };
   yield* isNew
     ? payments.insert(payment)
@@ -199,6 +214,8 @@ const end = Effect.fnUntraced(function* (one: Subscription, stopped: boolean) {
   const payment = yield* payments.one(one.nextPayment);
   // The bank may still say yes, so nothing ends before it has answered.
   if (payment?.state === "processing") return yield* postpone(one.id, now + untilAnswered);
+  if (payment?.state === "open" && (yield* mayBePaid([payment.id])).has(payment.id))
+    return yield* postpone(one.id, now + hour);
   if (one.replacedBy !== null) {
     const next = yield* subscriptions.one(one.replacedBy);
     // This one ends and the next one starts together, so that nobody is without access in between.

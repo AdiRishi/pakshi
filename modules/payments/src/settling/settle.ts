@@ -20,6 +20,7 @@ import { Providers, readTakenBack } from "../providers.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { periodWhileCharging, renewalOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { matchAccess } from "../renewing/unsettled.ts";
 import { isExpected, isWatched } from "../rules/attempts.ts";
 import { goneIn } from "../rules/taken-back.ts";
 import { siteTimeZone } from "../site.ts";
@@ -195,6 +196,8 @@ export const close = Effect.fnUntraced(function* (attempt: Attempt) {
 
 /** Names the alert for money that arrived and that nothing could be done with. */
 const uncountedAlert = ({ id }: Pick<Attempt, "id">) => `uncounted:${id}`;
+/** Names the alert for a provider that doesn't say what became of an attempt. */
+const unclearAlert = ({ id }: Pick<Attempt, "id">) => `attempt:${id}`;
 
 /**
  * Does what follows from an answer. Money that is there and breaks something here must not get lost, so
@@ -211,16 +214,18 @@ const writeDown = (attempt: Attempt, heard: Heard, scheduled: boolean) => {
 };
 
 const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.Cause<unknown>) {
-  const { attempts, alertStaff } = yield* Books;
+  const { attempts, alertStaff, solved } = yield* Books;
   yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
   if (!(yield* attempts.isStill(attempt))) return null;
-  yield* lookLater(attempt);
+  yield* lookLater(attempt, { silentSince: null });
+  yield* solved(unclearAlert(attempt));
   const amount = { minorUnits: attempt.amount, currency: attempt.currency };
   yield* alertStaff(
     uncountedAlert(attempt),
     { payment: attempt.paymentId, subscription: attempt.subscriptionId },
     { _tag: "uncounted", amount },
   );
+  yield* matchAccess(attempt.paymentId);
   return "unknown";
 }, transaction);
 
@@ -232,26 +237,29 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   const { payments, attempts, alertStaff, alertOnce, solved } = yield* Books;
   if (!(yield* attempts.isStill(attempt))) return null;
   const about = { payment: attempt.paymentId, subscription: attempt.subscriptionId };
-  const [troubleWith, wrongMoney] = [`attempt:${attempt.id}`, `wrong:${attempt.id}`];
+  const wrongMoney = `wrong:${attempt.id}`;
   if (heard.state === "unknown") {
     const silentSince = attempt.silentSince ?? (yield* Clock.currentTimeMillis);
     yield* lookLater(attempt, { silentSince });
-    if (heard.alert) yield* alertStaff(troubleWith, about, heard.alert);
+    yield* matchAccess(attempt.paymentId);
+    if (heard.alert) yield* alertStaff(unclearAlert(attempt), about, heard.alert);
     return "unknown";
   }
+  yield* solved(unclearAlert(attempt));
   if (heard.state === "wrong") {
     const asked = { minorUnits: attempt.amount, currency: attempt.currency };
     const { has, provider } = heard;
-    yield* lookLater(attempt);
+    yield* lookLater(attempt, { silentSince: null });
     yield* alertOnce(wrongMoney, about, { _tag: "wrong_amount", provider, has, asked });
+    yield* matchAccess(attempt.paymentId);
     return "unknown";
   }
   if (heard.state === "open") {
     if (scheduled || attempt.silentSince !== null)
       yield* lookLater(attempt, { silentSince: null }, attempt.expiresAt ?? Infinity);
+    yield* matchAccess(attempt.paymentId);
     return "open";
   }
-  yield* solved(troubleWith);
   const payment = yield* payments.one(attempt.paymentId);
   if (heard.state === "paid") {
     const { reference, method } = heard;
@@ -278,21 +286,23 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
       const until = heard.lateUntil.getTime();
       if (until <= now) yield* giveUp(attempt, payment, nobodyPaid);
       else yield* lookLater(attempt, { state: "late", expiresAt: until, silentSince: null }, until);
-      return "failed";
+      break;
     }
     case "failed":
       yield* giveUp(attempt, payment, { reason: heard.reason });
-      return "failed";
+      break;
     case "needs_buyer":
       yield* giveUp(attempt, payment, {
         reason: { because: "needs_buyer", said: null },
         needsBuyer: true,
       });
-      return "failed";
+      break;
     case "revoked":
       yield* giveUp(attempt, payment, { reason: heard.reason, revoked: true });
-      return "failed";
+      break;
   }
+  yield* matchAccess(attempt.paymentId);
+  return "failed";
 }, transaction);
 
 /** Saves when to look at an attempt next, and what else changed about it. */
