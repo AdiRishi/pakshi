@@ -31,9 +31,7 @@ export function RolePreview({ id, studio, name, can, isOwner }: RolePreviewProps
   const site = useSite();
   const has = (one: Permission) => isOwner || can.includes(one);
   const chosen = navigationFor(studio, id);
-  const { places, firstPageName } = useMenuFor(
-    contextFor({ ...siteFor(site, has), ...chosen }, has),
-  );
+  const { menu, firstPageName } = useMenuFor(contextFor({ ...siteFor(site, has), ...chosen }, has));
   const never = [
     [site.payments && !has("payments.read"), text.anyAmount],
     [site.accounts !== null && !has("people.read"), text.thePeople],
@@ -45,21 +43,23 @@ export function RolePreview({ id, studio, name, can, isOwner }: RolePreviewProps
     <Section title={text.theirMenu(name)}>
       {chosen.opensOn !== null && <p>{text.opensOn(firstPageName)}</p>}
       <ul aria-label={text.theirMenu(name)} className="border-border grid gap-1.5 border p-3">
-        {places.map((place) => (
-          <li key={place.label}>
-            <span className="flex items-center gap-2 [&>svg]:size-4">
-              {place.icon}
-              {place.label}
-            </span>
-            {"places" in place && (
-              <ul className="text-muted-foreground ps-6">
-                {place.places.map((one) => (
-                  <li key={one.label}>{one.label}</li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
+        {menu
+          .flatMap(({ places }) => places)
+          .map((place) => (
+            <li key={place.label}>
+              <span className="flex items-center gap-2 [&>svg]:size-4">
+                {place.icon}
+                {place.label}
+              </span>
+              {"places" in place && (
+                <ul className="text-muted-foreground ps-6">
+                  {place.places.map((one) => (
+                    <li key={one.label}>{one.label}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
       </ul>
       {missing.length > 0 && <p className="text-muted-foreground">{text.never(missing)}</p>}
     </Section>

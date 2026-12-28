@@ -48,7 +48,7 @@ const root = createRoute({
         ...(opens("stock")
           ? [
               {
-                part: "products",
+                part: "stock",
                 page: "stock",
                 label: names.stock,
                 icon: Boxes,

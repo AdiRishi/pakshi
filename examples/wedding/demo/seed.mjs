@@ -65,7 +65,7 @@ export default async function seed({ site, staff, importFolder }) {
       `Open the Frasers' invitation at ${new URL(frasers.values.link.$link.url, site)}`,
       'Choose "Change our answers". Switch Iona from Trout to Vegan and press "Send our answers".',
       'In Studio, open Reports and choose "For the caterer: allergies". Iona at Rowan now has a vegan dinner and a walnut allergy.',
-      'Under "Day to day", open Households. Choose Nowakowie, then "Send them their link" and confirm.',
+      'Under "Lists", open Households. Choose Nowakowie, then "Send them their link" and confirm.',
       "Follow the link in the Polish email here. Only Anna is on that invitation.",
     ],
   };

@@ -4,7 +4,7 @@ import {
   productsCollection,
   type StudioPage,
 } from "@repo/definition";
-import type { Place, PlaceGroup } from "@repo/ui";
+import type { MenuPart, Place, PlaceGroup } from "@repo/ui";
 import {
   Link,
   trimPathRight,
@@ -30,20 +30,12 @@ import { useSite, type Collection, type Site } from "./site.ts";
 import { useWaiting, type Waits } from "./waiting.ts";
 import { words } from "./words.ts";
 
+/** Where the work comes in. */
+const dailyParts = ["own", "orders", "stock", "records"] as const;
+/** What staff look after, with less of a hurry. */
+const managedParts = ["products", "people", "website", "emails", "payments", "reports"] as const;
 /** What the menu consists of, in its order. */
-const parts = [
-  "home",
-  "own",
-  "orders",
-  "products",
-  "people",
-  "records",
-  "website",
-  "emails",
-  "payments",
-  "reports",
-  "settings",
-] as const;
+const parts = ["home", ...dailyParts, ...managedParts, "settings"] as const;
 
 export interface MenuItem {
   readonly part: (typeof parts)[number];
@@ -209,7 +201,7 @@ export function useIsHere() {
   });
 }
 
-/** With more than this, the groups are closed until somebody opens one or is in it. */
+/** With more than this, the groups are closed and the rest has a title above it. */
 const mostAtOnce = 8;
 /** With more lists than this, those that nobody waits in stand together. */
 const mostLists = 3;
@@ -219,7 +211,11 @@ export const linkTo = ({ link }: Pick<MenuItem, "link">) => link as LinkProps;
 // SAFETY: The same.
 export const linkToBegin = ({ link }: Beginning) => link() as LinkProps;
 
-/** The menu in groups. An owner opens the one for the website, and an editor sees all of its pages. */
+/** Home is open with any search, because a role with a first page of its own needs one to get there. */
+const activeOptionsOf = ({ link: { to } }: MenuItem) =>
+  to === "/" ? { exact: true, includeSearch: false } : { exact: false };
+
+/** The menu in its parts. An owner opens the website in it, and an editor sees all of its pages. */
 export const useMenu = () => useMenuFor(usePageContext());
 
 /** The menu that somebody with other permissions gets. */
@@ -236,7 +232,7 @@ export function useMenuFor(context: PageContext) {
   const replaced = standard
     ? undefined
     : items.find((item) => item.replacement && pathTo(item) === pathname);
-  const { allProducts, daily, website, reports } = useWords(words);
+  const { allProducts, daily, managed, lists, website, reports } = useWords(words);
   const names = usePageNames();
 
   const isHere = (item: MenuItem) => {
@@ -249,7 +245,7 @@ export function useMenuFor(context: PageContext) {
   };
   const placeOf = (item: MenuItem): Place => ({
     label: item.label,
-    link: <Link {...linkTo(item)} activeOptions={{ exact: item.link.to === "/" }} />,
+    link: <Link {...linkTo(item)} activeOptions={activeOptionsOf(item)} />,
     icon: <item.icon aria-hidden />,
     isHere: isHere(item),
     useCount: countOf([item]),
@@ -266,7 +262,6 @@ export function useMenuFor(context: PageContext) {
           {
             label,
             icon: <Icon aria-hidden />,
-            startsOpen: items.length <= mostAtOnce,
             useCount: countOf(inside),
             places: inside.map((item) => ({
               ...placeOf(item),
@@ -276,38 +271,56 @@ export function useMenuFor(context: PageContext) {
           },
         ];
 
-  const places = context.site.menu
+  const inPart = (part: MenuItem["part"]) => items.filter((item) => item.part === part);
+  const placesOf = (part: MenuItem["part"]) => {
+    const inside = inPart(part);
+    if (part === "products") return inOne(inside, names.products, Package);
+    if (part === "website") return inOne(inside, website, FileText);
+    if (part === "reports") return inOne(inside, reports, ChartNoAxesColumn);
+    if (part === "records" && inside.length > mostLists) {
+      const quiet = inside.filter(({ waits }) => !waits);
+      return [...inside.filter(({ waits }) => waits).map(placeOf), ...inOne(quiet, lists, Table2)];
+    }
+    return inside.map(placeOf);
+  };
+  const home = inPart("home").map(placeOf);
+  const settings = { places: inPart("settings").map(placeOf) };
+  const work: readonly MenuPart[] = context.site.menu
     ? [
-        ...items.filter(({ part }) => part === "home").map(placeOf),
-        ...arrange(all, context.site.menu).flatMap(({ group, items: inside }) =>
-          group === null ? inside.map(placeOf) : inOne(inside, group, Folder),
-        ),
-        ...items.filter(({ part }) => part === "settings").map(placeOf),
+        {
+          places: arrange(all, context.site.menu).flatMap(({ group, items: inside }) =>
+            group === null ? inside.map(placeOf) : inOne(inside, group, Folder),
+          ),
+        },
       ]
-    : parts.flatMap((part) => {
-        const inside = items.filter((item) => item.part === part);
-        if (part === "products") return inOne(inside, names.products, Package);
-        if (part === "website") return inOne(inside, website, FileText);
-        if (part === "reports") return inOne(inside, reports, ChartNoAxesColumn);
-        if (part === "records" && inside.length > mostLists) {
-          return [
-            ...inside.filter(({ waits }) => waits).map(placeOf),
-            ...inOne(
-              inside.filter(({ waits }) => !waits),
-              daily,
-              Table2,
-            ),
-          ];
-        }
-        return inside.map(placeOf);
-      });
+    : [
+        { title: daily, places: dailyParts.flatMap(placesOf) },
+        { title: managed, places: managedParts.flatMap(placesOf) },
+      ];
+  const places = [...home, ...work.flatMap((part) => part.places)];
   // Closing the only group would hide most of what this person has.
-  const hasOneGroup = places.filter((place) => "places" in place).length === 1;
+  const fits =
+    items.length <= mostAtOnce || places.filter((place) => "places" in place).length === 1;
+  const menu = fits
+    ? [...withOpenGroups(places), settings]
+    : context.site.menu
+      ? [{ places }, settings]
+      : [{ places: home }, ...work, settings];
   return {
     replacement: replaced?.replacement && { name: replaced.replacement.page, replaces: replaced },
     firstPageName: first?.label ?? names.home,
-    places: places.map((place) =>
-      "places" in place && hasOneGroup ? { ...place, startsOpen: true } : place,
-    ),
+    menu: menu.filter((part) => part.places.length > 0),
   };
+}
+
+/** Each group as a part of its own, under its name. What stood around it stays before and after it. */
+function withOpenGroups(places: readonly (Place | PlaceGroup)[]): readonly MenuPart[] {
+  const opened: { title?: string; places: Place[] }[] = [];
+  for (const place of places) {
+    const last = opened.at(-1);
+    if ("places" in place) opened.push({ title: place.label, places: [...place.places] });
+    else if (last && last.title === undefined) last.places.push(place);
+    else opened.push({ places: [place] });
+  }
+  return opened;
 }

@@ -16,7 +16,7 @@ pnpm example wedding
 
 ## Invite another household
 
-In Studio, open **Day to day**, then **Households**. Choose **Nowakowie**, press **Send them their link** and confirm. The email appears in the terminal. Follow its link to see Anna's invitation in Polish. Choose **In English**. Anna can answer for Saturday and Sunday. Only the Frasers have an invitation to Friday's mehndi.
+In Studio, open **Lists**, then **Households**. Choose **Nowakowie**, press **Send them their link** and confirm. The email appears in the terminal. Follow its link to see Anna's invitation in Polish. Choose **In English**. Anna can answer for Saturday and Sunday. Only the Frasers have an invitation to Friday's mehndi.
 
 Press Ctrl+C and run the command again for a fresh guest list and new links.
 

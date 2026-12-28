@@ -73,7 +73,6 @@ function menu(path: string) {
     lessons && {
       label: "School",
       icon: lessons.icon,
-      startsOpen: false,
       places: school.map((place) => ({
         label: place.label,
         link: <PageLink to={place.path} isOpen={isIn(place)} />,

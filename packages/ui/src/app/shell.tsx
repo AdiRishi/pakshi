@@ -33,15 +33,18 @@ export interface Place {
   readonly useCount?: (() => number) | undefined;
 }
 
-/** Places under one name, which opens and closes in the menu and isn't a page itself. */
+/** Places under one name, which isn't a page itself. It opens when the reader is in one of them. */
 export interface PlaceGroup {
   readonly label: string;
   readonly icon?: ReactNode;
   readonly places: readonly Place[];
-  /** Whether it is open before the reader has been in one of its places. */
-  readonly startsOpen: boolean;
   /** How much waits in all of them, for while it is closed. */
   readonly useCount?: (() => number) | undefined;
+}
+
+export interface MenuPart {
+  readonly title?: string | undefined;
+  readonly places: readonly (Place | PlaceGroup)[];
 }
 
 interface ShellProps {
@@ -49,15 +52,12 @@ interface ShellProps {
   brand: string;
   /** The link to the first page, which the name is. */
   home: ReactElement;
-  /** Below the name, such as a link to the website. */
+  /** Beside the name, such as a button that opens the website. */
   site?: ReactNode;
   /** Such as `CommandPalette`. */
   search?: ReactNode;
-  /** The groups of the menu. The first one has no title. */
-  menu: readonly {
-    readonly title?: string;
-    readonly places: readonly (Place | PlaceGroup)[];
-  }[];
+  /** The parts of the menu, with a space between them. */
+  menu: readonly MenuPart[];
   /** What is about the reader, at the bottom of the menu. */
   account?: ReactNode;
   children: ReactNode;
@@ -79,20 +79,21 @@ export function Shell({ brand, home, site, search, menu, account, children }: Sh
   const here = all[at];
   const hasChosen = useRef(false);
   return (
-    <div className="min-h-dvh [--frame-top:3.0625rem] md:grid md:grid-cols-[14.5rem_minmax(0,1fr)] md:[--frame-top:0px] print:block pointer-coarse:max-md:[--frame-top:3.8125rem]">
+    <div className="min-h-dvh [--frame-top:3.0625rem] md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:[--frame-top:0px] print:block pointer-coarse:max-md:[--frame-top:3.8125rem]">
       <PlainLink
         link={<SkipLink />}
         className="bg-background sr-only z-50 p-3 focus:not-sr-only focus:absolute focus:start-2 focus:top-2"
       >
         {texts.shell.skip}
       </PlainLink>
-      <header className="border-border sticky top-0 hidden h-dvh flex-col gap-3 border-e p-3 md:flex print:hidden">
-        <div className="grid shrink-0 gap-0.5 px-2 pt-1">
+      <header className="border-border sticky top-0 hidden h-dvh flex-col gap-2 border-e p-2.5 md:flex print:hidden">
+        <div className="flex shrink-0 items-center gap-1">
           <PlainLink
             link={home}
-            className="line-clamp-3 font-semibold wrap-anywhere pointer-coarse:min-h-11"
+            className="rounded-ui flex min-h-9 min-w-0 flex-1 items-center justify-start gap-2.5 px-1.5 font-medium pointer-coarse:min-h-11"
           >
-            {brand}
+            <Initial of={brand} />
+            <span className="line-clamp-2 wrap-anywhere">{brand}</span>
           </PlainLink>
           {site}
         </div>
@@ -133,8 +134,11 @@ export function Shell({ brand, home, site, search, menu, account, children }: Sh
             finalFocus={() => (hasChosen.current ? document.querySelector("main") : null)}
             className="bg-canvas gap-3 p-3"
           >
-            <div className="grid shrink-0 gap-0.5 ps-2 pe-12 pt-1">
-              <DrawerTitle className="line-clamp-3 text-base wrap-anywhere">{brand}</DrawerTitle>
+            <div className="flex min-h-9 shrink-0 items-center gap-1 pe-10">
+              <DrawerTitle className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 text-base">
+                <Initial of={brand} />
+                <span className="line-clamp-2 wrap-anywhere">{brand}</span>
+              </DrawerTitle>
               {site}
             </div>
             {/* The link hears its press first. A menu that is still opening closes at once and takes it away. */}
@@ -168,6 +172,14 @@ export function Shell({ brand, home, site, search, menu, account, children }: Sh
   );
 }
 
+/** The first letter of a name, on a tile. It isn't in the text, where it would be read before the name. */
+export const Initial = ({ of: name }: { of: string }) => (
+  <span
+    data-initial={/\S/u.exec(name)?.[0]}
+    className="bg-muted text-muted-foreground border-border rounded-ui grid size-6 shrink-0 place-items-center border text-xs font-semibold uppercase before:content-[attr(data-initial)/'']"
+  />
+);
+
 const SkipLink = ({ children, ...props }: ComponentProps<"a">) => (
   <a href="#content" {...props}>
     {children}
@@ -190,12 +202,12 @@ function Places({ menu, at }: PlacesProps) {
     <nav
       ref={nav}
       aria-label={texts.shell.menu}
-      className="ui-menu -mx-3 grid min-h-0 flex-1 scroll-py-12 content-start gap-4 overflow-y-auto overscroll-contain px-3 py-1"
+      className="ui-menu -mx-2.5 grid min-h-0 flex-1 scroll-py-12 content-start gap-3.5 overflow-y-auto overscroll-contain px-2.5 py-1"
     >
       {menu.map(({ title, places }, order) => (
-        <div key={title ?? order} className="grid gap-px">
+        <div key={`${order} ${title ?? ""}`} className="grid gap-px">
           {title !== undefined && (
-            <h2 className="text-muted-foreground px-2 pb-1 text-xs font-normal">{title}</h2>
+            <h2 className="text-muted-foreground px-2 pb-1 text-xs font-medium">{title}</h2>
           )}
           {/* Two can have the same name. */}
           {places.map((place, order) =>
@@ -212,15 +224,11 @@ function Places({ menu, at }: PlacesProps) {
 }
 
 const lineClass =
-  "hover:bg-muted rounded-ui flex min-h-8 w-full items-center gap-2 py-1 pe-2 text-start pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0";
+  "text-muted-foreground hover:bg-muted hover:text-foreground rounded-ui flex min-h-7.5 w-full items-center gap-2.5 py-1 pe-2 text-start font-medium pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0";
 
-function Group({
-  group: { label, icon, places, startsOpen, useCount },
-}: {
-  readonly group: PlaceGroup;
-}) {
+function Group({ group: { label, icon, places, useCount } }: { readonly group: PlaceGroup }) {
   const isHere = places.some((place) => place.isHere);
-  const [isOpen, setIsOpen] = useState(startsOpen || isHere);
+  const [isOpen, setIsOpen] = useState(isHere);
   const [wasHere, setWasHere] = useState(isHere);
   if (isHere !== wasHere) {
     setWasHere(isHere);
@@ -230,21 +238,17 @@ function Group({
     <Collapsible open={isOpen} onOpenChange={(next) => setIsOpen(next)}>
       <CollapsibleTrigger
         data-variant="plain"
-        className={clsx(
-          "group ps-2",
-          lineClass,
-          isHere && !isOpen ? "text-primary font-semibold" : "font-normal",
-        )}
+        className={clsx("group ps-2", lineClass, isHere && "text-foreground")}
       >
         {icon}
         <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
         {useCount && !isOpen && <Count useCount={useCount} />}
         <ChevronRight
           aria-hidden
-          className="text-muted-foreground group-aria-expanded:rotate-90 rtl:not-group-aria-expanded:-scale-x-100"
+          className="group-aria-expanded:rotate-90 rtl:not-group-aria-expanded:-scale-x-100"
         />
       </CollapsibleTrigger>
-      <CollapsiblePanel className="text-foreground grid gap-px pt-px">
+      <CollapsiblePanel className="grid gap-px pt-px">
         {places.map((place, order) => (
           <PlaceLink key={`${order} ${place.label}`} place={place} isBelow />
         ))}
@@ -263,8 +267,8 @@ const PlaceLink = ({ place: { label, link, icon, useCount }, isBelow = false }: 
     link={link}
     className={clsx(
       lineClass,
-      "aria-[current=page]:bg-background aria-[current=page]:ring-border aria-[current=page]:text-primary aria-[current=page]:font-semibold aria-[current=page]:ring-1",
-      isBelow ? "ps-8" : "ps-2",
+      "aria-[current=page]:bg-background aria-[current=page]:ring-border aria-[current=page]:text-foreground aria-[current=page]:shadow-line aria-[current=page]:ring-1",
+      isBelow ? "ps-8.5" : "ps-2",
     )}
   >
     {!isBelow && icon}
@@ -279,10 +283,7 @@ function Count({ useCount }: { useCount: () => number }) {
   const count = useCount();
   return (
     count > 0 && (
-      <span
-        data-count={count.toLocaleString(language)}
-        className="text-muted-foreground font-normal tabular-nums"
-      />
+      <span data-count={count.toLocaleString(language)} className="text-xs tabular-nums" />
     )
   );
 }

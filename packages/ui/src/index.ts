@@ -8,7 +8,7 @@ export { useSettledChange } from "./app/use-settled-change.ts";
 export { useWidth } from "./app/use-width.ts";
 export { CommandPalette, type PaletteGroup, type PaletteItem } from "./app/palette.tsx";
 export { UiProvider } from "./app/provider.tsx";
-export { Shell, type Place, type PlaceGroup } from "./app/shell.tsx";
+export { Initial, type MenuPart, Shell, type Place, type PlaceGroup } from "./app/shell.tsx";
 export { english, type UiTexts } from "./texts/en.ts";
 export { french } from "./texts/fr.ts";
 

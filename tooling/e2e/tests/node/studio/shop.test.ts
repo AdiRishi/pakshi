@@ -317,7 +317,7 @@ it("takes back what it can of many, and names the orders that a colleague has ch
 });
 
 async function openAllInventory(page: Page) {
-  await openPage(page, "Products", "Inventory");
+  await openPage(page, "Inventory");
   await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
   await page.getByRole("radio", { name: "All", exact: true }).click();
 }
