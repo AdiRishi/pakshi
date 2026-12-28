@@ -6,7 +6,7 @@ import { addJumper, messagesOn, openPage, openStudio, order, settle, staff } fro
 const phone = { width: 390, height: 844 };
 
 async function openInventory(page: Page) {
-  await openPage(page, "Products", "Inventory");
+  await page.goto(new URL("/studio/inventory", page.url()).href);
   await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
 }
 async function openCount(page: Page) {
