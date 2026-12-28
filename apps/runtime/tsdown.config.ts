@@ -4,7 +4,10 @@ import { defineConfig } from "tsdown";
 export default defineConfig(
   ["worker", "local-worker"].map((name) => ({
     entry: { [name]: "src/worker.ts" },
-    define: { LOCAL_BUILD: String(name === "local-worker") },
+    define: {
+      LOCAL_BUILD: String(name === "local-worker"),
+      "process.env.NODE_ENV": '"production"',
+    },
     treeshake: {
       moduleSideEffects: [
         { test: /\/(?:routes\/simulation|simulation\/clock)\.ts$/u, sideEffects: false },
