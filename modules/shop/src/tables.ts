@@ -1,12 +1,14 @@
 import type { Migrations } from "@repo/module/runtime";
 
+import { stockTables } from "./stock/tables.ts";
+
 export const migrations: Migrations = [
   [
     // Stock can go negative when buyers have paid for more units than the shop has.
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
       stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
-      count_revision INTEGER NOT NULL DEFAULT 0,
+      component_revision INTEGER NOT NULL DEFAULT 0,
       barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT, options TEXT,
       title TEXT, place INTEGER, found_by TEXT,
       low_at INTEGER, low_since INTEGER, low_told INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID`,
@@ -15,7 +17,6 @@ export const migrations: Migrations = [
       WHERE on_sale = 1`,
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
       WHERE on_sale = 1 AND stock IS NOT NULL`,
-    `CREATE INDEX shop_variants_short ON shop_variants (id) WHERE stock < 0`,
     `CREATE INDEX shop_variants_running_out ON shop_variants
       (counted, stock, title COLLATE NOCASE, product, place, id)
       WHERE on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
@@ -59,20 +60,23 @@ export const migrations: Migrations = [
       number INTEGER PRIMARY KEY AUTOINCREMENT, product TEXT NOT NULL UNIQUE) STRICT`,
     `CREATE TABLE shop_terms_made_for (what TEXT NOT NULL) STRICT`,
 
-    // Retries must match the original quantity even when stock is unlimited.
+    ...stockTables,
     `CREATE TABLE shop_stock_moves (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, variant TEXT NOT NULL, units INTEGER NOT NULL,
-      unlimited_units INTEGER, free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL REFERENCES shop_items(id), units INTEGER NOT NULL,
+      free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT REFERENCES shop_stock_actions(once),
+      location TEXT REFERENCES shop_locations(id), source TEXT,
       at INTEGER NOT NULL, by TEXT) STRICT`,
-    `CREATE INDEX shop_stock_moves_variant ON shop_stock_moves (variant, id)`,
-    `CREATE UNIQUE INDEX shop_stock_moves_once ON shop_stock_moves (once, variant)
+    `CREATE INDEX shop_stock_moves_item ON shop_stock_moves (item, id)`,
+    `CREATE UNIQUE INDEX shop_stock_moves_once ON shop_stock_moves (once, item)
       WHERE once IS NOT NULL`,
     `CREATE TABLE shop_stock_settings (low_at INTEGER NOT NULL, told_day TEXT) STRICT`,
     `INSERT INTO shop_stock_settings (low_at) VALUES (4)`,
     `CREATE TABLE shop_expected (
-      id TEXT PRIMARY KEY, variant TEXT NOT NULL, units INTEGER NOT NULL, day TEXT NOT NULL,
-      sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX shop_expected_variant ON shop_expected (variant, day, id) WHERE received IS NULL`,
+      id TEXT PRIMARY KEY, item TEXT NOT NULL REFERENCES shop_items(id), ordered INTEGER NOT NULL CHECK(ordered>0),
+      partial INTEGER NOT NULL DEFAULT 0 CHECK(partial>=0 AND partial<ordered),
+      units INTEGER AS (ordered-partial), day TEXT NOT NULL,
+      location TEXT NOT NULL DEFAULT 'main' REFERENCES shop_locations(id), sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_expected_item ON shop_expected (item, day, id) WHERE received IS NULL`,
     `CREATE INDEX shop_expected_day ON shop_expected (day) WHERE received IS NULL`,
 
     `CREATE TABLE shop_zones (

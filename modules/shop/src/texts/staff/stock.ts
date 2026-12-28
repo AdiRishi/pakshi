@@ -1,6 +1,14 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.stock.reserve": "Reserved stock",
+  "did.stock.release": "Released a stock reservation",
+  "did.stock.transfer": "Sent stock to another location",
+  "did.stock.receive_transfer": "Recorded a stock transfer receipt",
+  "did.stock.save_location": "Saved a stock location",
+  "did.stock.set_components": "Changed the stock items for a variant",
+  "did.stock.create_item": "Created a stock item",
+  "did.stock.count_level": "Counted an item at a location",
   "did.stock.expect": "Recorded a delivery of {thing}",
   "did.stock.arrive": "Closed a delivery of {thing}",
   "did.stock.reschedule": "Changed the expected date for {thing}",
@@ -51,6 +59,14 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.stock.reserve": "A réservé des articles",
+  "did.stock.release": "A libéré les articles réservés",
+  "did.stock.transfer": "A envoyé des articles vers un autre site",
+  "did.stock.receive_transfer": "A enregistré la réception d'un transfert",
+  "did.stock.save_location": "A enregistré un lieu de stockage",
+  "did.stock.set_components": "A modifié les articles d'une variante",
+  "did.stock.create_item": "A créé un article en stock",
+  "did.stock.count_level": "A compté un article sur un site",
   "did.stock.expect": "A enregistré une livraison de {thing}",
   "did.stock.arrive": "A clôturé une livraison de {thing}",
   "did.stock.reschedule": "A modifié la date prévue pour {thing}",

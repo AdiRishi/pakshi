@@ -7,7 +7,7 @@ import { OptionsText } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import type { Standing } from "../contract/stock.ts";
 import { heldByOthers } from "../orders/held.ts";
-import { available } from "./free.ts";
+import { advanceSales } from "./free.ts";
 
 /* What there is of a variant: free ones, and those that are promised to orders and still here. */
 
@@ -22,31 +22,69 @@ const StandingRow = Schema.Struct({
   lowAt: Schema.NullOr(Schema.Int),
   isLow: Schema.BooleanFromBit,
   free: Schema.NullOr(Schema.Int),
+  units: Schema.Int,
+  item: Schema.String,
   promised: Schema.Int,
   held: Schema.Int,
   incoming: Schema.Int,
-  available: Schema.NullOr(Schema.Int),
+  advance: Schema.Int,
   sells: Schema.Int,
 });
-export type StandingRow = typeof StandingRow.Type;
+type Component = typeof StandingRow.Type;
 const readStanding = rowsOf(StandingRow);
 
-/** The variants `v` that fit. */
+/** A kit is limited by its scarcest component. Count complete kits before and after each change. */
+function totals(parts: readonly Component[]) {
+  const first = parts[0]!;
+  const { product, variant, title, options, on_sale, counted, revision, lowAt, isLow } = first;
+  const whole = (quantity: (part: Component, stock: number) => number) => {
+    let kits = Infinity;
+    for (const part of parts) {
+      if (part.free === null) continue;
+      kits = Math.min(kits, Math.floor(quantity(part, part.free) / part.units));
+    }
+    return kits === Infinity ? null : kits;
+  };
+  const free = whole((_, stock) => stock);
+  const onShelf = whole((part, stock) => stock + part.promised);
+  const available = whole((part, stock) => Math.max(0, stock + part.advance));
+  const sellable = whole((part, stock) => Math.max(0, stock + part.advance - part.held));
+  const incoming = whole((part, stock) => stock + part.incoming);
+  const sells = whole((part, stock) => stock + part.sells);
+  return {
+    product,
+    variant,
+    components: parts.map(({ item, units }) => ({ item, units })),
+    title,
+    options,
+    on_sale,
+    counted,
+    revision,
+    lowAt,
+    isLow,
+    free,
+    onShelf,
+    available,
+    sellable,
+    promised: free === null || onShelf === null ? first.promised : onShelf - free,
+    held: parts.length === 1 && first.units === 1 ? first.held : (available ?? 0) - (sellable ?? 0),
+    incoming: (incoming ?? 0) - (free ?? 0),
+    sells: (sells ?? 0) - (free ?? 0),
+  };
+}
+
 export const findStanding = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
   const rows =
-    yield* readStanding(sql`SELECT v.product, v.id AS variant, v.title, v.options, v.on_sale, v.counted,
-      v.count_revision AS revision, v.low_at AS lowAt, v.low_since IS NOT NULL AS isLow,
-      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant = v.id AND received IS NULL) AS incoming,
-      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant = v.id AND received IS NULL AND sells = 1) AS sells,
-      ${yield* available} AS available, v.stock AS free, ${yield* heldByOthers("stock", "v.id", null)} AS held,
-      coalesce((SELECT sum(to_send) FROM shop_order_lines l
-        WHERE l.variant = v.id AND l.to_send > 0), 0) AS promised
-    FROM shop_variants v WHERE ${where}`);
-  return rows.map((row) => ({
-    ...row,
-    onShelf: row.free === null ? null : row.free + row.promised,
-  }));
+    yield* readStanding(sql`SELECT v.product,v.id AS variant,v.title,v.options,v.on_sale,v.counted,
+    (SELECT revision FROM shop_items WHERE id=v.id) AS revision,
+    v.low_at AS lowAt,v.low_since IS NOT NULL AS isLow,
+    c.item,c.units,i.stock AS free,i.promised,${yield* advanceSales} AS advance,
+    ${yield* heldByOthers("stock", "i.id", null)} AS held,
+    (SELECT coalesce(sum(e.units),0) FROM shop_expected e WHERE e.item=i.id AND e.received IS NULL) AS incoming,
+    (SELECT coalesce(sum(e.units),0) FROM shop_expected e WHERE e.item=i.id AND e.received IS NULL AND e.sells=1) AS sells
+    FROM shop_variants v JOIN shop_components c ON c.variant=v.id JOIN shop_inventory i ON i.id=c.item WHERE ${where}`);
+  return [...Map.groupBy(rows, (row) => row.variant).values()].map(totals);
 });
 type Found = Effect.Success<ReturnType<typeof findStanding>>[number];
 

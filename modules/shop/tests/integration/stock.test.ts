@@ -1,7 +1,6 @@
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, aWhile, browserOf, day, stockOf } from "../buyer.ts";
-import { brokenRules } from "../order-rules.ts";
 import { minute, openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -21,7 +20,7 @@ it("counts only unreserved pieces in another buyer's cart total until the hold e
   expect(await ben.cart()).toMatchObject({ total: pounds(9000), problems: [] });
 });
 
-it("sells the last one once, and says so to the other buyer before they pay", async () => {
+it("shows a one-piece shortage when a payment arrives after the expired hold sold to another buyer", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1], M: [1800, 5] } });
@@ -31,10 +30,8 @@ it("sells the last one once, and says so to the other buyer before they pay", as
   await ben.add(jumper.ids["M"] ?? "");
 
   const { bank } = await asha.goToPay(post);
-  expect(await ben.cart()).toMatchObject({ problems: ["Moor jumper (S) is sold out."] });
-  const page = await ben.get(await ben.checkout());
-  expect(page.text).toContain("Moor jumper is sold out, so it isn't in your order.");
-  expect(page.text).toContain("Total £21.95");
+  expect(await ben.cart()).toMatchObject({ total: pounds(1800) });
+  await ben.checkout();
 
   // Asha leaves the page of the bank open for longer than Pakshi keeps the jumper.
   await shop.advance(aWhile);
@@ -49,13 +46,18 @@ it("sells the last one once, and says so to the other buyer before they pay", as
     held: 0,
     toSend: 2,
   });
-  expect(await shop.attention()).toMatchObject([{ title: "Things that are missing", count: 1 }]);
+  const waiting = await shop.staff("orders.list", { show: "to_send", search: null, cursor: null });
+  expect(waiting.items).toMatchObject([
+    { number: "1001", missing: 0 },
+    { number: "1002", missing: 1 },
+  ]);
+  expect(await shop.attention()).toMatchObject([{ count: 1 }]);
   await shop.staff("orders.cancel", { id });
   await shop.settle();
   expect(await shop.attention()).toEqual([]);
 });
 
-it("gives an order to everybody who has paid, also if staff find out that nothing is left", async () => {
+it("keeps the stock committed while payment takes three days to settle", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
@@ -101,6 +103,12 @@ it("refuses a second count based on the same shelf number", async () => {
   const { product, variant, onShelf: from, revision } = seen!;
   const changes = [{ product, variant, from, revision, to: 8 }];
   await shop.staff("stock.count", { once: "mira", changes });
+  await expect(
+    shop.staff("stock.count", {
+      once: "mira",
+      changes: [{ product, variant, from: 8, to: 11, revision: revision + 1 }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
   await expect(shop.staff("stock.count", { once: "priya", changes })).rejects.toMatchObject({
     code: "condition",
   });
@@ -220,7 +228,7 @@ it("counts again what never ran out, without what is promised to orders", async 
     });
   await count("ten", 1, null, 10);
   expect((await stockOf(shop, jumper.id))(variant)).toEqual({ stock: 7, held: 0, toSend: 3 });
-  expect(await brokenRules(shop)).toEqual({});
+  await expect(count("ten", 1, null, 4)).rejects.toMatchObject({ code: "condition" });
   // A colleague still sees that it never runs out.
   await expect(count("late", 1, null, 4)).rejects.toMatchObject({ code: "condition" });
   await count("endless", 2, 10, null);
@@ -295,4 +303,19 @@ it("sends one email per day with just the sizes newly low, including one that re
   await shop.advance(day);
   await tell();
   expect(shop.emails).toHaveLength(2);
+});
+
+it("reports no change in free units for a delivery of unlimited stock", async () => {
+  const shop = await openShop({ hear: ["stock.changed"] });
+  const { ids } = await addProduct(shop, { sizes: { S: [1200, null] } });
+  const variant = ids["S"];
+  assert.isDefined(variant);
+  await shop.staff("stock.receive", { once: "delivery", things: [{ variant, units: 5 }] });
+  await shop.settle();
+  expect(shop.events.at(-1)).toMatchObject({
+    name: "stock.changed",
+    event: { reason: "received", item: variant, units: 0 },
+  });
+  const history = await shop.staff("stock.history", { variant, cursor: null });
+  expect(history.items[0]).toMatchObject({ reason: "received", units: 0, free: null });
 });

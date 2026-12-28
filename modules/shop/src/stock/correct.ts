@@ -8,36 +8,13 @@ import { takeVariants } from "../catalogue/variants.ts";
 import type { stock } from "../contract/stock.ts";
 import { carryOut } from "../orders/carry-out.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { alreadyApplied } from "./actions.ts";
 import { moveStock } from "./change.ts";
-import { stockReasons, type takenOut } from "./reasons.ts";
+import { requireOwnItems } from "./components.ts";
+import type { takenOut } from "./reasons.ts";
 import { standingOf } from "./standing.ts";
 
 /* What staff and the site's code say about the shelf. Each runs in one transaction. */
-
-const readMoves = rowsOf(
-  Schema.Struct({
-    variant: Schema.String,
-    units: Schema.Int,
-    reason: Schema.Literals(stockReasons),
-  }),
-);
-type Move = Effect.Success<ReturnType<typeof readMoves>>[number];
-
-/** Whether this was done already. Whoever says something else under the same name hears that. */
-const isDone = Effect.fnUntraced(function* (
-  once: string,
-  wanted: ReadonlyMap<string, (move: Move) => boolean>,
-) {
-  const { sql } = yield* Database;
-  const done = yield* readMoves(
-    sql`SELECT variant, coalesce(unlimited_units, units) AS units, reason
-      FROM shop_stock_moves WHERE once = ${once}`,
-  );
-  if (!done.length) return false;
-  const isSame =
-    done.length === wanted.size && done.every((move) => wanted.get(move.variant)?.(move));
-  return isSame || (yield* staffRefusal("condition", forStaff.said("stock.otherOnce")));
-});
 
 export const countStock = Effect.fn("stock.count")(function* ({
   once,
@@ -45,21 +22,21 @@ export const countStock = Effect.fn("stock.count")(function* ({
   changes,
 }: InputOf<typeof stock, "count">) {
   const { sql, batch } = yield* Database;
-  const wanted = new Map(
-    changes.map(({ variant, from, to }) => [
-      variant,
-      ({ units, reason }: Move) =>
-        to === null
-          ? reason === "endless"
-          : reason === "counted" && (from === null || units === to - from),
-    ]),
-  );
-  if (wanted.size < changes.length)
+  if (new Set(changes.map(({ variant }) => variant)).size < changes.length)
     return yield* staffRefusal("invalid", forStaff.said("stock.twice"));
-  if (yield* isDone(once, wanted)) return;
+  const counts = changes.map(({ product, variant, revision, from, to }) => [
+    variant,
+    product,
+    revision,
+    from,
+    to,
+  ]);
+  if (yield* alreadyApplied(once, ["count", note, counts])) return;
 
   yield* batch(yield* takeVariants(changes)).pipe(Effect.catchTag("RuleBroken", orRefuse));
-  const standing = yield* standingOf(changes.map(({ variant }) => variant));
+  const variants = changes.map(({ variant }) => variant);
+  yield* requireOwnItems(variants, "count");
+  const standing = yield* standingOf(variants);
   for (const { variant, revision, from, to } of changes) {
     const { free, onShelf, promised, incoming, revision: current } = standing.get(variant)!;
     if (revision !== current || (from === null) !== (onShelf === null))
@@ -69,9 +46,11 @@ export const countStock = Effect.fn("stock.count")(function* ({
     const units = to === null ? -(free ?? 0) : to - (from ?? promised);
     if (to !== null && onShelf !== null && units < 0 && onShelf + units < 0)
       return yield* staffRefusal("condition", forStaff.said("stock.gone"));
+    if (from === null && to !== null)
+      yield* sql`UPDATE shop_levels SET on_shelf=${promised} WHERE item=${variant} AND location='main'`;
     yield* carryOut([
-      sql`UPDATE shop_variants SET stock = ${to === null ? null : (free ?? 0)}, counted = 1,
-        count_revision = count_revision + 1 WHERE id = ${variant}`,
+      sql`UPDATE shop_items SET stock = ${to === null ? null : (free ?? 0)}, counted = 1,
+        revision = revision + 1 WHERE id = ${variant}`,
       ...(yield* moveStock([{ variant, units }], {
         reason: to === null ? "endless" : "counted",
         note,
@@ -87,36 +66,35 @@ interface Moved extends Omit<InputOf<typeof stock, "receive">, "things"> {
   readonly things: Things;
 }
 
+const readMainShelves = rowsOf(
+  Schema.Struct({ item: Schema.String, onShelf: Schema.NullOr(Schema.Int) }),
+);
+
 const move = Effect.fnUntraced(function* ({ once, note, reason, things }: Moved) {
-  const { sql } = yield* Database;
   const sign = reason === "received" ? 1 : -1;
   const pieces = [...Map.groupBy(things, ({ variant }) => variant)].map(([variant, some]) => ({
     variant,
     units: sign * some.reduce((sum, { units }) => sum + units, 0),
   }));
-  const wanted = new Map(
-    pieces.map(({ variant, units }) => [
-      variant,
-      (done: Move) => done.reason === reason && done.units === units,
-    ]),
-  );
-  if (yield* isDone(once, wanted)) return;
-
-  const standing = yield* standingOf(pieces.map(({ variant }) => variant));
+  if (yield* alreadyApplied(once, [reason, note, pieces])) return;
+  const variants = pieces.map(({ variant }) => variant);
+  yield* requireOwnItems(variants, "move");
+  const { sql } = yield* Database;
+  const rows =
+    yield* readMainShelves(sql`SELECT l.item,iif(i.stock IS NULL,NULL,l.on_shelf) AS onShelf
+    FROM shop_levels l JOIN shop_items i ON i.id=l.item JOIN shop_variants v ON v.id=l.item
+    WHERE l.location='main' AND ${isOneOf(sql, "l.item", variants)}`);
+  const shelves = new Map(rows.map((row) => [row.item, row.onShelf]));
   for (const { variant, units } of pieces) {
-    const now = standing.get(variant);
-    if (!now)
+    const onShelf = shelves.get(variant);
+    if (onShelf === undefined)
       return yield* staffRefusal("not_found", forStaff.said("stock.noVariant", { id: variant }));
     // What somebody sold elsewhere is gone, whatever the number said. The rest was there to be seen.
     if (reason === "damaged" || reason === "lost")
-      if (now.onShelf !== null && now.onShelf + units < 0)
+      if (onShelf !== null && onShelf + units < 0)
         return yield* staffRefusal("condition", forStaff.said("stock.gone"));
   }
-  yield* carryOut([
-    sql`UPDATE shop_variants SET counted = 1
-      WHERE ${isOneOf(sql, "id", [...wanted.keys()])}`,
-    ...(yield* moveStock(pieces, { reason, note, once })),
-  ]);
+  yield* carryOut(yield* moveStock(pieces, { reason, note, once }));
 });
 
 export const receiveStock = Effect.fn("stock.receive")((asked: InputOf<typeof stock, "receive">) =>

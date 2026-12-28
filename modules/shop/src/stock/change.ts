@@ -1,15 +1,10 @@
-import { Call, Database, Events } from "@repo/module/runtime";
+import { Call, Database, Events, rowsOf, isOneOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
+import { refreshVariants } from "./components.ts";
 import type { StockReason } from "./reasons.ts";
-import { checkWarnings } from "./warnings.ts";
-
-/*
- * Only this file changes how many there are, and it writes down why. Everything here gives statements for
- * the transaction of whoever calls it. The number is shelf stock less what placed orders have claimed,
- * including what is still on its way to the shop. Something that never runs out has none, and stays so.
- */
 
 /** So many of a variant. A line that isn't a thing, such as the delivery, has none. */
 export interface Pieces {
@@ -23,37 +18,67 @@ interface Because {
   readonly note?: string | null | undefined;
   /** Names what somebody did, so that the same again changes nothing. */
   readonly once?: string;
+  readonly location?: string;
+  readonly source?: string;
 }
+
+const readUnlimited = rowsOf(Schema.Struct({ id: Schema.String }));
+const readParts = rowsOf(Schema.Struct({ item: Schema.String, units: Schema.Int }));
 
 /** Adds to what there is, or takes off below zero. */
 export const moveStock = Effect.fnUntraced(function* (
   pieces: readonly Pieces[],
-  { reason, order, note, once }: Because,
+  { reason, order, note, once, location = "main", source }: Because,
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const { save } = yield* Events;
   const totals = new Map<string, number>();
-  for (const { variant, units } of pieces)
-    if (variant !== null) totals.set(variant, (totals.get(variant) ?? 0) + units);
+  if (order !== undefined) {
+    const parts = yield* readParts(sql`SELECT c.item,sum((p.value->>'units')*c.units) AS units
+      FROM json_each(${JSON.stringify(pieces)}) p JOIN shop_order_components c
+        ON c.order_id=${order} AND c.variant=p.value->>'variant' GROUP BY c.item`);
+    for (const { item, units } of parts) totals.set(item, units);
+  } else {
+    for (const { variant, units } of pieces)
+      if (variant !== null) totals.set(variant, (totals.get(variant) ?? 0) + units);
+  }
   if (!totals.size) return [];
-  const events = yield* Effect.forEach(totals, ([variant, units]) =>
-    save("stock.changed", { variant, units, reason, orderId: order ?? null }),
+  if (reason !== "counted" && reason !== "endless") {
+    const unlimited = yield* readUnlimited(
+      sql`SELECT id FROM shop_items WHERE stock IS NULL AND ${isOneOf(sql, "id", [...totals.keys()])}`,
+    );
+    for (const { id } of unlimited) totals.set(id, 0);
+  }
+  const events = yield* Effect.forEach(totals, ([item, units]) =>
+    save("stock.changed", { item, units, reason, orderId: order ?? null }),
   );
   const list = JSON.stringify([...totals]);
-  const moved = sql`(SELECT value ->> 0 AS variant, value ->> 1 AS units
+  const moved = sql`(SELECT value ->> 0 AS item, value ->> 1 AS units
     FROM json_each(${list}))`;
-  const unlimited = sql`v.stock IS NULL AND ${reason} <> 'endless'`;
   return [
-    sql<object>`UPDATE shop_variants SET stock = stock + m.units FROM ${moved} m
-      WHERE id = m.variant`,
-    yield* checkWarnings(sql`id IN (SELECT value ->> 0 FROM json_each(${list}))`),
+    ...(order === undefined
+      ? [
+          sql<object>`INSERT INTO shop_levels (item,location,on_shelf,revision)
+        SELECT m.item,${location},iif(i.stock IS NULL,0,m.units),1 FROM ${moved} m
+        JOIN shop_items i ON i.id=m.item WHERE m.units<>0 OR ${reason}<>'transfer_in'
+        ON CONFLICT (item,location) DO UPDATE SET on_shelf=CASE
+          WHEN ${reason}='endless' THEN 0 ELSE on_shelf+excluded.on_shelf END,
+          revision=revision+1`,
+          sql<object>`UPDATE shop_items SET counted=1 WHERE id IN(SELECT item FROM ${moved})`,
+        ]
+      : []),
+    sql<object>`UPDATE shop_items SET stock = stock + m.units FROM ${moved} m
+      WHERE id = m.item`,
+    ...(yield* refreshVariants(
+      sql`id IN (SELECT variant FROM shop_components WHERE item IN (SELECT value ->> 0 FROM json_each(${list})))`,
+    )),
     sql<object>`INSERT INTO shop_stock_moves
-        (variant, units, unlimited_units, free, reason, order_id, note, once, at, by)
-      SELECT v.id, iif(${unlimited}, 0, m.units), iif(${unlimited}, m.units, NULL),
+        (item,location,source, units, free, reason, order_id, note, once, at, by)
+      SELECT v.id, ${order === undefined ? location : null},${source ?? once ?? order ?? null}, m.units,
         v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
         ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
-      FROM ${moved} m JOIN shop_variants v ON v.id = m.variant`,
+      FROM ${moved} m JOIN shop_items v ON v.id = m.item`,
     ...events.flat(),
   ];
 });

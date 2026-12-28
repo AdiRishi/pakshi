@@ -101,6 +101,8 @@ export const words = inLanguages({
     more: "Show more",
     reasons: {
       counted: "Counted",
+      transfer_in: "Received a transfer",
+      transfer_out: "Sent a transfer",
       received: "Received",
       damaged: "Damaged",
       lost: "Lost",
@@ -216,6 +218,8 @@ export const words = inLanguages({
     more: "Afficher plus",
     reasons: {
       counted: "Comptés",
+      transfer_in: "Transfert reçu",
+      transfer_out: "Transfert envoyé",
       received: "Reçus",
       damaged: "Abîmés",
       lost: "Perdus",

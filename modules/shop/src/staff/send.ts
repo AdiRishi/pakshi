@@ -30,6 +30,7 @@ import {
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { add, drop } from "../rules/books.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
+import { revertPick } from "../stock/levels.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
 import { onlyIf, releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
@@ -114,7 +115,7 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
         sql<object>`UPDATE shop_order_lines SET ${sql.update(now)} WHERE id = ${line.id}`,
       ];
     }),
-    ...countParcels(sql, order),
+    ...countParcels(sql, order, change.state === "packed" ? undefined : id),
   ];
   return { id, number, statements };
 });
@@ -262,6 +263,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
     ),
     ...(yield* moveValues(found, yield* linesOfOrder(id), moves.back)),
     ...(booking ? [sql`UPDATE shop_bookings SET parcel = NULL WHERE id = ${booking.id}`] : []),
+    ...revertPick(sql, parcel),
     sql`DELETE FROM shop_parcel_lines WHERE parcel_id = ${parcel}`,
     staysPacked
       ? // Its name goes too, because whoever sends it again means it.

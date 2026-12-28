@@ -82,7 +82,18 @@ it("packs a short delivery once, oldest first, and reports only the uncovered pi
   expect((await stockOf(shop, jumper.id))(variant)).toEqual({ stock: -1, held: 0, toSend: 2 });
   expect(await shop.attention()).toEqual([{ title: "Things that are missing", count: 1 }]);
   expect(await order(older)).toMatchObject({ comesOn: null, waiting: 0, missing: 0 });
-  expect(await order(newer)).toMatchObject({ comesOn: null, waiting: 0, missing: 1 });
+  expect(await order(newer)).toMatchObject({
+    comesOn: null,
+    waiting: 0,
+    missing: 1,
+    lines: [{ missing: 1 }],
+  });
+  expect(
+    (await shop.staff("orders.list", { show: "to_send", search: null, cursor: null })).items,
+  ).toMatchObject([
+    { number: "1001", missing: 0 },
+    { number: "1002", missing: 1 },
+  ]);
   await expect(send()).rejects.toMatchObject({ code: "condition" });
   await shop.staff("orders.send", { id: older, tracking: null });
   expect(await order(older)).toMatchObject({ status: "sent" });

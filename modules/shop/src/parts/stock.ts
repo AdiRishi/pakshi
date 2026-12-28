@@ -3,6 +3,7 @@ import { defineModule, type Module } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 
 import { stock as contract } from "../contract/stock.ts";
+import { components, setComponents } from "../stock/components.ts";
 import { countStock, receiveStock, takeOutStock } from "../stock/correct.ts";
 import {
   arrivals,
@@ -11,13 +12,30 @@ import {
   expectedThing,
   expectedStock,
 } from "../stock/expected.ts";
+import { createItem, inventoryItem, countLevel } from "../stock/levels.ts";
+import { readLocations, saveLocation } from "../stock/locations.ts";
 import { listStock, stockHistory, stockOf } from "../stock/read.ts";
+import { reserve, release, reservations } from "../stock/reservations.ts";
 import { stockThing, warningThing } from "../stock/thing.ts";
+import { transfer, receiveTransfer, transfers } from "../stock/transfers.ts";
 import { setWarnings } from "../stock/warnings.ts";
 
 const { operations } = defineModule(contract, {
   migrations: [],
   handlers: {
+    reserve,
+    release,
+    reservations,
+    transfer,
+    receive_transfer: receiveTransfer,
+    transfers,
+    item: inventoryItem,
+    create_item: createItem,
+    count_level: countLevel,
+    components,
+    set_components: setComponents,
+    locations: () => readLocations,
+    save_location: saveLocation,
     expected: expectedStock,
     expect: expectStock,
     arrive: arrivals,

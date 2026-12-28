@@ -6,6 +6,8 @@ export const stockReasons = [
   /** Staff counted, also if the number was right. */
   "counted",
   "received",
+  "transfer_in",
+  "transfer_out",
   ...takenOut,
   /** An order was placed. */
   "ordered",

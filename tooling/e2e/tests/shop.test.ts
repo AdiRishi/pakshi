@@ -39,10 +39,10 @@ site.on("product.published", {
     });
   },
 });
-const movements: { variant: string; reason: string; units: number }[] = [];
+const movements: { item: string; reason: string; units: number }[] = [];
 site.on("stock.changed", {
   name: "Update the till",
-  run: ({ variant, reason, units }) => void movements.push({ variant, reason, units }),
+  run: ({ item, reason, units }) => void movements.push({ item, reason, units }),
 });
 const parcels: { orderId: string; number: number; state: string }[] = [];
 site.on("order.sent", {
@@ -299,8 +299,8 @@ it("records a till sale once and applies the same shelf limits as Studio", async
     });
   });
   await local.advance("1 minute");
-  expect(movements.filter((one) => one.variant === variant && one.reason === "sold")).toEqual([
-    { variant, reason: "sold", units: -7 },
+  expect(movements.filter((one) => one.item === variant && one.reason === "sold")).toEqual([
+    { item: variant, reason: "sold", units: -7 },
   ]);
 });
 

@@ -70,9 +70,14 @@ export const holdOrder = Effect.fnUntraced(function* (order: string, until: numb
   const { sql } = yield* Database;
   return [
     sql<object>`DELETE FROM shop_holds WHERE order_id = ${order}`,
+    sql<object>`DELETE FROM shop_order_components WHERE order_id=${order}`,
+    sql<object>`INSERT INTO shop_order_components (order_id,variant,item,units)
+      SELECT ${order},variant,item,units FROM shop_components WHERE variant IN (
+        SELECT variant FROM shop_order_lines WHERE order_id=${order} AND kind='item')`,
     sql<object>`INSERT INTO shop_holds (order_id, kind, key, amount)
-      SELECT order_id, 'stock', variant, sum(quantity) FROM shop_order_lines
-        WHERE order_id = ${order} AND kind = 'item' GROUP BY variant
+      SELECT l.order_id, 'stock', c.item, sum(l.quantity*c.units) FROM shop_order_lines l
+        JOIN shop_order_components c ON c.variant=l.variant AND c.order_id=l.order_id
+        WHERE l.order_id = ${order} GROUP BY c.item
       UNION ALL SELECT id, 'code', promotion_id, 1 FROM shop_orders
         WHERE id = ${order} AND promotion_id IS NOT NULL`,
     ...(yield* checkHolds(order, "all")),

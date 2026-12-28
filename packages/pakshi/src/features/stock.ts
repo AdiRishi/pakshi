@@ -1,32 +1,25 @@
-import type { ImageValue } from "@repo/module/site";
-
+import type { SiteCall } from "../calling/calls.ts";
+import type { Decoded } from "../data/decode.ts";
 import { showPage } from "../data/pages.ts";
 import type { Page } from "../data/reads.ts";
 import type { Scope } from "../scope.ts";
 
-interface Standing {
-  readonly product: string;
-  readonly variant: string;
-  readonly title: string;
-  readonly options: Readonly<Record<string, string>>;
-  readonly sku: string | null;
-  readonly image: ImageValue | null;
-  readonly isOnSale: boolean;
-  /** Until the first count or delivery nobody can buy it. */
-  readonly isCounted: boolean;
-  /** Pass this with the shelf count. Another count changes the revision. */
-  readonly revision: number;
-  /** Warn below this many free units. `null` uses the shop's usual number. */
-  readonly lowAt: number | null;
-  readonly isLow: boolean;
-  /** Includes pieces promised to orders. `null` means it never runs out. */
-  readonly onShelf: number | null;
-  readonly promised: number;
-  /** What remains after orders. A negative number means some orders have to wait. */
-  readonly free: number | null;
-  /** Of the free pieces, how many are reserved for buyers at checkout. */
-  readonly held: number;
-}
+type StockCall = Extract<SiteCall, { readonly _tag: `stock.${string}` }>;
+declare const contracts: {
+  [Call in StockCall as Call["_tag"]]: {
+    input: Decoded<Call["payloadSchema"]["Encoded"]>;
+    output: Decoded<Call["successSchema"]["Encoded"]>;
+  };
+};
+
+// As in the staff client, the spread makes TypeScript emit plain types instead of the RPC schemas.
+const operations = () => ({ ...contracts });
+type Calls = ReturnType<typeof operations>;
+type Method<Name extends keyof Calls> = (
+  input: Calls[Name]["input"],
+) => Promise<Calls[Name]["output"]>;
+
+type Standing = Calls["stock.of"]["output"][number];
 
 interface Correction {
   /** Use a unique name for each change across the shop. Repeat it when retrying the same change. */
@@ -51,34 +44,17 @@ interface TakenOut extends Delivery {
 }
 
 export interface StockChange {
-  readonly variant: string;
+  /** Read `site.system.shop.stock.item({ item })` for every variant that uses this stock item. */
+  readonly item: string;
   /** Positive for pieces added and negative for pieces taken. A count can confirm the same number. */
   readonly units: number;
-  readonly reason:
-    | TakenOut["reason"]
-    | "counted"
-    | "received"
-    | "ordered"
-    | "cancelled"
-    | "returned"
-    | "parcel"
-    | "endless";
+  readonly reason: Movement["reason"];
   readonly orderId: string | null;
 }
 
-interface Movement {
-  readonly reason: StockChange["reason"];
-  readonly id: number;
-  /** The change in free stock. Zero while stock stays unlimited. */
-  readonly units: number;
-  /** How many were free after this change. */
-  readonly free: number | null;
-  readonly order: { readonly id: string; readonly number: string | null } | null;
+type Movement = Omit<Calls["stock.history"]["output"]["items"][number], "at"> & {
   readonly at: Date;
-  readonly note: string | null;
-  /** The member of staff, or `null` for a buyer or the site's code. */
-  readonly by: string | null;
-}
+};
 
 interface FindStock<T extends boolean = boolean> {
   readonly limit: number;
@@ -90,6 +66,24 @@ interface FindStock<T extends boolean = boolean> {
 }
 
 export interface Stock {
+  readonly createItem: Method<"stock.create_item">;
+  readonly item: Method<"stock.item">;
+  readonly countLevel: Method<"stock.count_level">;
+  readonly expected: Method<"stock.expected">;
+  readonly expect: Method<"stock.expect">;
+  readonly reschedule: Method<"stock.reschedule">;
+  readonly arrive: Method<"stock.arrive">;
+  readonly transfer: Method<"stock.transfer">;
+  readonly receiveTransfer: Method<"stock.receive_transfer">;
+  readonly transfers: Method<"stock.transfers">;
+  readonly reserve: Method<"stock.reserve">;
+  readonly release: Method<"stock.release">;
+  readonly reservations: Method<"stock.reservations">;
+  readonly components: Method<"stock.components">;
+  readonly setComponents: Method<"stock.set_components">;
+  locations(): Promise<Calls["stock.locations"]["output"]>;
+  /** Use revision zero to add a warehouse or pickup site. */
+  readonly saveLocation: Method<"stock.save_location">;
   /** All sizes of up to 100 products, including sizes no longer on sale. */
   of(which: { readonly products: readonly string[] }): Promise<readonly Standing[]>;
   /** Sizes on sale. Search by name, SKU or barcode. */
@@ -103,18 +97,39 @@ export interface Stock {
   }): Promise<void>;
   /** Pass the last `onShelf` as `from` and what you counted as `to`. Only the difference counts. A newer count causes a "condition" refusal. Use `null` for goods that never run out. */
   count(count: Count): Promise<void>;
-  /** Adds a delivery to the shelf. */
+  /** Adds a delivery to the main location. */
   receive(delivery: Delivery): Promise<void>;
-  /** Use "sold" for a sale elsewhere, even when it leaves fewer than zero. Loss or damage below zero is refused. */
+  /** Takes stock from the main location. Use "sold" for a till sale even if it leaves a shortage. Loss and damage cannot exceed this shelf. */
   takeOut(change: TakenOut): Promise<void>;
   /** The latest changes first. Pass `nextCursor` as `cursor` for the rest. */
-  history(which: { readonly variant: string; readonly cursor?: number | null }): Promise<{
+  history(
+    which: ({ readonly variant: string } | { readonly item: string }) & {
+      readonly cursor?: number | null;
+    },
+  ): Promise<{
     readonly items: readonly Movement[];
     readonly nextCursor: number | null;
   }>;
 }
 
 export const stockClient = ({ ask }: Scope): Stock => ({
+  createItem: (options) => ask("stock.create_item", options),
+  item: (options) => ask("stock.item", options),
+  countLevel: (options) => ask("stock.count_level", options),
+  expected: (options) => ask("stock.expected", options),
+  expect: (options) => ask("stock.expect", options),
+  reschedule: (options) => ask("stock.reschedule", options),
+  arrive: (options) => ask("stock.arrive", options),
+  transfer: (options) => ask("stock.transfer", options),
+  receiveTransfer: (options) => ask("stock.receive_transfer", options),
+  transfers: (options) => ask("stock.transfers", options),
+  reserve: (options) => ask("stock.reserve", options),
+  release: (options) => ask("stock.release", options),
+  reservations: (options) => ask("stock.reservations", options),
+  components: (which) => ask("stock.components", which),
+  setComponents: (settings) => ask("stock.set_components", settings),
+  locations: () => ask("stock.locations", {}),
+  saveLocation: (location) => ask("stock.save_location", location),
   of: ({ products }) => ask("stock.of", { products }),
   list: async <T extends boolean>({
     show = "all",
@@ -136,8 +151,8 @@ export const stockClient = ({ ask }: Scope): Stock => ({
   count: (count) => ask("stock.count", count),
   receive: (delivery) => ask("stock.receive", delivery),
   takeOut: (change) => ask("stock.take_out", change),
-  history: async ({ variant, cursor = null }) => {
-    const { items, nextCursor } = await ask("stock.history", { variant, cursor });
+  history: async ({ cursor = null, ...which }) => {
+    const { items, nextCursor } = await ask("stock.history", { ...which, cursor });
     return { items: items.map(({ at, ...move }) => ({ ...move, at: new Date(at) })), nextCursor };
   },
 });

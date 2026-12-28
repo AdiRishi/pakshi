@@ -25,9 +25,12 @@ export function useStockColumn<Row extends { readonly id: string }>(
     if (!variants) return "";
     if (variants.some(({ isCounted }) => !isCounted)) return text.uncounted;
     if (variants.some(({ free }) => free === null)) return text.endless;
-    const left = number(variants.reduce((sum, { free }) => sum + Math.max(0, free ?? 0), 0));
-    const gone = variants.filter(({ available }) => (available ?? 0) <= 0);
+    const gone = variants.filter(({ sellable }) => sellable === 0);
     if (gone.length === variants.length) return text.soldOut;
+    const items = variants.flatMap(({ components }) => components.map(({ item }) => item));
+    if (new Set(items).size !== items.length)
+      return text.sizesAvailable(number(variants.length - gone.length), number(variants.length));
+    const left = number(variants.reduce((sum, { sellable }) => sum + (sellable ?? 0), 0));
     if (!gone.length) return text.left(left);
     return gone.length > mostNamed
       ? text.leftNotMany(left, number(gone.length))

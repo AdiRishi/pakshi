@@ -75,6 +75,8 @@ export interface Variant {
   readonly image: ImageValue | null;
   /** Includes goods the shop lets buyers order before they arrive. */
   readonly inStock: boolean;
+  /** False until the shop has a count for each component. */
+  readonly isCounted: boolean;
   /** Show this expected stock day beside the size. YYYY-MM-DD, or null for no wait. */
   readonly comesOn: string | null;
 }

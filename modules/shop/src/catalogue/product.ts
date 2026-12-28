@@ -70,7 +70,7 @@ export const presentProducts = Effect.fnUntraced(function* (
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
   const maybeMoney = (minorUnits: number | null) =>
     minorUnits === null ? null : money(minorUnits);
-  const { free, expected } = yield* freeStock(
+  const availability = yield* freeStock(
     products.flatMap(({ variants }) => variants.map(({ id }) => id)),
   );
   const named = [...new Set(products.flatMap(({ categoryIds }) => categoryIds ?? []))];
@@ -105,17 +105,21 @@ export const presentProducts = Effect.fnUntraced(function* (
         tags: tagsIn(tags),
         from: money(Math.min(...sold.map(({ price }) => price))),
         options: choicesOf(sold),
-        variants: sold.map((variant) => ({
-          id: variant.id,
-          sku: variant.sku,
-          options: optionsOf(variant),
-          price: money(variant.price),
-          was: maybeMoney(variant.was),
-          recommended: maybeMoney(variant.recommended),
-          image: variant.image,
-          inStock: free(variant.id) !== 0,
-          comesOn: expected(variant.id, 1).comesOn,
-        })),
+        variants: sold.map((variant) => {
+          const { given, comesOn, isCounted } = availability(variant.id, 1);
+          return {
+            id: variant.id,
+            sku: variant.sku,
+            options: optionsOf(variant),
+            price: money(variant.price),
+            was: maybeMoney(variant.was),
+            recommended: maybeMoney(variant.recommended),
+            image: variant.image,
+            isCounted,
+            inStock: given > 0,
+            comesOn,
+          };
+        }),
       } satisfies Product;
       return [seen];
     }),

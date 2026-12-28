@@ -1,3 +1,4 @@
+import { AddressSchema } from "@repo/addresses/schema";
 import { WireImage } from "@repo/definition/schema";
 import { isDay } from "@repo/definition/values";
 import { contract, listing, operation, pageOf } from "@repo/module/contract";
@@ -12,7 +13,53 @@ const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 /** `null` for something that nobody counts and that never runs out. */
 const Units = Schema.NullOr(Schema.Int);
 
+const Name = Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(100));
+export const Location = Schema.Struct({
+  id: Name,
+  name: Name,
+  address: Schema.NullOr(AddressSchema),
+  pickup: Schema.Boolean,
+  instructions: Text,
+  active: Schema.Boolean,
+  revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+export type Location = typeof Location.Type;
+
+const Components = Schema.Array(
+  Schema.Struct({ item: Name, units: Count.check(Schema.isLessThanOrEqualTo(1000000)) }),
+).check(Schema.isMinLength(1), Schema.isMaxLength(100));
+const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Receipt = Schema.Struct({
+  item: Name,
+  received: NonNegative,
+  damaged: NonNegative,
+  missing: NonNegative,
+});
+const Level = Schema.Struct({
+  location: Name,
+  revision: Schema.Int,
+  isCounted: Schema.Boolean,
+  onShelf: Units,
+  committed: Schema.Int,
+  held: Schema.Int,
+  available: Units,
+  incoming: Schema.Int,
+  inTransit: Schema.Int,
+});
+const Item = Schema.Struct({
+  id: Name,
+  name: Text,
+  free: Units,
+  held: Schema.Int,
+  promised: Schema.Int,
+  variants: Schema.Array(
+    Schema.Struct({ variant: Schema.String, product: Schema.String, units: Count }),
+  ),
+  levels: Schema.Array(Level),
+});
 const Standing = Schema.Struct({
+  /** Required for one unit. Sizes can share an item, so their quantities must not be added together. */
+  components: Components,
   product: Schema.String,
   variant: Schema.String,
   /** Of the product and the variant, as visitors see them now. Empty for one that isn't on sale. */
@@ -40,6 +87,8 @@ const Standing = Schema.Struct({
   free: Units,
   /** How many of the free ones are kept for people who are paying now. */
   held: Schema.Int,
+  /** Complete units available to another buyer after holds. */
+  sellable: Units,
   /** Includes advance orders, before checkout holds. */
   available: Units,
   incoming: Schema.Int,
@@ -82,6 +131,115 @@ const ofStock = { thing: "stock" } as const;
  */
 export const stock = contract("stock", {
   operations: {
+    reserve: operation({
+      says: "Hold every component in this basket together until a time in milliseconds since 1970. Use a fresh ID for each reservation.",
+      input: { id: once, until: Schema.Int, lines: things },
+      who: editing,
+      output: Schema.Void,
+    }),
+    release: operation({
+      says: "Release a business reservation early. Checkout holds belong to the order.",
+      input: { id: once },
+      who: editing,
+      output: Schema.Void,
+    }),
+    reservations: operation({
+      says: "Read the last 100 business reservations for this item, newest first.",
+      input: { item: Name },
+      who: editing,
+      reads: true,
+      output: Schema.Array(
+        Schema.Struct({
+          id: once,
+          at: Schema.Int,
+          by: Text,
+          units: Count,
+          until: Schema.Int,
+          status: Schema.Literals(["held", "expired", "released"]),
+        }),
+      ),
+    }),
+    transfer: operation({
+      says: "Send these pieces to another location. Stock in transit cannot be sold. Retry with the same ID.",
+      input: { id: once, from: Name, to: Name, lines: Components, note },
+      who: editing,
+      output: Schema.Void,
+    }),
+    receive_transfer: operation({
+      says: "Record this receipt once. Only received pieces go onto the shelf. Leave outstanding pieces in transit or record them as damaged or missing.",
+      input: {
+        id: once,
+        once,
+        lines: Schema.Array(Receipt).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+        note,
+      },
+      who: editing,
+      output: Schema.Void,
+    }),
+    transfers: operation({
+      says: "Read open transfers, or include completed transfers by ID or stock item.",
+      input: { id: Schema.optionalKey(once), item: Schema.optionalKey(Name) },
+      who: editing,
+      reads: true,
+      output: Schema.Array(
+        Schema.Struct({
+          id: once,
+          from: Name,
+          to: Name,
+          note: Text,
+          at: Schema.Int,
+          by: Text,
+          lines: Schema.Array(
+            Schema.Struct({ ...Receipt.fields, units: Count, remaining: NonNegative }),
+          ),
+        }),
+      ),
+    }),
+    create_item: operation({
+      says: "Create a stock item that can be shared without listing it as a separate product.",
+      who: editing,
+      input: { name: Name, once },
+      output: Schema.Struct({ id: Name }),
+    }),
+    item: operation({
+      says: "Read this stock item, each location's physical count and the variants using it. Commitments and checkout holds draw from main first, then location ID.",
+      who: editing,
+      reads: true,
+      input: { item: Name },
+      output: Item,
+    }),
+    count_level: operation({
+      says: "Set the physical count of one item at one location. A stale level revision refuses the count.",
+      who: editing,
+      input: { once, item: Name, location: Name, revision: NonNegative, units: NonNegative, note },
+      output: Schema.Void,
+    }),
+    components: operation({
+      says: "Read the stock items needed for one unit of the variant.",
+      input: { variant: Name },
+      output: Schema.Struct({ revision: Schema.Int, components: Components }),
+      who: editing,
+      reads: true,
+    }),
+    set_components: operation({
+      says: "Use one item across sizes or several items in a bundle. Use the revision from components.",
+      input: { variant: Name, revision: Schema.Int, components: Components },
+      output: Schema.Void,
+      who: editing,
+    }),
+    locations: operation({
+      says: "List stock locations and pickup sites, including inactive ones.",
+      input: {},
+      output: Schema.Array(Location),
+      who: editing,
+      reads: true,
+    }),
+    save_location: operation({
+      says: "Use revision zero to add a location. Pickup requires an address. The main location stays active.",
+      input: Location.fields,
+      output: Location,
+      who: editing,
+    }),
     of: operation({
       says: "The stock of all variants of some products, in the order that the product has them. One that was never published or counted isn't in it.",
       input: { products: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) },
@@ -100,11 +258,13 @@ export const stock = contract("stock", {
       reads: true,
     }),
     expected: operation({
-      says: "Open deliveries of this variant, with the orders waiting for each. Only staff who can read orders see the buyers.",
-      input: { variant: Schema.String },
+      says: "Open deliveries of this item or variant, with the orders waiting for each. Only staff who can read orders see the buyers.",
+      input: { variant: Schema.optionalKey(Schema.String), item: Schema.optionalKey(Name) },
       output: Schema.Array(
         Schema.Struct({
           id: Schema.String,
+          item: Name,
+          location: Name,
           day: Day,
           units: Count,
           note: Text,
@@ -122,7 +282,9 @@ export const stock = contract("stock", {
       says: "Record goods on their way. Give each delivery a fresh UUID. Set sells to let buyers order them until the end of that day. An overdue batch pauses advance orders for that size until staff receive it or change the day.",
       input: {
         id: once,
-        variant: Schema.String,
+        variant: Schema.optionalKey(Schema.String),
+        item: Schema.optionalKey(Name),
+        location: Schema.optionalKey(Name),
         day: Day,
         units: Count,
         note,
@@ -140,8 +302,13 @@ export const stock = contract("stock", {
       thing: "expected",
     }),
     arrive: operation({
-      says: "Close a delivery and put only what arrived on the shelf. Zero closes it without adding anything.",
-      input: { id: once, units: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) },
+      says: "Record an arrival. Use partial with a fresh once key to leave the remainder open. Otherwise close the delivery, including when zero arrived.",
+      input: {
+        id: once,
+        units: NonNegative,
+        once: Schema.optionalKey(once),
+        partial: Schema.optionalKey(Schema.Boolean),
+      },
       output: Schema.Void,
       who: editing,
       thing: "expected",
@@ -182,7 +349,8 @@ export const stock = contract("stock", {
     history: operation({
       says: "Why there are as many of a variant as there are, the latest change first.",
       input: {
-        variant: Schema.String,
+        variant: Schema.optionalKey(Schema.String),
+        item: Schema.optionalKey(Name),
         /** `nextCursor` of the page before. */
         cursor: Schema.NullOr(Schema.Int),
       },
@@ -190,6 +358,9 @@ export const stock = contract("stock", {
         items: Schema.Array(
           Schema.Struct({
             id: Schema.Int,
+            item: Schema.String,
+            location: Text,
+            source: Text,
             reason: Schema.Literals(stockReasons),
             /** The change in free stock. Zero while stock remains unlimited. */
             units: Schema.Int,

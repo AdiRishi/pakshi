@@ -571,3 +571,21 @@ it("hides a picture that only a product has from somebody who sees only the webs
     { thing: { name: "news.png" } },
   ]);
 });
+
+it("names the unlisted stock item in the delivery log", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({ ...site, shop, collections: { ...site.collections, ...shopCollections(shop) } }),
+  );
+  const owner = await openAsOwner();
+  const { id } = await owner.call("stock.create_item", { once: "button", name: "Spare button" });
+  await owner.call("stock.expect", {
+    item: id,
+    id: "incoming",
+    day: "2099-05-12",
+    units: 20,
+    sells: false,
+  });
+  const [delivery] = await linesFor(owner, { kinds: ["stock"] });
+  expect(delivery).toMatchObject({ thing: { name: "Spare button" } });
+});

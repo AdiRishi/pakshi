@@ -69,4 +69,4 @@ Call `dispatched` only from trusted code, such as [a verified webhook](./webhook
 
 Use `order.sent` and `order.reported` for parcel updates. Read `site.system.shop.orders.get({ id: orderId })` in the handler. To record a courier report use `orders.report({ id }, { parcel, state: "delivered", at })` with the parcel number and time the courier reported. Keep buyer details out of public queries. Pakshi sends the [buyer's order link](./checkout.mdx).
 
-For a till sale, call `site.system.shop.stock.takeOut({ once, reason: "sold", things: [{ variant, units }] })`. Use a unique receipt key across the shop. Listen for `stock.changed` for movements and `product.published` or `product.unpublished` for catalogue changes.
+For a till sale, call `site.system.shop.stock.takeOut({ once, reason: "sold", things: [{ variant, units }] })`. Use a unique receipt key across the shop. Till sales and receipts use the main location. Each `stock.changed` event identifies the stock item that moved. Call `site.system.shop.stock.item({ item })` with that ID to find every affected variant, including bundles. Listen for `product.published` or `product.unpublished` for catalogue changes.
