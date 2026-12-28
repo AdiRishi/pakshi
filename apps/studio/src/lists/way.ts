@@ -24,13 +24,16 @@ interface Way {
 }
 const ways = new Map<string, Way>();
 
+export const useListKey = () =>
+  useLocation({ select: ({ state }) => state.listKey ?? state.__TSR_key });
+
 export function useListPages(
   collection: string,
   view: ListView,
   asked: Readonly<Record<string, Json>>,
 ) {
   const { id, role, permissions } = useMe();
-  const key = useLocation({ select: ({ state }) => state.listKey ?? state.__TSR_key });
+  const key = useListKey();
   const chosenIn = hashKey([id, role.id, permissions, collection, { ...asked, orderBy: null }]);
   const query = hashKey([chosenIn, view.id, view.sort]);
   const previous = wayOf(collection);

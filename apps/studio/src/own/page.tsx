@@ -1,12 +1,12 @@
 import { Empty, Loaded, Page, useColorScheme, useUi } from "@repo/ui";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { hashKey, useQuery, type QueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import * as z from "zod/mini";
 
-import { api } from "../api.ts";
+import { api, meQuery, type Me } from "../api.ts";
 import { inLanguages, useWords } from "../i18n/words.ts";
-import { forgetWay } from "../lists/way.ts";
+import { forgetWay, useListKey } from "../lists/way.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useMe } from "../shell/me.ts";
 import { linkTo, type MenuItem } from "../shell/menu.tsx";
@@ -31,17 +31,26 @@ const words = inLanguages({
   },
 });
 
+const record = z.object({
+  collection: z.string(),
+  id: z.string(),
+  filters: z.record(z.string(), z.string()),
+});
+export type ReturnedFrom = z.infer<typeof record>;
+
 const message = z.discriminatedUnion("kind", [
   actionRequest,
   z.object({ kind: z.literal("size"), height: z.number() }),
   z.object({ kind: z.literal("failed") }),
-  z.object({ kind: z.literal("open"), collection: z.string(), id: z.string() }),
+  z.object({ kind: z.literal("open"), ...z.partial(record, { filters: true }).shape }),
   z.object({
     kind: z.enum(["query", "module"]),
     key: z.string(),
     input: z.record(z.string(), z.json()),
   }),
 ]);
+
+export type OpenRecord = Extract<z.infer<typeof message>, { kind: "open" }>;
 
 async function loadFrame() {
   const response = await fetch(frameUrl);
@@ -79,12 +88,20 @@ async function loadFonts(rules: readonly CSSRule[]) {
   );
 }
 
-async function load(client: QueryClient, name: string) {
-  const [code, frame] = await Promise.all([
+const reader = ({ id, role, permissions }: Me) => hashKey([id, role.id, permissions]);
+
+// Only the entry key may go in browser history. A search can contain a name or an email.
+let trip: { visit: string; reader: string; record: ReturnedFrom } | undefined;
+
+async function load(client: QueryClient, name: string, visit: string) {
+  const back = trip?.visit === visit ? trip : undefined;
+  const [code, frame, me] = await Promise.all([
     api.call("studio.page", { name }),
     client.query({ queryKey: ["studio.frame"], queryFn: loadFrame, staleTime: "static" }),
+    back && client.query({ ...meQuery, staleTime: 0 }),
   ]);
-  return { code, ...frame };
+  const returnedFrom = me && back?.reader === reader(me) ? back.record : undefined;
+  return { code, ...frame, returnedFrom };
 }
 
 export function OwnPage() {
@@ -105,18 +122,20 @@ export function SitePage({ name, replaces }: { name: string; replaces?: MenuItem
   useEffect(() => {
     if (list) forgetWay(list);
   }, [list]);
-  const { pages } = useSite();
+  const { pages, address } = useSite();
+  const me = useMe();
+  const listKey = useListKey();
+  const visit = hashKey([address, name, listKey, reader(me)]);
   const page = pages.find((one) => one.name === name);
   const query = useQuery({
-    queryKey: ["studio.page", name],
-    queryFn: ({ client }) => load(client, name),
+    queryKey: ["studio.page", name, visit],
+    queryFn: ({ client }) => load(client, name, visit),
     enabled: page !== undefined,
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
   const language = useWords({ en: "en", fr: "fr" } as const);
   const scheme = useColorScheme().resolved;
-  const { permissions } = useMe();
   if (!page) return <NotFound />;
   const title = typeof page.label === "string" ? page.label : page.label[language];
   const standard = replaces && <Link {...linkTo(replaces)} search={{ standard: true }} />;
@@ -125,8 +144,9 @@ export function SitePage({ name, replaces }: { name: string; replaces?: MenuItem
       <Loaded from={query}>
         {(data) => (
           <Frame
-            key={JSON.stringify([name, language, scheme, permissions, data.code])}
-            {...{ data, title, name, language, scheme }}
+            key={JSON.stringify([visit, language, scheme, data.code])}
+            {...{ data, title, name, language, scheme, visit }}
+            replacement={list ? { list, listKey } : undefined}
             retry={query.refetch}
           />
         )}
@@ -138,13 +158,15 @@ export function SitePage({ name, replaces }: { name: string; replaces?: MenuItem
 interface FrameProps {
   data: Awaited<ReturnType<typeof load>>;
   title: string;
+  replacement: { list: string; listKey: string | undefined } | undefined;
+  visit: string;
   name: string;
   language: Start["language"];
   scheme: string;
   retry: () => Promise<{ error: Error | null }>;
 }
 
-function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
+function Frame({ data, title, name, language, scheme, retry, replacement, visit }: FrameProps) {
   const site = useSite();
   const me = useMe();
   const { language: locale, texts } = useUi();
@@ -177,8 +199,18 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
     }
     if (request.kind === "open") {
       const collection = site.collections.find((one) => one.name === request.collection);
-      if (collection && (collection.made === "records" || collection.made === "form"))
-        navigate(linkToRecord(collection, request.id)).catch(reportError);
+      if (collection && (collection.made === "records" || collection.made === "form")) {
+        const { id, filters } = request;
+        trip = filters && {
+          visit,
+          reader: reader(me),
+          record: { collection: collection.name, id, filters },
+        };
+        const link = linkToRecord(collection, id);
+        if (filters && replacement?.list === collection.name && collection.made === "records")
+          link.state = { listKey: replacement.listKey };
+        navigate(link).catch(reportError);
+      }
       return;
     }
     const [port] = ports;
@@ -232,6 +264,9 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
         src="/studio/page-frame"
         onLoad={({ currentTarget }) => {
           if (channel.current) return fail();
+          trip = undefined;
+          if (data.returnedFrom && document.activeElement === currentTarget.closest("main"))
+            currentTarget.focus({ preventScroll: true });
           const { port1, port2 } = new MessageChannel();
           channel.current = port1;
           port1.onmessage = receive;

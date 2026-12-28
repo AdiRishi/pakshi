@@ -85,8 +85,22 @@ export interface StudioProps {
       readonly orderBy?: readonly (readonly [keyof Data[N]["fields"], "asc" | "desc"])[];
     },
   ): Query<List<N>>;
-  /** Opens the record in Studio, with its usual buttons, confirmations and forms. */
-  openRecord(this: void, collection: RecordCollection, id: string): void;
+  /**
+   * Opens the standard record. Pass the current filters to get them back in returnedFrom,
+   * or an empty object to remember just the record.
+   */
+  openRecord(
+    this: void,
+    collection: RecordCollection,
+    id: string,
+    filters?: Readonly<Record<string, string>>,
+  ): void;
+  /** The record and filters on return to this visit. Studio keeps them in memory until then. */
+  readonly returnedFrom?: {
+    readonly collection: RecordCollection;
+    readonly id: string;
+    readonly filters: Readonly<Record<string, string>>;
+  };
   /**
    * Asks Studio to show a record action for staff to review and submit. Prefill text, number,
    * boolean or single select fields. Studio refreshes the page's queries when the dialog closes.

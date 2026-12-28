@@ -43,10 +43,20 @@ import { useSavedRecord } from "./use-saved-record.ts";
 import { words } from "./words.ts";
 
 /** Leads back to the list as somebody left it. */
-const backTo = ({ name, label }: Collection) => ({
-  label,
-  link: <Link to="/records/$collection" params={{ collection: name }} {...backToList(name)} />,
-});
+function backTo({ name, label }: Collection) {
+  const { search, state } = backToList(name);
+  return {
+    label,
+    link: (
+      <Link
+        to="/records/$collection"
+        params={{ collection: name }}
+        search={search}
+        state={(from) => ({ listKey: from.listKey ?? state.listKey })}
+      />
+    ),
+  };
+}
 
 export function RecordPage() {
   const { collection: name, id } = getRouteApi("/studio/records/$collection/$id").useParams();

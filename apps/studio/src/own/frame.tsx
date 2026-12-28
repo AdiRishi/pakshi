@@ -8,11 +8,13 @@ import * as jsxRuntime from "react/jsx-runtime";
 
 import type { Question } from "../api.ts";
 import type { ActionRequest } from "./action.tsx";
+import type { OpenRecord, ReturnedFrom } from "./page.tsx";
 
 declare const pakshiPage: { component: React.ComponentType<object> };
 
 export interface Start {
   readonly code: string;
+  readonly returnedFrom: ReturnedFrom | undefined;
   readonly fonts: readonly {
     readonly family: string;
     readonly weight: string;
@@ -60,6 +62,7 @@ function startPage(start: Start, port: MessagePort) {
     language,
     timeZone,
     ui,
+    returnedFrom: start.returnedFrom,
     staff: { name, can: (permission: string) => permissions.includes(permission) },
     useReport(name: string) {
       return useQuery({
@@ -124,8 +127,8 @@ function startPage(start: Start, port: MessagePort) {
         );
       port.postMessage({ kind: "action", collection, id, action, initial } satisfies ActionRequest);
     },
-    openRecord: (collection: string, id: string) =>
-      port.postMessage({ kind: "open", collection, id }),
+    openRecord: (collection: string, id: string, filters?: ReturnedFrom["filters"]) =>
+      port.postMessage({ kind: "open", collection, id, filters } satisfies OpenRecord),
   };
 
   Object.assign(window, { React, jsxRuntime });
