@@ -19,6 +19,10 @@ export const keepFormer = 30 * day;
 /** The bucket deletes 1000 objects at a time, and an image is several. */
 const atATime = 100;
 
+/** The nightly cleanup can run after the restore deadline shown to staff. */
+export const restorable = (sql: Database["Service"]["sql"]) =>
+  Effect.map(Clock.currentTimeMillis, (now) => sql`replaced_at > ${now - keepFormer}`);
+
 const readUploads = rowsOf(Schema.Struct({ id: Schema.String, r2_upload: Schema.String }));
 const readDeleted = rowsOf(Schema.Struct({ id: Schema.String }));
 

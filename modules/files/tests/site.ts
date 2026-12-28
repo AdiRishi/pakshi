@@ -9,7 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import { files } from "../src/contract/index.ts";
+import { files, type Sight } from "../src/contract/index.ts";
 import { Files, type Accepts, type FileOwner } from "../src/index.ts";
 import {
   fileRoutes,
@@ -57,11 +57,21 @@ const all = { theirs: ["pages"], others: [] };
 
 /** Starts the module with a real bucket. */
 export async function openSite() {
+  const clock = { now: Date.parse("2027-05-01T10:00:00Z") };
+  const unavailable = new Set<keyof R2Bucket>();
+  const bucket = new Proxy(env.FILES, {
+    get(real, name: keyof R2Bucket) {
+      if (unavailable.has(name)) return () => Promise.reject(new Error("R2 unavailable"));
+      const value: unknown = Reflect.get(real, name);
+      return value instanceof Function ? value.bind(real) : value;
+    },
+  });
   const { context, during, runJob, serve, asking } = await openModules({
     definition,
+    clock,
     modules: [filesModule],
     layer: filesLayer({
-      bucket: env.FILES,
+      bucket,
       secret: Redacted.make("a secret of this site"),
     }),
   });
@@ -85,7 +95,7 @@ export async function openSite() {
     const waiting: Promise<unknown>[] = [];
     const ctx = { waitUntil: (work: Promise<unknown>) => waiting.push(work) };
     const response = await withStoredBody(
-      { bucket: env.FILES, images: env.IMAGES, ctx },
+      { bucket, images: env.IMAGES, ctx },
       request,
       await web.handler(request, call),
     );
@@ -94,6 +104,10 @@ export async function openSite() {
   });
 
   return {
+    unavailable,
+    setTime(when: string) {
+      clock.now = Date.parse(when);
+    },
     staff: (staff: Staff) => ({
       call: asking<OperationsOf<typeof files>>({ staff }),
       put: (id: string, part: Blob) =>
@@ -126,20 +140,35 @@ export async function openSite() {
         }),
       ),
     readBytes: (id: string) => during(Effect.flatMap(Files, (files) => files.readBytes(id))),
+    findSame: (file: File, among: readonly string[]) =>
+      during(Effect.flatMap(Files, (files) => files.findSame(file, among))),
     usersOf: (id: string) => during(Effect.flatMap(Files, (files) => files.usersOf([id]))),
-    use: (owner: FileOwner, ids: readonly string[]) =>
+    use: (owner: FileOwner, ids: readonly string[], addresses?: readonly string[]) =>
       during(
         Effect.gen(function* () {
           const { batch } = yield* Database;
-          yield* batch((yield* Files).use(owner, ids));
+          yield* batch((yield* Files).use(owner, ids, addresses));
         }),
       ),
     keep: (id: string) =>
       during(Effect.flatMap(Files, (files) => files.keep([{ id, alt: { en: "An owl" } }]))),
-    open: (id: string) => during(ask(files, "open", { id, sight: all })),
+    open: (id: string, person: Person = {}) =>
+      during(ask(files, "open", { id, sight: all }), callerOf(person)),
+    list: () =>
+      during(
+        ask(files, "list", {
+          sight: all,
+          kind: "all",
+          show: "all",
+          orderBy: "newest",
+          cursor: null,
+          search: null,
+        }),
+      ),
     replace: (id: string, by: string) => during(ask(files, "replace", { id, by, alt: {} })),
     bringBack: (id: string, former: string) => during(ask(files, "bring_back", { id, former })),
-    delete: (id: string) => during(ask(files, "delete", { ids: [id], sight: all })),
+    delete: (ids: readonly string[], sight: Sight = all) =>
+      during(ask(files, "delete", { ids, sight })),
     cleanUp: () => runJob("files.clean_up", {}),
   };
 }

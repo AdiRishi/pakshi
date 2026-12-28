@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import type { files } from "../contract/index.ts";
 import { Addresses } from "../serving/addresses.ts";
-import { keepFormer } from "../storing/clean-up.ts";
+import { keepFormer, restorable } from "../storing/clean-up.ts";
 import { columns, findFormer, findRow, isUsed, Row, seenBy, showing } from "./rows.ts";
 
 type Wanted = InputOf<typeof files, "list">;
@@ -83,7 +83,7 @@ export const list = Effect.fn("files.list")(function* ({
   const [size = { files: 0, bytes: 0 }] = yield* readSize(sql`SELECT
     (SELECT count(*) FROM files WHERE in_library) AS files,
     (SELECT coalesce(sum(bytes), 0) FROM files WHERE in_library)
-      + (SELECT coalesce(sum(bytes), 0) FROM files_former) AS bytes`);
+      + (SELECT coalesce(sum(bytes), 0) FROM files_former WHERE ${yield* restorable(sql)}) AS bytes`);
   const present = yield* showing;
   return { ...found, items: (yield* checkFiles(rows)).map(present), size };
 });
