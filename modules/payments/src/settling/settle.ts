@@ -13,7 +13,6 @@ import {
   type Charge,
   type ChargeStanding,
   type PaymentProvider,
-  type ProviderSchedules,
   ProviderUnclear,
   type Standing,
 } from "../provider/index.ts";
@@ -23,6 +22,7 @@ import { periodWhileCharging, renewalOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isExpected, isWatched } from "../rules/attempts.ts";
 import { goneIn } from "../rules/taken-back.ts";
+import { siteTimeZone } from "../site.ts";
 import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
@@ -78,9 +78,11 @@ const mayCharge = Effect.fnUntraced(function* (attempt: Attempt, charge: Charge)
 }, transaction);
 
 type Answer = Exclude<Standing | ChargeStanding, { state: "open" }>;
+type Billing = Pick<PaymentProvider, "renewals" | "schedules">;
 /** What is known about an attempt after its provider was asked. */
 type Heard =
-  | (Answer & { readonly schedules?: ProviderSchedules })
+  | Exclude<Answer, { state: "paid" }>
+  | (Extract<Answer, { state: "paid" }> & { readonly billing: Billing })
   /** Nobody has paid yet, and the page is still there. */
   | { readonly state: "open" }
   /** Nobody knows, so nothing changes, and staff hear of it if there is something to say. */
@@ -156,9 +158,7 @@ const check = Effect.fnUntraced(function* (
   if (answer.state !== "paid") return answer;
   const { amount: has, reference } = answer;
   if (has.minorUnits === attempt.amount && has.currency === attempt.currency)
-    return provider.schedules && attempt.kind === "checkout" && checkoutOf(attempt).agreement
-      ? { ...answer, schedules: provider.schedules }
-      : answer;
+    return { ...answer, billing: provider };
   const taken = yield* readTakenBack(provider, reference, has.currency).pipe(Effect.result);
   if (taken._tag === "Failure") return unclear(attempt, taken.failure);
   return goneIn(taken.success) >= has.minorUnits
@@ -253,15 +253,10 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   const payment = yield* payments.one(attempt.paymentId);
   if (heard.state === "paid") {
     const { reference, method } = heard;
-    const arrived = {
-      attempt,
-      at: heard.at.getTime(),
-      reference,
-      method,
-      ...(heard.schedules && { schedules: heard.schedules }),
-    };
+    const arrived = { attempt, at: heard.at.getTime(), reference, method };
     yield* rememberCard(arrived);
-    yield* attempt.kind === "card" ? saveCard(arrived) : receive(arrived, payment);
+    const accepted = yield* authorizedMethod(arrived, payment, heard.billing);
+    yield* attempt.kind === "card" ? saveCard(accepted) : receive(accepted, payment);
     yield* solved(uncountedAlert(attempt));
     return "paid";
   }
@@ -320,6 +315,29 @@ const rememberCard = Effect.fnUntraced(function* ({ attempt, method }: Arrived) 
   const { sql } = yield* Books;
   yield* sql`INSERT INTO payments_cards (method, provider, account)
     VALUES (${JSON.stringify(method)}, ${attempt.provider}, ${attempt.account}) ON CONFLICT DO NOTHING`;
+});
+
+/** A new provider capability cannot retroactively authorize a method that required the buyer. */
+const authorizedMethod = Effect.fnUntraced(function* (
+  arrived: Arrived,
+  payment: Payment | null,
+  billing: Billing,
+) {
+  const { attempt, method } = arrived;
+  if (!method || attempt.kind === "charge") return arrived;
+  const { agreement } = checkoutOf(attempt);
+  if (!agreement || billing.renewals.kind === "by_link") return { ...arrived, method: null };
+  const terms = { amount: agreement.amount, every: agreement.every, method };
+  if (
+    payment?.subscriptionId === null &&
+    payment.times === null &&
+    !attempt.deal?.waits &&
+    billing.schedules?.supports(terms)
+  )
+    return { ...arrived, scheduleZone: billing.schedules.timeZone ?? (yield* siteTimeZone) };
+  if (billing.renewals.allowsCharge && !billing.renewals.allowsCharge(terms))
+    return { ...arrived, method: null };
+  return arrived;
 });
 
 /** Delivers what was paid, or gives the money back if that is no longer possible. */

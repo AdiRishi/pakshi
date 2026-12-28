@@ -20,7 +20,7 @@ import {
 } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
-import type { ProviderSchedules, SavedMethod } from "../provider/index.ts";
+import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
@@ -44,7 +44,7 @@ export interface Arrived {
   /** `null` for money that staff took. */
   readonly reference: string | null;
   readonly method: SavedMethod | null;
-  readonly schedules?: ProviderSchedules;
+  readonly scheduleZone?: string;
 }
 
 /** Writes down that the money of an attempt is there. */
@@ -161,7 +161,8 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
     return yield* beginPlan(
       payment,
       deal,
-      collector && arrived?.schedules ? { ...collector, schedules: arrived.schedules } : collector,
+      collector,
+      forAnother ? null : (arrived?.scheduleZone ?? null),
     );
   }
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
