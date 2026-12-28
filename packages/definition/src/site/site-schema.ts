@@ -147,6 +147,7 @@ export const StudioSchema = Schema.Struct({
       payments: optional(Name),
       media: optional(Name),
       menus: optional(Name),
+      translations: optional(Name),
       oldAddresses: optional(Name),
       visits: optional(Name),
     } satisfies { readonly [P in StudioPage]: Schema.Top }),

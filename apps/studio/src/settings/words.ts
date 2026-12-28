@@ -1,4 +1,3 @@
-import { inside } from "../content/list-words.ts";
 import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
@@ -104,11 +103,9 @@ export const words = inLanguages({
     isTried: "It's on its way to you",
     lastSent: (moment: string) => `The service last confirmed an email ${moment}.`,
 
-    firstLanguage: "The first language of your website",
-    missingIn: (language: string) => `Missing in ${language}`,
-    notThere: (count: number, shown: string) =>
-      `${shown} ${count === 1 ? "isn't" : "aren't"} translated`,
-    allThere: "Everything that is online is there in this language.",
+    firstLanguage: "The first language of your website. Studio opens content in it.",
+    otherLanguage: "Another language of your website",
+    toTranslations: "Translations",
     languagesWhy:
       "Your website has these languages in its code. To add one, ask whoever looks after your website.",
     tax: "Tax",
@@ -234,11 +231,9 @@ export const words = inLanguages({
     isTried: "Il est en route vers vous",
     lastSent: (moment) => `Dernier envoi confirmé par le service : ${moment}.`,
 
-    firstLanguage: "La première langue de votre site",
-    missingIn: (language) => `Manque en ${inside(language)}`,
-    notThere: (count, shown) =>
-      `${shown} ${count === 1 ? "n'est pas traduit" : "ne sont pas traduits"}`,
-    allThere: "Tout ce qui est en ligne existe dans cette langue.",
+    firstLanguage: "La première langue de votre site. Studio ouvre le contenu dans celle-ci.",
+    otherLanguage: "Une autre langue de votre site",
+    toTranslations: "Traductions",
     languagesWhy:
       "Les langues de votre site sont dans son code. Pour en ajouter une, demandez à la personne qui s'occupe de votre site.",
     tax: "Taxe",

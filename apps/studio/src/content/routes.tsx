@@ -1,6 +1,6 @@
 import { isOfShop } from "@repo/definition";
 import { createRoute, getRouteApi } from "@tanstack/react-router";
-import { FileText, PanelTop, Plus } from "lucide-react";
+import { FileText, Languages, PanelTop, Plus } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
@@ -97,5 +97,24 @@ function OneHistory() {
   const { collection, id } = history.useParams();
   return <HistoryPage key={`${collection} ${id}`} collection={collection} id={id} />;
 }
+
+export const translationsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/translations",
+  validateSearch: z.object({ language: z.catch(z.optional(z.string()), undefined) }),
+  component: lazyPage(() => import("./translations-page.tsx"), "TranslationsPage"),
+  staticData: {
+    isHere: ({ opens }) => opens("translations"),
+    menu: ({ names }) => [
+      {
+        part: "website",
+        page: "translations",
+        label: names.translations,
+        icon: Languages,
+        link: { to: "/translations" },
+      },
+    ],
+  },
+});
 
 export const contentRoute = root.addChildren([list, one, history]);

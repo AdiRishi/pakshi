@@ -31,6 +31,7 @@ import { backToList } from "../lists/way.ts";
 import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
 import { isSame } from "../saving/merge.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
@@ -135,6 +136,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   const describe = useDescribe();
   const explain = useExplain();
   const languageName = useSiteLanguageName();
+  const names = usePageNames();
   const hasPreviewRoom = usePreviewRoom();
   const formId = useId();
   const { name, fields, path, label, made, can } = collection;
@@ -175,6 +177,14 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
+
+  const isTranslating = languages.some((one) => one === beside);
+  // Whoever comes to translate starts at the first thing that is missing.
+  const [isArriving, setIsArriving] = useState(isTranslating);
+  if (isArriving && unfinished) {
+    setIsArriving(false);
+    if (unfinished.paths[0] !== undefined) setReached({ path: unfinished.paths[0] });
+  }
 
   function reach(place: string | undefined) {
     if (place !== undefined) setReached({ path: place });
@@ -343,13 +353,22 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   return (
     <Page
       title={title}
-      {...(made === "content" && {
-        back: {
-          label,
-          link: (
-            <Link to="/content/$collection" params={{ collection: name }} {...backToList(name)} />
-          ),
-        },
+      {...((made === "content" || isTranslating) && {
+        back: isTranslating
+          ? {
+              label: names.translations,
+              link: <Link to="/translations" search={{ language: wanted }} />,
+            }
+          : {
+              label,
+              link: (
+                <Link
+                  to="/content/$collection"
+                  params={{ collection: name }}
+                  {...backToList(name)}
+                />
+              ),
+            },
       })}
       state={<EntryMark state={state} collection={name} />}
       facts={

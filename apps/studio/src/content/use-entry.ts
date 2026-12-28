@@ -1,9 +1,9 @@
 import { useDescribe } from "../fields/describe.ts";
 import type { Values } from "../fields/values.ts";
 import { isSame } from "../saving/merge.ts";
-import type { Collection } from "../shell/site.ts";
+import { useSite, type Collection } from "../shell/site.ts";
 import { changedKeys, useKeyName, withAddresses } from "./differences.tsx";
-import { partsOf, type Opened } from "./draft.ts";
+import { partsOf, readIn, type Opened } from "./draft.ts";
 import { valuesIn } from "./entry-fields.tsx";
 import { standingOf } from "./online.ts";
 import { useDraft } from "./use-draft.ts";
@@ -25,6 +25,7 @@ export function useEntry({ collection, id, opened, isNew, language }: EntryOptio
   const text = useEditorWords(collection.name);
   const describe = useDescribe();
   const { name, fields, label, made, title: named } = collection;
+  const { languages } = useSite();
   const entry = { collection: name, id };
   const editing = useDraft({ collection, id, opened, isNew });
   const { draft, saved, edits, state } = editing;
@@ -32,8 +33,14 @@ export function useEntry({ collection, id, opened, isNew, language }: EntryOptio
   const now: Values = { ...saved, ...edits };
   const values = valuesIn(fields, now, language);
   const titles = opened?.titles ?? [];
+  const titleField = named === null ? undefined : fields[named];
+  // One that nobody has translated yet still has a name to whoever translates it.
   const ownTitle =
-    named !== null && fields[named] && describe(fields[named], values[named], titles);
+    named !== null &&
+    titleField &&
+    [language, ...languages]
+      .map((one) => describe(titleField, readIn(fields, now, named, one), titles))
+      .find(Boolean);
   const online = useOnline(entry, fields, state);
   const complete = (all: Values) => withAddresses(fields, all, opened?.addresses ?? []);
   const nowSeen = complete(now);

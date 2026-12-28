@@ -679,13 +679,23 @@ it("begins something from the search, with only the keyboard", async () => {
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Email" })).toBeVisible();
 });
 
-it("leads from the settings to what isn't translated yet", async () => {
+it("leads from what isn't translated to the first field that needs it, beside the original", async () => {
   await addJumper("Hat for the summer", 1);
   const page = await openStudio();
-  await openPage(page, "Settings");
-  await page.getByRole("link", { name: "Languages" }).click();
-  await page.getByRole("list", { name: "Missing in French" }).getByText("Products").click();
-  await expect(page.getByRole("link", { name: "Hat for the summer" })).toBeVisible();
+  await openPage(page, "Website", "Translations");
+  await expect(page.getByRole("link", { name: "French" })).toHaveAttribute("aria-current", "page");
+  const products = page.getByRole("list", { name: "Products" });
+  await products.getByRole("link", { name: "Hat for the summer" }).press("Enter");
+  await expect(page.getByRole("button", { name: /^French/u, pressed: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hat for the summer" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await page.keyboard.type("Chapeau");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(messagesOn(page).getByText("It's in the shop")).toBeVisible();
+  await openPage(page, "Website", "Translations");
+  await expect(page.getByRole("heading", { name: "Translations" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Hat for the summer" })).toHaveCount(0);
 });
 
 it("publishes a colleague's change only after somebody has looked at it", async () => {
