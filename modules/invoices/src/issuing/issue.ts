@@ -110,7 +110,7 @@ export const write = Effect.fn("invoices.write")(function* (
     source,
     sourceId,
     ...(asked.sourceAttempt !== undefined && { sourceAttempt: asked.sourceAttempt }),
-    issuerId: issuer.id,
+    issuer,
     prefix,
     count,
     issuedAt,
@@ -220,11 +220,9 @@ export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {
   if (kind === "credit_note") {
     const credit = yield* creditFor(asked);
     const issuer = [...all, ...(yield* readFormerIssuers)].find(
-      (one) => one.id === credit.original.issuerId,
+      (one) => one.id === credit.original.issuer.id,
     );
-    if (!issuer)
-      return yield* new Refusal({ code: "not_found", message: "The original issuer is missing." });
-    return { issuer, credit };
+    return { issuer: issuer ?? credit.original.issuer, credit };
   }
   const original = yield* issuerAt(id, asked.suppliedAt);
   const issuer =

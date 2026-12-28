@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Document } from "../contract/document.ts";
+import { Issuer } from "../contract/issuer.ts";
 import { Written } from "../page/written.ts";
 
 /**
@@ -18,7 +19,7 @@ export const Kept = Schema.Struct({
   source: Schema.String,
   sourceId: Schema.String,
   sourceAttempt: Schema.optionalKey(Schema.String),
-  issuerId: Schema.String,
+  issuer: Issuer,
   /** Its place in the series of the issuer. */
   prefix: Schema.String,
   count: Schema.Int,
@@ -44,14 +45,14 @@ export const saveKept = Effect.fnUntraced(function* (
   },
 ) {
   const { sql } = yield* Database;
-  const { id, once, secret, source, sourceId, issuerId, prefix, count, document } = kept;
+  const { id, once, secret, source, sourceId, issuer, prefix, count, document } = kept;
   const { kind, number, currency, net, gross, seller, buyer, issuedOn } = document;
   yield* sql`INSERT INTO invoices_documents ${sql.insert({
     id,
     once,
     secret,
     kind,
-    issuer_id: issuerId,
+    issuer_id: issuer.id,
     prefix,
     count,
     number,

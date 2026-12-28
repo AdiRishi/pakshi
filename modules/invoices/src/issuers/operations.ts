@@ -149,8 +149,8 @@ const findFormer = Effect.fnUntraced(function* (
     Request: Schema.Void,
     Result: Issued,
     execute: () => sql`SELECT issuer_id AS id FROM invoices_documents
-      WHERE issuer_name = ${legalName}
-        AND content ->> '$.document.seller.taxNumber' = ${taxNumber}
+      WHERE content ->> '$.issuer.legalName' = ${legalName}
+        AND content ->> '$.issuer.taxNumber' = ${taxNumber}
         AND NOT ${isOneOf(
           sql,
           "issuer_id",

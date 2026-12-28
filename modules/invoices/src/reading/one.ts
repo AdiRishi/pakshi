@@ -72,7 +72,7 @@ export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
     url: yield* urlOf(secret),
     source,
     sourceId,
-    issuerId: content.issuerId,
+    issuerId: content.issuer.id,
     sourceAttempt: content.sourceAttempt ?? null,
     isArchived: stored.copy_bytes !== null,
     isReady: isReady(stored),

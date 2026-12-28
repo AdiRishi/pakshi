@@ -15,16 +15,24 @@ const Serial = Schema.fromJsonString(
     prefix: Schema.String,
     count: Schema.Int,
     id: Schema.String,
+    keepUntil: Schema.String,
   }),
 );
 const read = Schema.decodeOption(Serial);
 const write = Schema.encodeSync(Serial);
 
 /** The high water mark contains no customer details and outlives the archived documents. */
-export const reserve = ({ issuerId, id, prefix, count, document: { kind } }: Kept) =>
+export const reserve = ({
+  issuer: { id: issuerId },
+  id,
+  prefix,
+  count,
+  keepUntil,
+  document: { kind },
+}: Kept) =>
   inBucket(async (bucket) => {
     const key = `${register}${issuerId}/${kind}/${encodeURIComponent(prefix)}`;
-    const value = write({ issuerId, id, prefix, count, kind });
+    const value = write({ issuerId, id, prefix, count, kind, keepUntil });
     for (;;) {
       const current = await bucket.get(key);
       if (current) {
@@ -39,7 +47,7 @@ export const reserve = ({ issuerId, id, prefix, count, document: { kind } }: Kep
     }
   });
 
-export const restoreSeries = Effect.fnUntraced(function* (key: string) {
+export const restoreSeries = Effect.fnUntraced(function* (key: string, day: string) {
   const text = yield* inBucket(async (bucket) => (await bucket.get(key))?.text());
   if (!text) return false;
   const known = read(text);
@@ -50,5 +58,5 @@ export const restoreSeries = Effect.fnUntraced(function* (key: string) {
     VALUES (${issuerId}, ${kind}, ${prefix}, ${count + 1})
     ON CONFLICT DO UPDATE SET next = max(next, excluded.next)`;
   const [copy] = yield* sql`SELECT 1 FROM invoices_documents WHERE id = ${id}`;
-  return copy !== undefined;
+  return copy !== undefined || known.value.keepUntil <= day;
 });

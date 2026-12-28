@@ -2,7 +2,7 @@ import type { InputOf } from "@repo/module/contract";
 import { assert, expect, it } from "vitest";
 
 import type { invoices } from "../../src/contract/index.ts";
-import { definition, openSite, orderOf } from "../site.ts";
+import { creditOf, definition, openSite, orderOf } from "../site.ts";
 
 type Question = InputOf<typeof invoices, "download">;
 
@@ -347,4 +347,39 @@ it("keeps a reserved serial when archival stops after an earlier invoice was del
   await expect(confirm(2)).rejects.toMatchObject({ code: "condition" });
   await confirm(3);
   expect(await site.attach("third")).toMatchObject({ number: "RJ/26-27/I00003" });
+});
+
+it("looks up a submission that timed out before a restore under its original identity", async () => {
+  const site = await openSite({ registers: true });
+  await site.saveIssuer();
+  const invoice = await site.issue(orderOf("uncertain"));
+  assert.isNotNull(invoice);
+  await site.settle();
+  const restore = await site.backUp();
+  const submitted = await site.begin(invoice.id);
+  await restore();
+  expect(await site.attach("uncertain")).toBeNull();
+  expect(await site.begin(invoice.id)).toEqual({
+    action: "reconcile",
+    submission: submitted.submission,
+  });
+  await site.register(invoice.id);
+  await site.settle();
+  expect(await site.attach("uncertain")).toMatchObject({
+    number: invoice.number,
+    url: invoice.url,
+  });
+});
+
+it("can credit a recovered invoice whose issuer did not exist at backup time", async () => {
+  const site = await openSite();
+  const restore = await site.backUp();
+  site.clock.now += 60_000;
+  await site.saveIssuer();
+  await site.issue(orderOf("old"));
+  await site.settle();
+  await restore();
+  expect(await site.attach("old")).toMatchObject({ number: "RJ/26-27/I00001" });
+  expect(await site.issue(creditOf("old"))).toMatchObject({ number: "RJ/26-27/C00001" });
+  expect((await site.ask("invoices.issuers", {}, site.asStaff)).issuers).toEqual([]);
 });

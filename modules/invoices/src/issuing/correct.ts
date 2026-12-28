@@ -45,8 +45,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
   const back = left.reduce((sum, { gross }) => sum + gross, 0);
   if (back === 0) return yield* staffRefusal("condition", forStaff.said("correct.wentBack"));
   const all = [...(yield* readIssuers), ...(yield* readFormerIssuers)];
-  const issuer = all.find(({ id }) => id === wrong.issuerId);
-  if (!issuer) return yield* staffRefusal("condition", forStaff.said("issuer.gone"));
+  const issuer = all.find(({ id }) => id === wrong.issuer.id) ?? wrong.issuer;
 
   const now = yield* Clock.currentTimeMillis;
   const { document } = wrong;

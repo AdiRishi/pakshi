@@ -27,10 +27,10 @@ export function writing({ currency }: Pick<Document, "currency">, reader: Reader
 }
 
 /** What a document is called: for the reader, and in the words of the law if those are others. */
-export function titlesOf({ kind, seller }: Document, reader: Reader) {
+export function titlesOf({ kind, seller, registration }: Document, reader: Reader) {
   const { titles, titleInEnglish } = rulesOf(seller.place.country);
   // Only a business that is registered for the tax may write a tax invoice.
-  const isPlain = kind === "invoice" && seller.taxNumber === "";
+  const isPlain = kind === "invoice" && (seller.taxNumber === "" || registration === null);
   const title = forVisitors.said(`title.${isPlain ? "invoice" : titles[kind]}`);
   const theirs = forVisitors.in(reader)(`title.${isPlain ? "invoice" : titles[kind]}`);
   const english = inEnglish(title);

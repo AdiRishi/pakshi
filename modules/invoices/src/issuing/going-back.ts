@@ -144,8 +144,8 @@ export const creditFor = Effect.fnUntraced(function* ({
   if (
     !first ||
     originals.some(
-      ({ issuerId, document }) =>
-        issuerId !== first.issuerId ||
+      ({ issuer, document }) =>
+        issuer.id !== first.issuer.id ||
         document.currency !== currency ||
         !Equal.equals(document.seller, first.document.seller) ||
         !Equal.equals(document.place, first.document.place) ||

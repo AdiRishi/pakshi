@@ -6,6 +6,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { type Kept, saveKept } from "../issuing/kept.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { today } from "../today.ts";
 import { inBucket } from "./bucket.ts";
 import { copyOf, fileOf, folder } from "./files.ts";
 import { Copy, findStored } from "./keep.ts";
@@ -62,8 +63,15 @@ const saveCopy = Effect.fnUntraced(function* (
   sizes: ReadonlyMap<string, number>,
 ) {
   const { sql } = yield* Database;
-  const { id, issuerId, prefix, count, document } = kept;
+  const {
+    id,
+    issuer: { id: issuerId },
+    prefix,
+    count,
+    document,
+  } = kept;
   const { kind, number } = document;
+  if (kept.keepUntil <= (yield* today)) return true;
   const [clash] = yield* findClash(kept);
   const restored = {
     fiscal: fiscal && JSON.stringify(fiscal),
@@ -122,11 +130,12 @@ export const readBack = Effect.gen(function* () {
     isWhole = (yield* bringBack(key, sizes)) && isWhole;
     yield* letOthersIn;
   }
+  const day = yield* today;
   for (const key of sizes.keys())
-    if (key.startsWith(register)) isWhole = (yield* restoreSeries(key)) && isWhole;
+    if (key.startsWith(register)) isWhole = (yield* restoreSeries(key, day)) && isWhole;
   // Also one that has never issued anything here, because it may have since the backup.
   const [issuer] =
-    yield* sql`SELECT 1 FROM invoices_issuers WHERE until IS NULL UNION ALL SELECT 1 FROM invoices_series LIMIT 1`;
+    yield* sql`SELECT 1 FROM invoices_issuers WHERE until IS NULL OR EXISTS (SELECT 1 FROM invoices_series WHERE issuer_id = invoices_issuers.id) LIMIT 1`;
   const isSure = isSame && isWhole;
   const asks = isSure ? answers.sure : issuer ? answers.asked : answers.said;
   if (!isSame) yield* forgetBucket;
