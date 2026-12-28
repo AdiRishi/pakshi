@@ -292,15 +292,24 @@ it("leaves a payment and its stock alone while the provider cannot confirm cance
   expect(await inventory()).toEqual({ stock: 1, held: 0, toSend: 2 });
 });
 
-it("refuses an explicit deposit with an unchargeable balance instead of collecting the full price", async () => {
-  const { shop, input, id } = await outfit();
-  const { revision } = await shop.staff("orders.save_draft", { ...input, deposit: 11580 });
-  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
-  await expect(
-    shop.staff("orders.submit_draft", { id, revision, confirmation }),
-  ).rejects.toMatchObject({ code: "invalid" });
-  await shop.settle();
-  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "held", url: null });
+it("flags an unchargeable deposit or balance before holding stock and again on review", async () => {
+  const { shop, input, id, inventory, coats } = await outfit();
+  const error = { code: "invalid", fields: ["deposit"] };
+  await expect(shop.staff("orders.save_draft", { ...input, deposit: 20 })).rejects.toMatchObject(
+    error,
+  );
+  await expect(shop.staff("orders.save_draft", { ...input, deposit: 11580 })).rejects.toMatchObject(
+    error,
+  );
+  expect(await inventory()).toMatchObject({ held: 0 });
+  const { revision } = await shop.staff("orders.save_draft", { ...input, deposit: 11500 });
+  await coats.changePrices({ M: 5520 });
+  await expect(shop.staff("orders.review_draft", { id, revision })).rejects.toMatchObject(error);
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({
+    state: "held",
+    url: null,
+    quote: { total: pounds(11600) },
+  });
   expect(shop.emails).toEqual([]);
   expect(await shop.paymentsAtBank()).toEqual([]);
 });
@@ -452,4 +461,129 @@ it("does not reclaim a coat promised to another buyer after the payment link exp
   ).rejects.toMatchObject({ code: "condition" });
   expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "expired", url: null });
   expect(await inventory()).toMatchObject({ held: 0 });
+});
+
+it("keeps the last link's £116 quote visible through renewal and a contact edit until approval", async () => {
+  const { shop, id, input, coats } = await outfit();
+  const terms = { ...input, deposit: 3000 };
+  const { revision } = await shop.staff("orders.save_draft", terms);
+  const initial = await shop.staff("orders.review_draft", { id, revision });
+  const sent = await shop.staff("orders.submit_draft", {
+    id,
+    revision,
+    confirmation: initial.confirmation,
+  });
+  await shop.advance(aWhile);
+  await coats.changePrices({ M: 6000 });
+  const renewed = await shop.staff("orders.save_draft", { ...terms, revision: sent.revision });
+  const updated = await shop.staff("orders.save_draft", {
+    ...terms,
+    revision: renewed.revision,
+    phone: "01234567890",
+  });
+  const key = { id, revision: updated.revision };
+  const review = await shop.staff("orders.review_draft", key);
+  const before = { total: pounds(11600), dueNow: pounds(3000), dueLater: pounds(8600) };
+  const after = { total: pounds(12000), dueNow: pounds(3000), dueLater: pounds(9000) };
+  expect(review).toMatchObject({ changed: true, saved: before, current: after });
+  expect(renewed).toMatchObject({ previous: before, quote: after });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({
+    previous: before,
+    quote: after,
+  });
+  const approved = await shop.staff("orders.submit_draft", {
+    ...key,
+    confirmation: review.confirmation,
+  });
+  expect(approved).toMatchObject({ previous: null, quote: after });
+});
+
+it("compares a postponed arrival after a phone edit without flagging the phone itself", async () => {
+  const { shop, input, coat, id } = await outfit();
+  const terms = { ...input, items: [{ variant: coat, quantity: 2 }] };
+  await shop.staff("stock.expect", {
+    id: "coats",
+    variant: coat,
+    day: "2028-03-01",
+    units: 1,
+    sells: true,
+  });
+  const first = await shop.staff("orders.save_draft", terms);
+  const same = await shop.staff("orders.save_draft", {
+    ...terms,
+    revision: first.revision,
+    phone: "01234567890",
+  });
+  await shop.staff("stock.reschedule", {
+    id: "coats",
+    from: "2028-03-01",
+    day: "2028-04-01",
+    tellBuyers: false,
+  });
+  const edited = await shop.staff("orders.save_draft", {
+    ...terms,
+    revision: same.revision,
+    phone: "01234567891",
+  });
+  expect(await shop.staff("orders.review_draft", { id, revision: edited.revision })).toMatchObject({
+    changed: true,
+    saved: { lines: [{ comesOn: "2028-03-01" }] },
+    current: { lines: [{ comesOn: "2028-04-01" }] },
+  });
+  expect(same).toMatchObject({ previous: null });
+});
+
+it("separates gross line prices, the named promotion and cash rounding in both quotes", async () => {
+  const { shop, input, id, coats } = await outfit();
+  await coats.changePrices({ M: 6000 });
+  await addCode(shop, { code: "SPRING", takes: { percent: 10 } });
+  await allowCash(shop, { fee: 55 });
+  const discounted = await shop.staff("orders.save_draft", { ...input, code: "spring" });
+  const expected = {
+    lines: [
+      { gross: pounds(6000), total: pounds(5400) },
+      { gross: pounds(6000), total: pounds(5400) },
+    ],
+    code: "SPRING",
+    discount: pounds(1200),
+    rounding: pounds(0),
+    total: pounds(10800),
+  };
+  expect(discounted.quote).toMatchObject(expected);
+  const cash = await shop.staff("orders.save_draft", {
+    ...input,
+    revision: discounted.revision,
+    code: "spring",
+    payBy: "cash",
+  });
+  const rounded = {
+    code: "SPRING",
+    discount: pounds(1200),
+    rounding: pounds(55),
+    fee: pounds(55),
+    total: pounds(10800),
+  };
+  expect(cash.quote).toMatchObject(rounded);
+  expect(await shop.staff("orders.review_draft", { id, revision: cash.revision })).toMatchObject({
+    saved: expected,
+    current: rounded,
+    changed: true,
+  });
+});
+
+it("names the old and new promotion even when both give the same discount", async () => {
+  const { shop, input, id } = await outfit();
+  await addCode(shop, { code: "FIRST", takes: { percent: 10 } });
+  await addCode(shop, { code: "SECOND", takes: { percent: 10 } });
+  const original = await shop.staff("orders.save_draft", { ...input, code: "FIRST" });
+  const { revision } = await shop.staff("orders.save_draft", {
+    ...input,
+    code: "SECOND",
+    revision: original.revision,
+  });
+  expect(await shop.staff("orders.review_draft", { id, revision })).toMatchObject({
+    changed: true,
+    saved: { code: "FIRST", discount: pounds(1160) },
+    current: { code: "SECOND", discount: pounds(1160) },
+  });
 });

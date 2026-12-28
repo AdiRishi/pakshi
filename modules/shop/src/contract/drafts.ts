@@ -29,7 +29,7 @@ const terms = {
   deposit: Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0))),
 };
 
-const DraftQuote = Schema.Struct({
+export const DraftQuote = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       ...Item.fields,
@@ -38,6 +38,9 @@ const DraftQuote = Schema.Struct({
       title: Schema.String,
       options: Options,
       price: WireMoney,
+      /** Unit price times quantity, before the promotion or cash rounding. */
+      gross: WireMoney,
+      /** Net of this line's share of both reductions. */
       total: WireMoney,
     }),
   ),
@@ -47,7 +50,10 @@ const DraftQuote = Schema.Struct({
     collects: Schema.Boolean,
     location: Schema.NullOr(Location),
   }),
+  code: Schema.NullOr(Schema.String),
+  /** Subtract each reduction once from the sum of gross lines, delivery and fees. */
   discount: WireMoney,
+  rounding: WireMoney,
   fee: WireMoney,
   tax: Schema.NullOr(WireMoney),
   total: WireMoney,
@@ -57,6 +63,8 @@ const DraftQuote = Schema.Struct({
 const Draft = Schema.Struct({
   ...terms,
   quote: DraftQuote,
+  /** The earlier quote when a save changed the terms still awaiting approval. */
+  previous: Schema.NullOr(DraftQuote),
   state: Schema.Literals(["held", "expired", "submitted", "placed", "cancelled"]),
   payment: Schema.NullOr(Schema.String),
   url: Schema.NullOr(Schema.String),

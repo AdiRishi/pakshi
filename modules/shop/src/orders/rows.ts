@@ -10,6 +10,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { OptionsText } from "../catalogue/options.ts";
 import { Postage } from "../contract/couriers.ts";
+import { DraftQuote } from "../contract/drafts.ts";
 import type { Order } from "../contract/index.ts";
 import type { ListedOrder } from "../contract/orders.ts";
 import { Location } from "../contract/stock.ts";
@@ -27,6 +28,8 @@ export const writeAddress = Schema.encodeSync(AddressText);
 export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
   place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
+const PreviousQuote = Schema.fromJsonString(DraftQuote);
+export const writePreviousQuote = Schema.encodeSync(PreviousQuote);
 const PostageText = Schema.fromJsonString(Postage);
 export const writePostage = Schema.encodeSync(PostageText);
 const LocationText = Schema.fromJsonString(Location);
@@ -43,6 +46,8 @@ export const OrderRow = Schema.Struct({
   staff_draft: Schema.BooleanFromBit,
   draft_deposit: Schema.NullOr(Schema.Int),
   draft_confirmation: Text,
+  draft_previous: Schema.NullOr(PreviousQuote),
+  promotion_discount: Schema.Int,
   quote_id: Text,
   id: Schema.String,
   secret: Schema.String,

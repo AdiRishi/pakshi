@@ -17,6 +17,7 @@ import {
 import { closeUnpaid, isSettled } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 
 import { explainCode } from "../cart/explain-code.ts";
 import { check, completed } from "../checkout/answers.ts";
@@ -28,9 +29,10 @@ import { inLanguage, listDeliveries } from "../delivery/rows.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { carryOut } from "../orders/carry-out.ts";
 import { draftStatus } from "../orders/draft-payment.ts";
+import { checkDeposit } from "../orders/funding.ts";
 import { endHolds } from "../orders/holds.ts";
 import { describe } from "../orders/paying.ts";
-import { costOf, itemsIn, orderById } from "../orders/rows.ts";
+import { costOf, itemsIn, orderById, writePreviousQuote } from "../orders/rows.ts";
 import { checkOpen, marketById } from "../prices/markets.ts";
 import { findVariants } from "../prices/variants.ts";
 import { nameOfCode } from "../rules/codes.ts";
@@ -117,6 +119,7 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
     payBy,
     code: order.code,
     deposit,
+    previous: order.draft_previous,
     quote: {
       lines: itemsIn(lines).map(
         ({
@@ -138,6 +141,7 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
           note,
           quantity,
           price: money(price),
+          gross: money(price * quantity),
           total: money(value),
         }),
       ),
@@ -147,7 +151,9 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
         collects: order.collects,
         location: order.delivery_location,
       },
-      discount: money(discount),
+      code: order.code,
+      discount: money(order.promotion_discount),
+      rounding: money(discount - order.promotion_discount),
       fee: money(fee?.price ?? 0),
       tax: tax === null ? null : money(tax),
       ...totals(currency, total, deposit, payBy),
@@ -226,8 +232,18 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
     return yield* staffRefusal("condition", forStaff.said("draft.delivery"));
   const cash = payBy === "cash" ? delivery.cash : null;
   const { seen, total, tax } = cash ?? delivery;
-  if (deposit !== null && (payBy === "cash" || deposit >= total))
+  if (deposit !== null && payBy === "cash")
     return yield* staffRefusal("invalid", forStaff.said("draft.deposit"), { fields: ["deposit"] });
+  if (deposit !== null)
+    yield* checkDeposit(quote.currency, total, deposit).pipe(
+      Effect.catchTag("Refusal", (error) =>
+        Effect.fail(
+          error.code === "invalid"
+            ? new Refusal({ ...error, message: error.message, fields: ["deposit"] })
+            : error,
+        ),
+      ),
+    );
   const money = (amount: number) => wireMoney(amount, quote.currency);
   const current = {
     lines: quote.things.map(
@@ -240,6 +256,7 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
         note,
         quantity,
         price: money(price),
+        gross: money(price * quantity),
         total: money((cash?.lines ?? quote.lines)[index] ?? 0),
       }),
     ),
@@ -249,7 +266,9 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
       collects: delivery.collects,
       location: delivery.location,
     },
-    discount: money(quote.discount + (cash?.odd ?? 0)),
+    code: quote.code.name,
+    discount: money(quote.discount),
+    rounding: money(cash?.odd ?? 0),
     fee: money(cash?.fee ?? 0),
     tax: tax === null ? null : money(tax),
     ...totals(quote.currency, total, deposit, payBy),
@@ -280,13 +299,14 @@ export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) 
   const known = revision === 0 ? null : yield* editable(input);
   yield* checkBuyer(input);
   const language = yield* chooseLanguage(input.language);
-  const { quote, answers } = yield* priceDraft({ ...input, language });
+  const { quote, answers, current } = yield* priceDraft({ ...input, language });
   if (known) yield* settleDraft(known.payment_id);
   return yield* transaction(
     Effect.gen(function* () {
       const { sql } = yield* Database;
       yield* checkBuyer(input);
       const previous = revision === 0 ? null : yield* editable(input);
+      const before = previous && (previous.draft_previous ?? (yield* getDraft({ id })).quote);
       if (previous?.payment_id) yield* closeUnpaid(previous.payment_id);
       const link = previous && !previous.payment_id ? previous.link : newSecret(20);
       const page = yield* orderUrl({ link, language });
@@ -295,6 +315,8 @@ export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) 
         account_id: accountId,
         draft_deposit: deposit,
         draft_confirmation: null,
+        draft_previous:
+          before && !Equal.equals(before, current) ? writePreviousQuote(before) : null,
         payment_id: null,
         deposit: null,
         link,
@@ -335,12 +357,13 @@ export const review = Effect.fnUntraced(function* ({ id, revision }: Key) {
     JSON.stringify(draft.deposit),
     JSON.stringify(priced.current),
   );
+  const saved = draft.previous ?? draft.quote;
   return {
     ...priced,
     comparison: {
-      saved: draft.quote,
+      saved,
       current: priced.current,
-      changed: order.quote_id !== priced.seen,
+      changed: !Equal.equals(saved, priced.current) || order.quote_id !== priced.seen,
       confirmation,
     },
   };
@@ -361,7 +384,7 @@ export const confirmDraft = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   yield* carryOut([
     ...(yield* draftOf(order, checked.quote, checked.answers)),
-    sql`UPDATE shop_orders SET draft_confirmation=${checked.comparison.confirmation} WHERE id=${order.id}`,
+    sql`UPDATE shop_orders SET draft_previous=NULL, draft_confirmation=${checked.comparison.confirmation} WHERE id=${order.id}`,
   ]);
 });
 
@@ -377,7 +400,7 @@ export const cancelDraft = Effect.fn("orders.cancelDraft")(function* ({ id, revi
       const now = yield* Clock.currentTimeMillis;
       yield* carryOut([
         ...(yield* endHolds(id)),
-        sql`UPDATE shop_orders SET status='cancelled',cancelled_at=${now},updated_at=${now} WHERE id=${id}`,
+        sql`UPDATE shop_orders SET draft_previous=NULL, status='cancelled',cancelled_at=${now},updated_at=${now} WHERE id=${id}`,
       ]);
     }),
   );
