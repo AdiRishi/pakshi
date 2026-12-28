@@ -54,8 +54,10 @@ export async function openSite(definition: SiteDefinition) {
 export const activateRelease = (release: number) => deploy("/deploy/activate", { release });
 
 /** What a browser asks on the site's own domain. The site passes it on. */
-export const onSite = (path: string, init?: RequestInit) =>
-  exports.default({ props: { door: "site" } }).fetch(new Request(siteAddress + path, init));
+export const onSite = (path: string, init?: RequestInit, release?: number) =>
+  exports
+    .default({ props: { door: "site", ...(release !== undefined && { release }) } })
+    .fetch(new Request(siteAddress + path, init));
 
 /** A browser that keeps its cookies, with Studio open. */
 export function openStudio() {

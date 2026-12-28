@@ -52,13 +52,17 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
 });
 
 // Writes can arrive after preparation. A rollback can skip preparation altogether.
-export const checkUniqueKeys = Effect.fnUntraced(
-  function* (before: SiteDefinition | undefined) {
+export const checkReleaseData = Effect.fnUntraced(
+  function* (site: SiteDefinition, before: SiteDefinition | undefined) {
     const collections = yield* Collections.all;
+    const removesLanguage = before?.languages.some(
+      (language) => !site.languages.includes(language),
+    );
     yield* refuseObstacles(
-      [...collections.values()].flatMap((collection) =>
-        sharedValues(collection, before?.collections[collection.name]),
-      ),
+      [...collections.values()].flatMap((collection) => [
+        ...(removesLanguage ? missingLanguage(collection, site) : []),
+        ...sharedValues(collection, before?.collections[collection.name]),
+      ]),
     );
   },
   Effect.catchTag("SqlError", Effect.die),

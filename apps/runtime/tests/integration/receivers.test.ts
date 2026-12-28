@@ -96,12 +96,14 @@ it("keeps a lost message on Home until somebody says that it's fine, and then fo
   expect(await problems()).toEqual([]);
 });
 
-it("forgets what was in the messages, also once the site has no webhooks any more", async () => {
+it("keeps the receiver until retries finish and expires the message after removal", async () => {
   const olga = await openSchool();
   await olga.call("receivers.set_address", { name, address: at(500) });
   await send({ phone: "+230 5555" });
   await settle();
   const start = Date.now();
+  await expect(openSite(siteOf(school))).rejects.toThrow(/422.*crm/u);
+  await advanceTo(start + 4 * day);
   await openSite(siteOf(school));
   await advanceTo(start + 40 * day);
   expect(JSON.stringify(await rows("SELECT * FROM pakshi_outgoing"))).not.toContain("5555");

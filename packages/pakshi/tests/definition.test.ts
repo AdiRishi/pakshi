@@ -68,6 +68,10 @@ it("writes the definition down as data, with the secrets of its email provider",
     },
   });
   inHandlers(() => {
+    site.webhook("delivery", {
+      signedWith: { secret: "SMS_KEY", as: "standard" },
+      run: () => {},
+    });
     site.job("remind", { cron: "0 6 * * *", run: () => {} });
     site.action("bookings", "move", {
       label: "Move",
@@ -97,6 +101,7 @@ it("writes the definition down as data, with the secrets of its email provider",
     secrets: ["SMS_KEY", "RESEND_KEY"],
     handlers: {
       events: [],
+      webhooks: ["delivery"],
       jobs: [{ name: "remind", cron: "0 6 * * *" }],
       actions: [
         {

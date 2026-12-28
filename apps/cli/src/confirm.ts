@@ -59,7 +59,15 @@ export const confirmWith = Effect.fnUntraced(function* (
 
 /** Asks before a release goes online that doesn't use some saved values. */
 export const confirmLeftBehind = (
-  { confirm, prebuilt }: { readonly confirm: string | null; readonly prebuilt: boolean },
+  {
+    confirm,
+    prebuilt,
+    reviewed,
+  }: {
+    readonly confirm: string | null;
+    readonly prebuilt: boolean;
+    readonly reviewed?: string | null;
+  },
   site: string,
   details: string | null,
 ) =>
@@ -67,7 +75,9 @@ export const confirmLeftBehind = (
     ? Effect.void
     : confirmWith(confirm, {
         site,
-        command: `npx pakshi deploy${prebuilt ? " --prebuilt" : ""}`,
+        command: reviewed
+          ? `npx pakshi deploy --reviewed ${reviewed}`
+          : `npx pakshi deploy${prebuilt ? " --prebuilt" : ""}`,
         what: "put the new release online",
         details,
       });

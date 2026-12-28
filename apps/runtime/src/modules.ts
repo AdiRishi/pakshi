@@ -93,11 +93,19 @@ export const pagesInPreview = Layer.mergeAll(
   ...modules.flatMap(({ pagesInPreview }) => pagesInPreview ?? []),
 );
 
-export const installed = forInstalled((parts) => ({
-  parts,
-  onActivation: whenLiveOf(parts),
-  jobs: dispatcherOf(
+export const installed = forInstalled((parts) => {
+  const onActivation = whenLiveOf(parts);
+  const jobs = dispatcherOf(
     parts.flatMap(({ jobs }) => jobs ?? []),
     parts.flatMap(({ work }) => work ?? []),
-  ),
-}));
+  );
+  return {
+    parts,
+    onActivation,
+    jobs,
+    canRun: (name: string, version: string) =>
+      name === onActivation.job
+        ? version === onActivation.payloadVersion
+        : jobs.has(name) && version === jobVersions.get(name),
+  };
+});

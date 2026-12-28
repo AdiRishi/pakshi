@@ -93,8 +93,9 @@ it("lets staff retry a queued delivery after a removed module returns", async (c
   );
   const first = await site.prepare("first", true);
   await site.activate(first);
-  expect(await site.ask(first, "queue")).toBe("first");
   await site.activate(await site.prepare("removed", false));
+  // A visitor still reached the previous Worker after the switch.
+  expect(await site.ask(first, "queue")).toBe("first");
   await site.settle();
   const problem = (await site.staff.call("attention.list", {})).find((item) => item.failedJobs);
   assert.isDefined(problem?.failedJobs);
@@ -116,9 +117,9 @@ it("keeps the original job format when staff retry a delivery on an incompatible
   );
   const first = await site.prepare("first", true);
   await site.activate(first);
-  await site.ask(first, "queue");
   const changed = await site.prepare("changed", true);
   await site.activate(changed);
+  await site.ask(first, "queue");
   await site.settle();
 
   const retry = async () => {
@@ -134,20 +135,36 @@ it("keeps the original job format when staff retry a delivery on an incompatible
   expect(await site.ask(first, "deliveries")).toEqual([{ runtime: "first", release: first }]);
 });
 
-it("holds a pending job during rollback and runs it once when the module returns", async (context) => {
+it("refuses a rollback until the live module has delivered its pending work", async (context) => {
   const { activate, ask, settle, works, before, added } = await addModule(context, {
     manualJobs: true,
   });
   await activate(added);
-  expect(await ask(added, "queue")).toBe("second");
-  await activate(before);
-  await settle();
   expect(await works(before)).toBe(true);
-  expect(await ask(added, "deliveries")).toEqual([]);
-
-  await activate(added);
+  expect(await ask(added, "queue")).toBe("second");
+  expect(await works(before)).toBe(false);
+  await expect(activate(before)).rejects.toThrow(/422.*acme-follow.tell/u);
   await settle();
   expect(await ask(added, "deliveries")).toEqual([{ runtime: "second", release: added }]);
+  expect(await works(before)).toBe(true);
+  await activate(before);
+});
+
+it("blocks an upgrade that cannot read the queued payload even if the job name matches", async (context) => {
+  const site = await openRuntimes(
+    context,
+    { first: true, changed: { payloadVersion: "v2" } },
+    { manualJobs: true },
+  );
+  const first = await site.prepare("first", true);
+  await site.activate(first);
+  const changed = await site.prepare("changed", true);
+  expect(await site.works(changed)).toBe(true);
+  await site.ask(first, "queue");
+  await expect(site.activate(changed)).rejects.toThrow(/422.*acme-follow.tell/u);
+  await site.settle();
+  expect(await site.ask(first, "deliveries")).toEqual([{ runtime: "first", release: first }]);
+  await site.activate(changed);
 });
 
 it("leaves the old site its module during a deployment that follows a rollback or a rewind", async (context) => {
@@ -189,4 +206,27 @@ it("gives everybody the same Runtime after a rewind", async (context) => {
   await activate(release);
   await switchTo("third");
   expect(await ask(release)).toBe("third");
+});
+
+it("reports a late delivery after rollback when the next release still lacks its module", async (context) => {
+  const { activate, ask, settle, works, prepare, staff, before, added } = await addModule(context, {
+    manualJobs: true,
+  });
+  await activate(added);
+  await activate(before);
+  expect(await ask(added, "queue")).toBe("second");
+  await settle();
+
+  const next = await prepare("first", false);
+  expect(await works(next)).toBe(true);
+  await activate(next);
+  await settle();
+  const problem = (await staff.call("attention.list", {})).find((item) => item.failedJobs);
+  assert.isDefined(problem?.failedJobs);
+  expect(problem.detail).toContain("acme-follow.tell");
+  const repaired = await prepare("second", true);
+  await activate(repaired);
+  await staff.call("jobs.run_again", { ids: problem.failedJobs.ids });
+  await settle();
+  expect(await ask(repaired, "deliveries")).toEqual([{ runtime: "second", release: repaired }]);
 });

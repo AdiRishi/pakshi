@@ -1,4 +1,4 @@
-import { checkUniqueKeys } from "@repo/data/runtime";
+import { checkReleaseData } from "@repo/data/runtime";
 import { whichReleasePath } from "@repo/definition/hosting";
 import { findRelease, nameRelease } from "@repo/kernel";
 import { Call, type Release } from "@repo/module/runtime";
@@ -7,6 +7,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { refuseMissing } from "../missing-module.ts";
+import { checkPendingWork } from "../pending-work.ts";
 
 const checkCandidate = Effect.fnUntraced(function* (release: Release) {
   const missing = refuseMissing(release.definition);
@@ -14,7 +15,8 @@ const checkCandidate = Effect.fnUntraced(function* (release: Release) {
   const live = yield* nameRelease("live").pipe(Effect.catchTag("Refusal", () => Effect.undefined));
   if (live?.number === release.number) return;
   const before = live && (yield* findRelease(live.number));
-  return yield* checkUniqueKeys(before?.definition).pipe(
+  return yield* checkPendingWork.pipe(
+    Effect.andThen(checkReleaseData(release.definition, before?.definition)),
     Effect.catchTag("Refusal", Effect.succeed),
   );
 }, Effect.orDie);

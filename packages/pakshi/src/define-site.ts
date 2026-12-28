@@ -150,6 +150,7 @@ export function partsOfSite(
       ...definition,
       handlers: {
         ...registry.listed,
+        ...(registry.webhooks.size && { webhooks: [...registry.webhooks.keys()] }),
         pages: [
           ...registry.listed.pages,
           ...Object.entries(studio).map(([file, { label, needs }]) => ({

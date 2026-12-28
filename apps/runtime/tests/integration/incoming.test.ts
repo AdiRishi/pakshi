@@ -32,3 +32,21 @@ it("delivers only the correction when the sender amends a shipment during the st
   const arrivals = await env.SITE.fetch("https://site/arrivals");
   expect(await arrivals.json()).toEqual(["rice"]);
 });
+
+it("waits for an accepted shipment before removing its webhook", async () => {
+  const site = siteOf({});
+  await openSite({ ...site, handlers: { ...site.handlers, webhooks: ["arrived"] } });
+  await env.SITE.fetch("https://site/hold-webhook");
+  await receive("tea");
+  const pending = settle();
+  try {
+    await env.SITE.fetch("https://site/webhook-received");
+    await expect(openSite(site)).rejects.toThrow(/422.*arrived/u);
+  } finally {
+    await env.SITE.fetch("https://site/release-webhook");
+    await pending;
+  }
+  await openSite(site);
+  const arrivals = await env.SITE.fetch("https://site/arrivals");
+  expect(await arrivals.json()).toEqual(["tea"]);
+});

@@ -7,7 +7,7 @@ import type { Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
-import { start, wantBuild } from "./wanted";
+import { resumeDeployment, start } from "./wanted";
 
 async function limitChanges({ id }: Project) {
   await limitTo(10, "secret", id, "minute");
@@ -37,11 +37,6 @@ async function requiredFor(project: Project, build: string) {
 /** The Runtime tells the payment companies about a change of their keys when it starts again. */
 async function startRuntimeAgain(projectId: string, isLive: boolean) {
   if (isLive) await start(projectId);
-}
-
-/** Lets a deployment go on that waited, unless it was stopped while the secrets were on their way. */
-async function goOn(project: Awaited<ReturnType<typeof openToChange>>, refusedBuildId: string) {
-  await wantBuild(project, refusedBuildId, {}, { refusedBuildId }).catch(ignore("condition"));
 }
 
 /**
@@ -75,7 +70,8 @@ export async function saveSecrets(
     throw error;
   }
   const missing = required.filter((name) => !saved.has(name));
-  if (refusedBuild && required.length && !missing.length) await goOn(opened, refusedBuild.id);
+  if (refusedBuild && required.length && !missing.length)
+    await resumeDeployment(opened, refusedBuild.id).catch(ignore("condition"));
   else if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);
   return { missing };
 }
