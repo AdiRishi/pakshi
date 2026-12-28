@@ -14,7 +14,6 @@ import {
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2, Undo2 } from "lucide-react";
-import { useEffect } from "react";
 
 import { api, type Answer, type Question } from "../api.ts";
 import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
@@ -22,9 +21,9 @@ import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
-import { useTeamViews } from "../lists/team-views.ts";
+import { TeamViews, useTeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
 import { useClock, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
@@ -120,7 +119,11 @@ export function EntriesPage({ collection }: { collection: Collection }) {
       {isDeleted ? (
         <Deleted collection={collection} />
       ) : (
-        <Entries key={name} collection={collection} add={can.create ? add : undefined} />
+        <TeamViews key={name} operation="content.list" collection={name}>
+          {(team) => (
+            <Entries team={team} collection={collection} add={can.create ? add : undefined} />
+          )}
+        </TeamViews>
       )}
     </Page>
   );
@@ -136,17 +139,19 @@ function useShow({ name }: Collection) {
         params: { collection: name },
         search: toAddress(view),
         replace: true,
+        resetScroll: false,
       }),
     );
   };
 }
 
 interface EntriesProps {
+  team: TeamViews;
   collection: Collection;
   add: Action | undefined;
 }
 
-function Entries({ collection, add }: EntriesProps) {
+function Entries({ collection, add, team }: EntriesProps) {
   const text = useListWords(collection.name);
   const clock = useClock();
   const { languages } = useSite();
@@ -161,9 +166,8 @@ function Entries({ collection, add }: EntriesProps) {
       where: { ...whereOf(collection, filters, clock), ...own.whereOf(filters) },
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
-  const { lists, openOf, isLoading, savingOf } = useTeamViews({
-    operation: "content.list",
-    collection: name,
+  const { lists, openOf, savingOf } = useTeamViews({
+    team,
     ...useLists(collection),
     askedOf,
     countOf: async (question, signal) => {
@@ -179,10 +183,10 @@ function Entries({ collection, add }: EntriesProps) {
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const search = isBroken ? { list: list.id } : known;
   const view = toView(search, "all");
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(list, view);
+  const { cursor, pages, chosenIn, position } = useListPages(name, view, asked);
   const shown = {
-    enabled: !isBroken && (search.list !== undefined || !(isLoading && wanted.list)),
+    enabled: !isBroken,
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
@@ -220,9 +224,7 @@ function Entries({ collection, add }: EntriesProps) {
     <Link to="/content/$collection/$id" params={{ collection: name, id }} />
   );
 
-  useEffect(() => {
-    if (rows) keepWay(name, { address, ids: rows.map(({ id }) => id) });
-  }, [name, address, rows]);
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));
 
   return (
     <>
@@ -242,7 +244,7 @@ function Entries({ collection, add }: EntriesProps) {
           { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
         ]}
         search={text.search}
-        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
+        chosenIn={chosenIn}
         view={toView(address, "all")}
         onView={useShow(collection)}
         views={lists}

@@ -3,7 +3,6 @@ import {
   DataTable,
   Mark,
   Page,
-  useCursorPages,
   useFormat,
   type Column,
   type Filter,
@@ -13,12 +12,11 @@ import {
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
-import { useEffect } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { daysIn, toAddress, toView, withKnownColumns } from "../lists/address.ts";
 import { usePeriods } from "../lists/filters.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { MoneyTabs } from "../money/tabs.tsx";
 import { useClock } from "../shell/site.ts";
 import { downloadInvoices, invoicesQuery, type Listed, type Narrowed } from "./data.ts";
@@ -70,7 +68,7 @@ export function InvoicesPage() {
     lists.find(({ id }) => id === view.id),
     useClock(),
   );
-  const { cursor, pages } = useCursorPages(view);
+  const { cursor, pages, chosenIn, position } = useListPages(wayName, view, asked);
   const query = useQuery({
     ...invoicesQuery({ ...asked, limit: pageSize, cursor, total: true }),
     placeholderData: keepPreviousData,
@@ -142,9 +140,11 @@ export function InvoicesPage() {
   ];
 
   const address = withKnownColumns(search, columns);
-  useEffect(() => {
-    if (data) keepWay(wayName, { address, ids: data.items.map(({ id }) => id) });
-  }, [address, data]);
+  useKeepWay(
+    position,
+    address,
+    query.isPlaceholderData ? undefined : data?.items.map(({ id }) => id),
+  );
 
   return (
     <Page title={text.title} tabs={<MoneyTabs />}>
@@ -161,12 +161,14 @@ export function InvoicesPage() {
         columns={columns}
         filters={filters}
         search={text.search}
+        chosenIn={chosenIn}
         view={toView(address, "all")}
         onView={(next) => {
           navigate({
             to: "/payments/invoices",
             search: toAddress(next),
             replace: true,
+            resetScroll: false,
           }).catch(reportError);
         }}
         views={lists}

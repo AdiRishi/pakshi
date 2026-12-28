@@ -1,22 +1,59 @@
+import {
+  columnOrderingFeature,
+  columnVisibilityFeature,
+  metaHelper,
+  tableFeatures,
+  useTable,
+} from "@tanstack/react-table";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Columns3 } from "lucide-react";
 
 import { useUi } from "../app/context.ts";
 import { SortableList } from "../lists/sortable-list.tsx";
+import type { Column, ColumnBase } from "./column.ts";
+import type { ListView } from "./view.ts";
+
+export function useTableColumns<Row extends { readonly id: string }>(
+  rows: readonly Row[] | undefined,
+  columns: readonly Column<Row>[],
+  order: ListView["columns"],
+) {
+  const table = useTable({
+    features: tableFeatures({
+      columnOrderingFeature,
+      columnVisibilityFeature,
+      columnMeta: metaHelper<Column<Row>>(),
+    }),
+    data: rows ?? [],
+    columns: columns.map((column) => ({ id: column.name, meta: column })),
+    state: {
+      columnOrder: order ? [...order] : [],
+      columnVisibility: Object.fromEntries(
+        columns.map(({ name, isExtra }) => [name, order ? order.includes(name) : !isExtra]),
+      ),
+    },
+  });
+  const visible: Column<Row>[] = [];
+  const hidden: Column<Row>[] = [];
+  for (const column of table.getAllLeafColumns()) {
+    const { meta } = column.columnDef;
+    if (meta) (column.getIsVisible() ? visible : hidden).push(meta);
+  }
+  return { visible, hidden };
+}
 
 interface ColumnsProps {
-  all: readonly { readonly name: string; readonly label: string }[];
-  shown: readonly string[];
+  visible: readonly ColumnBase[];
+  hidden: readonly ColumnBase[];
   onChange: (shown: string[]) => void;
 }
 
 /** Which columns show, and in which order. */
-export function Columns({ all, shown, onChange }: ColumnsProps) {
+export function Columns({ visible, hidden, onChange }: ColumnsProps) {
   const { texts } = useUi();
-  const visible = shown.flatMap((name) => all.find((column) => column.name === name) ?? []);
-  const hidden = all.filter(({ name }) => !shown.includes(name));
-  const check = ({ name, label }: ColumnsProps["all"][number]) => (
+  const shown = visible.map(({ name }) => name);
+  const check = ({ name, label }: ColumnBase) => (
     <label data-slot="label">
       <Checkbox
         checked={shown.includes(name)}

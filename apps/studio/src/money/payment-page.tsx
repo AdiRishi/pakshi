@@ -28,7 +28,7 @@ import { Reference } from "../fields/show.tsx";
 import { useWords } from "../i18n/words.ts";
 import { InvoiceLinks, useInvoicesOf } from "../invoices/of-payment.tsx";
 import { words as ofInvoices } from "../invoices/words.ts";
-import { wayOf } from "../lists/way.ts";
+import { backToList } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
@@ -53,7 +53,7 @@ function useBack() {
   const { payments } = usePageNames();
   return {
     label: payments,
-    link: <Link to="/payments" search={wayOf("money.payments")?.address ?? {}} />,
+    link: <Link to="/payments" {...backToList("money.payments")} />,
   };
 }
 

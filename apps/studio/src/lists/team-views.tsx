@@ -1,13 +1,22 @@
 import type { Json } from "@repo/definition/wire";
-import { openView, type KeptView, type ListView, type SavedView, type ViewsProps } from "@repo/ui";
+import {
+  Loaded,
+  Page,
+  openView,
+  type KeptView,
+  type ListView,
+  type SavedView,
+  type ViewsProps,
+} from "@repo/ui";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ComponentProps, ReactNode } from "react";
 
-import { api, ask } from "../api.ts";
+import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { readAddress, toStored, toView } from "./address.ts";
 import { words } from "./words.ts";
 
-interface Options<List extends SavedView, Asked extends Readonly<Record<string, Json>>> {
+interface TeamList {
   readonly operation:
     | "records.list"
     | "content.list"
@@ -17,6 +26,32 @@ interface Options<List extends SavedView, Asked extends Readonly<Record<string, 
     | "orders.list";
   /** `null` for a list that isn't of one. */
   readonly collection: string | null;
+}
+
+export interface TeamViews {
+  readonly list: TeamList;
+  readonly saved: Answer<"staff.views">;
+}
+
+/** Resolve the list before restoring its page and selection. Keep observing it through a failed load. */
+export function TeamViews({
+  operation,
+  collection,
+  loadingPage,
+  children,
+}: TeamList & {
+  /** Omit when the list already sits inside its page. */
+  loadingPage?: Pick<ComponentProps<typeof Page>, "title" | "tabs">;
+  children: (team: TeamViews) => ReactNode;
+}) {
+  const list = { operation, collection };
+  const query = useQuery(ask("staff.views", { list }));
+  const content = <Loaded from={query}>{(saved) => children({ list, saved })}</Loaded>;
+  return loadingPage && !query.data ? <Page {...loadingPage}>{content}</Page> : content;
+}
+
+interface Options<List extends SavedView, Asked extends Readonly<Record<string, Json>>> {
+  readonly team: TeamViews;
   /** Those that the page has by itself. */
   readonly lists: readonly List[];
   /** The one of them that isn't narrowed. */
@@ -39,8 +74,7 @@ interface Kept {
 
 /** The lists above a table: those of the page, and then those that the team has saved. */
 export function useTeamViews<List extends SavedView, Asked extends Readonly<Record<string, Json>>>({
-  operation,
-  collection,
+  team,
   lists,
   everything,
   askedOf,
@@ -48,10 +82,10 @@ export function useTeamViews<List extends SavedView, Asked extends Readonly<Reco
 }: Options<List, Asked>) {
   const text = useWords(words);
   const client = useQueryClient();
-  const list = { operation, collection };
-  const query = useQuery(ask("staff.views", { list }));
+  const { list } = team;
+  const { operation } = list;
 
-  const saved = (query.data ?? []).map(({ id, name, isCounted, view, problem }) => {
+  const saved = team.saved.map(({ id, name, isCounted, view, problem }) => {
     const from = readAddress(view ?? {});
     const known = lists.find((one) => one.id === from.list);
     const base = known ?? everything;
@@ -92,7 +126,7 @@ export function useTeamViews<List extends SavedView, Asked extends Readonly<Reco
 
   const refresh = async () => {
     // The page only opens a list that it knows.
-    await query.refetch();
+    await client.invalidateQueries(ask("staff.views", { list }));
     await client.invalidateQueries({ queryKey: [operation, "count"] });
   };
   const save = async (start: List & Kept, view: SavedView & Pick<Kept, "isCounted">) => {
@@ -114,8 +148,6 @@ export function useTeamViews<List extends SavedView, Asked extends Readonly<Reco
   return {
     lists: all,
     openOf,
-    /** Whether an address can name a list that this doesn't have yet. */
-    isLoading: query.isPending,
     /** What somebody can do with the list that is open now. */
     savingOf: ({ id: open }: ListView): Pick<ViewsProps, SavingProps> => ({
       ...(!openOf({ id: open }).isBroken && {

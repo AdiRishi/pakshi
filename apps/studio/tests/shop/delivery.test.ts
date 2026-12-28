@@ -75,6 +75,9 @@ type Operation =
   | "studio.open"
   | "staff.views"
   | "attention.waiting"
+  | "money.alerts"
+  | "money.providers"
+  | "money.payments"
   | "orders.waiting"
   | "orders.list"
   | "orders.mark_delivered";
@@ -89,7 +92,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function dispatch(buyer: string, size = 60) {
+async function dispatch(buyer: string, size = 60, payments = false) {
   const live = Array.from({ length: size }, (_, i) => sent(size - i, buyer));
   const submitted: Question<"orders.mark_delivered">[] = [];
   const during = {
@@ -99,9 +102,20 @@ async function dispatch(buyer: string, size = 60) {
   const answer = ({ call, input }: StaffRequest) => {
     switch (call) {
       case "staff.me":
-        return member;
+        return payments
+          ? { ...member, permissions: [...member.permissions, "payments.read"] }
+          : member;
       case "studio.open":
-        return shop;
+        return { ...shop, payments };
+      case "money.payments":
+        return {
+          items: [],
+          total: 0,
+          seen: "none",
+          nextCursor: null,
+        } satisfies Answer<"money.payments">;
+      case "money.alerts":
+      case "money.providers":
       case "staff.views":
       case "attention.waiting":
         return [];
@@ -251,4 +265,28 @@ it("names the changed order and counts only successful deliveries after a confli
   await screen.findByText(/59 orders are delivered/u);
   await screen.findByText(/1: Review the changed parcel/u);
   expect(live[59]).toMatchObject({ id: "order-1", status: "sent" });
+});
+
+it("returns from Payments to the checked order on the second page of a search", async () => {
+  const { submitted, mark } = await dispatch("Joel", 60, true);
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  const row = { name: /^Select 1 Joel/u };
+  fireEvent.click(await screen.findByRole("checkbox", row));
+  fireEvent.click(screen.getByRole("link", { name: "Payments" }));
+  await screen.findByRole("heading", { name: "Payments", level: 1 });
+  history.back();
+  const checked = await screen.findByRole("checkbox", row);
+  expect(checked.ariaChecked).toBe("true");
+  mark(1);
+  await screen.findByText(/1 order is delivered/u);
+  expect(submitted).toEqual([{ id: "order-1", revision: 7 }]);
+});
+
+it("moves keyboard focus to the first order on the last page when Next becomes disabled", async () => {
+  await dispatch("Remi");
+  const next = screen.getByRole("button", { name: "Next" });
+  next.focus();
+  fireEvent.click(next);
+  const first = await screen.findByRole("checkbox", { name: /^Select 10 Remi/u });
+  expect(document.activeElement).toBe(first);
 });

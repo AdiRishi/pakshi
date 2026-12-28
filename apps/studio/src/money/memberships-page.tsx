@@ -5,6 +5,7 @@ import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
+import { TeamViews } from "../lists/team-views.tsx";
 import { useSite } from "../shell/site.ts";
 import type { MembershipLine } from "./data.ts";
 import { useManyMemberships } from "./many.ts";
@@ -15,6 +16,17 @@ import { useMoneyList } from "./use-list.ts";
 import { words } from "./words.ts";
 
 export function MembershipsPage() {
+  const text = useWords(words);
+  return (
+    <Page title={text.memberships} tabs={<MoneyTabs />}>
+      <TeamViews operation="money.memberships" collection={null}>
+        {(team) => <Memberships team={team} />}
+      </TeamViews>
+    </Page>
+  );
+}
+
+function Memberships({ team }: { team: TeamViews }) {
   const text = useWords(words);
   const money = useMoney();
   const nameOf = useBuyerName();
@@ -46,7 +58,7 @@ export function MembershipsPage() {
     view: {},
   });
   const { table, known, show, asked } = useMoneyList({
-    operation: "money.memberships",
+    team,
     lists: [list("running"), list("failing"), list("stopped"), list("over")],
     filters: [
       {
@@ -70,11 +82,11 @@ export function MembershipsPage() {
     read: (input, options) => api.call("money.memberships", input, options),
     search,
     onAddress: (address) =>
-      navigate({ to: "/payments/memberships", search: address, replace: true }),
+      navigate({ to: "/payments/memberships", search: address, replace: true, resetScroll: false }),
   });
   const many = useManyMemberships(asked);
   return (
-    <Page title={text.memberships} tabs={<MoneyTabs />}>
+    <>
       <LostFilters asked={search} known={known} />
       <DataTable
         label={text.memberships}
@@ -90,6 +102,6 @@ export function MembershipsPage() {
         {...(show !== "over" && many)}
         empty={{ title: text.membershipsNone, text: text.membershipsNoneWhy }}
       />
-    </Page>
+    </>
   );
 }

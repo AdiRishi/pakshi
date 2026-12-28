@@ -3,7 +3,6 @@ import {
   download,
   Page,
   SelectField,
-  useCursorPages,
   type Action,
   type KeptView,
   type ListView,
@@ -11,7 +10,7 @@ import {
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download, Plus, Settings2, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -19,9 +18,9 @@ import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lis
 import { recordingIn } from "../lists/field-columns.tsx";
 import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
-import { useTeamViews } from "../lists/team-views.ts";
+import { TeamViews, useTeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
@@ -44,7 +43,16 @@ export function RecordsPage() {
   const { collection: name } = route.useParams();
   const collection = useCollection(name);
   if (collection?.made !== "records" && collection?.made !== "form") return <NotFound />;
-  return <Records key={name} collection={collection} />;
+  return (
+    <TeamViews
+      key={name}
+      operation="records.list"
+      collection={name}
+      loadingPage={{ title: collection.label }}
+    >
+      {(team) => <Records team={team} collection={collection} />}
+    </TeamViews>
+  );
 }
 
 /** The list that opens first: what waits, or all of them if nothing does. */
@@ -58,7 +66,7 @@ function useFirstList({ name, todo, moderated }: Collection) {
   return { first, counts };
 }
 
-function Records({ collection }: { collection: Collection }) {
+function Records({ collection, team }: { collection: Collection; team: TeamViews }) {
   const text = useWords(words);
   const clock = useClock();
   const navigate = useNavigate();
@@ -96,11 +104,9 @@ function Records({ collection }: { collection: Collection }) {
   const {
     lists: allLists,
     openOf,
-    isLoading,
     savingOf,
   } = useTeamViews({
-    operation: "records.list",
-    collection: name,
+    team,
     ...useLists(collection, counts, isDeleted),
     askedOf,
     countOf: async (question, signal) => {
@@ -117,13 +123,10 @@ function Records({ collection }: { collection: Collection }) {
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const asks: RecordsAddress = isBroken ? { list: list.id } : wanted;
   const view = toView(asks, firstList);
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(list, view);
+  const { cursor, pages, chosenIn, position } = useListPages(name, view, asked);
   const shown = {
-    enabled:
-      isTable &&
-      !isBroken &&
-      (asks.list !== undefined || (first !== undefined && !(isLoading && search.list))),
+    enabled: isTable && !isBroken && (asks.list !== undefined || first !== undefined),
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
@@ -158,9 +161,11 @@ function Records({ collection }: { collection: Collection }) {
       <Link to="/records/$collection/$id" params={{ collection: name, id }} />
     );
 
-  useEffect(() => {
-    if (rows ?? !isTable) keepWay(name, { address, ids: rows?.map(({ id }) => id) ?? [] });
-  }, [name, address, rows, isTable]);
+  useKeepWay(
+    position,
+    address,
+    !isTable ? [] : query.isPlaceholderData ? undefined : rows?.map(({ id }) => id),
+  );
 
   const show = (next: ListView) => {
     whileHere(() =>
@@ -169,6 +174,7 @@ function Records({ collection }: { collection: Collection }) {
         params: { collection: name },
         search: lookedAt(toAddress(next), search),
         replace: true,
+        resetScroll: false,
       }),
     );
   };
@@ -255,7 +261,7 @@ function Records({ collection }: { collection: Collection }) {
         columns={columns}
         filters={isDeleted ? [] : filters}
         search={text.search}
-        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
+        chosenIn={chosenIn}
         view={toView(address, firstList)}
         look={
           looks.length > 1 && !isDeleted

@@ -155,7 +155,12 @@ export function OldAddressesPage() {
         view={view}
         onView={(next: ListView) => {
           whileHere(() =>
-            navigate({ to: "/old-addresses", search: toAddress(next), replace: true }),
+            navigate({
+              to: "/old-addresses",
+              search: toAddress(next),
+              replace: true,
+              resetScroll: false,
+            }),
           );
         }}
         views={lists}

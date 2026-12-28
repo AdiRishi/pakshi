@@ -87,6 +87,7 @@ function useList() {
             to: "/inventory",
             search: toAddress(next),
             replace: true,
+            resetScroll: false,
             // What somebody typed stays, also for a row that isn't in view.
             ignoreBlocker: true,
           }),

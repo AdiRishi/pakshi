@@ -1,13 +1,14 @@
-import { DataTable, toast, useFormat, useUi, type Column, type Selected } from "@repo/ui";
+import { DataTable, Loaded, toast, useFormat, useUi, type Column, type Selected } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { PackageCheck, Printer, Send } from "lucide-react";
 
-import { api, ask } from "../../api.ts";
+import { api, ask, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { searchPeople, usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
 import { readSelected } from "../../lists/read-selected.ts";
+import { TeamViews } from "../../lists/team-views.tsx";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMoney } from "../../money/names.ts";
 import { useMoneyList } from "../../money/use-list.ts";
@@ -48,34 +49,33 @@ const { useSearch } = getRouteApi("/studio/orders/");
 
 export function OrdersPage() {
   const names = usePageNames();
-  const search = useSearch();
-  const canSend = useCan()("orders.fulfil");
-  const { data: waiting } = useQuery({ ...ask("orders.waiting", {}), refetchInterval: 60_000 });
-  // Which list opens depends on what waits, and another one a moment later would confuse.
-  if (!waiting)
-    return (
-      <Page title={names.orders} tabs={<OrderTabs />}>
-        {null}
-      </Page>
-    );
-  const { toSend, toCollect } = waiting;
-  const opens =
-    search.q || !canSend ? "all" : toSend > 0 ? "to_send" : toCollect > 0 ? "to_collect" : "all";
-  return <Orders waiting={waiting} opens={opens} />;
+  const query = useQuery({ ...ask("orders.waiting", {}), refetchInterval: 60_000 });
+  return (
+    <Page title={names.orders} tabs={<OrderTabs />}>
+      <Loaded from={query}>
+        {(waiting) => (
+          <TeamViews operation="orders.list" collection={null}>
+            {(team) => <Orders waiting={waiting} team={team} />}
+          </TeamViews>
+        )}
+      </Loaded>
+    </Page>
+  );
 }
 
 interface OrdersProps {
-  waiting: { readonly toSend: number; readonly toCollect: number; readonly toDecide: number };
-  opens: "to_send" | "to_collect" | "all";
+  team: TeamViews;
+  waiting: Answer<"orders.waiting">;
 }
 
-function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: OrdersProps) {
+function useOrders(columns: readonly Column<ListedOrder>[], { waiting, team }: OrdersProps) {
   const text = useWords(words);
   const { past } = usePeriods();
   const navigate = useNavigate();
   const search = useSearch();
   const { shop } = useSite();
   const can = useCan();
+  const waitingList = waiting.toSend > 0 ? "to_send" : waiting.toCollect > 0 ? "to_collect" : "all";
   const seesMoney = can("payments.read");
   const seesPeople = can("people.read");
   const list = <const Show extends keyof typeof text.lists>(show: Show, count = 0) => ({
@@ -91,7 +91,7 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
   const decides = waiting.toDecide > 0 || search.list === "to_decide";
   const collects = waiting.toCollect > 0 || search.list === "to_collect";
   const money = useMoneyList({
-    operation: "orders.list",
+    team,
     lists: [
       list("to_send", waiting.toSend),
       ...(decides ? [list("to_decide", waiting.toDecide)] : []),
@@ -100,7 +100,7 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
       list("sent"),
       list("all"),
     ],
-    opens,
+    opens: search.q || !can("orders.fulfil") ? "all" : waitingList,
     everything: "all",
     currencies: seesMoney && shop ? [shop.currency] : [],
     nameOf,
@@ -124,7 +124,8 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
     columns,
     read: (input, options) => api.call("orders.list", input, options),
     search,
-    onAddress: (address) => navigate({ to: "/orders", search: address, replace: true }),
+    onAddress: (address) =>
+      navigate({ to: "/orders", search: address, replace: true, resetScroll: false }),
   });
   return { ...money, search };
 }
@@ -250,7 +251,7 @@ function Orders(props: OrdersProps) {
     return show === "sent" ? [print, delivered] : [print];
   };
   return (
-    <Page title={names.orders} tabs={<OrderTabs />}>
+    <>
       <JustDoneNotice />
       <LostFilters asked={search} known={known} />
       <DataTable
@@ -269,6 +270,6 @@ function Orders(props: OrdersProps) {
         empty={{ title: text.noOrders, text: text.noOrdersWhy }}
       />
       {slips.printout}
-    </Page>
+    </>
   );
 }

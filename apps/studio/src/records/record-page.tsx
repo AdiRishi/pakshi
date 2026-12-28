@@ -22,7 +22,7 @@ import { Show } from "../fields/show.tsx";
 import { isBlank, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { searchPeople } from "../lists/filters.ts";
-import { wayOf } from "../lists/way.ts";
+import { backToList, wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { Notes } from "../notes/notes.tsx";
 import { nameOfPerson } from "../people/data.ts";
@@ -45,13 +45,7 @@ import { words } from "./words.ts";
 /** Leads back to the list as somebody left it. */
 const backTo = ({ name, label }: Collection) => ({
   label,
-  link: (
-    <Link
-      to="/records/$collection"
-      params={{ collection: name }}
-      search={wayOf(name)?.address ?? {}}
-    />
-  ),
+  link: <Link to="/records/$collection" params={{ collection: name }} {...backToList(name)} />,
 });
 
 export function RecordPage() {

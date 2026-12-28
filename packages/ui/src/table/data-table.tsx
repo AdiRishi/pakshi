@@ -1,6 +1,14 @@
 import clsx from "clsx";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type { Action } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
@@ -8,7 +16,7 @@ import { useUi } from "../app/context.ts";
 import { Empty, Failed, Loading } from "../page/states.tsx";
 import { BulkBar } from "./bulk-bar.tsx";
 import type { Column, TitleColumn } from "./column.ts";
-import { Columns } from "./columns.tsx";
+import { Columns, useTableColumns } from "./columns.tsx";
 import { Filters } from "./filters.tsx";
 import { Grid } from "./grid.tsx";
 import { Search } from "./search.tsx";
@@ -95,47 +103,51 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const { chosenIn, look, revisionOf, seen = null } = props;
   const matching = total ?? rows?.length ?? 0;
   const isTable = look?.shown === undefined;
-  const [chosen, setChosen] = useState<Chosen>(() =>
-    chosenIn !== undefined && lastChosen?.in === chosenIn
-      ? lastChosen
-      : {
-          selection: nothingSelected,
-          of: view,
-          in: chosenIn,
-          total: matching,
-          seen,
-          revisions: new Map(),
-        },
+  const [savedChoice, setChosen] = useState<Chosen | undefined>(() =>
+    chosenIn !== undefined && lastChosen?.in === chosenIn ? lastChosen : undefined,
   );
-  // Rows that somebody can't see any more must not be a part of what they do next.
-  const isSame = chosen.in === chosenIn && showsSameRows(chosen.of, view);
-  const selection = isSame ? chosen.selection : nothingSelected;
-  const count = countSelected(selection, chosen.total);
+  const chosen =
+    bulkActions && savedChoice && savedChoice.in === chosenIn && showsSameRows(savedChoice.of, view)
+      ? savedChoice
+      : undefined;
+  if (chosen !== savedChoice) setChosen(undefined);
+  const remembered = useRef(savedChoice);
+  useEffect(() => {
+    if (chosen && chosenIn !== undefined) lastChosen = chosen;
+    else if (lastChosen === remembered.current) lastChosen = undefined;
+    remembered.current = chosen;
+  }, [chosen, chosenIn]);
+
+  const selection = chosen?.selection ?? nothingSelected;
+  const count = countSelected(selection, chosen?.total ?? 0);
   const select = (next: Selection) => {
     // The rows of the question before still show for a moment, and don't belong to this one.
     if (props.isLoading) return;
-    const extending = selection.kind === next.kind && count > 0;
+    const previous = chosen?.selection.kind === next.kind ? chosen : undefined;
+    const total = previous?.total ?? matching;
+    if (countSelected(next, total) === 0) {
+      setChosen(undefined);
+      return;
+    }
     const revisions = new Map<string, number | string>();
     if (revisionOf && next.kind === "rows") {
       const ids = new Set(next.ids);
       for (const row of rows ?? []) if (ids.has(row.id)) revisions.set(row.id, revisionOf(row));
-      if (extending)
-        for (const [id, revision] of chosen.revisions) if (ids.has(id)) revisions.set(id, revision);
+      if (previous)
+        for (const [id, revision] of previous.revisions)
+          if (ids.has(id)) revisions.set(id, revision);
     }
-    lastChosen = {
+    setChosen({
       selection: next,
       of: view,
       in: chosenIn,
-      seen: extending ? chosen.seen : seen,
-      total: extending ? chosen.total : matching,
+      seen: previous ? previous.seen : seen,
+      total,
       revisions,
-    };
-    setChosen(lastChosen);
+    });
   };
 
-  const standard = columns.filter(({ isExtra }) => !isExtra).map(({ name }) => name);
-  const names = view.columns ?? standard;
-  const shown = names.flatMap((name) => columns.find((column) => column.name === name) ?? []);
+  const { visible, hidden } = useTableColumns(rows, columns, view.columns);
   const sorts = [props.title, ...columns]
     .filter(({ isSortable }) => isSortable)
     .map((column) => ({ value: column.name, label: column.label }));
@@ -154,6 +166,25 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const hasOnlyColumnChoice = !canNarrow && !look && props.views.length < 2;
 
   const id = useId();
+  const paging = useRef<Element | null>(null);
+  const turnPage = (go: (() => void) | undefined) => {
+    const trigger = document.activeElement;
+    paging.current = trigger?.matches("button:focus-visible") ? trigger : null;
+    go?.();
+  };
+  useLayoutEffect(() => {
+    const trigger = paging.current;
+    if (!trigger || props.isLoading) return;
+    paging.current = null;
+    // A disabled page button drops focus to the body. Don't override a move during the request.
+    if (document.activeElement !== trigger && document.activeElement !== document.body) return;
+    document
+      .getElementById(id)
+      ?.querySelector<HTMLElement>(
+        ":is(tbody, ul[aria-busy]) :is(a, button, input, [role=checkbox])",
+      )
+      ?.focus();
+  }, [id, rows, props.isLoading]);
   const barId = `${id}-bar`;
   const clear = () => {
     select(nothingSelected);
@@ -204,8 +235,8 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           {!props.tile && isTable && (
             <div className="@max-2xl:hidden">
               <Columns
-                all={columns}
-                shown={names}
+                visible={visible}
+                hidden={hidden}
                 onChange={(next) => onView({ ...view, columns: next })}
               />
             </div>
@@ -217,15 +248,16 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
       ) : (
         <Rows
           {...props}
-          columns={shown}
+          columns={visible}
           selection={selection}
+          isCounted={isCounted}
           onSelect={bulkActions && select}
           barId={count > 0 ? barId : undefined}
           startsPanel={hasOnlyColumnChoice}
           isNarrowed={isNarrowed}
         />
       )}
-      {isTable && bulkActions && count > 0 && (
+      {isTable && bulkActions && chosen && count > 0 && (
         <BulkBar
           id={barId}
           count={count}
@@ -239,6 +271,8 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           })}
           onClear={clear}
           canSelectMatching={
+            !props.isLoading &&
+            isCounted &&
             selection.kind === "rows" &&
             matching > count &&
             rows !== undefined &&
@@ -260,13 +294,13 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
                 label={texts.table.previousPage}
                 icon={<ChevronLeft aria-hidden className="rtl:-scale-x-100" />}
                 isDisabled={!pages.onPrevious}
-                onAction={() => pages.onPrevious?.()}
+                onAction={() => turnPage(pages.onPrevious)}
               />
               <Button
                 label={texts.table.nextPage}
                 icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
-                isDisabled={!pages.onNext}
-                onAction={() => pages.onNext?.()}
+                isDisabled={props.isLoading || !pages.onNext}
+                onAction={() => turnPage(pages.onNext)}
               />
             </nav>
           )}
@@ -278,6 +312,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
 
 interface RowsProps<Row> extends DataTableProps<Row> {
   selection: Selection;
+  isCounted: boolean;
   onSelect: ((selection: Selection) => void) | undefined;
   barId: string | undefined;
   /** Whether nothing stands above them on a narrow screen. */

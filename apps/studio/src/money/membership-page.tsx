@@ -11,7 +11,7 @@ import { Reference } from "../fields/show.tsx";
 import { nameDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
-import { wayOf } from "../lists/way.ts";
+import { backToList } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
@@ -33,7 +33,7 @@ function useBack() {
   const { memberships } = useWords(words);
   return {
     label: memberships,
-    link: <Link to="/payments/memberships" search={wayOf("money.memberships")?.address ?? {}} />,
+    link: <Link to="/payments/memberships" {...backToList("money.memberships")} />,
   };
 }
 

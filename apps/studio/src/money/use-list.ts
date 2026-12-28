@@ -1,15 +1,7 @@
 import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import {
-  useCursorPages,
-  type Column,
-  type Filter,
-  type KeptView,
-  type ListView,
-  type SavedView,
-} from "@repo/ui";
+import { type Column, type Filter, type KeptView, type ListView, type SavedView } from "@repo/ui";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
-import { useEffect, useEffectEvent } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import {
@@ -21,9 +13,9 @@ import {
   type ListAddress,
 } from "../lists/address.ts";
 import type { ListPage } from "../lists/read-selected.ts";
-import { useTeamViews } from "../lists/team-views.ts";
+import { useTeamViews, type TeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { useClock, useSite } from "../shell/site.ts";
 import { words } from "./words.ts";
 
@@ -44,7 +36,7 @@ type Read<Row, Show> = (
 type MoneyList<Show> = SavedView & { readonly show: Show };
 
 interface Options<Row, Show> {
-  readonly operation: "money.payments" | "money.memberships" | "orders.list";
+  readonly team: TeamViews;
   readonly lists: readonly [MoneyList<Show>, ...MoneyList<Show>[]];
   /** The one that opens, and else the first. */
   readonly opens?: Show;
@@ -82,7 +74,7 @@ function useAmounts(currencies: readonly string[]) {
 
 /** The list of payments or of memberships, with what the team has saved of it. */
 export function useMoneyList<Row extends { readonly id: string }, Show extends string>({
-  operation,
+  team,
   lists,
   columns,
   read,
@@ -112,9 +104,9 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
         ? [[sort.by === "amount" ? "amount" : "at", sort.isDescending ? "desc" : "asc"]]
         : [],
     }) satisfies Asked<Show>;
+  const { operation } = team.list;
   const views = useTeamViews({
-    operation,
-    collection: null,
+    team,
     lists,
     everything: lists.find(({ show }) => show === everything) ?? lists[0],
     askedOf,
@@ -126,13 +118,13 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const asks = open.isBroken ? { list: open.id } : wanted;
   const view = toView(asks, first.id);
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(open, view);
+  const { cursor, pages, chosenIn, position } = useListPages(operation, view, asked);
   const pageOf = (input: Parameters<typeof read>[0]) =>
     queryOptions({
       queryKey: [operation, input],
       queryFn: ({ signal }) => read(input, { signal }),
-      enabled: !open.isBroken && !(views.isLoading && search.list !== undefined),
+      enabled: !open.isBroken,
       placeholderData: keepPreviousData<ListPage<Row>>,
     });
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
@@ -144,12 +136,7 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
   const total = counted?.total ?? undefined;
 
   const address = withKnownColumns(asks, columns);
-  const keep = useEffectEvent((shown: readonly Row[]) =>
-    keepWay(operation, { address, ids: shown.map(nameOf) }),
-  );
-  useEffect(() => {
-    if (rows) keep(rows);
-  }, [address, rows]);
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(nameOf));
 
   return {
     /** Which of the page's own lists it is, or which one a saved list started from. */
@@ -165,7 +152,7 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
       seen: counted?.seen,
       columns,
       filters,
-      chosenIn: JSON.stringify({ operation, ...asked, orderBy: null }),
+      chosenIn,
       view: toView(address, first.id),
       onView: (next: ListView) => {
         whileHere(async () => onAddress(toAddress(next)));

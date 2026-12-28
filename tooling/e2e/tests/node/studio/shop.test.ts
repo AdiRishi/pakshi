@@ -566,3 +566,25 @@ it("pastes warning numbers for several sizes and clears one to follow the shop",
     { lowAt: 10, isLow: true, free: 5 },
   ]);
 });
+
+it.each([
+  { call: "staff.views", product: "Rain jacket" },
+  { call: "orders.waiting", product: "Rain boots" },
+])("retries a failed first load of $call without leaving Orders", async ({ call, product }) => {
+  const { small } = await addJumper(product, 1);
+  await order([small]);
+  const page = await openStudio(phone);
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes(`"${call}"`) ? route.abort() : route.continue(),
+  );
+  await openPage(page, "Orders");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Orders" }).getByRole("link", { name: "Sales" }),
+  ).toBeVisible();
+  await page.unroute("**/staff/call");
+  await retry.click();
+  await expect(page.getByRole("row").filter({ hasText: product })).toBeVisible();
+});

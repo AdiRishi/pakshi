@@ -2,7 +2,6 @@ import { domainsIn } from "@repo/definition";
 import {
   DataTable,
   Page,
-  useCursorPages,
   useFormat,
   type Action,
   type Column,
@@ -14,7 +13,6 @@ import {
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Users } from "lucide-react";
-import { useEffect } from "react";
 
 import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -23,9 +21,9 @@ import { useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
 import { usePlaying } from "../lists/playing.tsx";
-import { useTeamViews } from "../lists/team-views.ts";
+import { TeamViews, useTeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
 import { useNewOne, usePageNames } from "../shell/menu.tsx";
@@ -54,8 +52,14 @@ function useSeesOrders() {
 
 /** Everybody whom the website knows, also without an account. */
 export function PeoplePage() {
+  const names = usePageNames();
   const { accounts } = useSite();
-  return accounts ? <People accounts={accounts} /> : <NotFound />;
+  if (!accounts) return <NotFound />;
+  return (
+    <TeamViews operation="accounts.list" collection={null} loadingPage={{ title: names.people }}>
+      {(team) => <People team={team} accounts={accounts} />}
+    </TeamViews>
+  );
 }
 
 /** The list as the parts for collections see it, with the site's own fields and those of Pakshi. */
@@ -163,7 +167,7 @@ function useOrdersOf(people: readonly string[]) {
   return new Map(data.map((one) => [one.person, one]));
 }
 
-function People({ accounts }: { accounts: Accounts }) {
+function People({ accounts, team }: { accounts: Accounts; team: TeamViews }) {
   const text = useWords(words);
   const textOfGroups = useWords(ofGroups);
   const { join } = accounts;
@@ -188,9 +192,8 @@ function People({ accounts }: { accounts: Accounts }) {
       where: whereOf(list, filters, clock),
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
-  const { lists, openOf, isLoading, savingOf } = useTeamViews({
-    operation: "accounts.list",
-    collection: null,
+  const { lists, openOf, savingOf } = useTeamViews({
+    team,
     lists: [everybody],
     everything: everybody,
     askedOf,
@@ -204,10 +207,10 @@ function People({ accounts }: { accounts: Accounts }) {
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const asks = open.isBroken ? { list: open.id } : wanted;
   const view = toView(asks, "all");
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(open, view);
+  const { cursor, pages, chosenIn, position } = useListPages("accounts", view, asked);
   const shown = {
-    enabled: !open.isBroken && !(isLoading && search.list !== undefined),
+    enabled: !open.isBroken,
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
@@ -312,12 +315,12 @@ function People({ accounts }: { accounts: Accounts }) {
     },
   ];
   const address = withKnownColumns(asks, columns);
-  useEffect(() => {
-    if (rows) keepWay("accounts", { address, ids: rows.map(({ id }) => id) });
-  }, [address, rows]);
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));
 
   const show = (next: ListView) => {
-    whileHere(() => navigate({ to: "/people", search: toAddress(next), replace: true }));
+    whileHere(() =>
+      navigate({ to: "/people", search: toAddress(next), replace: true, resetScroll: false }),
+    );
   };
   const add: Action = {
     label: newOne("people"),
@@ -358,7 +361,7 @@ function People({ accounts }: { accounts: Accounts }) {
         columns={columns}
         filters={filters}
         search={join === "app" ? text.searchApp : text.search}
-        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
+        chosenIn={chosenIn}
         view={toView(address, "all")}
         onView={show}
         views={lists}
