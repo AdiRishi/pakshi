@@ -1,6 +1,5 @@
 import { Accounts } from "@repo/accounts";
 import { write } from "@repo/definition/texts";
-import { day } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, isOneOf, rowsOf, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -14,7 +13,8 @@ import { uncountedOf } from "../books/uncounted.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { automaticRenewals, eachProviderOnce, Providers } from "../providers.ts";
-import { graceDays, isPaidUp } from "../rules/renewals.ts";
+import { endsUnpaid } from "../renewing/calendar.ts";
+import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
 
@@ -150,7 +150,7 @@ export function membershipLine(one: Subscription, held: boolean): MembershipLine
     held: one.paidUntil,
     paused: one.paidUntil,
     on_a_break: one.pausedUntil ?? one.paidUntil,
-    failing: Math.max(one.paidUntil, one.owedSince ?? 0) + graceDays * day,
+    failing: endsUnpaid(one),
     stopped: one.paidUntil,
     paid_up: one.paidFrom,
     over: one.endedAt ?? one.paidUntil,

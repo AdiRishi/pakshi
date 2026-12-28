@@ -389,17 +389,24 @@ export const failedEmail = defineEmail({
   },
   labels: { ...labels, ...amountLabel },
   write: (
-    sale: Sale & {
-      /** `null` once nobody can pay it any more. */
-      readonly pay: string | null;
-      /** When the plan ends without a payment. */
-      readonly ends: Day | null;
-      readonly manage: string | null;
-    },
+    sale: Sale & { readonly manage: string | null } & (
+        | { readonly providerRetry: true; readonly ends: Day }
+        | { readonly pay: string | null; readonly ends: Day | null }
+      ),
     reader,
   ) => {
-    const { title, amount, pay, ends, manage } = sale;
+    const { title, amount, ends, manage } = sale;
     const say = forVisitors.in(reader);
+    if ("providerRetry" in sale)
+      return {
+        values: { title, amount },
+        parts: [
+          { text: say("mail.providerRetry") },
+          { text: say("mail.toPayEnds", { day: sale.ends }) },
+          ...links(say("mail.manage"), manage),
+        ],
+      };
+    const { pay } = sale;
     return {
       values: { title, amount },
       url: pay ?? undefined,

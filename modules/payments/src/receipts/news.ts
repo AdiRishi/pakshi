@@ -1,5 +1,4 @@
 import { type RecordName, records } from "@repo/data/contract";
-import { day } from "@repo/definition/values";
 import { nameWithOwner, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
@@ -23,10 +22,9 @@ import { runTheirs } from "../books/theirs.ts";
 import { orderMoney, type Payment as ShownPayment } from "../contract/index.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
-import { knownRenewal } from "../renewing/calendar.ts";
+import { endsUnpaid as graceEnds, knownRenewal } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { wayOf } from "../rules/by-hand.ts";
-import { graceDays } from "../rules/renewals.ts";
 import { endsUnpaid } from "../settling/order-changed.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
@@ -62,6 +60,7 @@ const News = Schema.Struct({
       terms: Schema.optionalKey(Schema.String),
       refunded: Schema.optionalKey(Schema.Int),
       first: Schema.optionalKey(Schema.Boolean),
+      due: Schema.optionalKey(Schema.Int),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
       disputed: Schema.optionalKey(Schema.Boolean),
       /** There never was any money. */
@@ -334,8 +333,24 @@ const sendEmail = Effect.fnUntraced(
       case "came_too_late":
         return yield* tell(lateEmail, { title, amount: money(back), document }, sending);
       case "payment_failed": {
-        if (!payment) return;
         const now = yield* Clock.currentTimeMillis;
+        if (one && news.details.due !== undefined) {
+          const ends = graceEnds(one);
+          if (collection !== "provider" || one.paidUntil !== news.details.due || now >= ends)
+            return;
+          return yield* tell(
+            failedEmail,
+            {
+              title,
+              amount: money(one.price),
+              providerRetry: true,
+              ends: on(ends),
+              manage,
+            },
+            sending,
+          );
+        }
+        if (!payment) return;
         // What it is for goes with the last day to pay it.
         const isOver =
           payment.goods === null && payment.heldUntil !== null && payment.heldUntil <= now;
@@ -343,7 +358,7 @@ const sendEmail = Effect.fnUntraced(
           title,
           amount: money(payment.amount),
           pay: payment.state === "open" && !isOver ? yield* payUrl(payment) : null,
-          ends: one && on(one.paidUntil + graceDays * day),
+          ends: one && on(graceEnds(one)),
           manage,
         };
         return yield* tell(failedEmail, failed, sending);
@@ -382,7 +397,7 @@ const sendEmail = Effect.fnUntraced(
           title,
           amount: money(payment.amount),
           due: on(one.paidUntil),
-          ends: on(one.paidUntil + graceDays * day),
+          ends: on(graceEnds(one)),
           pay: yield* payUrl(payment),
           manage,
         };

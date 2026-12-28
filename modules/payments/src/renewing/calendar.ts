@@ -60,22 +60,35 @@ export const noticeOf = ({ every, buyerPlace }: Pick<Subscription, "every" | "bu
   noticeFor(every, rulesOf(buyerPlace?.country ?? "").noticeOfYear);
 
 /** What happens next to a subscription. */
-export const stepOf = (one: Subscription, renewal: Effect.Success<ReturnType<typeof renewalOf>>) =>
-  one.scheduleCheck !== null && one.renews && one.replacedBy === null
-    ? null
-    : nextStep({
-        ...one,
-        // A dispute still waits for a decision, even if consent was lost.
-        renews: one.renews && (renewal.kind !== "held" || one.paused),
-        takesHours: renewal.kind === "automatic" ? renewal.takesHours : null,
-        notice: noticeOf(one),
-        isReplaced: one.replacedBy !== null,
-        isPaused: one.paused,
-        startsAt: one.state === "waiting" ? one.startsAt : null,
-      });
+export const stepOf = (
+  one: Subscription,
+  renewal: Effect.Success<ReturnType<typeof renewalOf>>,
+) => {
+  if (one.scheduleCheck !== null && one.renews && one.replacedBy === null)
+    return renewal.kind === "provider" && one.warns
+      ? ({ at: one.paidUntil - noticeOf(one), what: "warn" } as const)
+      : null;
+  return nextStep({
+    ...one,
+    // A dispute still waits for a decision, even if consent was lost.
+    renews: one.renews && (renewal.kind !== "held" || one.paused),
+    takesHours: renewal.kind === "automatic" ? renewal.takesHours : null,
+    notice: noticeOf(one),
+    isReplaced: one.replacedBy !== null,
+    isPaused: one.paused,
+    startsAt: one.state === "waiting" ? one.startsAt : null,
+  });
+};
 
 /** Later than anybody decides. `null` would mean that they own it for good. */
 const undecided = Date.UTC(9999, 0);
+
+/** When it is over if nobody pays for the next period. */
+export const endsUnpaid = ({
+  paidUntil,
+  owedSince,
+}: Pick<Subscription, "paidUntil" | "owedSince">) =>
+  Math.max(paidUntil, owedSince ?? 0) + graceDays * day;
 
 type Paid = Pick<
   Subscription,

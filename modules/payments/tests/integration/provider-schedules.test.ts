@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import {
   ProviderUnclear,
@@ -24,7 +24,7 @@ const paid = {
   reference: "payment-april",
 } as const;
 
-async function school() {
+async function school(onStart?: (id: string) => Promise<void>) {
   const bank = {
     series: new Map<string, Schedule>(),
     payments: new Map<number, ScheduledPayment>(),
@@ -42,6 +42,7 @@ async function school() {
     start: (schedule) =>
       Effect.gen(function* () {
         if (bank.refuseStart) return yield* new ProviderRefused({ message: "Mandate declined" });
+        if (onStart) yield* Effect.promise(() => onStart(schedule.id));
         bank.series.set(schedule.id, schedule);
         if (bank.loseStart) return yield* lost;
         return `series-${schedule.id}`;
@@ -169,13 +170,28 @@ it("keeps provider renewal on the original account even if Pakshi can charge the
 it("ends access after seven days without a paid provider invoice", async () => {
   const { site, bank, join } = await school();
   const plan = await join();
+  site.emails.length = 0;
   bank.payments.set(april, { state: "retrying" });
   await site.advanceTo(april + 7 * day - 1);
   expect(await site.has("asha", "videos")).toBe(true);
+  expect(site.emails).toHaveLength(1);
+  const retry = site.emails[0]?.text ?? "";
+  expect(retry).toContain("£12.00");
+  expect(retry).toMatch(/provider.*try.*again/iu);
+  expect(retry).toContain("17 April 2027");
+  expect(retry).toContain(plan.manageUrl);
+  expect(retry).not.toContain("/pakshi/pay/");
   await site.advanceTo(april + 7 * day);
   expect(await site.has("asha", "videos")).toBe(false);
   expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
   expect(await site.bank.charges()).toEqual([]);
+  expect(eventsOf(site).filter((name) => name.startsWith("subscription."))).toEqual([
+    "subscription.payment_failed",
+    "subscription.ended",
+  ]);
+  expect(site.emails.at(-1)?.subject).toContain("has ended");
+  const history = await site.staff("money.membership", { id: plan.id });
+  expect(history.story.at(-1)?.words).toContain("payment never came");
 });
 
 it("enrolls only the revised £120 annual agreement, with no local debit after a month", async () => {
@@ -289,3 +305,83 @@ it("rejects local pause and card replacement for a provider-managed subscription
   expect(asha.checkoutIn(await asha.send(plan.manageUrl, [["do", "card"]]))).toBeNull();
   expect(await asha.plans()).toMatchObject([{ renewal: "provider", pausedUntil: null }]);
 });
+
+it.each(["refund", "dispute"] as const)(
+  "keeps the same provider series when staff leave a partial %s in place",
+  async (why) => {
+    const { site, asha, bank, join } = await school();
+    await join();
+    const [payment] = await site.bank.payments();
+    if (!payment) throw new Error("Missing first payment");
+    await site.bank.takeBack(payment.reference, why, 200);
+    await site.advance(day);
+    const [alert] = await site.staff("money.alerts", {});
+    if (!alert) throw new Error("Missing adjustment");
+    await site.staff("money.solved", { about: alert.about });
+    bank.payments.set(april, paid);
+    await site.advanceTo(april + 1);
+    expect(bank.stopped.size).toBe(0);
+    expect(await asha.plans()).toMatchObject([
+      { renewal: "provider", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+    ]);
+    expect(eventsOf(site)).not.toContain("subscription.cancelled");
+  },
+);
+
+it("stops a provider series approved after cancellation even if the enrollment reply is lost", async () => {
+  let enrolling: string | undefined;
+  const accepted = Promise.withResolvers<void>();
+  const { site, asha, bank } = await school((id) => {
+    enrolling = id;
+    return accepted.promise;
+  });
+  bank.loseStart = true;
+  const joining = asha.buy(club);
+  const id = await vi.waitUntil(() => enrolling);
+  try {
+    await site.call("payments.cancel", { id }, { visitor: asha.visitor });
+    await site.job("payments.schedule", { id });
+  } finally {
+    accepted.resolve();
+  }
+  await joining;
+  await site.advance(day);
+  expect(bank.stopped.has(`series-${id}`)).toBe(true);
+  expect(await asha.plans()).toMatchObject([{ renewal: "off" }]);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(eventsOf(site).filter((event) => event === "subscription.cancelled")).toHaveLength(1);
+});
+
+it.each([
+  {
+    term: "annual",
+    offer: { ...club, every: "year", amount: 12_000 },
+    notice: at("2028-02-09T09:00"),
+    amount: "£120.00",
+  },
+  {
+    term: "introductory",
+    offer: { ...club, first: money(0) },
+    notice: at("2027-04-03T08:00"),
+    amount: "£12.00",
+  },
+] as const)(
+  "warns once before the next provider debit on an $term plan",
+  async ({ offer, notice, amount }) => {
+    const { site, asha } = await school();
+    await asha.buy(offer);
+    const [plan] = await asha.plans();
+    if (!plan) throw new Error("No subscription");
+    site.emails.length = 0;
+    site.sleepUntil(notice - 1);
+    await site.hourly();
+    expect(site.emails).toEqual([]);
+    await site.advanceTo(notice);
+    await site.job("payments.renew", { id: plan.id });
+    await site.settleDown();
+    expect(site.emails).toMatchObject([
+      { subject: expect.stringContaining(amount), text: expect.stringContaining(plan.manageUrl) },
+    ]);
+    expect(await site.bank.charges()).toEqual([]);
+  },
+);

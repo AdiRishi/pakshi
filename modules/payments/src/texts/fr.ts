@@ -190,6 +190,8 @@ export const fr = translation<typeof en>()({
   "mail.failedWhy": "Votre banque n'a pas payé {amount} pour « {title} ». Rien n'a été débité.",
   "mail.failedPlan":
     "Nous réessaierons dans les prochains jours. Sans paiement, cela se termine le {day}.",
+  "mail.providerRetry":
+    "Votre prestataire de paiement réessaiera de débiter votre carte dans les prochains jours.",
   "mail.failedSale":
     "Ce que nous gardions pour vous est de nouveau libre. Vous pouvez recommencer sur notre site.",
   "mail.chargeSoon": "Bientôt : {amount} pour {title}",

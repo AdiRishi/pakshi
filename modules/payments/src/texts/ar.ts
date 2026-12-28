@@ -179,6 +179,7 @@ export const ar = translation<typeof en>()({
   "mail.failed": "لم تنجح دفعتك: {title}",
   "mail.failedWhy": "لم يدفع مصرفك {amount} مقابل «{title}». لم يُخصم منك شيء.",
   "mail.failedPlan": "سنحاول مجددًا في الأيام القادمة. من دون دفع، ينتهي الاشتراك في {day}.",
+  "mail.providerRetry": "سيحاول مزود الدفع الخصم من بطاقتك مرة أخرى خلال الأيام المقبلة.",
   "mail.failedSale": "لم نعد نحجز لك ما طلبته. يمكنك البدء من جديد في موقعنا.",
   "mail.chargeSoon": "قريبًا: {amount} مقابل {title}",
   "mail.chargeSoonHeading": "دفعة قادمة",

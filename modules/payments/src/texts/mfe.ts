@@ -186,6 +186,8 @@ export const mfe = translation<typeof en>()({
   "mail.failed": "Ou peyman pa finn marse: {title}",
   "mail.failedWhy": 'Ou labank pa finn pey {amount} pou "{title}". Nou pa finn pran okenn larzan.',
   "mail.failedPlan": "Nou pou sey ankor dan bann prosin zour. San enn peyman, li fini le {day}.",
+  "mail.providerRetry":
+    "Fourniser peyman pou sey pran peyman lor ou kart ankor dan bann prosin zour.",
   "mail.failedSale":
     "Seki nou ti pe garde pou ou finn vinn lib ankor. Ou kapav rekoumans lor nou sit.",
   "mail.chargeSoon": "Biento: {amount} pou {title}",

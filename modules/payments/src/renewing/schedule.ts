@@ -14,10 +14,11 @@ import {
 } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
-import { graceDays } from "../rules/renewals.ts";
 import { receive } from "../settling/settle.ts";
-import { awaitingCancellation, mustStopSchedule } from "./calendar.ts";
+import { awaitingCancellation, endsUnpaid, mustStopSchedule } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
+import { endNow } from "./over.ts";
+import { saveSubscription } from "./saving.ts";
 import { stopRenewing } from "./stop.ts";
 
 const unresolved = (message: string) => new ProviderUnclear({ message, keyRefused: false });
@@ -61,7 +62,7 @@ const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscripti
   if (reference !== null && current.reference !== reference)
     return yield* unresolved("The provider returned a different schedule.");
 
-  const expired = now >= paidUntil + graceDays * day && current.payment?.state !== "paid";
+  const expired = now >= endsUnpaid(one) && current.payment?.state !== "paid";
   if (current.state === "stopped" || (!expired && !mustStopSchedule(one))) return current;
   yield* schedules.stop(current.reference);
   const confirmed = yield* schedules.read({ ...query, reference: current.reference });
@@ -132,7 +133,7 @@ const applyObservation = Effect.fnUntraced(function* (
   found: ScheduleStanding | null,
   refusal?: string,
 ) {
-  const { subscriptions, solved, alertStaff } = yield* Books;
+  const { subscriptions, solved, alertStaff, note } = yield* Books;
   const { id } = one;
   const now = yield* Clock.currentTimeMillis;
   const current = yield* subscriptions.one(id);
@@ -149,17 +150,26 @@ const applyObservation = Effect.fnUntraced(function* (
     );
   else yield* solved(`schedule:${id}`);
   if (found && found.reference !== one.scheduleReference)
-    yield* subscriptions.update(id, { scheduleReference: found.reference });
+    yield* saveSubscription(id, { scheduleReference: found.reference });
   const invoice = found?.payment;
   if (found && invoice?.state === "paid") {
     yield* credit(one, found.reference, invoice);
     if (!mustStopSchedule(one)) return yield* checkAgain(id, now);
   }
-  if (invoice?.state === "retrying" && one.failedAt === null)
+  if (invoice?.state === "retrying" && one.failedAt === null && !mustStopSchedule(one)) {
+    const about = { subscription: id };
     yield* subscriptions.update(id, { failedAt: now });
+    yield* note(about, { _tag: "not_paid", reason: { because: "declined", said: null } });
+    yield* announce("payment_failed", [id, one.paidUntil], about, {
+      first: true,
+      due: one.paidUntil,
+    });
+  }
   if (!found || (found.state === "stopped" && invoice?.state !== "processing")) {
     yield* subscriptions.update(id, { scheduleCheck: null });
     if (one.state === "active" && one.replacedBy === null) {
+      if (!mustStopSchedule(one) && now >= endsUnpaid(one))
+        return yield* endNow(one, "payment_failed");
       if (one.renews) yield* stopRenewing(one);
       yield* announce("cancelled", [id, "provider"], { subscription: id });
     }
@@ -180,7 +190,14 @@ export const reconcileSchedule = Effect.fn("payments.reconcileSchedule")(functio
     Effect.catchTag("ProviderUnclear", (error) =>
       transaction(
         Effect.gen(function* () {
-          if ((yield* subscriptions.one(id))?.version !== one.version) return;
+          const current = yield* subscriptions.one(id);
+          if (!current) return;
+          if (current.version !== one.version) {
+            // Cancellation can observe no series before the provider accepts an in-flight enrollment.
+            if (one.scheduleReference === null || current.scheduleCheck !== null)
+              yield* checkAgain(id, yield* Clock.currentTimeMillis);
+            return;
+          }
           yield* alertStaff(
             `schedule:${id}`,
             { subscription: id },
