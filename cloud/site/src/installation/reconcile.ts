@@ -14,7 +14,7 @@ import { tellLimits } from "./limits";
 import { olderThanCloudflare, writeDown } from "./write-down";
 
 export const runtimeMismatch =
-  'The Runtime does not match the live release. Choose "Make it as recorded" to restore the recorded deployment.';
+  'The Runtime doesn\'t match the live release. Choose "Apply the site record" to deploy the recorded release again.';
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */
 async function compare() {
@@ -119,7 +119,7 @@ export async function markDifferences() {
       ({ id, things }) =>
         [
           id,
-          `Cloudflare doesn't have its ${things.join(", ")}. "Make them again" does that, without the data that was there.`,
+          `Something this site needs is missing on Cloudflare: ${things.join(", ")}. "Apply the site record" creates what is missing. It doesn't bring back lost data.`,
         ] as const,
     ),
   ]);

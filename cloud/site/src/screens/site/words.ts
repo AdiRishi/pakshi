@@ -81,14 +81,14 @@ export const words = inLanguages({
     dontPublish: "Don't publish it",
     trouble: "Pakshi can't update this site now",
     troubleFor: "Ask an administrator to look at it.",
-    keepLive: "Keep what visitors get",
-    keepLiveAsk: (site: string) => `Keep ${site} as it is and update its record?`,
+    keepLive: "Keep the live version",
+    keepLiveAsk: (site: string) => `Keep the live version of ${site}?`,
     keepLiveWhy:
-      "Pakshi updates the record to match what is online now. Nothing changes for visitors.",
-    makeAgain: "Make it as recorded",
-    makeAgainAsk: (site: string) => `Change ${site} to match its record?`,
+      "Pakshi updates the site's record to match what is online now. Nothing changes for visitors.",
+    makeAgain: "Apply the site record",
+    makeAgainAsk: (site: string) => `Apply the record of ${site}?`,
     makeAgainWhy:
-      "Pakshi changes the live site and creates anything that is missing. If visitors have a newer release, the recorded one replaces it. If the record has no release or says offline, the site goes offline.",
+      "Pakshi changes the site to match its record. If visitors have a newer release, the recorded one replaces it. If the record has no release or says offline, the site goes offline. Pakshi also creates what is missing on Cloudflare. This doesn't bring back lost data.",
     needsOwner: "Studio needs an owner",
     needsOwnerWhy:
       "Visitors can use the site, but nobody can change its content. This message stays until somebody opens the owner link.",
@@ -307,14 +307,14 @@ export const words = inLanguages({
     dontPublish: "Ne pas le publier",
     trouble: "Pakshi ne peut pas mettre à jour ce site maintenant",
     troubleFor: "Demandez à un administrateur de regarder.",
-    keepLive: "Garder ce que les visiteurs ont",
-    keepLiveAsk: (site) => `Garder ${site} tel quel et mettre à jour sa fiche ?`,
+    keepLive: "Garder la version en ligne",
+    keepLiveAsk: (site) => `Garder la version en ligne de ${site} ?`,
     keepLiveWhy:
-      "Pakshi met à jour la fiche selon ce qui est en ligne maintenant. Rien ne change pour les visiteurs.",
-    makeAgain: "Suivre la fiche",
-    makeAgainAsk: (site) => `Modifier ${site} pour suivre sa fiche ?`,
+      "Pakshi met à jour la fiche du site selon ce qui est en ligne maintenant. Rien ne change pour les visiteurs.",
+    makeAgain: "Appliquer la fiche du site",
+    makeAgainAsk: (site) => `Appliquer la fiche de ${site} ?`,
     makeAgainWhy:
-      "Pakshi modifie le site en ligne et crée ce qui manque. Si les visiteurs ont une version plus récente, celle de la fiche la remplace. Si la fiche n'a aucune version ou dit hors ligne, le site est mis hors ligne.",
+      "Pakshi modifie le site pour suivre sa fiche. Si les visiteurs ont une version plus récente, celle de la fiche la remplace. Si la fiche n'a aucune version ou dit hors ligne, le site est mis hors ligne. Pakshi crée aussi ce qui manque chez Cloudflare. Les données perdues ne reviennent pas.",
     needsOwner: "Studio a besoin d'un propriétaire",
     needsOwnerWhy:
       "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
