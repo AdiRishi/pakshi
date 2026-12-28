@@ -19,7 +19,7 @@ function arrival({ headers, url }: Request) {
       referring && /^https?:$/u.test(referring.protocol) && !/^[\d.]+$|:/u.test(website)
         ? website
         : "",
-    country,
+    country: country === "XX" ? "" : country,
   };
 }
 

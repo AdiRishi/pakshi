@@ -101,3 +101,11 @@ it("skips prefetches and data requests but counts local documents in the simulat
     { input: { page: "/fr/invitation/…", arrival: null } },
   ]);
 });
+
+it("keeps an arrival without assigning Cloudflare's unknown country code to a country", async () => {
+  const { open, views } = openSchool();
+  await open({ ...documentHeaders, Referer: "https://news.example/", "CF-IPCountry": "XX" });
+  expect(await views()).toMatchObject([
+    { input: { arrival: { website: "news.example", country: "" } } },
+  ]);
+});
