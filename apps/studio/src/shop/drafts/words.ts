@@ -11,6 +11,9 @@ export const words = inLanguages({
     help: "Saving reserves stock and checks the price. The buyer hears nothing until you confirm the order.",
     expired:
       "The stock hold expired. Save the draft again to check availability and reserve the items.",
+    linkExpired:
+      "The payment link expired with the stock hold. Renew the hold and review the quote before sending a new link.",
+    expiredQuote: "Expired quote",
     renew: "Renew hold",
     cancel: "Cancel draft",
     cancelWhy: "This releases the stock and ends the draft.",
@@ -71,12 +74,15 @@ export const words = inLanguages({
     draft: "Brouillon de commande",
     edit: "Modifier le brouillon",
     hold: "Enregistrer et réserver le stock",
-    held: (until) => `Stock réservé jusqu’au ${until}`,
+    held: (until) => `Fin de la réservation · ${until}`,
     saved: "Brouillon enregistré",
     recovered: "Le premier enregistrement a abouti. Vérifiez le brouillon avant de le modifier.",
     help: "L’enregistrement réserve le stock et vérifie le prix. L’acheteur ne reçoit rien avant votre confirmation.",
     expired:
       "La réservation a expiré. Enregistrez le brouillon à nouveau pour vérifier et réserver les articles.",
+    linkExpired:
+      "Le lien de paiement et la réservation ont expiré. Renouvelez la réservation et vérifiez le devis avant d’envoyer un nouveau lien.",
+    expiredQuote: "Devis expiré",
     renew: "Renouveler la réservation",
     cancel: "Annuler le brouillon",
     cancelWhy: "Le stock sera libéré et le brouillon annulé.",

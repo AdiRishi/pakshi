@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, openStudio, staff } from "./school";
+import { addJumper, advanceTo, openStudio, staff } from "./school";
 
 async function prepareDraft(productName: string, buyer: string) {
   const page = await openStudio({ width: 390, height: 844 });
@@ -97,4 +97,38 @@ it("compares the promised and current stock dates for just the units on preorder
   await expect(page.getByText(/Now.*2 of 3 on preorder/u)).toContainText("17 Mar");
   await expect(page.getByText("The total is still £57.95.", { exact: false })).toBeVisible();
   await expect(page.getByText("New total")).toHaveCount(0);
+});
+
+it("retires an expired payment link before issuing another one on fresh review", async () => {
+  await addJumper("Raincoat", 2);
+  const page = await prepareDraft("Raincoat", "Cora Ward");
+  const save = page.getByRole("button", { name: "Save and hold stock" });
+  const review = page.getByRole("link", { name: "Review payment link" });
+  const send = page.getByRole("button", { name: "Send link for £21.95" });
+  const checkout = page.getByRole("link", { name: "View buyer checkout" });
+  const copy = page.getByRole("button", { name: "Copy payment link" });
+  await save.click();
+  await review.click();
+  await send.click();
+  const original = await checkout.getAttribute("href");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => navigator.clipboard.writeText("Keep this note"));
+  await advanceTo(new Date(Date.now() + 41 * 60_000));
+  await copy.click();
+  await expect(page.getByText(/The payment link expired/u)).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Keep this note");
+  await expect(checkout).toHaveCount(0);
+  await expect(copy).toHaveCount(0);
+  await expect(page.getByText("Due today")).toHaveCount(0);
+  await page.getByRole("link", { name: "Renew hold" }).press("Enter");
+  await save.press("Enter");
+  await expect(review).toBeVisible();
+  await expect(copy).toHaveCount(0);
+  await review.press("Enter");
+  await send.press("Enter");
+  await expect(checkout).toBeVisible();
+  const next = await checkout.getAttribute("href");
+  expect(next).not.toBe(original);
+  await copy.click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(next);
 });

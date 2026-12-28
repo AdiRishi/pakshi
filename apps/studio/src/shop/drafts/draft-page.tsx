@@ -1,22 +1,24 @@
 import { describeThing } from "@repo/definition/values";
 import {
   Button,
-  CopyButton,
   Loaded,
   Mark,
   Notice,
   Section,
   StepForm,
+  toast,
   useForm,
   useFormat,
+  useUi,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { ExternalLink, Pencil } from "lucide-react";
+import { Copy, ExternalLink, Pencil } from "lucide-react";
 
 import { ask, type Answer } from "../../api.ts";
 import { Anchor } from "../../components/anchor.tsx";
 import { useWords } from "../../i18n/words.ts";
+import { MayBePaid } from "../../money/may-be-paid.tsx";
 import { useMoney } from "../../money/names.ts";
 import { Page } from "../../shell/page.tsx";
 import { useCountryName } from "../countries.ts";
@@ -129,7 +131,17 @@ function Lines({ quote, saved }: { quote: Quote; saved?: Quote }) {
   );
 }
 
-function Amounts({ quote, cash, saved }: { quote: Quote; cash: boolean; saved?: Quote }) {
+function Amounts({
+  quote,
+  cash,
+  saved,
+  expired = false,
+}: {
+  quote: Quote;
+  cash: boolean;
+  saved?: Quote;
+  expired?: boolean;
+}) {
   const text = useWords(words);
   const order = useWords(orderWords);
   const row = (
@@ -164,8 +176,8 @@ function Amounts({ quote, cash, saved }: { quote: Quote; cash: boolean; saved?: 
         saved?.total,
         true,
       )}
-      {row(text.today, quote.dueNow, saved?.dueNow)}
-      {row(cash ? text.door : text.later, quote.dueLater, saved?.dueLater)}
+      {!expired && row(text.today, quote.dueNow, saved?.dueNow)}
+      {!expired && row(cash ? text.door : text.later, quote.dueLater, saved?.dueLater)}
     </dl>
   );
 }
@@ -173,7 +185,8 @@ function Amounts({ quote, cash, saved }: { quote: Quote; cash: boolean; saved?: 
 function Hold({ draft }: { draft: Draft }) {
   const { momentInside } = useFormat();
   const text = useWords(words);
-  if (draft.state === "expired") return <Notice tone="waiting">{text.expired}</Notice>;
+  if (draft.state === "expired")
+    return <Notice tone="waiting">{draft.payment ? text.linkExpired : text.expired}</Notice>;
   if (draft.heldUntil === null || draft.state === "cancelled") return null;
   return (
     <Mark tone="good">
@@ -186,22 +199,33 @@ function Hold({ draft }: { draft: Draft }) {
 
 export function DraftPage() {
   const { id } = getRouteApi("/studio/orders/drafts/$id").useParams();
+  const { texts } = useUi();
   const draft = useQuery({
     ...ask("orders.draft", { id }),
-    refetchInterval: ({ state: { data } }) =>
-      data?.state === "held" || data?.state === "submitted" ? 15_000 : false,
+    refetchInterval: ({ state: { data } }) => {
+      if (data?.state !== "held" && data?.state !== "submitted") return false;
+      const remaining = data.heldUntil === null ? 0 : data.heldUntil - Date.now();
+      return remaining > 0 ? Math.min(remaining, 15_000) : 15_000;
+    },
   });
-  return <Loaded from={draft}>{(saved) => <Summary draft={saved} />}</Loaded>;
+  const copy = async (url: string) => {
+    const { data } = await draft.refetch({ throwOnError: true });
+    if (data?.url !== url) return;
+    await navigator.clipboard.writeText(url);
+    toast.success(texts.copied);
+  };
+  return <Loaded from={draft}>{(saved) => <Summary draft={saved} copy={copy} />}</Loaded>;
 }
 
-function Summary({ draft }: { draft: Draft }) {
+function Summary({ draft, copy }: { draft: Draft; copy: (url: string) => Promise<void> }) {
   const text = useWords(words);
   const order = useWords(orderWords);
   const back = useOrdersBack();
   const call = useOrderCall();
   const { state, id, revision, url, quote } = draft;
   const cash = draft.payBy === "cash";
-  const shared = state === "submitted";
+  const shared = state === "submitted" && url !== null;
+  const checking = state === "submitted" && url === null;
   const editable = state === "held" || state === "expired";
   if (state === "placed") return <Navigate to="/orders/$order" params={{ order: id }} replace />;
   return (
@@ -221,7 +245,7 @@ function Summary({ draft }: { draft: Draft }) {
           : []
       }
       more={
-        state === "cancelled"
+        state === "cancelled" || checking
           ? []
           : [
               [
@@ -243,16 +267,16 @@ function Summary({ draft }: { draft: Draft }) {
       aside={
         <>
           <Customer draft={draft} />
-          {state !== "cancelled" && (
-            <Section title={text.quote}>
-              <Amounts quote={quote} cash={cash} />
+          {state !== "cancelled" && !checking && (
+            <Section title={state === "expired" ? text.expiredQuote : text.quote}>
+              <Amounts quote={quote} cash={cash} expired={state === "expired"} />
             </Section>
           )}
         </>
       }
     >
       {shared && <Notice tone="good">{text.waiting(draft.email)}</Notice>}
-      <Hold draft={draft} />
+      {checking ? <MayBePaid payment={draft.payment} /> : <Hold draft={draft} />}
       <Lines quote={quote} />
       {editable && (
         <Section title={text.terms}>
@@ -275,14 +299,20 @@ function Summary({ draft }: { draft: Draft }) {
           </div>
         </Section>
       )}
-      {shared && url && (
+      {shared && (
         <div className="flex flex-wrap items-center gap-3">
           <Button
             icon={<ExternalLink aria-hidden />}
             label={text.open}
             link={<Anchor href={url} target="_blank" />}
           />
-          <CopyButton text={url} label={text.copy} />
+          <Button
+            icon={<Copy aria-hidden />}
+            variant="quiet"
+            isIconOnly
+            label={text.copy}
+            onAction={() => copy(url)}
+          />
         </div>
       )}
     </Page>
