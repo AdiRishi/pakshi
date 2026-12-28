@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -17,11 +18,13 @@ const askFor = (...answers: readonly (() => Response)[]) => {
   });
   return Effect.gen(function* () {
     const asking = yield* Effect.forkChild(Effect.result(calls.knownFiles(["one", "two"])));
-    while (!asking.pollUnsafe()) {
+    while (!asking.pollUnsafe() && (yield* Clock.currentTimeMillis) < 121_000) {
       yield* Effect.promise(() => new Promise(setImmediate));
-      yield* TestClock.adjust("250 millis");
+      if (!asking.pollUnsafe()) yield* TestClock.adjust("250 millis");
     }
-    return yield* Fiber.join(asking);
+    if (!asking.pollUnsafe())
+      throw new Error("The Runtime still has not answered after two minutes.");
+    return { result: yield* Fiber.join(asking), elapsed: yield* Clock.currentTimeMillis };
   }).pipe(
     Effect.provide([FetchHttpClient.layer, TestClock.layer()]),
     Effect.provideService(FetchHttpClient.Fetch, answer),
@@ -35,11 +38,16 @@ it("asks again while an older Runtime answers, which doesn't know the call", asy
   const cloudflares = () => new Response("<html>", { status: 500 });
   const files = [{ key: "one", bytes: 5, sha256: null }];
   const newer = () => Response.json(files);
-  expect(await askFor(older, cloudflares, newer)).toMatchObject({ success: files });
+  const { result, elapsed } = await askFor(older, cloudflares, newer);
+  expect(result).toMatchObject({ success: files });
+  expect(elapsed).toBeGreaterThan(0);
 });
 
-it("gives up after a while if only an older Runtime answers", async () => {
-  expect(await askFor(older)).toMatchObject({
+it("reports the last HTTP error after two minutes of trying an older Runtime", async () => {
+  const { result, elapsed } = await askFor(older);
+  expect(elapsed).toBeGreaterThanOrEqual(120_000);
+  expect(elapsed).toBeLessThan(121_000);
+  expect(result).toMatchObject({
     failure: { _tag: "NoAnswer", last: "HTTP 404" },
   });
 });
@@ -47,9 +55,11 @@ it("gives up after a while if only an older Runtime answers", async () => {
 it("says at once why the Runtime refused or failed", async () => {
   const refusing = () => Response.json({ refused: "There is no room." }, { status: 422 });
   expect(await askFor(refusing)).toMatchObject({
-    failure: { _tag: "DefinitionRefused", reason: "There is no room." },
+    elapsed: 0,
+    result: { failure: { _tag: "DefinitionRefused", reason: "There is no room." } },
   });
   expect(await askFor(() => new Response("It broke.", { status: 500 }))).toMatchObject({
-    failure: { _tag: "RuntimeFailed", detail: "It broke." },
+    elapsed: 0,
+    result: { failure: { _tag: "RuntimeFailed", detail: "It broke." } },
   });
 });
