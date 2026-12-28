@@ -14,7 +14,7 @@ import {
   type Subscription,
 } from "../books/rows.ts";
 import { buyerOf, newPlanOf, runningPlansOf } from "../books/running-plans.ts";
-import type { SavedMethod } from "../provider/index.ts";
+import type { ProviderSchedules, SavedMethod } from "../provider/index.ts";
 import { giveBack } from "../refunding/give-back.ts";
 import { take, totalOf } from "../rules/money.ts";
 import { wantsWarning } from "../rules/renewals.ts";
@@ -34,6 +34,7 @@ export interface Collector {
   readonly account: string;
   readonly method: SavedMethod | null;
   readonly approvedBy: string | null;
+  readonly schedules?: ProviderSchedules;
 }
 
 /** Moves what unused time was worth from the payment that brought it to the one that uses it. */
@@ -115,6 +116,19 @@ export const beginPlan = Effect.fnUntraced(function* (
 
   const { waits } = deal;
   const paid = deal.due + deal.stops.reduce((sum, { credit }) => sum + credit, 0);
+  const renews = yield* mayRenew(payment, collector);
+  const schedule =
+    renews &&
+    !waits &&
+    payment.times === null &&
+    collector?.method &&
+    collector.schedules?.supports({
+      amount: { minorUnits: payment.price, currency: payment.currency },
+      every: payment.every,
+      method: collector.method,
+    })
+      ? collector.schedules
+      : null;
   const subscription: Subscription = {
     id: yield* nameFor("subscription", payment.terms),
     extension: payment.extension,
@@ -137,10 +151,13 @@ export const beginPlan = Effect.fnUntraced(function* (
     language: payment.language,
     returnTo: payment.returnTo,
     state: waits ? "waiting" : "active",
-    renews: yield* mayRenew(payment, collector),
+    renews,
+    scheduleZone: schedule ? (schedule.timeZone ?? (yield* siteTimeZone)) : null,
+    scheduleReference: null,
+    scheduleCheck: schedule ? now : null,
     startsAt: deal.starts,
-    countedFrom: waits ? deal.starts : deal.calendar.from,
-    periods: waits ? 0 : deal.calendar.periods,
+    countedFrom: schedule ? deal.until : waits ? deal.starts : deal.calendar.from,
+    periods: waits || schedule ? 0 : deal.calendar.periods,
     paidFrom: deal.starts,
     paidUntil: waits ? deal.starts : deal.until,
     lastPayment: waits ? null : payment.id,

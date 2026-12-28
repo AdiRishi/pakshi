@@ -174,9 +174,11 @@ const renews = (
   const part = parts && { paid: String(parts.paid), times: String(parts.of) };
   if (parts && parts.paid >= parts.of) return say("mail.lastPart", { times: String(parts.of) });
   if (collection === "off") return say("lasts", { day: on });
+  if (collection === "stopping" || collection === "enrolling")
+    return `${say("lasts", { day: on })} ${say(collection)}`;
   if (collection === "held") return say("mail.held", { day: on });
   const next =
-    collection === "automatic"
+    collection === "automatic" || collection === "provider"
       ? say("mail.renews", { amount, every: forVisitors.said(every), day: on })
       : say("mail.renewsByLink", { amount, day: on });
   return part ? `${say("mail.part", part)} ${next}` : next;

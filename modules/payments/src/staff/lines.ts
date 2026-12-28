@@ -122,7 +122,7 @@ export const heldMemberships = Effect.gen(function* () {
     const terms = yield* automaticRenewals(name, currency);
     if (terms) automatic.push({ currency, name, account: terms.account, most: terms.most });
   }
-  return sql`(${subscriptions.withoutApproval} AND EXISTS (
+  return sql`(schedule_zone IS NULL AND ${subscriptions.withoutApproval} AND EXISTS (
     SELECT 1 FROM json_each(${JSON.stringify(automatic)})
     WHERE value ->> 'currency' = currency AND value ->> 'name' = provider
       AND (value ->> 'account' IS NULL OR value ->> 'account' = account)

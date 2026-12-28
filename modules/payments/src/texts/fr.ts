@@ -121,6 +121,8 @@ export const fr = translation<typeof en>()({
   stopWhyPaused:
     "Si vous l'arrêtez, rien d'autre n'est débité. Il vous reste le temps que vous avez payé, du {from} au {day}.",
   keep: "Le garder finalement",
+  enrolling: "Le prestataire de paiement doit encore confirmer le renouvellement automatique.",
+  stopping: "Le prestataire de paiement doit encore confirmer l'annulation.",
   held: "Le renouvellement automatique est suspendu. Seul l'acheteur peut autoriser de nouveaux débits.",
   authorize: "Autoriser le renouvellement automatique à {amount} {every}",
   card: "Utiliser une autre carte",

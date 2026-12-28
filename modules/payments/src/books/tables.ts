@@ -78,11 +78,11 @@ export const migrations: Migrations = [
 
     `CREATE TABLE payments_attempts (
       id TEXT PRIMARY KEY, payment_id TEXT, subscription_id TEXT,
-      kind TEXT NOT NULL CHECK (kind IN ('checkout', 'charge', 'card')), number INTEGER NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('checkout', 'charge', 'card', 'scheduled')), number INTEGER NOT NULL,
       provider TEXT NOT NULL, account TEXT NOT NULL,
       amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL, asked TEXT NOT NULL, deal TEXT,
       terms TEXT,
-      agreement_after INTEGER CHECK (agreement_after IS NULL OR (agreement_after >= 0 AND kind <> 'charge')),
+      agreement_after INTEGER CHECK (agreement_after IS NULL OR (agreement_after >= 0 AND kind IN ('checkout', 'card'))),
       state TEXT NOT NULL
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),
       theirs TEXT, reference TEXT,
@@ -118,6 +118,7 @@ export const migrations: Migrations = [
       failed_at INTEGER, failures INTEGER NOT NULL DEFAULT 0, reminders INTEGER NOT NULL DEFAULT 0,
       needs_buyer INTEGER NOT NULL DEFAULT 0,
       approved_by TEXT REFERENCES payments_attempts(id) CHECK (approved_by IS NULL OR method IS NOT NULL),
+      schedule_zone TEXT, schedule_reference TEXT, schedule_check INTEGER,
       replaced_by TEXT, changing TEXT,
       ended_because TEXT CHECK (ended_because IN ('refunded', 'not_renewed', 'payment_failed',
         'removed')),
@@ -127,6 +128,8 @@ export const migrations: Migrations = [
       owed_since INTEGER, name_is_given INTEGER NOT NULL DEFAULT 0,
       times INTEGER CHECK (times >= 2), times_paid INTEGER NOT NULL DEFAULT 0,
       warns INTEGER NOT NULL DEFAULT 0, paused_until INTEGER, once TEXT,
+      CHECK (schedule_zone IS NOT NULL OR (schedule_reference IS NULL AND schedule_check IS NULL)),
+      CHECK (schedule_check IS NULL OR (provider IS NOT NULL AND account IS NOT NULL AND method IS NOT NULL)),
       CHECK ((state = 'ended') = (ended_because IS NOT NULL))) STRICT`,
     `CREATE INDEX payments_subscriptions_account ON payments_subscriptions (account_id)`,
     `CREATE INDEX payments_subscriptions_email ON payments_subscriptions (lower(buyer_email))`,
@@ -141,6 +144,11 @@ export const migrations: Migrations = [
       WHERE replaced_by IS NOT NULL`,
     `CREATE INDEX payments_subscriptions_due ON payments_subscriptions (next_at)
       WHERE next_at IS NOT NULL`,
+
+    `CREATE INDEX payments_schedules_due ON payments_subscriptions (schedule_check)
+      WHERE schedule_check IS NOT NULL`,
+    `CREATE UNIQUE INDEX payments_provider_schedule ON payments_subscriptions (provider, account, schedule_reference)
+      WHERE schedule_reference IS NOT NULL`,
 
     `CREATE TABLE payments_cards (
       method TEXT NOT NULL, provider TEXT NOT NULL, account TEXT NOT NULL,

@@ -13,6 +13,7 @@ import {
   noticeJob,
   remindJob,
   renewJob,
+  scheduleJob,
   sendRefundJob,
   settleJob,
 } from "../jobs.ts";
@@ -41,6 +42,10 @@ export const sweep = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   const due = [
     [settleJob, sql`SELECT id FROM payments_attempts WHERE look_at <= ${now} LIMIT ${atOnce}`],
+    [
+      scheduleJob,
+      sql`SELECT id FROM payments_subscriptions WHERE schedule_check <= ${now} LIMIT ${atOnce}`,
+    ],
     [renewJob, sql`SELECT id FROM payments_subscriptions WHERE next_at <= ${now} LIMIT ${atOnce}`],
     [sendRefundJob, sql`SELECT id FROM payments_refunds WHERE look_at <= ${now} LIMIT ${atOnce}`],
     [remindJob, sql`SELECT id FROM payments WHERE remind_at <= ${now} LIMIT ${atOnce}`],
@@ -108,7 +113,7 @@ const lookAtMoved = Effect.gen(function* () {
     if (provider._tag === "None") continue;
     const { sql, subscriptions } = yield* Books;
     const moved = yield* subscriptions.find(sql`state = 'active' AND renews = 1
-      AND method IS NOT NULL AND replaced_by IS NULL AND currency = ${currency} AND reminders = 0
+      AND schedule_zone IS NULL AND method IS NOT NULL AND replaced_by IS NULL AND currency = ${currency} AND reminders = 0
       AND (provider <> ${name} OR account <> ${provider.value.account})
       AND next_at > paid_until - ${remindsBefore}`);
     for (const one of moved.slice(0, atOnce)) yield* transaction(saveSubscription(one.id, {}));
@@ -124,17 +129,21 @@ const forgetCards = Effect.gen(function* () {
     const unused = yield* readMethods(sql`SELECT method, method AS card FROM payments_cards c
       WHERE provider = ${name} AND account = ${provider.account}
         AND NOT EXISTS (SELECT 1 FROM payments_subscriptions s
-          WHERE s.method = c.method AND s.state IN ('active', 'waiting')
-            AND (s.times IS NULL OR s.times_paid < s.times))
+          WHERE s.method = c.method AND s.provider = c.provider AND s.account = c.account
+            AND (s.schedule_check IS NOT NULL OR (s.state IN ('active', 'waiting')
+              AND (s.times IS NULL OR s.times_paid < s.times))))
       LIMIT ${atOnce}`);
     for (const { method, card } of unused) {
       yield* provider.forget(card);
       yield* transaction(
         Effect.gen(function* () {
-          yield* subscriptions.updateAll(sql`method = ${method}`, {
-            method: null,
-            approvedBy: null,
-          });
+          yield* subscriptions.updateAll(
+            sql`method = ${method} AND provider = ${name} AND account = ${provider.account}`,
+            {
+              method: null,
+              approvedBy: null,
+            },
+          );
           yield* sql`DELETE FROM payments_cards WHERE method = ${method} AND provider = ${name}
             AND account = ${provider.account}`;
         }),

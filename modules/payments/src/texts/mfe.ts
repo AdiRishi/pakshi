@@ -120,6 +120,8 @@ export const mfe = translation<typeof en>()({
   stopWhyPaused:
     "Si ou aret li, nou pa pran nanye ankor. Letan ki ou finn peye res pou ou, depi {from} ziska {day}.",
   keep: "Gard li finalman",
+  enrolling: "Fourniser peyman bizin ankor konfirme ki renouvleman pou otomatik.",
+  stopping: "Fourniser peyman bizin ankor konfirme ki li finn anil renouvleman.",
   held: "Renouvleman otomatik an atant. Zis dimounn ki finn aste kapav donn so lakor pou prosin peyman.",
   authorize: "Otorize pou renouvle otomatikman pou {amount} {every}",
   card: "Servi enn lot kart",

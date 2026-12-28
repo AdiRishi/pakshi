@@ -52,6 +52,7 @@ import {
   noticeJob,
   remindJob,
   renewJob,
+  scheduleJob,
   sendRefundJob,
   settleJob,
   sweepJob,
@@ -80,6 +81,7 @@ import { closeForRecords, whenPaidFor } from "./refunding/for-records.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
 import { doWhatIsDue } from "./renewing/due.ts";
+import { reconcileSchedule } from "./renewing/schedule.ts";
 import { settle } from "./settling/settle.ts";
 import { moneyAbout } from "./staff/about.ts";
 import { findAttention, findWaiting, listAlerts, markSolved } from "./staff/alerts.ts";
@@ -260,6 +262,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     things: { payment: paymentThing, subscription: subscriptionThing },
     jobs: [
       doing(settleJob, ({ id }) => Effect.asVoid(settle(id, { scheduled: true }))),
+      doing(scheduleJob, ({ id }) => reconcileSchedule(id)),
       doing(renewJob, ({ id }) => untilAnswered(doWhatIsDue(id))),
       doing(sendRefundJob, ({ id }) => sendRefund(id)),
       doing(takenBackJob, ({ id }) => untilAnswered(lookAtTakenBack(id))),

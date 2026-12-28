@@ -113,6 +113,8 @@ export const en = {
   stopWhyPaused:
     "If you stop it, nothing more is charged. You still have the time that you paid for, from {from} to {day}.",
   keep: "Keep it after all",
+  enrolling: "The payment provider has yet to confirm automatic renewal.",
+  stopping: "The payment provider has yet to confirm cancellation.",
   held: "Automatic renewal is on hold. Only the buyer can authorize future charges.",
   authorize: "Authorize automatic renewal at {amount} {every}",
   card: "Use another card",

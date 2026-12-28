@@ -10,10 +10,20 @@ import { graceDays, isPaidUp, nextStep, noticeFor } from "../rules/renewals.ts";
 
 const byLink = { kind: "by_link" } as const;
 
+export const mustStopSchedule = (one: Subscription) =>
+  !one.renews || one.state !== "active" || one.replacedBy !== null || one.paused || one.needsBuyer;
+
 /** Only the buyer can authorize the next debit. A bank statement proves payment for one period. */
 export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
+  if (one.scheduleCheck !== null) {
+    if (mustStopSchedule(one)) return { kind: "stopping" } as const;
+    return one.scheduleReference === null
+      ? ({ kind: "enrolling" } as const)
+      : ({ kind: "provider" } as const);
+  }
   if (isPaidUp(one)) return { kind: "paid" } as const;
-  if (!one.renews || one.replacedBy !== null) return { kind: "off" } as const;
+  if (!one.renews || one.replacedBy !== null || one.scheduleZone !== null)
+    return { kind: "off" } as const;
   if (!one.method) return byLink;
   const name = yield* providerNameFor(one.currency);
   if (name !== one.provider) return byLink;
@@ -43,16 +53,18 @@ export const noticeOf = ({ every, buyerPlace }: Pick<Subscription, "every" | "bu
 
 /** What happens next to a subscription. */
 export const stepOf = (one: Subscription, renewal: Effect.Success<ReturnType<typeof renewalOf>>) =>
-  nextStep({
-    ...one,
-    // A dispute still waits for a decision, even if consent was lost.
-    renews: one.renews && (renewal.kind !== "held" || one.paused),
-    takesHours: renewal.kind === "automatic" ? renewal.takesHours : null,
-    notice: noticeOf(one),
-    isReplaced: one.replacedBy !== null,
-    isPaused: one.paused,
-    startsAt: one.state === "waiting" ? one.startsAt : null,
-  });
+  one.scheduleCheck !== null && one.renews && one.replacedBy === null
+    ? null
+    : nextStep({
+        ...one,
+        // A dispute still waits for a decision, even if consent was lost.
+        renews: one.renews && (renewal.kind !== "held" || one.paused),
+        takesHours: renewal.kind === "automatic" ? renewal.takesHours : null,
+        notice: noticeOf(one),
+        isReplaced: one.replacedBy !== null,
+        isPaused: one.paused,
+        startsAt: one.state === "waiting" ? one.startsAt : null,
+      });
 
 /** Later than anybody decides. `null` would mean that they own it for good. */
 const undecided = Date.UTC(9999, 0);

@@ -58,8 +58,8 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const held = renewal.kind === "held";
   const due = (yield* openPaymentsOf(one)).filter(({ bill }) => (renews && !held) || bill !== null);
   const ends = yield* endOfPlan(one);
-  const isCharged = renewal.kind === "automatic";
-  const canNow = (yield* canChangeCard(one)).now;
+  const isCharged = renewal.kind === "automatic" || renewal.kind === "provider";
+  const canNow = one.scheduleZone === null && (yield* canChangeCard(one)).now;
   const action = (what: string, words: string, look: "main" | "second" | "danger" = "second") =>
     form({ to: path }, hidden("do", what), button(words, look));
   return html`<p class="lead">
@@ -82,43 +82,48 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
     )}
     <section>
       ${
-        held
-          ? html`<p>${say("held")}</p>
-              ${
-                canNow &&
-                paidUntil > now &&
-                (yield* isBuyer(one)) &&
-                action("authorize", say("authorize", { amount, every: say(one.every) }), "main")
-              }`
-          : renews
-            ? html`<p>
-                  ${
-                    one.paused
-                      ? say("paused")
-                      : isCharged && method
-                        ? say("renews", { amount, day: date(ends), card: method.label })
-                        : say("renewsByLink", { amount, day: date(ends) })
-                  }
-                </p>
+        renewal.kind === "stopping" || renewal.kind === "enrolling"
+          ? html`<p>${say(renewal.kind)}</p>`
+          : held
+            ? html`<p>${say("held")}</p>
                 ${
-                  method &&
-                  (canNow
-                    ? action("card", say("card"))
-                    : html`${action("card", say("cardOnce"))}
-                        <p class="help">${say("cardOnceWhy")}</p>`)
-                }`
-            : html`<p>${say("off", { day: date(ends) })}</p>
-                ${
+                  canNow &&
                   paidUntil > now &&
-                  one.replacedBy === null &&
-                  one.owedSince === null &&
-                  !(yield* isBoughtAgain(one)) &&
-                  action("keep", say("keep"), "main")
+                  (yield* isBuyer(one)) &&
+                  action("authorize", say("authorize", { amount, every: say(one.every) }), "main")
                 }`
+            : renews
+              ? html`<p>
+                    ${
+                      one.paused
+                        ? say("paused")
+                        : isCharged && method
+                          ? say("renews", { amount, day: date(ends), card: method.label })
+                          : say("renewsByLink", { amount, day: date(ends) })
+                    }
+                  </p>
+                  ${
+                    one.scheduleZone === null &&
+                    method &&
+                    (canNow
+                      ? action("card", say("card"))
+                      : html`${action("card", say("cardOnce"))}
+                          <p class="help">${say("cardOnceWhy")}</p>`)
+                  }`
+              : html`<p>${say("off", { day: date(ends) })}</p>
+                  ${
+                    one.scheduleZone === null &&
+                    paidUntil > now &&
+                    one.replacedBy === null &&
+                    one.owedSince === null &&
+                    !(yield* isBoughtAgain(one)) &&
+                    action("keep", say("keep"), "main")
+                  }`
       }
     </section>
     ${
       renews &&
+      renewal.kind !== "stopping" &&
       html`<section>
         <p>
           ${
@@ -162,8 +167,9 @@ export const answerSubscription = Effect.fnUntraced(function* (asked: Visit, ans
   switch (answers.get("do")) {
     case "stop":
       yield* cancelRenewal(one.id);
-      return yield* done("stopped");
+      return one.scheduleZone === null ? yield* done("stopped") : yield* goOn(visit, path);
     case "keep": {
+      if (one.scheduleZone !== null) return yield* goOn(visit, path);
       yield* renewAfterAll(one.id);
       const latest = yield* (yield* Books).subscriptions.one(one.id);
       if (!latest || (yield* knownRenewal(latest)).kind === "held") return yield* goOn(visit, path);
@@ -171,6 +177,7 @@ export const answerSubscription = Effect.fnUntraced(function* (asked: Visit, ans
     }
     case "authorize":
     case "card": {
+      if (one.scheduleZone !== null) return yield* goOn(visit, path);
       if (one.state !== "active" && one.state !== "waiting") return yield* goOn(visit, path);
       const { kind } = yield* renewalOf(one);
       const held = kind === "held";

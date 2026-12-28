@@ -79,8 +79,10 @@ export interface Subscription<
   /** Staff paused it. Until then it opens nothing, and nothing is charged. `paidUntil` is later by as long as that. */
   readonly pausedUntil: Date | null;
   /**
-   * "automatic", or "by_link" when the bank wants the buyer's approval each time, so Pakshi emails
-   * them. "held" means a restore left automatic renewal without current buyer approval.
+   * "automatic" means Pakshi schedules debits against the buyer's authorization.
+   * "by_link" means the buyer must confirm each payment. Pakshi emails a link.
+   * "provider" means the provider schedules debits and retries. "enrolling" and "stopping"
+   * await confirmation from the provider. "held" means a restore left automatic renewal without current buyer approval.
    * Pakshi sends no payment request and access lasts through `paidUntil`.
    * "off" means that it was cancelled and stops at `paidUntil`. "paid" means that the last part of
    * a price is paid, so nothing more is charged and it stays for good.
@@ -89,7 +91,7 @@ export interface Subscription<
   /** For a price in parts, how many payments are made, as in `{ paid: 2, of: 3 }`. Otherwise `null`. */
   readonly parts: { readonly paid: number; readonly of: number } | null;
   readonly lastPaymentFailed: boolean;
-  /** Where the buyer cancels or changes the card, without signing in. Until `paidUntil` they can also change their mind there. Pakshi's receipts have it too. For emails to that buyer only. */
+  /** Where the buyer cancels or changes the card, without signing in. For Pakshi renewals they can resume before `paidUntil`. Pakshi's receipts have it too. For emails to that buyer only. */
   readonly manageUrl: string;
 }
 type OneRecord<S extends SiteDefinition> = {
@@ -427,7 +429,7 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
   subscriptions(
     ...of: A extends "visitor" ? [] : [of: { accountId: string }]
   ): Promise<readonly SubscriptionOf<S>[]>;
-  /** Stops the next renewal. What is paid for lasts until `paidUntil`. A visitor can only stop their own: any other is "not_found". */
+  /** Requests cancellation. Provider schedules return "stopping" until confirmed. Paid access lasts until `paidUntil`. A visitor can only stop their own: any other is "not_found". */
   cancel(subscriptionId: string): Promise<SubscriptionOf<S>>;
 }
 

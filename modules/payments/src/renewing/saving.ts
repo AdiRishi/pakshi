@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
-import { doAt, renewJob } from "../jobs.ts";
-import { knownRenewal, stepOf } from "./calendar.ts";
+import { doAt, renewJob, scheduleJob } from "../jobs.ts";
+import { knownRenewal, mustStopSchedule, stepOf } from "./calendar.ts";
 
 /** When the clock has to look at a subscription again. `null` if it never does. */
 const nextStepAt = Effect.fnUntraced(function* (one: Subscription) {
@@ -23,6 +23,7 @@ export const saveSubscription = Effect.fnUntraced(function* (
   const nextAt = yield* nextStepAt(next);
   yield* subscriptions.update(id, { ...changes, nextAt });
   if (nextAt !== null) yield* doAt(renewJob, id, nextAt);
+  if (next.scheduleCheck !== null && mustStopSchedule(next)) yield* doAt(scheduleJob, id);
 });
 
 export const saveNewSubscription = Effect.fnUntraced(function* (one: Subscription) {
@@ -30,4 +31,5 @@ export const saveNewSubscription = Effect.fnUntraced(function* (one: Subscriptio
   const nextAt = yield* nextStepAt(one);
   yield* subscriptions.insert({ ...one, nextAt });
   if (nextAt !== null) yield* doAt(renewJob, one.id, nextAt);
+  if (one.scheduleCheck !== null) yield* doAt(scheduleJob, one.id);
 });

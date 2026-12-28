@@ -13,6 +13,7 @@ import {
   type Charge,
   type ChargeStanding,
   type PaymentProvider,
+  type ProviderSchedules,
   ProviderUnclear,
   type Standing,
 } from "../provider/index.ts";
@@ -79,7 +80,7 @@ const mayCharge = Effect.fnUntraced(function* (attempt: Attempt, charge: Charge)
 type Answer = Exclude<Standing | ChargeStanding, { state: "open" }>;
 /** What is known about an attempt after its provider was asked. */
 type Heard =
-  | Answer
+  | (Answer & { readonly schedules?: ProviderSchedules })
   /** Nobody has paid yet, and the page is still there. */
   | { readonly state: "open" }
   /** Nobody knows, so nothing changes, and staff hear of it if there is something to say. */
@@ -154,7 +155,10 @@ const check = Effect.fnUntraced(function* (
 ) {
   if (answer.state !== "paid") return answer;
   const { amount: has, reference } = answer;
-  if (has.minorUnits === attempt.amount && has.currency === attempt.currency) return answer;
+  if (has.minorUnits === attempt.amount && has.currency === attempt.currency)
+    return provider.schedules && attempt.kind === "checkout" && checkoutOf(attempt).agreement
+      ? { ...answer, schedules: provider.schedules }
+      : answer;
   const taken = yield* readTakenBack(provider, reference, has.currency).pipe(Effect.result);
   if (taken._tag === "Failure") return unclear(attempt, taken.failure);
   return goneIn(taken.success) >= has.minorUnits
@@ -249,7 +253,13 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   const payment = yield* payments.one(attempt.paymentId);
   if (heard.state === "paid") {
     const { reference, method } = heard;
-    const arrived = { attempt, at: heard.at.getTime(), reference, method };
+    const arrived = {
+      attempt,
+      at: heard.at.getTime(),
+      reference,
+      method,
+      ...(heard.schedules && { schedules: heard.schedules }),
+    };
     yield* rememberCard(arrived);
     yield* attempt.kind === "card" ? saveCard(arrived) : receive(arrived, payment);
     yield* solved(uncountedAlert(attempt));
@@ -313,7 +323,7 @@ const rememberCard = Effect.fnUntraced(function* ({ attempt, method }: Arrived) 
 });
 
 /** Delivers what was paid, or gives the money back if that is no longer possible. */
-const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment | null) {
+export const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment | null) {
   const { attempt } = arrived;
   if (!payment) return yield* Effect.die(new Error(`Attempt ${attempt.id} pays nothing.`));
   yield* deliver(payment, arrived, dealOf(payment, attempt)).pipe(
@@ -359,6 +369,7 @@ const saveCard = Effect.fnUntraced(function* ({ attempt, at, method }: Arrived) 
   if (!method || !one || one.state === "ended" || one.state === "replaced") return;
   const agreement = checkoutOf(attempt).agreement;
   if (
+    one.scheduleZone !== null ||
     !one.renews ||
     one.replacedBy !== null ||
     !agreement ||

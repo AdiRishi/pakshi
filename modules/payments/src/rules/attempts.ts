@@ -1,5 +1,5 @@
 /** What was asked of a provider: a page to pay on, a charge without the buyer, or another card. */
-export const attemptKinds = ["checkout", "charge", "card"] as const;
+export const attemptKinds = ["checkout", "charge", "card", "scheduled"] as const;
 
 /**
  * How that stands. `asked`: the provider may not have heard it. `processing`: the money is on its

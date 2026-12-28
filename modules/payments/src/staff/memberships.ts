@@ -76,7 +76,11 @@ export const showMembership = Effect.fnUntraced(function* ({
   return {
     ...membershipLine(one, renewal.kind === "held"),
     accountId: yield* accountOfBuyer(one),
-    card: renewal.kind === "automatic" ? (one.method?.label ?? null) : null,
+    renewal: renewal.kind,
+    card:
+      renewal.kind === "automatic" || renewal.kind === "provider"
+        ? (one.method?.label ?? null)
+        : null,
     record: recordOf(one),
     madeRecord,
     opens,

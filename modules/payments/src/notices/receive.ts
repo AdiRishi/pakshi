@@ -9,7 +9,15 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { names } from "../books/names.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
-import { compareSoon, doAt, noticeJob, sendRefundJob, settleJob, takenBackJob } from "../jobs.ts";
+import {
+  compareSoon,
+  doAt,
+  noticeJob,
+  scheduleJob,
+  sendRefundJob,
+  settleJob,
+  takenBackJob,
+} from "../jobs.ts";
 import type { PaymentsServices } from "../module.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
@@ -80,6 +88,9 @@ const lookBecause = Effect.fnUntraced(function* (provider: string, notice: Notic
   );
   if (attempt) return yield* lookAtMoney(attempt);
   if ("reference" in notice) return;
+  const plan = yield* (yield* Books).subscriptions.one(notice.id);
+  if (plan?.provider === provider && plan.scheduleCheck !== null)
+    return yield* doAt(scheduleJob, plan.id);
   const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
   if (refund) return yield* lookAtRefund(refund);
   // The database is older than this.
