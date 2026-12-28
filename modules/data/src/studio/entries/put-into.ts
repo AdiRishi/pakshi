@@ -40,7 +40,12 @@ export const putInto = Effect.fnUntraced(function* (input: StaffInput<"content.p
   });
   const online = before?.published.map(({ language }) => language) ?? [];
   // Whatever else waits in the draft goes online only when somebody has looked at it.
-  if (online.length && !before?.changed.length && mayDo(staff, permissionOn(name, "publish")))
+  if (
+    online.length &&
+    !before?.scheduled &&
+    !before?.changed.length &&
+    mayDo(staff, permissionOn(name, "publish"))
+  )
     yield* publish({ collection: name, id, languages: online, revision });
   return yield* stateAfter(input);
 });

@@ -38,6 +38,7 @@ import {
   languagesWith,
   noEntry,
   readEntries,
+  remainingPlan,
   unchanged,
   withPages,
   writeDraft,
@@ -73,8 +74,8 @@ export interface ToPublish extends EntryName {
 
 /** An entry that has everything that it needs to be published. */
 export interface Ready extends ToPublish {
-  readonly entry: Pick<Entry, "draft" | "live" | "draft_revision"> &
-    Partial<Pick<Entry, "planned" | "dated_at">>;
+  readonly entry: Pick<Entry, "draft" | "live" | "draft_revision" | "plan" | "planned"> &
+    Partial<Pick<Entry, "dated_at">>;
   /** What visitors get. */
   readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
@@ -360,6 +361,7 @@ const showEntry = Effect.fnUntraced(function* (
     );
   });
 
+  const remaining = yield* remainingPlan(entry, languages);
   const revision = crypto.randomUUID();
   return [
     ...shown,
@@ -384,7 +386,7 @@ const showEntry = Effect.fnUntraced(function* (
       plan: scheduled?.plan,
     })),
     // Somebody can have asked for a review of what they changed after the plan.
-    sql`UPDATE pakshi_entries SET revision = ${revision}, ${sql.literal(withoutPlan)},
+    sql`UPDATE pakshi_entries SET revision = ${revision}, ${remaining ?? sql.literal(withoutPlan)},
       draft = ${writeDraft(entry.draft)}, publish_problem = NULL, review = ${scheduled ? sql.literal("review") : null}, live = ${live},
       changed = ${changed}, rewritten = ${rewritten}, lacking = ${lacking},
       last_step = ${yield* stepOf(scheduled ? "due" : "publish")}
@@ -395,7 +397,7 @@ const showEntry = Effect.fnUntraced(function* (
             WHERE collection = ${name} AND entry = ${id}`,
         ]
       : []),
-    ...(entry.planned ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
+    ...(entry.planned && !remaining ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
     ...files.use(
       ownerOf.online({ collection: name, id }),
       [...new Set([shownNow, elsewhere].flatMap(filesOfDraft))],

@@ -4,7 +4,14 @@ import * as Effect from "effect/Effect";
 
 import { published } from "../contract/published.ts";
 import { staysOnline, withoutPlan } from "../schema/tables.ts";
-import { findContent, findRevision, languagesWith, type SavedEntry, unchanged } from "./draft.ts";
+import {
+  findContent,
+  findRevision,
+  languagesWith,
+  remainingPlan,
+  type SavedEntry,
+  unchanged,
+} from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
 import { savePublication } from "./products.ts";
@@ -28,15 +35,10 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
   const entry = yield* findRevision(input);
   const taken = isOver ? input.languages : yield* languagesWith(collection, input.languages);
   const left = Object.keys(entry.live).filter((language) => !taken.includes(language));
-  const planned = left.length
-    ? (entry.plan?.languages ?? []).filter((language) => !taken.includes(language))
-    : [];
-  const keepsPlan = isOver || planned.length > 0;
+  const remaining = !isOver && left.length ? yield* remainingPlan(entry, taken) : null;
   const plan = isOver
     ? sql.literal(staysOnline)
-    : planned.length
-      ? sql`plan = json_set(plan, '$.languages', json(${JSON.stringify(planned)}))`
-      : sql.literal(left.length ? withoutPlan : `${withoutPlan}, ${staysOnline}`);
+    : (remaining ?? sql.literal(left.length ? withoutPlan : `${withoutPlan}, ${staysOnline}`));
   const removed = isOneOf(sql, "value", taken);
   const isUnchanged = yield* unchanged;
   const online = left.length ? [yield* readOnline(input, left)] : [];
@@ -54,7 +56,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
         lacking = (SELECT json_group_array(value) FROM json_each(lacking) WHERE NOT ${removed}),
         ${plan}, last_step = ${yield* stepOf(isOver ? "over" : "unpublish")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${collection.name} AND id = ${input.id}`,
-      ...(keepsPlan ? [] : files.use(ownerOf.plan(input), [])),
+      ...(isOver || remaining ? [] : files.use(ownerOf.plan(input), [])),
       ...files.use(
         ownerOf.online(input),
         online.flatMap(filesOfDraft),

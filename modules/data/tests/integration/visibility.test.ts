@@ -199,3 +199,26 @@ it.each([0, 100])(
     expect(items).toMatchObject([{ id: page.id, waitlist: "Join July" }]);
   },
 );
+
+it("keeps a club change in the draft while a course is scheduled", async () => {
+  const { site, page, id, live, waiting } = await publishClubCourse();
+  const at = Date.now() + 60_000;
+  const scheduled = await site.staff("content.schedule", {
+    ...page,
+    revision: live.revision,
+    languages: ["en"],
+    at,
+  });
+  const edited = await site.staff("content.put_into", {
+    ...page,
+    revision: scheduled.revision,
+    field: "clubIds",
+    target: id,
+    isIn: false,
+  });
+  expect(edited.scheduled).toMatchObject({ at, isOld: true });
+  expect(await waiting()).toEqual([]);
+  expect((await site.staff("content.open", page)).languages[0]?.values).toMatchObject({
+    clubIds: null,
+  });
+});

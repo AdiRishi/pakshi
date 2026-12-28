@@ -270,7 +270,7 @@ export const content = contract("content", {
       thing: "entry",
     }),
     put_into: operation({
-      says: "Puts an entry into something that one of its references names, such as a product into a category, or takes it out. Visitors see it at once if the entry has no other changes and this person may publish. Otherwise it waits in the draft.",
+      says: "Puts an entry into something that one of its references names, such as a product into a category, or takes it out. Visitors see it at once if the entry has no other changes or scheduled publication and this person may publish. Otherwise it waits in the draft.",
       input: {
         ...entry,
         revision,

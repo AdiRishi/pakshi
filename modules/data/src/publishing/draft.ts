@@ -63,6 +63,21 @@ const Entry = Schema.Struct({
   dated_at: Schema.NullOr(Schema.Int),
 });
 export type Entry = typeof Entry.Type;
+
+/** A publication or withdrawal supersedes the plan only in the languages it covers. */
+export const remainingPlan = Effect.fnUntraced(function* (
+  { plan, planned, draft }: Pick<Entry, "plan" | "planned" | "draft">,
+  covered: readonly string[],
+) {
+  if (!plan || !planned) return null;
+  const languages = plan.languages.filter((language) => !covered.includes(language));
+  if (!languages.length) return null;
+  const { sql } = yield* Database;
+  const isOld = !isSameIn(languages, planned, draft);
+  return sql`plan = json_set(plan, '$.languages', json(${JSON.stringify(languages)})),
+    plan_is_old = ${Number(isOld)}`;
+});
+
 const readRows = rowsOf(Entry);
 
 /** Why Pakshi couldn't publish an entry when its time came. Nobody knows yet who will read it. */

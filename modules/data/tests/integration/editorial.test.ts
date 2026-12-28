@@ -311,3 +311,28 @@ it("keeps a scheduled link on the same imported article after its old slug is re
     more: { $path: "/news/school?from=front#dates" },
   });
 });
+
+it("keeps only the outstanding translations in a plan after a partial publication", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { site, staff, save, live, read } = await newsroom();
+  const changed = await save(live.revision, "en", "Summer classes");
+  const at = Date.now() + 60_000;
+  const scheduled = await staff("content.schedule", {
+    ...article,
+    languages: ["en", "fr"],
+    revision: changed.revision,
+    at,
+  });
+  const french = await save(scheduled.revision, "fr", "Cours d'été");
+  const online = await staff("content.publish", {
+    ...article,
+    languages: ["fr"],
+    revision: french.revision,
+  });
+  expect(online.scheduled).toMatchObject({ languages: ["en"], isOld: false });
+  expect(await read("en")).toMatchObject({ title: "Summer" });
+  vi.setSystemTime(at);
+  await site.settle();
+  expect(await read("en")).toMatchObject({ title: "Summer classes" });
+  expect(await read("fr")).toMatchObject({ title: "Cours d'été" });
+});
