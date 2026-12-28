@@ -88,7 +88,7 @@ export function PagePreview({
     <section
       ref={whole}
       aria-label={text.page}
-      className={`grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 ${isLarge ? "bg-background p-4" : ""}`}
+      className={`grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-2 ${isLarge ? "bg-background p-4" : ""}`}
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-muted-foreground">
@@ -130,7 +130,7 @@ export function PagePreview({
           />
         </div>
       </div>
-      <div ref={room} className="bg-muted flex min-h-0 justify-center overflow-hidden">
+      <div ref={room} className="bg-muted flex min-h-0 justify-center overflow-clip">
         {page !== undefined ? (
           <iframe
             key={language}

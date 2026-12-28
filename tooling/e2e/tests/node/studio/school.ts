@@ -171,13 +171,14 @@ export async function publish(
   values: Readonly<Record<string, Json>>,
   french?: Readonly<Record<string, Json>>,
   id: string = crypto.randomUUID(),
+  before: string | null = null,
 ) {
   const entry = { collection, id, seo: null };
   let { revision } = await staff.call("content.save_draft", {
     ...entry,
     language: "en-GB",
     values,
-    revision: null,
+    revision: before,
   });
   if (french)
     ({ revision } = await staff.call("content.save_draft", {

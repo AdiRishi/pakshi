@@ -2,6 +2,7 @@ import { differsByLanguage, isSameEverywhere } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
+  EditorPage,
   Failed,
   Form,
   Loading,
@@ -9,19 +10,20 @@ import {
   Page,
   SidePanel,
   toast,
+  useEditorView,
   useFormat,
   type SavingOptions,
 } from "@repo/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Eye } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { ExternalLink } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Actions } from "../actions/panel.tsx";
 import { api } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
 import { LeaveGuard } from "../components/leave-guard.tsx";
-import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
@@ -39,7 +41,7 @@ import { Addresses } from "./addresses.tsx";
 import { entryQuery, openEntryQuery } from "./data.ts";
 import { Differences } from "./differences.tsx";
 import { DraftClashes, DraftNotices, News } from "./draft-notices.tsx";
-import { isGone, partsOf, seoKey, shared, type Draft, type Opened, type Seo } from "./draft.ts";
+import { isGone, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
 import { FieldPicker } from "./field-picker.tsx";
 import { Languages } from "./languages.tsx";
@@ -138,8 +140,9 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   const explain = useExplain();
   const languageName = useSiteLanguageName();
   const names = usePageNames();
-  const hasPreviewRoom = usePreviewRoom();
   const formId = useId();
+  /** Why it isn't saved, or can't go online yet. */
+  const notices = useRef<HTMLDivElement>(null);
   const { name, fields, path, label, made, can } = collection;
   const [language, setLanguage] = useState<string>(
     languages.find((one) => one === wanted) ?? languages[0],
@@ -147,6 +150,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   const [otherLanguage, setOtherLanguage] = useState(languages.find((one) => one === beside));
   const [asked, setAsked] = useState<Asked>();
   const [reached, setReached] = useState<Editing["reached"]>();
+  const view = useEditorView({ startsBeside: true });
   const [tries, setTries] = useState(0);
   /** Why it couldn't go online, and what it said then. */
   const [refused, setRefused] = useState<{ readonly why: StaffRefusal; readonly values: Values }>();
@@ -188,7 +192,9 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   }
 
   function reach(place: string | undefined) {
-    if (place !== undefined) setReached({ path: place });
+    if (place === undefined) return;
+    view.showFields();
+    setReached({ path: place });
   }
   useEffect(() => {
     if (!reached) return;
@@ -211,6 +217,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
       if (!(problem instanceof StaffRefusal) || !problem.problems.length) throw problem;
       setRefused({ why: problem, values: now });
       setTries((count) => count + 1);
+      view.showFields();
       // Show the language that isn't finished, if it is another one.
       const missing = problem.problems.flatMap((one) => one.language ?? []);
       if (missing[0] && !missing.includes(language)) setLanguage(missing[0]);
@@ -352,7 +359,8 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   };
 
   return (
-    <Page
+    <EditorPage
+      view={view}
       title={title}
       {...((made === "content" || isTranslating) && {
         back: isTranslating
@@ -383,17 +391,8 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
                 : state && text.saved}
         </output>
       }
-      actions={[
-        ...(path !== null && !hasPreviewRoom && state
-          ? [
-              {
-                label: text.seeDraft,
-                icon: <Eye aria-hidden />,
-                onAction: () => openDraft(draft, { ...entry, language }),
-              },
-            ]
-          : []),
-        ...(published?.page
+      actions={
+        published?.page
           ? [
               {
                 label: text.openPage,
@@ -401,12 +400,35 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
                 link: <Anchor href={published.page} target="_blank" />,
               },
             ]
-          : []),
-      ]}
+          : []
+      }
       more={isLost ? [] : more}
       saving={saving}
+      {...((languages.length > 1 || path !== null) && {
+        tools: (
+          <>
+            {languages.length > 1 && (
+              <Languages
+                value={language}
+                standingOf={standing}
+                problems={problems}
+                onChange={setLanguage}
+                other={{ language: otherLanguage, onChange: setOtherLanguage }}
+              />
+            )}
+            {path !== null && (
+              <FieldPicker
+                fields={fields}
+                values={values}
+                showIf={collection.showIf}
+                onChoose={reach}
+              />
+            )}
+          </>
+        ),
+      })}
       {...(path !== null && {
-        preview: hasPreviewRoom ? (
+        preview: (
           <PagePreview
             fields={fields}
             values={values}
@@ -419,11 +441,11 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
             isUnfinished={Boolean(unfinished?.missing.length)}
             onPress={(pressed) => reach(placeOf(pressed, fields, values, { id, language }))}
           />
-        ) : null,
+        ),
       })}
     >
       <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
-        <div className="grid gap-3 empty:hidden">
+        <div ref={notices} className="grid gap-3 empty:hidden">
           {state && (
             <PublicationNotices
               collection={collection}
@@ -490,6 +512,10 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
                 return false;
               }
               await decide(can.publish ? "publish" : "ask_review");
+              if (draft.isUnsaved) {
+                flushSync(view.showFields);
+                notices.current?.scrollIntoView();
+              }
               // The question says how it went.
               return false;
             },
@@ -497,15 +523,6 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
             reset: () => {},
           }}
         >
-          {languages.length > 1 && (
-            <Languages
-              value={language}
-              standingOf={standing}
-              problems={problems}
-              onChange={setLanguage}
-              other={{ language: otherLanguage, onChange: setOtherLanguage }}
-            />
-          )}
           {state && <WhereItStands entry={entry} state={state} language={language} />}
           {unfinished && unfinished.missing.length > 0 && problems.length === 0 && (
             <div className="text-muted-foreground">
@@ -525,14 +542,6 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
               </ul>
             </div>
           )}
-          {path !== null && (
-            <FieldPicker
-              fields={fields}
-              values={values}
-              showIf={collection.showIf}
-              onChoose={reach}
-            />
-          )}
           <EditingProvider value={place}>
             {numbers.wrap(
               <EntryFields
@@ -542,30 +551,33 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
                 all={now}
                 language={language}
                 addresses={opened?.addresses ?? []}
-              />,
+              >
+                {path !== null && (
+                  <div className="border-border grid grid-cols-[minmax(0,1fr)] gap-1 border-t pt-3">
+                    {can.change && (
+                      <Sharing
+                        key={language}
+                        language={language}
+                        seo={seoOf(now[seoKey(language)])}
+                        fallback={
+                          opened?.languages.find((one) => one.language === language)
+                            ?.seoFromEntry ?? noSeo
+                        }
+                        onChange={(change) =>
+                          draft.change(seoKey(language), (one) => change(seoOf(one)))
+                        }
+                      />
+                    )}
+                    <Addresses
+                      entry={entry}
+                      addresses={opened?.addresses ?? []}
+                      canFree={can.change && (can.publish || !isOnline)}
+                    />
+                  </div>
+                )}
+              </EntryFields>,
             )}
           </EditingProvider>
-          {path !== null && (
-            <div className="border-border grid gap-1 border-t pt-3">
-              {can.change && (
-                <Sharing
-                  key={language}
-                  language={language}
-                  seo={seoOf(now[seoKey(language)])}
-                  fallback={
-                    opened?.languages.find((one) => one.language === language)?.seoFromEntry ??
-                    noSeo
-                  }
-                  onChange={(change) => draft.change(seoKey(language), (one) => change(seoOf(one)))}
-                />
-              )}
-              <Addresses
-                entry={entry}
-                addresses={opened?.addresses ?? []}
-                canFree={can.change && (can.publish || !isOnline)}
-              />
-            </div>
-          )}
         </Form>
         {state && <Related collection={name} id={id} title={title} />}
       </div>
@@ -632,28 +644,8 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
         isUnsaved={async () => !(await draft.save()) || hasNumbers}
         warns={draft.isUnsaved || hasNumbers}
       />
-    </Page>
+    </EditorPage>
   );
-}
-
-/** Shows the draft in a tab of its own, for a window without room beside the fields. */
-async function openDraft(
-  draft: Draft,
-  entry: { collection: string; id: string; language: string },
-) {
-  // It has to open while the person's press still counts, and gets its address later.
-  const tab = window.open("", "_blank");
-  if (tab) tab.opener = null;
-  try {
-    // The page itself says why it couldn't be saved.
-    if (await draft.save({ isForced: true })) {
-      const { url } = await api.call("content.preview", entry);
-      if (tab) tab.location.href = url;
-    } else tab?.close();
-  } catch (problem) {
-    tab?.close();
-    throw problem;
-  }
 }
 
 // SAFETY: `flatten` and `Sharing` are the only ones to write this key.

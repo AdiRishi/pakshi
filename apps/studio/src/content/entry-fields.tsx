@@ -1,5 +1,5 @@
 import { hiddenFields } from "@repo/definition";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { FieldList } from "../fields/edit.tsx";
 import type { Values } from "../fields/values.ts";
@@ -22,16 +22,20 @@ interface EntryFieldsProps {
   all: Values;
   language: string;
   addresses: Opened["addresses"];
+  /** What is about the page and isn't in it, such as its text for search engines. */
+  children: ReactNode;
 }
 
 export function EntryFields({
-  collection: { name: collection, fields, showIf },
+  collection,
   id,
   draft,
   all,
   language,
   addresses,
+  children,
 }: EntryFieldsProps) {
+  const { name: collectionName, fields, showIf } = collection;
   const values = valuesIn(fields, all, language);
   const hidden = hiddenFields(fields, showIf, (name) => values[name]);
   const visible = Object.entries(fields).filter(([name]) => !hidden.has(name));
@@ -44,12 +48,12 @@ export function EntryFields({
       .filter((one) => one.isCurrent && (one.language ?? language) === language)
       .map(({ field, slug }) => [field, values[field] ?? ownPart(fields[field], slug)]),
   );
-  return shown.map(([name, field]) => {
+  const show = ([name, field]: (typeof shown)[number]) => {
     // Another language is another text, so nothing of a field may stay. What all languages share
     // stays as it is, with a file that is on its way.
     const key = keyFor(fields, name, language);
     const isLocked = "staff" in field && field.staff === "read";
-    const Special = isLocked ? undefined : additionsTo(collection).fields[name];
+    const Special = isLocked ? undefined : additionsTo(collectionName).fields[name];
     return Special ? (
       <Suspense key={key}>
         <Special
@@ -67,5 +71,11 @@ export function EntryFields({
         onChange={(_name, change) => draft.write(name, language, change)}
       />
     );
-  });
+  };
+  return (
+    <>
+      {shown.map(show)}
+      {children}
+    </>
+  );
 }

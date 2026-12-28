@@ -3,20 +3,31 @@ import { it } from "vitest";
 
 import { openPage, openStudio, publish, staff, visit } from "./school";
 
-it("edits just the second booking link in the English draft while visitors keep the published page", async () => {
-  const banners = (caption: string) =>
-    ["top", "bottom"].map((id) => ({ id, type: "booking", caption }));
+const homepage = { collection: "homepage", id: "homepage" };
+const bannersOf = (caption: string) =>
+  ["top", "bottom"].map((id) => ({ id, type: "booking", caption }));
+
+/** The site has one homepage, so each test puts back what it starts with. */
+async function publishHomepage() {
+  const { state } = await staff.call("content.open", homepage);
   await publish(
     "homepage",
     ["en-GB", "fr"],
-    { headline: "Visits", banners: banners("Book now") },
-    { headline: "Visites", banners: banners("Réserver") },
+    { headline: "Visits", banners: bannersOf("Book now") },
+    { headline: "Visites", banners: bannersOf("Réserver") },
     "homepage",
+    state?.revision,
   );
+}
+
+it("edits just the second booking link in the English draft while visitors keep the published page", async () => {
+  await publishHomepage();
   const page = await openStudio({ width: 1440, height: 900 });
   await openPage(page, "Website", "Homepage");
   const preview = page.frameLocator("iframe");
   const links = preview.getByRole("link", { name: "Book now" });
+  // Playwright finds no place to click in a frame that is made smaller.
+  await page.getByRole("button", { name: "As on a phone" }).click();
   await links.nth(1).click();
   const caption = page.getByRole("textbox", { name: "Caption" });
   await expect(caption).toBeFocused();
@@ -34,16 +45,14 @@ it("edits just the second booking link in the English draft while visitors keep 
   }
   await expect
     .poll(async () =>
-      (await staff.call("content.open", { collection: "homepage", id: "homepage" })).languages.map(
-        ({ values }) => values["banners"],
-      ),
+      (await staff.call("content.open", homepage)).languages.map(({ values }) => values["banners"]),
     )
     .toMatchObject([
       [
         { id: "top", caption: "Book now" },
         { id: "bottom", caption: "Book a visit" },
       ],
-      banners("Réserver"),
+      bannersOf("Réserver"),
     ]);
   await page.getByRole("button", { name: /^French/u }).click();
   await expect(preview.getByRole("link", { name: "Réserver" })).toHaveCount(2);
@@ -57,4 +66,21 @@ it("edits just the second booking link in the English draft while visitors keep 
   const published = await visit("/");
   expect(published).toContain("Book now");
   expect(published).not.toContain("Book a visit");
+});
+
+it("leads from a button in the preview to its field on a phone, and back to the page as it is now", async () => {
+  await publishHomepage();
+  const page = await openStudio({ width: 390, height: 844 });
+  await openPage(page, "Website", "Homepage");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const links = page.frameLocator("iframe").getByRole("link");
+  await links.filter({ hasText: "Book now" }).nth(1).click();
+  const caption = page.getByRole("textbox", { name: "Caption" });
+  await expect(caption).toBeFocused();
+  await expect(caption).toBeInViewport();
+  await caption.fill("Book a visit");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(links.filter({ hasText: /^Book/u })).toHaveText(["Book now", "Book a visit"]);
+  await page.getByRole("button", { name: "Write", exact: true }).click();
+  await expect(caption).toBeFocused();
 });

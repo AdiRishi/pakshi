@@ -28,7 +28,7 @@ export function FieldPicker({ fields, values, showIf = {}, onChoose }: FieldPick
   return (
     <ActionMenu label={text.choose} groups={[choices]}>
       <ListTree aria-hidden />
-      <span className="hidden sm:inline">{text.choose}</span>
+      <span className="@max-2xl:hidden">{text.choose}</span>
     </ActionMenu>
   );
 }

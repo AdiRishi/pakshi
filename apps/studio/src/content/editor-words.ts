@@ -40,8 +40,6 @@ export const words = inLanguages({
     retry: "Try again",
 
     openPage: "Open the page",
-    seeDraft: "See the draft",
-    cantShow: "The page can't be shown yet",
     more: "Later, versions and more",
 
     publish: "Publish",
@@ -282,8 +280,6 @@ export const words = inLanguages({
     retry: "Réessayer",
 
     openPage: "Ouvrir la page",
-    seeDraft: "Voir le brouillon",
-    cantShow: "La page ne peut pas encore s'afficher",
     more: "Plus tard, versions et autres",
 
     publish: "Publier",
