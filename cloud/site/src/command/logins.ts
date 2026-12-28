@@ -157,11 +157,25 @@ export async function finishLogin({
 
 const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
 
+/** Whose login it is and what it is for, or `null` once it lets nobody in any more. */
+const openStored = async (login: Pick<Login, "accountId" | "grant" | "usedAt">) =>
+  isOver(login.usedAt) ? null : identify(login);
+
+/**
+ * The logins that still work. One ends with its role or when its site moves, and its record stays
+ * until `forgetOldLogins`.
+ */
+export async function onlyWorking<Stored extends Parameters<typeof openStored>[0]>(
+  logins: readonly Stored[],
+) {
+  const opened = await Promise.all(logins.map(openStored));
+  return logins.filter((_, at) => opened[at]);
+}
+
 export async function openLogin(token: string): Promise<Person> {
   const login = await site.system.data.logins.get({ hash: loginHash(token) });
-  if (!login || isOver(login.usedAt) || token.startsWith(projectPrefix) !== (login.grant !== null))
-    throw new LoginNeeded();
-  const person = await identify(login);
+  if (!login || token.startsWith(projectPrefix) !== (login.grant !== null)) throw new LoginNeeded();
+  const person = await openStored(login);
   if (!person) throw new LoginNeeded();
   if (isNewUse(login.usedAt))
     await site.system.data.logins
@@ -172,10 +186,8 @@ export async function openLogin(token: string): Promise<Person> {
 
 export const endLogin = (id: string) => site.system.data.logins.delete(id, { forever: true });
 
-export async function listComputers() {
-  const logins = await site.data.logins.all({ orderBy: { usedAt: "desc" } });
-  return logins.filter(({ usedAt }) => !isOver(usedAt));
-}
+export const listComputers = async () =>
+  onlyWorking(await site.data.logins.all({ orderBy: { usedAt: "desc" } }));
 
 /** The visitor ends the login of one of their own computers. */
 export async function disconnect(id: string) {

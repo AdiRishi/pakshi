@@ -1,8 +1,10 @@
 import { inboxOf } from "@repo/definition/values";
 import { notFound } from "@tanstack/react-router";
 
+import { describeGrant, onlyWorking } from "../command/logins";
 import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
+import { describeInvitation } from "./invitations";
 import { type Removal, teamsOf } from "./removal";
 import { listOpenStudios } from "./studios";
 
@@ -22,10 +24,11 @@ export async function listPeople() {
   );
   const people = accounts
     .filter(({ id }) => !removed.has(id))
-    .map(({ id, email, name }) => ({
+    .map(({ id, email, name, invitedAt }) => ({
       id,
       email,
       name,
+      isInvited: invitedAt !== null,
       isAdministrator: looksAfterAll.has(id),
       teams: (teamsOf.get(id) ?? []).flatMap(({ team, role }) =>
         team ? [{ id: team.id, name: team.name, role }] : [],
@@ -118,8 +121,17 @@ async function listSameMailbox(id: string, addresses: readonly string[]) {
   );
 }
 
+/** The sites that each of these teams has, by name. */
+async function sitesOf(teams: readonly string[]) {
+  const projects = await site.system.data.projects.all({
+    where: { teamId: { in: [...teams] }, dataGoesAt: null },
+    orderBy: { name: "asc" },
+  });
+  return Map.groupBy(projects, ({ teamId }) => teamId);
+}
+
 /**
- * One person with everything that a removal ends, and what it can't end: a copy of a backup, a secret
+ * One person with what they may do and where, which a removal ends, and what it can't end: a copy of a backup, a secret
  * that they knew, a customer as whom they signed in, and whoever is on the staff of a site through them.
  */
 export async function openPerson(id: string) {
@@ -147,17 +159,48 @@ export async function openPerson(id: string) {
   const known = new Map(
     deeds.map(({ id, what, projectName: project, about, state }) => [
       JSON.stringify([what, project, about]),
-      { id, what, project, about, state },
+      { id, what, project, about, state, teamName: null, role: null },
     ]),
   );
+  const [sites, allSites] = await Promise.all([
+    sitesOf(memberships.map(({ teamId }) => teamId)),
+    site.system.data.projects.count({ where: { dataGoesAt: null } }),
+  ]);
   return {
     id,
     email: account?.email ?? removal?.addresses[0]?.email ?? "",
     name: account?.name ?? removal?.name ?? null,
     isAdministrator: administrator !== null,
-    teams: memberships.flatMap(({ team, role }) => (team ? [{ name: team.name, role }] : [])),
-    computers: logins.map(({ computer }) => computer),
-    keys: keys.map(({ name, project }) => ({ name, project: project?.name ?? "" })),
+    invited: account && describeInvitation(account),
+    /** Every site of the installation, which an administrator can work on. */
+    allSites,
+    teams: memberships
+      .flatMap(({ id, team, role }) =>
+        team
+          ? [
+              {
+                membership: id,
+                id: team.id,
+                name: team.name,
+                role,
+                sites: (sites.get(team.id) ?? []).map(({ name }) => name),
+              },
+            ]
+          : [],
+      )
+      .toSorted((a, b) => a.name.localeCompare(b.name)),
+    computers: (await onlyWorking(logins)).map(({ id, computer, usedAt, grant }) => ({
+      id,
+      computer,
+      usedAt,
+      grant: describeGrant(grant),
+    })),
+    keys: keys.map(({ id, name, usedAt, project }) => ({
+      id,
+      name,
+      usedAt,
+      project: project?.name ?? "",
+    })),
     known: [...known.values()],
     staying: removal ? await listStaying(removal) : [],
     sameMailbox: await listSameMailbox(id, addresses),

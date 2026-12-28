@@ -24,10 +24,14 @@ export const words = inLanguages({
     goTo: "Go to",
     newSite: "New site",
     notHere: "This page isn't here",
-    notHereWhy: "It was deleted, or your role doesn't include it.",
+    notHereWhy: "It may have been deleted, or you may not have access to it",
+    notHereHelp: (email: string) =>
+      `You are signed in as ${email}. If somebody sent you this link, ask them for a role in the team, or sign in with the address that has one.`,
     toSites: "All sites",
     broken: "This page can't open now",
-    brokenWhy: "Load it again in a minute. All websites go on as before.",
+    brokenWhy: "The server didn't respond correctly",
+    brokenHelp: "Your sites run independently of this page. Try again in a minute.",
+    loadAgain: "Reload the page",
     failed: "That didn't work. Try again in a minute.",
   },
   fr: {
@@ -53,10 +57,14 @@ export const words = inLanguages({
     goTo: "Aller à",
     newSite: "Nouveau site",
     notHere: "Cette page n'est pas ici",
-    notHereWhy: "Elle a été supprimée, ou votre rôle ne la comprend pas.",
+    notHereWhy: "Elle a peut-être été supprimée, ou vous n'y avez pas accès",
+    notHereHelp: (email) =>
+      `Vous êtes connecté avec ${email}. Si quelqu'un vous a envoyé ce lien, demandez-lui un rôle dans l'équipe, ou connectez-vous avec l'adresse qui en a un.`,
     toSites: "Tous les sites",
     broken: "Cette page ne peut pas s'ouvrir pour l'instant",
-    brokenWhy: "Rechargez-la dans une minute. Tous les sites continuent comme avant.",
+    brokenWhy: "Le serveur n'a pas répondu comme prévu",
+    brokenHelp: "Vos sites fonctionnent indépendamment de cette page. Réessayez dans une minute.",
+    loadAgain: "Recharger la page",
     failed: "Cela n'a pas marché. Réessayez dans une minute.",
   },
 });

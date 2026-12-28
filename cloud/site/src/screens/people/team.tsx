@@ -1,82 +1,42 @@
 import {
   type Action,
-  type Column,
-  DataTable,
   FormDialog,
-  openView,
+  LinkList,
   RadioField,
+  Section,
   TextField,
+  TextLink,
   useForm,
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Pencil, Trash2, UserPlus } from "lucide-react";
+import { ArrowRightLeft, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { addMember, endTeam, type openTeam, rename, setRole, takeOut } from "../../pages/people";
+import { addMember, endTeam, type openTeam, rename } from "../../pages/people";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
+import { Row, Rows } from "../frame/rows";
+import { State } from "../sites/state";
+import { words as siteWords } from "../sites/words";
 import { orRefuseForm, orSay } from "../use-do";
+import { useRoleActions } from "./roles";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/teams/$id");
 type Member = Awaited<ReturnType<typeof openTeam>>["members"][number];
-const everybody = { id: "all", name: "", view: {} };
 /** Stands for an address that somebody types. */
 const other = "other";
 
 export function Team() {
-  const team = route.useLoaderData();
-  const { id, name, isLead, isAdministrator, members } = team;
+  const { id, name, isLead, isAdministrator, members, offers, allSites } = route.useLoaderData();
   const text = useWords(words);
-  const { id: me, hasTeams } = useMe();
-  const changing = useAction(setRole);
-  const leaving = useAction(takeOut);
+  const site = useWords(siteWords);
+  const { hasTeams } = useMe();
   const deleting = useAction(endTeam);
   const [isAdding, setIsAdding] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
-  const nameOf = (member: Member) => member.name ?? member.email;
-
-  const actionsOf = (member: Member): readonly (readonly Action[])[] => {
-    const next = member.role === "lead" ? "developer" : "lead";
-    const isMe = member.accountId === me;
-    const label = next === "lead" ? text.makeLead : text.makeDeveloper;
-    const change: Action = {
-      label,
-      onAction: async () => {
-        await orSay(changing.run)({ team: id, id: member.id, role: next });
-      },
-      asks: {
-        kind: "allow",
-        question: text.roleAsk(nameOf(member), text.roles[next]),
-        consequence: text.roleHints[next],
-        confirm: label,
-      },
-    };
-    const leave: Action = {
-      label: isMe ? text.leave : text.takeOut,
-      onAction: async () => {
-        await orSay(leaving.run)({ team: id, id: member.id });
-      },
-      asks: {
-        kind: "delete",
-        question: isMe ? text.leaveAsk(name) : text.takeOutAsk(nameOf(member), name),
-        consequence: text.takeOutWhy,
-        confirm: isMe ? text.leave : text.takeOut,
-      },
-    };
-    return [...(isLead ? [[change]] : []), ...(isLead || isMe ? [[leave]] : [])];
-  };
-  const columns: readonly Column<Member>[] = [
-    { name: "email", label: text.email, onPhone: "below", cell: ({ email }) => email },
-    {
-      name: "role",
-      label: text.roleThere,
-      onPhone: "beside",
-      cell: ({ role }) => text.roles[role],
-    },
-  ];
   const naming = useAction(rename);
   const nameForm = useForm({
     saved: { name },
@@ -90,6 +50,10 @@ export function Team() {
             label: `${text.rename}…`,
             icon: <Pencil aria-hidden />,
             onAction: () => setIsRenaming(true),
+          },
+          {
+            label: text.activity,
+            link: <Link to="/activity" search={{ filters: { team: id } }} />,
           },
         ],
         [
@@ -112,10 +76,10 @@ export function Team() {
   return (
     <Page
       title={name}
-      facts={text.sites(team.sites)}
-      {...(isAdministrator
-        ? { back: { label: text.teams, link: <Link to="/people/teams" /> } }
-        : hasTeams && { back: { label: text.teams, link: <Link to="/teams" /> } })}
+      facts={`${text.members(members.length)}, ${text.sites(allSites)}`}
+      {...((isAdministrator || hasTeams) && {
+        back: { label: text.teams, link: <Link to="/teams" /> },
+      })}
       more={more}
       {...(isLead && {
         mainAction: {
@@ -124,22 +88,41 @@ export function Team() {
           onAction: () => setIsAdding(true),
         },
       })}
+      aside={<TeamSites />}
     >
-      <DataTable
-        label={text.people}
-        rows={members}
-        title={{
-          name: "name",
-          label: text.name,
-          textOf: (member) => `${nameOf(member)}${member.accountId === me ? ` (${text.you})` : ""}`,
-        }}
-        columns={columns}
-        actionsOf={actionsOf}
-        view={openView(everybody)}
-        onView={() => {}}
-        views={[everybody]}
-        empty={{ title: text.noMembers }}
-      />
+      {offers.length > 0 && (
+        <Section title={text.offers}>
+          <Rows label={text.offers}>
+            {offers.map((offer) => (
+              <Row
+                key={offer.name}
+                icon={<ArrowRightLeft />}
+                title={offer.name}
+                detail={text.offeredBy(offer.by, offer.from)}
+                state={{ tone: "waiting", label: text.waits }}
+                actions={[
+                  {
+                    label: site.look,
+                    about: offer.name,
+                    link: <Link to="/sites/$name/take" params={{ name: offer.name }} />,
+                  },
+                ]}
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
+      <Section title={text.people} description={text.administratorsToo}>
+        {members.length ? (
+          <Rows label={text.people}>
+            {members.map((member) => (
+              <MemberRow key={member.id} member={member} />
+            ))}
+          </Rows>
+        ) : (
+          <p className="text-muted-foreground">{text.noMembers}</p>
+        )}
+      </Section>
       {isAdding && <Add onClose={() => setIsAdding(false)} />}
       <FormDialog
         form={nameForm}
@@ -155,9 +138,76 @@ export function Team() {
   );
 }
 
+function MemberRow({ member }: { readonly member: Member }) {
+  const { id, name, isLead, isAdministrator } = route.useLoaderData();
+  const text = useWords(words);
+  const { id: me } = useMe();
+  const actionsFor = useRoleActions();
+  const { accountId, email, role, isInvited } = member;
+  const isMe = accountId === me;
+  const who = member.name ?? email;
+  const { change, leave } = actionsFor({
+    id: member.id,
+    who,
+    role,
+    team: { id, name },
+    isMe,
+  });
+  return (
+    <Row
+      icon={<UserRound />}
+      title={isMe ? `${who} (${text.you})` : who}
+      link={isAdministrator ? <Link to="/people/$id" params={{ id: accountId }} /> : undefined}
+      detail={member.name === null ? undefined : email}
+      end={text.roles[role]}
+      state={isInvited ? { tone: "waiting", label: text.notYet } : undefined}
+      {...((isLead || isMe) && {
+        more: {
+          label: text.actionsFor(who),
+          groups: [isLead ? [change] : [], [leave]],
+        },
+      })}
+    />
+  );
+}
+
+/** What the team works on, whichever changed last is first. */
+function TeamSites() {
+  const { id, sites, allSites, isLead } = route.useLoaderData();
+  const text = useWords(words);
+  const { title } = useWords(siteWords);
+  return (
+    <Section title={title}>
+      {sites.length ? (
+        <LinkList
+          label={title}
+          rows={sites.map(({ name, state }) => ({
+            id: name,
+            label: name,
+            link: <Link to="/sites/$name" params={{ name }} />,
+            detail: <State state={state} />,
+          }))}
+        />
+      ) : (
+        <p className="text-muted-foreground">
+          {text.noSites}{" "}
+          {isLead && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
+        </p>
+      )}
+      {sites.length > 0 && (
+        <p>
+          <TextLink link={<Link to="/sites" search={{ list: "all", filters: { team: id } }} />}>
+            {text.allOfThem(allSites)}
+          </TextLink>
+        </p>
+      )}
+    </Section>
+  );
+}
+
 /** Whoever is new stands there to choose. Everybody else is typed. */
 function Add({ onClose }: { readonly onClose: () => void }) {
-  const { id, newcomers } = route.useLoaderData();
+  const { id, newcomers, isAdministrator } = route.useLoaderData();
   const text = useWords(words);
   const { run } = useAction(addMember);
   const form = useForm<{
@@ -183,7 +233,10 @@ function Add({ onClose }: { readonly onClose: () => void }) {
       done={text.added}
       isOpen
       onOpenChange={onClose}
-      needsPerson={{ kind: "allow", consequence: text.addWhy }}
+      needsPerson={{
+        kind: "allow",
+        consequence: isAdministrator ? text.addWhyAdministrator : text.addWhy,
+      }}
     >
       {newcomers.length > 0 && (
         <RadioField

@@ -6,7 +6,6 @@ import {
   FormDialog,
   LinkList,
   Mark,
-  Notice,
   NumberField,
   Section,
   SelectField,
@@ -15,6 +14,7 @@ import {
   useFormat,
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { GitCompareArrows, Globe, History, Package, ShieldCheck, Wrench } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
@@ -30,10 +30,11 @@ import {
   tellAll,
   tryVersion,
 } from "../../pages/installation";
+import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
-import { Lines } from "../frame/lines";
 import { Page } from "../frame/page";
+import { Row, Rows } from "../frame/rows";
 import { words as siteWords } from "../site/words";
 import { orRefuseForm, orSay } from "../use-do";
 import { words } from "./words";
@@ -43,19 +44,29 @@ type Version = Awaited<ReturnType<typeof openInstallation>>["versions"][number];
 
 export function Installation() {
   const text = useWords(words);
-  const { sites, sitesDomain, emailsFrom, signInWith, versions, troubled, restores } =
-    route.useLoaderData();
+  const { sitesDomain, emailsFrom, signInWith, domains } = route.useLoaderData();
+  const { items, count } = useAttention();
+  const steps = useOpenSteps();
   const ways: readonly string[] = signInWith;
   return (
     <Page
       title={text.title}
+      state={
+        count > 0 ? (
+          <Mark tone="waiting">{text.needYou(count)}</Mark>
+        ) : steps.length > 0 ? (
+          <Mark tone="waiting">{text.stepsLeft(steps.length)}</Mark>
+        ) : (
+          <Mark tone="good">{text.allWell}</Mark>
+        )
+      }
       aside={
         <Section title={text.about}>
           <Facts
             items={[
-              [text.sites, String(sites)],
               [text.addresses, `*.${sitesDomain}`],
               [text.emails, emailsFrom],
+              [text.whoSignsIn, text.domains(domains)],
               [
                 text.signIn,
                 !ways.includes("google")
@@ -69,38 +80,167 @@ export function Installation() {
         </Section>
       }
     >
-      {restores
-        .filter(({ toldAt }) => toldAt === null)
-        .map((restore) => (
-          <Restore key={restore.id} restore={restore} />
-        ))}
-      {troubled.length > 0 && (
-        <Section title={text.troubled} description={text.troubledWhy}>
-          <LinkList
-            label={text.troubled}
-            rows={troubled.map(({ name, trouble }) => ({
-              id: name,
-              label: name,
-              detail: trouble,
-              link: <Link to="/sites/$name" params={{ name }} />,
-            }))}
-          />
-        </Section>
-      )}
-      <Section title={text.versions} description={text.versionsWhy}>
-        {versions.length ? (
-          <Lines>
-            {versions.map((version) => (
-              <VersionLine key={version.id} version={version} />
-            ))}
-          </Lines>
-        ) : (
-          <p className="text-muted-foreground">{text.noVersions}</p>
-        )}
-      </Section>
+      {items}
+      <FirstSteps />
+      <Versions />
       <Sending />
       <Compare />
     </Page>
+  );
+}
+
+/** What waits for an administrator, and how much that is. */
+function useAttention() {
+  const site = useWords(siteWords);
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const { restores, versions, troubled } = route.useLoaderData();
+  const telling = useAction(tellAll);
+  const giving = useAction(giveVersion);
+  const untold = restores.filter(({ toldAt }) => toldAt === null);
+  const stopped = versions.filter(({ isForAll, isStopped }) => isForAll && isStopped);
+  const count = untold.length + stopped.length + troubled.length;
+  const waits = { tone: "waiting", label: text.waits } as const;
+  const items = count > 0 && (
+    <Section title={text.attention}>
+      <Rows label={text.attention}>
+        {untold.map(({ id, from, until }) => (
+          <Row
+            key={id}
+            icon={<History />}
+            title={text.restores}
+            detail={
+              from
+                ? text.restoredFrom(momentInside(from.getTime()), momentInside(until.getTime()))
+                : text.restoredWithout(momentInside(until.getTime()))
+            }
+            state={waits}
+            actions={[
+              {
+                label: text.tellAll,
+                onAction: async () => {
+                  const { told } = await orSay(telling.run)({ id });
+                  toast.success(text.told(told));
+                },
+                asks: {
+                  kind: "send",
+                  question: text.tellAllAsk,
+                  consequence: text.tellAllWhy,
+                  confirm: text.tellAll,
+                },
+              },
+            ]}
+          />
+        ))}
+        {stopped.map(({ id, name, refusedBy, problem }) => (
+          <Row
+            key={id}
+            icon={<Package />}
+            title={text.versionStopped(name)}
+            detail={
+              <>
+                <p>{text.versionStoppedWhy}</p>
+                {refusedBy !== null && <p>{text.refusedBy(refusedBy)}</p>}
+                {problem !== null && <p>{problem}</p>}
+              </>
+            }
+            state={{ tone: "bad", label: text.stopped }}
+            actions={[
+              {
+                label: text.giveAgain,
+                about: name,
+                onAction: async () => {
+                  await orSay(giving.run)({ id });
+                },
+                asks: {
+                  kind: "publish",
+                  question: text.giveAsk(name),
+                  consequence: text.giveWhy,
+                  confirm: text.giveAgain,
+                },
+              },
+            ]}
+          />
+        ))}
+        {troubled.map(({ name, trouble }) => (
+          <Row
+            key={name}
+            icon={<Wrench />}
+            title={name}
+            link={<Link to="/sites/$name" params={{ name }} />}
+            detail={sayTrouble(trouble, site)}
+            state={{ tone: "bad", label: text.stuck }}
+          />
+        ))}
+      </Rows>
+    </Section>
+  );
+  return { items, count };
+}
+
+/** What a new installation still needs from somebody. */
+function useOpenSteps(): readonly ("people" | "site")[] {
+  const { administrators, sites } = route.useLoaderData();
+  return [
+    ...(administrators > 1 ? [] : (["people"] as const)),
+    ...(sites > 0 ? [] : (["site"] as const)),
+  ];
+}
+
+/** The way from a new installation to one that works. The records say how far it is. */
+function FirstSteps() {
+  const text = useWords(words);
+  const { versions } = route.useLoaderData();
+  const steps = useOpenSteps();
+  if (!steps.length) return null;
+  const hasPeople = !steps.includes("people");
+  const hasSite = !steps.includes("site");
+  const done = { tone: "good", label: text.done } as const;
+  const open = { tone: "waiting", label: text.nextStep } as const;
+  const hasVersion = versions.length > 0;
+  return (
+    <Section title={text.first} description={text.firstWhy}>
+      <Rows label={text.first}>
+        <Row
+          icon={<Package />}
+          title={text.firstVersion}
+          detail={hasVersion ? text.firstVersionDone : text.noVersions}
+          state={hasVersion ? done : { tone: "neutral", label: text.onItsWay }}
+        />
+        <Row
+          icon={<ShieldCheck />}
+          title={text.firstPeople}
+          detail={text.firstPeopleWhy}
+          state={hasPeople ? done : open}
+          actions={hasPeople ? [] : [{ label: text.toPeople, link: <Link to="/people" /> }]}
+        />
+        <Row
+          icon={<Globe />}
+          title={text.firstSite}
+          detail={text.firstSiteWhy}
+          state={hasSite ? done : open}
+          actions={hasSite ? [] : [{ label: text.toNewSite, link: <Link to="/sites/new" /> }]}
+        />
+      </Rows>
+    </Section>
+  );
+}
+
+function Versions() {
+  const text = useWords(words);
+  const { versions } = route.useLoaderData();
+  return (
+    <Section title={text.versions} description={text.versionsWhy}>
+      {versions.length ? (
+        <Rows label={text.versions}>
+          {versions.map((version) => (
+            <VersionRow key={version.id} version={version} />
+          ))}
+        </Rows>
+      ) : (
+        <p className="text-muted-foreground">{text.noVersions}</p>
+      )}
+    </Section>
   );
 }
 
@@ -119,9 +259,15 @@ function Sending() {
   return (
     <Section
       title={text.sending}
-      description={text.sendingWhy(number(sending.forAll), number(2 * sending.forAll))}
+      description={text.sendingWhy}
       action={{ label: text.changeSending, onAction: () => setIsOpen(true) }}
     >
+      <Facts
+        items={[
+          [text.notices, text.inADay(number(sending.forAll))],
+          [text.letters, text.inADay(number(2 * sending.forAll))],
+        ]}
+      />
       {sending.sites.length > 0 && (
         <LinkList
           label={text.ownSending}
@@ -142,7 +288,7 @@ function Sending() {
         onOpenChange={setIsOpen}
       >
         <NumberField
-          label={text.notices}
+          label={text.noticesADay}
           hint={text.noticesHint}
           min={1}
           max={mostEmailsADay}
@@ -153,8 +299,8 @@ function Sending() {
   );
 }
 
-function VersionLine({ version }: { readonly version: Version }) {
-  const { id, name, storedAt, isForAll, isOlder, isStopped, problem } = version;
+function VersionRow({ version }: { readonly version: Version }) {
+  const { id, name, storedAt, isForAll, isOlder, isStopped, waiting, problem } = version;
   const text = useWords(words);
   const { online } = route.useLoaderData();
   const { momentInside } = useFormat();
@@ -180,31 +326,45 @@ function VersionLine({ version }: { readonly version: Version }) {
     required: ["site"],
     save: async ({ site }) => orRefuseForm(trying.run)({ id, site: site ?? "" }),
   });
+  const state = isStopped
+    ? ({ tone: "bad", label: text.stopped } as const)
+    : isForAll
+      ? waiting
+        ? ({ tone: "waiting", label: text.goesOut } as const)
+        : ({ tone: "good", label: text.forAll } as const)
+      : undefined;
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3" data-line>
-      <div className="min-w-0 flex-1 basis-64">
-        <p className="flex flex-wrap items-center gap-x-3 font-medium">
-          <span className="wrap-anywhere">{name}</span>
-          {isForAll && <Mark tone="good">{text.forAll}</Mark>}
-          {isStopped && <Mark tone="bad">{text.stopped}</Mark>}
-        </p>
-        <p className="text-muted-foreground">
-          {[
-            text.published(momentInside(storedAt.getTime())),
-            text.withIt(version.withIt),
-            ...(version.waiting ? [text.waiting(version.waiting)] : []),
-            ...(version.skipped ? [text.skipped(version.skipped)] : []),
-          ].join(", ")}
-        </p>
-        {version.refusedBy !== null && <p>{text.refusedBy(version.refusedBy)}</p>}
-        {problem !== null && <p className="wrap-anywhere">{problem}</p>}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {!isForAll && online.length > 0 && (
-          <Button label={text.tryIt} about={name} onAction={() => setIsTrying(true)} />
-        )}
-        {(!isForAll || isStopped) && <Button {...give} />}
-      </div>
+    <>
+      <Row
+        icon={<Package />}
+        title={name}
+        detail={
+          <>
+            <p>
+              {[
+                text.published(momentInside(storedAt.getTime())),
+                text.withIt(version.withIt),
+                ...(waiting ? [text.waiting(waiting)] : []),
+                ...(version.skipped ? [text.skipped(version.skipped)] : []),
+              ].join(", ")}
+            </p>
+            {/* What stopped the one for all stands under what needs somebody. */}
+            {!isForAll && version.refusedBy !== null && <p>{text.refusedBy(version.refusedBy)}</p>}
+            {!isForAll && problem !== null && <p>{problem}</p>}
+          </>
+        }
+        state={state}
+        actions={
+          isForAll
+            ? []
+            : [
+                ...(online.length > 0
+                  ? [{ label: text.tryIt, about: name, onAction: () => setIsTrying(true) }]
+                  : []),
+                give,
+              ]
+        }
+      />
       <FormDialog
         form={form}
         title={text.tryTitle(name)}
@@ -220,42 +380,7 @@ function VersionLine({ version }: { readonly version: Version }) {
           {...form.field("site")}
         />
       </FormDialog>
-    </li>
-  );
-}
-
-function Restore({
-  restore: { id, from, until },
-}: {
-  readonly restore: Awaited<ReturnType<typeof openInstallation>>["restores"][number];
-}) {
-  const text = useWords(words);
-  const { momentInside } = useFormat();
-  const { run } = useAction(tellAll);
-  return (
-    <Notice
-      tone="waiting"
-      title={text.restores}
-      actions={[
-        {
-          label: text.tellAll,
-          onAction: async () => {
-            const { told } = await orSay(run)({ id });
-            toast.success(text.told(told));
-          },
-          asks: {
-            kind: "send",
-            question: text.tellAllAsk,
-            consequence: text.tellAllWhy,
-            confirm: text.tellAll,
-          },
-        },
-      ]}
-    >
-      {from
-        ? text.restoredFrom(momentInside(from.getTime()), momentInside(until.getTime()))
-        : text.restoredWithout(momentInside(until.getTime()))}
-    </Notice>
+    </>
   );
 }
 
@@ -338,46 +463,47 @@ function Compare() {
       </div>
       {found?.length === 0 && <Mark tone="good">{text.agree}</Mark>}
       {found && found.length > 0 && (
-        <Lines>
+        <Rows label={text.records}>
           {found.map((one) => {
-            const { title, detail } = describe(one);
+            const { title, detail, name } = describe(one);
             const adopted =
               one.kind === "unknown" && one.name !== null && one.projectId !== null
                 ? { name: one.name, id: one.projectId }
                 : null;
             return (
-              <li
+              <Row
                 key={JSON.stringify(one)}
-                className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3"
-                data-line
-              >
-                <div className="min-w-0 flex-1 basis-64">
-                  <p className="font-medium wrap-anywhere">{title}</p>
-                  <p className="text-muted-foreground wrap-anywhere">{detail}</p>
-                </div>
-                {one.kind === "runtime" && !one.working && (
-                  <Button
-                    label={site.makeAgain}
-                    about={one.name}
-                    asks={{
-                      kind: "publish",
-                      question: site.makeAgainAsk(one.name),
-                      consequence: site.makeAgainWhy,
-                      confirm: site.makeAgain,
-                    }}
-                    onAction={async () => {
-                      await orSay(making.run)({ name: one.name });
-                      await compare();
-                    }}
-                  />
-                )}
-                {adopted && (
-                  <Button label={text.adopt} about={title} onAction={() => setAdopting(adopted)} />
-                )}
-              </li>
+                icon={<GitCompareArrows />}
+                title={title}
+                link={name === null ? undefined : <Link to="/sites/$name" params={{ name }} />}
+                detail={detail}
+                actions={[
+                  ...(one.kind === "runtime" && !one.working
+                    ? [
+                        {
+                          label: site.makeAgain,
+                          about: one.name,
+                          asks: {
+                            kind: "publish" as const,
+                            question: site.makeAgainAsk(one.name),
+                            consequence: site.makeAgainWhy,
+                            confirm: site.makeAgain,
+                          },
+                          onAction: async () => {
+                            await orSay(making.run)({ name: one.name });
+                            await compare();
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(adopted
+                    ? [{ label: text.adopt, about: title, onAction: () => setAdopting(adopted) }]
+                    : []),
+                ]}
+              />
             );
           })}
-        </Lines>
+        </Rows>
       )}
       {adopting && <Adopt found={adopting} onClose={() => setAdopting(undefined)} />}
     </Section>

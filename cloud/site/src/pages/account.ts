@@ -1,4 +1,3 @@
-// Copied from pakshi 0.0.0. Keep this line, because an update reads it.
 import { action, field, go, query } from "pakshi";
 
 import { site } from "../site";
@@ -16,13 +15,12 @@ async function listPasskeys() {
   }));
 }
 
-/** What the page shows. Everything that it returns is in the page, so name only what somebody sees. */
+/** What stands on the page of whoever is signed in. */
 export const openAccount = query({
   signedIn: true,
-  run: async ({ account: { email, name, phone } }) => ({
+  run: async ({ account: { email, name } }) => ({
     email,
     name,
-    phone,
     passkeys: await listPasskeys(),
   }),
 });
@@ -31,7 +29,6 @@ export const saveDetails = action({
   signedIn: true,
   input: {
     name: field.text({ optional: true, maxLength: 200 }),
-    phone: field.text({ optional: true, format: "phone" }),
   },
   run: async ({ input }) => {
     await site.accounts.save(input);

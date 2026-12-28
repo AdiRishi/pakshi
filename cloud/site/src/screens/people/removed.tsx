@@ -1,31 +1,19 @@
-import {
-  type Column,
-  DataTable,
-  FormDialog,
-  Mark,
-  Notice,
-  openView,
-  TextField,
-  TextLink,
-  useForm,
-  useFormat,
-} from "@repo/ui";
+import { Empty, FormDialog, Section, TextField, useForm, useFormat } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { UserMinus } from "lucide-react";
+import { Globe, UserMinus, UserX } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { type openPeople, removeByAddress } from "../../pages/people";
+import { removeByAddress } from "../../pages/people";
 import { useWords } from "../../words";
 import { Page } from "../frame/page";
+import { Row, Rows } from "../frame/rows";
 import { orRefuseForm } from "../use-do";
 import { useOpenPoints } from "./open-points";
 import { PeopleTabs } from "./tabs";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/people/removed");
-type Removed = Awaited<ReturnType<typeof openPeople>>["removed"]["people"][number];
-const everybody = { id: "all", name: "", view: {} };
 
 export function RemovedPeople() {
   const text = useWords(words);
@@ -34,26 +22,6 @@ export function RemovedPeople() {
   const {
     removed: { people, ownerless },
   } = route.useLoaderData();
-  const columns: readonly Column<Removed>[] = [
-    {
-      name: "when",
-      label: text.removedWhen,
-      onPhone: "below",
-      cell: ({ by, at }) => text.removedBy(by, momentInside(at.getTime())),
-    },
-    {
-      name: "state",
-      label: text.state,
-      onPhone: "below",
-      isText: true,
-      cell: ({ open }) =>
-        open ? (
-          <Mark tone="waiting">{`${text.stillOpen}: ${describeOpen(open).join(". ")}`}</Mark>
-        ) : (
-          <Mark tone="good">{text.allDone}</Mark>
-        ),
-    },
-  ];
   const [isRemoving, setIsRemoving] = useState(false);
   const { run } = useAction(removeByAddress);
   const form = useForm<{ email: string }>({
@@ -64,9 +32,10 @@ export function RemovedPeople() {
   return (
     <Page
       title={text.people}
+      facts={text.removedFacts}
       actions={[
         {
-          label: text.removeAddress,
+          label: `${text.removeAddress}…`,
           icon: <UserMinus aria-hidden />,
           onAction: () => setIsRemoving(true),
         },
@@ -74,37 +43,57 @@ export function RemovedPeople() {
       tabs={<PeopleTabs />}
     >
       {ownerless.length > 0 && (
-        <Notice tone="waiting" title={text.ownerless}>
-          <p>{text.ownerlessWhy}</p>
-          <p className="flex flex-wrap gap-x-3">
+        <Section title={text.ownerless} description={text.ownerlessWhy}>
+          <Rows label={text.ownerless}>
             {ownerless.map((name) => (
-              <TextLink key={name} link={<Link to="/sites/$name" params={{ name }} />}>
-                {name}
-              </TextLink>
+              <Row
+                key={name}
+                icon={<Globe />}
+                title={name}
+                link={<Link to="/sites/$name" params={{ name }} />}
+                state={{ tone: "waiting", label: text.waits }}
+              />
             ))}
-          </p>
-        </Notice>
+          </Rows>
+        </Section>
       )}
-      <DataTable
-        label={text.removed}
-        rows={people}
-        title={{
-          name: "name",
-          label: text.name,
-          textOf: ({ name, email }) => name ?? email,
-          linkTo: ({ id }) => <Link to="/people/$id" params={{ id }} />,
-        }}
-        columns={columns}
-        view={openView(everybody)}
-        onView={() => {}}
-        views={[everybody]}
-        empty={{ title: text.noneRemoved, text: text.noneRemovedWhy }}
-      />
+      {people.length ? (
+        <Section title={text.removed}>
+          <Rows label={text.removed}>
+            {people.map(({ id, name, email, by, at, open }) => (
+              <Row
+                key={id}
+                icon={<UserX />}
+                title={name ?? email}
+                link={<Link to="/people/$id" params={{ id }} />}
+                detail={
+                  <>
+                    {name !== null && <p>{email}</p>}
+                    <p>{text.removedBy(by, momentInside(at.getTime()))}</p>
+                    {open && (
+                      <p className="text-foreground">
+                        {`${text.stillOpen}: ${describeOpen(open).join(", ")}`}
+                      </p>
+                    )}
+                  </>
+                }
+                state={
+                  open
+                    ? { tone: "waiting", label: text.underWay }
+                    : { tone: "good", label: text.allDone }
+                }
+              />
+            ))}
+          </Rows>
+        </Section>
+      ) : (
+        <Empty title={text.noneRemoved}>{text.noneRemovedWhy}</Empty>
+      )}
       <FormDialog
         form={form}
         title={text.removeAddress}
         submit={text.removeAddress}
-        done={text.removed}
+        done={text.removedAddress}
         isOpen={isRemoving}
         onOpenChange={setIsRemoving}
         needsPerson={{ kind: "delete", consequence: text.removeAddressWhy }}

@@ -1,4 +1,5 @@
 import { commitMessageOf } from "@repo/cloud-contract";
+import type { TestVisitor } from "pakshi/testing";
 import { expect, inject, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 
@@ -6,12 +7,13 @@ import { limitAll, limitOne } from "../src/installation/limits";
 import { findDifferences, markDifferences, writeDownAll } from "../src/installation/reconcile";
 import { tellLeads } from "../src/installation/restores";
 import { addFromCloudflare } from "../src/installation/write-down";
+import { chooseLanguage } from "../src/pages/frame";
 import { bringInLine, compareNow, keepLive, repairAll } from "../src/pages/installation";
-import { openSite } from "../src/pages/site";
 import { openProjectFor } from "../src/people/people";
 import { words } from "../src/screens/site/words";
 import { site } from "../src/site";
 import { invite, type Invited, local, openInstallation } from "./cloud";
+import { draw } from "./draw";
 
 // This site is brought back from a backup, and projects have changed since.
 
@@ -90,8 +92,24 @@ it("deletes no project that was brought back, also if it is offline now", async 
   expect(await tariq.page()).toBe("one");
 });
 
+/** The reason on the page of a site names its buttons in the language of the reader. */
+async function expectRepairs(
+  visitor: TestVisitor,
+  name: string,
+  repairs: readonly ("keepLive" | "makeAgain")[],
+) {
+  for (const language of ["fr", "en"] as const) {
+    await visitor.run(() => chooseLanguage({ language }));
+    const { text } = await draw(visitor, `/sites/${name}`);
+    const quoted = Array.from(text.matchAll(/&quot;(.+?)&quot;/gu), ([, label]) => label);
+    expect(quoted).toEqual(repairs.map((repair) => words[language][repair]));
+  }
+}
+
 it("notices a restore, and helps with what came after the backup", async () => {
   const { visitor: ada, by } = await openInstallation();
+  // Once a minute, the site notes the time that a restore takes back.
+  await local.advance("1 minute");
   const [wanda, vikram, ursula] = await Promise.all(["wanda", "vikram", "ursula"].map(invite));
   if (!wanda || !vikram || !ursula) throw new Error("Somebody is missing.");
   await wanda.deploy("one");
@@ -112,11 +130,10 @@ it("notices a restore, and helps with what came after the backup", async () => {
   });
 
   await local.advance("5 minutes");
-  const [restore] = (await visitor.run(() => site.system.data.restores.list({ limit: 1 }))).items;
+  const last = { orderBy: { until: "desc" }, limit: 1 } as const;
+  const [restore] = (await visitor.run(() => site.system.data.restores.list(last))).items;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
-  const trouble = (await vikram.record())?.trouble;
-  expect(trouble).toContain(`"${words.en.keepLive}"`);
-  expect(trouble).toContain(`"${words.en.makeAgain}"`);
+  await expectRepairs(ada, "vikram-site", ["keepLive", "makeAgain"]);
   expect((await ursula.record())?.trouble).toBeNull();
   const found = await ada.run(findDifferences);
   expect(found.filter((one) => one.kind === "unknown" && one.projectId === projectId)).toEqual([
@@ -201,11 +218,8 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
   expect(await differences()).toEqual([{ kind: "runtime", name, working: false }]);
   expect(await visitor.run(() => repairAll())).toMatchObject({ ok: true });
   const keep = await visitor.run(() => keepLive({ name }));
-  expect((await visitor.run(() => openSite({ name }))).trouble).toContain(words.en.makeAgain);
-  expect(keep).toMatchObject({
-    ok: false,
-    message: expect.stringContaining(words.en.makeAgain),
-  });
+  await expectRepairs(visitor, name, ["makeAgain"]);
+  expect(keep).toMatchObject({ ok: false, code: "runtime_differs" });
   expect(await visitor.run(() => bringInLine({ name }))).toMatchObject({ ok: true });
   await local.advance("0 minutes");
   expect(await readWorker(status)).toBe(current);
@@ -214,7 +228,7 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
   expect((await send(late.url, { method: "DELETE", headers: late.headers })).ok).toBe(true);
   await visitor.run(markDifferences);
   expect(await differences()).toEqual([{ kind: "missing", name, things: ["runtime"] }]);
-  expect((await visitor.run(() => openSite({ name }))).trouble).toContain(words.en.makeAgain);
+  await expectRepairs(visitor, name, ["makeAgain"]);
   expect(await visitor.run(() => bringInLine({ name }))).toMatchObject({ ok: true });
   await local.advance("0 minutes");
   expect(await differences()).toEqual([]);
@@ -222,10 +236,15 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
 });
 
 /** What the edge reads. Only this file writes it, because all test files share one directory. */
-const readAtEdge = async () => {
+const readAtEdge = async (name: string) => {
   const answer = await fetch(new URL("/limits", inject("cloud").address));
-  return answer.json();
+  const { forAll, sites } = Limits.parse(await answer.json());
+  return { forAll, own: sites.flatMap((one) => (one.name === name ? [one.emailsADay] : [])) };
 };
+const Limits = z.object({
+  forAll: z.number(),
+  sites: z.array(z.object({ name: z.string(), emailsADay: z.number() })),
+});
 
 /** The site finds out by itself that its records are from before. */
 const restoreEverything = async ({ visitor }: Invited) => {
@@ -246,14 +265,14 @@ it("tells the edge how many emails each site may send, and again after a restore
       limitOne(await openProjectFor({ id }, "digest-site", "administrator"), emailsADay),
     );
   await own(3000);
-  const before = { forAll: 500, sites: [{ name: "digest-site", emailsADay: 3000 }] };
-  expect(await readAtEdge()).toEqual(before);
+  const before = { forAll: 500, own: [3000] };
+  expect(await readAtEdge("digest-site")).toEqual(before);
   await own(null);
-  expect(await readAtEdge()).toEqual({ forAll: 500, sites: [] });
+  expect(await readAtEdge("digest-site")).toEqual({ forAll: 500, own: [] });
 
   await ada.run(() => site.system.data.projects.update(digest.projectId, { emailsADay: 3000 }));
   await restoreEverything(digest);
-  expect(await readAtEdge()).toEqual(before);
+  expect(await readAtEdge("digest-site")).toEqual(before);
 });
 
 it("republishes saved email limits on the next comparison even without a restore", async () => {
@@ -262,9 +281,7 @@ it("republishes saved email limits on the next comparison even without a restore
     await site.system.data.projects.update(bulletin.projectId, { emailsADay: 7 });
     await markDifferences();
   });
-  expect(await readAtEdge()).toMatchObject({
-    sites: expect.arrayContaining([{ name: "bulletin-site", emailsADay: 7 }]),
-  });
+  expect((await readAtEdge("bulletin-site")).own).toEqual([7]);
 });
 
 it("notices that its records are from some minutes ago", async () => {

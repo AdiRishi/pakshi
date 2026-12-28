@@ -13,10 +13,6 @@ import { site } from "../site";
 // After a restore of this site from a backup, its records are older than Cloudflare. This brings
 // them up to date. It changes nothing for visitors.
 
-/** For a record that nothing may follow before somebody has looked at it. */
-export const olderThanCloudflare =
-  'This site\'s record doesn\'t match what Cloudflare has, so nothing was changed. That can happen after this console was restored from a backup. "Keep the live version" updates the record. "Apply the site record" changes the site.';
-
 /** Writes down what a project is now. It is refused while something happens to the project. */
 export async function writeDown(
   { id }: Pick<Project, "id" | "name">,

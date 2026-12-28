@@ -179,7 +179,11 @@ export async function arrive({ id: accountId }: { readonly id: string }) {
   // The account that a page gets doesn't have the fields that are hidden from its owner.
   const account = await site.system.accounts.get({ id: accountId });
   if (!account) return false;
-  if (account.hasArrived) return true;
+  if (account.hasArrived) {
+    if (account.invitedAt !== null)
+      await site.system.accounts.update(accountId, { invitedAt: null, invitedBy: null });
+    return true;
+  }
   if (await keepOut(account)) return false;
   const [{ items: teams }, known] = await Promise.all([
     site.system.data.teams.list({ limit: 2 }),

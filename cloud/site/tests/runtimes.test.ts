@@ -1,9 +1,10 @@
 import { siteFormat } from "@repo/definition";
 import { env } from "cloudflare:workers";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { giveRuntime, tryRuntime } from "../src/installation/upgrades";
 import { openPlatform } from "../src/platform";
+import { site } from "../src/site";
 import { type Invited, invite, local, openInstallation, openRuntime, publish } from "./cloud";
 
 const { visitor: ada, by } = await openInstallation();
@@ -16,6 +17,18 @@ const give = async (id: string) => {
   const actor = await by();
   await ada.run(() => giveRuntime(actor, id));
 };
+
+/** A rollout takes in every site and starts from the version that all have. So each test has its own. */
+beforeEach(async () => {
+  const own = await ada.run(async () => {
+    const { projects, runtimes } = site.system.data;
+    for (const { id } of await projects.all({ where: { takenOffline: false } }))
+      await projects.update(id, { takenOffline: true });
+    return runtimes.get({ name: inject("cloud").engine.version });
+  });
+  expect.assert(own);
+  await give(own.id);
+});
 
 it("gives a new Runtime to a project to try, and to all once an administrator says so", async () => {
   const [noor, milo] = [await invite("noor"), await invite("milo")];

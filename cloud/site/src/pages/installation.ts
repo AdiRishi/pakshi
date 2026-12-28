@@ -3,10 +3,10 @@ import { organization } from "@repo/cloud-contract/organization";
 import { action, field, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
-import { deeds } from "../deeds/kinds";
+import { deedAreas, kindsIn } from "../deeds/kinds";
 import { listDeeds } from "../deeds/list";
 import { limitAll, readLimits } from "../installation/limits";
-import { findDifferences, runtimeMismatch, writeDownAll } from "../installation/reconcile";
+import { findDifferences, writeDownAll } from "../installation/reconcile";
 import { tellLeads } from "../installation/restores";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, writeDown } from "../installation/write-down";
@@ -23,24 +23,34 @@ export const openInstallation = query({
     await orNotFound(openAsAdministrator(account));
     const { projects } = site.system.data;
     const online = { liveBuildId: { not: null }, takenOffline: false, dataGoesAt: null } as const;
-    const [{ items: versions }, { items: restores }, sites, live, troubled, sending] =
-      await Promise.all([
-        site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
-        site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
-        projects.count({ where: { dataGoesAt: null } }),
-        projects.all({ where: online, orderBy: { name: "asc" } }),
-        projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
-        readLimits(),
-      ]);
+    const [
+      { items: versions },
+      { items: restores },
+      sites,
+      live,
+      troubled,
+      sending,
+      administrators,
+    ] = await Promise.all([
+      site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
+      site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
+      projects.count({ where: { dataGoesAt: null } }),
+      projects.all({ where: online, orderBy: { name: "asc" } }),
+      projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
+      readLimits(),
+      site.system.data.administrators.count(),
+    ]);
     const released = versions.filter(({ releasedAt }) => releasedAt !== null);
     const newest = released.toSorted(
       (a, b) => (b.releasedAt?.getTime() ?? 0) - (a.releasedAt?.getTime() ?? 0),
     )[0];
     return {
       sites,
+      administrators,
       online: live.map(({ name }) => name),
       sitesDomain: sitesDomain(),
       emailsFrom: organization.email,
+      domains: organization.domains,
       signInWith: organization.signInWith,
       versions: versions.map((version) => ({
         id: version.id,
@@ -137,12 +147,12 @@ const one = { name: field.text() };
 export const keepLive = action({
   signedIn: true,
   input: one,
-  refusals,
+  refusals: { ...refusals, runtime_differs: "The Runtime doesn't match the live release." },
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
       const { id, name } = await openProjectFor(account, input.name, "administrator");
       const seen = foundIn(await openPlatform().findLive({ id, name }));
-      if (seen.mismatched) return refuse("refused", runtimeMismatch);
+      if (seen.mismatched) return refuse("runtime_differs");
       await writeDown({ id, name }, seen);
     }),
 });
@@ -161,20 +171,20 @@ export const bringInLine = action({
 export const readDeeds = query({
   signedIn: true,
   input: {
-    by: field.text({ optional: true }),
-    site: field.text({ optional: true }),
-    what: field.select({ options: deeds, optional: true }),
+    search: field.text({ optional: true }),
+    area: field.select({ options: deedAreas, optional: true }),
+    team: field.text({ optional: true }),
     cursor: field.text({ optional: true }),
   },
-  run: async ({ input: { by, site: projectName, what, cursor }, account }) => {
+  run: async ({ input: { search, area, team, cursor }, account }) => {
     await orNotFound(openAsAdministrator(account));
     return listDeeds(
       {
-        ...(by !== null && { by: { contains: by.trim().toLowerCase() } }),
-        ...(projectName !== null && { projectName }),
-        ...(what !== null && { what: { in: [what] } }),
+        ...(area !== null && { what: { in: kindsIn(area) } }),
+        ...(team !== null && { team }),
       },
       cursor,
+      search,
     );
   },
 });

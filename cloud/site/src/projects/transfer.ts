@@ -4,7 +4,7 @@ import type { RecordOf } from "pakshi";
 import { endKeysLeftIn, listKeys } from "../command/keys";
 import { noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
-import { type Asked, findStanding, type listTeams, onlyWith } from "../people/people";
+import { type Asked, findStanding, onlyWith } from "../people/people";
 import { type By, hasChanged, save } from "../people/save";
 import { limitTo } from "../platform";
 import { site } from "../site";
@@ -80,7 +80,7 @@ export async function findOffer(project: Offered) {
 }
 
 /** What other teams want to give to those that somebody leads. */
-export async function listOffers(teams: Awaited<ReturnType<typeof listTeams>>) {
+export async function listOffers(teams: readonly { readonly id: string; readonly role: string }[]) {
   const led = teams.filter(({ role }) => role !== "developer").map(({ id }) => id);
   const offered = await site.system.data.projects.all({ where: { offeredToId: { in: led } } });
   const offers = await Promise.all(

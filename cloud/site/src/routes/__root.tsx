@@ -1,7 +1,9 @@
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { quiet } from "../blocks/parts";
 import { openDoor } from "../pages/frame";
+import { Door } from "../screens/door";
 
 import css from "../styles.css?url";
 
@@ -23,22 +25,20 @@ export const Route = createRootRoute({
   component: Outlet,
   // It has no frame and no words of the reader, because what brings them is what failed.
   errorComponent: () => (
-    <main className="mx-auto max-w-prose p-6">
-      <h1 className="text-xl">This page can't open now</h1>
-      <button type="button" className="mt-2 underline" onClick={() => location.reload()}>
-        Load it again
+    <Door title="This page can't open now">
+      <p>Your sites run independently of this page. Try again in a minute.</p>
+      <button type="button" className={quiet} onClick={() => location.reload()}>
+        Reload the page
       </button>
-    </main>
+    </Door>
   ),
   notFoundComponent: () => (
-    <main className="mx-auto max-w-prose p-6">
-      <h1 className="text-xl">There is nothing at this address</h1>
-      <p className="mt-2">
-        <Link to="/sites" className="underline">
-          Go to the sites
-        </Link>
-      </p>
-    </main>
+    <Door title="There is nothing at this address">
+      <p>Check the link, or go to your sites.</p>
+      <Link to="/sites" className={quiet}>
+        Go to the sites
+      </Link>
+    </Door>
   ),
 });
 

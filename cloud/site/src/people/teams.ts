@@ -10,13 +10,15 @@ const isTaken = (name: string) =>
   new Refused({ reason: `There is a team called "${name}" already.` });
 
 export async function addTeam({ actor, right }: By, name: string) {
-  return await site.system
+  const id = crypto.randomUUID();
+  await site.system
     .batch((data) => {
       onlyWith(data, right);
-      noteIn(data, actor, { what: "team.made", about: name });
-      return data.teams.create({ name });
+      noteIn(data, actor, { what: "team.made", team: { id, name } });
+      data.teams.create({ name }, { id });
     })
     .catch(failWith(() => isTaken(name), "duplicate"));
+  return id;
 }
 
 export async function renameTeam({ actor, right }: By, id: string, name: string) {
@@ -24,7 +26,7 @@ export async function renameTeam({ actor, right }: By, id: string, name: string)
     .batch((data) => {
       onlyWith(data, right);
       data.teams.update(id, { name });
-      noteIn(data, actor, { what: "team.renamed", about: name });
+      noteIn(data, actor, { what: "team.renamed", team: { id, name } });
     })
     .catch(failWith(() => isTaken(name), "duplicate"));
 }
@@ -41,7 +43,7 @@ export async function deleteTeam(by: By, id: string) {
     // An empty update checks existence at commit without overwriting a concurrent rename.
     data.teams.update(other.id, {});
     data.teams.delete(id, { forever: true });
-    noteIn(data, by.actor, { what: "team.deleted", about: team.name });
+    noteIn(data, by.actor, { what: "team.deleted", team });
   }).catch(
     failWith(
       `${team.name} still has websites. Move them to another team first. One that somebody deleted is there until its data goes, a week later.`,
