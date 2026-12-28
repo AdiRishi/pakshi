@@ -1,17 +1,17 @@
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
-  handlersSeen,
   openAsColleague,
   openAsOwner,
   openSite,
   readEmails,
   settle,
   siteOf,
+  type Studio,
 } from "../support/studio.ts";
 
 const hour = 3_600_000;
@@ -20,8 +20,7 @@ const name = "crm";
 const at = (status: number) => `https://crm.example.com/hooks?key=secret&status=${status}`;
 const send = (body: { readonly [name: string]: string }, once: string | null = null) =>
   askAsSite("webhooks.send", { webhook: name, body, once }, null);
-const tries = async () =>
-  (await handlersSeen()).filter((handler) => handler === "provider:webhooks.crm").length;
+const deliveries = async () => (await env.SITE.fetch("https://site/deliveries")).json<unknown[]>();
 
 const school = {
   timeZone: "UTC",
@@ -38,11 +37,22 @@ async function openSchool() {
   return openAsOwner("Olga");
 }
 
+async function failures(staff: Studio) {
+  const crm = (await staff.call("receivers.list", {})).find((app) => app.name === name);
+  assert.isDefined(crm);
+  const { items } = await staff.call("receivers.messages", {
+    name,
+    cursor: null,
+    failedOnly: true,
+  });
+  return items.map(({ id, attempt }) => ({ name, id, attempt, revision: crm.revision }));
+}
+
 it("tries a service that is down for three days, tells staff, and sends again when they say so", async () => {
   const olga = await openSchool();
   const read = async () => (await olga.call("receivers.list", {}))[0];
   await olga.call("receivers.set_address", { name, address: at(500) });
-  const before = await tries();
+  const before = (await deliveries()).length;
   const start = Date.now();
   await send({ hello: "Asha" });
   await send({ hello: "Ravi" });
@@ -50,14 +60,14 @@ it("tries a service that is down for three days, tells staff, and sends again wh
   expect(await read()).toMatchObject({ waiting: 2, failed: 0 });
   await advanceTo(start + 4 * day);
   expect(await read()).toMatchObject({ waiting: 0, failed: 2 });
-  expect((await tries()) - before).toBe(20);
+  expect((await deliveries()).length - before).toBe(20);
 
-  const problem = { section: "problem", title: "crm doesn't take what the site sends" };
+  const problem = { section: "problem", opens: { place: "receiver", id: name } };
   expect(await olga.call("attention.list", {})).toContainEqual(expect.objectContaining(problem));
-  const told = (await readEmails()).filter(({ text }) => text.includes(problem.title));
+  const told = (await readEmails()).filter(({ text }) => text.includes("crm"));
   // The two can give up a while apart, and then staff hear of the second one a day later.
   expect(told[0]).toMatchObject({ to: "olga@site.example" });
-  expect(told[0]?.text).toContain("didn't arrive. The last answer was 500.");
+  expect(told[0]?.text).toContain("The last answer was 500.");
 
   // A later one that arrives doesn't make up for those that are lost.
   await olga.call("receivers.set_address", { name, address: at(200) });
@@ -65,7 +75,17 @@ it("tries a service that is down for three days, tells staff, and sends again wh
   await settle();
   expect(await olga.call("attention.list", {})).toContainEqual(expect.objectContaining(problem));
 
-  await olga.call("receivers.send_again", { name });
+  const [first, second] = await failures(olga);
+  assert.isDefined(first);
+  assert.isDefined(second);
+  await olga.call("receivers.send_again", first);
+  await expect(olga.call("receivers.dismiss", first)).rejects.toMatchObject({ code: "condition" });
+  await settle();
+  expect(await failures(olga)).toEqual([second]);
+  await expect(olga.call("receivers.send_again", first)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await olga.call("receivers.send_again", second);
   await settle();
   expect(await read()).toMatchObject({ waiting: 0, failed: 0 });
   expect(await olga.call("attention.list", {})).not.toContainEqual(
@@ -75,6 +95,66 @@ it("tries a service that is down for three days, tells staff, and sends again wh
   expect(await rows("SELECT DISTINCT data, answer, state FROM pakshi_outgoing")).toEqual([
     { data: null, answer: null, state: "taken" },
   ]);
+});
+
+it("only lets the right staff retry the selected app's event with its original identity", async () => {
+  const events = ["account.created"];
+  await openSite(siteOf({ ...school, webhooks: { crm: { events }, archive: { events } } }));
+  const owner = await openAsOwner();
+  const tech = await openAsColleague(owner, "Tom", "technician");
+  const desk = await openAsColleague(owner, "Edda", "desk");
+  for (const app of [name, "archive"])
+    await owner.call("receivers.set_address", { name: app, address: at(410) });
+  const start = (await deliveries()).length;
+  await owner.call("accounts.create", { person: { email: "asha@school.example" }, invite: false });
+  await settle();
+  for (const app of [name, "archive"])
+    await owner.call("receivers.set_address", { name: app, address: at(200) });
+  const [failed] = await failures(tech);
+  assert.isDefined(failed);
+  for (const action of ["receivers.send_again", "receivers.dismiss"] as const) {
+    await expect(desk.call(action, failed)).rejects.toMatchObject({ code: "not_allowed" });
+    await expect(tech.call(action, { ...failed, name: "archive" })).rejects.toMatchObject({
+      code: "condition",
+    });
+  }
+  const before = (await deliveries()).length;
+  await tech.call("receivers.send_again", failed);
+  await settle();
+  const { items } = await tech.call("receivers.messages", { name, cursor: null });
+  expect(items).toMatchObject([{ id: failed.id, event: "account.created", state: "taken" }]);
+  expect(await tech.call("receivers.messages", { name: "archive", cursor: null })).toMatchObject({
+    items: [{ state: "failed" }],
+  });
+  const event = { id: failed.id, event: "account.created", at: items[0]?.madeAt };
+  const received = await deliveries();
+  expect(received.slice(start, before)).toContainEqual(event);
+  expect(received.slice(before)).toEqual([event]);
+});
+
+it("refuses stale decisions after the destination changes or a retry fails again", async () => {
+  const owner = await openSchool();
+  await owner.call("receivers.set_address", { name, address: at(410) });
+  await send({ hello: "Asha" });
+  await settle();
+  const [off] = await failures(owner);
+  assert.isDefined(off);
+  await owner.call("receivers.set_address", { name, address: at(500) });
+  await expect(owner.call("receivers.send_again", off)).rejects.toMatchObject({
+    code: "condition",
+  });
+  const [first] = await failures(owner);
+  assert.isDefined(first);
+  await owner.call("receivers.send_again", first);
+  await advanceTo(Date.now() + 4 * day);
+  for (const action of ["receivers.send_again", "receivers.dismiss"] as const)
+    await expect(owner.call(action, first)).rejects.toMatchObject({ code: "condition" });
+  const [later] = await failures(owner);
+  assert.isDefined(later);
+  await owner.call("receivers.dismiss", later);
+  await expect(owner.call("receivers.send_again", later)).rejects.toMatchObject({
+    code: "condition",
+  });
 });
 
 it("keeps a lost message on Home until somebody says that it's fine, and then forgets it", async () => {
@@ -90,9 +170,12 @@ it("keeps a lost message on Home until somebody says that it's fine, and then fo
   await rows(`UPDATE pakshi_outgoing SET made_at = made_at - ${old}, tried_at = tried_at - ${old}`);
   await advanceTo(Date.now() + 2 * day);
   expect(await problems()).toHaveLength(1);
-  const [crm] = await olga.call("receivers.list", {});
-  expect(crm).toMatchObject({ failed: 1, canSendAgain: 0 });
-  await olga.call("receivers.dismiss", { name, until: crm?.lastFailedAt ?? 0 });
+  const [expired] = await failures(olga);
+  assert.isDefined(expired);
+  await expect(olga.call("receivers.send_again", expired)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await olga.call("receivers.dismiss", expired);
   expect(await problems()).toEqual([]);
 });
 
@@ -135,28 +218,38 @@ it("keeps sending to a new address when the previous service replies 410 late", 
   await send({ hello: "Mira" });
   await settle();
   expect(await owner.call("receivers.list", {})).toMatchObject([
-    { address: at(200), isOff: false, failed: 1, canSendAgain: 1 },
+    { address: at(200), isOff: false, failed: 1 },
   ]);
   const { items } = await owner.call("receivers.messages", { name, cursor: null });
   expect(items).toContainEqual(expect.objectContaining({ state: "taken", status: 200 }));
 });
 
-it("stops at once for a service that wants no more, until somebody writes its address again", async () => {
+it("stops when the app refuses further messages until an owner resumes delivery", async () => {
   const olga = await openSchool();
   await olga.call("receivers.set_address", { name, address: at(410) });
   await send({ hello: "Asha" });
   await settle();
-  const before = await tries();
-  await olga.call("receivers.send_again", { name });
+  const before = (await deliveries()).length;
+  const [failed] = await failures(olga);
+  assert.isDefined(failed);
+  await expect(olga.call("receivers.send_again", failed)).rejects.toMatchObject({
+    code: "condition",
+  });
   await send({ hello: "Ravi" });
   await settle();
-  expect(await tries()).toBe(before);
+  expect((await deliveries()).length).toBe(before);
   expect(await olga.call("receivers.list", {})).toMatchObject([{ isOff: true, failed: 1 }]);
 
-  await olga.call("receivers.set_address", { name, address: at(200) });
+  const resume = { name, revision: failed.revision };
+  const tech = await openAsColleague(olga, "Tom", "technician");
+  await expect(tech.call("receivers.resume", resume)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await olga.call("receivers.resume", resume);
   await send({ hello: "Mira" });
   await settle();
-  expect(await tries()).toBe(before + 1);
+  expect((await deliveries()).length).toBe(before + 1);
+  await expect(olga.call("receivers.resume", resume)).rejects.toMatchObject({ code: "condition" });
 });
 
 it("forgets what waits for a service about a person who is erased", async () => {

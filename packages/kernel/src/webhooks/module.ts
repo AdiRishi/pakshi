@@ -16,11 +16,11 @@ import { receivers } from "./contract.ts";
 import { received } from "./incoming.ts";
 import {
   attention,
-  dismiss,
   list,
   listMessages,
   receiverThing,
-  sendAgain,
+  resolveFailure,
+  resume,
   setAddress,
   tidy,
   tryOne,
@@ -44,10 +44,11 @@ export const webhooksModule: Module<Database | Jobs | Site | Studio> = {
       handlers: {
         list,
         set_address: setAddress,
+        resume,
         try: tryOne,
         messages: listMessages,
-        send_again: sendAgain,
-        dismiss,
+        send_again: (input) => resolveFailure(input, "retry"),
+        dismiss: (input) => resolveFailure(input, "dismiss"),
       },
     }).operations,
   ],

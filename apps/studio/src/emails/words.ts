@@ -5,7 +5,8 @@ export const words = inLanguages({
   en: {
     from: (address: string) => `Your website sends these by itself, from ${address}.`,
     connections: "Open Connections",
-    lookThere: "Open Connections to see why and what to do.",
+    lookThere:
+      "Check Delivery history for the status of this email. You can test the sender in Connections.",
     email: "Email",
     when: "When it is sent",
     form: "Form",
@@ -128,15 +129,15 @@ export const words = inLanguages({
     },
     troubles: {
       sender: "Your website may not send from its address yet. Connections says what to do.",
-      reader:
-        "Look for the reason in “What failed” under Connections if the email is still listed.",
+      reader: "Staff who can edit people can check the reason on Home while the issue is open.",
       service: "The trouble came from the email service.",
     },
   },
   fr: {
     from: (address) => `Votre site les envoie de lui-même, depuis ${address}.`,
     connections: "Ouvrir les connexions",
-    lookThere: "Ouvrez les connexions pour savoir pourquoi et quoi faire.",
+    lookThere:
+      "Consultez l'historique des envois pour connaître l'état de cet e-mail. Vous pouvez tester l'envoi dans les connexions.",
     email: "E-mail",
     when: "Quand il part",
     form: "Formulaire",
@@ -272,7 +273,7 @@ export const words = inLanguages({
       sender:
         "Votre site ne peut pas encore envoyer depuis son adresse. Les connexions disent quoi faire.",
       reader:
-        "Si cet e-mail figure encore dans « Ce qui a échoué », consultez la raison dans les connexions.",
+        "Les collègues qui peuvent modifier les fiches des personnes peuvent consulter la raison sur l'accueil tant que le problème y figure.",
       service: "Le problème venait du service d'e-mail.",
     },
   },

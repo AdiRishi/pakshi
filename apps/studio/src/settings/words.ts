@@ -6,7 +6,7 @@ export const words = inLanguages({
     title: "Settings",
     pages: {
       connections: "Connections",
-      apps: "Other apps",
+      apps: "Connected apps",
       languages: "Languages",
       invoices: "Business and invoices",
       delivery: "Delivery",
@@ -74,10 +74,6 @@ export const words = inLanguages({
     courierNotices: (courier: string) =>
       `${courier} can tell Pakshi at once where a parcel is. Give it this address:`,
 
-    hasFailed: (count: number) => (count === 1 ? "Something failed" : `${count} things failed`),
-    failed: "What failed",
-    failedWhy: "Work that Pakshi has given up, for you to try again or to leave.",
-    nothingFailed: "Nothing. Everything went through.",
     sendsNone: "Sends no emails",
     sendsNoneWhy:
       "Nobody gets a receipt or a code by email. To change that, ask whoever looks after your website for an address to send from.",
@@ -95,7 +91,7 @@ export const words = inLanguages({
       unverified: (address: string) =>
         `Nobody gets emails from ${address} yet, because its domain isn't verified. Ask whoever looks after your website to do that.`,
       refused: (address: string) =>
-        `“What failed” below says who didn't get it, and why. To see whether emails from ${address} work otherwise, send yourself one.`,
+        `Send yourself a test to check whether other emails from ${address} can go out.`,
       uncertain: (address: string) =>
         `The email service didn't say whether it took the last email from ${address}. It may have arrived, so check before anybody sends it again.`,
       unused: (address: string) =>
@@ -106,7 +102,7 @@ export const words = inLanguages({
     },
     tryEmail: "Send me one",
     isTried: "It's on its way to you",
-    lastSent: (moment: string) => `The last one went out ${moment}.`,
+    lastSent: (moment: string) => `The service last confirmed an email ${moment}.`,
 
     firstLanguage: "The first language of your website",
     missingIn: (language: string) => `Missing in ${language}`,
@@ -137,7 +133,7 @@ export const words = inLanguages({
     title: "Réglages",
     pages: {
       connections: "Connexions",
-      apps: "Autres applications",
+      apps: "Applications connectées",
       languages: "Langues",
       invoices: "Entreprise et factures",
       delivery: "Livraison",
@@ -208,10 +204,6 @@ export const words = inLanguages({
     courierNotices: (courier) =>
       `${courier} peut dire aussitôt à Pakshi où se trouve un colis. Donnez-lui cette adresse :`,
 
-    hasFailed: (count) => (count === 1 ? "Un échec" : `${count} échecs`),
-    failed: "Ce qui a échoué",
-    failedWhy: "Ce que Pakshi a abandonné. Vous pouvez réessayer ou laisser.",
-    nothingFailed: "Rien. Tout est passé.",
     sendsNone: "N'envoie pas d'e-mails",
     sendsNoneWhy:
       "Personne ne reçoit de reçu ni de code par e-mail. Pour changer cela, demandez une adresse d'envoi à la personne qui s'occupe de votre site.",
@@ -229,7 +221,7 @@ export const words = inLanguages({
       unverified: (address) =>
         `Personne ne reçoit encore d'e-mails de ${address}, car son domaine n'est pas vérifié. Demandez-le à la personne qui s'occupe de votre site.`,
       refused: (address) =>
-        `« Ce qui a échoué », plus bas, dit qui ne l'a pas reçu et pourquoi. Pour voir si les e-mails de ${address} partent par ailleurs, envoyez-vous-en un.`,
+        `Envoyez-vous un essai pour vérifier si les autres e-mails de ${address} peuvent partir.`,
       uncertain: (address) =>
         `Le service d'e-mail n'a pas dit s'il a pris le dernier e-mail de ${address}. Il est peut-être arrivé : vérifiez avant que quelqu'un ne le renvoie.`,
       unused: (address) =>
@@ -240,7 +232,7 @@ export const words = inLanguages({
     },
     tryEmail: "M'en envoyer un",
     isTried: "Il est en route vers vous",
-    lastSent: (moment) => `Dernier envoi : ${moment}.`,
+    lastSent: (moment) => `Dernier envoi confirmé par le service : ${moment}.`,
 
     firstLanguage: "La première langue de votre site",
     missingIn: (language) => `Manque en ${inside(language)}`,

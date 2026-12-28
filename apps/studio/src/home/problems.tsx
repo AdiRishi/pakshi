@@ -14,12 +14,10 @@ import { words } from "./words.ts";
 export function Problems({ items }: { items: readonly Item[] }) {
   const text = useWords(words);
   const site = useSite();
-  const problems = items
-    .filter(({ section }) => section === "problem")
-    .map((problem) => ({
-      problem,
-      link: (problem.opens && linkToPlace(problem.opens, site)) ?? undefined,
-    }));
+  const problems = items.map((problem) => ({
+    problem,
+    link: (problem.opens && linkToPlace(problem.opens, site)) ?? undefined,
+  }));
   if (!problems.length) return null;
   const canAct = ({ problem, link }: (typeof problems)[number]) =>
     link !== undefined || problem.failedJobs?.canRunAgain === true;
@@ -76,9 +74,12 @@ function Problem({ problem: { title, detail, failedJobs }, link }: ProblemProps)
             confirm: text.dismiss,
           },
           onAction: async () => {
-            await api.call("jobs.dismiss", { ids: failedJobs.ids });
-            toast.success(text.dismissed);
-            await showAgain();
+            try {
+              await api.call("jobs.dismiss", { ids: failedJobs.ids });
+              toast.success(text.dismissed);
+            } finally {
+              await showAgain();
+            }
           },
         },
       ]

@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { emailStandingQuery } from "../emails/data.ts";
-import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
@@ -78,16 +77,14 @@ function useFew() {
 }
 
 function useConnections(enabled: boolean): Line {
-  const { pages, states, works, nobodyCanPay, sendsNone, hasFailed, emailStates } = useWords(words);
+  const { pages, states, works, nobodyCanPay, sendsNone, emailStates } = useWords(words);
   const { payments, shop } = useSite();
   const { data: providers = [] } = useQuery({ ...providersQuery, enabled: enabled && payments });
   const { data: emails } = useQuery({ ...emailStandingQuery, enabled });
-  const { data: items = [] } = useQuery({ ...attentionQuery, enabled });
   const { data: sending } = useQuery({
     ...couriersQuery,
     enabled: enabled && Boolean(shop?.hasCouriers),
   });
-  const failed = items.filter(({ section }) => section === "problem").length;
   const noEmails = emails?.from && toneOfEmails(emails) === "bad";
   return {
     detail: [
@@ -103,8 +100,6 @@ function useConnections(enabled: boolean): Line {
         <Mark tone="bad">{nobodyCanPay}</Mark>
       ) : noEmails ? (
         <Mark tone="bad">{emailStates[emails.state]}</Mark>
-      ) : failed ? (
-        <Mark tone="bad">{hasFailed(failed)}</Mark>
       ) : undefined,
   };
 }

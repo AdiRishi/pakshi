@@ -9,6 +9,7 @@ let older = 0;
 let asked = 0;
 const seen = [];
 const arrivals = [];
+const deliveries = [];
 let delivery;
 /** As the Runtime refused something that the button did, with the words that it has for staff. */
 const full = {
@@ -17,6 +18,17 @@ const full = {
   message: "There isn't enough room in Bookings.",
   says: { key: "data.full.any", values: { collection: "Bookings" } },
 };
+// The address says what the service does.
+function receive({ address, id, event, at }) {
+  deliveries.push({ id, event, at });
+  const { searchParams } = new URL(address);
+  return {
+    status: Number(searchParams.get("status") ?? 200),
+    answer: searchParams.get("answer") ?? "",
+    problem: null,
+    after: null,
+  };
+}
 const answers = {
   "action:bookings.confirm": ({ record, input, staff }) =>
     record.name === "Nobody"
@@ -28,16 +40,8 @@ const answers = {
     record.name === "Nobody" ? { refused: full } : { message: "Invited." },
   "provider:payments.birdpay": ({ question, secrets }) =>
     secrets.BIRDPAY_KEY === "right" && question.about.body === "genuine" ? null : { forged: true },
-  // The address says what the service does.
-  "provider:webhooks.crm": ({ address }) => {
-    const { searchParams } = new URL(address);
-    return {
-      status: Number(searchParams.get("status") ?? 200),
-      answer: searchParams.get("answer") ?? "",
-      problem: null,
-      after: null,
-    };
-  },
+  "provider:webhooks.archive": receive,
+  "provider:webhooks.crm": receive,
   "report:busy": () =>
     Array.from({ length: 1001 }, (_, index) => ({ day: "2027-03-01", people: index })),
 };
@@ -62,6 +66,7 @@ export default {
       return new Response();
     }
     if (pathname === "/seen") return Response.json(seen);
+    if (pathname === "/deliveries") return Response.json(deliveries);
     if (pathname === "/arrivals") return Response.json(arrivals);
     if (pathname === "/deploy") {
       ({ definitions: deployed, isSlow = false, older = 0 } = await request.json());

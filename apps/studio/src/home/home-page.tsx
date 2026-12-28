@@ -63,6 +63,10 @@ function Overview({ items }: { items: readonly Item[] }) {
   const canPrepare =
     hasProducts || mayOpen("/settings/delivery") || mayOpen("/settings/connections");
   const isOrders = ({ opens }: Item) => opens?.place === "orders";
+  // Before the first order, a delivery price is a setup step.
+  const problems = items.filter(
+    ({ section, opens }) => section === "problem" && !(isNew && opens?.place === "deliveries"),
+  );
   const waiting = items
     .filter(({ section }) => section === "waiting")
     .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
@@ -73,14 +77,15 @@ function Overview({ items }: { items: readonly Item[] }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:has-[>aside:not(:empty)]:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-        {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
-        <Problems items={items.filter(({ opens }) => !(isNew && opens?.place === "deliveries"))} />
+        <Problems items={problems} />
         {shop && canPrepare && (isNew || !hasOrders) && (
           <Suspense>
             <BeforeSelling isKnownNew={isNew} />
           </Suspense>
         )}
-        {!(isNew && canPrepare && !waiting.length) && <Waiting items={waiting} />}
+        {(waiting.length > 0 || (!problems.length && !(isNew && canPrepare))) && (
+          <Waiting items={waiting} />
+        )}
         {shop && !isNew && mayOpen("/shop/sales") && (
           <Suspense>
             <Sales />
