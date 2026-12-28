@@ -31,7 +31,7 @@ export function usePublish() {
   const text = useWords(words);
   const [review, setReview] = useState<Review | null>(null);
   return {
-    async open({ id }: Preview) {
+    open: async ({ id }: Preview) => {
       const [site, plan] = await Promise.all([openSite({ name }), planPreview({ name, id })]);
       const chosen = site.previews.find((one) => one.id === id);
       if (!chosen) throw new SaysNo(text.gone);

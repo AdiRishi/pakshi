@@ -25,7 +25,7 @@ export function useRollBack() {
   const text = useWords(words);
   const [review, setReview] = useState<{ readonly site: Site; readonly to: Target } | null>(null);
   return {
-    async open(to: Target) {
+    open: async (to: Target) => {
       const site = await openSite({ name });
       if (site.working !== null) throw new SaysNo(text.busy(name));
       setReview({ site, to });

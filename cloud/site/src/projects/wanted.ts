@@ -448,7 +448,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
         dataGoesAt: null,
         ...(scoped && { restoring: null, rewindId: null }),
       };
-  /** The review is still open. Whoever published it meanwhile, or ended it, has changed this record. */
+  /** Refuses the batch if the preview has ended since. */
   const withReview = (data: BatchOf<typeof site.system>) => {
     if (reviewing)
       data.previews.update(
@@ -485,8 +485,8 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   if (!secrets.length) return orChanged(project, () => submit(allowed));
   await productionRuntime(project, reviewedRuntime);
   await limitSecrets(project);
-  // Values are kept outside of this database. So the project first belongs to this approval, and no other
-  // one can save a value or begin a release until it is done.
+  // The values are kept outside of this database. So this approval first takes the project, and no other
+  // approval can save its values or begin a release until it is done.
   const claim = crypto.randomUUID();
   await orChanged(project, () =>
     site.system.batch((data) => {
