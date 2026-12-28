@@ -18,7 +18,7 @@ import {
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { DoAction } from "../actions/action.ts";
 import { runAction } from "../actions/question.tsx";
@@ -57,8 +57,15 @@ const plain = (text: string) => text.normalize("NFD").replaceAll(/\p{M}/gu, "").
 export function CommandPalette(props: CommandPaletteProps) {
   const { texts } = useUi();
   const [isOpen, setIsOpen] = useState(false);
+  const hasChosen = useRef(false);
   return (
-    <Dialog open={isOpen} onOpenChange={(next) => setIsOpen(next)}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(next) => {
+        hasChosen.current = false;
+        setIsOpen(next);
+      }}
+    >
       <DialogTrigger
         shortcut="mod+k"
         data-variant="search"
@@ -69,9 +76,18 @@ export function CommandPalette(props: CommandPaletteProps) {
         <DialogShortcut className="max-md:hidden" />
       </DialogTrigger>
       <DialogBackdrop />
-      <DialogContent className="top-[12dvh] mt-0 w-[min(36rem,100%-2rem)] gap-0 p-0">
+      <DialogContent
+        finalFocus={() => (hasChosen.current ? document.querySelector("main") : null)}
+        className="top-[12dvh] mt-0 w-[min(36rem,100%-2rem)] gap-0 p-0"
+      >
         <DialogTitle className="sr-only">{texts.palette.open}</DialogTitle>
-        <Palette {...props} onClose={() => setIsOpen(false)} />
+        <Palette
+          {...props}
+          onChoose={() => {
+            hasChosen.current = true;
+            setIsOpen(false);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -81,8 +97,8 @@ function Palette({
   groups,
   search,
   onNothing,
-  onClose,
-}: CommandPaletteProps & { onClose: () => void }) {
+  onChoose,
+}: CommandPaletteProps & { onChoose: () => void }) {
   const { language, texts, explain } = useUi();
   const [query, setQuery] = useState("");
   const found = useAsyncOptions(search, { minLength: 2 });
@@ -129,7 +145,7 @@ function Palette({
       }}
       onAction={(id) => {
         const item = all.find((one) => one.id === id);
-        onClose();
+        onChoose();
         if (item) inBackground(runAction(item, explain));
       }}
       className="w-full border-0"
