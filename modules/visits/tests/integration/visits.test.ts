@@ -1,17 +1,24 @@
 import { siteFormat } from "@repo/definition";
 import type { OperationsOf } from "@repo/module/contract";
+import type { JobMessage } from "@repo/module/host";
 import { openModules } from "@repo/testing/modules";
 import { expect, it } from "vitest";
 
 import type { visits } from "../../src/contract.ts";
 import { liveVisits, simulatedVisits, visitsModule } from "../../src/runtime.ts";
 
-async function open(time: string, timeZone = "Asia/Kolkata", layer = simulatedVisits) {
+async function open(
+  time: string,
+  timeZone = "Asia/Kolkata",
+  layer = simulatedVisits,
+  onFailedJob?: (message: JobMessage) => void,
+) {
   const clock = { now: Date.parse(time) };
   const site = await openModules({
     modules: [visitsModule],
     layer,
     clock,
+    ...(onFailedJob && { onFailedJob }),
     definition: {
       format: siteFormat,
       name: "A school",
@@ -155,4 +162,37 @@ it("does not report a known delivery failure as a quiet day", async () => {
   const week = await ask("visits.look", { period: "week" });
   expect(week).toMatchObject({ status: "partial", now: null, before: null });
   expect(week.points[3]).toMatchObject({ day: "2026-10-05", views: null, visits: null });
+});
+
+it("recovers a quiet week when the nightly collection check succeeds on retry", async () => {
+  const start = "2026-10-01T03:00:00Z";
+  const source = await open(start, "UTC");
+  const retry: JobMessage[] = [];
+  let offline = false;
+  const { site, clock, ask } = await open(
+    start,
+    "UTC",
+    liveVisits({
+      collect: async () => {
+        if (offline) throw new Error("Pipeline offline");
+        await source.site.runJob("visits.check", {});
+      },
+      look: (period) => source.ask("visits.look", { period }),
+    }),
+    (message) => retry.push(message),
+  );
+  await site.tick();
+  for (let day = 1; day <= 9; day++) {
+    clock.now = source.clock.now = Date.UTC(2026, 9, day, 3, 20);
+    offline = day === 5;
+    await site.tick();
+    offline = false;
+    for (const message of retry.splice(0)) await site.deliver(message, 2);
+  }
+  expect(await ask("visits.look", { period: "week" })).toMatchObject({
+    first: "2026-10-02",
+    last: "2026-10-08",
+    status: "ready",
+    now: { views: 0, visits: 0 },
+  });
 });

@@ -50,6 +50,8 @@ export const liveVisits = (binding?: VisitsBinding) =>
           ? Effect.tryPromise(() => binding.collect(view, zone)).pipe(
               Effect.timeout("10 seconds"),
               Effect.catch((error) => {
+                // Only the zero-view checks are safe for the job queue to retry.
+                if (view === null) return Effect.die(error);
                 const day = dayOf(now, zone);
                 if (!gaps.has(day)) {
                   const { start } = windowOf("year", zone, now);
