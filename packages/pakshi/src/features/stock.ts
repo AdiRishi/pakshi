@@ -1,11 +1,11 @@
 import type { Input } from "@repo/module/contract";
 
-import type { Answer, SiteCall } from "../calling/calls.ts";
+import type { CallResult, SiteCall } from "../calling/calls.ts";
 import { showPage } from "../data/pages.ts";
 import type { Page } from "../data/reads.ts";
 import type { Scope } from "../scope.ts";
 
-type Standing = Answer<"stock.of">[number];
+type Standing = CallResult<"stock.of">[number];
 
 interface Correction {
   /** Use a unique name for each change across the shop. Repeat it when retrying the same change. */
@@ -37,7 +37,7 @@ export interface StockChange {
   readonly orderId: string | null;
 }
 
-type Movement = Omit<Answer<"stock.history">["items"][number], "at"> & { readonly at: Date };
+type Movement = Omit<CallResult<"stock.history">["items"][number], "at"> & { readonly at: Date };
 
 interface FindStock<T extends boolean = boolean> {
   readonly limit: number;
@@ -49,30 +49,34 @@ interface FindStock<T extends boolean = boolean> {
 }
 
 export interface Stock {
-  createItem(options: Input<SiteCall, "stock.create_item">): Promise<Answer<"stock.create_item">>;
-  item(options: Input<SiteCall, "stock.item">): Promise<Answer<"stock.item">>;
-  countLevel(options: Input<SiteCall, "stock.count_level">): Promise<Answer<"stock.count_level">>;
-  expected(options: Input<SiteCall, "stock.expected">): Promise<Answer<"stock.expected">>;
-  expect(options: Input<SiteCall, "stock.expect">): Promise<Answer<"stock.expect">>;
-  reschedule(options: Input<SiteCall, "stock.reschedule">): Promise<Answer<"stock.reschedule">>;
-  arrive(options: Input<SiteCall, "stock.arrive">): Promise<Answer<"stock.arrive">>;
-  transfer(options: Input<SiteCall, "stock.transfer">): Promise<Answer<"stock.transfer">>;
+  createItem(
+    options: Input<SiteCall, "stock.create_item">,
+  ): Promise<CallResult<"stock.create_item">>;
+  item(options: Input<SiteCall, "stock.item">): Promise<CallResult<"stock.item">>;
+  countLevel(
+    options: Input<SiteCall, "stock.count_level">,
+  ): Promise<CallResult<"stock.count_level">>;
+  expected(options: Input<SiteCall, "stock.expected">): Promise<CallResult<"stock.expected">>;
+  expect(options: Input<SiteCall, "stock.expect">): Promise<CallResult<"stock.expect">>;
+  reschedule(options: Input<SiteCall, "stock.reschedule">): Promise<CallResult<"stock.reschedule">>;
+  arrive(options: Input<SiteCall, "stock.arrive">): Promise<CallResult<"stock.arrive">>;
+  transfer(options: Input<SiteCall, "stock.transfer">): Promise<CallResult<"stock.transfer">>;
   receiveTransfer(
     options: Input<SiteCall, "stock.receive_transfer">,
-  ): Promise<Answer<"stock.receive_transfer">>;
-  transfers(options: Input<SiteCall, "stock.transfers">): Promise<Answer<"stock.transfers">>;
-  reserve(options: Input<SiteCall, "stock.reserve">): Promise<Answer<"stock.reserve">>;
-  release(options: Input<SiteCall, "stock.release">): Promise<Answer<"stock.release">>;
+  ): Promise<CallResult<"stock.receive_transfer">>;
+  transfers(options: Input<SiteCall, "stock.transfers">): Promise<CallResult<"stock.transfers">>;
+  reserve(options: Input<SiteCall, "stock.reserve">): Promise<CallResult<"stock.reserve">>;
+  release(options: Input<SiteCall, "stock.release">): Promise<CallResult<"stock.release">>;
   reservations(
     options: Input<SiteCall, "stock.reservations">,
-  ): Promise<Answer<"stock.reservations">>;
-  components(which: Input<SiteCall, "stock.components">): Promise<Answer<"stock.components">>;
+  ): Promise<CallResult<"stock.reservations">>;
+  components(which: Input<SiteCall, "stock.components">): Promise<CallResult<"stock.components">>;
   setComponents(settings: Input<SiteCall, "stock.set_components">): Promise<void>;
-  locations(): Promise<Answer<"stock.locations">>;
+  locations(): Promise<CallResult<"stock.locations">>;
   /** Use revision zero to add a warehouse or pickup site. */
   saveLocation(
     location: Input<SiteCall, "stock.save_location">,
-  ): Promise<Answer<"stock.save_location">>;
+  ): Promise<CallResult<"stock.save_location">>;
   /** All sizes of up to 100 products, including sizes no longer on sale. */
   of(which: { readonly products: readonly string[] }): Promise<readonly Standing[]>;
   /** Sizes on sale. Search by name, SKU or barcode. */
