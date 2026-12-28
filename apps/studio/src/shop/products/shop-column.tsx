@@ -2,10 +2,10 @@ import { Mark, useFormat, type Column } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
+import { useMarketName } from "../markets.ts";
 import { words } from "./availability-words.ts";
 import { forBuyers, useAvailability } from "./availability.ts";
 import { StockLink } from "./stock-link.tsx";
-import { useMarketName } from "./use-market-name.ts";
 
 /** Whether buyers can get each product in a list, in one market or in any, and else what stops them. */
 export function useShopColumn<Row extends { readonly id: string; readonly title: string }>(

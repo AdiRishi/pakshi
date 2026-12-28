@@ -19,15 +19,15 @@ import { readImage, readItems, readText, type Item } from "../../fields/values.t
 import { words as fieldWords } from "../../fields/words.ts";
 import { useWords } from "../../i18n/words.ts";
 import { AmountInput, type Amount } from "../../money/amount-input.tsx";
+import { useMarketName, usualMarket } from "../markets.ts";
 import { CountRow } from "../stock/count-row.tsx";
 import { words as countWords } from "../stock/count-words.ts";
 import { CountInput, CountMenu, useCount } from "../stock/count.tsx";
 import { words } from "../words.ts";
 import { words as availabilityWords } from "./availability-words.ts";
 import { ChoicesEditor } from "./choices-editor.tsx";
-import { usualMarket, useNumbers, type Numbers } from "./numbers.tsx";
+import { useNumbers, type Numbers } from "./numbers.tsx";
 import { TaxKindField } from "./tax-kind-field.tsx";
-import { useMarketName } from "./use-market-name.ts";
 import { words as variantWords } from "./variant-words.ts";
 import { addMissing, choicesOf, addedTo, missingIn, nameOfVariant, restore } from "./variants.ts";
 

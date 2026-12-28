@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
+import { useMarketName } from "../markets.ts";
 import { words } from "./availability-words.ts";
 import { forBuyers, type Availability, type Market, type Shortage } from "./availability.ts";
 import { StockLink } from "./stock-link.tsx";
-import { useMarketName } from "./use-market-name.ts";
 
 interface WhereItSellsProps {
   markets: readonly Market[];

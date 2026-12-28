@@ -22,6 +22,7 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { canBookWith, couriersQuery } from "../../shop/couriers/data.ts";
+import { useMarketName, usualMarket, inMarket } from "../../shop/markets.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
 import { words as courierWords } from "./courier-words.ts";
@@ -29,11 +30,8 @@ import { gapsIn, reachOf } from "./coverage.ts";
 import {
   byMarketQuery,
   type Delivery,
-  inMarket,
   type MarketDeliveries,
   placeFormQuery,
-  useMarketName,
-  usualMarket,
   useShipping,
   type Zone,
   zonesQuery,

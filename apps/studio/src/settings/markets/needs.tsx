@@ -7,7 +7,9 @@ import { useState, type ReactNode } from "react";
 import { useWords } from "../../i18n/words.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { useCountryName } from "../../shop/countries.ts";
+import { inMarket } from "../../shop/markets.ts";
 import type { Market } from "../../shop/pricing/data.ts";
+import { blockedProducts } from "../../shop/products/availability-filter.ts";
 import { FillPrices } from "./fill-prices.tsx";
 import { words } from "./words.ts";
 
@@ -41,7 +43,15 @@ const Need = ({ level, title, action, who, children }: NeedProps) => (
 );
 
 /** Everything without which a buyer in this market can't order, each with the way to put it right. */
-export function Needs({ market, usual }: { market: Market; usual: string }) {
+export function Needs({
+  market,
+  usual,
+  isOnly,
+}: {
+  market: Market;
+  usual: string;
+  isOnly: boolean;
+}) {
   const text = useWords(words);
   const { language } = useUi();
   const { number } = useFormat();
@@ -89,7 +99,17 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
                 ? text.pricesSome(priced, number(priced), number(published))
                 : text.pricesAll(number(published))}{" "}
           <TextLink
-            link={<Link to="/content/$collection" params={{ collection: productsCollection }} />}
+            link={
+              <Link
+                to="/content/$collection"
+                params={{ collection: productsCollection }}
+                search={
+                  market.isOpen && priced < published
+                    ? blockedProducts(isOnly ? undefined : market.id)
+                    : {}
+                }
+              />
+            }
           >
             {text.openProducts}
           </TextLink>
@@ -104,11 +124,14 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
                 : "good"
           }
           action={
-            none.length > 0 && mayDeliver
-              ? { label: text.addDelivery, link: <Link to="/settings/delivery/new" /> }
+            market.isOpen && none.length > 0 && mayDeliver
+              ? {
+                  label: text.addDelivery,
+                  link: <Link to="/settings/delivery/new" search={inMarket(market)} />,
+                }
               : undefined
           }
-          who={none.length > 0 && !mayDeliver && text.askSettings}
+          who={market.isOpen && none.length > 0 && !mayDeliver && text.askSettings}
         >
           {[
             none.length > 0 && text.deliveryMissing(named(none)),

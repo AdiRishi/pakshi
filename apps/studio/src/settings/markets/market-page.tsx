@@ -25,8 +25,8 @@ import { atFields } from "../../saving/refused.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useCountryName } from "../../shop/countries.ts";
+import { useMarketName } from "../../shop/markets.ts";
 import { listsQuery, marketsQuery, saving, type Market } from "../../shop/pricing/data.ts";
-import { useMarketName } from "../../shop/pricing/use-market-name.ts";
 import { MarketMark } from "./list-page.tsx";
 import { Needs } from "./needs.tsx";
 import { words } from "./words.ts";
@@ -162,7 +162,13 @@ function MarketForm({ all, market }: MarketFormProps) {
           {text.isClosedWhy}
         </Notice>
       )}
-      {market && <Needs market={market} usual={usual?.currency ?? market.currency} />}
+      {market && (
+        <Needs
+          isOnly={!all.some((one) => one.isOpen && one.id !== market.id)}
+          market={market}
+          usual={usual?.currency ?? market.currency}
+        />
+      )}
       {isUsual ? (
         <ByCountry market={market} note={text.usualFixed} />
       ) : (

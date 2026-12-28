@@ -1,12 +1,18 @@
 import type { ListView } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
+import { useMarketName } from "../markets.ts";
 import { words } from "./availability-words.ts";
 import { useAvailability } from "./availability.ts";
-import { useMarketName } from "./use-market-name.ts";
 
 /** What the server calls it. */
 const name = "shop.availability";
+
+const blocked = (market?: string) => (market === undefined ? "blocked" : `blocked:${market}`);
+
+export const blockedProducts = (market?: string) => ({
+  filters: { [name]: { choices: [blocked(market)] } },
+});
 
 const read = (filters: ListView["filters"]) => {
   const value = filters[name];
@@ -34,7 +40,7 @@ export function useAvailabilityFilter() {
     ...(markets.length > 1
       ? markets.flatMap((market) => [
           { value: `buyable:${market.id}`, label: text.buyableIn(marketName(market)) },
-          { value: `blocked:${market.id}`, label: text.blockedIn(marketName(market)) },
+          { value: blocked(market.id), label: text.blockedIn(marketName(market)) },
         ])
       : []),
   ];

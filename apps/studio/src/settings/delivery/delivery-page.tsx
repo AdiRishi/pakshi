@@ -11,6 +11,7 @@ import {
   RadioField,
   SelectField,
   TextField,
+  TextLink,
   toast,
   useForm,
   useFormat,
@@ -30,17 +31,15 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite, useSiteLanguageName } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
+import { useMarketName, usualMarket, inMarket } from "../../shop/markets.ts";
 import { CarrierField } from "./carrier-field.tsx";
 import {
   byMarketQuery,
   type Delivery,
-  inMarket,
   type MarketDeliveries,
   onLatest,
   saveLatest,
-  useMarketName,
   useOpened,
-  usualMarket,
   useShipping,
   type Zone,
   zonesQuery,
@@ -172,6 +171,8 @@ function DeliveryForm({
   const delivery = opened ?? market.deliveries.find((one) => one.id === id);
   const title = delivery?.name[language] ?? text.add;
   const problem = delivery && !isGone && problemOf(delivery);
+  const location = shipping.locations.find((one) => one.id === delivery?.location);
+  const isAtLocation = location && !canUse(location, delivery?.collects ?? false);
 
   const places = [
     ...countries.map((country) => ({ value: country, label: countryName(country) })),
@@ -297,7 +298,18 @@ function DeliveryForm({
           </Notice>
         )}
         {problem && (
-          <Notice tone="bad" title={text.isOff}>
+          <Notice
+            tone="bad"
+            title={text.isOff}
+            {...(isAtLocation && {
+              actions: [
+                {
+                  label: text.openLocation,
+                  link: <Link to="/settings/locations/$id" params={{ id: location.id }} />,
+                },
+              ],
+            })}
+          >
             {problem}
           </Notice>
         )}
@@ -324,7 +336,18 @@ function DeliveryForm({
           {collects && (
             <SelectField
               label={text.collectAt}
-              hint={locations.length ? text.collectAtHint : text.noSites}
+              hint={
+                locations.length ? (
+                  text.collectAtHint
+                ) : (
+                  <>
+                    {text.noSites}{" "}
+                    <TextLink link={<Link to="/settings/locations" />}>
+                      {text.openLocations}
+                    </TextLink>
+                  </>
+                )
+              }
               none={text.elsewhere}
               choices={locations}
               {...form.field("location")}

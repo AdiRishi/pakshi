@@ -25,8 +25,9 @@ import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
+import { useMarketName } from "../../shop/markets.ts";
 import { locationsQuery, useLocations, type Location } from "../../shop/stock/items.ts";
-import { byMarketQuery, useMarketName } from "../delivery/data.ts";
+import { byMarketQuery } from "../delivery/data.ts";
 import { isSaved } from "./saved.ts";
 import { words } from "./words.ts";
 

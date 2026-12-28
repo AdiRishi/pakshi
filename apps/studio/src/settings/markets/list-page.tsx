@@ -6,8 +6,8 @@ import { Plus } from "lucide-react";
 import { useWords } from "../../i18n/words.ts";
 import { Page } from "../../shell/page.tsx";
 import { useCountryName } from "../../shop/countries.ts";
+import { useMarketName } from "../../shop/markets.ts";
 import { marketsQuery, type Market } from "../../shop/pricing/data.ts";
-import { useMarketName } from "../../shop/pricing/use-market-name.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words } from "./words.ts";
 

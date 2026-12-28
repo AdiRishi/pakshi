@@ -53,7 +53,6 @@ export const words = inLanguages({
     blockedNoneWhy: "Products come here when they are sold out, not counted or have no price.",
 
     title: "Where it sells",
-    usualMarket: "Main market",
     all: "Buyers can buy it now.",
     allVariants: (of: string) => `Buyers can buy all ${of} variants now.`,
     some: (count: string, of: string) => `Buyers can buy ${count} of ${of} variants now.`,
@@ -121,7 +120,6 @@ export const words = inLanguages({
     blockedNoneWhy: "Un article est ici s'il est épuisé, pas compté ou sans prix.",
 
     title: "Où il se vend",
-    usualMarket: "Marché principal",
     all: "Les acheteurs peuvent l'acheter maintenant.",
     allVariants: (of) => `Les acheteurs peuvent acheter les ${of} variantes maintenant.`,
     some: (count, of) => `Les acheteurs peuvent acheter ${count} variantes sur ${of} maintenant.`,

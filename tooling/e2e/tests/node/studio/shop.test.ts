@@ -508,7 +508,6 @@ it("sells a new product in two sizes and two colours", async () => {
   await expect(messagesOn(page).getByText("It's published")).toBeVisible();
   const selling = page.getByRole("group", { name: "Where it sells" });
   await expect(selling).toContainText("Buyers can buy 1 of 4 variants now.");
-  await expect(selling.getByRole("link", { name: "Count it, Long, Rust" })).toBeVisible();
 
   const id = page.url().split("/").at(-1) ?? "";
   const prices = await staff.call("shop.prices", { products: [id] });
@@ -529,6 +528,8 @@ it("sells a new product in two sizes and two colours", async () => {
     { isCounted: false },
     { isCounted: false },
   ]);
+  await selling.getByRole("link", { name: "Count it, Long, Rust" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Scarf, Long, Rust" })).toBeVisible();
 });
 
 it("sets prices for several products in the list without republishing them", async () => {
@@ -572,4 +573,43 @@ it.each([
   await page.unroute("**/staff/call");
   await retry.click();
   await expect(page.getByRole("row").filter({ hasText: product })).toBeVisible();
+});
+
+it("opens the products and adds delivery for the market that needs them", async () => {
+  const ready = await addJumper("Cotton shirt", 5);
+  await addJumper("Linen skirt", 3);
+  await staff.call("pricing.save_market", {
+    id: "mu",
+    name: "Mauritius",
+    currency: "MUR",
+    countries: ["MU"],
+    revision: 0,
+  });
+  await staff.call("pricing.set_prices", {
+    market: "mu",
+    changes: [ready.small, ready.medium].map((variant) => ({
+      product: ready.product,
+      variant,
+      price: { from: null, to: { $money: [95000, "MUR"] } },
+    })),
+  });
+  const page = await openStudio(phone);
+  await page.goto(new URL("/studio/settings/markets/mu", page.url()).href);
+  await page.getByRole("link", { name: "Open the products" }).click();
+  await expect(page.getByRole("link", { name: "Linen skirt", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cotton shirt", exact: true })).toHaveCount(0);
+  await page.goBack();
+  await page.getByRole("link", { name: "Add a delivery" }).click();
+  await page.getByLabel("Name (English)", { exact: true }).fill("Our drivers");
+  await page.getByLabel("Price", { exact: true }).fill("150");
+  await page.getByLabel("Free from", { exact: true }).fill("2000");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Our drivers" })).toBeVisible();
+  expect(await staff.call("shop.deliveries", { market: "mu" })).toMatchObject([
+    {
+      goesTo: ["MU"],
+      price: { by: "order", price: { $money: [15000, "MUR"] } },
+      freeFrom: { $money: [200000, "MUR"] },
+    },
+  ]);
 });

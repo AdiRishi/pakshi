@@ -20,7 +20,8 @@ import { api, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
-import { inMarket, type MarketDeliveries, placeFormQuery } from "./data.ts";
+import { inMarket } from "../../shop/markets.ts";
+import { type MarketDeliveries, placeFormQuery } from "./data.ts";
 import { usePostageText } from "./postage-text.ts";
 import { words } from "./words.ts";
 

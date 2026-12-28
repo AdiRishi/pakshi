@@ -6,14 +6,13 @@ import { api, ask, type Answer, loadPlaceForm } from "../../api.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useSite } from "../../shell/site.ts";
-import { useCountryName } from "../../shop/countries.ts";
 import { couriersQuery } from "../../shop/couriers/data.ts";
+import { locationsQuery } from "../../shop/stock/items.ts";
 
 /** The methods of the usual market. */
 export const deliveriesQuery = ask("shop.deliveries", {});
 export const zonesQuery = ask("shop.zones", {});
 export const marketsQuery = ask("pricing.markets", {});
-const locationsQuery = ask("stock.locations", {});
 export type Delivery = Answer<"shop.deliveries">[number];
 export type Zone = Answer<"shop.zones">[number];
 export type Location = Answer<"stock.locations">[number];
@@ -33,22 +32,6 @@ export const byMarketQuery = queryOptions({
     );
   },
 });
-
-/** The one that a shop has from the start. An address leaves it out. */
-export const usualMarket = "default";
-export const inMarket = ({ id }: Pick<Market, "id">) => (id === usualMarket ? {} : { market: id });
-
-/** So many countries still read well as the name of a market. */
-const mostNamed = 3;
-
-/** The usual market has no name of its own, so it goes by the countries that it serves. */
-export function useMarketName() {
-  const countryName = useCountryName();
-  return ({ id, name, countries }: Market) =>
-    id === usualMarket && countries.length <= mostNamed
-      ? countries.map(countryName).join(", ")
-      : name;
-}
 
 /** What an address needs in a country, with its states. */
 export const placeFormQuery = (country: string) =>

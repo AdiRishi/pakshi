@@ -6,6 +6,7 @@ import { readItems, type Values } from "../../fields/values.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Stock } from "../data.ts";
+import { usualMarket } from "../markets.ts";
 import { useCounting, type Counting } from "../stock/use-counting.ts";
 import { useStock } from "../stock/use-stock.ts";
 import { useAvailability, type Market } from "./availability.ts";
@@ -180,8 +181,6 @@ export function useProductNumbers(product: string, isInShop: boolean, values: Va
     ),
   };
 }
-
-export const usualMarket = "default";
 
 const neverCounted = (product: string, variant: string): Stock => ({
   product,

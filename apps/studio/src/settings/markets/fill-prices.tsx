@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
+import { useMarketName } from "../../shop/markets.ts";
 import {
   mostPrices,
   saving,
@@ -12,7 +13,6 @@ import {
   type Market,
   type PricedVariant,
 } from "../../shop/pricing/data.ts";
-import { useMarketName } from "../../shop/pricing/use-market-name.ts";
 import { converted, rounds, type Round } from "./converted.ts";
 import { words } from "./words.ts";
 

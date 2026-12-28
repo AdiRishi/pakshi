@@ -9,11 +9,11 @@ import { toAddress, toView, withKnownColumns } from "../../lists/address.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales } from "../data.ts";
+import { useMarketName } from "../markets.ts";
 import { groupsQuery, marketsQuery } from "./data.ts";
 import { words } from "./promotion-words.ts";
 import type { Promotion } from "./rules.ts";
 import { useTerms } from "./terms.tsx";
-import { useMarketName } from "./use-market-name.ts";
 import { words as termWords } from "./words.ts";
 
 const route = getRouteApi("/studio/shop/promotions/");

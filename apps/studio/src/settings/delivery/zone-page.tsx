@@ -25,6 +25,7 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
+import { useMarketName } from "../../shop/markets.ts";
 import { reachOf } from "./coverage.ts";
 import {
   byMarketQuery,
@@ -32,7 +33,6 @@ import {
   onLatest,
   placeFormQuery,
   saveLatest,
-  useMarketName,
   useOpened,
   type Zone,
   zonesQuery,

@@ -8,11 +8,11 @@ import { useWords } from "../../i18n/words.ts";
 import { toAddress, toView, withKnownColumns } from "../../lists/address.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
+import { useMarketName } from "../markets.ts";
 import { listsQuery, marketsQuery } from "./data.ts";
 import { words } from "./list-words.ts";
 import { stateOfList, type ListState, type PriceList } from "./rules.ts";
 import { useTerms } from "./terms.tsx";
-import { useMarketName } from "./use-market-name.ts";
 import { words as termWords } from "./words.ts";
 
 const route = getRouteApi("/studio/shop/price-lists/");
