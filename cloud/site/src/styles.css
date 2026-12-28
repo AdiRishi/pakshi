@@ -1,3 +1,2 @@
 @import "@repo/ui/styles.css" source(".");
-@import "./blocks/account.css" layer(components);
 @import "./blocks/sign-in.css" layer(components);

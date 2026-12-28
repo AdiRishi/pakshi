@@ -1,5 +1,5 @@
 import { Empty, Page as PageOfUi } from "@repo/ui";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { getRouteApi, Link, useBlocker, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, useCallback, useState } from "react";
 
 import { useWords } from "../../words";
@@ -18,20 +18,31 @@ export function Page({ saving, ...props }: ComponentProps<typeof PageOfUi>) {
   return <PageOfUi {...props} saving={{ ...saving, onHasChanges }} />;
 }
 
+const app = getRouteApi("/_app");
+
 export function NotHere() {
   const text = useWords(words);
+  const { email } = app.useLoaderData();
   return (
     <PageOfUi title={text.notHere}>
-      <Empty title={text.notHereWhy} action={{ label: text.toSites, link: <Link to="/sites" /> }} />
+      <Empty title={text.notHereWhy} action={{ label: text.toSites, link: <Link to="/sites" /> }}>
+        {text.notHereHelp(email)}
+      </Empty>
     </PageOfUi>
   );
 }
 
 export function Broken() {
   const text = useWords(words);
+  const router = useRouter();
   return (
     <PageOfUi title={text.broken}>
-      <Empty title={text.brokenWhy} action={{ label: text.toSites, link: <Link to="/sites" /> }} />
+      <Empty
+        title={text.brokenWhy}
+        action={{ label: text.loadAgain, onAction: () => router.invalidate() }}
+      >
+        {text.brokenHelp}
+      </Empty>
     </PageOfUi>
   );
 }

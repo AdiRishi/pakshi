@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { SignIn } from "../blocks/sign-in";
 import { openSignIn } from "../blocks/sign-in-actions";
+import { Door } from "../screens/door";
 import { inLanguages } from "../words";
 
 export const Route = createFileRoute("/sign-in")({
@@ -17,7 +18,7 @@ const root = getRouteApi("__root__");
 const words = inLanguages({
   en: {
     title: (organization: string) => `The sites of ${organization}`,
-    who: "Sign in with your address there, or with the one that got an invitation.",
+    who: "Sign in with your address there, or with the one that got the invitation.",
   },
   fr: {
     title: (organization) => `Les sites de ${organization}`,
@@ -29,13 +30,8 @@ function SignInPage() {
   const { organization, language } = root.useLoaderData();
   const text = words[language];
   return (
-    <main className="mx-auto grid max-w-md gap-6 px-4 py-16">
-      <header className="grid gap-2">
-        <img src="/pakshi.svg" alt="" className="size-9" />
-        <h1 className="text-xl">{text.title(organization)}</h1>
-        <p className="text-muted-foreground">{text.who}</p>
-      </header>
+    <Door title={text.title(organization)} about={text.who}>
       <SignIn signIn={Route.useLoaderData()} language={language} />
-    </main>
+    </Door>
   );
 }

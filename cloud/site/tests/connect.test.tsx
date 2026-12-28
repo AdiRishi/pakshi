@@ -13,7 +13,7 @@ async function open(visitor: TestVisitor, address: string) {
     text,
     /** Which choice is made for them. */
     chosen: /<input[^>]* checked="" value="(\w+)"/u.exec(html)?.[1],
-    canAllow: html.includes("Let it in"),
+    canAllow: /<button[^>]*data-variant="solid"/u.test(html),
   };
 }
 
@@ -85,9 +85,9 @@ it("shows on the account what each computer may do, and where", async () => {
   await allow(visitor, "anise-site", "preview");
   await allow(visitor, "anise-site", "production");
   const { text } = await open(visitor, "/account");
-  expect(text).toMatch(/Workshop Only anise-site: build and preview Last/u);
-  expect(text).toMatch(/Workshop Only anise-site: build, preview and deploy to production Last/u);
-  expect(text).toMatch(/anise&#x27;s laptop All your sites/u);
+  expect(text).toMatch(/Workshop Makes previews of anise-site\. .+? Previews only/u);
+  expect(text).toMatch(/Workshop Makes previews of anise-site, and deploys .+? Can deploy/u);
+  expect(text).toMatch(/anise&#x27;s laptop Works on all your sites.+? All sites/u);
 });
 
 it("gives the agent of a new site a command for that site, on the page of the site", async () => {

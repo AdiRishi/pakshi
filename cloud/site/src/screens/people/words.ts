@@ -18,6 +18,10 @@ export const words = inLanguages({
     email: "Email",
     role: "Teams and role",
     roles: { developer: "Developer", lead: "Lead", administrator: "Administrator" },
+    roleIn: {
+      developer: (team: string) => `Developer in ${team}`,
+      lead: (team: string) => `Lead of ${team}`,
+    },
     roleHints: {
       developer:
         "Deploys, goes back, sets secrets and sees everything about the team's sites. Whoever can deploy can also read all data of a site.",
@@ -139,6 +143,10 @@ export const words = inLanguages({
     email: "E-mail",
     role: "Équipes et rôle",
     roles: { developer: "Développeur", lead: "Responsable", administrator: "Administrateur" },
+    roleIn: {
+      developer: (team) => `Développeur dans ${team}`,
+      lead: (team) => `Responsable ${de(team)}`,
+    },
     roleHints: {
       developer:
         "Déploie, revient en arrière, enregistre des secrets et voit tout des sites de l'équipe. Qui peut déployer peut aussi lire toutes les données d'un site.",

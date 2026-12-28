@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { openAccount } from "../../blocks/account-actions";
+import { openAccount } from "../../pages/account";
 import { openComputers } from "../../pages/frame";
 import { Account } from "../../screens/account/account";
 
