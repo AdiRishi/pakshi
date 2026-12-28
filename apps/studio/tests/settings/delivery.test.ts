@@ -165,10 +165,12 @@ it("goes on with a new delivery whose first save was stored without an answer", 
   });
   await type("Name", "Our drivers");
   await type("Price", "150");
+  await type("Free from", "1000");
   await press("Save");
-  await vi.waitFor(() => expect(stored).toMatchObject({ revision: 1 }));
+  await vi.waitFor(() => expect(stored).toMatchObject({ revision: 1, freeFrom: rupees(100_000) }));
 
   await type("Price", "175");
+  await type("Free from", "");
   await press("Save");
   await screen.findByText(/Your first save was stored/u);
   await press("Save");
@@ -178,6 +180,7 @@ it("goes on with a new delivery whose first save was stored without an answer", 
     revision: 2,
     name: { "en-GB": "Our drivers" },
     price: { by: "order", price: rupees(17_500) },
+    freeFrom: null,
   });
 });
 
