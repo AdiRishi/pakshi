@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { previewField } from "pakshi";
-import { Form, Image } from "pakshi/react";
+import { Form, Image, previewField } from "pakshi/react";
 
 import { openHomepage } from "../school";
 

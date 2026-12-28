@@ -1,4 +1,5 @@
 /**
+ * Import from `pakshi/react` in a page component.
  * Connect a rendered element to its field in Studio. Spread the attributes onto the
  * element, for example `<button {...previewField(page, "sections", section, "caption")}>`.
  * Pass the item itself at each list or block, so the link survives a move.
