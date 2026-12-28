@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
 import { brokenRules } from "../order-rules.ts";
-import { day, openShop, pounds } from "../site.ts";
+import { day, minute, openShop, pounds } from "../site.ts";
 
 /** Asha has ordered three jumpers for £10.33 each, with £2.00 for paying at the door. */
 async function orderThree() {
@@ -64,6 +64,8 @@ it("collects with two parcels exactly what the order costs, and is paid after th
   ]);
   await report(1, "delivered");
   await shop.settle();
+  await report(1, "delivered");
+  await shop.settle();
   expect(await order()).toMatchObject({ paidAt: null, due: pounds(2100) });
   const collected = (amount: number) => ({
     name: "payment.paid",
@@ -86,8 +88,63 @@ it("collects with two parcels exactly what the order costs, and is paid after th
   // The courier mixed up two orders: only the money of this parcel goes.
   await report(1, "refused");
   await shop.settle();
-  expect(await order()).toMatchObject({ paidAt: null, due: pounds(1500) });
+  expect(await order()).toMatchObject({ paidAt: null, paid: pounds(2100), due: pounds(1500) });
   expect(await brokenRules(shop)).toEqual({});
+});
+
+async function replaceLostJumper() {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 5] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.orderWithCash();
+  await shop.staff("orders.send", { id, tracking: "RM1" });
+  await shop.advance(5 * day);
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+  await shop.staff("orders.send_again", { id, parcel: 1 });
+  await shop.advance(day);
+  await shop.staff("orders.send", { id, tracking: "RM2" });
+  const order = () => shop.staff("orders.get", { order: id });
+  const receipts = () => shop.emails.filter(({ subject }) => /receipt/iu.test(subject));
+  const report = async (state: "delivered" | "lost", at = shop.now()) => {
+    await shop.staff(
+      "orders.report",
+      { id, parcel: 1, state, at },
+      { actor: "business", staff: null },
+    );
+    await shop.settle();
+  };
+  return { shop, id, order, receipts, report };
+}
+
+it("counts £13 and sends one receipt when the courier repeats a late delivery after replacement dispatch", async () => {
+  const { shop, id, order, receipts, report } = await replaceLostJumper();
+  const at = shop.now();
+  await report("delivered", at);
+  expect(await order()).toMatchObject({ total: pounds(1300), paid: pounds(1300) });
+  await shop.advance(5 * minute);
+  await report("delivered", at);
+  expect((await order()).paid).toEqual(pounds(1300));
+  await shop.staff("orders.arrival_seen", { id, parcel: 1 });
+  await report("delivered");
+  expect((await shop.staff("orders.prepare_cancel", { id })).left).toEqual(pounds(1300));
+  expect(receipts()).toMatchObject([{ text: expect.stringContaining("£13.00") }]);
+  expect(shop.heard.filter(({ name }) => name === "payment.paid")).toHaveLength(1);
+});
+
+it("reverses mistaken cash on a late parcel and accepts a later collection on that parcel", async () => {
+  const { shop, order, receipts, report } = await replaceLostJumper();
+  await report("delivered");
+  await shop.advance(day);
+  await report("lost");
+  expect(await order()).toMatchObject({ paid: pounds(0), paidAt: null });
+  await shop.advance(day);
+  await report("delivered");
+  await report("delivered");
+  expect((await order()).paid).toEqual(pounds(1300));
+  expect(receipts()).toHaveLength(2);
 });
 
 it("reserves cash orders and records a refused parcel when staff put it back on sale", async () => {
