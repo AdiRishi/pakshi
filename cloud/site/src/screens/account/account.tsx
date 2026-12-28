@@ -24,6 +24,7 @@ import { Row, Rows } from "../frame/rows";
 import { words as peopleWords } from "../people/words";
 import { orRefuseForm, orSay } from "../use-do";
 import { useGrantWords } from "./grants";
+import { WithSiteCommand } from "./site-command";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/account");
@@ -130,7 +131,9 @@ function Computers() {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-2">
           <p>{text.connectWhy}</p>
           <LoginCommand label={text.copyCommand} />
-          <p className="text-muted-foreground">{text.connectAgent}</p>
+          <p className="text-muted-foreground">
+            <WithSiteCommand>{text.connectAgent}</WithSiteCommand>
+          </p>
         </div>
       </Disclosure>
     </Section>

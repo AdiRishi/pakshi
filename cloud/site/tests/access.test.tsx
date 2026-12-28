@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { listReleased } from "../src/installation/runtimes";
 import { openDoor } from "../src/pages/frame";
 import { readDeeds } from "../src/pages/installation";
 import { inviteAnybody, openOne, openTeam, openTeams, remind } from "../src/pages/people";
@@ -57,30 +58,30 @@ it("says what a removal still has to do until each Studio has answered", async (
       : works(input, init);
   await remove(id);
   await local.advance("0 minutes");
-  const open = "The Studio of elder-site, which didn&#x27;t answer yet";
+  const open = "the Studio of elder-site, which hasn&#x27;t responded yet";
   expect((await draw(ada, "/people/removed")).text).toMatch(
-    new RegExp(`heron@example.com .+${open}.+Not finished yet`, "u"),
+    new RegExp(`heron@example.com .+${open}.+Removal in progress`, "u"),
   );
   expect((await draw(ada, `/people/${id}`)).text).toContain(open);
   globalThis.fetch = works;
   await local.advance("2 minutes");
-  expect((await draw(ada, `/people/${id}`)).text).toContain("out of this website and every Studio");
+  expect((await draw(ada, `/people/${id}`)).text).toContain(
+    "no longer have access to this console or any Studio",
+  );
 });
 
 it("puts a version that has stopped before everything else about the installation", async () => {
   const birch = await invite("birch");
   await birch.deploy("one");
-  expect((await draw(ada, "/installation")).text).toMatch(/1 step left.+A second administrator/u);
+  expect((await draw(ada, "/installation")).text).toMatch(/1 step left.+Second administrator/u);
   await ada.run(async () => {
-    const [version] = await site.system.data.runtimes.all();
-    if (version)
-      await site.system.data.runtimes.update(version.id, {
-        stopped: true,
-        refusedBy: "birch-site",
-      });
+    const [current] = await listReleased();
+    expect.assert(current);
+    const failed = { stopped: true, refusedBy: "birch-site" };
+    await site.system.data.runtimes.update(current.id, failed);
   });
   expect((await draw(ada, "/installation")).text).toMatch(
-    /1 thing needs you.+has stopped.+It didn&#x27;t work for birch-site.+Next steps/u,
+    /1 item needs attention.+has stopped.+The update failed for birch-site.+Next steps/u,
   );
 });
 
@@ -92,7 +93,7 @@ it("has one page of teams, with all of them only for an administrator", async ()
     { name: "Team of rye", role: "developer", people: 2, otherLeads: ["rye"] },
   ]);
   const own = await draw(oat.visitor, "/teams");
-  expect(own.text).toContain("You lead it.");
+  expect(own.text).toContain("You lead this team.");
   expect(own.text).not.toContain("New team");
   const all = await draw(ada, "/teams");
   expect(all.text).toContain("Team of fern");

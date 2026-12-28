@@ -72,7 +72,7 @@ const words = inLanguages<Words>({
       "team.renamed": (_, __, { team }) => `Renamed a team to ${team}`,
       "team.deleted": (_, __, { team }) => `Deleted the team ${team}`,
       "pakshi.tried": (site, about) => `Tried version ${about} of Pakshi on ${site}`,
-      "pakshi.given": (_, about) => `Gave version ${about} of Pakshi to all sites`,
+      "pakshi.given": (_, about) => `Rolled out version ${about} of Pakshi to all sites`,
       "limits.emails": (site, about) =>
         !site
           ? `Let each site send ${about} emails a day`
@@ -151,7 +151,7 @@ const words = inLanguages<Words>({
       "team.renamed": (_, __, { team }) => `A renommé une équipe en ${team}`,
       "team.deleted": (_, __, { team }) => `A supprimé l'équipe ${team}`,
       "pakshi.tried": (site, about) => `A essayé la version ${about} de Pakshi sur ${site}`,
-      "pakshi.given": (_, about) => `A donné la version ${about} de Pakshi à tous les sites`,
+      "pakshi.given": (_, about) => `A déployé la version ${about} de Pakshi sur tous les sites`,
       "limits.emails": (site, about) =>
         !site
           ? `A permis à chaque site d'envoyer ${about} e-mails par jour`

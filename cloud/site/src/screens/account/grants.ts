@@ -9,20 +9,21 @@ const words = inLanguages({
     preview: "Previews only",
     production: "Can deploy",
     all: "All sites",
-    makes: (site: string) => `Makes previews of ${site}. It can't change what visitors get.`,
-    deploys: (site: string) => `Makes previews of ${site}, and deploys it to production.`,
-    yours: "Works on all your sites, and can do there what you can.",
-    theirs: "Works on all their sites, and can do there what they can.",
+    makes: (site: string) => `Can create previews of ${site}. Can't deploy to production.`,
+    deploys: (site: string) =>
+      `Can create previews of ${site} and deploy it to production. Can't roll back releases.`,
+    yours: "Has the same access to your sites as you.",
+    theirs: "Has the same access to sites as this person.",
   },
   fr: {
     preview: "Aperçus seulement",
     production: "Peut déployer",
     all: "Tous les sites",
-    makes: (site) =>
-      `Crée des aperçus de ${site}. Il ne peut pas changer ce que les visiteurs reçoivent.`,
-    deploys: (site) => `Crée des aperçus de ${site}, et le met en production.`,
-    yours: "Travaille sur tous vos sites, et peut y faire ce que vous pouvez.",
-    theirs: "Travaille sur tous ses sites, et peut y faire ce que son rôle permet.",
+    makes: (site) => `Peut créer des aperçus de ${site}. Ne peut pas mettre en production.`,
+    deploys: (site) =>
+      `Peut créer des aperçus de ${site} et le mettre en production. Ne peut pas revenir à une version précédente.`,
+    yours: "A le même accès à vos sites que vous.",
+    theirs: "A le même accès aux sites que cette personne.",
   },
 });
 

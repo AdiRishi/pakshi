@@ -250,7 +250,7 @@ async function check() {
     await make(site);
     const login = await command(["login"]);
     await page.goto(Schema.decodeUnknownSync(Schema.String)(login.url));
-    await page.getByRole("button", { name: "Let it in and show the code" }).click();
+    await page.getByRole("button", { name: "Allow access and show the code" }).click();
     await command(["login", await page.locator("p output").innerText()]);
     for (const url of [
       home,

@@ -40,7 +40,7 @@ it("asks about one site with the team that has it, and leaves production to a ch
   const mint = await invite("mint");
   await join(await invite("cocoa"), "mint@example.com", "lead");
   const { text, chosen, canAllow } = await open(mint.visitor, linkFor("mint-site").address());
-  expect(text).toContain("Let Workshop work on mint-site?");
+  expect(text).toContain("Let Workshop access mint-site?");
   expect(text).toContain("Team of mint");
   expect(text).not.toContain("cocoa");
   expect(chosen).toBe("preview");
@@ -50,7 +50,7 @@ it("asks about one site with the team that has it, and leaves production to a ch
 it("says when the same computer has a login that the choice can't limit", async () => {
   const { visitor } = await invite("sage");
   await login(visitor, "Workshop");
-  const warning = "has a login for all your sites";
+  const warning = "already has access to all your sites";
   expect((await open(visitor, linkFor("sage-site").address())).text).toContain(warning);
   const elsewhere = linkFor("sage-site", "New workspace").address();
   expect((await open(visitor, elsewhere)).text).not.toContain(warning);
@@ -58,7 +58,7 @@ it("says when the same computer has a login that the choice can't limit", async 
 
 it("never shows a link for one site as one for all sites", async () => {
   const { visitor } = await invite("basil");
-  expect((await open(visitor, linkFor().address())).text).toContain("work on all your sites?");
+  expect((await open(visitor, linkFor().address())).text).toContain("access all your sites?");
   const cut = linkFor("basil-site");
   cut.searchParams.delete("project");
   // The website leaves out of an address what it can't read.
@@ -85,9 +85,13 @@ it("shows on the account what each computer may do, and where", async () => {
   await allow(visitor, "anise-site", "preview");
   await allow(visitor, "anise-site", "production");
   const { text } = await open(visitor, "/account");
-  expect(text).toMatch(/Workshop Makes previews of anise-site\. .+? Previews only/u);
-  expect(text).toMatch(/Workshop Makes previews of anise-site, and deploys .+? Can deploy/u);
-  expect(text).toMatch(/anise&#x27;s laptop Works on all your sites.+? All sites/u);
+  expect(text).toMatch(/Workshop Can create previews of anise-site\. .+? Previews only/u);
+  expect(text).toMatch(
+    /Workshop Can create previews of anise-site and deploy .+?t roll back releases\. .+? Can deploy/u,
+  );
+  expect(text).toMatch(
+    /anise&#x27;s laptop Has the same access to your sites as you\. .+? All sites/u,
+  );
 });
 
 it("gives the agent of a new site a command for that site, on the page of the site", async () => {

@@ -190,7 +190,7 @@ async function connect(person: BrowserContext, { pakshi }: Awaited<ReturnType<ty
   const { answer } = await pakshi("login", "--json");
   const page = await person.newPage();
   await page.goto(JSON.parse(answer).url);
-  await page.getByRole("button", { name: "Let it in and show the code" }).click();
+  await page.getByRole("button", { name: "Allow access and show the code" }).click();
   await pakshi("login", (await page.locator("p output").textContent()) ?? "");
   return page;
 }
@@ -345,7 +345,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await openPage(page, "Teams");
   await page.getByRole("button", { name: "New team" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Clients");
-  await page.getByRole("button", { name: "Make the team" }).click();
+  await page.getByRole("button", { name: "Create team" }).click();
   await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
   await page.goto(`${address}/people`);
   await page.getByRole("button", { name: "Invite somebody" }).click();
@@ -507,7 +507,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await expect(page.getByText("This site may send 3,000 receipts")).toBeVisible();
   await openPage(page, "All sites");
   await openPage(page, "Installation");
-  await expect(page.getByText("3,000 in a day")).toBeVisible();
+  await expect(page.getByText("3,000 a day")).toBeVisible();
 
   const pulled = join(computer, "hills-2");
   const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");

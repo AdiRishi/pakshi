@@ -26,15 +26,15 @@ export const Route = createRootRoute({
   // It has no frame and no words of the reader, because what brings them is what failed.
   errorComponent: () => (
     <Door title="This page can't open now">
-      <p>Your sites don't need this page, and go on as before. Try again in a minute.</p>
+      <p>Your sites run independently of this page. Try again in a minute.</p>
       <button type="button" className={quiet} onClick={() => location.reload()}>
-        Load it again
+        Reload the page
       </button>
     </Door>
   ),
   notFoundComponent: () => (
     <Door title="There is nothing at this address">
-      <p>Check the link, or look for the page from the list of sites.</p>
+      <p>Check the link, or go to your sites.</p>
       <Link to="/sites" className={quiet}>
         Go to the sites
       </Link>

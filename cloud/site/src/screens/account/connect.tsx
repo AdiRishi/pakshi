@@ -11,6 +11,7 @@ import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
 import { words as frameWords } from "../frame/words";
 import { orSay } from "../use-do";
+import { WithSiteCommand } from "./site-command";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/connect");
@@ -116,7 +117,14 @@ function ForOneSite({ request, computer, target, hasAccountLogin }: ForOneSitePr
               hint: text.accessHints[value],
             }))}
           />
-          <Abilities can={text.canWith[access]} cannot={text.never[access]} />
+          <Abilities can={text.canWith[access]} cannot={text.never[access]}>
+            {access === "production" && (
+              <div className="grid gap-1.5">
+                <h3>{text.codeRisk}</h3>
+                <p>{text.codeRiskWhy}</p>
+              </div>
+            )}
+          </Abilities>
         </Section>
         {hasAccountLogin ? (
           <Notice
@@ -167,7 +175,9 @@ function ForAccount({ request, computer }: Asked) {
         <Section title={text.access} description={text.asYou}>
           <Abilities can={text.can} cannot={[]} />
         </Section>
-        <Notice title={text.ratherOneSite}>{text.ratherOneSiteWhy}</Notice>
+        <Notice title={text.ratherOneSite}>
+          <WithSiteCommand>{text.ratherOneSiteWhy}</WithSiteCommand>
+        </Notice>
         <Answers label={text.allow} onAllow={() => orSay(run)({ request, computer })} />
       </Column>
     </Page>
@@ -182,9 +192,12 @@ const Column = ({ children }: { readonly children: ReactNode }) => (
 function Abilities({
   can,
   cannot,
+  children,
 }: {
   readonly can: readonly string[];
   readonly cannot: readonly string[];
+  /** What follows from it, beside what the login itself may do. */
+  readonly children?: ReactNode;
 }) {
   const text = useWords(words);
   const list = (title: string, icon: ReactNode, lines: readonly string[]) =>
@@ -205,6 +218,7 @@ function Abilities({
     <div className="border-border grid gap-4 border-t pt-3" aria-live="polite">
       {list(text.itCan, <Check aria-hidden className="text-success" />, can)}
       {list(text.itCannot, <Minus aria-hidden className="text-muted-foreground" />, cannot)}
+      {children}
     </div>
   );
 }
