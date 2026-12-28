@@ -12,6 +12,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type Answer } from "../api.ts";
+import { emailsQuery, emailStandingQuery } from "../emails/data.ts";
 import { attentionQuery } from "../home/attention.ts";
 import { Problems } from "../home/problems.tsx";
 import { useWords } from "../i18n/words.ts";
@@ -19,7 +20,6 @@ import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite } from "../shell/site.ts";
 import { couriersQuery, type Courier } from "../shop/couriers/data.ts";
 import { useBackToSettings } from "./back.tsx";
-import { emailsQuery, emailStandingQuery } from "./emails/data.ts";
 import { words } from "./words.ts";
 
 type Provider = Answer<"money.providers">[number];

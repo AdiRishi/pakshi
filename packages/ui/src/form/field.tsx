@@ -20,6 +20,8 @@ export interface FieldProps<Value> extends FormField<Value> {
 
 interface FrameProps extends Omit<FieldProps<never>, "value" | "onChange"> {
   children: ReactNode;
+  /** Beside the label, for what somebody does with the control. */
+  tool?: ReactNode;
   /** With the control in front of its label, as a checkbox has it. */
   isInline?: boolean;
 }
@@ -34,6 +36,7 @@ export function Field({
   isLabelHidden = false,
   isInline = false,
   onTakeTheirs,
+  tool,
   children,
 }: FrameProps) {
   const [mistakes, setMistakes] = useState(0);
@@ -59,7 +62,14 @@ export function Field({
           </div>
         ) : (
           <>
-            {labelPart}
+            {tool === undefined ? (
+              labelPart
+            ) : (
+              <div className="flex items-center justify-between gap-3">
+                {labelPart}
+                {tool}
+              </div>
+            )}
             {children}
           </>
         )}

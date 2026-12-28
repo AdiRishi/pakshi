@@ -569,6 +569,7 @@ test("a value goes in where somebody left the cursor, and they can write on behi
   show(<Greeting />);
   const field = screen.getByLabelText<HTMLInputElement>("Greeting");
   field.setSelectionRange(6, 6);
+  await press("Insert into Greeting");
   await press("Name");
   expect(field.value).toBe("Hello {name}, welcome");
   expect(document.activeElement).toBe(field);

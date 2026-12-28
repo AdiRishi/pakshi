@@ -1,6 +1,6 @@
-import { Button } from "@ui-sdk/react/button";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Plus } from "lucide-react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 import { useUi } from "../app/context.ts";
 import type { FormField } from "./use-form.ts";
@@ -43,23 +43,41 @@ interface PiecesProps {
   about: string;
   pieces: readonly Piece[];
   onPick: (text: string) => void;
+  /** The field, which has the focus again after somebody has picked. */
+  control: RefObject<HTMLElement | null>;
 }
 
-export function Pieces({ about, pieces, onPick }: PiecesProps) {
+/** One button for each field, because the same row of values below every one would hide the fields. */
+export function Pieces({ about, pieces, onPick, control }: PiecesProps) {
   const { texts } = useUi();
-  const id = useId();
+  const hasPicked = useRef(false);
   return (
-    <fieldset aria-labelledby={id} className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <span id={id} className="text-muted-foreground text-xs">
-        {texts.form.putIn}
-        <span className="sr-only">: {about}</span>
-      </span>
-      {pieces.map(({ label, text }) => (
-        <Button key={text} type="button" data-variant="chip" onClick={() => onPick(text)}>
-          <Plus aria-hidden />
-          {label}
-        </Button>
-      ))}
-    </fieldset>
+    <Menu
+      presentation="auto"
+      onOpenChange={(isOpen) => {
+        if (isOpen) hasPicked.current = false;
+      }}
+      onAction={(text) => {
+        hasPicked.current = true;
+        onPick(text);
+      }}
+    >
+      <MenuTrigger
+        type="button"
+        data-variant="quiet"
+        aria-label={texts.form.putInto(about)}
+        className="text-muted-foreground -my-1 h-6 shrink-0 gap-1 px-1.5 text-xs"
+      >
+        <Plus aria-hidden />
+        <span>{texts.form.putIn}</span>
+      </MenuTrigger>
+      <MenuContent align="end" finalFocus={() => (hasPicked.current ? control.current : null)}>
+        {pieces.map(({ label, text }) => (
+          <MenuItem key={text} value={text}>
+            {label}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }

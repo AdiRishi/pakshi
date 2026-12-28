@@ -34,7 +34,7 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["zone", (id) => ({ to: "/settings/delivery/zones/$id", params: { id } })],
   ["receivers", () => ({ to: "/settings/apps" })],
   ["receiver", (id) => ({ to: "/settings/apps/$name", params: { name: id } })],
-  ["email", (id) => ({ to: "/settings/emails/$id", params: { id } })],
+  ["email", (id) => ({ to: "/emails/$id", params: { id } })],
 ]);
 
 type Thing = Omit<NonNullable<Answer<"activity.list">["items"][number]["thing"]>, "isGone">;

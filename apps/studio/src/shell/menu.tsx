@@ -39,6 +39,7 @@ const parts = [
   "people",
   "records",
   "website",
+  "emails",
   "payments",
   "reports",
   "settings",

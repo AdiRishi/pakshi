@@ -59,6 +59,7 @@ export {
   type FoundPage,
   type SearchFound,
 } from "./form/pick-field.tsx";
+export { Segments } from "./form/segments.tsx";
 export { StepForm } from "./form/step-form.tsx";
 export type { SavingOptions } from "./form/saving.tsx";
 export { LongTextField, PasswordField, TextField } from "./form/text-field.tsx";

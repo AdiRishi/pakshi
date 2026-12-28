@@ -14,9 +14,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { api, ask, type Answer } from "../api.ts";
+import { forEmail, shownIn, shownValue } from "../emails/sentences.ts";
 import { useWords } from "../i18n/words.ts";
 import { atFields } from "../saving/refused.ts";
-import { forEmail, shownIn, shownValue } from "../settings/emails/sentences.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { words } from "./words.ts";
 
@@ -169,7 +169,7 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
                 actions={[
                   {
                     label: text.openReply,
-                    link: <Link to="/settings/emails/$id" params={{ id: siteReply.id }} />,
+                    link: <Link to="/emails/$id" params={{ id: siteReply.id }} />,
                   },
                 ]}
               >

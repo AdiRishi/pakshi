@@ -28,8 +28,6 @@ export const words = inLanguages({
       [`${people} ${people === 1 ? "person" : "people"}`, invited && `${invited} invited`]
         .filter(Boolean)
         .join(", "),
-    getEmails: (names: string, count: number) =>
-      `${names} ${count === 1 ? "gets" : "get"} emails about new messages and failures.`,
     andMore: (count: number) => `${count} more`,
 
     states: {
@@ -121,14 +119,10 @@ export const words = inLanguages({
     taxIs: (name: string, percent: string) => `${name}, ${percent}. It's in every price.`,
 
     activityWhy: "What your team changed, sent and downloaded",
-    whoGetsEmails: "Who gets emails",
-    whoGetsEmailsWhy:
-      "When somebody fills in a form or something needs attention. Each person decides this in their own account.",
+    nobodyGets: "Nobody on the team gets emails",
+    nobodyGetsWhy:
+      "New answers to forms and failures only show up in Studio. Each person can turn emails on in their own account.",
     yourAccount: "Your account",
-    gets: "Gets emails",
-    getsNone: "No emails",
-    nobodyGets: "Nobody gets emails",
-    nobodyGetsWhy: "New messages only show up in Studio.",
 
     websiteWhy:
       "This is in the code of your website. To change it, ask whoever looks after your website.",
@@ -168,8 +162,6 @@ export const words = inLanguages({
       ]
         .filter(Boolean)
         .join(", "),
-    getEmails: (names, count) =>
-      `${names} ${count === 1 ? "reçoit" : "reçoivent"} un e-mail pour les nouveaux messages et les problèmes.`,
     andMore: (count) => `${count} de plus`,
 
     states: {
@@ -261,14 +253,10 @@ export const words = inLanguages({
     taxIs: (name, percent) => `${name}, ${percent}. Elle est comprise dans chaque prix.`,
 
     activityWhy: "Ce que votre équipe a modifié, envoyé et téléchargé",
-    whoGetsEmails: "Qui reçoit des e-mails",
-    whoGetsEmailsWhy:
-      "Quand quelqu'un remplit un formulaire ou que quelque chose demande votre attention. Chacun le décide dans son propre compte.",
+    nobodyGets: "Personne dans l'équipe ne reçoit d'e-mails",
+    nobodyGetsWhy:
+      "Les nouvelles réponses aux formulaires et les échecs s'affichent seulement dans Studio. Chacun peut activer les e-mails dans son propre compte.",
     yourAccount: "Votre compte",
-    gets: "Reçoit des e-mails",
-    getsNone: "Pas d'e-mails",
-    nobodyGets: "Personne ne reçoit d'e-mails",
-    nobodyGetsWhy: "Les nouveaux messages s'affichent seulement dans Studio.",
 
     websiteWhy:
       "Ceci est dans le code de votre site. Pour le changer, demandez à la personne qui s'occupe de votre site.",

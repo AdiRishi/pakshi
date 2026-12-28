@@ -9,6 +9,22 @@ export const site = defineSite({
   email: {
     from: "office@millstreet.example",
     messages: {
+      "enquiry.received": {
+        title: "Enquiry received",
+        when: "Somebody sends the enquiry form.",
+        revision: 1,
+        editable: ["subject", "opening", "note"],
+        example: { name: "Jo" },
+        // Only in one language, so that the others fall back to it.
+        defaults: {
+          "en-GB": {
+            subject: "We have your message",
+            heading: "Thank you",
+            opening: "Hello {name}, the office answers within two days.",
+            facts: { name: "Your name" },
+          },
+        },
+      },
       "visit.confirmed": {
         title: "Visit confirmation",
         when: "A family books a visit.",
@@ -188,6 +204,7 @@ export const site = defineSite({
     }),
     enquiries: form({
       label: "Enquiries",
+      reply: "enquiry.received",
       staffQuestions: true,
       fields: {
         name: field.text({ label: "Your name" }),
