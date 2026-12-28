@@ -258,6 +258,6 @@ export function providerCases(
     expect(company.amountOf(checkout.id)).toBe(example.asked);
     company.pay(checkout.id);
     for (const known of [checkout, { ...checkout, reference }])
-      expect(await connection.run(provider.look(known))).toMatchObject({ state: "paid" });
+      expect(await connection.run(provider.look(known))).toMatchObject({ state: "paid", amount });
   });
 }
