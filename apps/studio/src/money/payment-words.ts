@@ -49,7 +49,7 @@ export const words = inLanguages({
     otherPayment: "The other payment",
 
     settled: "Paid out to you",
-    settledWhy: "What the provider sent to your bank account, after its fees.",
+    settledWhy: "What the provider sent to your bank account. Its fee comes off each amount.",
     settledKind: { payment: "Payment", back: "Refund or dispute" },
     fee: (amount: string) => `Fee ${amount}`,
     payoutOf: (day: string) => `Payout of ${day}`,
@@ -141,7 +141,8 @@ export const words = inLanguages({
     otherPayment: "L'autre paiement",
 
     settled: "Versé sur votre compte",
-    settledWhy: "Ce que le prestataire a envoyé sur votre compte bancaire, après ses frais.",
+    settledWhy:
+      "Ce que le prestataire a envoyé sur votre compte bancaire. Ses frais sont déduits de chaque montant.",
     settledKind: { payment: "Paiement", back: "Remboursement ou litige" },
     fee: (amount: string) => `Frais ${amount}`,
     payoutOf: (day: string) => `Versement du ${day}`,
