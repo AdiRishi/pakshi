@@ -200,7 +200,7 @@ function OneRate({ title, detail, rate, kind }: OneRateProps) {
   const { id } = rate;
   const { place } = getRouteApi("/studio/settings/tax/$place").useParams();
   const whatThen = () => {
-    if (rate !== kind.now) return text.backToBefore;
+    if (rate !== kind.now || kind.earlier.length > 0) return text.backToBefore;
     if (kind.pakshis) return text.backToPakshis(write(kind.pakshis));
     return kind.kind === null ? text.backToNone : text.backToUsual;
   };
@@ -224,7 +224,7 @@ function OneRate({ title, detail, rate, kind }: OneRateProps) {
             await api.call("taxes.delete_rate", { id });
             toast.success(text.takenAway);
             // Without any rate, a kind of the shop's own is no more.
-            if (rate === kind.now && !kind.pakshis && !kind.later.length)
+            if (rate === kind.now && !kind.pakshis && !kind.later.length && !kind.earlier.length)
               await navigate({ to: "/settings/tax/$place", params: { place } });
             await client.invalidateQueries({ queryKey: taxPlacesQuery.queryKey });
           }}
