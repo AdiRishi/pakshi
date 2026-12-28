@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 const en = {
   "code.changed": "A colleague has changed or archived this promotion. Look at it again.",
   "code.empty": "Write a code.",
+  "code.noneLeft": "The old code has no uses left. Choose a limit for the new one.",
   "code.taken": "Another promotion in this market has this code already.",
   "did.pricing.archive_promotion": "Archived the promotion {thing}",
   "did.pricing.save_promotion": "Saved the promotion {thing}",
@@ -20,6 +21,7 @@ const en = {
 const fr = translation<typeof en>()({
   "code.changed": "Quelqu'un a modifié ou archivé cette promotion. Regardez-la à nouveau.",
   "code.empty": "Écrivez un code.",
+  "code.noneLeft": "L'ancien code n'a plus d'utilisations. Choisissez une limite pour le nouveau.",
   "code.taken": "Une autre promotion de ce marché a déjà ce code.",
   "did.pricing.archive_promotion": "A archivé la promotion {thing}",
   "did.pricing.save_promotion": "A enregistré la promotion {thing}",

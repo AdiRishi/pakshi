@@ -57,6 +57,8 @@ export const RadioField = <Value extends string>({ choices, ...field }: RadioFie
       value={field.value}
       onValueChange={(value) => field.onChange(value)}
       required={field.isRequired}
+      // The focus goes here if this is the first field that needs attention, clear of the bar that saves.
+      {...(field.error !== undefined && { tabIndex: -1, className: "scroll-mb-24" })}
     >
       {choices.map(({ value, label, hint }) => (
         <label key={value}>

@@ -4,6 +4,7 @@ import {
   afterPosition,
   Database,
   pageSize,
+  Refusal,
   type ReadThing,
   staffRefusal,
   takePage,
@@ -92,22 +93,38 @@ export const onePromotion = Effect.fnUntraced(function* ({ id }: Input<"promotio
 
 const changed = staffRefusal("condition", forStaff.said("code.changed"));
 
+/** How many uses a promotion has left at this moment. One that a buyer is paying with now is taken. */
+const remainingUses = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  const [found] = yield* findCodes(sql`c.id = ${id}`);
+  if (!found) return yield* changed;
+  if (found.most === null) return null;
+  const left = found.most - found.used;
+  return left > 0 ? left : yield* staffRefusal("condition", forStaff.said("code.noneLeft"));
+});
+
 export const savePromotion = Effect.fnUntraced(function* (input: Input<"save_promotion">) {
   const { sql } = yield* Database;
-  const { id, market, revision, takes, least, from, until, most, replaces } = input;
+  const { id, market, revision, takes, least, from, until, replaces } = input;
   const { currency } = yield* marketById(market);
   const code = nameOfCode(input.code);
   if (!code)
     return yield* staffRefusal("invalid", forStaff.said("code.empty"), { fields: ["code"] });
   if (from !== null && until !== null && from >= until)
     return yield* staffRefusal("invalid", forStaff.said("time.backwards"), { fields: ["until"] });
+  const isCarried = replaces?.uses === "remaining";
+  if (isCarried && input.most !== null)
+    return yield* new Refusal({
+      code: "invalid",
+      message: 'Leave most null to carry the remaining uses, or say uses: "new" for another limit.',
+    });
   const row = {
     percent: "percent" in takes ? takes.percent : null,
     amount: "amount" in takes ? yield* minorOf(takes.amount, currency) : null,
     least: (yield* maybeMinor(least, currency)) ?? 0,
     starts: from,
     ends: until,
-    most,
+    most: isCarried ? yield* remainingUses(replaces.id) : input.most,
     group_id: input.group,
     combine_lists: Number(input.combineWithLists),
   };

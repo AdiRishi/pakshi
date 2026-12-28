@@ -237,7 +237,17 @@ export const pricing = contract("pricing", {
       input: {
         ...Promotion.fields,
         /** Archives this one at the same moment, for a campaign that goes on under another code. */
-        replaces: Schema.optionalKey(Schema.Struct({ id: Name, revision: Market.fields.revision })),
+        replaces: Schema.optionalKey(
+          Schema.Struct({
+            id: Name,
+            revision: Market.fields.revision,
+            /**
+             * `remaining` gives the new campaign as many uses as the old one has left at that moment, and
+             * `most` has to be `null`. It is refused if none are left. `new` takes the limit in `most`.
+             */
+            uses: Schema.Literals(["remaining", "new"]),
+          }),
+        ),
       },
       output: Schema.Null,
       who: editing,

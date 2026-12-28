@@ -179,6 +179,36 @@ const type = (label: RegExp | string, value: string) => {
   fireEvent.blur(field);
 };
 
+const replacing = async (used: number) => {
+  const sent = openStudio("shop/promotions/new?from=summer", { promotion: { ...summer, used } });
+  await screen.findByText(/SUMMER stops working/u, {}, { timeout: 4000 });
+  type(/^Code/u, "autumn");
+  return sent;
+};
+
+it("asks staff for the limit of the new code when the old one is used up", async () => {
+  const { promotions } = await replacing(100);
+  expect(screen.queryByRole("radio", { name: /has left/u })).toBeNull();
+  press("Replace the code");
+  await screen.findAllByText("This is needed.");
+  expect(document.activeElement).toBe(screen.getByRole("radiogroup", { name: "Uses in all" }));
+  fireEvent.click(screen.getByRole("radio", { name: "A new limit" }));
+  type(/^New limit/u, "25");
+  press("Replace the code");
+  await waitFor(() => expect(promotions).toHaveLength(1), { timeout: 4000 });
+  expect(promotions).toMatchObject([
+    { code: "AUTUMN", most: 25, replaces: { id: "summer", uses: "new" } },
+  ]);
+});
+
+it("leaves it to the shop to count what the old code has left", async () => {
+  const { promotions } = await replacing(40);
+  screen.getByRole("radio", { name: /now 60 of 100/u, checked: true });
+  press("Replace the code");
+  await waitFor(() => expect(promotions).toHaveLength(1), { timeout: 4000 });
+  expect(promotions).toMatchObject([{ most: null, replaces: { uses: "remaining" } }]);
+});
+
 it.each([
   { has: "priced variants behind many without a price", size: 1500, from: 700, listed: 800 },
   { has: "more than a list can take", size: 1200, from: 0, listed: 1000 },

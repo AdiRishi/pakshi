@@ -43,10 +43,18 @@ export function NewPromotion() {
   return from === undefined ? <PromotionForm /> : <AnotherCode id={from} />;
 }
 
+/** Follows how many uses the old code has left while somebody writes the new one. */
 function AnotherCode({ id }: { id: string }) {
+  const query = useQuery({ ...promotionQuery(id), ...followsSales });
+  // Once it is archived, here or by a colleague, the form still has what it started from.
+  const [last, setLast] = useState(query.data);
+  if (query.data && query.data !== last) setLast(query.data);
   return (
-    <Loaded from={useQuery(promotionQuery(id))}>
-      {(promotion) => (promotion ? <PromotionForm replaces={promotion} /> : <NotFound />)}
+    <Loaded from={query}>
+      {(promotion) => {
+        const replaces = promotion ?? last;
+        return replaces ? <PromotionForm replaces={replaces} /> : <NotFound />;
+      }}
     </Loaded>
   );
 }
@@ -71,6 +79,8 @@ interface Values {
   readonly until: string | null;
   readonly least: number | null;
   readonly most: number | null;
+  /** For a new code in place of one with a limit. `null` until somebody has decided. */
+  readonly uses: "remaining" | "new" | "unlimited" | null;
   readonly combines: boolean;
 }
 
@@ -93,7 +103,8 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
   const givesOf = useGives();
   const [id] = useState(() => promotion?.id ?? crypto.randomUUID());
   const known = promotion ?? replaces;
-  const usesLeft = replaces?.most ? replaces.most - replaces.used : 0;
+  const limit = replaces?.most ?? null;
+  const usesLeft = limit !== null && replaces ? Math.max(0, limit - replaces.used) : 0;
 
   const form = useForm<Values>({
     saved: {
@@ -106,10 +117,16 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
       from: toField(known?.from ?? null),
       until: toField(known?.until ?? null),
       least: known?.least?.$money[0] ?? null,
-      most: replaces ? (usesLeft > 0 ? usesLeft : null) : (known?.most ?? null),
+      most: known?.most ?? null,
+      uses: usesLeft > 0 ? "remaining" : null,
       combines: known?.combineWithLists ?? false,
     },
-    required: ({ kind }) => ["code", kind],
+    required: ({ kind, uses }) => [
+      "code",
+      kind,
+      ...(limit === null ? [] : (["uses"] as const)),
+      ...(uses === "new" ? (["most"] as const) : []),
+    ],
     check: ({ kind, percent, amount, from, until }) => ({
       percent:
         kind === "percent" && percent !== null && (percent < 1 || percent > 100)
@@ -134,9 +151,15 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
             from: toTime(values.from),
             until: toTime(values.until),
             least: values.least ? wireMoney(values.least, currencyOf(values.market)) : null,
-            most: values.most,
+            most: limit === null || values.uses === "new" ? values.most : null,
             combineWithLists: values.combines,
-            ...(replaces && { replaces: { id: replaces.id, revision: replaces.revision } }),
+            ...(replaces && {
+              replaces: {
+                id: replaces.id,
+                revision: replaces.revision,
+                uses: values.uses === "remaining" ? "remaining" : "new",
+              },
+            }),
           }),
         ),
       ),
@@ -234,8 +257,7 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
     >
       {replaces && (
         <Notice tone="waiting" title={text.replaces(replaces.code)}>
-          {text.replacesWhy}{" "}
-          {usesLeft > 0 && text.usesLeft(number(usesLeft), number(replaces.most ?? 0))}
+          {text.replacesWhy} {limit !== null && usesLeft === 0 && text.noneLeft}
         </Notice>
       )}
       <Form form={form}>
@@ -311,8 +333,37 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
               currency={currency}
               {...form.field("least")}
             />
-            <NumberField label={text.most} hint={text.mostHint} min={1} {...form.field("most")} />
+            {limit === null && (
+              <NumberField label={text.most} hint={text.mostHint} min={1} {...form.field("most")} />
+            )}
           </FieldRow>
+          {limit !== null && (
+            <RadioField
+              label={text.most}
+              choices={[
+                ...(usesLeft > 0
+                  ? [
+                      {
+                        value: "remaining" as const,
+                        label: text.usesLeft(number(usesLeft), number(limit)),
+                        hint: text.usesLeftWhy,
+                      },
+                    ]
+                  : []),
+                { value: "new", label: text.newLimit },
+                { value: "unlimited", label: text.noLimit },
+              ]}
+              {...form.field("uses")}
+            />
+          )}
+          {values.uses === "new" && (
+            <NumberField
+              label={text.newMost}
+              hint={text.mostOnly}
+              min={1}
+              {...form.field("most")}
+            />
+          )}
           {(lists.some((list) => list.market === marketId) || values.combines) && (
             <CheckField
               label={text.combines}

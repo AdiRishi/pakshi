@@ -155,7 +155,7 @@ it("moves a promotion to another code at once, or leaves it as it was", async ()
   const buyer = browserOf(shop, "asha");
   await buyer.add(jumper.ids["S"] ?? "");
   const next = { ...spring, id: crypto.randomUUID(), revision: 0 };
-  const replaces = { id: spring.id, revision: 1 };
+  const replaces = { id: spring.id, revision: 1, uses: "new" as const };
   await expect(
     shop.staff("pricing.save_promotion", { ...next, code: "TAKEN", replaces }),
   ).rejects.toMatchObject({ code: "duplicate" });
@@ -204,4 +204,42 @@ it("lists promotions of all markets by whether buyers can use them now", async (
   expect(await codesThat("not_yet")).toEqual([["LATER", "not_yet"]]);
   expect(await codesThat("over")).toEqual([["PAST", "over"]]);
   expect(await codesThat("used_up")).toEqual([["ONCE", "used_up"]]);
+});
+
+it("moves only the uses that are left when staff save, and never lifts a limit by itself", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 9] } });
+  const summer = await addCode(shop, { code: "SUMMER", takes: { percent: 50 }, most: 3 });
+  const use = async (guest: string, code: string) => {
+    const buyer = browserOf(shop, guest);
+    await buyer.add(jumper.ids["S"] ?? "");
+    await buyer.useCode(code);
+    return buyer;
+  };
+  const listed = async () =>
+    (await shop.staff("pricing.promotions", { search: "", cursor: null })).items;
+  const move = (from: string, code: string, most: number | null, uses: "remaining" | "new") =>
+    shop.staff("pricing.save_promotion", {
+      ...summer,
+      id: code,
+      revision: 0,
+      code,
+      most,
+      replaces: { id: from, revision: 1, uses },
+    });
+  // Staff saw three uses left. One buyer pays and another is at the bank before they save.
+  await (await use("asha", "summer")).buy(post);
+  await (await use("ben", "summer")).goToPay(post);
+  await move(summer.id, "AUTUMN", null, "remaining");
+  expect(await listed()).toMatchObject([{ code: "AUTUMN", most: 1, used: 0 }]);
+
+  await (await use("cleo", "autumn")).buy(post);
+  await expect(move("AUTUMN", "WINTER", null, "remaining")).rejects.toMatchObject({
+    code: "condition",
+    message: "The old code has no uses left. Choose a limit for the new one.",
+  });
+  expect(await listed()).toMatchObject([{ code: "AUTUMN", standing: "used_up" }]);
+  await move("AUTUMN", "WINTER", 20, "new");
+  expect(await listed()).toMatchObject([{ code: "WINTER", most: 20, used: 0 }]);
 });
