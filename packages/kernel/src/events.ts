@@ -6,6 +6,7 @@ import type { InputOf } from "@repo/module/contract";
 import { mostRounds, runHandler } from "@repo/module/host";
 import {
   Call,
+  CantRunAgain,
   type Database,
   defineModule,
   doing,
@@ -20,7 +21,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { workflows } from "./calls/from-site.ts";
-import { CantRunAgain } from "./jobs/cant-run-again.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
 const readHandler = Schema.decodeUnknownSync(Schema.Struct({ handler: Schema.String }));

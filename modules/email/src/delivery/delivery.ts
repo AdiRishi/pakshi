@@ -28,8 +28,15 @@ export class DeliveryFailed extends Schema.TaggedError<
   says: Schema.optionalKey(SaidSchema),
   /** For one above a limit: from when it can go out, in milliseconds since 1970. */
   againAt: Schema.optionalKey(Schema.Finite),
-  uncertain: Schema.optionalKey(Schema.Boolean),
 }) {}
+
+/** The provider may already have accepted the message. */
+export class DeliveryUncertain extends Schema.TaggedError<DeliveryUncertain>()(
+  "DeliveryUncertain",
+  {
+    message: Schema.String,
+  },
+) {}
 
 /**
  * The active release selects the site's provider. A successful send can return its message ID.
@@ -42,6 +49,6 @@ export class Delivery extends Context.Service<
     readonly state: Effect.Effect<"ready" | "missing" | "pretend", never, Call>;
     readonly deliver: (
       email: OutgoingEmail,
-    ) => Effect.Effect<string | void, DeliveryRefused | DeliveryFailed, Call>;
+    ) => Effect.Effect<string | void, DeliveryRefused | DeliveryFailed | DeliveryUncertain, Call>;
   }
 >()("@repo/email/Delivery") {}

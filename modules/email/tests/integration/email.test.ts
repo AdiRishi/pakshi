@@ -548,6 +548,11 @@ it("holds a delivery with a lost response even if the queue replays it", async (
   await site.send(request);
   const [pending] = site.queue;
   await site.deliver(pending!);
+  const [problem] = await site.problems();
+  expect(problem?.failedJobs?.canRunAgain).toBe(false);
+  expect(await site.runAgain(problem?.failedJobs?.ids ?? [])).toMatchObject({
+    refused: { code: "not_found" },
+  });
   await site.send(request);
   await site.deliverAll();
   expect(accepted).toMatchObject([{ to: request.to }]);

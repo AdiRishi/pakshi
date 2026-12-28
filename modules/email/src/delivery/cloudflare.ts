@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { forStaff } from "../texts/staff/index.ts";
-import { Delivery, DeliveryFailed, DeliveryRefused } from "./delivery.ts";
+import { Delivery, DeliveryFailed, DeliveryRefused, DeliveryUncertain } from "./delivery.ts";
 
 /** Cloudflare may not send from this address. */
 const notOurs = (_: string, from: string) => forStaff.said("refused.sender", { from });
@@ -88,22 +88,18 @@ export const cloudflareDelivery = (binding: Binding) =>
               { purpose },
             ),
           catch: (error) => {
-            // The binding throws this without a code when an argument has the wrong form.
-            if (error instanceof TypeError)
-              return new DeliveryRefused({
-                message: refused("a wrong argument"),
-                says: notAccepted,
-                about: "service",
-              });
-            const code = hasCode(error) ? error.code : "no code";
+            if (!hasCode(error))
+              return new DeliveryUncertain({ message: "Cloudflare did not confirm the send." });
+            const { code } = error;
             const refusal = refusals.get(code);
             if (refusal) {
               const [about, why] = refusal;
               const says = why(to, from.address);
               return new DeliveryRefused({ message: refused(code), says, about });
             }
+            if (code !== dailyLimit && code !== "E_RATE_LIMIT_EXCEEDED")
+              return new DeliveryUncertain({ message: "Cloudflare did not confirm the send." });
             return new DeliveryFailed({
-              uncertain: !hasCode(error),
               message: `Cloudflare could not send the email (${code}).`,
               ...(code === dailyLimit &&
                 // A code is of no use by then, so its reader hears at once that it didn't go out.

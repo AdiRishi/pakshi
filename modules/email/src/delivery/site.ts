@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { Delivery, DeliveryFailed, DeliveryRefused } from "./delivery.ts";
+import { Delivery, DeliveryUncertain, DeliveryRefused } from "./delivery.ts";
 
 const Outcome: Schema.Codec<EmailRefused | null> = Schema.NullOr(
   Schema.Struct({ refused: Schema.String }),
@@ -22,12 +22,16 @@ export const siteDelivery = Layer.effect(
         const files = attachments.map((file) => ({ ...file }));
         const answer = yield* site
           .run(handler, { ...email, from: { ...from }, attachments: files })
-          .pipe(Effect.mapError(({ message }) => new DeliveryFailed({ message, uncertain: true })));
+          .pipe(
+            Effect.mapError(
+              () =>
+                new DeliveryUncertain({ message: "The site provider did not confirm the send." }),
+            ),
+          );
         const outcome = yield* Schema.decodeUnknownEffect(Outcome)(answer).pipe(
           Effect.mapError(
             () =>
-              new DeliveryFailed({
-                uncertain: true,
+              new DeliveryUncertain({
                 message: "The email provider must return nothing, or { refused: reason }.",
               }),
           ),

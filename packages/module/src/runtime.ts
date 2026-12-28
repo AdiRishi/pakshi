@@ -56,6 +56,7 @@ export {
 } from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
+export { CantRunAgain } from "./jobs/cant-run-again.ts";
 export { Jobs } from "./jobs/jobs.ts";
 export { tellSoon } from "./attention/tell-soon.ts";
 export { nightly, type Schedule } from "./jobs/schedule.ts";

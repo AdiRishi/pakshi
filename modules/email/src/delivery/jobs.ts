@@ -5,7 +5,7 @@ import {
   SaidSchema,
 } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
-import { Bucket, Call, Database, Refusal, rowsOf, log } from "@repo/module/runtime";
+import { Bucket, Call, CantRunAgain, Database, Refusal, rowsOf, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -15,7 +15,12 @@ import type { Attachment } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.tsx";
-import { Delivery, DeliveryFailed, type DeliveryRefused } from "./delivery.ts";
+import {
+  Delivery,
+  type DeliveryFailed,
+  type DeliveryRefused,
+  DeliveryUncertain,
+} from "./delivery.ts";
 
 export const deliverJob = job("email.deliver", {
   /** Names this email to one person, also when the job runs twice. */
@@ -42,7 +47,18 @@ export const ShownEmail = Schema.Struct({
   subject: Schema.optionalKey(Schema.String),
 });
 
-const readBrand = rowsOf(Schema.Struct({ brand: Schema.fromJsonString(Brand) }));
+const readBrand = rowsOf(
+  Schema.Struct({
+    brand: Schema.fromJsonString(Brand),
+    uncertain: Schema.BooleanFromBit,
+  }),
+);
+const hold = Effect.die(
+  new CantRunAgain({
+    message: "The provider may already have accepted this email.",
+    says: forStaff.said("uncertain"),
+  }),
+);
 const readAttempt = rowsOf(Schema.Struct({ number: Schema.Int }));
 const writeSaid = Schema.encodeSync(Schema.fromJsonString(SaidSchema));
 
@@ -52,8 +68,7 @@ const markTrouble = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const about = error._tag === "DeliveryRefused" ? error.about : "service";
-  const state =
-    error._tag === "DeliveryRefused" ? "refused" : error.uncertain ? "uncertain" : "retrying";
+  const state = error._tag === "DeliveryRefused" ? "refused" : "retrying";
   const says = about === "reader" || !error.says ? null : writeSaid(error.says);
   yield* sql`UPDATE email_attempts SET state = ${state}, updated_at = ${yield* Clock.currentTimeMillis},
     trouble = ${about}, says = ${says} WHERE number = ${number}`;
@@ -92,10 +107,13 @@ export const deliver = Effect.fn("email.deliver")(
     } = asked;
     const { sql } = yield* Database;
     const { definition: site } = (yield* Call).release;
-    const [queued] = yield* readBrand(sql`SELECT brand FROM email_deliveries WHERE id = ${id}
-      AND skipped_at IS NULL AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
-        AND state IN ('accepted', 'captured', 'uncertain'))`);
+    const [queued] = yield* readBrand(sql`SELECT brand,
+      EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id} AND state = 'uncertain') AS uncertain
+      FROM email_deliveries WHERE id = ${id} AND skipped_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
+        AND state IN ('accepted', 'captured'))`);
     if (!queued) return;
+    if (queued.uncertain) return yield* hold;
     const now = yield* Clock.currentTimeMillis;
     if (!site.email || (until !== null && now >= until)) {
       yield* sql`UPDATE email_deliveries SET skipped_at = ${now} WHERE id = ${id}`;
@@ -133,26 +151,15 @@ export const deliver = Effect.fn("email.deliver")(
         duration: until === null ? "1 minute" : "5 seconds",
         orElse: () =>
           Effect.fail(
-            new DeliveryFailed({
-              message: "The email service didn't answer in time.",
-              uncertain: true,
-            }),
+            new DeliveryUncertain({ message: "The email service didn't answer in time." }),
           ),
       }),
+      Effect.catchTag("DeliveryUncertain", () => hold),
       Effect.tapError((error) => markTrouble(error, attempt.number)),
       Effect.catchTags({
         DeliveryRefused: ({ message, says }) =>
           Effect.fail(new Refusal({ code: "invalid", message, says })),
-        DeliveryFailed: (error) =>
-          error.uncertain
-            ? Effect.fail(
-                new Refusal({
-                  code: "condition",
-                  message: error.message,
-                  says: forStaff.said("uncertain"),
-                }),
-              )
-            : Effect.die(error),
+        DeliveryFailed: Effect.die,
       }),
     );
     const state = provider === "pretend" ? "captured" : "accepted";
