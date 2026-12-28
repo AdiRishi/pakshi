@@ -216,6 +216,9 @@ export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof
   const [taken] = yield* openAlerts(1, sql`a.about = ${about}`);
   if (taken?.alert?._tag === "refund_match")
     return yield* staffRefusal("condition", forStaff.said("refund.changed"));
+  // Access goes by it, and only the provider can settle it.
+  if (taken?.alert?._tag === "schedule_unclear")
+    return yield* staffRefusal("condition", forStaff.said("alert.schedule_unclear"));
   if (taken?.alert?._tag === "refund_restored")
     return yield* staffRefusal(
       "condition",

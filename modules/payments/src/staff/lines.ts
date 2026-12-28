@@ -17,7 +17,7 @@ import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { automaticRenewals, eachProviderOnce, Providers, providerTitle } from "../providers.ts";
 import { endsUnpaid, shownRenewal } from "../renewing/calendar.ts";
 import { isBeingPaid } from "../renewing/next-payment.ts";
-import { isKeptOpen } from "../renewing/unsettled.ts";
+import { isKeptOpen, isUnread } from "../renewing/unsettled.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -147,7 +147,7 @@ const bankOf = Effect.fnUntraced(function* (one: Subscription) {
   return {
     isOnItsWay: yield* isBeingPaid(one),
     isKeptOpen: yield* isKeptOpen(one),
-    mayBePaid: id !== null && (yield* mayBePaid([id])).has(id),
+    mayBePaid: (yield* isUnread(one)) || (id !== null && (yield* mayBePaid([id])).has(id)),
   };
 });
 

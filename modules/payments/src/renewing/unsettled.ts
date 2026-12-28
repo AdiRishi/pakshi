@@ -8,7 +8,7 @@ import { changeAccess } from "./access.ts";
 import { endsUnpaid, periodOf, periodWhileUnsettled } from "./calendar.ts";
 
 /** The provider was due to charge for the next period, and nobody can read what became of that. */
-const isUnread = Effect.fnUntraced(function* (one: Subscription) {
+export const isUnread = Effect.fnUntraced(function* (one: Subscription) {
   if (one.scheduleCheck === null || one.failedAt !== null) return false;
   if ((yield* Clock.currentTimeMillis) < one.paidUntil) return false;
   const { sql } = yield* Books;

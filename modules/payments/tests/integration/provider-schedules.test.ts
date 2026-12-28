@@ -173,12 +173,15 @@ it("credits an invoice paid during grace after the provider stopped the series",
 /** The school takes its key away before the due day, and Stripe goes on without Pakshi. */
 async function unreadable() {
   const school = await openScheduledSchool();
-  const { site, join } = school;
-  const { id } = await join();
+  const { site, asha, join } = school;
+  const { id, manageUrl } = await join();
   await site.advanceTo(april - 2 * day);
   site.retireProvider("pretend");
   return {
     ...school,
+    plan: () => site.staff("money.membership", { id }),
+    page: async () => (await asha.get(manageUrl)).text,
+    stop: () => asha.send(manageUrl, [["do", "stop"]]),
     mayWatch: () => site.has("asha", "videos"),
     shown: async () => (await site.staff("money.membership", { id })).access,
   };
@@ -203,6 +206,74 @@ it("keeps access while nobody can read whether the provider took the month, and 
   expect(eventsOf(site)).not.toContain("access.ended");
   expect(eventsOf(site).filter((name) => name === "subscription.renewed")).toHaveLength(1);
   expect(await charged(site)).toEqual([1200]);
+});
+
+const mayBePaid = "The next payment may have gone through already.";
+
+it("says on both pages that the month may be paid, and never names a charge in the past", async () => {
+  const { site, bank, plan, page } = await unreadable();
+  await site.advanceTo(april - 60_000);
+  expect((await plan()).alerts).toHaveLength(1);
+  expect((await plan()).next).toEqual({ what: "collect", at: april, by: "provider" });
+  expect(await page()).toContain("will be charged on 10 April 2027");
+  expect(await page()).not.toContain(mayBePaid);
+
+  bank.payments.set(april, paid);
+  await site.advanceTo(april + 2 * day);
+  expect((await plan()).next).toEqual({ what: "find_out", at: null, by: "pakshi" });
+  expect(await page()).toContain(mayBePaid);
+  expect(await page()).not.toMatch(/will be charged on|Pay £/u);
+
+  site.reconnectProvider("pretend");
+  await site.advance(day);
+  expect((await plan()).next).toEqual({ what: "collect", at: may, by: "provider" });
+  expect(await page()).toContain("will be charged on 10 May 2027");
+  expect(await page()).not.toContain(mayBePaid);
+});
+
+it("names a charge that is known to have failed, also when nobody can read the provider again", async () => {
+  const { site, bank, plan, page } = await unreadable();
+  bank.payments.set(april, { state: "retrying" });
+  site.reconnectProvider("pretend");
+  await site.advanceTo(april + day);
+  site.retireProvider("pretend");
+  await site.advance(day);
+  expect((await plan()).alerts).toHaveLength(1);
+  expect((await plan()).next).toEqual({
+    what: "collect_again",
+    at: april + 7 * day,
+    by: "provider",
+  });
+  expect(await page()).toContain("Without a payment, it ends on 17 April 2027.");
+  expect(await page()).not.toContain(mayBePaid);
+});
+
+it("says that a stop waits for the provider while nobody can read it", async () => {
+  const { site, plan, stop } = await unreadable();
+  await site.advanceTo(april + 2 * day);
+  await stop();
+  await site.settleDown();
+  expect((await plan()).next).toMatchObject({ what: "cancel", by: "provider" });
+});
+
+it("keeps the alert of a provider that nobody can read until it answers, and tells staff why", async () => {
+  const { site, bank, mayWatch, plan, shown } = await unreadable();
+  bank.payments.set(april, paid);
+  await site.advanceTo(april + 2 * day);
+  const { alerts } = await plan();
+  const about = alerts[0]?.about ?? "";
+  await expect(site.staff("money.solved", { about })).rejects.toMatchObject({
+    code: "condition",
+    message: expect.stringContaining("goes away by itself once the provider has answered"),
+  });
+  expect((await plan()).alerts).toEqual(alerts);
+  expect(await shown()).toEqual({ state: "open", until: april + 30 * day, unlessPaid: true });
+  await site.advanceTo(april + 8 * day);
+  expect(await mayWatch()).toBe(true);
+
+  site.reconnectProvider("pretend");
+  await site.advance(day);
+  expect((await plan()).alerts).toEqual([]);
 });
 
 it("closes 30 days after the paid day if the provider stays unreadable, and opens if it was paid", async () => {
