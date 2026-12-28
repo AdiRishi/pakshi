@@ -510,6 +510,30 @@ it("asks the buyer to check a new price that arrives while pressing Pay", async 
   await expect(page.getByText("Your order: £40.95")).toBeVisible();
 }, 60_000);
 
+it("requires a fresh press of Enter to accept a changed price", async (context) => {
+  const { page, pay, staff, order, postFor } = await postalCheckout(context);
+  await pay.focus();
+  await expect(order).toHaveAttribute("aria-busy", "false");
+  await postFor(495);
+  await page.keyboard.down("Enter");
+  const updated = page.getByRole("button", { name: "Pay £40.95" });
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeVisible();
+  for (const target of [updated, page.getByLabel("Postcode", { exact: true })]) {
+    await target.focus();
+    await page.keyboard.down("Enter");
+    await expect(updated).toBeEnabled();
+    await expect(alert).toHaveText(
+      "Something in your order has changed since you opened this page. Please look at it again.",
+    );
+  }
+  await page.keyboard.up("Enter");
+  const payments = await staff.call("money.payments", { show: "all", search: null, cursor: null });
+  expect(payments.items).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Your order: £40.95")).toBeVisible();
+}, 60_000);
+
 it("leads whoever has paid to the page of their order, which opens on another device too", async (context) => {
   const { page, newPage, year, order, pay, postFor } = await postalCheckout(context);
   await page.getByLabel("Postcode", { exact: true }).press("Tab");
