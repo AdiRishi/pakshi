@@ -393,8 +393,10 @@ it("quotes the complete address and takes payment when the courier is the only d
     },
     boxes: [{ id: "small", name: "Small", length: 30, width: 20, height: 10, grams: 50 }],
   });
+  const known = (await staff.call("shop.deliveries", {})).find(({ id }) => id === "post");
   await staff.call("shop.save_delivery", {
     id: "post",
+    revision: known?.revision ?? 0,
     name: { [language]: "Courier" },
     help: {},
     goesTo: ["GB", "US"],
@@ -461,9 +463,11 @@ async function postalCheckout(context: TestContext) {
     sells: true,
     day: `${year}-03-01`,
   });
-  const postFor = (pence: number) =>
-    staff.call("shop.save_delivery", {
+  const postFor = async (pence: number) => {
+    const known = (await staff.call("shop.deliveries", {})).find(({ id }) => id === "post");
+    return staff.call("shop.save_delivery", {
       id: "post",
+      revision: known?.revision ?? 0,
       name: { [language]: "Royal Mail" },
       help: {},
       goesTo: ["GB"],
@@ -473,6 +477,7 @@ async function postalCheckout(context: TestContext) {
       freeFrom: null,
       notFor: [],
     });
+  };
   await postFor(395);
 
   await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });

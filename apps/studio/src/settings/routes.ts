@@ -88,9 +88,13 @@ const delivery = createRoute({
   },
 });
 
+// The usual market if it is left out.
+const market = z.catch(z.optional(z.string()), undefined);
+
 const deliveries = createRoute({
   getParentRoute: () => delivery,
   path: "/",
+  validateSearch: z.object({ market }),
   component: lazyPage(() => import("./delivery/list-page.tsx"), "DeliveriesPage"),
 });
 
@@ -98,6 +102,9 @@ const newDelivery = createRoute({
   getParentRoute: () => delivery,
   path: "new",
   validateSearch: z.object({
+    market,
+    /** A country or a zone that has no delivery yet. */
+    to: z.catch(z.optional(z.string()), undefined),
     /** The place where buyers collect it. */
     location: z.catch(z.optional(z.string()), undefined),
   }),

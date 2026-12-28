@@ -3,10 +3,10 @@ import { inLanguages } from "../../i18n/words.ts";
 export const words = inLanguages({
   en: {
     title: "Parcels with a courier",
-    why: "Your team books a parcel on the page of its order, prints the label and gets the tracking number with it. Buyers still pay the prices of your deliveries.",
+    why: "Your team books a parcel on the page of its order, prints the label and gets the tracking number with it. What the courier asks you for and what a buyer pays are two amounts. Each delivery says which price the buyer pays.",
     from: "Where you send from",
     fromWhy:
-      "It's on every label. A courier fetches parcels here, and brings back what can't arrive.",
+      "It's on every label, unless a delivery leaves from another location. A courier fetches parcels here, and brings back what can't arrive.",
     name: "Name on the label",
     phone: "Phone",
     email: "Email",
@@ -29,13 +29,17 @@ export const words = inLanguages({
     sentFrom: (place: string) => `Sent from ${place}`,
     noSender: "Say where you send from",
     boxCount: (names: string) => `Boxes: ${names}`,
+    pricedBy: "Deliveries that ask for a price",
+    asksFor: (courier: string, service: string) => `${courier}, ${service}`,
+    noneAsk:
+      "None yet. Choose a courier on a delivery, and buyers see it only where the courier goes.",
   },
   fr: {
     title: "Colis avec un transporteur",
-    why: "Votre équipe réserve un colis sur la page de sa commande, imprime l'étiquette et obtient le numéro de suivi en même temps. Les acheteurs paient toujours les prix de vos livraisons.",
+    why: "Votre équipe réserve un colis sur la page de sa commande, imprime l'étiquette et obtient le numéro de suivi en même temps. Ce que le transporteur vous demande et ce que paie l'acheteur sont deux montants. Chaque livraison dit quel prix paie l'acheteur.",
     from: "D'où vous envoyez",
     fromWhy:
-      "C'est sur chaque étiquette. Le transporteur y prend les colis, et y ramène ce qui ne peut pas arriver.",
+      "C'est sur chaque étiquette, sauf si une livraison part d'un autre lieu. Le transporteur y prend les colis, et y ramène ce qui ne peut pas arriver.",
     name: "Nom sur l'étiquette",
     phone: "Téléphone",
     email: "E-mail",
@@ -58,5 +62,9 @@ export const words = inLanguages({
     sentFrom: (place) => `Envoyés depuis ${place}`,
     noSender: "Indiquez d'où vous envoyez",
     boxCount: (names) => `Cartons : ${names}`,
+    pricedBy: "Livraisons qui demandent un prix",
+    asksFor: (courier, service) => `${courier}, ${service}`,
+    noneAsk:
+      "Aucune. Choisissez un transporteur sur une livraison, et les acheteurs ne la voient que là où il va.",
   },
 });

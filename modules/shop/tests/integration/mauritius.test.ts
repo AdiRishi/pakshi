@@ -1,7 +1,7 @@
 import { wireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
-import { addProduct, browserOf } from "../buyer.ts";
+import { addProduct, browserOf, setDelivery, setZone } from "../buyer.ts";
 import { openShop } from "../site.ts";
 
 const rs = (cents: number) => wireMoney(cents, "MUR");
@@ -72,14 +72,14 @@ async function retailer() {
 
 it("charges the driver's fee through Rs 2,000 and prices Rodrigues separately", async () => {
   const { shop, buyer, open, method, ids } = await retailer();
-  await shop.staff("shop.save_zone", {
+  await setZone(shop, {
     id: "rodrigues",
     name: "Rodrigues",
     countries: ["MU"],
     regions: [],
     postcodes: ["R"],
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     id: "local",
     name: { "en-GB": "Our drivers" },
@@ -94,7 +94,7 @@ it("charges the driver's fee through Rs 2,000 and prices Rodrigues separately", 
       ],
     },
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     id: "island",
     name: { "en-GB": "Rodrigues" },
@@ -144,6 +144,72 @@ it("charges the driver's fee through Rs 2,000 and prices Rodrigues separately", 
   });
 });
 
+it("tells staff what each island is offered, and follows a new threshold and tax rate at once", async () => {
+  const { shop, open, method } = await retailer();
+  await setZone(shop, {
+    id: "rodrigues",
+    name: "Rodrigues",
+    countries: ["MU"],
+    regions: [],
+    postcodes: ["R"],
+  });
+  const local = {
+    ...method,
+    id: "local",
+    name: { "en-GB": "Our drivers" },
+    collects: false,
+    goesTo: ["MU"],
+    notTo: ["rodrigues"],
+    price: { by: "order", price: rs(15000) },
+    freeFrom: rs(200000),
+  } as const;
+  await setDelivery(shop, local);
+  await setDelivery(shop, {
+    ...method,
+    id: "island",
+    name: { "en-GB": "Rodrigues" },
+    collects: false,
+    goesTo: ["rodrigues"],
+    price: { by: "order", price: rs(35000) },
+  });
+  const tried = (postcode: string, worth: number) =>
+    shop.staff("shop.try_delivery", {
+      market: "mu",
+      to: { ...address, line1: "", city: "", postcode },
+      worth: rs(worth),
+      grams: null,
+    });
+  expect(await tried("11328", 115000)).toEqual({
+    offered: [{ id: "local", price: rs(15000), postage: null, tax: rs(16957) }],
+    others: [{ id: "island", why: "elsewhere" }],
+  });
+  expect(await tried("r0101", 115000)).toMatchObject({
+    offered: [{ id: "island", price: rs(35000) }],
+    others: [{ id: "local", why: "elsewhere" }],
+  });
+  expect(await tried("", 115000)).toMatchObject({
+    offered: [],
+    others: [{ why: "say_where" }, { why: "say_where" }],
+  });
+  await expect(tried("Rodrigues!", 115000)).rejects.toMatchObject({ fields: ["postcode"] });
+
+  expect(await tried("11328", 199999)).toMatchObject({ offered: [{ price: rs(15000) }] });
+  expect(await tried("11328", 200000)).toMatchObject({ offered: [{ price: rs(0) }] });
+  await setDelivery(shop, { ...local, freeFrom: rs(100000) });
+  expect(await tried("11328", 115000)).toMatchObject({ offered: [{ price: rs(0) }] });
+  expect(await open("11328")).toMatchObject({ deliveries: [{ id: "local", price: rs(0) }] });
+
+  await shop.staff("taxes.save_rate", {
+    country: "MU",
+    region: "",
+    kind: null,
+    from: "2027-02-01",
+    parts: [{ name: "VAT", percent: 10 }],
+    cheaper: null,
+  });
+  expect(await tried("11328", 110000)).toMatchObject({ offered: [{ tax: rs(10000) }] });
+});
+
 it("keeps the chosen store and pickup instructions after the store closes", async () => {
   const { shop, buyer, open, method, ids } = await retailer();
   const site = {
@@ -164,7 +230,7 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
     instructions: "Ring the bell",
   });
   for (const id of ["city", "second"])
-    await shop.staff("shop.save_delivery", {
+    await setDelivery(shop, {
       ...method,
       id,
       location: id,
@@ -187,7 +253,7 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
   });
   await buyer.add(ids["S"] ?? "");
   expect(await open("")).toMatchObject({ deliveries: [{ id: "second" }] });
-  await shop.staff("shop.delete_delivery", { id: "city" });
+  await shop.staff("shop.delete_delivery", { id: "city", revision: 1 });
   expect(await buyer.order(order)).toMatchObject({
     collect: { place: expect.stringContaining("garden gate") },
   });
@@ -198,7 +264,7 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
 
 it("accepts a per-piece tax threshold in an additional market's currency", async () => {
   const { shop, open, method } = await retailer();
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     id: "local",
     name: { "en-GB": "Our drivers" },

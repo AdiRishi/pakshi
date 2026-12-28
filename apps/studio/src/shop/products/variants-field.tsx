@@ -26,6 +26,7 @@ import { words } from "../words.ts";
 import { words as availabilityWords } from "./availability-words.ts";
 import { ChoicesEditor } from "./choices-editor.tsx";
 import { usualMarket, useNumbers, type Numbers } from "./numbers.tsx";
+import { TaxKindField } from "./tax-kind-field.tsx";
 import { useMarketName } from "./use-market-name.ts";
 import { words as variantWords } from "./variant-words.ts";
 import { addMissing, choicesOf, addedTo, missingIn, nameOfVariant, restore } from "./variants.ts";
@@ -208,12 +209,23 @@ function OneKind({ fields, only: variant, path, onChange, onStart }: OneKindProp
         </div>
       )}
       {list(written)}
-      <Section title={text.taxAndDelivery}>{list(sharedByMost)}</Section>
+      <Section title={text.taxAndDelivery}>
+        {list(sharedByMost)}
+        {fields["taxClass"]?.kind === "text" && (
+          <TaxKindField
+            name="taxClass"
+            field={fields["taxClass"]}
+            path={`${path}.1.taxClass`}
+            value={variant["taxClass"]}
+            onChange={(next) => onChange("taxClass", next)}
+          />
+        )}
+      </Section>
     </>
   );
 }
 
-const sharedByMost = ["grams", "hsCode", "taxClass"] as const;
+const sharedByMost = ["grams", "hsCode"] as const;
 
 /** What the sizes and colours of a product nearly always have in common. */
 function ForAll({
@@ -234,7 +246,8 @@ function ForAll({
     if (!field) return [];
     return [[name, isSame(name) ? field : { ...field, help: text.differs }] as const];
   });
-  if (!shown.length) return null;
+  const { taxClass } = fields;
+  if (!shown.length && !taxClass) return null;
   return (
     <Section title={text.taxAndDelivery} description={text.sameForAll}>
       <FieldList
@@ -244,6 +257,15 @@ function ForAll({
         )}
         onChange={onChange}
       />
+      {taxClass?.kind === "text" && (
+        <TaxKindField
+          name="taxClass"
+          field={isSame("taxClass") ? taxClass : { ...taxClass, help: text.differs }}
+          path="taxClass"
+          value={isSame("taxClass") ? first?.["taxClass"] : null}
+          onChange={(next) => onChange("taxClass", next)}
+        />
+      )}
     </Section>
   );
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
+import { addDeliveries, addProduct, allowCash, browserOf, setDelivery } from "../buyer.ts";
 import { mira, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -126,7 +126,7 @@ async function sendTo(
   things: readonly (readonly [price: number, taxClass?: string])[],
   address: Address,
 ) {
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     id: "abroad",
     name: { "en-GB": "Post" },
     help: {},
@@ -271,6 +271,11 @@ it("sells in a country that Pakshi knows nothing of, first without a tax and the
   expect(await shop.attention()).toMatchObject([
     { title: "The shop has no tax rate for Singapore" },
   ]);
+  const tried = { to: singapore, worth: pounds(10_900), grams: null };
+  expect(await shop.staff("shop.try_delivery", tried)).toMatchObject({
+    offered: [],
+    others: [{ why: "no_tax" }],
+  });
   await shop.staff("taxes.save_rate", {
     country: "SG",
     region: "",
@@ -383,7 +388,7 @@ it("lets nobody buy where the tax is due and nobody has said how much", async ()
       },
     ],
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     id: "post",
     name: { "en-GB": "Post" },
     help: {},
@@ -487,4 +492,34 @@ it("shows staff a kind that Pakshi has no rate for, and what comes later", async
   expect(books).toMatchObject({ kind: "books", title: "Printed books", now: { parts: vat(0) } });
   expect(await shop.staff("taxes.country", { country: "SG" })).toEqual({ isKnown: false });
   expect(await shop.staff("taxes.country", { country: "IN" })).toEqual({ isKnown: true });
+});
+
+it("shows staff which rates have ended, how many products a kind has and who pays no tax", async () => {
+  const shop = await openShop();
+  for (const [from, percent] of [
+    ["2027-01-01", 4],
+    ["2027-02-01", 5],
+    ["2027-03-01", 6],
+  ] as const)
+    await shop.staff("taxes.save_rate", { ...britain, kind: "Hire", from, parts: vat(percent) });
+  await shop.publishProduct(
+    {},
+    {
+      title: "Loom",
+      variants: [
+        { price: pounds(900), taxClass: "Hire" },
+        { price: pounds(1200), taxClass: "Hire" },
+      ],
+    },
+  );
+  const { places, withoutTax } = await shop.staff("taxes.places", {});
+  expect(withoutTax).toEqual(["IE"]);
+  expect(places[0]?.kinds.find(({ kind }) => kind === "Hire")).toMatchObject({
+    now: { from: "2027-03-01", parts: vat(6) },
+    earlier: [
+      { from: "2027-02-01", parts: vat(5) },
+      { from: "2027-01-01", parts: vat(4) },
+    ],
+    products: 1,
+  });
 });

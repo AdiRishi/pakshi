@@ -51,6 +51,7 @@ it("tells somebody who only has the settings whether buyers of any market can ch
   await keeper.call("shop.save_delivery", {
     market: "ie",
     id: "collect",
+    revision: 0,
     name: { en: "Collect in Leeds" },
     help: {},
     goesTo: [],

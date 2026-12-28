@@ -8,6 +8,7 @@ import { couriers as contract } from "../contract/couriers.ts";
 import { bookParcel } from "../couriers/book.ts";
 import { cancelBooking, discardLabel, openLabel } from "../couriers/label.ts";
 import { showOffers } from "../couriers/offers.ts";
+import { showServices } from "../couriers/sample.ts";
 import type { Couriers } from "../couriers/service.ts";
 import { bookingThing, saveSender, showBookings, showCouriers } from "../couriers/show.ts";
 
@@ -17,6 +18,7 @@ const { operations } = defineModule(contract, {
     all: showCouriers,
     save: saveSender,
     of_order: showBookings,
+    services: showServices,
     offers: showOffers,
     book: bookParcel,
     label: openLabel,

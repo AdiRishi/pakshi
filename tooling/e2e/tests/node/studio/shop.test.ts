@@ -91,6 +91,67 @@ it("opens the orders to send for a packer, and goes back to the one that they lo
   await expect(page.getByRole("link", { name: /Orders to send/u })).toBeVisible();
 });
 
+it("changes free delivery and the tax of a product in Settings, and the next buyer gets both", async () => {
+  await staff.call("invoices.save_issuer", {
+    id: null,
+    next: { invoice: null, credit_note: null },
+    issuer: {
+      legalName: "Mill Street School",
+      legalForm: "",
+      place: {
+        line1: "12 Mill Street",
+        line2: "",
+        city: "Kendal",
+        region: "",
+        postcode: "LA9 4AB",
+        country: "GB",
+      },
+      taxNumberName: "VAT",
+      taxNumber: "GB123456789",
+      otherNumbers: [],
+      footer: "",
+      timeZone: "Europe/London",
+      yearStarts: 4,
+      invoiceFormat: "INV-",
+      creditFormat: "CN-",
+      width: 4,
+      keepsFor: 6,
+      isMain: true,
+      collects: [
+        { place: "GB", ratesOf: { country: "GB", region: "" }, goodsUpTo: null, taxNumber: null },
+      ],
+    },
+  });
+  const { product, small } = await addJumper("School tie", 5);
+  const page = await openStudio();
+  const open = (path: string) => page.goto(new URL(`/studio/${path}`, page.url()).href);
+
+  await open("settings/delivery");
+  await page.getByRole("link", { name: "Royal Mail" }).click();
+  await page.getByRole("textbox", { name: "Free from" }).fill("18");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Free from £18.00")).toBeVisible();
+
+  await open("settings/tax");
+  await page.getByRole("link", { name: "Another kind of goods" }).click();
+  await page.getByRole("textbox", { name: "Kind of goods" }).fill("School uniform");
+  await page.getByRole("textbox", { name: "Rate" }).fill("5");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("No product has it yet").last()).toBeVisible();
+
+  await open(`content/shop%2Fproducts/${product}`);
+  await page.getByRole("combobox", { name: "Kind of goods for the tax" }).click();
+  await page.getByRole("option", { name: "School uniform" }).click();
+  await expect(page.getByText("Published, with changes")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(messagesOn(page)).toContainText("It's published");
+
+  const checkout = await openCheckout([small]);
+  await expect(checkout.getByText("Pay £18.00")).toBeVisible();
+  await expect(checkout.getByText("£0.86")).toBeVisible();
+});
+
 it("sends two orders in a row on a phone with a scanner, and takes the second one back", async () => {
   const { small, medium } = await addJumper("Winter jumper", 5);
   await order([small, medium]);

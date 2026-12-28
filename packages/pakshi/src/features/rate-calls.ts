@@ -11,6 +11,7 @@ type ExpandedCall = Extract<
       | "shop.open_checkout"
       | "shop.deliveries"
       | "shop.save_delivery"
+      | "shop.try_delivery"
       | "shop.delete_delivery"
       | "shop.count_tagged"
       | "shop.zones"

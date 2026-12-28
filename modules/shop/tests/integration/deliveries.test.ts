@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { DeliveryInput } from "../../src/contract/staff/deliveries.ts";
-import { addProduct, browserOf } from "../buyer.ts";
+import { addProduct, browserOf, setDelivery, setZone } from "../buyer.ts";
 import { openShop, pounds, type Shop } from "../site.ts";
 
 const way = {
@@ -42,14 +42,14 @@ const onOwnPage = (shop: Shop, url: string, chosen: { readonly postcode?: string
 
 it("asks a buyer in a zone for its price before they pay, and takes no other", async () => {
   const shop = await openShop();
-  await shop.staff("shop.save_zone", highlands);
+  await setZone(shop, highlands);
   const save = (
     id: string,
     name: string,
     price: number,
     places: Partial<DeliveryInput<"save_delivery">>,
   ) =>
-    shop.staff("shop.save_delivery", {
+    setDelivery(shop, {
       ...way,
       goesTo: ["GB"],
       id,
@@ -95,15 +95,17 @@ it("asks a buyer in a zone for its price before they pay, and takes no other", a
     }),
   ).rejects.toMatchObject({ code: "condition", fields: ["address"] });
   expect(await asha.order(id)).toMatchObject({ address: { postcode: "IV2 3AA" } });
-  await expect(shop.staff("shop.delete_zone", { id: "highlands" })).rejects.toMatchObject({
+  await expect(
+    shop.staff("shop.delete_zone", { id: "highlands", revision: 1 }),
+  ).rejects.toMatchObject({
     code: "condition",
   });
 });
 
 it("asks where somebody is if nothing goes to all of their country, and says if nothing goes there", async () => {
   const shop = await openShop();
-  await shop.staff("shop.save_zone", highlands);
-  await shop.staff("shop.save_delivery", {
+  await setZone(shop, highlands);
+  await setDelivery(shop, {
     ...way,
     id: "north",
     goesTo: ["highlands"],
@@ -126,9 +128,9 @@ it("asks where somebody is if nothing goes to all of their country, and says if 
 
 it("lets whoever can collect an order find a carrier to their address, also after a typing mistake", async () => {
   const shop = await openShop();
-  await shop.staff("shop.save_zone", highlands);
+  await setZone(shop, highlands);
   const save = (id: string, name: string, change: Partial<DeliveryInput<"save_delivery">>) =>
-    shop.staff("shop.save_delivery", {
+    setDelivery(shop, {
       ...way,
       id,
       goesTo: [],
@@ -173,7 +175,7 @@ it("lets whoever can collect an order find a carrier to their address, also afte
 it("asks again if a delivery to the door has become one to collect", async () => {
   const shop = await openShop();
   const save = (collects: boolean) =>
-    shop.staff("shop.save_delivery", {
+    setDelivery(shop, {
       ...way,
       id: "free",
       goesTo: collects ? [] : ["GB"],
@@ -198,7 +200,7 @@ it("keeps delivery methods in their own market even when the currency and destin
     countries: ["GB"],
     revision: 0,
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...way,
     id: "pallet",
     market: "trade",
@@ -217,7 +219,7 @@ it("keeps delivery methods in their own market even when the currency and destin
 it("prices by weight, also for a thing whose weight nobody wrote down, and says if it is too much", async () => {
   const shop = await openShop();
   const save = (steps: readonly { readonly upTo: number | null; readonly price: number }[]) =>
-    shop.staff("shop.save_delivery", {
+    setDelivery(shop, {
       ...way,
       id: "post",
       goesTo: ["GB"],
@@ -264,7 +266,7 @@ it("prices by weight, also for a thing whose weight nobody wrote down, and says 
 it("offers only ways that take everything in the cart, and names what they don't", async () => {
   const shop = await openShop();
   const save = (id: string, name: string, price: number, notFor: readonly string[]) =>
-    shop.staff("shop.save_delivery", {
+    setDelivery(shop, {
       ...way,
       id,
       goesTo: ["GB"],
@@ -298,7 +300,7 @@ it("offers only ways that take everything in the cart, and names what they don't
 
   await asha.add(vase.ids[""] ?? "");
   expect(await seen()).toContain("We can't deliver this to you: Oil lamp and Vase.");
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...way,
     id: "collect",
     goesTo: [],
@@ -318,12 +320,82 @@ it("offers only ways that take everything in the cart, and names what they don't
   });
 });
 
+it("refuses a threshold from a stale tab, and keeps what a colleague saved", async () => {
+  const shop = await openShop();
+  const post = {
+    ...way,
+    id: "post",
+    goesTo: ["GB"],
+    name: { "en-GB": "Royal Mail" },
+    price: { by: "order", price: pounds(395) },
+    revision: 0,
+  } as const;
+  const save = (change: Partial<DeliveryInput<"save_delivery">>) =>
+    shop.staff("shop.save_delivery", { ...post, ...change });
+  const seen = await save({});
+  expect(seen).toMatchObject({ id: "post", revision: 1 });
+  // The answer got lost, and somebody presses Save again.
+  expect(await save({})).toEqual(seen);
+
+  const theirs = await save({ revision: 1, freeFrom: pounds(4000) });
+  const changed = { code: "condition", message: expect.stringContaining("Somebody changed") };
+  await expect(save({ revision: 1, freeFrom: pounds(9000) })).rejects.toMatchObject(changed);
+  const remove = (revision: number) => shop.staff("shop.delete_delivery", { id: "post", revision });
+  await expect(remove(1)).rejects.toMatchObject(changed);
+  expect(await shop.staff("shop.deliveries", {})).toEqual([theirs]);
+
+  await remove(2);
+  await remove(2);
+  await expect(save({ revision: 2, freeFrom: null })).rejects.toMatchObject(changed);
+  expect(await shop.staff("shop.deliveries", {})).toEqual([]);
+});
+
+it("refuses to change or delete a zone that a colleague has changed", async () => {
+  const shop = await openShop();
+  const save = (change: Partial<DeliveryInput<"save_zone">>) =>
+    shop.staff("shop.save_zone", { ...highlands, revision: 0, ...change });
+  const seen = await save({});
+  expect(await save({})).toEqual(seen);
+  const theirs = await save({ revision: 1, postcodes: ["IV", "HS"] });
+  const changed = { code: "condition", message: expect.stringContaining("Somebody changed") };
+  await expect(save({ revision: 1, name: "North" })).rejects.toMatchObject(changed);
+  const remove = (revision: number) =>
+    shop.staff("shop.delete_zone", { id: "highlands", revision });
+  await expect(remove(1)).rejects.toMatchObject(changed);
+  expect(await shop.staff("shop.zones", {})).toEqual([theirs]);
+  await remove(2);
+  await expect(save({ revision: 2 })).rejects.toMatchObject(changed);
+});
+
+it("offers both of two services that reach a zone, until one leaves it out", async () => {
+  const shop = await openShop();
+  await setZone(shop, highlands);
+  const save = (id: string, price: number, places: Partial<DeliveryInput<"save_delivery">>) =>
+    setDelivery(shop, {
+      ...way,
+      id,
+      goesTo: ["GB"],
+      name: { "en-GB": id },
+      price: { by: "order", price: pounds(price) },
+      ...places,
+    });
+  await save("standard", 395, {});
+  await save("northern", 1200, { goesTo: ["highlands"] });
+  const offered = async () => {
+    const to = { country: "GB", line1: "", line2: "", city: "", region: "", postcode: "KW1 4AA" };
+    const tried = await shop.staff("shop.try_delivery", { to, worth: pounds(1000), grams: null });
+    return tried.offered.map(({ id }) => id);
+  };
+  expect(await offered()).toEqual(["standard", "northern"]);
+  await save("standard", 395, { notTo: ["highlands"] });
+  expect(await offered()).toEqual(["northern"]);
+});
+
 it("tidies the postcodes of a zone, and says which one it can't read", async () => {
   const shop = await openShop();
-  await shop.staff("shop.save_zone", highlands);
+  await setZone(shop, highlands);
   expect(await shop.staff("shop.zones", {})).toMatchObject([{ postcodes: ["IV1 - IV63", "KW"] }]);
-  const save = (change: Partial<typeof highlands>) =>
-    shop.staff("shop.save_zone", { ...highlands, ...change });
+  const save = (change: Partial<typeof highlands>) => setZone(shop, { ...highlands, ...change });
   await expect(save({ postcodes: ["KW", "Wick!"] })).rejects.toMatchObject({
     message: expect.stringContaining("Wick!"),
     fields: ["postcodes"],
@@ -365,7 +437,7 @@ it("uses the selected pickup province for tax and asks again when the pickup add
       postcode: "T2P 1J9",
     },
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...way,
     id: "collect",
     collects: true,

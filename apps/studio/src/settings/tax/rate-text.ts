@@ -1,6 +1,7 @@
 import { useFormat, useUi } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
+import { useMoney } from "../../money/names.ts";
 import type { TaxKind, TaxRate } from "./data.ts";
 import { words } from "./words.ts";
 
@@ -8,7 +9,8 @@ import { words } from "./words.ts";
 export function useRateText() {
   const text = useWords(words);
   const { language } = useUi();
-  const { day, money } = useFormat();
+  const { day } = useFormat();
+  const money = useMoney();
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 4 });
   const partsText = (parts: TaxRate["parts"]) =>
     parts.length
@@ -19,7 +21,7 @@ export function useRateText() {
 
   const rate = ({ parts, cheaper }: TaxRate) =>
     cheaper
-      ? text.upTo(partsText(cheaper.parts), money(...cheaper.upTo.$money), partsText(parts))
+      ? text.upTo(partsText(cheaper.parts), money(cheaper.upTo) || text.someLimit, partsText(parts))
       : partsText(parts);
   const whose = ({ id, from }: TaxRate) => {
     if (id !== null && from !== null) return text.yours(day(from));

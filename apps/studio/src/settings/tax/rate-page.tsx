@@ -1,17 +1,21 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf, decimalsOf } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
+import { partOf } from "@repo/invoices/rules";
 import {
   Button,
   CheckField,
   DateField,
+  Disclosure,
   FieldRow,
   Form,
   Loaded,
   MoneyField,
+  Notice,
   NumberField,
   Page,
   RadioField,
   Section,
+  SelectField,
   TextField,
   toast,
   useForm,
@@ -25,9 +29,17 @@ import { useState } from "react";
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
+import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useSite } from "../../shell/site.ts";
-import { placeId, taxPlacesQuery, type TaxKind, type TaxPlace, type TaxRate } from "./data.ts";
+import {
+  placeId,
+  taxPlacesQuery,
+  type TaxKind,
+  type TaxPlace,
+  type TaxRate,
+  useCurrenciesIn,
+} from "./data.ts";
 import { useRateText } from "./rate-text.ts";
 import { words } from "./words.ts";
 
@@ -69,6 +81,7 @@ function RatesPage({ place, kind }: RatesPageProps) {
   const text = useWords(words);
   const navigate = useNavigate();
   const id = placeId(place);
+  const seesAmounts = useCan()("payments.read");
   const title = kind ? text.kindIn(kind.title, place.name) : text.newKind(place.name);
   return (
     <Page
@@ -90,7 +103,11 @@ function RatesPage({ place, kind }: RatesPageProps) {
         {kind && <Rates kind={kind} />}
         {kind ? (
           <Section title={kind.now ? text.newRate : text.firstRate} description={text.newRateWhy}>
-            <RateForm place={place} kind={kind} />
+            {seesAmounts || !kind.now?.cheaper ? (
+              <RateForm place={place} kind={kind} />
+            ) : (
+              <p>{text.noAmounts}</p>
+            )}
           </Section>
         ) : (
           <RateForm place={place} />
@@ -100,27 +117,71 @@ function RatesPage({ place, kind }: RatesPageProps) {
   );
 }
 
+/** The last day before another one. */
+function dayBefore(day: string) {
+  const date = new Date(`${day}T00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
 function Rates({ kind }: { kind: TaxKind }) {
   const text = useWords(words);
   const { day } = useFormat();
   const { rate, whose } = useRateText();
-  const { now, later } = kind;
-  if (!now && !later.length) return null;
+  const [isOpen, setIsOpen] = useState(false);
+  const { now, later, earlier } = kind;
+  if (!now && !later.length && !earlier.length) return null;
+  /** What ends a rate is the start of the next one. */
+  const untilOf = (next: TaxRate | null | undefined) =>
+    next?.from ? text.until(day(dayBefore(next.from))) : "";
   return (
-    <ul className="border-border divide-border divide-y border-y">
-      {now && (
-        <OneRate title={rate(now)} detail={`${text.now}. ${whose(now)}`} rate={now} kind={kind} />
+    <Section title={text.rates}>
+      <ul className="border-border divide-border divide-y border-y">
+        {now && (
+          <OneRate
+            title={rate(now)}
+            detail={[text.now, whose(now), untilOf(later[0])].filter(Boolean).join(". ")}
+            rate={now}
+            kind={kind}
+          />
+        )}
+        {later.map((one, index) => (
+          <OneRate
+            key={one.id}
+            title={rate(one)}
+            detail={[text.later, `${text.from} ${day(one.from ?? "")}`, untilOf(later[index + 1])]
+              .filter(Boolean)
+              .join(". ")}
+            rate={one}
+            kind={kind}
+          />
+        ))}
+      </ul>
+      {earlier.length > 0 && (
+        <Disclosure
+          title={text.ended}
+          summary={text.endedWhy}
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+        >
+          <ul className="grid gap-2 pt-1">
+            {earlier.map((one, index) => {
+              const next = index === 0 ? now : earlier[index - 1];
+              return (
+                <li key={one.id}>
+                  <span className="font-medium">{rate(one)}</span>
+                  <span className="text-muted-foreground block">
+                    {one.from && next?.from
+                      ? text.since(day(one.from), day(dayBefore(next.from)))
+                      : whose(one)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Disclosure>
       )}
-      {later.map((one) => (
-        <OneRate
-          key={one.id}
-          title={rate(one)}
-          detail={`${text.later}. ${text.from} ${day(one.from ?? "")}`}
-          rate={one}
-          kind={kind}
-        />
-      ))}
-    </ul>
+    </Section>
   );
 }
 
@@ -139,7 +200,7 @@ function OneRate({ title, detail, rate, kind }: OneRateProps) {
   const { id } = rate;
   const { place } = getRouteApi("/studio/settings/tax/$place").useParams();
   const whatThen = () => {
-    if (rate !== kind.now) return text.backToBefore;
+    if (rate !== kind.now || kind.earlier.length > 0) return text.backToBefore;
     if (kind.pakshis) return text.backToPakshis(write(kind.pakshis));
     return kind.kind === null ? text.backToNone : text.backToUsual;
   };
@@ -163,7 +224,7 @@ function OneRate({ title, detail, rate, kind }: OneRateProps) {
             await api.call("taxes.delete_rate", { id });
             toast.success(text.takenAway);
             // Without any rate, a kind of the shop's own is no more.
-            if (rate === kind.now && !kind.pakshis && !kind.later.length)
+            if (rate === kind.now && !kind.pakshis && !kind.later.length && !kind.earlier.length)
               await navigate({ to: "/settings/tax/$place", params: { place } });
             await client.invalidateQueries({ queryKey: taxPlacesQuery.queryKey });
           }}
@@ -184,15 +245,19 @@ interface Values {
   secondPercent: number | null;
   hasLimit: boolean;
   limit: number | null;
+  limitIn: string;
   lower: number | null;
 }
 
 function RateForm({ place, kind }: RatesPageProps) {
   const text = useWords(words);
-  const { texts } = useUi();
+  const { language, texts } = useUi();
   const client = useQueryClient();
-  const { shop, timeZone } = useSite();
-  const currency = shop?.currency ?? "";
+  const { day, money } = useFormat();
+  const { rate } = useRateText();
+  const { timeZone } = useSite();
+  const seesAmounts = useCan()("payments.read");
+  const currencies = useCurrenciesIn(place);
   const [today] = useState(() => dayOf(Date.now(), timeZone));
   const [first, second] = kind?.now?.parts ?? [];
   const lower = kind?.now?.cheaper;
@@ -206,7 +271,8 @@ function RateForm({ place, kind }: RatesPageProps) {
       secondName: second?.name ?? null,
       secondPercent: null,
       hasLimit: Boolean(lower),
-      limit: lower && lower.upTo.$money[1] === currency ? lower.upTo.$money[0] : null,
+      limit: lower?.upTo.$money[0] ?? null,
+      limitIn: lower?.upTo.$money[1] ?? currencies[0] ?? "",
       lower: null,
     },
     required: ["kind", "from"],
@@ -244,7 +310,10 @@ function RateForm({ place, kind }: RatesPageProps) {
             : [],
           cheaper:
             isTaxed && values.hasLimit
-              ? { upTo: wireMoney(values.limit ?? 0, currency), parts: partsWith(values.lower) }
+              ? {
+                  upTo: wireMoney(values.limit ?? 0, values.limitIn),
+                  parts: partsWith(values.lower),
+                }
               : null,
         });
         await client.invalidateQueries({ queryKey: taxPlacesQuery.queryKey });
@@ -252,6 +321,30 @@ function RateForm({ place, kind }: RatesPageProps) {
       }),
   });
   const { values, change } = form;
+  /** What the day means for the rates that are there. */
+  const effectOf = (from: string | null) => {
+    if (from === null || !kind) return undefined;
+    const { now, later, earlier } = kind;
+    const same = [now, ...later, ...earlier].find((one) => one?.id && one.from === from);
+    if (same) return text.replaces(rate(same));
+    if (from > today) {
+      // Another planned rate can start before this one.
+      const before = later.findLast((one) => one.from !== null && one.from < from) ?? now;
+      return before ? text.startsLater(day(from), rate(before)) : text.startsLaterAlone(day(from));
+    }
+    return now?.id && now.from && from < now.from ? text.onlyBefore(rate(now)) : text.atOnce;
+  };
+  /** What a round price has in it, because a rate of 20% isn't a fifth of the price. */
+  const exampleIn = (currency: string) => {
+    const percent =
+      (values.percent ?? 0) + (values.secondName === null ? 0 : (values.secondPercent ?? 0));
+    const ppm = Math.round(percent * 10_000);
+    const price = 100 * 10 ** decimalsOf(currency);
+    const inside = partOf(price, ppm, 1_000_000 + ppm);
+    return text.example(money(price, currency), money(inside, currency));
+  };
+  const [currency] = currencies;
+  const others = currencies.filter((one) => one !== values.limitIn);
   const rateField = { min: 0, max: 100, decimals: 4, unit: "%", isRequired: true } as const;
   return (
     <div className="max-w-lg">
@@ -269,7 +362,12 @@ function RateForm({ place, kind }: RatesPageProps) {
         {values.how === "taxed" && (
           <>
             <FieldRow>
-              <NumberField label={text.percent} {...form.field("percent")} {...rateField} />
+              <NumberField
+                label={text.percent}
+                hint={text.percentHint}
+                {...form.field("percent")}
+                {...rateField}
+              />
               <TextField
                 label={text.name}
                 hint={text.nameHint}
@@ -295,22 +393,43 @@ function RateForm({ place, kind }: RatesPageProps) {
                 onAction={() => change("secondName", values.secondName === null ? "" : null)}
               />
             </div>
-            <CheckField label={text.hasLimit} {...form.field("hasLimit")} />
+            {values.percent !== null && currency && (
+              <p className="text-muted-foreground" aria-live="polite">
+                {exampleIn(currency)}
+              </p>
+            )}
+            {seesAmounts && <CheckField label={text.hasLimit} {...form.field("hasLimit")} />}
             {values.hasLimit && (
               <FieldRow>
                 <NumberField label={text.lower} {...form.field("lower")} {...rateField} />
                 <MoneyField
                   label={text.limit}
                   hint={text.limitHint}
-                  currency={currency}
+                  currency={values.limitIn}
                   {...form.field("limit")}
                   isRequired
                 />
               </FieldRow>
             )}
+            {values.hasLimit && others.length > 0 && (
+              <>
+                <SelectField
+                  label={text.limitCurrency}
+                  choices={[...new Set([values.limitIn, ...currencies])].map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                  {...form.field("limitIn")}
+                  onChange={(chosen) => chosen && change("limitIn", chosen)}
+                />
+                <Notice tone="waiting">
+                  {text.limitOnly(values.limitIn, new Intl.ListFormat(language).format(others))}
+                </Notice>
+              </>
+            )}
           </>
         )}
-        <DateField label={text.from} {...form.field("from")} />
+        <DateField label={text.from} hint={effectOf(values.from)} {...form.field("from")} />
       </Form>
     </div>
   );

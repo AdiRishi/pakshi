@@ -9,6 +9,14 @@ import type { Location } from "../contract/stock.ts";
 import { parcelRates } from "../couriers/offers.ts";
 import type { findSender } from "../couriers/rows.ts";
 
+interface Sample {
+  readonly box: string;
+  readonly location: Location | null;
+  readonly to: Place;
+  /** Without the box. */
+  readonly grams: number;
+}
+
 export interface RateRequest {
   readonly request: string;
   readonly courier: string;
@@ -17,23 +25,31 @@ export interface RateRequest {
   readonly parcel: CourierParcel;
 }
 
-export const requestFor = Effect.fnUntraced(function* (
-  carrier: typeof Carrier.Type,
+/** The parcel that a courier gives a price for. `null` until the shop has a sender and this box. */
+export function parcelFor(
   { sender, boxes }: Effect.Success<typeof findSender>,
-  location: Location | null,
-  to: Place,
-  grams: number,
-  currency: string,
-) {
-  const box = boxes.find(({ id }) => id === carrier.box);
+  { box: id, location, to, grams }: Sample,
+): CourierParcel | null {
+  const box = boxes.find((one) => one.id === id);
   if (!sender || !box || !grams) return null;
-  const { courier, service } = carrier;
-  const parcel: CourierParcel = {
+  return {
     from: location?.address ? { ...location.address, email: sender.email } : sender,
     to: { ...to, name: "", email: "", phone: "" },
     grams: grams + box.grams,
     box: { length: box.length, width: box.width, height: box.height },
   };
+}
+
+export const requestFor = Effect.fnUntraced(function* (
+  { courier, service, box }: typeof Carrier.Type,
+  shipping: Effect.Success<typeof findSender>,
+  location: Location | null,
+  to: Place,
+  grams: number,
+  currency: string,
+) {
+  const parcel = parcelFor(shipping, { box, location, to, grams });
+  if (!parcel) return null;
   const request = yield* hash(courier, service, currency, JSON.stringify(parcel));
   return { request, courier, service, currency, parcel } satisfies RateRequest;
 });

@@ -483,6 +483,7 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
   await olga.call("menus.save", { name: "main", revision: null, entries: [] });
   await olga.call("shop.save_delivery", {
     id: "post",
+    revision: 0,
     name: { en: "Secret post" },
     help: {},
     goesTo: ["GB"],

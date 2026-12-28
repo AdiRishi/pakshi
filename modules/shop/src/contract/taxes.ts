@@ -96,6 +96,8 @@ export const taxes = contract("taxes", {
       output: Schema.Struct({
         /** `null` until staff have written down who issues invoices. The shop collects no tax until then. */
         issuer: Text,
+        /** Countries of the markets whose buyers pay no tax, because the business isn't registered for it. */
+        withoutTax: Schema.Array(Schema.String),
         places: Schema.Array(
           Schema.Struct({
             ...place,
@@ -116,8 +118,12 @@ export const taxes = contract("taxes", {
                 now: Schema.NullOr(Rate),
                 /** The next one first. */
                 later: Schema.Array(Rate),
+                /** The rates of staff that others have followed, the latest first. */
+                earlier: Schema.Array(Rate),
                 /** What it is without the rates of staff. */
                 pakshis: Schema.NullOr(Rate),
+                /** How many products on sale are of this kind. */
+                products: Schema.Int,
               }),
             ),
           }),

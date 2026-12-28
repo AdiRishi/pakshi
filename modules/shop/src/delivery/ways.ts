@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { Offered } from "../catalogue/product.ts";
 import type { Postage } from "../contract/couriers.ts";
 import type { Market } from "../contract/pricing.ts";
+import type { NotOffered } from "../contract/staff/deliveries.ts";
 import { findSender } from "../couriers/rows.ts";
 import { priceFor, weigh } from "../rules/delivery-price.ts";
 import { isSameTag } from "../rules/tags.ts";
@@ -15,10 +16,14 @@ import { type RateRequest, requestFor } from "./postage.ts";
 import { inLanguage, listDeliveries, listZones, serves, weightsOf } from "./rows.ts";
 
 type Bought = Offered & { readonly quantity: number };
+type Thing = Pick<Bought, "variant" | "title" | "tags" | "quantity"> & {
+  /** Instead of the weight of the variant. */
+  readonly grams?: number;
+};
 
 /** What is to be delivered. `worth` is what the things cost after a code. */
 interface Sent {
-  readonly things: readonly Pick<Bought, "variant" | "title" | "tags" | "quantity">[];
+  readonly things: readonly Thing[];
   readonly market: Market;
   readonly worth: number;
 }
@@ -38,9 +43,17 @@ export const waysTo = Effect.fnUntraced(function* (
   const methods = yield* listDeliveries(market);
   const sites = methods.some((way) => way.location) ? yield* readLocations : [];
   const locations = new Map(sites.map((site) => [site.id, site]));
+  /** Why each of the others isn't there, for staff. */
+  const others: { readonly id: string; readonly why: NotOffered }[] = [];
+  const leaveOut = ({ id }: { readonly id: string }, why: NotOffered) => {
+    others.push({ id, why });
+  };
   const all = methods.flatMap((way) => {
     const location = way.location ? locations.get(way.location) : null;
-    if (way.location && !serves(location, way.collects)) return [];
+    if (way.location && !serves(location, way.collects)) {
+      leaveOut(way, "location");
+      return [];
+    }
     return [
       {
         way,
@@ -52,7 +65,12 @@ export const waysTo = Effect.fnUntraced(function* (
     ];
   });
   const weightOf = yield* weightsOf(things.map(({ variant }) => variant));
-  const weighed = things.map(({ variant, quantity }) => ({ grams: weightOf(variant), quantity }));
+  const weighed = things.map(({ variant, quantity, grams = weightOf(variant) }) => ({
+    grams,
+    quantity,
+  }));
+  for (const { way, reaches: isThere } of all)
+    if (isThere !== "yes") leaveOut(way, isThere === "no" ? "elsewhere" : "say_where");
   const here = all
     .filter((one) => one.reaches === "yes")
     .map(({ way, location }) => {
@@ -72,12 +90,19 @@ export const waysTo = Effect.fnUntraced(function* (
   const needsAddress = shipping !== null && readAnywhere(to).wrong.length > 0;
   const ways = [];
   for (const { way, price, notTaken, location } of here) {
-    if (price === null || notTaken.length) continue;
+    if (notTaken.length) continue;
+    if (price === null) {
+      leaveOut(way, "too_much");
+      continue;
+    }
     const { id, collects, carrier } = way;
     let quote: Postage | null = null;
     let charge = price;
     if (carrier && shipping) {
-      if (needsAddress) continue;
+      if (needsAddress) {
+        leaveOut(way, "whole_address");
+        continue;
+      }
       const request = yield* requestFor(
         carrier,
         shipping,
@@ -86,10 +111,14 @@ export const waysTo = Effect.fnUntraced(function* (
         weigh(weighed, carrier.gramsWithout),
         market.currency,
       );
-      if (!request) continue;
+      if (!request) {
+        leaveOut(way, "courier_setup");
+        continue;
+      }
       quote = postage.find((one) => one.request === request.request) ?? null;
       if (!quote) {
         pending.set(request.request, request);
+        leaveOut(way, "no_quote");
         continue;
       }
       if (carrier.charge === "carrier" && (way.free_from === null || worth < way.free_from))
@@ -107,6 +136,7 @@ export const waysTo = Effect.fnUntraced(function* (
   }
   return {
     pending: [...pending.values()],
+    others,
     ways: ways.toSorted((one, other) => one.price - other.price),
     /** The titles of what keeps an order from a way that goes there. */
     notTaken: [...new Set(here.flatMap((one) => one.notTaken.map(({ title }) => title)))],

@@ -3,7 +3,15 @@ import { expect, it } from "vitest";
 
 import { pretendCouriers } from "../../src/runtime.ts";
 import { tidy } from "../../src/tidy.ts";
-import { addCode, addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
+import {
+  addCode,
+  addDeliveries,
+  addProduct,
+  allowCash,
+  browserOf,
+  stockOf,
+  setDelivery,
+} from "../buyer.ts";
 import { quote, sending } from "../courier.ts";
 import { brokenRules, changedIn, keptTooMuch, shopTables, unheard } from "../order-rules.ts";
 import { day, openShop, pounds, type Shop } from "../site.ts";
@@ -27,7 +35,7 @@ const numbersFrom = (seed: number) => {
 
 /** The price goes up with the weight, which nobody has said for the jumper. */
 const changePost = (shop: Shop, price: number, country: string) =>
-  shop.staff("shop.save_delivery", {
+  setDelivery(shop, {
     id: "post",
     name: { "en-GB": "Royal Mail" },
     help: {},

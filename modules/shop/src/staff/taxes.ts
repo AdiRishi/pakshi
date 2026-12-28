@@ -7,17 +7,19 @@ import {
   checkPerson,
   Database,
   type ReadThing,
+  rowsOf,
   staffReader,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { ShownRate, taxes } from "../contract/taxes.ts";
 import { linesOf } from "../orders/rows.ts";
 import { markets } from "../prices/markets.ts";
-import { placeKey, taxPlaceOf } from "../rules/tax-area.ts";
-import { deliveryKind, type Rate, type TaxPart } from "../rules/tax.ts";
+import { placeKey, placeOfKey, taxPlaceOf } from "../rules/tax-area.ts";
+import { deliveryKind, type Rate, rowFor, type TaxPart } from "../rules/tax.ts";
 import { checkUnused, kindNamed, titleOf } from "../tax/kinds.ts";
 import { always, knownKinds, knownOf } from "../tax/known.ts";
 import {
@@ -105,6 +107,7 @@ const shownFound = ({ rate, from, own }: FoundRate) =>
 interface RatesOfKind {
   readonly now: ShownRate | null;
   readonly later: readonly ShownRate[];
+  readonly earlier: readonly ShownRate[];
   readonly pakshis: ShownRate | null;
 }
 
@@ -118,10 +121,10 @@ function ratesOfKind(
   const known = knownIn(place, isRegistered, kind);
   const pakshis = known.find(({ from }) => from <= today) ?? null;
   const theirs = ownIn(own, place, kind, today);
-  const later = own.filter(
-    (one) =>
-      placeKey(one) === placeKey(place) && one.kind === (kind ?? "") && one.starts_on > today,
+  const written = own.filter(
+    (one) => placeKey(one) === placeKey(place) && one.kind === (kind ?? ""),
   );
+  const later = written.filter((one) => one.starts_on > today);
   const firstOfStaff = theirs ? today : later.at(-1)?.starts_on;
   const laterOfPakshi = known.filter(
     ({ from }) => from > today && (firstOfStaff === undefined || from < firstOfStaff),
@@ -137,40 +140,65 @@ function ratesOfKind(
     later: [...laterOfPakshi.map(shownFound), ...later.map(shownOwn)].toSorted((one, other) =>
       (one.from ?? "").localeCompare(other.from ?? ""),
     ),
+    earlier: written
+      .filter((one) => one.starts_on <= today && one.id !== theirs?.own?.id)
+      .map(shownOwn),
     pakshis: pakshis && shownFound(pakshis),
   };
 }
 
-export const showPlaces = Effect.gen(function* () {
+const ratesByPlace = Effect.gen(function* () {
   const { from, own, places } = yield* here;
-  if (!from) return { issuer: null, places: [] };
+  if (!from) return [];
   const reader = yield* staffReader;
   const today = dayOf(yield* Clock.currentTimeMillis, from.timeZone);
+  return places.map((place) => {
+    const { country, region } = place;
+    const theirs = own.filter((one) => one.country === country && one.region === region);
+    const kinds = new Set([
+      null,
+      ...knownKinds.filter((kind) => knownIn(place, place.isRegistered, kind).length),
+      ...theirs.map(({ kind }) => kind || null),
+    ]);
+    const [usual] =
+      knownIn(place, place.isRegistered, null)[0]?.rate.parts ?? theirs[0]?.parts ?? [];
+    return {
+      country,
+      region,
+      name: placeInWords(place, reader),
+      taxName: usual?.name ?? "",
+      sources: knownOf(country)?.sources ?? [],
+      kinds: [...kinds].map((kind) => ({
+        kind,
+        title: write(titleOf(kind), reader),
+        ...ratesOfKind(own, place, kind, today),
+      })),
+    };
+  });
+});
+
+const readUse = rowsOf(Schema.Struct({ kind: Schema.String, products: Schema.Int }));
+
+export const showPlaces = Effect.gen(function* () {
+  const from = yield* registrationNow;
+  const places = yield* ratesByPlace;
+  if (!from) return { issuer: null, withoutTax: [], places: [] };
+  const { sql } = yield* Database;
+  const used = yield* readUse(sql`SELECT coalesce(tax_class, '') AS kind,
+      count(DISTINCT product) AS products
+    FROM shop_variants WHERE on_sale = 1 GROUP BY 1`);
+  const products = new Map(used.map((one) => [one.kind, one.products]));
+  const collectsIn = (country: string) =>
+    rowFor(from, taxPlaceOf({ country, region: "" })) !== undefined ||
+    from.collects.some(({ place }) => placeOfKey(place).country === country);
+  const countries = (yield* markets()).flatMap((market) => market.countries);
   return {
     issuer: from.id,
-    places: places.map((place) => {
-      const { country, region } = place;
-      const theirs = own.filter((one) => one.country === country && one.region === region);
-      const kinds = new Set([
-        null,
-        ...knownKinds.filter((kind) => knownIn(place, place.isRegistered, kind).length),
-        ...theirs.map(({ kind }) => kind || null),
-      ]);
-      const [usual] =
-        knownIn(place, place.isRegistered, null)[0]?.rate.parts ?? theirs[0]?.parts ?? [];
-      return {
-        country,
-        region,
-        name: placeInWords(place, reader),
-        taxName: usual?.name ?? "",
-        sources: knownOf(country)?.sources ?? [],
-        kinds: [...kinds].map((kind) => ({
-          kind,
-          title: write(titleOf(kind), reader),
-          ...ratesOfKind(own, place, kind, today),
-        })),
-      };
-    }),
+    withoutTax: [...new Set(countries)].filter((country) => !collectsIn(country)),
+    places: places.map((place) => ({
+      ...place,
+      kinds: place.kinds.map((one) => ({ ...one, products: products.get(one.kind ?? "") ?? 0 })),
+    })),
   };
 });
 
@@ -179,7 +207,7 @@ export const aboutCountry = ({ country }: Input<"country">) =>
   Effect.succeed({ isKnown: knownOf(taxPlaceOf({ country, region: "" }).country) !== undefined });
 
 /** Where the shop collects tax and can't sell, because nobody has said how much. */
-export const untaxedPlaces = Effect.map(showPlaces, ({ places }) =>
+export const untaxedPlaces = Effect.map(ratesByPlace, (places) =>
   places.filter(({ kinds: [usual] }) => !usual?.now).map(({ name }) => name),
 );
 

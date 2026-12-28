@@ -45,7 +45,10 @@ export interface AppliedRate extends Rate {
  * The row that says whose tax a buyer pays. A business in the EU without a row for another of its
  * countries charges the tax of its own there, as one that sells little abroad does.
  */
-function rowFor({ place: home, collects }: Registration, to: TaxPlace): CollectsAt | undefined {
+export function rowFor(
+  { place: home, collects }: Registration,
+  to: TaxPlace,
+): CollectsAt | undefined {
   const rowOf = (place: TaxPlace) =>
     collects.find((one) => one.place === placeKey(place)) ??
     (isLeftOut(place) ? undefined : collects.find((one) => one.place === place.country));

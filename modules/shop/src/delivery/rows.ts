@@ -16,9 +16,10 @@ const ZoneRow = Schema.Struct({
   countries: Names,
   regions: Names,
   postcodes: Names,
+  revision: Schema.Int,
 });
 const readZones = rowsOf(ZoneRow);
-export const writeZone = Schema.encodeSync(ZoneRow.mapFields(Struct.omit(["id"])));
+export const writeZone = Schema.encodeSync(ZoneRow.mapFields(Struct.omit(["id", "revision"])));
 
 const DeliveryRow = Schema.Struct({
   id: Schema.String,
@@ -36,10 +37,54 @@ const DeliveryRow = Schema.Struct({
   grams_without: Schema.Int,
   free_from: Schema.NullOr(Schema.Int),
   not_for: Names,
+  revision: Schema.Int,
 });
 export type DeliveryRow = typeof DeliveryRow.Type;
 const readDeliveries = rowsOf(DeliveryRow);
-export const writeDelivery = Schema.encodeSync(DeliveryRow.mapFields(Struct.omit(["id"])));
+export const writeDelivery = Schema.encodeSync(
+  DeliveryRow.mapFields(Struct.omit(["id", "revision"])),
+);
+
+interface Seen {
+  readonly id: string;
+  /** Zero if there was none. */
+  readonly revision: number;
+}
+
+/**
+ * Writes a method or a zone, unless it is another one now than whoever changed it saw. The same save
+ * can come twice when its answer got lost. Says whether it is stored.
+ */
+export const writeSeen = Effect.fnUntraced(function* (
+  table: "shop_deliveries" | "shop_zones",
+  { id, revision }: Seen,
+  row: Readonly<Record<string, string | number | null>>,
+) {
+  const { sql } = yield* Database;
+  const into = sql(table);
+  const [saved] =
+    revision === 0
+      ? yield* sql`INSERT INTO ${into} ${sql.insert({ id, ...row, revision: 1 })}
+          ON CONFLICT DO NOTHING RETURNING id`
+      : yield* sql`UPDATE ${into} SET ${sql.update(row)}, revision = revision + 1
+          WHERE id = ${id} AND revision = ${revision} RETURNING id`;
+  if (saved) return true;
+  const isSame = Object.entries(row).map(([name, value]) => sql`${sql(name)} IS ${value}`);
+  const [again] = yield* sql`SELECT 1 FROM ${into}
+    WHERE id = ${id} AND revision = ${revision + 1} AND ${sql.and(isSame)}`;
+  return again !== undefined;
+});
+
+/** Deletes one as somebody saw it. Says whether it is gone, also if it was already. */
+export const deleteSeen = Effect.fnUntraced(function* (
+  table: "shop_deliveries" | "shop_zones",
+  { id, revision }: Seen,
+) {
+  const { sql } = yield* Database;
+  yield* sql`DELETE FROM ${sql(table)} WHERE id = ${id} AND revision = ${revision}`;
+  const [left] = yield* sql`SELECT 1 FROM ${sql(table)} WHERE id = ${id}`;
+  return left === undefined;
+});
 
 export const serves = (location: Location | null | undefined, pickup: boolean) =>
   location?.active && location.address && (!pickup || location.pickup);

@@ -15,11 +15,13 @@ import { termOf } from "../catalogue/terms.ts";
 import type { DeliveryInput } from "../contract/staff/deliveries.ts";
 import { findSender } from "../couriers/rows.ts";
 import {
+  deleteSeen,
   type DeliveryRow,
   listDeliveries,
   listZones,
   serves,
   writeDelivery,
+  writeSeen,
 } from "../delivery/rows.ts";
 import { marketById } from "../prices/markets.ts";
 import { goUp } from "../rules/delivery-price.ts";
@@ -29,13 +31,10 @@ import { forStaff } from "../texts/staff/index.ts";
 import { maybeMinor, minorOf } from "./amounts.ts";
 import { idIn } from "./thing.ts";
 
-export const showDeliveries = Effect.fnUntraced(function* ({
-  market,
-}: DeliveryInput<"deliveries">) {
-  const selected = yield* marketById(market);
-  const { currency } = selected;
+function present({ currency, ...row }: DeliveryRow) {
+  const { id, name, help, collects, location, carrier, revision } = row;
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
-  const priceOf = ({ priced_by: by, steps, grams_without: gramsWithout }: DeliveryRow) => {
+  const priceOf = ({ priced_by: by, steps, grams_without: gramsWithout }: typeof row) => {
     if (by === "order") return { by, price: money(steps[0]?.price ?? 0) };
     if (by === "weight") {
       const priced = steps.map(({ upTo, price }) => ({ upTo, price: money(price) }));
@@ -47,19 +46,26 @@ export const showDeliveries = Effect.fnUntraced(function* ({
     }));
     return { by, steps: priced };
   };
-  return (yield* listDeliveries(selected)).map((row) => ({
-    id: row.id,
-    name: row.name,
-    help: row.help,
+  return {
+    id,
+    name,
+    help,
     goesTo: row.goes_to,
     notTo: row.not_to,
-    collects: row.collects,
-    location: row.location,
-    carrier: row.carrier,
+    collects,
+    location,
+    carrier,
     price: priceOf(row),
     freeFrom: row.free_from === null ? null : money(row.free_from),
     notFor: row.not_for,
-  }));
+    revision,
+  };
+}
+
+export const showDeliveries = Effect.fnUntraced(function* ({
+  market,
+}: DeliveryInput<"deliveries">) {
+  return (yield* listDeliveries(yield* marketById(market))).map(present);
 });
 
 /** The steps in smallest units. What has one price has one step. */
@@ -115,7 +121,7 @@ export const saveDelivery = Effect.fnUntraced(function* (input: DeliveryInput<"s
         fields: ["carrier"],
       });
   }
-  const row = writeDelivery({
+  const stored = {
     name: input.name,
     help: input.help,
     goes_to: input.goesTo,
@@ -130,11 +136,16 @@ export const saveDelivery = Effect.fnUntraced(function* (input: DeliveryInput<"s
     grams_without: input.price.by === "weight" ? input.price.gramsWithout : 0,
     free_from: yield* maybeMinor(input.freeFrom, currency),
     not_for: tagsIn(input.notFor.join(",")),
-  });
-  const saved = yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
-    ON CONFLICT (id) DO UPDATE SET ${sql.update(row)} WHERE market = ${market} RETURNING id`;
-  if (!saved.length) return yield* staffRefusal("condition", forStaff.said("delivery.market"));
-  return null;
+  };
+  const [other] = yield* sql`SELECT 1 FROM shop_deliveries
+    WHERE id = ${input.id} AND market <> ${market}`;
+  if (other) return yield* staffRefusal("condition", forStaff.said("delivery.market"));
+  // A release can change the currency of a market, and nobody sees the methods of the old one any more.
+  if (input.revision === 0)
+    yield* sql`DELETE FROM shop_deliveries WHERE id = ${input.id} AND currency <> ${currency}`;
+  if (!(yield* writeSeen("shop_deliveries", input, writeDelivery(stored))))
+    return yield* staffRefusal("condition", forStaff.said("delivery.changed"));
+  return present({ ...stored, id: input.id, revision: input.revision + 1 });
 });
 
 const mostTagged = 1000;
@@ -153,12 +164,11 @@ export const countTagged = Effect.fnUntraced(function* ({ tags }: DeliveryInput<
   );
 });
 
-export const deleteDelivery = Effect.fnUntraced(function* ({
-  id,
-}: DeliveryInput<"delete_delivery">) {
-  const { sql } = yield* Database;
-  yield* sql`DELETE FROM shop_deliveries WHERE id = ${id}`;
-  return null;
+export const deleteDelivery = Effect.fnUntraced(function* (
+  input: DeliveryInput<"delete_delivery">,
+) {
+  if (yield* deleteSeen("shop_deliveries", input)) return null;
+  return yield* staffRefusal("condition", forStaff.said("delivery.changed"));
 });
 
 const readCurrency = rowsOf(Schema.Struct({ id: Schema.String, currency: Schema.String }));

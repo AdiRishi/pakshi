@@ -12,6 +12,8 @@
     "@base-ui/react": "catalog:",
     "@repo/addresses": "workspace:*",
     "@repo/definition": "workspace:*",
+    "@repo/invoices": "workspace:*",
+    "@repo/shop": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/ui": "workspace:*",
     "@tanstack/react-query": "catalog:",
