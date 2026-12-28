@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 import { nameDay } from "../format/dates.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
-import type { MembershipLine, PaymentLine } from "./data.ts";
+import type { MembershipLine, PaymentLine, PayoutLine } from "./data.ts";
 import { words as ofMemberships } from "./membership-words.ts";
 import { useMoney } from "./names.ts";
+import { words as ofPayment } from "./payment-words.ts";
 import { words } from "./words.ts";
 
 const paymentTones: Record<PaymentLine["standing"], Tone> = {
@@ -22,21 +23,25 @@ const paymentTones: Record<PaymentLine["standing"], Tone> = {
 };
 
 interface PaymentMarkProps {
-  payment: Pick<PaymentLine, "standing" | "refunded" | "isBack" | "isTest">;
+  payment: Pick<PaymentLine, "standing" | "refunded" | "isBack" | "isUnsure" | "isTest">;
 }
 
 /** Where a payment stands, and that it is a test. */
-export function PaymentMark({ payment: { standing, refunded, isBack, isTest } }: PaymentMarkProps) {
+export function PaymentMark({
+  payment: { standing, refunded, isBack, isUnsure, isTest },
+}: PaymentMarkProps) {
   const text = useWords(words);
   const money = useMoney();
   return (
     <Tested isTest={isTest}>
-      <Mark tone={paymentTones[standing]}>
-        {standing === "paid" && refunded
-          ? (isBack ? text.partBack : text.partGoesBack)(money(refunded))
-          : standing === "refunded" && !isBack
-            ? text.goesBack
-            : text.standing[standing]}
+      <Mark tone={isUnsure ? "waiting" : paymentTones[standing]}>
+        {isUnsure
+          ? text.unsure
+          : standing === "paid" && refunded
+            ? (isBack ? text.partBack : text.partGoesBack)(money(refunded))
+            : standing === "refunded" && !isBack
+              ? text.goesBack
+              : text.standing[standing]}
       </Mark>
     </Tested>
   );
@@ -79,6 +84,19 @@ export function MembershipMark({
       </Mark>
     </Tested>
   );
+}
+
+const payoutTones: Record<PayoutLine["state"], Tone> = {
+  reported: "neutral",
+  arrived: "good",
+  missing: "waiting",
+  failed: "bad",
+};
+
+/** Whether a payout is in the bank account, and who says so. */
+export function PayoutMark({ state }: Pick<PayoutLine, "state">) {
+  const { payoutState } = useWords(ofPayment);
+  return <Mark tone={payoutTones[state]}>{payoutState[state]}</Mark>;
 }
 
 function Tested({ isTest, children }: { isTest: boolean; children: ReactNode }) {

@@ -21,6 +21,7 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["issuers", () => ({ to: "/settings/invoices" })],
   ["payments", () => ({ to: "/payments" })],
   ["payment", (id) => ({ to: "/payments/$id", params: { id } })],
+  ["payout", (id) => ({ to: "/payments/payouts/$id", params: { id } })],
   ["subscription", (id) => ({ to: "/payments/memberships/$id", params: { id } })],
   ["team", () => ({ to: "/settings/team" })],
   ["person", (id) => ({ to: "/people/$id", params: { id } })],

@@ -1,11 +1,13 @@
 import { labelOf } from "@repo/definition";
-import { dayText } from "@repo/definition/values";
+import { dayOf, dayText } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
   Facts,
+  Figure,
+  Figures,
   Loaded,
-  Mark,
   NextStep,
   Notice,
   Section,
@@ -13,15 +15,14 @@ import {
   toast,
   useFormat,
   useUi,
-  type Tone,
 } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Copy, Mail, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
-import { ask } from "../api.ts";
+import { api, ask } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
 import { type Titles } from "../fields/describe.ts";
 import { Reference } from "../fields/show.tsx";
@@ -38,9 +39,11 @@ import { OwnAlerts } from "./alerts.tsx";
 import { Buyer } from "./buyer.tsx";
 import { useByHand } from "./by-hand/use-by-hand.tsx";
 import { words as byHandWords } from "./by-hand/words.ts";
-import type { Payment } from "./data.ts";
+import { refreshShopAndMoney, type Payment } from "./data.ts";
+import { Agreement, Attempts, Refunds, Settled } from "./evidence.tsx";
 import { PaymentMark } from "./marks.tsx";
 import { useBuyerName, useMoney, useNames } from "./names.ts";
+import { words as ofPayment } from "./payment-words.ts";
 import { Refund } from "./refund.tsx";
 import { Story } from "./story.tsx";
 import { words } from "./words.ts";
@@ -117,15 +120,25 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
       ]}
       more={[byHand.more.map((action) => ({ ...action, isDisabled: isOld })), history]}
       aside={
-        <Section title={text.details}>
-          <Details payment={payment} />
-        </Section>
+        <>
+          <Section title={text.details}>
+            <Details payment={payment} />
+          </Section>
+          <Agreement payment={payment} />
+        </>
       }
     >
       <OwnAlerts alerts={payment.alerts} payment={payment} />
       {payment.isTest && <Notice>{text.testWhy}</Notice>}
-      {link && <SendBill payment={payment} link={link} />}
+      {payment.isUnsure ? (
+        <Unsure payment={payment} />
+      ) : (
+        link && <SendBill payment={payment} link={link} />
+      )}
+      <Sums payment={payment} />
       <Refunds refunds={payment.refunds} />
+      <Settled settled={payment.settled} />
+      <Attempts attempts={payment.attempts} />
       <Story story={payment.story} about={{ kind: "payment", collection: null, id: payment.id }} />
       {byHand.dialog}
       {isRefunding && (
@@ -138,6 +151,63 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
         />
       )}
     </Page>
+  );
+}
+
+/** What was paid, what of it went back and what is left. Money that didn't arrive has no sums. */
+function Sums({ payment }: { payment: Payment }) {
+  const text = useWords(ofPayment);
+  const money = useMoney();
+  const { amount, refunded, left, settled, paidAt } = payment;
+  if (paidAt === null || payment.standing === "mistaken") return null;
+  const fees = settled.reduce((sum, { fee }) => sum + fee.$money[0], 0);
+  const [first] = settled;
+  return (
+    <Figures>
+      <Figure label={text.paid} value={money(amount)} />
+      {refunded && <Figure label={text.refunded} value={money(refunded)} />}
+      {refunded && <Figure label={text.kept} value={money(left)} />}
+      {first && fees > 0 && (
+        <Figure label={text.fees} value={money(wireMoney(fees, first.fee.$money[1]))} />
+      )}
+    </Figures>
+  );
+}
+
+/** Nobody may pay again before the provider has said what became of this. */
+function Unsure({ payment: { id, attempts } }: { payment: Payment }) {
+  const text = useWords(ofPayment);
+  const { momentInside } = useFormat();
+  const client = useQueryClient();
+  const canLook = useCan()("payments.record");
+  const last = attempts.findLast(({ silentSince }) => silentSince !== null);
+  return (
+    <Notice
+      tone="waiting"
+      title={text.unsure}
+      actions={
+        canLook
+          ? [
+              {
+                label: text.lookAgain,
+                onAction: async () => {
+                  await api.call("money.look_again", { payment: id });
+                  await refreshShopAndMoney(client);
+                  toast.success(text.looked);
+                },
+              },
+            ]
+          : []
+      }
+    >
+      {last?.silentSince &&
+        last.looksAt &&
+        text.unsureWhy(
+          last.provider ?? text.theProvider,
+          momentInside(last.silentSince),
+          momentInside(last.looksAt),
+        )}
+    </Notice>
   );
 }
 
@@ -181,9 +251,11 @@ function Details({ payment }: { payment: Payment }) {
   const ofByHand = useWords(byHandWords);
   const invoices = useInvoicesOf(payment);
   const { language } = useUi();
-  const { locale } = useClock();
   const money = useMoney();
-  const { creates, order, subscription, credit, provider, reference } = payment;
+  const ofPeriod = useWords(ofPayment);
+  const { locale, timeZone } = useClock();
+  const dayOfTime = (time: number) => dayText(dayOf(time, timeZone), locale);
+  const { creates, order, subscription, credit, period } = payment;
   const { titles, opened } = useNames(
     [...(payment.for ? [payment.for] : []), ...creates],
     payment.opens,
@@ -213,8 +285,11 @@ function Details({ payment }: { payment: Payment }) {
             </TextLink>
           ),
         ],
+        [
+          ofPeriod.period,
+          period && ofPeriod.fromTo(dayOfTime(period.from), dayOfTime(period.until)),
+        ],
         [text.credit, credit.$money[0] > 0 && money(credit)],
-        [text.left, payment.refunded && money(payment.left)],
         ...Object.entries(payment.metadata).map(
           ([key, value]) => [labelOf(key, {}), value] as const,
         ),
@@ -226,10 +301,6 @@ function Details({ payment }: { payment: Payment }) {
               {ofByHand.seeInstead}
             </TextLink>
           ),
-        ],
-        [
-          text.reference(provider ?? ""),
-          provider && reference && <span className="select-all">{reference}</span>,
         ],
       ]}
     />
@@ -243,33 +314,3 @@ const Records = ({ records, titles }: { records: Payment["creates"]; titles: Tit
     ))}
   </span>
 );
-
-const refundTones: Record<Payment["refunds"][number]["state"], Tone> = {
-  asked: "neutral",
-  processing: "neutral",
-  done: "good",
-  failed: "bad",
-  by_hand: "waiting",
-  won: "good",
-};
-
-function Refunds({ refunds }: Pick<Payment, "refunds">) {
-  const text = useWords(words);
-  const { moment } = useFormat();
-  const money = useMoney();
-  if (!refunds.length) return null;
-  return (
-    <Section title={text.refunds}>
-      <ul aria-label={text.refunds} className="border-border divide-border divide-y border-y">
-        {refunds.map(({ id, amount, state, why, at }) => (
-          <li key={id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
-            <span className="font-semibold">{money(amount)}</span>
-            <Mark tone={refundTones[state]}>{text.refundState[state]}</Mark>
-            <span className="min-w-0 flex-1 basis-48 text-pretty">{why}</span>
-            <span className="text-muted-foreground">{moment(at)}</span>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}

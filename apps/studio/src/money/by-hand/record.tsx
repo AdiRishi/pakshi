@@ -22,6 +22,7 @@ import { atFields } from "../../saving/refused.ts";
 import { useClock } from "../../shell/site.ts";
 import type { Payment } from "../data.ts";
 import { useBuyerName, useMoney } from "../names.ts";
+import { words as paymentWords } from "../payment-words.ts";
 import { words } from "./words.ts";
 
 interface RecordProps {
@@ -53,7 +54,7 @@ const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "" };
 
 function RecordForm({
   payment,
-  prepared: { missing, place },
+  prepared: { missing, place, unsureAt },
   onClose,
 }: RecordProps & { prepared: Answer<"money.prepare_record"> }) {
   const text = useWords(words);
@@ -62,7 +63,10 @@ function RecordForm({
   const name = useBuyerName()(payment.buyer);
   const today = dayOf(useNow(), timeZone);
   const asksPlace = missing !== null && (missing.region || missing.address);
+  const { attempts } = payment;
+  const ofPayment = useWords(paymentWords);
   const form = useForm<{
+    checked: boolean;
     way: Record["way"] | null;
     day: string | null;
     name: string;
@@ -70,6 +74,7 @@ function RecordForm({
     withheld: boolean;
   }>({
     saved: {
+      checked: false,
       way: "cash",
       day: today,
       name: "",
@@ -77,7 +82,7 @@ function RecordForm({
       withheld: false,
     },
     required: ["way", "day", ...(missing?.name ? (["name"] as const) : [])],
-    save: ({ way, day, ...buyer }) =>
+    save: ({ way, day, checked, ...buyer }) =>
       atFields(async () => {
         if (!way || day === null) return;
         await api.call("money.record", {
@@ -85,12 +90,19 @@ function RecordForm({
           way,
           day,
           buyer: missing && buyer,
+          checked,
         });
         toast.success(text.recordDone);
         onClose();
       }),
   });
   const { values } = form;
+  const checked = form.field("checked");
+  // The Runtime asks for this once the provider doesn't answer, which can be after this has opened.
+  const asksToCheck = unsureAt !== null || checked.value || checked.error !== undefined;
+  const silent = asksToCheck
+    ? (unsureAt ?? attempts.at(-1)?.provider ?? ofPayment.theProvider)
+    : null;
   const chooseCountry = (country: string) => form.change("place", { ...nowhere, country });
   return (
     <FormDialog
@@ -118,6 +130,13 @@ function RecordForm({
         />
         <DateField label={text.day} hint={text.dayHint} max={today} {...form.field("day")} />
       </FieldRow>
+      {silent !== null && (
+        <CheckField
+          label={ofPayment.checked(silent)}
+          hint={ofPayment.checkedHint(silent)}
+          {...checked}
+        />
+      )}
       {missing?.name && (
         <TextField label={text.buyerName} hint={text.onInvoice} {...form.field("name")} />
       )}

@@ -1,7 +1,7 @@
 import { dayOf } from "@repo/definition/values";
-import { download, Empty, Figure, Figures, Loaded, Section, useFormat } from "@repo/ui";
+import { download, Empty, Figure, Figures, Loaded, Section, TextLink, useFormat } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 
 import { api, ask, type Answer } from "../api.ts";
@@ -9,11 +9,14 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { ChooseTime } from "../reports/choose-time.tsx";
 import { MoneyChart, useChange } from "../reports/money-chart.tsx";
-import { NumbersTable } from "../reports/numbers-table.tsx";
 import { timeOf, type ReportTime } from "../reports/times.ts";
 import { Page } from "../shell/page.tsx";
 import { useClock } from "../shell/site.ts";
+import type { PayoutLine } from "./data.ts";
+import { MoneyRows } from "./evidence.tsx";
+import { PayoutMark } from "./marks.tsx";
 import { useMoney } from "./names.ts";
+import { words as ofPayment } from "./payment-words.ts";
 import { MoneyTabs } from "./tabs.tsx";
 import { words } from "./words.ts";
 
@@ -84,11 +87,15 @@ interface OneCurrencyProps {
 
 function OneCurrency({ paidOut, earlier, time }: OneCurrencyProps) {
   const { payouts: text } = useWords(words);
-  const { number, day } = useFormat();
+  const ofPayout = useWords(ofPayment);
+  const { number } = useFormat();
   const money = useMoney();
   const changeOf = useChange();
-  const { timeZone } = useClock();
-  const { currency, received, fees, count, overTime, latest } = paidOut;
+  const { currency, received, fees, missing, count, unchecked, overTime, latest } = paidOut;
+  const [toCheck, compared] = [
+    latest.filter(({ state }) => state !== "arrived"),
+    latest.filter(({ state }) => state === "arrived"),
+  ];
   return (
     <div className="grid gap-4">
       <Figures>
@@ -97,9 +104,15 @@ function OneCurrency({ paidOut, earlier, time }: OneCurrencyProps) {
           value={money(received)}
           change={changeOf(received.$money[0], earlier?.received.$money[0])}
         />
+        {missing.$money[0] !== 0 && <Figure label={ofPayout.didntArrive} value={money(missing)} />}
         <Figure label={text.fees} value={money(fees)} />
-        <Figure label={text.count} value={number(count)} />
+        <Figure label={ofPayout.unchecked} value={number(unchecked)} />
       </Figures>
+      <Payouts title={ofPayout.toLookAt} payouts={toCheck} />
+      <Payouts title={ofPayout.compared} payouts={compared} />
+      {latest.length < count && (
+        <p className="text-muted-foreground">{text.onlyLatest(number(latest.length))}</p>
+      )}
       <MoneyChart
         title={text.received}
         currency={currency}
@@ -107,27 +120,37 @@ function OneCurrency({ paidOut, earlier, time }: OneCurrencyProps) {
         now={overTime}
         before={earlier?.overTime ?? []}
       />
-      <Section
-        title={text.each}
-        description={latest.length < count ? text.onlyLatest(number(latest.length)) : undefined}
-      >
-        <NumbersTable
-          label={text.each}
-          head={[text.day, text.payments, text.fees, text.arrived]}
-          rows={latest.map((one) => ({
-            id: `${one.provider} ${one.id}`,
-            cells: [
-              <span key="day" className="flex flex-wrap gap-x-3">
-                <span>{day(dayOf(one.at, timeZone))}</span>
-                <span className="text-muted-foreground">{one.provider}</span>
-              </span>,
-              number(one.payments),
-              money(one.fees),
-              money(one.received),
-            ],
-          }))}
-        />
-      </Section>
     </div>
+  );
+}
+
+function Payouts({ title, payouts }: { title: string; payouts: readonly PayoutLine[] }) {
+  const text = useWords(ofPayment);
+  const { number, day } = useFormat();
+  const { timeZone } = useClock();
+  const money = useMoney();
+  if (!payouts.length) return null;
+  return (
+    <Section title={title}>
+      <MoneyRows
+        label={title}
+        rows={payouts.map((one) => ({
+          id: one.id,
+          title: (
+            <TextLink link={<Link to="/payments/payouts/$id" params={{ id: one.id }} />}>
+              {text.payoutOf(day(dayOf(one.at, timeZone)))}
+            </TextLink>
+          ),
+          amount: money(one.received),
+          mark: <PayoutMark state={one.state} />,
+          details: [
+            `${one.provider} ${one.reference}`,
+            text.ofPayments(number(one.payments), one.payments === 1),
+            one.fees.$money[0] !== 0 && text.fee(money(one.fees)),
+            one.failedAt !== null && text.sentBack(day(dayOf(one.failedAt, timeZone))),
+          ],
+        }))}
+      />
+    </Section>
   );
 }

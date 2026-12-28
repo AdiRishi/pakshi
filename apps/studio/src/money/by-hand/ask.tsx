@@ -9,6 +9,7 @@ import {
   TextField,
   toast,
   useForm,
+  useFormat,
   type Action,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,10 +23,19 @@ import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import { useSite, useSiteLanguageName } from "../../shell/site.ts";
 import { providersQuery, refreshShopAndMoney } from "../data.ts";
+import { useMoney } from "../names.ts";
+import { words as paymentWords } from "../payment-words.ts";
 import { DueField, useUsualDue } from "./due.tsx";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/payments/");
+
+/** The currencies that somebody can ask for. Empty for whoever may not. */
+export function useAskable() {
+  const mayAsk = useCan()("payments.record");
+  const { data } = useQuery({ ...providersQuery, enabled: mayAsk });
+  return [...new Set(data?.flatMap((one) => one.currencies))];
+}
 
 /**
  * Lets whoever may write payments down write a bill for anything. It is open while the address of the
@@ -42,9 +52,8 @@ export function useAskForMoney() {
       ignoreBlocker: !next,
     }).catch(reportError);
   };
-  const mayAsk = useCan()("payments.record");
-  const { data } = useQuery({ ...providersQuery, enabled: mayAsk });
-  const currencies = [...new Set(data?.flatMap((one) => one.currencies))];
+  const openBill = useNavigate();
+  const currencies = useAskable();
   const action: Action = {
     label: text.ask,
     icon: <Plus aria-hidden />,
@@ -53,14 +62,21 @@ export function useAskForMoney() {
   return {
     action: currencies.length ? action : undefined,
     dialog: isOpen && currencies.length > 0 && (
-      <Bill currencies={currencies} onClose={() => setIsOpen(false)} />
+      <Bill
+        currencies={currencies}
+        onClose={() => setIsOpen(false)}
+        onAsked={(id) => openBill({ to: "/payments/$id", params: { id }, ignoreBlocker: true })}
+      />
     ),
   };
 }
 
 interface BillProps {
   currencies: readonly string[];
+  /** Whom somebody was looking at when they began. */
+  buyer?: { readonly name: string | null; readonly email: string | null };
   onClose: () => void;
+  onAsked: (payment: string) => void | Promise<void>;
 }
 
 interface Values {
@@ -74,10 +90,13 @@ interface Values {
   sends: boolean;
 }
 
-function Bill({ currencies, onClose }: BillProps) {
+/** Writes a bill. Whoever opens it decides what comes afterwards, so that nobody loses their place. */
+export function Bill({ currencies, buyer, onClose, onAsked }: BillProps) {
   const text = useWords(words);
+  const { askReview } = useWords(paymentWords);
+  const { day } = useFormat();
+  const money = useMoney();
   const client = useQueryClient();
-  const navigate = useNavigate();
   const { languages } = useSite();
   const nameLanguage = useSiteLanguageName();
   // It names this bill, so that a second try after a lost answer finds the same one.
@@ -87,8 +106,8 @@ function Bill({ currencies, onClose }: BillProps) {
       title: "",
       amount: null,
       currency: currencies[0] ?? null,
-      name: "",
-      email: "",
+      name: buyer?.name ?? "",
+      email: buyer?.email ?? "",
       language: null,
       due: useUsualDue(),
       sends: true,
@@ -112,14 +131,19 @@ function Bill({ currencies, onClose }: BillProps) {
         });
         toast.success(text.askDone);
         await refreshShopAndMoney(client);
-        await navigate({ to: "/payments/$id", params: { id }, ignoreBlocker: true });
+        await onAsked(id);
       }),
   });
   useBlocker({
     disabled: !form.hasChanges,
     shouldBlockFn: async () => form.isSaving || !(await askToLeave()),
   });
-  const { currency, sends } = form.values;
+  const { title, amount, currency, email, due, sends } = form.values;
+  // What goes out, once there is enough to say it.
+  const review =
+    title.trim() && amount && currency && email.trim() && due
+      ? askReview(money(wireMoney(amount, currency)), title.trim(), email.trim(), day(due))
+      : text.sendsWhy;
   return (
     <FormDialog
       isOpen
@@ -130,7 +154,7 @@ function Bill({ currencies, onClose }: BillProps) {
       title={text.askTitle}
       description={text.askWhy}
       submit={text.askConfirm}
-      needsPerson={{ kind: "charge", consequence: sends ? text.sendsWhy : text.makes }}
+      needsPerson={{ kind: "charge", consequence: sends ? review : text.makes }}
     >
       <TextField label={text.what} hint={text.whatHint} {...form.field("title")} />
       <FieldRow>
