@@ -5,7 +5,7 @@ import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
 import { listDeeds } from "../deeds/list";
 import { openProjectFor } from "../people/people";
 import { addressesOf } from "../platform";
-import { attemptOf, stateOf } from "../projects/list";
+import { attemptOf, changeOf, stateOf } from "../projects/list";
 import {
   activeReviews,
   endPreview,
@@ -98,6 +98,7 @@ export const openSite = query({
       ownAddress: addressesOf(project.name).address,
       state: stateOf(project),
       attempt: attemptOf(project),
+      change: changeOf(project),
       /** Nobody changes a site that was stopped on purpose. */
       canChange: !project.takenOffline && project.dataGoesAt === null,
       isLead,

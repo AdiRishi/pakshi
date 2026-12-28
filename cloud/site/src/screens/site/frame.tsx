@@ -33,7 +33,7 @@ export const useSite = () => route.useLoaderData();
 /** What stands above every page of a site: what visitors get, whatever was tried last. */
 export function SiteFrame() {
   const site = useSite();
-  const { name, state, live, address, studio, isLead, canChange, working, restoring, team } = site;
+  const { name, state, live, address, studio, isLead, canChange, working, change, team } = site;
   const { hasTeams } = useMe();
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
@@ -103,10 +103,7 @@ export function SiteFrame() {
       {/* On every page, and nowhere a second time. A refusal takes its place as soon as it is known. */}
       <div aria-live="polite" className="empty:absolute">
         {working !== null && (
-          <Notice
-            tone="waiting"
-            title={live ? text.working : restoring ? text.gettingReady : text.goingOnline}
-          >
+          <Notice tone="waiting" title={text.running[change ?? "other"]}>
             {working}
           </Notice>
         )}

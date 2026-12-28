@@ -2,7 +2,7 @@ import type { RecordOf } from "pakshi";
 
 import { addressesOf, mainAddressOf } from "../platform";
 import { site } from "../site";
-import type { Attempt, SiteState } from "./states";
+import type { Attempt, Change, SiteState } from "./states";
 
 /** The teams that somebody is in, as `listTeams` gives them. */
 type Teams = readonly { readonly id: string; readonly name: string; readonly role: string }[];
@@ -26,6 +26,26 @@ export function attemptOf({
   if (trouble !== null) return "trouble";
   if (run !== null) return "working";
   return refusedBuildId === null ? null : "refused";
+}
+
+/** What somebody or Pakshi is doing to a project now, or `null` if nothing runs. */
+export function changeOf({
+  run,
+  dataGoesAt,
+  takenOffline,
+  restoring,
+  wantedBuildId,
+  liveBuildId,
+}: Pick<
+  Project,
+  "run" | "dataGoesAt" | "takenOffline" | "restoring" | "wantedBuildId" | "liveBuildId"
+>): Change | null {
+  if (run === null) return null;
+  if (dataGoesAt) return "delete";
+  if (takenOffline) return liveBuildId === null ? "pause" : "offline";
+  if (restoring !== null) return "restore";
+  if (wantedBuildId === null || wantedBuildId === liveBuildId) return "other";
+  return liveBuildId === null ? "launch" : "release";
 }
 
 /**

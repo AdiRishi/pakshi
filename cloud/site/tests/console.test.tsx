@@ -1,9 +1,11 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
+import { bringAbout } from "../src/handlers/bring-about";
 import { saveSecret } from "../src/pages/settings";
 import { keepCurrent, planPreview, publishPreview } from "../src/pages/site";
 import { findAnything } from "../src/pages/sites";
-import { takeOffline } from "../src/projects/wanted";
+import type { Asked } from "../src/people/people";
+import { bringBack, deleteProject, takeOffline } from "../src/projects/wanted";
 import { before, invite, type Invited, local, openInstallation } from "./cloud";
 import { draw } from "./draw";
 
@@ -96,3 +98,29 @@ it("gives a site its own menu, and somebody without that site only the menu of e
   expect(other.menu).toContain("Sites");
   expect(other.menu).not.toContain("Domains");
 });
+
+it.each([
+  {
+    how: "pausing",
+    says: "Deployments are being paused",
+    act: (site: Asked) => takeOffline(site, ""),
+  },
+  { how: "allowing", says: "A change is on its way", act: bringBack },
+  { how: "deleting", says: "The site is being deleted", act: deleteProject },
+])(
+  "doesn't announce a release while $how a site that never had one",
+  async ({ how, says, act }) => {
+    const plum = await invite(`${how}-new`);
+    if (how === "allowing") await plum.takeOffline();
+    const project = await plum.opened();
+    // It is saved, and the run waits. So the page shows what goes on.
+    using starting = vi.spyOn(bringAbout, "start");
+    starting.mockRejectedValue(new Error("No run starts now."));
+    await plum.visitor.run(async () => {
+      await act(project);
+    });
+    const { text } = await draw(plum.visitor, `/sites/${plum.params.project}`);
+    expect(text).toContain(says);
+    expect(text).not.toMatch(/release is on its way|The site has a build/u);
+  },
+);

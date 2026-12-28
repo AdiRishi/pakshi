@@ -11,3 +11,6 @@ export type SiteState = (typeof siteStates)[number];
 
 /** How the last change of what visitors get is going, unless it is done. */
 export type Attempt = "working" | "refused" | "trouble";
+
+/** What the change that runs now is for. Only the first two bring visitors another build. */
+export type Change = "launch" | "release" | "restore" | "pause" | "offline" | "delete" | "other";

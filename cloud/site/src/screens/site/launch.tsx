@@ -11,11 +11,11 @@ import { words } from "./words";
 
 /** The way to a first release. Each step says from the records of the site whether it is done. */
 export function Launch() {
-  const { name, isLead, previews, refused, working } = useSite();
+  const { name, isLead, previews, refused, change } = useSite();
   const { address } = useMe();
   const text = useWords(words);
   const [isByHand, setIsByHand] = useState(false);
-  const hasBuild = previews.length > 0 || refused !== null || working !== null;
+  const hasBuild = previews.length > 0 || refused !== null || change === "launch";
   const done = { tone: "good", label: text.done } as const;
   const next = { tone: "waiting", label: text.nextStep } as const;
   return (
