@@ -13,11 +13,31 @@ function readable(name: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** What staff call one kind of block, in a page of sections or in a formatted text. */
-export const blockLabelOf = (
-  { labels = {} }: { readonly labels?: { readonly [block: string]: string } },
+type WithBlocks = Extract<FieldDefinition, { kind: "blocks" | "richText" }>;
+
+/** Each version has its own stored type. Existing items keep their original fields. */
+export function insertableBlocks(field: WithBlocks) {
+  const names = Object.keys(field.kind === "blocks" ? field.types : (field.blocks ?? {}));
+  const latest = new Map<string, string>();
+  for (const name of names) {
+    const version = field.versions?.[name];
+    const family = version?.of ?? name;
+    const current = latest.get(family);
+    if (!current || (version?.number ?? 1) > (field.versions?.[current]?.number ?? 1))
+      latest.set(family, name);
+  }
+  return [...latest.values()];
+}
+
+export function blockLabelOf(
+  { labels, versions }: Pick<WithBlocks, "labels" | "versions">,
   block: string,
-) => labels[block] ?? readable(block);
+) {
+  const name = labels?.[block] ?? readable(block);
+  const version = versions?.[block];
+  if (version) return `${name} v${version.number}`;
+  return versions && Object.values(versions).some(({ of }) => of === block) ? `${name} v1` : name;
+}
 
 /** What people call a field or a collection: its `label`, or else its name in words. */
 export const labelOf = (

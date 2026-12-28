@@ -182,6 +182,12 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     return Object.fromEntries(stored);
   });
 
+  function checkId(ids: Set<string>, id: string, place: Place) {
+    if (!id || ids.has(id))
+      problems.push(problemAt(place, { is: "other", what: "needs a unique item ID." }));
+    ids.add(id);
+  }
+
   const encodeItems = Effect.fnUntraced(function* (
     field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
     value: Json,
@@ -190,11 +196,13 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     const items = Option.getOrUndefined(readList(value));
     if (!items) return undefined;
     const encoded: Json[] = [];
+    const ids = new Set<string>();
     for (const [index, { id: given, ...values }] of items.entries()) {
       const { type, ...rest } = values;
       const kind = Predicate.isString(type) ? type : undefined;
       const item = itemOf(place, field, index, kind);
       const id = Predicate.isString(given) ? given : crypto.randomUUID();
+      checkId(ids, id, item);
       if (field.kind === "list") {
         encoded.push({ id, ...(yield* encodeFields(field.fields, values, item)) });
         continue;
@@ -257,9 +265,12 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         const links = linksIn(text.document);
         if (!links.every(isSafeLink))
           problems.push(problemAt(place, { is: "badly written", format: "url" }));
-        const parts = yield* Effect.forEach(partsIn(text.document), (part, index) =>
-          encodePart(field, part, partOf(place, index, field, part)),
-        );
+        const ids = new Set<string>();
+        const parts = yield* Effect.forEach(partsIn(text.document), (part, index) => {
+          const here = partOf(place, index, field, part);
+          if (part.type === "block") checkId(ids, part.attrs.id, here);
+          return encodePart(field, part, here);
+        });
         // By its ID, a file counts as used here, and the link still opens it after a replacement.
         const files = yield* (yield* Files).idsAt(links);
         const linked = changeLinks(text.document, (link) => {

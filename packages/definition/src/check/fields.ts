@@ -84,6 +84,23 @@ function checkField(
   const names = Object.keys(collections);
   const problems = [];
   switch (field.kind) {
+    case "blocks":
+    case "richText": {
+      const types = field.kind === "blocks" ? field.types : (field.blocks ?? {});
+      const versions = field.versions ?? {};
+      const seen = new Set<string>();
+      for (const [name, { of, number }] of Object.entries(versions)) {
+        const key = `${of} v${number}`;
+        if (!Object.hasOwn(types, name) || !Object.hasOwn(types, of) || Object.hasOwn(versions, of))
+          problems.push(
+            `${place} needs the original block "${of}" beside "${name}". Keep both definitions.`,
+          );
+        if (seen.has(key))
+          problems.push(`${place} declares ${key} twice. Give each version a different number.`);
+        seen.add(key);
+      }
+      break;
+    }
     case "reference":
       if (!Object.hasOwn(collections, field.to))
         problems.push(

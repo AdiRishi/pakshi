@@ -30,7 +30,18 @@ const { private: _, ...withoutPrivate } = common;
 const { visitor: __, ...forAccount } = withoutPrivate;
 const translated = { translated: optional(Schema.Boolean) };
 /** What staff read for each block. One that isn't here is called after its name. */
-const labels = { labels: optional(Schema.Record(Name, Schema.String)) };
+const blockOptions = {
+  labels: optional(Schema.Record(Name, Schema.String)),
+  versions: optional(
+    Schema.Record(
+      Name,
+      Schema.Struct({
+        of: Name,
+        number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(2)),
+      }),
+    ),
+  ),
+};
 
 /** An interface, because a field can hold others and a type can't be worked out from itself. */
 export interface Fields {
@@ -67,7 +78,7 @@ const Field = Schema.Union([
   kind("richText", {
     ...common,
     ...translated,
-    ...labels,
+    ...blockOptions,
     /** One text, or one for each language, as in a "text". */
     default: optional(Schema.Union([WireText, Schema.Record(Name, WireText)])),
     blocks: optional(BlockTypes),
@@ -127,6 +138,6 @@ const Field = Schema.Union([
     min: optional(Schema.Int),
     max: optional(Schema.Int),
   }),
-  kind("blocks", { ...common, ...translated, ...labels, types: BlockTypes }),
+  kind("blocks", { ...common, ...translated, ...blockOptions, types: BlockTypes }),
 ]);
 export type FieldDefinition = typeof Field.Type;

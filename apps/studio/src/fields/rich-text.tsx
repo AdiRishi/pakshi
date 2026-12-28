@@ -1,4 +1,4 @@
-import { blockLabelOf } from "@repo/definition";
+import { blockLabelOf, insertableBlocks } from "@repo/definition";
 import { isSafeLink, wordsIn, type Json } from "@repo/definition/wire";
 import {
   ActionMenu,
@@ -81,7 +81,9 @@ const part = (name: string, attributes: readonly string[], view: typeof PictureV
           {
             default: null,
             parseHTML: (element: HTMLElement) =>
-              JSON.parse(element.getAttribute(`data-${attribute}`) ?? "null"),
+              attribute === "id"
+                ? crypto.randomUUID()
+                : JSON.parse(element.getAttribute(`data-${attribute}`) ?? "null"),
             renderHTML: (values: Record<string, Json>) => ({
               [`data-${attribute}`]: JSON.stringify(values[attribute] ?? null),
             }),
@@ -93,7 +95,8 @@ const part = (name: string, attributes: readonly string[], view: typeof PictureV
       "div",
       mergeAttributes(HTMLAttributes, { "data-part": name }),
     ],
-    addNodeView: () => ReactNodeViewRenderer(view, { stopEvent: () => true }),
+    addNodeView: () =>
+      ReactNodeViewRenderer(view, { stopEvent: () => true, trackNodeViewPosition: true }),
   });
 
 /** Cells only hold paragraphs, so that a table stays readable on a phone. */
@@ -238,7 +241,7 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
 function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinition }) {
   const { titles } = useEditing();
   const [picked, setPicked] = useState<Titles>([]);
-  const parts = Object.keys(field.blocks ?? {});
+  const parts = insertableBlocks(field);
   const text = useWords(words);
   const own = useWords(words);
   const [isLinking, setIsLinking] = useState(false);

@@ -7,11 +7,14 @@ import {
   type Found,
   type SearchFound,
 } from "@repo/ui";
+import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { searchPeople, useChoices } from "../lists/filters.ts";
+import { linkToRecord } from "../records/link.ts";
+import { useCollection } from "../shell/site.ts";
 import { useTitleOf } from "./describe.ts";
 import { useOwn, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
@@ -22,7 +25,8 @@ import { words } from "./words.ts";
 export function ReferenceField({ value, onChange, ...props }: EditProps<"reference">) {
   const { to, many = false, max = Infinity } = props.field;
   const text = useWords(words);
-  const { titles } = useEditing();
+  const { titles, area } = useEditing();
+  const source = useCollection(to);
   const titleOf = useTitleOf();
   const own = useOwn(props);
   const search = useSearch(to);
@@ -38,17 +42,38 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
   );
   const keep = (found: Found) => setPicked((now) => [...now, found]);
 
+  const shared = area === "content" &&
+    source &&
+    (source.made === "content" || source.made === "single") &&
+    chosen.length > 0 && (
+      <div className="text-muted-foreground grid gap-1 text-sm">
+        <p>{text.sharedContent}</p>
+        {chosen.map(({ value, label }) => (
+          <Link
+            key={value}
+            {...linkToRecord(source, value)}
+            className="text-ink underline underline-offset-4"
+          >
+            {text.openShared(label)}
+          </Link>
+        ))}
+      </div>
+    );
+
   if (!many) {
     return (
-      <PickField
-        {...own}
-        search={search}
-        value={chosen[0] ?? null}
-        onChange={(found) => {
-          if (found) keep(found);
-          onChange(found?.value ?? null);
-        }}
-      />
+      <>
+        <PickField
+          {...own}
+          search={search}
+          value={chosen[0] ?? null}
+          onChange={(found) => {
+            if (found) keep(found);
+            onChange(found?.value ?? null);
+          }}
+        />
+        {shared}
+      </>
     );
   }
   return (
@@ -96,6 +121,7 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
           }}
         />
       )}
+      {shared}
     </GroupField>
   );
 }

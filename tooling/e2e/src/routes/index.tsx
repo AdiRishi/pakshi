@@ -27,9 +27,12 @@ function Homepage() {
       </nav>
       <h1 {...previewField(homepage, "headline")}>{homepage.headline}</h1>
       {homepage.banners.map((banner) => (
-        <a key={banner.id} href="/visit" {...previewField(homepage, "banners", banner, "caption")}>
-          {banner.caption}
-        </a>
+        <div key={banner.id}>
+          {banner.type === "visit" && <p>{banner.note}</p>}
+          <a href="/visit" {...previewField(homepage, "banners", banner, "caption")}>
+            {banner.caption}
+          </a>
+        </div>
       ))}
       <p>{homepage.welcome}</p>
       {homepage.photo && <Image image={homepage.photo} />}

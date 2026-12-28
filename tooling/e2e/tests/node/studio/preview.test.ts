@@ -50,6 +50,10 @@ it("edits just the second booking link in the English draft while visitors keep 
   await page.getByRole("button", { name: "Go to field" }).press("Enter");
   await page.getByRole("menuitem", { name: "Welcome" }).press("Enter");
   await expect(page.getByRole("textbox", { name: "Welcome" })).toBeFocused();
+  await page.getByRole("button", { name: "Add a section" }).click();
+  await expect(page.getByRole("menuitem", { name: "Booking v1" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Booking v2" }).click();
+  await expect(page.getByRole("textbox", { name: "Note", exact: true })).toBeVisible();
   const published = await visit("/");
   expect(published).toContain("Book now");
   expect(published).not.toContain("Book a visit");

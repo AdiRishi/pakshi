@@ -82,7 +82,17 @@ export const site = defineSite({
         photo: field.image({ optional: true }),
         banners: field.blocks({
           optional: true,
-          types: { booking: { caption: field.text({ translated: true }) } },
+          types: {
+            booking: { caption: field.text({ translated: true }) },
+            visit: {
+              label: "Booking",
+              version: { of: "booking", number: 2 },
+              fields: {
+                caption: field.text({ translated: true }),
+                note: field.text({ optional: true }),
+              },
+            },
+          },
         }),
         openingHours: field.list({
           optional: true,

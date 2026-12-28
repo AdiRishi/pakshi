@@ -1,5 +1,6 @@
 import {
   blockLabelOf,
+  insertableBlocks,
   isGallery,
   withOtherIds,
   type FieldDefinition,
@@ -50,7 +51,7 @@ function useOpenItems(path: string, items: readonly Item[]) {
 export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "blocks">) {
   const { field, path } = props;
   const text = useWords(words);
-  const { problems, missing = [], names, titles } = useEditing();
+  const { area, problems, missing = [], names, titles } = useEditing();
   const describe = useDescribe();
   const own = useOwn(props);
   const items = readItems(value);
@@ -193,6 +194,9 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                     {problems.has(place) && (
                       <p className="text-destructive mb-2">{problems.get(place)?.message}</p>
                     )}
+                    {area === "content" && field.kind === "blocks" && (
+                      <p className="text-muted-foreground mb-3 text-sm">{text.localSection}</p>
+                    )}
                     <FieldList
                       fields={fieldsOf(item)}
                       values={item}
@@ -234,7 +238,7 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
             <ActionMenu
               label={text.addSection}
               groups={[
-                Object.keys(field.types).map((type) => ({
+                insertableBlocks(field).map((type) => ({
                   label: blockLabelOf(field, type),
                   onAction: () => add(startOf(type)),
                 })),
@@ -279,7 +283,7 @@ function Kinds({ field, onChoose, onCancel }: KindsProps) {
       <p id={id} className="w-full font-semibold">
         {text.whichBelow}
       </p>
-      {Object.keys(field.types).map((type) => (
+      {insertableBlocks(field).map((type) => (
         <Button key={type} label={blockLabelOf(field, type)} onAction={() => onChoose(type)} />
       ))}
       <Button variant="quiet" label={text.cancel} onAction={onCancel} />

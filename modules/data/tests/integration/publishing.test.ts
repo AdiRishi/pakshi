@@ -728,3 +728,77 @@ it("tells other modules what visitors read in another way, and which records go 
   await concert.delete();
   expect(heard).toEqual([{ removed: [{ collection: "seats", id: seat }] }, changed]);
 });
+
+it("restores both banner versions after a redesign without changing what visitors see", async () => {
+  const banner = { caption: text };
+  const pages = (sections: Fields[string]) =>
+    siteOf({ pages: collection("content", { title: text, sections }) });
+  const studio = await openStudio(pages({ kind: "blocks", types: { banner } }));
+  const page = studio.entry("pages", "home");
+  const first = { id: "existing", type: "banner", caption: "Book now" };
+  await page.save({ title: "Home", sections: [first] });
+  await page.publish();
+  await studio.release(
+    pages({
+      kind: "blocks",
+      types: { banner, campaign: { heading: text, action: text } },
+      versions: { campaign: { of: "banner", number: 2 } },
+    }),
+  );
+  await page.save({ title: "Classes" });
+  expect((await page.open()).languages[0]?.values["sections"]).toEqual([first]);
+
+  const second = { id: "new", type: "campaign", heading: "Winter", action: "Book now" };
+  await page.save({ sections: [first, second] });
+  await page.publish();
+  await page.save({ sections: [{ ...second, action: "Reserve" }, first] });
+  await page.publish();
+  await page.restore(2);
+  expect((await page.open()).languages[0]?.values["sections"]).toEqual([first, second]);
+  expect(await page.read()).toMatchObject({ sections: [{ ...second, action: "Reserve" }, first] });
+});
+
+it("updates shared hours everywhere while a copied banner changes on one page only", async () => {
+  const studio = await openStudio(
+    siteOf({
+      hours: collection("content", { times: text }),
+      pages: collection("content", {
+        hoursId: { kind: "reference", to: "hours" },
+        sections: { kind: "blocks", types: { banner: { caption: text } } },
+      }),
+    }),
+  );
+  const hours = studio.entry("hours", "holiday");
+  await hours.save({ times: "10 to 4" });
+  await hours.publish();
+  const visit = studio.entry("pages", "visit");
+  const home = studio.entry("pages", "home");
+  const banner = { id: "original", type: "banner", caption: "Book now" };
+  const copy = { ...banner, id: "copy" };
+  await visit.save({ hoursId: "holiday", sections: [banner] });
+  await visit.publish();
+  await home.save({ hoursId: "holiday", sections: [copy] });
+  await home.publish();
+  await home.save({ sections: [{ ...copy, caption: "Reserve" }] });
+  await home.publish();
+  await hours.save({ times: "11 to 3" });
+  await hours.publish();
+  const options = { include: ["hours"] };
+  expect(await home.read(null, options)).toMatchObject({
+    hours: { times: "11 to 3" },
+    sections: [{ id: "copy", caption: "Reserve" }],
+  });
+  expect(await visit.read(null, options)).toMatchObject({
+    hours: { times: "11 to 3" },
+    sections: [banner],
+  });
+});
+
+it("refuses ambiguous block IDs before one caption can replace another", async () => {
+  const studio = await openStudio(stories);
+  const page = studio.entry("stories", "ambiguous");
+  const facts = { id: "same", type: "facts", title: "Hours", lines: "10 to 4" };
+  await expect(
+    page.save({ sections: [facts, { ...facts, title: "Prices" }] }),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["sections"] });
+});
