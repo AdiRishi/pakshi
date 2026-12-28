@@ -85,12 +85,15 @@ it("leads from a button in the preview to its field on a phone, and back to the 
   await expect(caption).toBeFocused();
 });
 
-it("takes a French writer to the French text of shared content", async () => {
+it("takes a French writer to the French text of shared content, and says what every language shares", async () => {
   const fair = await addFair();
   await publishHomepage(fair);
   const page = await openStudio({ width: 1440, height: 900 });
   await openPage(page, "Website", "Homepage");
   await page.getByRole("button", { name: /^French/u }).click();
+  await expect(page.getByRole("group", { name: "Banners" })).toContainText(
+    "What you add, move or remove here changes in every language.",
+  );
   await page.getByRole("link", { name: "Open shared content" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Fête des familles");
   await expect

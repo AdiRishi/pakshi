@@ -106,6 +106,7 @@ export const words = inLanguages({
     newItem: "New",
     actionsFor: (item: string) => `Actions for ${item}`,
     duplicate: "Duplicate",
+    sharedItems: "What you add, move or remove here changes in every language.",
     localSection: "This section belongs to this entry. Duplicating it makes an independent copy.",
     sharedContent: "Publishing changes to the linked entry updates every page that uses it.",
     openShared: (title: string) => `Open shared content · ${title}`,
@@ -240,6 +241,7 @@ export const words = inLanguages({
     newItem: "Nouveau",
     actionsFor: (item) => `Actions pour ${item}`,
     duplicate: "Dupliquer",
+    sharedItems: "Ce que vous ajoutez, déplacez ou retirez ici change dans toutes les langues.",
     localSection: "Cette section appartient à cette fiche. Sa copie est indépendante.",
     sharedContent:
       "Les changements publiés dans la fiche liée apparaissent sur toutes les pages qui l’utilisent.",

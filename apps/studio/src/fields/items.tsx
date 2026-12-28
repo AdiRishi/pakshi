@@ -2,6 +2,7 @@ import {
   blockLabelOf,
   insertableBlocks,
   isGallery,
+  isTranslated,
   withOtherIds,
   type FieldDefinition,
   type Fields,
@@ -11,6 +12,7 @@ import { CircleAlert, Plus } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
+import { useSite } from "../shell/site.ts";
 import { applyChange } from "./change.ts";
 import { useDescribe } from "./describe.ts";
 import { FieldList, useOwn, type EditProps } from "./edit.tsx";
@@ -54,6 +56,11 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   const { area, problems, missing = [], names, titles } = useEditing();
   const describe = useDescribe();
   const own = useOwn(props);
+  const { languages } = useSite();
+  // An item inside another one is as shared as that one, which says it.
+  const isShared =
+    area === "content" && languages.length > 1 && !isTranslated(field) && !/\.\d+\./u.test(path);
+  const hint = [own.hint, isShared && text.sharedItems].filter(Boolean).join(" ") || undefined;
   const items = readItems(value);
   const { open, toggle } = useOpenItems(path, items);
   // An upload or undo can finish after the list changes.
@@ -133,7 +140,7 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
 
   const isFull = field.kind === "list" && field.max !== undefined && items.length >= field.max;
   return (
-    <GroupField {...own}>
+    <GroupField {...own} hint={hint}>
       {items.length > 0 && (
         <SortableList
           label={own.label}
