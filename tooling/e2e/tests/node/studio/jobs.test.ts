@@ -774,8 +774,8 @@ it("tells the scheduled translation from the live one and the draft, and restore
   await expect(text).not.toContainText("Fête sans date");
 
   await versions.getByRole("link", { name: "Version 1" }).press("Enter");
-  await text.getByRole("button", { name: "Restore to draft" }).press("Enter");
-  await expect(messagesOn(page).getByText("It's the draft now.")).toBeVisible();
+  await text.getByRole("button", { name: "Restore all languages" }).press("Enter");
+  await expect(messagesOn(page).getByText("It's the draft now, and visitors")).toBeVisible();
   const { state, languages } = await staff.call("content.open", entry);
   expect(languages[1]?.values).toMatchObject({ title: "Fête du printemps" });
   expect(state).toMatchObject({ changed: [], scheduled: { languages: ["fr"], isOld: true } });

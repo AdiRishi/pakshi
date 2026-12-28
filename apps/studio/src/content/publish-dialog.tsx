@@ -91,6 +91,12 @@ export function PublishDialog({
   // The answer to this person's own step comes before the question closes.
   const hasMovedOn = !isStale && !form.isSaving && state.revision !== opened.revision;
   const chosen = form.values.languages;
+  // An entry has one plan, so another one takes its place in every language.
+  const unplanned = isLater
+    ? (planned?.languages ?? []).filter((language) => !chosen.includes(language))
+    : [];
+  const isAfterReview =
+    kind === "publish" && review?.kind === "asked" && review.revision !== draftRevision;
   const { data: leftOut = [] } = useQuery({
     queryFn: () =>
       api.call("content.left_out", { ...entry, languages: chosen, revision: state.revision }),
@@ -98,7 +104,14 @@ export function PublishDialog({
     enabled: chosen.length > 0 && !isAsking,
   });
   const says = {
-    publish: { title: text.publishTitle, why: text.publishWhy, submit: text.publish },
+    publish: {
+      title: text.publishTitle,
+      why: text.publishWhy,
+      submit:
+        asksLanguages && chosen.length > 0
+          ? text.publishIn(chosen.map(languageName))
+          : text.publish,
+    },
     schedule: {
       title: text.laterTitle,
       why: text.laterWhy,
@@ -138,6 +151,19 @@ export function PublishDialog({
           }
         >
           {text.movedOnWhy}
+        </Notice>
+      )}
+      {isAfterReview && !isStale && (
+        <Notice tone="waiting" title={text.changedAfterReview(review.by)}>
+          {null}
+        </Notice>
+      )}
+      {planned && unplanned.length > 0 && (
+        <Notice
+          tone="waiting"
+          title={text.endsPlan(unplanned.map(languageName), momentInside(planned.at))}
+        >
+          {text.endsPlanWhy}
         </Notice>
       )}
       {goesOut.length > 0 && (

@@ -258,7 +258,7 @@ function History({ collection, id, opened }: HistoryProps) {
 
   const differing = says ? changedKeys(fields, complete(says.values), complete(now)) : [];
   const differsHere = differing.some((key) => partsOf(key).language === language);
-  const heading = useFocusWhenHidden(chosen);
+  const { heading, list } = useFocusWhenHidden(chosen);
 
   return (
     <Page
@@ -289,6 +289,7 @@ function History({ collection, id, opened }: HistoryProps) {
       <DraftClashes collection={collection} open={open} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[23rem_minmax(0,1fr)]">
         <div
+          ref={list}
           className={`grid-cols-[minmax(0,1fr)] gap-3 ${chosen === undefined ? "grid" : "hidden lg:grid"} [&_li:has([aria-current])]:bg-muted`}
         >
           {hasLanguages && (
@@ -349,9 +350,13 @@ function History({ collection, id, opened }: HistoryProps) {
                   )}
                 </>
               )}
-              {which === "draft" && !can.publish && can.change && !review && (
-                <Button variant="solid" label={askReview} onAction={() => decide("ask_review")} />
-              )}
+              {which === "draft" &&
+                !can.publish &&
+                can.change &&
+                !review &&
+                (!isOnline || hasChanged) && (
+                  <Button variant="solid" label={askReview} onAction={() => decide("ask_review")} />
+                )}
               {which === "planned" && can.publish && (
                 <Button
                   label={dontPublish}
@@ -369,7 +374,11 @@ function History({ collection, id, opened }: HistoryProps) {
                       onAction={() => restoreLanguage(says.values)}
                     />
                   )}
-                  <Button variant="solid" label={text.restore} onAction={() => restore(which)} />
+                  <Button
+                    variant="solid"
+                    label={hasLanguages ? text.restoreAll : text.restore}
+                    onAction={() => restore(which)}
+                  />
                 </>
               )}
             </div>
@@ -450,6 +459,7 @@ function Comparison({ before, same, ...props }: ComparisonProps) {
 /** On a phone the list gives way to what somebody opened, so the focus goes there with them. */
 function useFocusWhenHidden(chosen: Which | undefined) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const last = useRef(chosen);
   useEffect(() => {
     if (last.current === chosen) return;
@@ -460,7 +470,7 @@ function useFocusWhenHidden(chosen: Which | undefined) {
     if (isSeen) return;
     if (chosen !== undefined) heading.current?.focus();
     else if (before !== undefined)
-      document.querySelector<HTMLElement>("li a[aria-current]")?.focus();
+      list.current?.querySelector<HTMLElement>("a[aria-current]")?.focus();
   }, [chosen]);
-  return heading;
+  return { heading, list };
 }

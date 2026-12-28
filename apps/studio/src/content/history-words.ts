@@ -28,9 +28,11 @@ export const words = inLanguages({
     noDifference: "There is no difference.",
     oldPlan: "The draft has changed since this was planned. Those changes don't go online then.",
     restore: "Restore to draft",
+    restoreAll: "Restore all languages",
     restoreOne: (language: string) => `Restore only ${language}`,
     isDraft: "The draft says the same as this version.",
-    isRestored: "It's the draft now. Visitors see it once you publish it.",
+    isRestored:
+      "It's the draft now, and visitors still see what is online. The draft before it is in this list.",
     schedule: "Schedule…",
   },
   fr: {
@@ -61,9 +63,11 @@ export const words = inLanguages({
     oldPlan:
       "Le brouillon a changé depuis. Ces changements ne seront pas dans cette mise en ligne.",
     restore: "Rétablir comme brouillon",
+    restoreAll: "Rétablir toutes les langues",
     restoreOne: (language) => `Rétablir seulement : ${inside(language)}`,
     isDraft: "Le brouillon dit la même chose que cette version.",
-    isRestored: "C'est le brouillon maintenant. Les visiteurs le voient quand vous le publiez.",
+    isRestored:
+      "C'est le brouillon maintenant, et rien ne change pour les visiteurs. Le brouillon précédent est dans cette liste.",
     schedule: "Prévoir…",
   },
 });

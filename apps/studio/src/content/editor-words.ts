@@ -45,6 +45,8 @@ export const words = inLanguages({
     more: "Later, versions and more",
 
     publish: "Publish",
+    publishIn: (languages: readonly string[]) =>
+      `Publish in ${new Intl.ListFormat("en").format(languages)}`,
     publishTitle: (title: string) => `Publish “${title}”?`,
     publishWhy: "Visitors see it at once.",
     isOnline: "It's online",
@@ -94,6 +96,10 @@ export const words = inLanguages({
       `Publish it in ${new Intl.ListFormat("en").format(languages)}, or send it back and say what should change.`,
     asksToPublish: "Publish it, or send it back and say what should change.",
     changedSinceAsked: "The draft has changed since then.",
+    changedAfterReview: (name: string) => `The draft has changed since ${name} asked for a review`,
+    endsPlan: (languages: readonly string[], moment: string) =>
+      `This ends the plan for ${new Intl.ListFormat("en").format(languages)}: ${moment}`,
+    endsPlanWhy: "Choose that language too, or plan it again afterwards.",
     waits: "This waits for somebody who may publish it",
     waitsWhy: "You can go on writing. They see the page as it is then.",
     withdraw: "Don't ask after all",
@@ -259,6 +265,8 @@ export const words = inLanguages({
     more: "Plus tard, versions et autres",
 
     publish: "Publier",
+    publishIn: (languages) =>
+      `Publier en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
     publishTitle: (title) => `Publier « ${title} » ?`,
     publishWhy: "Les visiteurs le voient aussitôt.",
     isOnline: "C'est en ligne",
@@ -309,6 +317,10 @@ export const words = inLanguages({
       `Publiez en ${new Intl.ListFormat("fr").format(languages.map(inside))}, ou renvoyez le texte en disant ce qui doit changer.`,
     asksToPublish: "Publiez, ou renvoyez le texte en disant ce qui doit changer.",
     changedSinceAsked: "Le brouillon a changé depuis.",
+    changedAfterReview: (name) => `Le brouillon a changé depuis la demande de relecture de ${name}`,
+    endsPlan: (languages, moment) =>
+      `Ceci annule la mise en ligne prévue en ${new Intl.ListFormat("fr").format(languages.map(inside))} : ${moment}`,
+    endsPlanWhy: "Choisissez aussi cette langue, ou prévoyez-la à nouveau ensuite.",
     waits: "Ceci attend une personne qui peut le publier",
     waitsWhy: "Vous pouvez continuer à écrire. Elle verra la page telle qu'elle sera alors.",
     withdraw: "Ne plus demander",
