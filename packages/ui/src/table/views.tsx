@@ -24,7 +24,8 @@ function revealView(item: HTMLElement | null) {
   reveal();
   const observer = new ResizeObserver(reveal);
   observer.observe(strip);
-  observer.observe(item);
+  // Counts on earlier views can move the active one without changing its width.
+  for (const view of strip.querySelectorAll('[role="radio"]')) observer.observe(view);
   return () => observer.disconnect();
 }
 
