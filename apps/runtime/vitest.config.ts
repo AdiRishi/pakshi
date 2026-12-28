@@ -3,10 +3,11 @@ import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
 
 // Turbo builds this Worker before running tests. Direct Vitest runs need the current source.
-const builtWorker = (name: string) => (process.env.TURBO_HASH ? `./dist/${name}.js` : undefined);
+const builtWorker = (name: string) =>
+  process.env.TURBO_HASH ? `./dist/${name}.js` : "./src/worker.ts";
 
 /** The Runtime Worker beside a site, with bindings of its own. */
-const besideASite = (own: { readonly [name: string]: string }, main = "./src/worker.ts") =>
+const besideASite = (own: { readonly [name: string]: string }, main = builtWorker("worker")) =>
   workerTests({
     main,
     miniflare: {
@@ -48,7 +49,7 @@ export default defineConfig({
         },
       }),
       {
-        ...besideASite({ SIMULATED: "preview" }, builtWorker("worker")),
+        ...besideASite({ SIMULATED: "preview" }),
         test: {
           ...besideASite({}).test,
           name: "preview",
