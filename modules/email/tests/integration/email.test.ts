@@ -510,25 +510,39 @@ it("shows staff which mailbox the site provider refused and delivers to the othe
   expect(sent).toMatchObject([{ to: "asha@home.example", from: { name: "Tom & Asha's school" } }]);
 });
 
-it("keeps a provider's copy of a sign-in code out of staff recovery", async () => {
+it("lets staff dismiss each refused recipient separately without exposing codes or links", async () => {
   const site = await openSite({
     answer: async (request) => {
       const { input } = await request.json<{ input: OutgoingEmail }>();
-      return Response.json({ ok: { refused: `Rejected ${input.subject}: ${input.text}` } });
+      return Response.json({
+        ok: { refused: `Rejected for ${input.to}: ${input.subject} ${input.text}` },
+      });
     },
   });
   await site.send({
     to: "asha@home.example",
     secret: true,
-    subject: "Sign in with 742915",
-    text: "Open https://school.example/sign-in/private-ticket",
+    subject: "Sign in with 742 915",
+    text: "Enter the code on the sign-in page.",
+  });
+  await site.send({
+    to: "ben@home.example",
+    secret: true,
+    subject: "Your invitation",
+    text: "Open https://school.example/invite/private-ticket",
   });
   await site.deliverAll();
   const problems = await site.problems();
-  expect(problems).toMatchObject([
-    { title: expect.stringContaining("asha@home.example"), failedJobs: { canRunAgain: false } },
-  ]);
-  expect(JSON.stringify(problems)).not.toMatch(/742915|private-ticket/u);
+  expect(JSON.stringify(problems)).not.toMatch(/742 915|private-ticket/u);
+  expect(problems).toHaveLength(2);
+  const asha = problems.find(({ title }) => title.includes("asha@home.example"));
+  const ben = problems.find(({ title }) => title.includes("ben@home.example"));
+  assert.isDefined(asha?.failedJobs);
+  expect(asha.failedJobs.canRunAgain).toBe(false);
+  expect(ben?.failedJobs?.canRunAgain).toBe(false);
+
+  await site.dismiss(asha.failedJobs.ids);
+  expect(await site.problems()).toEqual([ben]);
 });
 
 it("retries a custom provider only when it confirms it did not accept the message", async () => {

@@ -50,7 +50,10 @@ export const siteDelivery = Layer.effect(
         return yield* new DeliveryRefused({
           message: "The email provider refused the email.",
           // A provider can quote the original subject or body in its refusal.
-          says: email.purpose === "code" ? forStaff.said("job.secretAdvice") : outcome.refused,
+          says:
+            email.purpose === "code"
+              ? forStaff.said("refused.secret", { to: email.to })
+              : outcome.refused,
           about: "reader",
         });
       }),
