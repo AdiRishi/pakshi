@@ -2,7 +2,7 @@ import type { AnyOperations, Contract } from "@repo/module/contract";
 import { type AnyCalls, isForSite, isReading, staffNeedsOf } from "@repo/module/host";
 import { expect, it } from "vitest";
 
-import { issuer, live, openWalks } from "../walks.ts";
+import { issuer, openWalks } from "../walks.ts";
 
 interface Contracts {
   readonly [name: string]: Contract<string, AnyOperations> | AnyCalls | string;
@@ -134,28 +134,44 @@ const inputs = (booking: string, account: string) => ({
   "taxes.places": {},
 });
 
-it("changes nothing on the site with any call that is marked as reading", async () => {
+it("keeps site calls marked as reads free of SQLite writes", async () => {
   const walks = await openWalks();
   const body = new FormData();
   body.set("photo", new File([Uint8Array.fromBase64(png)], "hill.png", { type: "image/png" }));
-  await walks.open(live, "/book", { method: "POST", body });
-  await walks.signIn("asha@walks.example");
+  const booking = await walks.book(body);
+  const account = await walks.signIn("asha@walks.example");
   await walks.addInvoice();
   await walks.addMembership();
   await walks.addOrder();
-  await walks.call("stock.count", {
+  const previous = await walks.writes();
+  const stock = await walks.call("stock.count", {
     once: "maps",
     changes: [{ product: "1", variant: "1", revision: 0, from: 0, to: 10 }],
   });
-  const before = await walks.readAll();
-  const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
-  const asked = inputs(id("records_bookings"), id("accounts"));
+  expect(stock).toHaveProperty("ok");
+  const before = await walks.writes();
+  expect(before).toBeGreaterThan(previous);
+  const asked = inputs(booking, account);
   expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
   // A refusal would mean that a handler stopped before it did what it does.
-  for (const [call, input] of Object.entries(asked))
-    expect([call, await walks.call(call, input)]).toEqual([
-      call,
-      { ok: expect.toBeOneOf([null, expect.anything()]) },
-    ]);
-  expect(await walks.readAll()).toEqual(before);
+  for (const [call, input] of Object.entries(asked)) {
+    const answer = await walks.call(call, input);
+    expect({ call, answer }).toHaveProperty("answer.ok");
+    expect({ call, writes: (await walks.writes()) - before }).toEqual({ call, writes: 0 });
+  }
+});
+
+it("keeps both builds on their own menu during a release switch", async () => {
+  const walks = await openWalks();
+  const menu = (release: number) =>
+    walks.call("menus.get", { name: "main", language: null }, release);
+  const prepared = await walks.prepare({
+    main: { label: "Main menu", default: [{ path: "/book", label: "Book a hike" }] },
+  });
+  expect(prepared).toEqual({ release: 2 });
+  expect(await menu(1)).toMatchObject({ ok: [{ label: "Book a walk" }] });
+  expect(await menu(2)).toMatchObject({ ok: [{ label: "Book a hike" }] });
+  expect(await walks.activate(2)).toEqual({ live: 2 });
+  expect(await menu(1)).toMatchObject({ ok: [{ label: "Book a walk" }] });
+  expect(await menu(2)).toMatchObject({ ok: [{ label: "Book a hike" }] });
 });

@@ -19,7 +19,12 @@ export default workerTests({
     bindings: { INSTALLATION: "try", EMAIL_DOMAIN: "mail.sites.example" },
     // The binding refuses any other sender, so a test sees that a project sends under its own name.
     email: {
-      send_email: [{ name: "EMAIL", allowed_sender_addresses: ["emails@mail.sites.example"] }],
+      send_email: [
+        {
+          name: "EMAIL",
+          allowed_sender_addresses: ["emails@mail.sites.example", "songs@mail.sites.example"],
+        },
+      ],
     },
     serviceBindings: { RUNTIMES: "runtimes", PREVIEWS: "previews" },
     workers: [

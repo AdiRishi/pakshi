@@ -5,11 +5,11 @@ import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { endpointsOf, keepPromise } from "@repo/testing/promise";
 import { expect, it } from "vitest";
 
-import { CloudApi } from "../src/api.ts";
+import { CloudApi } from "../../src/api.ts";
 
-it("goes on with commands from before", async () => {
+it("accepts released CLI requests and keeps their success responses readable", async () => {
   const kept = keepPromise({
-    file: join(import.meta.dirname, "command.json"),
+    file: join(import.meta.dirname, "../command.json"),
     asks: "command",
     answers: "Pakshi Cloud",
     reasons: commandReasons,
