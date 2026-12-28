@@ -1,7 +1,8 @@
 import type { Json } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import type { Visitor } from "@repo/module/runtime";
 
-import type { StaffInput } from "../src/contract/staff.ts";
+import type { pricing } from "../src/contract/pricing.ts";
 import { day, pounds, type Shop } from "./site.ts";
 
 const pageOf = async (response: Response) => {
@@ -166,7 +167,7 @@ export function browserOf(
   };
 }
 
-type NewCode = StaffInput<"shop.save_code">;
+type NewCode = InputOf<typeof pricing, "save_promotion">;
 
 interface Wanted {
   readonly title?: string;
@@ -216,21 +217,27 @@ export async function addProduct(
   };
 }
 
-/** Staff make a discount code. What isn't given has no limit. */
-export const addCode = (
+/** Staff make a promotion for the default market. What isn't given has no limit. */
+export async function addCode(
   shop: Shop,
   { code, takes, ...limits }: Pick<NewCode, "code" | "takes"> & Partial<NewCode>,
-) =>
-  shop.staff("shop.save_code", {
+) {
+  const promotion = {
+    id: crypto.randomUUID(),
+    market: "default",
     code,
     takes,
+    group: null,
+    combineWithLists: false,
     least: null,
     from: null,
     until: null,
     most: null,
-    isNew: true,
     ...limits,
-  });
+  };
+  await shop.staff("pricing.save_promotion", { ...promotion, revision: 0 });
+  return { ...promotion, revision: 1 };
+}
 
 /** Post to Britain and Ireland, and somebody can come for it. */
 export async function addDeliveries(shop: Shop) {

@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { writeOptions } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import type { ShopInput } from "../contract/index.ts";
-import { marketById, selectedMarket } from "../prices/markets.ts";
+import { checkOpen, selectedMarket } from "../prices/markets.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 import { cartOwner, currentBuyer, guestCart } from "./owner.ts";
@@ -56,7 +56,7 @@ export const chooseMarket = Effect.fn("shop.cart.market")(function* ({
   const { sql, batch } = yield* Database;
   const owner = yield* cartOwner;
   yield* shopOfSite;
-  yield* marketById(market);
+  yield* checkOpen(market);
   yield* batch([
     yield* touch(owner),
     sql`UPDATE shop_carts SET market = ${market === "default" ? null : market}, code = NULL

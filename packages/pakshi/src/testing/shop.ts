@@ -263,14 +263,18 @@ export function shopAsStaff(definition: Definition, studio: Studio, content: Pub
       most,
       ...takes
     }: Parameters<TestShop<SiteDefinition>["addCode"]>[0]) {
-      await staff.call("shop.save_code", {
+      await staff.call("pricing.save_promotion", {
+        id: crypto.randomUUID(),
+        market: "default",
+        revision: 0,
         code,
         takes: "amount" in takes ? { amount: wire(takes.amount) } : { percent: takes.percent },
         least: least ? wire(least) : null,
         from: from?.getTime() ?? null,
         until: until?.getTime() ?? null,
         most: most ?? null,
-        isNew: true,
+        group: null,
+        combineWithLists: false,
       });
     },
   };

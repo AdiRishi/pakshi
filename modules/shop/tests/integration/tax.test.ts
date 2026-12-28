@@ -404,6 +404,12 @@ it("lets nobody buy where the tax is due and nobody has said how much", async ()
   expect(await shop.attention()).toMatchObject([
     { title: "The shop has no tax rate for Washington, United States" },
   ]);
+  const market = async () => (await shop.staff("pricing.readiness", {}))[0];
+  const washington = { place: "US-WA", name: "Washington, United States" };
+  expect(await market()).toMatchObject({
+    state: "partly",
+    countries: [{ country: "US", tax: [], regions: [{ ...washington, tax: null }] }],
+  });
   await shop.staff("taxes.save_rate", {
     country: "US",
     region: "WA",
@@ -411,6 +417,10 @@ it("lets nobody buy where the tax is due and nobody has said how much", async ()
     from: "2027-01-01",
     parts: [{ name: "Sales tax", percent: 6 }],
     cheaper: null,
+  });
+  expect(await market()).toMatchObject({
+    state: "selling",
+    countries: [{ regions: [{ ...washington, tax: [{ name: "Sales tax", percent: 6 }] }] }],
   });
   const { bank, url: payment } = await asha.pressPay(
     url,

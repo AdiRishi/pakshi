@@ -38,7 +38,7 @@ export {
   SwitchField,
   type Choice,
 } from "./form/choice-field.tsx";
-export { CountryField } from "./form/country-select.tsx";
+export { CountriesField, CountryField } from "./form/country-select.tsx";
 export {
   DateField,
   DateRangeField,

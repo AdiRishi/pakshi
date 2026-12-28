@@ -25,6 +25,7 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_markets (
       id TEXT PRIMARY KEY CHECK (id <> 'default'), name TEXT NOT NULL,
       currency TEXT NOT NULL, countries TEXT NOT NULL CHECK (json_array_length(countries) > 0),
+      closed INTEGER NOT NULL DEFAULT 0 CHECK (closed IN (0,1)),
       revision INTEGER NOT NULL CHECK (revision > 0)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_prices (
       variant TEXT NOT NULL REFERENCES shop_variants(id), market TEXT NOT NULL DEFAULT 'default',
@@ -36,8 +37,9 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_price_lists (
       id TEXT PRIMARY KEY, market TEXT NOT NULL, currency TEXT NOT NULL, name TEXT NOT NULL,
       revision INTEGER NOT NULL CHECK (revision > 0), group_id TEXT, starts INTEGER, ends INTEGER,
+      archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
       CHECK (starts IS NULL OR ends IS NULL OR starts < ends)) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX shop_lists_market ON shop_price_lists (market, currency)`,
+    `CREATE INDEX shop_lists_market ON shop_price_lists (market, currency) WHERE archived = 0`,
     `CREATE TABLE shop_list_prices (
       list_id TEXT NOT NULL REFERENCES shop_price_lists(id),
       variant TEXT NOT NULL REFERENCES shop_variants(id),
@@ -103,7 +105,7 @@ export const migrations: Migrations = [
       CHECK (starts IS NULL OR ends IS NULL OR starts < ends),
       CHECK ((percent IS NULL) <> (amount IS NULL))) STRICT, WITHOUT ROWID`,
     `CREATE UNIQUE INDEX shop_live_codes ON shop_codes (market, currency, code) WHERE archived = 0`,
-    `CREATE INDEX shop_codes_newest ON shop_codes (market, currency, created_at, code) WHERE archived = 0`,
+    `CREATE INDEX shop_codes_newest ON shop_codes (created_at, id) WHERE archived = 0`,
     `CREATE TABLE shop_tax_rates (
       id TEXT PRIMARY KEY, starts_on TEXT NOT NULL, parts TEXT NOT NULL,
       country TEXT NOT NULL, region TEXT NOT NULL, kind TEXT NOT NULL, cheaper TEXT,

@@ -19,7 +19,7 @@ const includedTax = (lines: readonly LineTax[]) => {
   return taxes.length ? taxTotal(taxes) : null;
 };
 
-const hasKeys = (currency: string) =>
+export const hasKeys = (currency: string) =>
   checkKeys(currency).pipe(
     Effect.as(true),
     Effect.catchTag("Refusal", () => Effect.succeed(false)),

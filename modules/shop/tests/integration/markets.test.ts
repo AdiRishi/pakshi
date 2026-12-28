@@ -210,3 +210,133 @@ it("requires fresh consent when a release changes the currency but keeps the sam
   await shop.pay(bank ?? "");
   expect(await shop.paymentsAtBank()).toMatchObject([{ currency: "EUR", minorUnits: 2195 }]);
 });
+
+it("says what a new market lacks until a buyer in each of its countries can order", async () => {
+  const shop = await openShop({ currencies: ["GBP", "EUR"], deliverTo: ["GB"] });
+  const { id: product, ids } = await addProduct(shop, { sizes: { S: [1800, 5], M: [1800, 5] } });
+  const variant = ids["S"] ?? "";
+  const west = { ...ireland, id: "west", name: "West", countries: ["IE", "US"] };
+  await shop.staff("pricing.save_market", west);
+  const ready = async () =>
+    (await shop.staff("pricing.readiness", {})).find(({ id }) => id === "west");
+  expect(await ready()).toMatchObject({
+    state: "not_selling",
+    published: 2,
+    priced: 0,
+    online: "works",
+    countries: [
+      { country: "IE", delivery: "none", isServed: false },
+      { country: "US", delivery: "none", isServed: false },
+    ],
+  });
+  await shop.staff("pricing.set_prices", {
+    market: "west",
+    changes: [{ product, variant, price: { from: null, to: euro(2300) } }],
+  });
+  await shop.staff("shop.save_delivery", {
+    market: "west",
+    id: "far",
+    name: { "en-GB": "By air" },
+    help: {},
+    goesTo: ["IE", "US"],
+    notTo: [],
+    collects: false,
+    price: { by: "order", price: euro(900) },
+    notFor: [],
+    freeFrom: null,
+  });
+  const { issuer } = await shop.staff("taxes.places", {});
+  const collects = ["GB", "US"].map((place) => ({
+    place,
+    ratesOf: { country: place, region: "" },
+    goodsUpTo: null,
+    taxNumber: null,
+  }));
+  await shop.saveSeller({ collects }, issuer);
+  expect(await ready()).toMatchObject({
+    state: "partly",
+    priced: 1,
+    countries: [
+      { country: "IE", delivery: "all", tax: [], isServed: true },
+      { country: "US", delivery: "all", tax: null, isServed: false },
+    ],
+  });
+  await shop.staff("taxes.save_rate", {
+    country: "US",
+    region: "",
+    kind: null,
+    cheaper: null,
+    from: "2027-01-01",
+    parts: [{ name: "Sales tax", percent: 8 }],
+  });
+  expect(await ready()).toMatchObject({
+    state: "selling",
+    countries: [{}, { tax: [{ name: "Sales tax", percent: 8 }], isServed: true }],
+  });
+  const buyer = browserOf(shop, "asha");
+  await shop.call("shop.cart.market", { market: "west", language: null }, buyer);
+  await buyer.add(variant);
+  const dublin = { country: "IE", city: "Dublin", postcode: "D02 X285", delivery: "far" };
+  expect(await buyer.order(await buyer.buy(dublin))).toMatchObject({ total: euro(3200) });
+});
+
+it("sends buyers of a closed market back to the default one until it opens again", async () => {
+  const shop = await openShop({ currencies: ["GBP", "EUR"], deliverTo: ["GB"] });
+  const { id: product, ids } = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const variant = ids["S"] ?? "";
+  await shop.staff("pricing.save_market", ireland);
+  await shop.staff("pricing.set_prices", {
+    market: "ie",
+    changes: [{ product, variant, price: { from: null, to: euro(2300) } }],
+  });
+  const buyer = browserOf(shop, "asha");
+  const choose = () => shop.call("shop.cart.market", { market: "ie", language: null }, buyer);
+  await choose();
+  expect((await buyer.add(variant)).total).toEqual(euro(2300));
+  await shop.staff("pricing.open_market", { id: "ie", revision: 1, isOpen: false });
+  expect(await buyer.cart()).toMatchObject({ market: "default", total: pounds(1800) });
+  await expect(choose()).rejects.toMatchObject({ code: "not_found" });
+  expect(await shop.call("pricing.markets", {}, buyer)).toHaveLength(1);
+  await shop.staff("pricing.open_market", { id: "ie", revision: 2, isOpen: true });
+  expect(await buyer.cart()).toMatchObject({ market: "ie", total: euro(2300) });
+});
+
+it("finds the published variants that a market still needs a price for", async () => {
+  const shop = await openShop({ currencies: ["GBP", "EUR"], deliverTo: ["GB"] });
+  const { id: product, ids } = await addProduct(shop, { sizes: { S: [1800, 5], M: [1900, 5] } });
+  const gone = await addProduct(shop, { title: "Old coat", sizes: { "": [9000, 1] } });
+  await shop.unpublishProduct(gone.id);
+  await shop.staff("pricing.save_market", ireland);
+  await shop.staff("pricing.set_prices", {
+    market: "ie",
+    changes: [{ product, variant: ids["S"] ?? "", price: { from: null, to: euro(2300) } }],
+  });
+  const asked = { market: "ie", search: null, limit: 10, cursor: null };
+  expect(await shop.staff("pricing.variants", { ...asked, unpriced: true })).toMatchObject({
+    items: [{ variant: ids["M"], options: { Size: "M" }, price: null, usual: pounds(1900) }],
+    nextCursor: null,
+  });
+  expect(await shop.staff("pricing.variants", { ...asked, search: "jump" })).toMatchObject({
+    items: [{ price: euro(2300) }, { price: null }],
+  });
+  await addProduct(shop, { title: "Another jumper", sizes: { "": [900, 1] } });
+  expect((await shop.staff("pricing.variants", { ...asked, product })).items).toHaveLength(2);
+  const coat = await shop.publishProduct(
+    {},
+    {
+      title: "Rain coat",
+      variants: ["Red", "Blue"].map((colour, at) => ({
+        id: colour,
+        price: pounds(9000),
+        sku: `RC-${colour}`,
+        barcode: `401234500000${at}`,
+        options: [{ name: "Colour", value: colour }],
+      })),
+    },
+  );
+  const inCoat = (search: string) =>
+    shop.staff("pricing.variants", { ...asked, product: coat.id, search });
+  for (const search of ["red", "RC-Red", "4012345000000"])
+    expect(await inCoat(search)).toMatchObject({ items: [{ variant: "Red" }], nextCursor: null });
+  expect((await inCoat("coat")).items).toHaveLength(2);
+});

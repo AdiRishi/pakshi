@@ -38,6 +38,40 @@ const languages = createRoute({
   staticData: { isHere: isPageHere.languages },
 });
 
+const markets = createRoute({
+  getParentRoute: () => root,
+  path: "markets",
+  staticData: {
+    isHere: isPageHere.markets,
+    beginnings: ({ names }) => [
+      {
+        id: "market",
+        label: names.market,
+        icon: Plus,
+        link: () => ({ to: "/settings/markets/new" }),
+      },
+    ],
+  },
+});
+
+const allMarkets = createRoute({
+  getParentRoute: () => markets,
+  path: "/",
+  component: lazyPage(() => import("./markets/list-page.tsx"), "MarketsPage"),
+});
+
+const newMarket = createRoute({
+  getParentRoute: () => markets,
+  path: "new",
+  component: lazyPage(() => import("./markets/market-page.tsx"), "NewMarket"),
+});
+
+const oneMarket = createRoute({
+  getParentRoute: () => markets,
+  path: "$id",
+  component: lazyPage(() => import("./markets/market-page.tsx"), "MarketPage"),
+});
+
 const delivery = createRoute({
   getParentRoute: () => root,
   path: "delivery",
@@ -275,6 +309,7 @@ export const settingsRoute = root.addChildren([
   ways,
   tax.addChildren([taxPlaces, taxPlace.addChildren([taxRates, taxRate, newTaxKind])]),
   locations.addChildren([allLocations, newLocation, oneLocation]),
+  markets.addChildren([allMarkets, newMarket, oneMarket]),
   delivery.addChildren([deliveries, newDelivery, courier, newZone, oneZone, oneDelivery]),
   apps.addChildren([allApps, oneApp]),
   team,
