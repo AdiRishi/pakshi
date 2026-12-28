@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition/wire";
 import { openView, type KeptView, type ListView, type SavedView, type ViewsProps } from "@repo/ui";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 
 import { api, ask } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -49,9 +49,10 @@ export function useTeamViews<List extends SavedView, Asked extends Readonly<Reco
   const text = useWords(words);
   const client = useQueryClient();
   const list = { operation, collection };
-  const query = useQuery(ask("staff.views", { list }));
+  // A saved list must resolve before its page and selection can be restored.
+  const query = useSuspenseQuery(ask("staff.views", { list }));
 
-  const saved = (query.data ?? []).map(({ id, name, isCounted, view, problem }) => {
+  const saved = query.data.map(({ id, name, isCounted, view, problem }) => {
     const from = readAddress(view ?? {});
     const known = lists.find((one) => one.id === from.list);
     const base = known ?? everything;
@@ -114,8 +115,6 @@ export function useTeamViews<List extends SavedView, Asked extends Readonly<Reco
   return {
     lists: all,
     openOf,
-    /** Whether an address can name a list that this doesn't have yet. */
-    isLoading: query.isPending,
     /** What somebody can do with the list that is open now. */
     savingOf: ({ id: open }: ListView): Pick<ViewsProps, SavingProps> => ({
       ...(!openOf({ id: open }).isBroken && {

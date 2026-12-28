@@ -95,7 +95,6 @@ function Records({ collection }: { collection: Collection }) {
   const {
     lists: allLists,
     openOf,
-    isLoading,
     savingOf,
   } = useTeamViews({
     operation: "records.list",
@@ -119,10 +118,7 @@ function Records({ collection }: { collection: Collection }) {
   const asked = askedOf(list, view);
   const { cursor, pages, chosenIn, position } = useListPages(name, view, asked);
   const shown = {
-    enabled:
-      isTable &&
-      !isBroken &&
-      (asks.list !== undefined || (first !== undefined && !(isLoading && search.list))),
+    enabled: isTable && !isBroken && (asks.list !== undefined || first !== undefined),
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };

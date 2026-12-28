@@ -124,7 +124,7 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
     queryOptions({
       queryKey: [operation, input],
       queryFn: ({ signal }) => read(input, { signal }),
-      enabled: !open.isBroken && !(views.isLoading && search.list !== undefined),
+      enabled: !open.isBroken,
       placeholderData: keepPreviousData<ListPage<Row>>,
     });
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };

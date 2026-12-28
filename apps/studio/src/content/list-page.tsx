@@ -161,7 +161,7 @@ function Entries({ collection, add }: EntriesProps) {
       where: { ...whereOf(collection, filters, clock), ...own.whereOf(filters) },
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
-  const { lists, openOf, isLoading, savingOf } = useTeamViews({
+  const { lists, openOf, savingOf } = useTeamViews({
     operation: "content.list",
     collection: name,
     ...useLists(collection),
@@ -182,7 +182,7 @@ function Entries({ collection, add }: EntriesProps) {
   const asked = askedOf(list, view);
   const { cursor, pages, chosenIn, position } = useListPages(name, view, asked);
   const shown = {
-    enabled: !isBroken && (search.list !== undefined || !(isLoading && wanted.list)),
+    enabled: !isBroken,
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };

@@ -186,7 +186,7 @@ function People({ accounts }: { accounts: Accounts }) {
       where: whereOf(list, filters, clock),
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
-  const { lists, openOf, isLoading, savingOf } = useTeamViews({
+  const { lists, openOf, savingOf } = useTeamViews({
     operation: "accounts.list",
     collection: null,
     lists: [everybody],
@@ -205,7 +205,7 @@ function People({ accounts }: { accounts: Accounts }) {
   const asked = askedOf(open, view);
   const { cursor, pages, chosenIn, position } = useListPages("accounts", view, asked);
   const shown = {
-    enabled: !open.isBroken && !(isLoading && search.list !== undefined),
+    enabled: !open.isBroken,
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
