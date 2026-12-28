@@ -120,7 +120,8 @@ async function openSchool(definition = school) {
     runtime,
     ask,
     files,
-    get: (path: string) => client.fetch(address + path),
+    get: (path: string, headers: Record<string, string> = {}) =>
+      client.fetch(address + path, { headers }),
     async night() {
       const night = { day: "2026-12-26", id: "school" };
       await copyNight(async (_, action) => {
@@ -205,6 +206,88 @@ it("keeps erased uploads out of a restored gallery and reports genuinely missing
   expect((await run(copy.deploy.erased)).files.toSorted()).toEqual(
     [first.key, second.key].toSorted(),
   );
+});
+
+it("restores both editions of a course file and keeps its notes restricted to members", async () => {
+  const definition: SiteDefinition = {
+    ...school,
+    email: { from: "hello@school.example" },
+    accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+    collections: {
+      courses: {
+        made: "content",
+        fields: {
+          title: { kind: "text" },
+          sample: { kind: "file" },
+          notes: { kind: "file", private: true },
+        },
+      },
+    },
+  };
+  const source = await openSchool(definition);
+  await source.activate();
+  const { staff } = source;
+  const upload = (bytes: number[]) =>
+    staff.upload(new File([Uint8Array.from(bytes)], "lesson.pdf", { type: "application/pdf" }), {
+      accepts: { image: false, types: null, maxMb: null },
+    });
+  const first = [0, 255, 10, 13];
+  const next = [128, 42, 0, 36];
+  const notes = [6, 8, 255, 0];
+  const { id } = await upload(first);
+  const course = { collection: "courses", id: "glazing" };
+  const { revision } = await staff.call("content.save_draft", {
+    ...course,
+    language: "en",
+    revision: null,
+    seo: null,
+    values: {
+      title: "Glazing",
+      sample: { $stored: { id } },
+      notes: { $stored: { id: (await upload(notes)).id } },
+    },
+  });
+  await staff.call("content.publish", { ...course, revision, languages: ["en"] });
+  const { medium } = await staff.call("media.open", { id });
+  await staff.call("media.replace", { id, by: (await upload(next)).id, alt: {} });
+  const member = await staff.call("accounts.create", {
+    person: { email: "mira@school.example" },
+    invite: false,
+  });
+  await staff.call("access.give", {
+    accountId: member.id,
+    opens: { courses: course.id },
+    until: null,
+  });
+
+  const backup = await downloadNight(source, await source.night());
+  const copy = await openSchool(definition);
+  await run(fillSite(copy.deploy, backup, await run(source.deploy.erased)));
+  await copy.activate();
+  const restored = await copy.staff.call("media.open", { id });
+  expect(restored.uses).toMatchObject([{ id: course.id, state: "online" }]);
+  expect(await (await copy.get(restored.medium.url)).bytes()).toEqual(Uint8Array.from(next));
+  const [original] = restored.former;
+  if (!original) throw new Error("The original lesson is missing.");
+  await copy.staff.call("media.bring_back", { id, former: original.id });
+  expect(await (await copy.get(medium.url)).bytes()).toEqual(Uint8Array.from(first));
+
+  const session = await copy.runtime.signIn(member.id);
+  const read = {
+    collection: "courses",
+    by: { id: course.id },
+    language: "en",
+    include: [],
+    withPrivate: true,
+  };
+  const file = Schema.Struct({ $stored: Schema.Struct({ url: Schema.String }) });
+  const result = Schema.decodeUnknownSync(Schema.Struct({ ok: Schema.Struct({ notes: file }) }))(
+    await copy.ask("data.get", read, session),
+  );
+  const url = result.ok.notes.$stored.url;
+  expect((await copy.get(url)).status).toBe(403);
+  const response = await copy.get(url, { Cookie: "__Host-pakshi-session=" + session });
+  expect(await response.bytes()).toEqual(Uint8Array.from(notes));
 });
 
 async function downloadNight(source: Awaited<ReturnType<typeof openSchool>>, day: string) {
