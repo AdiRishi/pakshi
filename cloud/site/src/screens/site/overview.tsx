@@ -16,6 +16,7 @@ import { useState } from "react";
 import { putSiteOnline, readSiteDeeds, undoDeletion } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
+import { words as frameWords } from "../frame/words";
 import { places } from "../sites/words";
 import { orSay } from "../use-do";
 import { Attention } from "./attention";
@@ -32,6 +33,7 @@ export function Overview() {
   const site = useSite();
   const { name, live, visitors, runtime, canChange, restoring } = site;
   const text = useWords(words);
+  const { previews } = useWords(frameWords);
   const placeText = useWords(places);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -40,7 +42,7 @@ export function Overview() {
         {live && canChange && <Production />}
         <Attention />
         {!live && canChange && !restoring && <Launch />}
-        {canChange && <PreviewList key={name} most={shownPreviews} title={text.toReview} />}
+        {canChange && <PreviewList key={name} most={shownPreviews} title={previews} />}
         <Section title={text.happened}>
           <Happened />
         </Section>
