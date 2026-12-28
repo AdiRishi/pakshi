@@ -9,7 +9,7 @@ import { keepJob } from "../jobs.ts";
 import { forgetDownloads } from "../reading/download.ts";
 import { today } from "../today.ts";
 import { inBucket } from "./bucket.ts";
-import { fileOf } from "./files.ts";
+import { fileOf, revisions } from "./files.ts";
 import { findStored } from "./keep.ts";
 
 const hour = 3_600_000;
@@ -22,7 +22,7 @@ const keepWhatIsLeft = Effect.gen(function* () {
   const { save } = yield* Jobs;
   const before = (yield* Clock.currentTimeMillis) - hour;
   const left = yield* findStored(sql`id IN (SELECT id FROM invoices_documents
-    WHERE (copy_bytes IS NULL OR (pdf_bytes IS NULL AND registering = 0))
+    WHERE (copy_bytes IS NULL OR (pdf_bytes IS NULL AND (fiscal IS NULL OR fiscal ->> 'status' = 'accepted')))
       AND issued_at < ${before} ORDER BY issued_at LIMIT ${atOnce})`);
   for (const { id, content } of left)
     yield* yield* save(keepJob, { id, number: content.document.number }, { key: id });
@@ -36,7 +36,10 @@ const forgetOld = Effect.gen(function* () {
     WHERE keep_until <= ${day} ORDER BY keep_until LIMIT ${atOnce})`);
   const now = yield* Clock.currentTimeMillis;
   if (old.length) {
-    const keys = old.flatMap(({ content }) => [fileOf(content, "json"), fileOf(content, "pdf")]);
+    const keys = old.flatMap(({ content }) => [
+      ...revisions.map((revision) => fileOf(content, `${revision}.json`)),
+      fileOf(content, "pdf"),
+    ]);
     yield* (yield* Database).batch([
       sql`INSERT OR IGNORE INTO invoices_expired SELECT value,${now + keepObjects} FROM json_each(${JSON.stringify(keys)})`,
       sql`DELETE FROM invoices_documents WHERE ${sql.in(
@@ -46,7 +49,7 @@ const forgetOld = Effect.gen(function* () {
     ]);
   }
   const due = yield* readExpired(
-    sql`SELECT key FROM invoices_expired WHERE remove_at<=${now} LIMIT ${2 * atOnce}`,
+    sql`SELECT key FROM invoices_expired WHERE remove_at<=${now} LIMIT ${(revisions.length + 1) * atOnce}`,
   );
   if (!due.length) return;
   const keys = due.map((row) => row.key);

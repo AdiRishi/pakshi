@@ -1,23 +1,22 @@
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf, tell, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
-import { Registration } from "../contract/index.ts";
+import { Fiscalisation, invoices } from "../contract/index.ts";
 import { Kept, KeptText } from "../issuing/kept.ts";
 import { drawPage } from "../page/page.ts";
 import { Printer } from "../printing/printer.ts";
 import { inBucket } from "./bucket.ts";
-import { fileOf } from "./files.ts";
+import { copyOf, fileOf } from "./files.ts";
+import { reserve } from "./register.ts";
 import { nameBucket } from "./restores.ts";
 
-/** The copy of a document in the bucket. */
 export const Copy = Schema.fromJsonString(
   Schema.Struct({
+    version: Schema.Literal(1),
     kept: Kept,
-    isRegistering: Schema.Boolean,
-    registration: Schema.NullOr(Registration),
+    fiscal: Schema.NullOr(Fiscalisation),
   }),
 );
 const writeCopy = Schema.encodeSync(Copy);
@@ -25,37 +24,40 @@ const writeCopy = Schema.encodeSync(Copy);
 const Row = Schema.Struct({
   id: Schema.String,
   content: KeptText,
-  is_late: Schema.Int,
-  registering: Schema.Int,
-  registration: Schema.NullOr(Schema.fromJsonString(Registration)),
+  is_late: Schema.BooleanFromBit,
+  fiscal: Schema.NullOr(Schema.fromJsonString(Fiscalisation)),
   copy_bytes: Schema.NullOr(Schema.Int),
   pdf_bytes: Schema.NullOr(Schema.Int),
 });
+const read = rowsOf(Row);
 export type Stored = typeof Row.Type;
+export const registrationOf = ({ fiscal }: Stored) =>
+  fiscal?.status === "accepted" ? fiscal.registration : null;
+export const awaitsAuthority = ({ fiscal }: Stored) =>
+  fiscal !== null && fiscal.status !== "accepted";
+export const isReady = (stored: Stored) => stored.copy_bytes !== null && !awaitsAuthority(stored);
 
-/** Documents with all that is known about them, the oldest first. */
 export const findStored = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Row,
-    execute: () => sql`SELECT id, content, is_late, registering, registration, copy_bytes, pdf_bytes
-      FROM invoices_documents WHERE ${where} ORDER BY issued_at, rowid`,
-  });
-  return yield* read();
+  return yield* read(sql`SELECT id, content, is_late, fiscal, copy_bytes, pdf_bytes
+      FROM invoices_documents WHERE ${where} ORDER BY issued_at, rowid`);
 });
 
-/** Where the PDF of a document is, which is made now if there is none yet. */
 const printed = Effect.fnUntraced(function* (stored: Stored) {
   const { sql } = yield* Database;
-  const { id, content, registration } = stored;
+  const { id, content } = stored;
   const key = fileOf(content, "pdf");
   if (stored.pdf_bytes !== null) return key;
-  const pdf = yield* (yield* Printer).print(drawPage(content.written, registration));
-  yield* inBucket((bucket) =>
-    bucket.put(key, pdf, { httpMetadata: { contentType: "application/pdf" } }),
+  const pdf = yield* (yield* Printer).print(drawPage(content.written, registrationOf(stored)));
+  const saved = yield* inBucket(
+    async (bucket) =>
+      (await bucket.put(key, pdf, {
+        onlyIf: { etagDoesNotMatch: "*" },
+        httpMetadata: { contentType: "application/pdf" },
+      })) ?? bucket.head(key),
   );
-  yield* sql`UPDATE invoices_documents SET pdf_bytes = ${pdf.byteLength} WHERE id = ${id}`;
+  if (!saved) return yield* Effect.die(new Error(`The bucket has lost ${key}.`));
+  yield* sql`UPDATE invoices_documents SET pdf_bytes = ${saved.size} WHERE id = ${id}`;
   return key;
 });
 
@@ -65,25 +67,44 @@ export const openPdf = Effect.fnUntraced(function* (stored: Stored) {
   return file ?? (yield* Effect.die(new Error(`The bucket has lost ${key}.`)));
 });
 
-/** Without the copy, a rewind could give the number to somebody else, so it comes before all else. */
-const copied = Effect.fnUntraced(function* (stored: Stored) {
-  if (stored.copy_bytes !== null) return;
+const rememberCopy = Effect.fnUntraced(function* (stored: Stored, size: number) {
   const { sql } = yield* Database;
-  const { id, content: kept, registration } = stored;
-  const isRegistering = stored.registering === 1;
-  const copy = new TextEncoder().encode(writeCopy({ kept, isRegistering, registration }));
+  const {
+    id,
+    content: { once, source, sourceId, document },
+    fiscal,
+  } = stored;
+  const updated = yield* sql`UPDATE invoices_documents SET copy_bytes = ${size} WHERE id = ${id}
+    AND copy_bytes IS NULL AND fiscal ->> 'status' IS ${fiscal?.status ?? null} RETURNING is_late`;
+  if (updated.length && !awaitsAuthority(stored)) {
+    const answers = yield* tell(invoices, "ready", {
+      once,
+      source,
+      sourceId,
+      kind: document.kind,
+      wasDeferred: updated[0]?.["is_late"] === 1,
+    });
+    if (answers.some(({ sends }) => sends))
+      yield* sql`UPDATE invoices_documents SET is_late = 1 WHERE id = ${id}`;
+  }
+}, transaction);
+
+/** A slow writer of an earlier revision must never overwrite a later fiscal answer. */
+export const archive = Effect.fn("invoices.archive")(function* (stored: Stored) {
+  if (stored.copy_bytes !== null) return;
+  const { content: kept, fiscal } = stored;
+  const copy = new TextEncoder().encode(writeCopy({ version: 1, kept, fiscal }));
   yield* nameBucket;
-  yield* inBucket((bucket) => bucket.put(fileOf(kept, "json"), copy));
-  yield* sql`UPDATE invoices_documents SET copy_bytes = ${copy.byteLength} WHERE id = ${id}`;
+  yield* reserve(kept);
+  yield* inBucket((bucket) =>
+    bucket.put(copyOf(kept, fiscal), copy, { onlyIf: { etagDoesNotMatch: "*" } }),
+  );
+  yield* rememberCopy(stored, copy.byteLength);
 });
 
-/**
- * Puts a document and its PDF into the bucket, and says where the PDF is. `null` while an authority
- * has to register it first. It can run any number of times.
- */
 export const keepDocument = Effect.fnUntraced(function* (stored: Stored) {
-  yield* copied(stored);
-  return stored.registering === 1 ? null : yield* printed(stored);
+  yield* archive(stored);
+  return awaitsAuthority(stored) ? null : yield* printed(stored);
 });
 
 export const keep = Effect.fn("invoices.keep")(function* ({ id }: { readonly id: string }) {

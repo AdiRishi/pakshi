@@ -1,21 +1,18 @@
 import { placeInWords } from "@repo/addresses/world";
 import type { InputOf } from "@repo/module/contract";
-import {
-  Database,
-  isOneOf,
-  Jobs,
-  Refusal,
-  staffReader,
-  staffRefusal,
-  log,
-} from "@repo/module/runtime";
+import { Database, isOneOf, staffReader, staffRefusal, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { invoices } from "../contract/index.ts";
 import { catchUp } from "../issuing/catch-up.ts";
 import { isReplaced } from "../issuing/replaced.ts";
-import { keepJob } from "../jobs.ts";
-import { findStored, keepDocument } from "../keeping/keep.ts";
+import {
+  awaitsAuthority,
+  findStored,
+  keepDocument,
+  registrationOf,
+  isReady,
+} from "../keeping/keep.ts";
 import { drawPage } from "../page/page.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findListed } from "./list.ts";
@@ -31,7 +28,7 @@ export const documentsAbout = Effect.fnUntraced(function* ({ source, sourceId }:
 export const copies = Effect.fnUntraced(function* ({ source, ids }: Input<"copies">) {
   const { sql } = yield* Database;
   const found = yield* findStored(sql`source = ${source} AND ${isOneOf(sql, "source_id", ids)}`);
-  return found.map(({ content }) => content.document);
+  return found.filter(isReady).map(({ content }) => content.document);
 });
 
 export const issuedBetween = Effect.fnUntraced(function* ({
@@ -55,10 +52,11 @@ export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
   const { sql } = yield* Database;
   const [stored] = yield* findStored(sql`id = ${id}`);
   if (!stored) return yield* staffRefusal("not_found", forStaff.said("gone"));
-  const { content, registration, registering, is_late } = stored;
+  const { content, is_late } = stored;
+  const registration = registrationOf(stored);
   const { secret, source, sourceId, document } = content;
   const { kind, number } = document;
-  const isRegistering = registering === 1;
+  const isRegistering = awaitsAuthority(stored);
   const [newer] = yield* sql`SELECT 1 FROM invoices_documents d
     WHERE id = ${id} AND kind = 'invoice' AND ${isReplaced(sql)}`;
   return {
@@ -71,13 +69,14 @@ export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
     issuerId: content.issuerId,
     sourceAttempt: content.sourceAttempt ?? null,
     isArchived: stored.copy_bytes !== null,
-    isReady: stored.copy_bytes !== null && !isRegistering,
+    isReady: isReady(stored),
+    fiscalisation: stored.fiscal,
     document,
     place: placeInWords(document.place, yield* staffReader),
-    html: drawPage(content.written, registration),
+    html: isReady(stored) ? drawPage(content.written, registration) : "",
     registration,
     isRegistering,
-    isLate: is_late === 1,
+    isLate: is_late,
     isReplaced: newer !== undefined,
     related: yield* findListed(sql`source = ${source} AND source_id = ${sourceId} AND id <> ${id}`),
   };
@@ -108,26 +107,12 @@ export const forEmail = Effect.fnUntraced(function* ({ once }: Input<"attach">) 
     ),
     Effect.catchTag(["PrintFailed", "BucketDown"], withoutIt),
   );
+  if (!file && !isReady(stored)) {
+    const [current] = yield* findStored(sql`id = ${stored.id}`);
+    if (!current || !isReady(current)) {
+      yield* sql`UPDATE invoices_documents SET is_late = 1 WHERE id = ${stored.id}`;
+      return null;
+    }
+  }
   return { id: stored.id, kind, number, url: yield* urlOf(secret), file };
-});
-
-/** What an authority gave belongs on the document, so the file is made with it. */
-export const saveRegistration = Effect.fnUntraced(function* ({
-  id,
-  number,
-  code,
-}: Input<"registered">) {
-  const { sql } = yield* Database;
-  const [stored] = yield* findStored(sql`id = ${id}`);
-  if (!stored)
-    return yield* new Refusal({ code: "not_found", message: `There is no document ${id}.` });
-  // The buyer can have the file already, and an authority says the same when it is asked again.
-  if (stored.registration) return;
-  yield* sql`UPDATE invoices_documents SET registration = ${JSON.stringify({ number, code })},
-    registering = 0, copy_bytes = NULL, pdf_bytes = NULL WHERE id = ${id}`;
-  yield* yield* (yield* Jobs).save(
-    keepJob,
-    { id, number: stored.content.document.number },
-    { key: id },
-  );
 });

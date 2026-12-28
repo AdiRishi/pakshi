@@ -1,4 +1,5 @@
 export const en = {
+  notReady: "Wait for archival and any required registration before downloading these documents.",
   "confirm.title": "Which invoice number comes next?",
   "confirm.why":
     "The site was put back from a backup, and nobody here knows which numbers buyers got since. Invoices wait until you say it.",
@@ -61,7 +62,7 @@ export const en = {
   "issuer.width": "A number has from 1 to 10 digits.",
   "job.issue": "An invoice wasn't issued",
   "job.keep": "The PDF of {number} isn't made yet",
-  "job.keepAdvice": "The buyer can open and print the document already. Try again later.",
+  "job.keepAdvice": "Check the archive and PDF service, then try again.",
   "job.other": "Invoices need another try",
   "log.collects": "Collects tax in",
   "log.creditFormat": "Numbers of credit notes",

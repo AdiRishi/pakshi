@@ -7,12 +7,12 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { type Kept, saveKept } from "../issuing/kept.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { inBucket } from "./bucket.ts";
-import { fileOf, folder, since } from "./files.ts";
-import { Copy } from "./keep.ts";
+import { copyOf, fileOf, folder } from "./files.ts";
+import { Copy, findStored } from "./keep.ts";
+import { register, restoreSeries } from "./register.ts";
 import { answers, forgetBucket, hasSameBucket, newRestores } from "./restores.ts";
 
 const readCopy = Schema.decodeEffect(Copy);
-const day = 86_400_000;
 
 /** Never runs. It is only there for staff to read. */
 export const sameNumberJob = job("invoices.same_number", { number: Schema.String });
@@ -31,12 +31,12 @@ const findClash = Effect.fnUntraced(function* ({ once, document }: Kept) {
   return yield* read();
 });
 
-/** Lists what the bucket has since a time, with the sizes. */
-const listCopies = Effect.fnUntraced(function* (time: number) {
+/** Lists the archived versions and PDFs with their sizes. */
+const listCopies = Effect.gen(function* () {
   const sizes = new Map<string, number>();
   let cursor: string | undefined;
   do {
-    const options = { prefix: folder, startAfter: since(time), ...(cursor && { cursor }) };
+    const options = { prefix: folder, ...(cursor && { cursor }) };
     const page = yield* inBucket((bucket) => bucket.list(options));
     for (const { key, size } of page.objects) sizes.set(key, size);
     cursor = page.truncated ? page.cursor : undefined;
@@ -47,24 +47,45 @@ const listCopies = Effect.fnUntraced(function* (time: number) {
 /** Brings one document back. `false` if nobody can read its copy. */
 const bringBack = Effect.fnUntraced(function* (key: string, sizes: ReadonlyMap<string, number>) {
   const text = yield* inBucket(async (bucket) => (await bucket.get(key))?.text());
-  if (text === undefined) return true;
+  if (text === undefined) return false;
   const copy = yield* Effect.result(readCopy(text));
-  if (copy._tag === "Success") yield* saveCopy(copy.success, sizes);
-  else yield* log.error("Nobody can read the copy of a document", copy.failure);
-  return copy._tag === "Success";
+  if (copy._tag === "Failure") {
+    yield* log.error("Nobody can read the copy of a document", copy.failure);
+    return false;
+  }
+  if (key !== copyOf(copy.success.kept, copy.success.fiscal)) return false;
+  return yield* saveCopy(copy.success, sizes);
 });
 
 const saveCopy = Effect.fnUntraced(function* (
-  { kept, isRegistering, registration }: typeof Copy.Type,
+  { kept, fiscal }: typeof Copy.Type,
   sizes: ReadonlyMap<string, number>,
 ) {
   const { sql } = yield* Database;
   const { id, issuerId, prefix, count, document } = kept;
   const { kind, number } = document;
   const [clash] = yield* findClash(kept);
-  if (clash?.id === id) return;
-  if (clash)
-    return yield* (yield* Jobs).giveUp(
+  const restored = {
+    fiscal: fiscal && JSON.stringify(fiscal),
+    copy_bytes: sizes.get(copyOf(kept, fiscal)) ?? null,
+    pdf_bytes: sizes.get(fileOf(kept, "pdf")) ?? null,
+  };
+  if (clash?.id === id) {
+    const [local] = yield* findStored(sql`id = ${id}`);
+    if (!local || local.content.secret !== kept.secret) return false;
+    const before = local.fiscal?.status;
+    const after = fiscal?.status;
+    if (
+      before === after ||
+      (before === "pending" && after !== undefined) ||
+      (before === "unknown" && (after === "accepted" || after === "rejected"))
+    ) {
+      yield* sql`UPDATE invoices_documents SET ${sql.update(restored)} WHERE id = ${id}`;
+    }
+    return true;
+  }
+  if (clash) {
+    yield* (yield* Jobs).giveUp(
       sameNumberJob,
       { number },
       {
@@ -74,16 +95,13 @@ const saveCopy = Effect.fnUntraced(function* (
         canRunAgain: false,
       },
     );
-  yield* saveKept(kept, {
-    is_late: 0,
-    registering: isRegistering ? 1 : 0,
-    registration: registration && JSON.stringify(registration),
-    copy_bytes: sizes.get(fileOf(kept, "json")) ?? null,
-    pdf_bytes: sizes.get(fileOf(kept, "pdf")) ?? null,
-  });
+    return false;
+  }
+  yield* saveKept(kept, { is_late: 0, ...restored });
   yield* sql`INSERT INTO invoices_series (issuer_id, kind, prefix, next)
     VALUES (${issuerId}, ${kind}, ${prefix}, ${count + 1})
     ON CONFLICT DO UPDATE SET next = max(next, excluded.next)`;
+  return true;
 }, transaction);
 
 /**
@@ -96,17 +114,19 @@ export const readBack = Effect.gen(function* () {
   if (!restores.length) return;
   const { sql } = yield* Database;
   const isSame = yield* hasSameBucket;
-  const oldest = Math.min(...restores.map(({ takenAt }) => takenAt));
-  // A clock can be wrong by a little, and what the database has already is left as it is.
-  const sizes = yield* listCopies(oldest - day);
-  let isWhole = true;
+  // A fiscal answer may arrive years after the original number was reserved.
+  const sizes = yield* listCopies;
+  let isWhole = [...sizes.keys()].some((key) => key.endsWith(".json"));
   for (const key of sizes.keys()) {
-    if (!key.endsWith(".json")) continue;
+    if (key.startsWith(register) || !key.endsWith(".json")) continue;
     isWhole = (yield* bringBack(key, sizes)) && isWhole;
     yield* letOthersIn;
   }
+  for (const key of sizes.keys())
+    if (key.startsWith(register)) isWhole = (yield* restoreSeries(key)) && isWhole;
   // Also one that has never issued anything here, because it may have since the backup.
-  const [issuer] = yield* sql`SELECT 1 FROM invoices_issuers LIMIT 1`;
+  const [issuer] =
+    yield* sql`SELECT 1 FROM invoices_issuers WHERE until IS NULL UNION ALL SELECT 1 FROM invoices_series LIMIT 1`;
   const isSure = isSame && isWhole;
   const asks = isSure ? answers.sure : issuer ? answers.asked : answers.said;
   if (!isSame) yield* forgetBucket;

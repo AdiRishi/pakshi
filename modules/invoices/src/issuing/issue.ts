@@ -108,8 +108,7 @@ export const write = Effect.fn("invoices.write")(function* (
     written: writeDocument(document),
   };
   const { id } = kept;
-  const nothing = { registration: null, copy_bytes: null, pdf_bytes: null };
-  yield* saveKept(kept, { is_late: 0, registering: 0, ...nothing });
+
   const answers = yield* tell(invoices, "issued", {
     id,
     once,
@@ -118,11 +117,17 @@ export const write = Effect.fn("invoices.write")(function* (
     sourceId,
     document,
   });
-  const { sql } = yield* Database;
-  if (answers.some(({ registers }) => registers))
-    yield* sql`UPDATE invoices_documents SET registering = 1 WHERE id = ${id}`;
-  if (answers.some(({ sends }) => sends))
-    yield* sql`UPDATE invoices_documents SET is_late = 1 WHERE id = ${id}`;
+  const authorities = answers.flatMap(({ authority }) => authority ?? []);
+  if (authorities.length > 1)
+    return yield* new Refusal({
+      code: "condition",
+      message: "Only one authority can register a document.",
+    });
+  const [authority] = authorities;
+  const fiscal = authority
+    ? JSON.stringify({ status: "pending", authority, submission: id, at: issuedAt })
+    : null;
+  yield* saveKept(kept, { is_late: 0, fiscal, copy_bytes: null, pdf_bytes: null });
   yield* yield* (yield* Jobs).save(keepJob, { id, number }, { key: id });
   return { id, kind, number, url: yield* urlOf(kept.secret) };
 });

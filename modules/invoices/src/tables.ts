@@ -24,7 +24,7 @@ export const migrations: Migrations = [
       issuer_name TEXT NOT NULL, buyer_name TEXT NOT NULL,
       currency TEXT NOT NULL, net INTEGER NOT NULL, gross INTEGER NOT NULL,
       content TEXT NOT NULL,
-      is_late INTEGER NOT NULL, registering INTEGER NOT NULL, registration TEXT,
+      is_late INTEGER NOT NULL, fiscal TEXT,
       copy_bytes INTEGER, pdf_bytes INTEGER,
       UNIQUE (issuer_id, kind, prefix, count)) STRICT`,
     `CREATE TRIGGER invoices_documents_stay BEFORE UPDATE OF id, once, secret, kind, issuer_id,

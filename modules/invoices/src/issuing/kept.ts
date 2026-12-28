@@ -38,8 +38,7 @@ export const saveKept = Effect.fnUntraced(function* (
   kept: Kept,
   more: {
     readonly is_late: 0 | 1;
-    readonly registering: 0 | 1;
-    readonly registration: string | null;
+    readonly fiscal: string | null;
     readonly copy_bytes: number | null;
     readonly pdf_bytes: number | null;
   },

@@ -88,6 +88,16 @@ export const Registration = Schema.Struct({
 });
 export type Registration = typeof Registration.Type;
 
+const submission = { authority: Schema.NonEmptyString, submission: Schema.String, at: Schema.Int };
+const acceptance = { status: Schema.Literal("accepted"), registration: Registration };
+const rejection = { status: Schema.Literal("rejected"), reason: Schema.NonEmptyString };
+export const Fiscalisation = Schema.Union([
+  Schema.Struct({ ...submission, status: Schema.Literals(["pending", "unknown"]) }),
+  Schema.Struct({ ...submission, ...acceptance }),
+  Schema.Struct({ ...submission, ...rejection }),
+]);
+export type Fiscalisation = typeof Fiscalisation.Type;
+
 export const invoices = contract("invoices", {
   operations: {
     issue: operation({
@@ -220,9 +230,23 @@ export const invoices = contract("invoices", {
       who: byModules,
       reads: true,
     }),
-    registered: operation({
-      says: "Writes down what an authority gave for a document. The buyer can have it from then on.",
-      input: { id: Schema.String, ...Registration.fields },
+    begin_registration: operation({
+      says: "Reserve the submission before contacting the authority. After interruption look it up by the same reference.",
+      input: { id: Schema.String, authority: Schema.NonEmptyString },
+      output: Schema.Struct({
+        action: Schema.Literals(["submit", "reconcile", "done"]),
+        submission: Schema.String,
+      }),
+      who: byModules,
+      waits: true,
+    }),
+    record_registration: operation({
+      says: "Record the definitive answer to a fiscal submission. A timeout leaves the submission unresolved.",
+      input: {
+        id: Schema.String,
+        authority: Schema.NonEmptyString,
+        result: Schema.Union([Schema.Struct(acceptance), Schema.Struct(rejection)]),
+      },
       output: Schema.Void,
       who: byModules,
     }),
@@ -369,6 +393,7 @@ export const invoices = contract("invoices", {
         sourceAttempt: Schema.NullOr(Schema.String),
         isArchived: Schema.Boolean,
         isReady: Schema.Boolean,
+        fiscalisation: Schema.NullOr(Fiscalisation),
         document: Document,
         /** Where the tax is due, in words such as "Rajasthan, India". */
         place: Schema.String,
@@ -409,25 +434,22 @@ export const invoices = contract("invoices", {
     }),
   },
   hooks: {
-    /**
-     * Save a job here and do the rest in it. Say that you register the document if the buyer may not
-     * have it before an authority has, and ask for `registered` when that is done.
-     */
+    ready: hook({
+      says: "The archived document can go to its buyer. Save a delivery job if the receipt already went out.",
+      input: { once: Schema.String, ...source, kind: Kind, wasDeferred: Schema.Boolean },
+      output: Schema.Struct({ sends: Schema.Boolean }),
+    }),
+    /** Queue a job, then call begin_registration before the first submission or any lookup. */
     issued: hook({
-      says: "An invoice or a credit note was issued.",
+      says: "An invoice or a credit note has a number. At most one fiscal authority may claim it.",
       input: {
         id: Schema.String,
-        /** As in `issue`, so that whoever asked knows it again. */
         once: Schema.String,
         issuer: Schema.String,
         ...source,
         document: Document,
       },
-      output: Schema.Struct({
-        registers: Schema.Boolean,
-        /** You send it to the buyer by itself, because they heard of the sale without it. */
-        sends: Schema.Boolean,
-      }),
+      output: Schema.Struct({ authority: Schema.NullOr(Schema.NonEmptyString) }),
     }),
   },
 });

@@ -3,7 +3,7 @@ import { goOn, html, pageRoutes, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { findStored, openPdf, type Stored } from "../keeping/keep.ts";
+import { findStored, isReady, openPdf, registrationOf, type Stored } from "../keeping/keep.ts";
 import { zipOf } from "../reading/download.ts";
 import { pagePath } from "../reading/named.ts";
 import { fileName } from "../reading/one.ts";
@@ -43,7 +43,13 @@ const withDocument =
       if (!hasModule("invoices")) return yield* explain(visit, 404, "missing");
       const [stored] = yield* findStored(sql`secret = ${secretIn(visit)}`);
       if (!stored) return yield* explain(visit, 404, "missing");
-      if (stored.registering === 1) {
+      if (!isReady(stored)) {
+        if (
+          !stored.fiscal ||
+          stored.fiscal.status === "accepted" ||
+          stored.fiscal.status === "rejected"
+        )
+          return yield* explain(visit, 404, "missing");
         const language = yield* readerFor(stored.content.document.language);
         return yield* explain({ ...visit, language }, 200, "registering");
       }
@@ -54,7 +60,9 @@ const cantPrint = "cant-print";
 const script = `document.getElementById("print").onclick=()=>print()`;
 
 const showPage = withDocument(
-  Effect.fnUntraced(function* ({ content, registration }, { url }) {
+  Effect.fnUntraced(function* (stored, { url }) {
+    const { content } = stored;
+    const registration = registrationOf(stored);
     const { document, secret } = content;
     const say = forVisitors.in(yield* readerFor(document.language));
     const nonce = crypto.randomUUID();
