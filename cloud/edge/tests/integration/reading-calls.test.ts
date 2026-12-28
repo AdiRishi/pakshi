@@ -48,6 +48,7 @@ const inputs = (booking: string, account: string) => ({
     returnTo: null,
   },
   "accounts.page": { where: {}, ...firstPage },
+  "couriers.of_order": { order: "order" },
   "data.count": { ...bookings, where: {} },
   "data.find_moved": { path: "/old" },
   "data.get": { ...bookings, ...withFields, by: { id: booking } },
@@ -96,11 +97,14 @@ const inputs = (booking: string, account: string) => ({
   "search.like": { entry: { routes: "1" }, in: null, limit: 5, language: null },
   "shop.cart.get": { language: null },
   "shop.categories": { language: null },
+  "shop.count_tagged": { tags: ["maps"] },
+  "shop.deliveries": {},
   "shop.orders.get": { link: "1" },
   "shop.open_checkout": { checkout: "1", language: null, chosen: {}, from: null },
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, ...firstPage, language: null },
+  "shop.zones": {},
   "stock.components": { variant: "1" },
   "stock.expected": { variant: "1" },
   "stock.history": { variant: "1", cursor: null },
@@ -110,6 +114,10 @@ const inputs = (booking: string, account: string) => ({
   "stock.of": { products: ["1"] },
   "stock.reservations": { item: "1" },
   "stock.transfers": {},
+  "taxes.country": { country: "GB" },
+  "taxes.kinds": {},
+  "taxes.of_order": { order: "order" },
+  "taxes.places": {},
 });
 
 it("changes nothing on the site with any call that is marked as reading", async () => {
