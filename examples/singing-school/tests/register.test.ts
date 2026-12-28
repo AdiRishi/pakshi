@@ -41,11 +41,12 @@ it("shows a tutor's mark and correction only to the family that booked the place
   const morning = await publishClass("Morning voices", day);
   const family = await student("Ravi");
   const other = await student("Isha");
-  const sale = await family.run(() => book({ ...morning, who: "Indu", timeZone }));
-  await local.pay(placeAfter(sale));
+  for (const who of ["Indu", "Tara"])
+    await local.pay(placeAfter(await family.run(() => book({ ...morning, who, timeZone }))));
+  await local.pay(placeAfter(await other.run(() => book({ ...morning, who: "Indu", timeZone }))));
   const room = () => openRoom({});
   const { visits } = await family.run(room);
-  const [visit] = visits;
+  const visit = visits.find(({ who }) => who === "Indu");
   expect.assert(visit);
   const mark = (present: boolean) => local.press("bookings", "attendance", visit.id, { present });
   await mark(true);
@@ -53,6 +54,8 @@ it("shows a tutor's mark and correction only to the family that booked the place
     attendance: [{ who: "Indu", title: "Morning voices" }],
   });
   expect((await other.run(room)).attendance).toEqual([]);
+  const marked = (await register(morning.classId)).filter((row) => row.present);
+  expect(marked).toMatchObject([{ student: "Indu", bookedBy: "Ravi" }]);
   await mark(false);
   expect((await family.run(room)).attendance).toEqual([]);
 });
@@ -75,7 +78,7 @@ it("refuses a cancelled booking even after the same singer books again", async (
   expect(await register(meeting.classId)).toMatchObject([{ student: "Bala", present: false }]);
 });
 
-it("can still call off a phone booking after the weekday changes", async () => {
+it("shows no payment for a phone booking and refuses attendance after a call-off", async () => {
   const meeting = await publishClass("Voices", day);
   const singer = await student("Dev");
   const place = await singer.run(() =>
@@ -85,9 +88,9 @@ it("can still call off a phone booking after the weekday changes", async () => {
       timeZone,
     }),
   );
-  const [row] = await register(meeting.classId);
-  expect(row?.student).toBe("Dev");
-  expect(row?.payment ?? null).toBeNull();
+  expect(await register(meeting.classId)).toMatchObject([
+    { student: "Dev", payment: null, paidMinorUnits: null, currency: null },
+  ]);
   await local.publish("classes", { weekday: "Thursday" }, { id: meeting.classId });
   await local.press("classes", "call-off", meeting.classId, {
     day,
@@ -106,9 +109,9 @@ it("leaves today's class empty when a singer booked next week's meeting", async 
   await local.pay(placeAfter(await singer.run(() => book(next))));
   const [place] = (await singer.run(() => openRoom({}))).visits;
   expect.assert(place);
-  const [row] = await register(classId);
-  expect(row?.starts).toEqual(inChennai(day, "18:30"));
-  expect(row?.student ?? null).toBeNull();
+  expect(await register(classId)).toMatchObject([
+    { starts: inChennai(day, "18:30"), student: null },
+  ]);
   await expect(
     local.press("bookings", "attendance", place.id, { present: true }),
   ).rejects.toMatchObject({ code: "condition" });
