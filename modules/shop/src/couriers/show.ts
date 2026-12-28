@@ -68,8 +68,20 @@ export const showCouriers = Effect.fnUntraced(function* () {
   };
 });
 
+const readUse = rowsOf(Schema.Struct({ name: Schema.NullOr(Schema.String) }));
+
 export const saveSender = Effect.fnUntraced(function* ({ sender, boxes }: Input<"save">) {
   const { sql } = yield* Database;
+  const [language] = (yield* Call).release.definition.languages;
+  const [left] = yield* readUse(sql`SELECT name ->> ${language} AS name FROM shop_deliveries
+    WHERE carrier IS NOT NULL
+      AND carrier ->> 'box' NOT IN (SELECT value FROM json_each(${JSON.stringify(boxes.map(({ id }) => id))}))`);
+  if (left)
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said("courier.boxUsed", { delivery: left.name ?? "" }),
+      { fields: ["boxes"] },
+    );
   if (!sender.name || !sender.line1 || !sender.city || !sender.country)
     return yield* staffRefusal("invalid", forStaff.said("courier.sender"), { fields: ["sender"] });
   yield* sql`INSERT INTO shop_sender (id, sender, boxes) VALUES (1, ${writeSender(sender)}, ${writeBoxes(boxes)})

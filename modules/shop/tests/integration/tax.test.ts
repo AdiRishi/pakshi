@@ -271,6 +271,11 @@ it("sells in a country that Pakshi knows nothing of, first without a tax and the
   expect(await shop.attention()).toMatchObject([
     { title: "The shop has no tax rate for Singapore" },
   ]);
+  const tried = { to: singapore, worth: pounds(10_900), grams: null };
+  expect(await shop.staff("shop.try_delivery", tried)).toMatchObject({
+    offered: [],
+    others: [{ why: "no_tax" }],
+  });
   await shop.staff("taxes.save_rate", {
     country: "SG",
     region: "",

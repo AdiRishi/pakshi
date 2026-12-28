@@ -1,4 +1,4 @@
-import { AddressSchema } from "@repo/addresses/schema";
+import { AddressSchema, PlaceSchema } from "@repo/addresses/schema";
 import { StaffMoney, WireMoney } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
@@ -119,6 +119,29 @@ export const couriers = contract("couriers", {
       input: { sender: Sender, boxes: Boxes },
       output: Schema.Void,
       who: { business: true, staff: { can: "settings.edit" } },
+    }),
+    services: operation({
+      says: "Ask a courier which services it has for a sample parcel and what each costs the shop. Nothing is booked.",
+      input: {
+        courier: Schema.String,
+        /** The ID of a box of the shop. */
+        box: Schema.String,
+        /** From where it leaves. `null` for the address of the sender. */
+        location: Text,
+        to: PlaceSchema,
+        /** Without the box. */
+        grams: Positive,
+      },
+      output: Schema.Array(
+        Schema.Struct({
+          service: Schema.String,
+          price: WireMoney,
+          days: Schema.NullOr(Schema.Finite),
+        }),
+      ),
+      who: { business: true, staff: { can: "settings.edit" } },
+      waits: true,
+      reads: true,
     }),
     of_order: operation({
       says: "The parcels of an order that were booked with a courier, the latest first, and what a new one probably weighs.",

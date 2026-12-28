@@ -12,6 +12,7 @@
     "./contract/staff": "./dist/contract/staff.js",
     "./contract/staff/ways": "./dist/contract/staff/ways.js",
     "./contract/stock": "./dist/contract/stock.js",
+    "./postcodes": "./dist/rules/postcodes.js",
     "./pretend": "./dist/pretend.js",
     "./products-file": "./dist/rules/products-file.js",
     "./runtime": "./dist/runtime.js"

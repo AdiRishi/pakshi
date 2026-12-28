@@ -440,6 +440,36 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
     price: { by: "weight", gramsWithout: 300, steps: [{ upTo: 200, price: pounds(100) }] },
   });
   await shop.staff("shop.save_delivery", method);
+  const leeds = {
+    country: "GB",
+    line1: "1 Mill Street",
+    line2: "",
+    city: "Leeds",
+    region: "",
+    postcode: "LS1 1AA",
+  };
+  const sample = { courier: "post", box: "small", location: "north", to: leeds, grams: 300 };
+  expect(await shop.staff("couriers.services", sample)).toMatchObject([
+    { service: "Express", price: { $money: [1, "USD"] } },
+    { service: "Economy", price: pounds(100) },
+    { service: "Express", price: pounds(425) },
+  ]);
+  await expect(
+    shop.staff("couriers.services", { ...sample, to: { ...leeds, postcode: "KW1 4AA" } }),
+  ).rejects.toThrow("No service for this route");
+  const tried = (to: typeof leeds) =>
+    shop.staff("shop.try_delivery", { to, worth: pounds(1000), grams: 300 });
+  expect(await tried(leeds)).toMatchObject({
+    offered: [{ id: "express", price: pounds(425), postage: { price: pounds(425) } }],
+  });
+  const whyNot = async (to: typeof leeds) =>
+    (await tried(to)).others.find(({ id }) => id === "express")?.why;
+  expect(await whyNot({ ...leeds, line1: "" })).toBe("whole_address");
+  expect(await whyNot({ ...leeds, postcode: "KW1 4AA" })).toBe("no_quote");
+  await expect(shop.staff("couriers.save", { ...sending, boxes: [] })).rejects.toMatchObject({
+    code: "condition",
+    fields: ["boxes"],
+  });
   const { ids } = await addProduct(shop, { sizes: { S: [1000, 5] }, grams: 300 });
   const buyer = browserOf(shop, "guest");
   await buyer.add(ids["S"] ?? "");
@@ -464,6 +494,9 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
     carrier: { ...method.carrier, charge: "tariff" },
   });
   expect((await review()).text).toContain("Pay £13.00");
+  expect(await tried(leeds)).toMatchObject({
+    offered: [{ price: pounds(300), postage: { price: pounds(500) } }],
+  });
   await shop.staff("shop.save_delivery", { ...method, freeFrom: pounds(1000) });
   const free = await review();
   expect(free.text).toContain("Pay £10.00");

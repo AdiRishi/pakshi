@@ -2,6 +2,8 @@ import { translation } from "@repo/definition/texts";
 
 const en = {
   "courier.askAgain": "These prices aren't there any more. Ask for them again.",
+  "courier.boxUsed":
+    "“{delivery}” gets its price for a box that you took away. Choose another box there first.",
   "courier.cancelThere": "Pakshi can't give a label of {title} back. Do that at {title}.",
   "courier.gone": "The site doesn't work with this courier any more.",
   "courier.moved": "The address of the order has changed since. Ask for the prices again.",
@@ -29,6 +31,8 @@ const en = {
 
 const fr = translation<typeof en>()({
   "courier.askAgain": "Ces prix ne sont plus disponibles. Demandez-les à nouveau.",
+  "courier.boxUsed":
+    "Le prix de « {delivery} » dépend d'un carton que vous retirez. Choisissez-y d'abord un autre carton.",
   "courier.cancelThere":
     "Pakshi ne peut pas annuler une étiquette de {title}. Faites-le chez {title}.",
   "courier.gone": "Le site ne travaille plus avec ce transporteur.",
