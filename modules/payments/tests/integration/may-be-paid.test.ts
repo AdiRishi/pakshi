@@ -20,10 +20,9 @@ async function goSilent(site: TestSite, page: string, pays: boolean) {
   await buyer.get(`${new URL(page).pathname}/back`);
 }
 
-/** Nora has a bill that is due on 12 March, and opens its page ten minutes before the reminder. */
-async function dueBill({ pays }: { pays: boolean }) {
-  const site = await openSite();
-  const { id, url } = await site.staff("money.ask", {
+/** Staff ask Nora for the hire of the hall, by 12 March. */
+const billNora = (site: TestSite) =>
+  site.staff("money.ask", {
     title: "Hall hire",
     amount: money(18_000),
     buyer: { name: "Nora", email: "nora@home.example" },
@@ -32,6 +31,11 @@ async function dueBill({ pays }: { pays: boolean }) {
     sends: true,
     once: "hall",
   });
+
+/** Nora has a bill that is due on 12 March, and opens its page ten minutes before the reminder. */
+async function dueBill({ pays }: { pays: boolean }) {
+  const site = await openSite();
+  const { id, url } = await billNora(site);
   await site.advanceTo(nine - 10 * minute);
   await goSilent(site, url, pays);
   await site.advanceTo(nine + 60 * minute);
@@ -184,9 +188,12 @@ it("keeps a subscriber's access while nobody knows whether they paid", async () 
   expect(await charged(site)).toEqual([1200, 1200]);
 });
 
-it("names the wrong amount instead of a silent bank, and still asks nobody to pay again", async () => {
+const has = { minorUnits: 500, currency: "GBP" };
+
+/** Asha owes £12.00 and pays, and the bank then has £5.00. First it says nothing for so many looks. */
+async function wrongAmount({ silentLooks }: { silentLooks: number }) {
   const site = await openSite({
-    bankIs: (bank) => ({ open: (asked) => bank.open({ ...asked, amount: money500 }) }),
+    bankIs: (bank) => ({ open: (asked) => bank.open({ ...asked, amount: has }) }),
   });
   const { id, url } = await browserOf(site, null, "guest-1").start({
     title: "Pottery class",
@@ -194,18 +201,83 @@ it("names the wrong amount instead of a silent bank, and still asks nobody to pa
     email: "asha@home.example",
   });
   await goSilent(site, url, true);
-  expect(await lookAt(site, id)).toMatchObject({ isUnsure: true });
+  const lookAgain = () => site.staff("money.look_again", { payment: id });
+  for (let looks = 1; looks < silentLooks; looks += 1) await lookAgain();
+  const before = await lookAt(site, id);
   await site.bank.feel({ answers: true });
-  await site.staff("money.look_again", { payment: id });
-  expect(await lookAt(site, id)).toMatchObject({
+  await lookAgain();
+  const [paid] = await site.bank.payments();
+  const cash = (checked?: boolean) =>
+    site.staff("money.record", {
+      payment: id,
+      way: "cash",
+      day: new Date(site.now()).toISOString().slice(0, 10),
+      buyer: null,
+      ...(checked !== undefined && { checked }),
+    });
+  return { site, id, cash, before, reference: paid?.reference ?? "" };
+}
+
+it("names the wrong amount in the place of a silent bank, however long that lasted", async () => {
+  const { site, id, before } = await wrongAmount({ silentLooks: 5 });
+  expect(before).toMatchObject({
+    isUnsure: true,
+    alerts: [{ words: expect.stringContaining("can't find out whether this was paid") }],
+  });
+  const now = await lookAt(site, id);
+  expect(now).toMatchObject({
     isUnsure: false,
     mayBePaid: true,
     link: null,
     attempts: [{ silentSince: null }],
-    alerts: [{ words: expect.stringContaining("Pretend has £5.00 for this") }],
   });
+  expect(now.alerts.map(({ words }) => words)).toEqual([
+    expect.stringContaining("Pretend has £5.00 for this"),
+  ]);
 });
-const money500 = { minorUnits: 500, currency: "GBP" };
+
+it("takes no cash while the bank has a wrong amount, and takes it once that went back", async () => {
+  const { site, id, cash, reference } = await wrongAmount({ silentLooks: 1 });
+  for (const checked of [undefined, true])
+    await expect(cash(checked)).rejects.toMatchObject({
+      code: "condition",
+      message: expect.stringContaining("Pretend has £5.00 for this"),
+    });
+  expect(await lookAt(site, id)).toMatchObject({ standing: "started", byHand: null });
+
+  await site.bank.takeBack(reference, "refund", 500);
+  await cash();
+  const paid = await lookAt(site, id);
+  expect(paid).toMatchObject({ standing: "paid", byHand: "cash", alerts: [] });
+  // Nobody had looked for a payment at a bank that said nothing.
+  expect(paid.story.at(-1)?.words).toBe("The money arrived.");
+  expect(paid.story.map(({ words }) => words).join(" ")).not.toContain("didn't answer");
+});
+
+it("takes the cash of a wrong amount that staff have dealt with, and invents no silence", async () => {
+  const { site, id, cash } = await wrongAmount({ silentLooks: 1 });
+  const { alerts } = await lookAt(site, id);
+  await site.staff("money.solved", { about: alerts[0]?.about ?? "" });
+  await cash();
+  const paid = await lookAt(site, id);
+  expect(paid).toMatchObject({ standing: "paid", byHand: "cash" });
+  expect(paid.story.map(({ words }) => words).join(" ")).not.toContain("didn't answer");
+});
+
+it("shows the link again without a word about silence once the bank says nobody has paid yet", async () => {
+  const site = await openSite();
+  const { id, url } = await browserOf(site, null, "guest-1").start({
+    title: "Pottery class",
+    amount: 1200,
+    email: "asha@home.example",
+  });
+  await goSilent(site, url, false);
+  for (let looks = 1; looks < 5; looks += 1) await site.staff("money.look_again", { payment: id });
+  expect(await lookAt(site, id)).toMatchObject({ link: null, alerts: [{}] });
+  await site.bank.feel({ answers: true });
+  await site.staff("money.look_again", { payment: id });
+  expect(await lookAt(site, id)).toMatchObject({ link: expect.any(String), alerts: [] });
+});
 
 it("shows the buyer of an order no way to pay while they may have paid it", async () => {
   const { site, sell } = await openMarket();

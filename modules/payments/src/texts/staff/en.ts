@@ -310,6 +310,8 @@ export const en = {
     "{staff} looked at {provider}, which didn't answer Pakshi, and found no payment there.",
   "did.money.look_again": "Asked the provider about {thing}",
   "record.uncounted": "The money for this has arrived already. Pakshi still has to write it down.",
+  "record.wrongAmount":
+    "{provider} has {has} for this, which isn't what was asked for. Give that back at {provider} first.",
   "record.over": "Nobody can pay this any more.",
   "record.needsBuyer": "The buyer has to choose something for this membership. Send them the link.",
   "record.unusable": "This can't be paid: {why}.",

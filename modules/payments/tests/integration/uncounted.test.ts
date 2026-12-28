@@ -66,7 +66,11 @@ it("doesn't call the bank silent once it has said that the money is there", asyn
   await site.bank.pay(asha.checkoutIn(await asha.agree(url)) ?? "");
   await site.bank.feel({ answers: false });
   await asha.get(`${new URL(url).pathname}/back`);
-  expect(await site.staff("money.payment", { id })).toMatchObject({ isUnsure: true });
+  for (let looks = 1; looks < 5; looks += 1) await site.staff("money.look_again", { payment: id });
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isUnsure: true,
+    alerts: [{ isUncounted: false }],
+  });
 
   await site.rows(fault);
   await site.bank.feel({ answers: true });

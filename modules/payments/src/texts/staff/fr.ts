@@ -326,6 +326,8 @@ export const fr = translation<typeof en>()({
     "{staff} a regardé chez {provider}, qui ne répondait pas à Pakshi, et n'y a trouvé aucun paiement.",
   "did.money.look_again": "A interrogé le prestataire au sujet de {thing}",
   "record.uncounted": "L'argent pour ceci est déjà arrivé. Pakshi doit encore l'enregistrer.",
+  "record.wrongAmount":
+    "{provider} a reçu {has} pour ceci, ce qui n'est pas le montant demandé. Remboursez d'abord cette somme chez {provider}.",
   "record.over": "Plus personne ne peut payer ceci.",
   "record.needsBuyer": "L'acheteur doit faire un choix pour cet abonnement. Envoyez-lui le lien.",
   "record.unusable": "Cela ne peut pas être payé : {why}.",

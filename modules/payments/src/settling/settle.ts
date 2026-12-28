@@ -195,6 +195,8 @@ export const close = Effect.fnUntraced(function* (attempt: Attempt) {
 
 /** Names the alert for money that arrived and that nothing could be done with. */
 const uncountedAlert = ({ id }: Pick<Attempt, "id">) => `uncounted:${id}`;
+/** Names the alert for a provider that doesn't say what became of an attempt. */
+const unclearAlert = ({ id }: Pick<Attempt, "id">) => `attempt:${id}`;
 
 /**
  * Does what follows from an answer. Money that is there and breaks something here must not get lost, so
@@ -221,11 +223,12 @@ const keepOpen = Effect.fnUntraced(function* ({ subscriptionId, paymentId }: Att
 });
 
 const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.Cause<unknown>) {
-  const { attempts, alertStaff } = yield* Books;
+  const { attempts, alertStaff, solved } = yield* Books;
   yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
   if (!(yield* attempts.isStill(attempt))) return null;
   yield* lookLater(attempt, { silentSince: null });
   yield* keepOpen(attempt);
+  yield* solved(unclearAlert(attempt));
   const amount = { minorUnits: attempt.amount, currency: attempt.currency };
   yield* alertStaff(
     uncountedAlert(attempt),
@@ -243,14 +246,15 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   const { payments, attempts, alertStaff, alertOnce, solved } = yield* Books;
   if (!(yield* attempts.isStill(attempt))) return null;
   const about = { payment: attempt.paymentId, subscription: attempt.subscriptionId };
-  const [troubleWith, wrongMoney] = [`attempt:${attempt.id}`, `wrong:${attempt.id}`];
+  const wrongMoney = `wrong:${attempt.id}`;
   if (heard.state === "unknown") {
     const silentSince = attempt.silentSince ?? (yield* Clock.currentTimeMillis);
     yield* lookLater(attempt, { silentSince });
     yield* keepOpen(attempt);
-    if (heard.alert) yield* alertStaff(troubleWith, about, heard.alert);
+    if (heard.alert) yield* alertStaff(unclearAlert(attempt), about, heard.alert);
     return "unknown";
   }
+  yield* solved(unclearAlert(attempt));
   if (heard.state === "wrong") {
     const asked = { minorUnits: attempt.amount, currency: attempt.currency };
     const { has, provider } = heard;
@@ -264,7 +268,6 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
       yield* lookLater(attempt, { silentSince: null }, attempt.expiresAt ?? Infinity);
     return "open";
   }
-  yield* solved(troubleWith);
   const payment = yield* payments.one(attempt.paymentId);
   if (heard.state === "paid") {
     const { reference, method } = heard;
