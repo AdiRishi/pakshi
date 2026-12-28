@@ -44,9 +44,8 @@ export const french: UiTexts = {
     saveBar: "Enregistrer cette page",
     discard: "Abandonner",
     hasChanges: "Vos modifications ne sont pas enregistrées.",
-    changedByOthers:
-      "Quelqu'un d'autre a modifié ce champ entre-temps. Si vous enregistrez, votre version reste.",
-    takeTheirs: "Prendre la sienne",
+    changedByOthers: "La valeur enregistrée a changé. Enregistrez pour garder votre modification.",
+    takeTheirs: "Utiliser la valeur enregistrée",
     showPassword: "Afficher le mot de passe",
     more: (label) => `${label} : un de plus`,
     less: (label) => `${label} : un de moins`,

@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useForm as useTanStackForm, useSelector } from "@tanstack/react-form";
+import { useLayoutEffect, useState } from "react";
 
 import { useUi } from "../app/context.ts";
 import { toError } from "../app/to-error.ts";
@@ -66,6 +67,16 @@ export interface Form<Values> extends FormHandle {
   readonly mistakeAt: (path: `${FieldName<Values>}.${string}`) => string | undefined;
 }
 
+interface Draft<Values> {
+  readonly edits: Partial<Values>;
+  /** What was stored when somebody began to change each field. */
+  readonly before: Partial<Values>;
+  /** An accepted save counts as stored until the page refreshes. */
+  readonly sent?: { readonly values: Values; readonly over: Values };
+  /** Edits that may already be stored, even though the reply was lost. */
+  readonly unconfirmed?: Partial<Values>;
+}
+
 const isEmpty = <Value>(value: Value) =>
   value === null ||
   value === undefined ||
@@ -96,29 +107,39 @@ export function useForm<Values extends object>({
   save,
 }: FormOptions<Values>): Form<Values> {
   const { texts, explain } = useUi();
-  const id = useId();
-  const [edits, setEdits] = useState<Partial<Values>>({});
-  // What was stored when somebody began to change a field.
-  const [before, setBefore] = useState<Partial<Values>>({});
-  // What was just saved counts as stored until the page has asked for it again.
-  const [sent, setSent] = useState<{ readonly values: Values; readonly over: Values }>();
-  const [refused, setRefused] = useState<Refused<Values>>({});
-  const [refusals, setRefusals] = useState(0);
-  const [isSaving, setIsSaving] = useState(false);
-
-  // The page has asked again. If a colleague puts the old value back later, that counts too.
-  const refreshed = sent && !isSame(sent.over, saved);
-  if (refreshed) setSent(undefined);
-
-  const stored = sent && !refreshed ? sent.values : saved;
+  const empty: Draft<Values> = { edits: {}, before: {} };
+  const draft = useTanStackForm({
+    defaultValues: empty,
+    // The page checks every section up front. A later section must send that exact snapshot.
+    onSubmit: ({ meta }: { meta: () => Promise<void> }) => meta(),
+  });
+  const { edits, before, sent, unconfirmed } = useSelector(draft.store, (state) => state.values);
+  const isSaving = useSelector(draft.store, (state) => state.isSubmitting);
+  const [refused, setRefused] = useState<Refused<Values> & { count: number }>({ count: 0 });
+  const accepted = sent && isSame(sent.over, saved) ? sent : undefined;
+  const stored = accepted?.values ?? saved;
   const values: Values = { ...stored, ...edits };
-  const latest = useLatest(values);
+  const latest = useLatest(stored);
+  const currentValues = (): Values => ({ ...latest.read(), ...draft.state.values.edits });
   const required = typeof needed === "function" ? needed(values) : needed;
   const editCount = Object.keys(edits).length;
-  const changes = pick(edits, (name) => !isSame(edits[name], stored[name]));
+  const changes = pick(edits, (name) => {
+    if (!isSame(edits[name], stored[name])) return true;
+    if (!unconfirmed || !(name in unconfirmed)) return false;
+    // An undo still needs saving until the page shows a newer value for this field.
+    return isSame(before[name], stored[name]) && !isSame(unconfirmed[name], edits[name]);
+  });
 
   // Until the save settles, even the old value can be a new edit.
-  if (!isSaving && editCount !== Object.keys(changes).length) setEdits(changes);
+  useLayoutEffect(() => {
+    if (!isSaving && (sent !== accepted || editCount !== Object.keys(changes).length)) {
+      const pending = unconfirmed && pick(unconfirmed, (name) => name in changes);
+      draft.reset(
+        { edits: changes, before, sent: accepted, unconfirmed: pending },
+        { keepDefaultValues: true },
+      );
+    }
+  }, [draft, changes, before, sent, accepted, editCount, isSaving, unconfirmed]);
 
   const findMistakes = () =>
     new Map([
@@ -130,44 +151,46 @@ export function useForm<Values extends object>({
   // Nobody hears about a mistake before they try to save, and from then on at every key.
   const mistakes = new Map([
     ...listMistakes(refused.mistakes),
-    ...(refusals ? findMistakes() : []),
+    ...(refused.count ? findMistakes() : []),
   ]);
   // A field that this form doesn't show can't say what is wrong with it.
   const elsewhere = [...mistakes].flatMap(([path, text]) => (headOf(path) in values ? [] : [text]));
 
   function change<Name extends FieldName<Values>>(name: Name, value: Values[Name]) {
-    if (!(name in edits)) setBefore((now) => ({ ...now, [name]: stored[name] }));
-    setEdits((now) => ({ ...now, [name]: value }));
+    if (!(name in edits)) {
+      draft.setFieldValue("before", (now) => ({ ...now, [name]: stored[name] }));
+    }
+    draft.setFieldValue("edits", (now) => ({ ...now, [name]: value }));
     setRefused((now) => ({
+      count: now.count,
       mistakes: pick(now.mistakes ?? {}, (path) => headOf(path) !== name),
     }));
   }
 
   function refuse(why: Refused<Values>) {
-    const current = latest.read();
+    const current = currentValues();
     const corrected = pick(values, (name) => !isSame(values[name], current[name]));
-    setRefused({
+    setRefused((now) => ({
+      count: now.count + 1,
       problem: why.problem,
       mistakes: pick(why.mistakes ?? {}, (path) => !(headOf(path) in corrected)),
-    });
-    setRefusals((now) => now + 1);
+    }));
   }
 
-  function discard() {
-    setEdits({});
-    setRefused({});
-    setRefusals(0);
+  function reset(next: Draft<Values>) {
+    draft.reset(next, { keepDefaultValues: true });
+    setRefused({ count: 0 });
   }
 
   return {
-    id,
+    id: draft.formId,
     values,
     change,
     hasChanges: editCount > 0,
     isSaving,
     isReceiving: false,
     problem: [refused.problem, ...elsewhere].filter(Boolean).join(" ") || undefined,
-    refusals,
+    refusals: refused.count,
     mistakeAt: (path) => mistakes.get(path),
     field: (name) => ({
       value: values[name],
@@ -185,34 +208,29 @@ export function useForm<Values extends object>({
       return false;
     },
     async send() {
-      // Another section may have saved first. Keep edits made since the page took its snapshot.
-      const current = latest.read();
-      setEdits((now) => ({ ...pick(current, (name) => name in changes), ...now }));
-      setIsSaving(true);
-      try {
-        const why = await save(values, changes);
-        if (why) {
-          refuse(why);
-          return false;
+      const current = currentValues();
+      const pending = pick(current, (name) => name in changes);
+      draft.setFieldValue("edits", (now) => ({ ...pending, ...now }));
+      let savedSuccessfully = false;
+      await draft.handleSubmit(async () => {
+        try {
+          const why = await save(values, changes);
+          if (why) return refuse(why);
+        } catch (thrown) {
+          draft.setFieldValue("unconfirmed", (now) => ({ ...changes, ...now }));
+          return refuse({ problem: explain(toError(thrown)) });
         }
-      } catch (thrown) {
-        refuse({ problem: explain(toError(thrown)) });
-        return false;
-      } finally {
-        setIsSaving(false);
-      }
-      setSent({ values, over: saved });
-      // Somebody may have typed on while it was being saved.
-      setEdits((now) => pick(now, (name) => !isSame(now[name], values[name])));
-      setBefore(values);
-      setRefused({});
-      setRefusals(0);
-      return true;
+        const now = draft.state.values.edits;
+        reset({
+          edits: pick(now, (name) => !isSame(now[name], values[name])),
+          before: values,
+          sent: { values, over: saved },
+        });
+        savedSuccessfully = true;
+      });
+      return savedSuccessfully;
     },
-    discard,
-    reset() {
-      discard();
-      setSent(undefined);
-    },
+    discard: () => reset({ ...empty, sent: accepted }),
+    reset: () => reset(empty),
   };
 }

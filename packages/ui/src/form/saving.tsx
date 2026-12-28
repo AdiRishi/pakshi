@@ -121,7 +121,7 @@ export function Saving({
   }, [all]);
   const saveAll = useCallback(() => {
     const waiting = all.filter((form) => isNew || form.hasChanges);
-    if (!waiting.length || isBusy) return;
+    if (!waiting.length || isBusy || isReceiving) return;
     if (waiting.map((form) => form.check()).includes(false)) return;
     const send = async () => {
       setIsBusy(true);
@@ -135,7 +135,7 @@ export function Saving({
       onSaved?.();
     };
     inBackground(asks ? askAndRun(asks, send) : send());
-  }, [all, isNew, isBusy, asks, done, texts, onSaved, goBackToForm]);
+  }, [all, isNew, isBusy, isReceiving, asks, done, texts, onSaved, goBackToForm]);
 
   // What publishes, sends or moves money needs a press on its button, and not only a key.
   const isSerious = needsPerson !== undefined;

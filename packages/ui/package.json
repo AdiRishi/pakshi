@@ -22,6 +22,7 @@
     "@fontsource-variable/inter": "catalog:",
     "@repo/addresses": "workspace:*",
     "@repo/definition": "workspace:*",
+    "@tanstack/react-form": "catalog:",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
     "clsx": "catalog:",
