@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { refused, type StripeApi } from "./api.ts";
+import { unanswered, refused, type StripeApi } from "./api.ts";
 import { ours, theirs } from "./currencies.ts";
 import { partsOf } from "./method.ts";
 import { PaymentIntent, PaymentMethod } from "./objects.ts";
@@ -18,7 +18,7 @@ function standingOf(charge: Charge, payment: typeof PaymentIntent.Type): ChargeS
   if (status === "succeeded" && latest_charge)
     return {
       state: "paid",
-      amount: ours(payment.amount, payment.currency.toUpperCase()),
+      amount: ours(payment.amount_received, payment.currency.toUpperCase()),
       at: new Date(latest_charge.created * 1000),
       reference: payment.id,
       method: charge.method,
@@ -112,9 +112,17 @@ export function charges(api: StripeApi) {
           `payment_methods/${partsOf(method).method}/detach`,
           Schema.Struct({ id: Schema.String }),
         )
-        // Stripe has forgotten it already.
         .pipe(
-          Effect.catchTag("StripeDeclined", () => Effect.void),
+          Effect.catchTag("StripeDeclined", (error) =>
+            error.missing
+              ? Effect.void
+              : isGone(partsOf(method).method).pipe(
+                  Effect.filterOrFail(
+                    (gone) => gone,
+                    () => unanswered(error),
+                  ),
+                ),
+          ),
           Effect.asVoid,
         ),
     ),

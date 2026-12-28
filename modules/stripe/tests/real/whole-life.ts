@@ -159,23 +159,31 @@ async function membership() {
   assert.deepEqual(await run(provider.refund(refund)), refunded);
   await stripe("POST", "refunds", { payment_intent: reference, amount: "300" });
   const taken = await run(provider.takenBack(reference));
-  assert.deepEqual(new Set(taken.map(({ amount }) => amount.minorUnits)), new Set([300, 500]));
+  assert.deepEqual(taken.map(({ amount }) => amount.minorUnits).sort(), [300, 500]);
   assert.ok(taken.some(({ id }) => id === refund.id));
   say("£5 refunded twice, and £3 in Stripe's dashboard", "£5 and £3 went back");
   assert.ok(provider.history);
   const { paid, takenBack } = await run(provider.history(new Date(started - 60_000)));
   assert.ok(takenBack.includes(reference));
   assert.deepEqual(
-    paid.filter(({ id }) => id === checkout.id || id === charge.id),
-    [
-      {
-        id: checkout.id,
-        reference: first.reference,
-        amount: checkout.amount,
-        email: checkout.buyer.email,
-      },
-      { id: charge.id, reference: null, amount: charge.amount, email: null },
-    ],
+    paid.find(({ id }) => id === checkout.id),
+    {
+      id: checkout.id,
+      reference: first.reference,
+      payment: reference,
+      amount: checkout.amount,
+      email: checkout.buyer.email,
+    },
+  );
+  assert.deepEqual(
+    paid.find(({ id }) => id === charge.id),
+    {
+      id: charge.id,
+      reference: null,
+      payment: renewal.reference,
+      amount: charge.amount,
+      email: null,
+    },
   );
   say("what happened since this began", "both payments, and that some money went back");
   const tooMuch = {
@@ -255,24 +263,27 @@ async function closing() {
 }
 
 async function currencies() {
-  const opened = await Promise.all(
-    [
-      ["ISK", 500],
-      ["UGX", 5000],
-      ["HUF", 50_000],
-      ["JPY", 500],
-      ["IDR", 5_000_000],
-      ["MGA", 5000],
-    ].map(async ([currency, minorUnits]) => {
-      const amount = { currency: String(currency), minorUnits: Number(minorUnits) };
-      const checkout = checkoutOf({ amount, lines: [{ title: "Printed map", amount }] });
-      const { entrance } = await run(provider.open(checkout));
-      const session = entrance.kind === "redirect" && /cs_test_\w+/u.exec(entrance.url)?.[0];
-      const { amount_total } = Total(await stripe("GET", `checkout/sessions/${session}`));
-      await run(provider.close(checkout));
-      return `${minorUnits} ${currency} = ${amount_total}`;
-    }),
-  );
+  const opened = [];
+  for (const [currency, minorUnits, expected] of [
+    ["ISK", 500, 50000],
+    ["UGX", 5000, 500000],
+    ["HUF", 50_000, 50_000],
+    ["JPY", 500, 500],
+    ["IDR", 5_000_000, 5_000_000],
+    ["MGA", 5000, 5000],
+  ] as const) {
+    const amount = { currency, minorUnits };
+    const checkout = checkoutOf({ amount, lines: [{ title: "Printed map", amount }] });
+    const { reference } = await run(provider.open(checkout));
+    assert.ok(reference);
+    try {
+      const { amount_total } = Total(await stripe("GET", `checkout/sessions/${reference}`));
+      assert.equal(amount_total, expected);
+      opened.push(`${minorUnits} ${currency} = ${amount_total}`);
+    } finally {
+      await run(provider.close({ ...checkout, reference }));
+    }
+  }
   say("what Stripe calls our amounts", opened.join(", "));
   const amount = { minorUnits: 10, currency: "GBP" };
   const little = checkoutOf({ amount, lines: [{ title: "Pin", amount }] });
@@ -291,27 +302,35 @@ async function keys() {
 async function notices() {
   const url = `https://walks.example/pakshi/payments/${crypto.randomUUID()}`;
   const before = `${url}/before`;
+  const endpoints = new Set<string>();
   const connect = async (to: string, last: Webhook | null) => {
     const made = await run(provider.webhooks.connect(to, last));
     assert.ok(made);
+    endpoints.add(made.id);
     return made;
   };
-  const first = await connect(before, null);
-  assert.deepEqual(await connect(url, first), { ...first, url });
-  const { id } = await connect(url, null);
-  const ours = async () => {
-    const { data } = Many(await stripe("GET", "webhook_endpoints?limit=100"));
-    return data.filter((endpoint) => endpoint.url?.startsWith(url)).map((endpoint) => endpoint.url);
-  };
-  assert.deepEqual(await ours(), [url]);
-  await run(provider.webhooks.disconnect(id));
-  await run(provider.webhooks.disconnect(id));
-  assert.deepEqual(await ours(), []);
-  say("three deployments and a new address", "one webhook, and none at the end");
+  try {
+    const first = await connect(before, null);
+    assert.deepEqual(await connect(url, first), { ...first, url });
+    const { id } = await connect(url, null);
+    const ours = async () => {
+      const { data } = Many(await stripe("GET", "webhook_endpoints?limit=100"));
+      return data
+        .filter((endpoint) => endpoint.url?.startsWith(url))
+        .map((endpoint) => endpoint.url);
+    };
+    assert.deepEqual(await ours(), [url]);
+    await run(provider.webhooks.disconnect(id));
+    await run(provider.webhooks.disconnect(id));
+    assert.deepEqual(await ours(), []);
+    say("three deployments and a new address", "one webhook, and none at the end");
+  } finally {
+    for (const id of endpoints) await run(provider.webhooks.disconnect(id));
+  }
 }
 
 try {
-  await Promise.all([
+  const results = await Promise.allSettled([
     membership(),
     declines(),
     onlySaving(),
@@ -321,6 +340,7 @@ try {
     keys(),
     notices(),
   ]);
+  for (const result of results) if (result.status === "rejected") throw result.reason;
   say("done", "everything as expected");
 } finally {
   await Promise.all([...customers].map((customer) => stripe("DELETE", `customers/${customer}`)));

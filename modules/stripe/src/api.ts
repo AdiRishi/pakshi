@@ -19,13 +19,14 @@ export class StripeDeclined extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/stripe/StripeDeclined")("StripeDeclined", {
   message: Schema.String,
+  missing: Schema.Boolean,
   /** The payment that Stripe made and that the bank then declined. */
   payment: Schema.NullOr(Schema.String),
 }) {}
 
 export const refused = ({ message }: StripeDeclined) => new ProviderRefused({ message });
 /** For a question that changes nothing, a no is only a missing answer. */
-const unanswered = ({ message }: StripeDeclined) =>
+export const unanswered = ({ message }: StripeDeclined) =>
   new ProviderUnclear({ message, keyRefused: false });
 
 type Answers = Schema.ConstraintDecoder<unknown>;
@@ -54,7 +55,11 @@ export function stripeApi(secretKey: Redacted.Redacted) {
     // The first question with this name was another one, and may have been answered with a yes.
     if (type === "idempotency_error" || type === "api_error")
       return yield* new ProviderUnclear({ message: says, keyRefused: false });
-    return yield* new StripeDeclined({ message: says, payment: payment_intent?.id ?? null });
+    return yield* new StripeDeclined({
+      message: says,
+      missing: code === "resource_missing",
+      payment: payment_intent?.id ?? null,
+    });
   });
 
   const get = <S extends Answers>(path: string, schema: S, query: Fields = {}) =>

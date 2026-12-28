@@ -31,7 +31,9 @@ providerCases(
     currency: "GBP",
     // From https://docs.stripe.com/currencies#special-cases and the lists around it.
     amounts: [
-      { currency: "GBP", minorUnits: 1999, asked: "1999" },
+      { currency: "GBP", minorUnits: 6600, asked: "6600" },
+      { currency: "AUD", minorUnits: 11000, asked: "11000" },
+      { currency: "USD", minorUnits: 11055, asked: "11055" },
       { currency: "JPY", minorUnits: 500, asked: "500" },
       { currency: "ISK", minorUnits: 5, asked: "500" },
       { currency: "UGX", minorUnits: 5, asked: "500" },
@@ -114,6 +116,23 @@ it("takes the right sum for a basket with a discount, which Stripe has no line f
   expect(stripe.amountOf(checkout.id)).toBe("2000");
 });
 
+it("reports the amount actually captured and rejects a different checkout's session", async () => {
+  const company = new PretendStripe();
+  const { run, fail } = new Connection(company);
+  const provider = withKey(key);
+  const checkout = checkoutOf("GBP");
+  const { reference } = await run(provider.open(checkout));
+  company.pay(checkout.id);
+  company.intents[0]!.amount_received = 1300;
+  expect(await run(provider.look({ ...checkout, reference }))).toMatchObject({
+    state: "paid",
+    amount: { minorUnits: 1300, currency: "GBP" },
+  });
+  expect(await fail(provider.look(checkoutOf("GBP", { reference })))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+});
+
 it("charges the saved card once, also when it is asked again after Stripe forgot the name", async () => {
   const { stripe, provider, run, method } = await member();
   expect(method.label).toBe("Visa 4242");
@@ -147,7 +166,7 @@ it.each([
   expect(await run(provider.lookCharge(charge))).toMatchObject({ state });
 });
 
-it("refunds once, and lists what went back from the dashboard and through the bank", async () => {
+it("recovers the same partial refund after key expiry and tracks a later bank refusal", async () => {
   const { stripe, provider, run, fail, payment } = await member();
   const refund = { id: crypto.randomUUID(), payment, amount: { minorUnits: 500, currency: "GBP" } };
   expect(await run(provider.refund(refund))).toEqual({
@@ -161,9 +180,20 @@ it("refunds once, and lists what went back from the dashboard and through the ba
     amount: refund.amount,
     at: now,
   });
-  const tooMuch = { ...refund, id: "another", amount: { minorUnits: 9000, currency: "GBP" } };
+  expect(stripe.refunds).toHaveLength(1);
+  const tooMuch = { ...refund, id: "another", amount: { minorUnits: 1600, currency: "GBP" } };
   expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
 
+  stripe.refunds[0]!.status = "pending";
+  expect(await run(provider.lookRefund(refund))).toEqual({ state: "processing" });
+  stripe.refunds[0]!.status = "failed";
+  expect(await run(provider.lookRefund(refund))).toMatchObject({ state: "failed" });
+  expect(await run(provider.takenBack(payment))).toEqual([]);
+});
+
+it("keeps each dashboard refund and bank dispute across pages", async () => {
+  const { stripe, provider, run, payment } = await member();
+  stripe.pageSize = 2;
   const created = now.getTime() / 1000;
   const more = { payment_intent: payment, amount: 300, currency: "gbp", created };
   stripe.refunds.push({ ...more, id: "re_dashboard", status: "succeeded", metadata: {} });
@@ -171,15 +201,14 @@ it("refunds once, and lists what went back from the dashboard and through the ba
     stripe.disputes.push({ ...more, id: `du_${status}`, status });
   const taken = await run(provider.takenBack(payment));
   expect(
-    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided])),
+    taken.map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided]).sort(),
   ).toEqual(
-    new Set([
-      [refund.id, "refund", 500, null],
+    [
       ["re_dashboard", "refund", 300, null],
       ["du_needs_response", "dispute", 300, null],
       ["du_won", "dispute", 300, "won"],
       ["du_lost", "dispute", 300, "lost"],
-    ]),
+    ].sort(),
   );
 });
 
@@ -214,27 +243,42 @@ it("has one webhook for a site, also after its address changed, and takes it awa
 
   const first = await connect("https://walks.workers.dev/notices", null);
   const url = "https://walks.example/notices";
+  stripe.webhooks.set("we_owner", {
+    id: "we_owner",
+    url,
+    status: "enabled",
+    description: "Accounting",
+    api_version: "2025-10-29.clover",
+  });
   const moved = await connect(url, first);
-  expect(urls()).toEqual([theirs, url]);
+  expect(urls()).toEqual([theirs, url, url]);
   // Stripe never tells the secret again, so losing it here would lose every notice.
   expect(Redacted.value(moved.secret)).toBe(Redacted.value(first.secret));
 
   // An older database has forgotten it.
   const { id } = await connect(url, null);
+  expect(urls()).toEqual([theirs, url, url]);
+  await run(webhooks.disconnect(id));
+  await run(webhooks.disconnect(id));
   expect(urls()).toEqual([theirs, url]);
-  await run(webhooks.disconnect(id));
-  await run(webhooks.disconnect(id));
-  expect(urls()).toEqual([theirs]);
+  expect(stripe.webhooks.has("we_owner")).toBe(true);
 });
 
 it("says what was in each payout that Stripe made by itself", async () => {
   const company = new PretendStripe();
   const connection = new Connection(company);
-  const arrives = Date.parse("2027-03-12T00:00:00Z") / 1000;
+  const arrives = Date.parse("2026-12-23T00:00:00Z") / 1000;
+  company.pageSize = 2;
+  const paid = {
+    status: "paid",
+    reconciliation_status: "completed",
+    arrival_date: arrives,
+    automatic: true,
+  };
   const line = { currency: "gbp", description: null, fee: 0 };
   company.payouts.push(
     {
-      payout: { id: "po_1", arrival_date: arrives, automatic: true },
+      payout: { ...paid, id: "po_1" },
       had: [
         {
           ...line,
@@ -273,13 +317,15 @@ it("says what was in each payout that Stripe made by itself", async () => {
         },
       ],
     },
-    { payout: { id: "po_2", arrival_date: arrives, automatic: false }, had: [] },
+    { payout: { ...paid, id: "po_2", automatic: false }, had: [{ id: "ignored" }] },
+    { payout: { ...paid, id: "po_failed", status: "failed" }, had: [{ id: "ignored" }] },
   );
   const { payouts } = withKey(key);
   expect(payouts).not.toBeNull();
   if (!payouts) return;
-  const { settled } = await connection.run(payouts({ since: now, beyond: now }));
-  const payout = { id: "po_1", at: "2027-03-12" };
+  const since = new Date("2026-12-20");
+  const { settled } = await connection.run(payouts({ since, beyond: since }));
+  const payout = { id: "po_1", at: "2026-12-23" };
   expect(settled).toMatchObject([
     {
       kind: "payment",
@@ -299,21 +345,57 @@ it("says what was in each payout that Stripe made by itself", async () => {
 it("gets further with each reading, however many payouts there are a day", async () => {
   const company = new PretendStripe();
   const connection = new Connection(company);
-  const dayOf = (days: number) => Date.parse("2027-01-01T00:00:00Z") + days * 86_400_000;
-  for (let number = 0; number < 60; number += 1)
+  company.pageSize = 4;
+  const since = new Date("2026-12-18");
+  for (let number = 0; number < 18; number += 1)
     company.payouts.push({
       payout: {
         id: `po_${number}`,
-        arrival_date: dayOf(Math.floor(number / 6)) / 1000,
+        arrival_date: since.getTime() / 1000 + Math.floor(number / 3) * 86400,
         automatic: true,
+        status: "paid",
+        reconciliation_status: "completed",
       },
-      had: [],
+      had: [
+        {
+          id: `txn_${number}`,
+          currency: "gbp",
+          description: null,
+          fee: 0,
+          type: "adjustment",
+          amount: 100,
+          source: null,
+        },
+      ],
     });
   const { payouts } = withKey(key);
   if (!payouts) throw new Error("Stripe can say what it paid out.");
-  const beyond = new Date(dayOf(3));
-  const { until } = await connection.run(payouts({ since: new Date(dayOf(0)), beyond }));
-  expect(until).toEqual(new Date(dayOf(4)));
+  const first = await connection.run(payouts({ since, beyond: since }));
+  const next = await connection.run(payouts({ since: first.until, beyond: first.until }));
+  expect(next.until).toEqual(now);
+  const movements = new Set([...first.settled, ...next.settled].map(({ id }) => id));
+  expect(movements.size).toBe(18);
+  expect(next.settled.map(({ id }) => id)).not.toContain("txn_0");
+});
+
+it("keeps a payout unresolved until Stripe has reconciled its transactions", async () => {
+  const company = new PretendStripe();
+  const since = new Date("2026-12-18");
+  company.payouts.push({
+    payout: {
+      id: "po_wait",
+      arrival_date: since.getTime() / 1000,
+      automatic: true,
+      status: "paid",
+      reconciliation_status: "in_progress",
+    },
+    had: [],
+  });
+  const { payouts } = withKey(key);
+  if (!payouts) throw new Error("Expected payouts");
+  expect(await new Connection(company).fail(payouts({ since, beyond: since }))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
 });
 
 it("preserves the quoted time in Stripe history even beside malformed metadata", async () => {

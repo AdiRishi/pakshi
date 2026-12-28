@@ -22,7 +22,7 @@ export const PaymentMethod = Schema.Struct({
 export const PaymentIntent = Schema.Struct({
   id: Schema.String,
   status: Schema.String,
-  amount: Schema.Int,
+  amount_received: Schema.Int,
   currency: Schema.String,
   metadata: Names,
   latest_charge: Schema.NullOr(Schema.Struct({ created: Schema.Int })),
@@ -31,6 +31,7 @@ export const PaymentIntent = Schema.Struct({
 
 /** With everything expanded that has fields here. */
 export const CheckoutSession = Schema.Struct({
+  metadata: Names,
   id: Schema.String,
   status: Schema.NullOr(Schema.Literals(["open", "complete", "expired"])),
   url: Schema.NullOr(Schema.String),
@@ -63,6 +64,7 @@ export const ListedSession = Schema.Struct({
 });
 
 export const ListedPayment = Schema.Struct({
+  amount_received: Schema.Int,
   id: Schema.String,
   status: Schema.String,
   amount: Schema.Int,
@@ -96,6 +98,7 @@ export const Dispute = Schema.Struct({
 export const Account = Schema.Struct({ id: Schema.String });
 
 export const WebhookEndpoint = Schema.Struct({
+  description: Schema.NullOr(Schema.String),
   id: Schema.String,
   url: Schema.String,
   status: Schema.String,
@@ -130,6 +133,7 @@ export const reasonIn = (text: string) =>
 export const Payout = Schema.Struct({
   id: Schema.String,
   arrival_date: Schema.Int,
+  reconciliation_status: Schema.String,
   /** Stripe only knows what was in a payout that it made by itself. */
   automatic: Schema.Boolean,
 });

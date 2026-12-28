@@ -1,4 +1,4 @@
-import type { Payouts, Settled } from "@repo/payments/provider";
+import { ProviderUnclear, type Payouts, type Settled } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -59,6 +59,11 @@ export const payouts = (api: StripeApi) =>
           index >= mostAtOnce - 1 && arrival_date * 1000 > beyond.getTime(),
       )?.arrival_date ?? Infinity;
     const next = automatic.filter(({ arrival_date }) => arrival_date <= last);
+    if (next.some(({ reconciliation_status }) => reconciliation_status !== "completed"))
+      return yield* new ProviderUnclear({
+        message: "Stripe has not reconciled all automatic payouts yet.",
+        keyRefused: false,
+      });
     const settled = yield* Effect.forEach(next, (payout) =>
       api
         .list("balance_transactions", BalanceTransaction, {

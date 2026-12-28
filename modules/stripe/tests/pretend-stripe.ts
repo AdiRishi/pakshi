@@ -22,6 +22,7 @@ interface Item {
 interface Payment extends Item {
   status: string;
   readonly amount: number;
+  amount_received: number;
   readonly currency: string;
   readonly customer: string | null;
   readonly payment_method: string;
@@ -40,7 +41,7 @@ interface Refund extends Item {
   readonly payment_intent: string;
   readonly amount: number;
   readonly currency: string;
-  readonly status: string;
+  status: string;
 }
 
 const seconds = now.getTime() / 1000;
@@ -59,10 +60,14 @@ export class PretendStripe implements PretendCompany {
   readonly sessions: Session[] = [];
   readonly intents: Payment[] = [];
   readonly refunds: Refund[] = [];
-  readonly disputes: object[] = [];
+  readonly disputes: { id: string; [key: string]: unknown }[] = [];
+  pageSize = 100;
   /** The address that each customer has now. */
   readonly emails = new Map<string, string>();
-  readonly webhooks = new Map<string, { id: string; url: string; api_version: string }>();
+  readonly webhooks = new Map<
+    string,
+    { id: string; url: string; api_version: string; status: string; description: string | null }
+  >();
   /** How the bank answers the next charge without the buyer. */
   declineCode: string | null = null;
   /** Stripe may forget the names of questions after a day. */
@@ -102,12 +107,14 @@ export class PretendStripe implements PretendCompany {
   /** https://docs.stripe.com/api/webhook_endpoints */
   #webhook(method: string, id: string | undefined, form: URLSearchParams) {
     const known = id === undefined ? undefined : this.webhooks.get(id);
-    if (id !== undefined && !known) return no(404, "invalid_request_error");
+    if (id !== undefined && !known)
+      return no(404, "invalid_request_error", { code: "resource_missing" });
     if (method === "GET")
       return Response.json({ data: [...this.webhooks.values()], has_more: false });
     if (method === "DELETE") return Response.json({ deleted: this.webhooks.delete(id ?? "") });
     const webhook = {
       status: "enabled",
+      description: form.get("description"),
       api_version: form.get("api_version") ?? "",
       ...(known ?? this.#item("we", new Map())),
       url: form.get("url") ?? "",
@@ -117,19 +124,39 @@ export class PretendStripe implements PretendCompany {
   }
 
   /** What each payout had in it, for the tests that write them. */
-  readonly payouts: { readonly payout: object; readonly had: readonly object[] }[] = [];
+  readonly payouts: {
+    readonly payout: {
+      id: string;
+      arrival_date: number;
+      automatic: boolean;
+      status: string;
+      reconciliation_status: string;
+    };
+    readonly had: readonly { id: string; [key: string]: unknown }[];
+  }[] = [];
 
   #read(path: string, query: URLSearchParams) {
     const [kind, id, second] = path.split("/");
-    if (kind === "payouts")
-      return Response.json({ data: this.payouts.map(({ payout }) => payout), has_more: false });
-    if (kind === "balance_transactions") {
-      const isAsked = ({ payout }: { readonly payout: object }) =>
-        Object.entries(payout).some(
-          ([name, value]) => name === "id" && value === query.get("payout"),
-        );
-      return Response.json({ data: this.payouts.find(isAsked)?.had ?? [], has_more: false });
+    const page = (items: readonly { id: string }[]) => {
+      const start = items.findIndex((item) => item.id === query.get("starting_after")) + 1;
+      const end = start + Math.min(this.pageSize, Number(query.get("limit") ?? 10));
+      return Response.json({ data: items.slice(start, end), has_more: end < items.length });
+    };
+    if (kind === "payouts") {
+      const first = Number(query.get("arrival_date[gte]"));
+      return page(
+        this.payouts
+          .map(({ payout }) => payout)
+          .filter(
+            (payout) =>
+              payout.arrival_date >= first &&
+              (!query.has("status") || payout.status === query.get("status")),
+          )
+          .toReversed(),
+      );
     }
+    if (kind === "balance_transactions")
+      return page(this.payouts.find(({ payout }) => payout.id === query.get("payout"))?.had ?? []);
     if (kind === "account") return Response.json({ id: account });
     if (kind === "checkout" && second !== undefined) {
       const session = this.sessions.find((one) => one.id === second);
@@ -160,7 +187,7 @@ export class PretendStripe implements PretendCompany {
           : kind === "refunds"
             ? of(this.refunds, "payment_intent")
             : of(this.disputes, "payment_intent");
-    return Response.json({ data: all.toReversed(), has_more: false });
+    return page(all.toReversed());
   }
 
   #expanded(session: Session) {
@@ -207,6 +234,7 @@ export class PretendStripe implements PretendCompany {
         ...this.#item("pi", form),
         status: code ? "requires_payment_method" : "succeeded",
         amount: Number(form.get("amount")),
+        amount_received: code ? 0 : Number(form.get("amount")),
         currency: form.get("currency") ?? "",
         customer: form.get("customer") ?? null,
         payment_method: form.get("payment_method") ?? "",
@@ -221,7 +249,11 @@ export class PretendStripe implements PretendCompany {
     if (kind === "refunds") {
       const payment = this.intents.find((one) => one.id === form.get("payment_intent"));
       const amount = Number(form.get("amount"));
-      if (!payment || amount > payment.amount) return no(400, "invalid_request_error");
+      const returned = this.refunds
+        .filter((one) => one.payment_intent === payment?.id && one.status !== "failed")
+        .reduce((total, one) => total + one.amount, 0);
+      if (!payment || amount + returned > payment.amount_received)
+        return no(400, "invalid_request_error");
       const refund: Refund = {
         ...this.#item("re", form),
         payment_intent: payment.id,
@@ -249,6 +281,7 @@ export class PretendStripe implements PretendCompany {
       ...this.#item("pi", new Map()),
       status: "succeeded",
       amount: session.amount_total ?? 0,
+      amount_received: session.amount_total ?? 0,
       currency: session.currency,
       customer: saved ? "cus_1" : null,
       payment_method: "pm_1",
@@ -262,7 +295,10 @@ export class PretendStripe implements PretendCompany {
   /** A bank debit, which takes days. */
   readonly payLater = (checkout: string) => {
     const isPaid = this.pay(checkout);
-    Object.assign(this.#session(checkout)?.payment ?? {}, { status: "processing" });
+    Object.assign(this.#session(checkout)?.payment ?? {}, {
+      status: "processing",
+      amount_received: 0,
+    });
     return isPaid;
   };
 
