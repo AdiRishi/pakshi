@@ -10,10 +10,15 @@ import { Books } from "../books/books.ts";
 import { isBoughtAgain, openPaymentsOf } from "../books/in-parts.ts";
 import { mayBePaid } from "../books/may-be-paid.ts";
 import type { Subscription } from "../books/rows.ts";
-import { endsUnpaid, shownRenewal, stepOf, waitsForKeys } from "../renewing/calendar.ts";
+import {
+  endsUnpaid,
+  isDueAtProvider,
+  shownRenewal,
+  stepOf,
+  waitsForKeys,
+} from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
 import { endOfPlan, isBeingPaid } from "../renewing/next-payment.ts";
-import { isUnread } from "../renewing/unsettled.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { settle } from "../settling/settle.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
@@ -70,7 +75,8 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const held = renewal.kind === "held";
   const open = yield* openPaymentsOf(one);
   const perhapsPaid = yield* mayBePaid(open.map(({ id }) => id));
-  const isUnsettled = perhapsPaid.size > 0 || (yield* isUnread(one));
+  const isUnsettled =
+    perhapsPaid.size > 0 || (renewal.kind !== "stopping" && isDueAtProvider(one, now));
   const due = open.filter(
     ({ id, bill }) => !perhapsPaid.has(id) && ((renews && !held && !hasNoKeys) || bill !== null),
   );

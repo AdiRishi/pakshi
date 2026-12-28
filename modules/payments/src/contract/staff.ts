@@ -172,6 +172,8 @@ const Alerts = Schema.Array(
     payout: Text,
     /** A payout failed that was never in the books, so `money.payouts` doesn't have it. */
     isLostPayout: Schema.Boolean,
+    /** `money.solved` takes it off the list. If not, it stays until what it is about is settled. */
+    canSolve: Schema.Boolean,
     /** A restored refund or a payment taken by hand needs staff verification instead of a retry. */
     canTryAgain: Schema.Boolean,
     /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */
@@ -714,7 +716,7 @@ export const money = contract("money", {
       reads: true,
     }),
     solved: operation({
-      says: "Marks an alert as dealt with. If somebody had to decide about money, it stays as it is.",
+      says: "Marks an alert as dealt with, if it says `canSolve`. If somebody had to decide about money, that stays as it is.",
       input: { about: Schema.String },
       output: Schema.Void,
       who: recording,

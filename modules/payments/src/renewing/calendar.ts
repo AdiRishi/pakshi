@@ -95,6 +95,12 @@ export const stepOf = (
   });
 };
 
+/** The day of the provider's own charge has come, and it isn't known here how that went. */
+export const isDueAtProvider = (
+  one: Pick<Subscription, "scheduleCheck" | "failedAt" | "paidUntil">,
+  now: number,
+) => one.scheduleCheck !== null && one.failedAt === null && now >= one.paidUntil;
+
 /** Later than anybody decides. `null` would mean that they own it for good. */
 const undecided = Date.UTC(9999, 0);
 

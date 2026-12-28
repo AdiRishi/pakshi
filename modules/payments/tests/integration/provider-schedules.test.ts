@@ -231,6 +231,48 @@ it("says on both pages that the month may be paid, and never names a charge in t
   expect(await page()).not.toContain(mayBePaid);
 });
 
+it("says that a charge is pending while the provider works on it, until it says how it went", async () => {
+  const { site, asha, bank, join } = await openScheduledSchool();
+  const { id, manageUrl } = await join();
+  const look = async () => {
+    const { next, access, alerts } = await site.staff("money.membership", { id });
+    return { next, access, alerts, text: (await asha.get(manageUrl)).text };
+  };
+  bank.payments.set(april, { state: "processing" });
+  await site.advanceTo(april - 60_000);
+  expect((await look()).next).toEqual({ what: "collect", at: april, by: "provider" });
+
+  await site.advanceTo(april + 2 * day);
+  const access = { state: "open", until: april + 7 * day, unlessPaid: true };
+  const pending = await look();
+  expect(pending).toMatchObject({
+    next: { what: "find_out", at: null, by: "pakshi" },
+    access,
+    alerts: [],
+    text: expect.stringContaining(mayBePaid),
+  });
+  expect(pending.text).not.toMatch(/will be charged on|Pay £/u);
+
+  bank.payments.set(april, { state: "retrying" });
+  await site.advance(day);
+  const failed = await look();
+  expect(failed).toMatchObject({
+    next: { what: "collect_again", at: april + 7 * day, by: "provider" },
+    access,
+    text: expect.stringContaining("We'll try Pretend 4242 again"),
+  });
+  expect(failed.text).not.toContain(mayBePaid);
+
+  bank.payments.set(april, paid);
+  await site.advance(day);
+  const recovered = await look();
+  expect(recovered).toMatchObject({
+    next: { what: "collect", at: may, by: "provider" },
+    text: expect.stringContaining("will be charged on 10 May 2027"),
+  });
+  expect(recovered.text).not.toContain(mayBePaid);
+});
+
 it("names a charge that is known to have failed, also when nobody can read the provider again", async () => {
   const { site, bank, plan, page } = await unreadable();
   bank.payments.set(april, { state: "retrying" });
@@ -261,10 +303,11 @@ it("keeps the alert of a provider that nobody can read until it answers, and tel
   bank.payments.set(april, paid);
   await site.advanceTo(april + 2 * day);
   const { alerts } = await plan();
+  expect(alerts).toMatchObject([{ canSolve: false }]);
   const about = alerts[0]?.about ?? "";
   await expect(site.staff("money.solved", { about })).rejects.toMatchObject({
     code: "condition",
-    message: expect.stringContaining("goes away by itself once the provider has answered"),
+    message: expect.stringContaining("stays here until it is clear"),
   });
   expect((await plan()).alerts).toEqual(alerts);
   expect(await shown()).toEqual({ state: "open", until: april + 30 * day, unlessPaid: true });

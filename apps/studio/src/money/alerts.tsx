@@ -53,6 +53,7 @@ export function AllAlerts() {
       payout: null,
       title: `${title}, ${nameOf(buyer)}`,
       words: unsure,
+      canSolve: false,
     })),
     ...alerts,
   ];
@@ -70,7 +71,7 @@ export function AllAlerts() {
     >
       <ul aria-label={text.alerts} className="border-border divide-border divide-y border-y">
         {shown.map((alert) => {
-          const { about, payment, subscription, payout, title, words: says } = alert;
+          const { payment, subscription, payout, title, words: says } = alert;
           const link =
             payment !== null ? (
               <Link to="/payments/$id" params={{ id: payment }} />
@@ -80,14 +81,14 @@ export function AllAlerts() {
               <Link to="/payments/payouts/$id" params={{ id: payout }} />
             ) : undefined;
           return (
-            <li key={about} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-2.5">
+            <li key={alert.about} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-2.5">
               <div className="min-w-0 flex-1 basis-64 text-pretty wrap-anywhere">
                 {link && <TextLink link={link}>{title || says}</TextLink>}
                 {!link && title && <p className="font-semibold">{title}</p>}
                 {(title || !link) && <p>{says}</p>}
               </div>
               {/* What isn't about a payment has no page of its own, so it is settled here. */}
-              {!link && solve(about).map((action) => <Button key={action.label} {...action} />)}
+              {!link && solve(alert).map((action) => <Button key={action.label} {...action} />)}
             </li>
           );
         })}
@@ -151,21 +152,21 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
     if (asksWhichRefund) {
       if (!canRefund) return [];
       return heldRefund
-        ? [settle("verifyEarlier", text.earlier), ...solve(about, text.newer)]
+        ? [settle("verifyEarlier", text.earlier), ...solve(alert, text.newer)]
         : [
             settle(canTryAgain ? "wasMarked" : "verifyMarked", text.wasMarked),
-            ...solve(about, text.wasOther),
+            ...solve(alert, text.wasOther),
           ];
     }
     if (isUncounted) return canRefund ? [settle("giveBack")] : [];
-    if (!decides) return solve(about);
+    if (!decides) return solve(alert);
     const begin = (begins: "cancel" | "keep") => () => setOpen({ kind: "refund", begins });
     return [
       ...(prepared?.cancels ? [{ label: text.cancel, onAction: begin("cancel") }] : []),
       ...(prepared && prepared.left.$money[0] > 0
         ? [{ label: text.refundRest, onAction: begin("keep") }]
         : []),
-      ...solve(about, text.leave),
+      ...solve(alert, text.leave),
     ];
   };
   return (
@@ -191,13 +192,16 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
   );
 }
 
-/** Gives a function that makes the button which takes something off the list, for whoever may. */
+/** Gives a function that makes the button which takes something off the list, if that is possible. */
 function useSolve() {
   const text = useWords(words);
   const client = useQueryClient();
-  const canSolve = useCan()("payments.record");
-  return (about: string, label = text.solve): readonly Action[] =>
-    canSolve
+  const mayRecord = useCan()("payments.record");
+  return (
+    { about, canSolve }: Pick<Alert, "about" | "canSolve">,
+    label = text.solve,
+  ): readonly Action[] =>
+    mayRecord && canSolve
       ? [
           {
             label,

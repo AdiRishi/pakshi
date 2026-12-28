@@ -143,7 +143,7 @@ export const fr = translation<typeof en>()({
   "alert.byHand":
     "Connectez-vous-y et remboursez {amount}. Indiquez-le ensuite sur la page du paiement.",
   "alert.schedule_unclear":
-    "Pakshi n'arrive pas à savoir auprès du prestataire où en est ce renouvellement. Il continue de demander, et ce message disparaît tout seul dès que le prestataire a répondu.",
+    "Pakshi ne sait pas encore où en est ce renouvellement. Il continue de vérifier auprès du prestataire, et ce message reste ici tant que ce n'est pas clair. Si cela dure, consultez l'abonnement chez le prestataire.",
   "alert.schedule_refused":
     "Le prestataire a refusé le renouvellement automatique. L'accès reste ouvert pendant la période payée.",
   "alert.payment_unclear":

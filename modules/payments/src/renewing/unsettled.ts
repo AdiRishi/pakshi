@@ -5,12 +5,11 @@ import { Books } from "../books/books.ts";
 import { mayBePaid } from "../books/may-be-paid.ts";
 import type { Subscription } from "../books/rows.ts";
 import { changeAccess } from "./access.ts";
-import { endsUnpaid, periodOf, periodWhileUnsettled } from "./calendar.ts";
+import { endsUnpaid, isDueAtProvider, periodOf, periodWhileUnsettled } from "./calendar.ts";
 
 /** The provider was due to charge for the next period, and nobody can read what became of that. */
-export const isUnread = Effect.fnUntraced(function* (one: Subscription) {
-  if (one.scheduleCheck === null || one.failedAt !== null) return false;
-  if ((yield* Clock.currentTimeMillis) < one.paidUntil) return false;
+const isUnread = Effect.fnUntraced(function* (one: Subscription) {
+  if (!isDueAtProvider(one, yield* Clock.currentTimeMillis)) return false;
   const { sql } = yield* Books;
   const alerts = yield* sql`SELECT 1 FROM payments_attention WHERE about = ${`schedule:${one.id}`}
     AND solved_at IS NULL AND alert ->> '_tag' = 'schedule_unclear'`;

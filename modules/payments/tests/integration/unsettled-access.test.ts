@@ -97,6 +97,7 @@ it("closes once staff have dealt with a wrong amount, and stays closed", async (
   await site.advanceTo(deadline + day);
   expect(await mayWatch()).toBe(true);
   const [alert] = await site.staff("money.alerts", {});
+  expect(alert).toMatchObject({ canSolve: true });
   await site.staff("money.solved", { about: alert?.about ?? "" });
   expect(await mayWatch()).toBe(false);
   await site.advance(2 * day);

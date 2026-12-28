@@ -135,7 +135,7 @@ export const en = {
   "alert.olderAccount": "This was paid to your older account at {provider}.",
   "alert.byHand": "Sign in there and give {amount} back. Then say at the payment that it's done.",
   "alert.schedule_unclear":
-    "Pakshi can't find out from the provider how this renewal stands. It keeps asking, and this goes away by itself once the provider has answered.",
+    "Pakshi can't tell yet how this renewal stands. It keeps checking with the provider, and this stays here until it is clear. If it takes long, look it up at the provider.",
   "alert.schedule_refused":
     "The provider refused automatic renewal. Access lasts through the paid period.",
   "alert.payment_unclear": "Pakshi can't find out whether this was paid. It keeps looking.",
