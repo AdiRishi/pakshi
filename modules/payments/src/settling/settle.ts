@@ -367,6 +367,8 @@ const saveCard = Effect.fnUntraced(function* ({ attempt, at, method }: Arrived) 
   yield* attempts.update(attempt.id, { state: "paid", paidAt: at, lookAt: null });
   const one = yield* subscriptions.one(attempt.subscriptionId);
   if (!method || !one || one.state === "ended" || one.state === "replaced") return;
+  const current = yield* attempts.one(one.approvedBy);
+  if (current?.kind === "card" && current.number > attempt.number) return;
   const agreement = checkoutOf(attempt).agreement;
   if (
     one.scheduleZone !== null ||

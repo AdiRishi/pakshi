@@ -68,3 +68,28 @@ it("refuses a mandate request that the provider did not offer", async () => {
   expect(asha.checkoutIn(await asha.agree(url, { mandateMethod: "upi" }))).toBeNull();
   expect(await site.bank.checkouts()).toEqual([]);
 });
+
+it("keeps the newer mandate when the previous setup succeeds late", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  const [plan] = await asha.plans();
+  if (!plan) throw new Error("No membership");
+  const change = async () => {
+    const page = await asha.send(plan.manageUrl, [["do", "card"]]);
+    const id = asha.checkoutIn(page);
+    if (!id) throw new Error("No setup page");
+    return id;
+  };
+  const old = await change();
+  const current = await change();
+  const back = `${new URL(plan.manageUrl).pathname}/back`;
+  await site.bank.pay(current);
+  await asha.get(back);
+  await site.bank.pay(old);
+  await asha.get(back);
+  await site.advanceTo(at("2027-04-11T09:00"));
+  expect(await site.bank.charges()).toMatchObject([
+    { method: `card-of-${current}`, minorUnits: 1200 },
+  ]);
+});
