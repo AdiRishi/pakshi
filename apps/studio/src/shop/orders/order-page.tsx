@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import * as z from "zod/mini";
 
 import { useHistoryOf } from "../../activity/use-history.tsx";
 import { ask } from "../../api.ts";
@@ -21,7 +22,7 @@ import { useWords } from "../../i18n/words.ts";
 import { Refund } from "../../money/refund.tsx";
 import { NewestNote } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
-import { usePageNames } from "../../shell/menu.tsx";
+import { useMayOpen, usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { SpareLabel } from "../couriers/label-waits.tsx";
@@ -55,6 +56,7 @@ const isBeingTold = ({ parcels }: Order) =>
 export function OrderPage() {
   const { order: name } = getRouteApi("/studio/orders/$order").useParams();
   const { orders } = usePageNames();
+  const canOpenDraft = useMayOpen()("/orders/drafts/$id");
   const back = useOrdersBack();
   const query = useQuery({
     ...ask("orders.get", { order: name }),
@@ -62,7 +64,11 @@ export function OrderPage() {
     refetchInterval: ({ state: { data } }) =>
       data && (isStillHere(data) || isBeingTold(data)) ? 10_000 : false,
   });
-  if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
+  if (query.error instanceof StaffRefusal && query.error.code === "not_found") {
+    if (canOpenDraft && z.uuid().safeParse(name).success)
+      return <Navigate to="/orders/drafts/$id" params={{ id: name }} replace />;
+    return <NotFound />;
+  }
   const order = query.data;
   if (!order)
     return (

@@ -1,4 +1,5 @@
 import { describeThing } from "@repo/definition/values";
+import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
   Loaded,
@@ -20,6 +21,7 @@ import { Anchor } from "../../components/anchor.tsx";
 import { useWords } from "../../i18n/words.ts";
 import { MayBePaid } from "../../money/may-be-paid.tsx";
 import { useMoney } from "../../money/names.ts";
+import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useCountryName } from "../countries.ts";
 import { useOrdersBack } from "../orders/back.tsx";
@@ -208,6 +210,7 @@ export function DraftPage() {
       return remaining > 0 ? Math.min(remaining, 15_000) : 15_000;
     },
   });
+  if (draft.error instanceof StaffRefusal && draft.error.code === "not_found") return <NotFound />;
   const copy = async (url: string) => {
     const { data } = await draft.refetch({ throwOnError: true });
     if (data?.url !== url) return;

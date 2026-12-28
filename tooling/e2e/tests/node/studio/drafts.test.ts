@@ -132,3 +132,18 @@ it("retires an expired payment link before issuing another one on fresh review",
   await copy.click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(next);
 });
+
+it("opens a cancelled draft from its activity entry even after it leaves the drafts list", async () => {
+  await addJumper("Winter cap", 2);
+  const page = await prepareDraft("Winter cap", "Tara West");
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel draft" }).click();
+  await page.getByRole("button", { name: "Cancel draft" }).click();
+  await expect(page.getByRole("heading", { name: "Draft cancelled" })).toBeVisible();
+  await page.goto(new URL("/studio/settings/activity", page.url()).href);
+  await page.getByRole("link", { name: /Cancelled draft order/u }).click();
+  await page.getByRole("link", { name: "Open it" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Draft cancelled" })).toBeVisible();
+  await expect(page.getByText("Tara West", { exact: true })).toBeVisible();
+});
