@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { manualRefundName } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
-import { Providers } from "../providers.ts";
+import { Providers, traceProvider } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import {
   byHand,
@@ -40,7 +40,7 @@ const send = Effect.fnUntraced(function* (row: Refund) {
     (row.state === "done" && row.name === (yield* manualRefundName(attempt.id, row.id)))
   )
     return yield* writeAnswer(row, byHand(row, attempt.provider));
-  yield* Effect.annotateCurrentSpan({ provider: attempt.provider, account: attempt.account });
+  yield* traceProvider(attempt.provider, attempt.account);
   const { about, get } = yield* Providers;
   if (!(yield* about(attempt.provider)))
     return yield* writeAnswer(row, byHand(row, attempt.provider));

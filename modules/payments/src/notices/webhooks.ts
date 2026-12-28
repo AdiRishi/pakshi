@@ -4,7 +4,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import type { PaymentProvider } from "../provider/index.ts";
-import { noticesTo, Providers, providerTitle } from "../providers.ts";
+import { noticesTo, Providers, providerTitle, traceProvider } from "../providers.ts";
 
 const Webhook = Schema.Struct({
   provider: Schema.String,
@@ -33,8 +33,10 @@ export const findWebhook = Effect.fnUntraced(function* (
  * Checks the keys of a provider, and tells it where this site wants its notices, if it lets us. A
  * site does this each time a release goes live.
  */
-export const connectProvider = Effect.fnUntraced(function* (name: string) {
-  const provider = yield* (yield* Providers).get(name);
+export const connectProvider = Effect.fn("payments.connectProvider")(function* (name: string) {
+  const { get } = yield* Providers;
+  const provider = yield* get(name);
+  yield* traceProvider(name, provider.account);
   yield* provider.check;
   if (!provider.webhooks) return;
   const { href } = yield* noticesTo(name);
@@ -47,9 +49,11 @@ export const connectProvider = Effect.fnUntraced(function* (name: string) {
     SET id = excluded.id, url = excluded.url, secret = excluded.secret`;
 });
 
-const remove = Effect.fnUntraced(
+const remove = Effect.fn("payments.disconnectProvider")(
   function* ({ provider: name, account, id }: typeof Webhook.Type) {
-    const provider = yield* (yield* Providers).get(name);
+    const { get } = yield* Providers;
+    const provider = yield* get(name);
+    yield* traceProvider(name, account);
     if (!provider.webhooks || provider.account !== account) return false;
     // A company also says that a webhook of somebody else isn't there.
     yield* provider.check;
