@@ -417,18 +417,32 @@ it("quotes the complete address and takes payment when the courier is the only d
   const country = field("Country");
   await field("Email address").fill("emily@home.example");
   await field("Name").fill("Emily Carter");
-  await field("Street and number").fill("14 Hill Road");
-  await field("Flat, floor or building (optional)").fill("Flat 5");
-  await field("Town or city").fill("Leeds");
-  await field("Postcode").fill("LS1 1AA");
-  await field("Postcode").press("Tab");
+  // A saved address fills several fields without moving focus to them.
+  await page.evaluate(() => {
+    const address = {
+      line1: "14 Hill Road",
+      line2: "Flat 5",
+      city: "Leeds",
+      postcode: "LS1 1AA",
+      country: "GB",
+    };
+    for (const [name, value] of Object.entries(address)) {
+      const input = document.querySelector(`[name="${name}"]`);
+      if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement))
+        throw new Error(`Missing address field ${name}`);
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
   const pay = page.getByRole("button", { name: "Pay £40.20" });
   await expect(pay).toBeVisible();
   await country.selectOption("US");
   await expect(field("ZIP code")).toHaveValue("");
+  await expect(pay).toBeHidden();
   await country.selectOption("GB");
   await expect(field("Postcode")).toHaveValue("");
-  await field("Postcode").fill("LS1 1AA");
+  await field("Postcode").pressSequentially("LS1 1AA");
   await field("Postcode").press("Tab");
   await pay.click();
   await page.getByRole("button", { name: "Pay", exact: true }).click();

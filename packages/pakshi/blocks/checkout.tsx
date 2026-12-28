@@ -181,7 +181,11 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                     autoComplete="country"
                     value={chosen.country}
                     onChange={({ target: { value } }) =>
-                      choose((before) => ({ ...before, country: value, region: "", postcode: "" }))
+                      choose((before) =>
+                        before.country === value
+                          ? before
+                          : { ...before, country: value, region: "", postcode: "" },
+                      )
                     }
                   />
                 ) : (
@@ -247,7 +251,13 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                         {...about}
                         key={`${name} ${own}`}
                         inputMode={inputMode}
-                        onBlur={({ target }) => remember(target.value)}
+                        ref={(node) => {
+                          if (!node) return;
+                          // Native change commits typing once and also fires for unfocused autofill.
+                          const commit = () => remember(node.value);
+                          node.addEventListener("change", commit);
+                          return () => node.removeEventListener("change", commit);
+                        }}
                       />
                     );
                   },
