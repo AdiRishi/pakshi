@@ -1,9 +1,10 @@
 export interface ChartPoint {
   /** What the point is about, as people read it, such as "Tue, 29 Dec". */
   readonly label: string;
-  readonly value: number;
-  /** The same time before, to compare with. */
-  readonly before?: number;
+  /** `null` where nothing was recorded. The line has a gap there, which is not the same as zero. */
+  readonly value: number | null;
+  /** The same time before, to compare with. `null` where nothing was recorded then. */
+  readonly before?: number | null;
 }
 
 export interface ChartProps {

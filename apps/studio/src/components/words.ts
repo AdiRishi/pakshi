@@ -2,14 +2,7 @@ import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
-    search: "Search",
-    more: "Show more",
-    loading: "Loading",
-    notLoaded: "This couldn't be loaded",
-    notFound: "This page isn't here",
-    retry: "Try again",
     cancel: "Cancel",
-    download: "Download",
 
     leaveTitle: "Leave without saving?",
     leaveHelp: "What you changed isn't saved, and it will be lost.",
@@ -19,14 +12,7 @@ export const words = inLanguages({
     stay: "Stay here",
   },
   fr: {
-    search: "Rechercher",
-    more: "Afficher la suite",
-    loading: "Chargement",
-    notLoaded: "Impossible de charger cette page",
-    notFound: "Cette page n'est pas ici",
-    retry: "Réessayer",
     cancel: "Annuler",
-    download: "Télécharger",
 
     leaveTitle: "Quitter sans enregistrer ?",
     leaveHelp: "Vos modifications ne sont pas enregistrées et seront perdues.",

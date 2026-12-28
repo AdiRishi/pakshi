@@ -199,6 +199,8 @@ export const english = {
       })[type],
   },
   chart: {
+    noData: "No data",
+    keys: "Use the arrow keys to read one point after another. Show the numbers to read them as a table.",
     showTable: "Show the numbers",
     showChart: "Show the chart",
     more: "more",

@@ -54,8 +54,9 @@ export function ChooseTime({ address, onChange }: ChooseTimeProps) {
 }
 
 interface PeriodProps<Period extends string> {
-  first: string;
-  last: string;
+  /** The days of the period, once they are known. */
+  first: string | undefined;
+  last: string | undefined;
   value: Period;
   choices: readonly { value: Period; label: string }[];
   onChange: (next: Period) => void;
@@ -90,11 +91,12 @@ export function ChoosePeriod<Period extends string>({
           }}
         />
       </div>
-      {children || (
-        <p className="text-muted-foreground py-1.5">
-          {days.formatRange(new Date(first), new Date(last))}
-        </p>
-      )}
+      {children ||
+        (first !== undefined && last !== undefined && (
+          <p className="text-muted-foreground py-1.5">
+            {days.formatRange(new Date(first), new Date(last))}
+          </p>
+        ))}
     </div>
   );
 }

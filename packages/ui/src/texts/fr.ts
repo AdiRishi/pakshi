@@ -190,6 +190,8 @@ export const french: UiTexts = {
       })[type],
   },
   chart: {
+    noData: "Aucune donnée",
+    keys: "Utilisez les flèches pour lire les points un par un. Affichez les chiffres pour les lire dans un tableau.",
     showTable: "Afficher les chiffres",
     showChart: "Afficher le graphique",
     more: "de plus",

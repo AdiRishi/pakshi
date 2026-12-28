@@ -1,121 +1,166 @@
 import { labelOf } from "@repo/definition";
+import { download, Empty, Loaded, Notice, useFormat, useUi, type Action } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import clsx from "clsx";
-import { RefreshCw } from "lucide-react";
+import { Download } from "lucide-react";
 
 import { api, ask, type Answer } from "../api.ts";
-import { Button } from "../components/button.tsx";
-import { DownloadButton } from "../components/download-button.tsx";
-import { Empty, Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { useTableRoom } from "../components/use-width.ts";
 import { useDescribe } from "../fields/describe.ts";
-import { ShowAll } from "../fields/show.tsx";
+import { Show } from "../fields/show.tsx";
+import { isBlank } from "../fields/values.ts";
+import { words as ofFields } from "../fields/words.ts";
 import { useWords } from "../i18n/words.ts";
-import { Page } from "../layout/page.tsx";
 import { NotFound } from "../shell/not-found.tsx";
+import { Page } from "../shell/page.tsx";
 import { useSite, type Report } from "../shell/site.ts";
+import { NotRefreshed, useRefresh, zoneName } from "./refresh.tsx";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/reports/$report");
 
 export function ReportPage() {
-  const text = useWords(words);
   const { report: name } = route.useParams();
   const report = useSite().reports.find((one) => one.name === name);
-  const query = useQuery({ ...ask("reports.run", { name }), enabled: report !== undefined });
-  if (!report) return <NotFound />;
+  return report ? <ReportOf key={name} report={report} /> : <NotFound />;
+}
+
+function ReportOf({ report }: { report: Report }) {
+  const text = useWords(words);
+  const { timeZone, explain } = useUi();
+  const { momentInside } = useFormat();
+  const { name, label, help } = report;
+  const query = useQuery(ask("reports.run", { name }));
+  const refresh = useRefresh(query.refetch);
+  const { data, error } = query;
+  const since = momentInside(query.dataUpdatedAt);
+  const save: Action = {
+    label: text.download,
+    icon: <Download aria-hidden />,
+    onAction: async () => {
+      const file = await api.call("reports.export", { name });
+      download({ name: file.name, type: "text/csv", content: file.csv });
+    },
+  };
   return (
     <Page
-      title={report.label}
-      note={report.help ?? undefined}
-      actions={
+      title={label}
+      facts={
         <>
-          <Button
-            icon={<RefreshCw aria-hidden />}
-            pending={query.isFetching}
-            onClick={() => {
-              query.refetch().catch(reportError);
-            }}
-          >
-            {text.again}
-          </Button>
-          {query.data && query.data.rows.length > 0 && (
-            <DownloadButton make={() => api.call("reports.export", { name })} />
-          )}
+          {help !== null && <p className="max-w-prose text-pretty">{help}</p>}
+          {data && <p>{text.dataFrom(since, zoneName(timeZone))}</p>}
         </>
       }
+      actions={data?.rows.length ? [refresh, save] : [refresh]}
     >
-      {query.data && <Rows report={report} data={query.data} />}
-      {query.isPending && <Loading rows={6} />}
-      {query.isLoadingError && <LoadFailed error={query.error} retry={() => query.refetch()} />}
+      {data && error && <NotRefreshed why={explain(error)} since={since} />}
+      <Loaded from={query}>{(all) => <Rows report={report} data={all} />}</Loaded>
     </Page>
   );
 }
 
-function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> }) {
+interface RowsProps {
+  report: Report;
+  data: Answer<"reports.run">;
+}
+
+function Rows({ report, data }: RowsProps) {
   const text = useWords(words);
+  const { nothing } = useWords(ofFields);
   const describe = useDescribe();
+  const { number } = useFormat();
   const hasRoom = useTableRoom();
   const { rows, titles, isCut } = data;
-  if (!rows.length) return <Empty title={text.none} help={text.noneHelp} />;
-  const columns = Object.entries(report.columns);
-  const isNumber = (kind: string) => kind === "number" || kind === "money";
+  if (!rows.length) return <Empty title={text.none}>{text.noneHelp}</Empty>;
+  const columns = Object.entries(report.columns).map(([name, field]) => ({
+    name,
+    field,
+    isNumber: field.kind === "number" || field.kind === "money",
+  }));
   return (
     <>
-      {isCut && (
-        <div className="mb-4">
-          <Notice>{text.cut(rows.length)}</Notice>
-        </div>
-      )}
-      {hasRoom ? (
-        <div className="ui-panel ui-list relative overflow-x-auto">
-          <table aria-label={report.label} className="w-full border-collapse">
-            <thead>
-              <tr className="border-line border-b">
-                {columns.map(([name, field]) => (
-                  <th
-                    key={name}
-                    scope="col"
-                    className={clsx(
-                      "text-muted-foreground bg-canvas px-2 py-2 text-xs font-normal whitespace-nowrap first:ps-(--ui-inset) last:pe-(--ui-inset)",
-                      isNumber(field.kind) ? "text-right" : "text-left",
-                    )}
-                  >
-                    {labelOf(name, field)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr key={index} className="border-line not-last:border-b">
-                  {columns.map(([name, field]) => (
-                    <td
+      {isCut && <Notice title={text.cut(number(rows.length))}>{text.cutHelp}</Notice>}
+      <div className="ui-panel ui-list">
+        {hasRoom ? (
+          <div className="rounded-t-panel overflow-x-auto">
+            <table
+              aria-label={report.label}
+              className="[&_tr]:border-border w-full [&_:is(td,th)]:px-3 [&_:is(td,th)]:text-start [&_:is(td,th)]:align-top [&_:is(td,th):first-child]:ps-(--ui-inset) [&_:is(td,th):last-child]:pe-(--ui-inset) [&_tr]:border-b"
+            >
+              <thead>
+                <tr>
+                  {columns.map(({ name, field, isNumber }) => (
+                    <th
                       key={name}
+                      scope="col"
                       className={clsx(
-                        "max-w-80 px-2 py-2.5 wrap-anywhere first:ps-(--ui-inset) last:pe-(--ui-inset)",
-                        isNumber(field.kind) && "text-right tabular-nums",
+                        "text-muted-foreground bg-canvas py-1.5 text-xs font-normal whitespace-nowrap",
+                        isNumber && "text-end!",
                       )}
                     >
-                      {describe(field, row[name], titles)}
-                    </td>
+                      {labelOf(name, field)}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <ul className="ui-panel ui-list divide-line divide-y">
-          {rows.map((row, index) => (
-            <li key={index} className="px-(--ui-inset) py-4">
-              <ShowAll fields={report.columns} values={row} titles={titles} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="text-muted-foreground mt-4">{text.rows(rows.length)}</p>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => (
+                  <tr key={index}>
+                    {columns.map(({ name, field, isNumber }, at) => {
+                      const Cell = at === 0 ? "th" : "td";
+                      return (
+                        <Cell
+                          key={name}
+                          scope={at === 0 ? "row" : undefined}
+                          className={clsx(
+                            "max-w-80 py-2.5 wrap-anywhere",
+                            isNumber && "text-end! tabular-nums",
+                          )}
+                        >
+                          {/* An empty cell under a number would read as zero. */}
+                          {isNumber && isBlank(row[name]) ? (
+                            <span className="text-muted-foreground font-normal">{nothing}</span>
+                          ) : (
+                            describe(field, row[name], titles)
+                          )}
+                        </Cell>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <ul aria-label={report.label} className="divide-border border-border divide-y border-b">
+            {rows.map((row, index) => (
+              <li key={index} className="px-(--ui-inset) py-3">
+                <dl className="grid gap-1">
+                  {columns.map(({ name, field }, at) => (
+                    <div key={name} className="flex justify-between gap-6">
+                      <dt className={at === 0 ? "sr-only" : "text-muted-foreground"}>
+                        {labelOf(name, field)}
+                      </dt>
+                      <dd
+                        className={clsx(
+                          "min-w-0 wrap-anywhere tabular-nums",
+                          at === 0 ? "font-semibold" : "text-end",
+                        )}
+                      >
+                        <Show field={field} value={row[name]} titles={titles} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-muted-foreground px-(--ui-inset) py-3 tabular-nums">
+          {text.rows(rows.length, number(rows.length))}
+        </p>
+      </div>
     </>
   );
 }
