@@ -27,8 +27,13 @@ import { Route as AppSitesNewRouteImport } from './routes/_app/sites.new'
 import { Route as AppTeamsIndexRouteImport } from './routes/_app/teams.index'
 import { Route as AppTeamsIdRouteImport } from './routes/_app/teams.$id'
 import { Route as AppSitesNameIndexRouteImport } from './routes/_app/sites.$name.index'
+import { Route as AppSitesNameDomainsRouteImport } from './routes/_app/sites.$name.domains'
 import { Route as AppSitesNameFailuresRouteImport } from './routes/_app/sites.$name.failures'
+import { Route as AppSitesNameKeysRouteImport } from './routes/_app/sites.$name.keys'
+import { Route as AppSitesNamePreviewsRouteImport } from './routes/_app/sites.$name.previews'
+import { Route as AppSitesNameRecordsRouteImport } from './routes/_app/sites.$name.records'
 import { Route as AppSitesNameReleasesRouteImport } from './routes/_app/sites.$name.releases'
+import { Route as AppSitesNameSecretsRouteImport } from './routes/_app/sites.$name.secrets'
 import { Route as AppSitesNameSettingsRouteImport } from './routes/_app/sites.$name.settings'
 import { Route as AppSitesNameTakeRouteImport } from './routes/_app/sites.$name_.take'
 
@@ -121,14 +126,39 @@ const AppSitesNameIndexRoute = AppSitesNameIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSitesNameRoute,
 } as any)
+const AppSitesNameDomainsRoute = AppSitesNameDomainsRouteImport.update({
+  id: '/domains',
+  path: '/domains',
+  getParentRoute: () => AppSitesNameRoute,
+} as any)
 const AppSitesNameFailuresRoute = AppSitesNameFailuresRouteImport.update({
   id: '/failures',
   path: '/failures',
   getParentRoute: () => AppSitesNameRoute,
 } as any)
+const AppSitesNameKeysRoute = AppSitesNameKeysRouteImport.update({
+  id: '/keys',
+  path: '/keys',
+  getParentRoute: () => AppSitesNameRoute,
+} as any)
+const AppSitesNamePreviewsRoute = AppSitesNamePreviewsRouteImport.update({
+  id: '/previews',
+  path: '/previews',
+  getParentRoute: () => AppSitesNameRoute,
+} as any)
+const AppSitesNameRecordsRoute = AppSitesNameRecordsRouteImport.update({
+  id: '/records',
+  path: '/records',
+  getParentRoute: () => AppSitesNameRoute,
+} as any)
 const AppSitesNameReleasesRoute = AppSitesNameReleasesRouteImport.update({
   id: '/releases',
   path: '/releases',
+  getParentRoute: () => AppSitesNameRoute,
+} as any)
+const AppSitesNameSecretsRoute = AppSitesNameSecretsRouteImport.update({
+  id: '/secrets',
+  path: '/secrets',
   getParentRoute: () => AppSitesNameRoute,
 } as any)
 const AppSitesNameSettingsRoute = AppSitesNameSettingsRouteImport.update({
@@ -159,8 +189,13 @@ export interface FileRoutesByFullPath {
   '/people/': typeof AppPeopleIndexRoute
   '/sites/': typeof AppSitesIndexRoute
   '/teams/': typeof AppTeamsIndexRoute
+  '/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/sites/$name/failures': typeof AppSitesNameFailuresRoute
+  '/sites/$name/keys': typeof AppSitesNameKeysRoute
+  '/sites/$name/previews': typeof AppSitesNamePreviewsRoute
+  '/sites/$name/records': typeof AppSitesNameRecordsRoute
   '/sites/$name/releases': typeof AppSitesNameReleasesRoute
+  '/sites/$name/secrets': typeof AppSitesNameSecretsRoute
   '/sites/$name/settings': typeof AppSitesNameSettingsRoute
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name/': typeof AppSitesNameIndexRoute
@@ -181,8 +216,13 @@ export interface FileRoutesByTo {
   '/people': typeof AppPeopleIndexRoute
   '/sites': typeof AppSitesIndexRoute
   '/teams': typeof AppTeamsIndexRoute
+  '/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/sites/$name/failures': typeof AppSitesNameFailuresRoute
+  '/sites/$name/keys': typeof AppSitesNameKeysRoute
+  '/sites/$name/previews': typeof AppSitesNamePreviewsRoute
+  '/sites/$name/records': typeof AppSitesNameRecordsRoute
   '/sites/$name/releases': typeof AppSitesNameReleasesRoute
+  '/sites/$name/secrets': typeof AppSitesNameSecretsRoute
   '/sites/$name/settings': typeof AppSitesNameSettingsRoute
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name': typeof AppSitesNameIndexRoute
@@ -206,8 +246,13 @@ export interface FileRoutesById {
   '/_app/people/': typeof AppPeopleIndexRoute
   '/_app/sites/': typeof AppSitesIndexRoute
   '/_app/teams/': typeof AppTeamsIndexRoute
+  '/_app/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/_app/sites/$name/failures': typeof AppSitesNameFailuresRoute
+  '/_app/sites/$name/keys': typeof AppSitesNameKeysRoute
+  '/_app/sites/$name/previews': typeof AppSitesNamePreviewsRoute
+  '/_app/sites/$name/records': typeof AppSitesNameRecordsRoute
   '/_app/sites/$name/releases': typeof AppSitesNameReleasesRoute
+  '/_app/sites/$name/secrets': typeof AppSitesNameSecretsRoute
   '/_app/sites/$name/settings': typeof AppSitesNameSettingsRoute
   '/_app/sites/$name_/take': typeof AppSitesNameTakeRoute
   '/_app/sites/$name/': typeof AppSitesNameIndexRoute
@@ -231,8 +276,13 @@ export interface FileRouteTypes {
     | '/people/'
     | '/sites/'
     | '/teams/'
+    | '/sites/$name/domains'
     | '/sites/$name/failures'
+    | '/sites/$name/keys'
+    | '/sites/$name/previews'
+    | '/sites/$name/records'
     | '/sites/$name/releases'
+    | '/sites/$name/secrets'
     | '/sites/$name/settings'
     | '/sites/$name/take'
     | '/sites/$name/'
@@ -253,8 +303,13 @@ export interface FileRouteTypes {
     | '/people'
     | '/sites'
     | '/teams'
+    | '/sites/$name/domains'
     | '/sites/$name/failures'
+    | '/sites/$name/keys'
+    | '/sites/$name/previews'
+    | '/sites/$name/records'
     | '/sites/$name/releases'
+    | '/sites/$name/secrets'
     | '/sites/$name/settings'
     | '/sites/$name/take'
     | '/sites/$name'
@@ -277,8 +332,13 @@ export interface FileRouteTypes {
     | '/_app/people/'
     | '/_app/sites/'
     | '/_app/teams/'
+    | '/_app/sites/$name/domains'
     | '/_app/sites/$name/failures'
+    | '/_app/sites/$name/keys'
+    | '/_app/sites/$name/previews'
+    | '/_app/sites/$name/records'
     | '/_app/sites/$name/releases'
+    | '/_app/sites/$name/secrets'
     | '/_app/sites/$name/settings'
     | '/_app/sites/$name_/take'
     | '/_app/sites/$name/'
@@ -419,6 +479,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesNameIndexRouteImport
       parentRoute: typeof AppSitesNameRoute
     }
+    '/_app/sites/$name/domains': {
+      id: '/_app/sites/$name/domains'
+      path: '/domains'
+      fullPath: '/sites/$name/domains'
+      preLoaderRoute: typeof AppSitesNameDomainsRouteImport
+      parentRoute: typeof AppSitesNameRoute
+    }
     '/_app/sites/$name/failures': {
       id: '/_app/sites/$name/failures'
       path: '/failures'
@@ -426,11 +493,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesNameFailuresRouteImport
       parentRoute: typeof AppSitesNameRoute
     }
+    '/_app/sites/$name/keys': {
+      id: '/_app/sites/$name/keys'
+      path: '/keys'
+      fullPath: '/sites/$name/keys'
+      preLoaderRoute: typeof AppSitesNameKeysRouteImport
+      parentRoute: typeof AppSitesNameRoute
+    }
+    '/_app/sites/$name/previews': {
+      id: '/_app/sites/$name/previews'
+      path: '/previews'
+      fullPath: '/sites/$name/previews'
+      preLoaderRoute: typeof AppSitesNamePreviewsRouteImport
+      parentRoute: typeof AppSitesNameRoute
+    }
+    '/_app/sites/$name/records': {
+      id: '/_app/sites/$name/records'
+      path: '/records'
+      fullPath: '/sites/$name/records'
+      preLoaderRoute: typeof AppSitesNameRecordsRouteImport
+      parentRoute: typeof AppSitesNameRoute
+    }
     '/_app/sites/$name/releases': {
       id: '/_app/sites/$name/releases'
       path: '/releases'
       fullPath: '/sites/$name/releases'
       preLoaderRoute: typeof AppSitesNameReleasesRouteImport
+      parentRoute: typeof AppSitesNameRoute
+    }
+    '/_app/sites/$name/secrets': {
+      id: '/_app/sites/$name/secrets'
+      path: '/secrets'
+      fullPath: '/sites/$name/secrets'
+      preLoaderRoute: typeof AppSitesNameSecretsRouteImport
       parentRoute: typeof AppSitesNameRoute
     }
     '/_app/sites/$name/settings': {
@@ -451,15 +546,25 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSitesNameRouteChildren {
+  AppSitesNameDomainsRoute: typeof AppSitesNameDomainsRoute
   AppSitesNameFailuresRoute: typeof AppSitesNameFailuresRoute
+  AppSitesNameKeysRoute: typeof AppSitesNameKeysRoute
+  AppSitesNamePreviewsRoute: typeof AppSitesNamePreviewsRoute
+  AppSitesNameRecordsRoute: typeof AppSitesNameRecordsRoute
   AppSitesNameReleasesRoute: typeof AppSitesNameReleasesRoute
+  AppSitesNameSecretsRoute: typeof AppSitesNameSecretsRoute
   AppSitesNameSettingsRoute: typeof AppSitesNameSettingsRoute
   AppSitesNameIndexRoute: typeof AppSitesNameIndexRoute
 }
 
 const AppSitesNameRouteChildren: AppSitesNameRouteChildren = {
+  AppSitesNameDomainsRoute: AppSitesNameDomainsRoute,
   AppSitesNameFailuresRoute: AppSitesNameFailuresRoute,
+  AppSitesNameKeysRoute: AppSitesNameKeysRoute,
+  AppSitesNamePreviewsRoute: AppSitesNamePreviewsRoute,
+  AppSitesNameRecordsRoute: AppSitesNameRecordsRoute,
   AppSitesNameReleasesRoute: AppSitesNameReleasesRoute,
+  AppSitesNameSecretsRoute: AppSitesNameSecretsRoute,
   AppSitesNameSettingsRoute: AppSitesNameSettingsRoute,
   AppSitesNameIndexRoute: AppSitesNameIndexRoute,
 }

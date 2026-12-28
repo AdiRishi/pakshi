@@ -47,7 +47,13 @@ import { type Outcome, outcomeOf } from "./outcome.ts";
 import { Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
-import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
+import {
+  completeSecrets,
+  deleteSecret,
+  describeSecrets,
+  type SecretReader,
+  setSecret,
+} from "./secrets.ts";
 import { askGit, type ChangedFile, findChanges, openSource } from "./source.ts";
 
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
@@ -182,6 +188,22 @@ const callsWith = (runtime: OwnRuntime) => ({
     project: Project,
     secret: { readonly name: string; readonly value: string; readonly reader: SecretReader },
   ) => outcomeOf(setSecret(project, { ...secret, value: Redacted.make(secret.value) })),
+  completeSecrets: (
+    project: Project,
+    build: string,
+    secrets: readonly {
+      readonly name: string;
+      readonly value: string;
+      readonly reader: SecretReader;
+    }[],
+  ) =>
+    outcomeOf(
+      completeSecrets(
+        project,
+        build,
+        secrets.map((secret) => ({ ...secret, value: Redacted.make(secret.value) })),
+      ),
+    ),
   listSecrets: (project: Project, build: string | null = null) =>
     outcomeOf(describeSecrets(project, build)),
   deleteSecret: (project: Project, name: string) => outcomeOf(deleteSecret(project, name)),

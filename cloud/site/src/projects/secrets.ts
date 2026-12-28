@@ -1,18 +1,12 @@
-import type { SecretReader } from "@repo/cloud-projects";
-
 import { refusedOnPage } from "../command/on-page";
 import { ignore } from "../data/refusals";
 import { noted } from "../deeds/note";
 import type { Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
+import { type GivenSecret, limitSecrets } from "./complete-secrets";
 import { openToChange, type Project } from "./projects";
 import { resumeDeployment, start } from "./wanted";
-
-async function limitChanges({ id }: Project) {
-  await limitTo(10, "secret", id, "minute");
-  await limitTo(60, "secret", id);
-}
 
 /** The names, and those that the last deployment still needs. */
 export async function listSecrets({ id, name }: Project) {
@@ -43,17 +37,10 @@ async function startRuntimeAgain(projectId: string, isLive: boolean) {
  * Several at once, because the project is busy for some seconds after each change. A deployment that
  * was refused goes on once it has the last one that it needs. Gives those that it still needs.
  */
-export async function saveSecrets(
-  project: Asked,
-  secrets: readonly {
-    readonly name: string;
-    readonly value: string;
-    readonly reader: SecretReader;
-  }[],
-) {
+export async function saveSecrets(project: Asked, secrets: readonly GivenSecret[]) {
   const opened = await openToChange(project);
   const { liveBuildId, refusedBuild } = opened;
-  await limitChanges(project);
+  await limitSecrets(project);
   const required = refusedBuild ? await requiredFor(project, refusedBuild.hash) : [];
   const saved = new Set<string>();
   let isForRuntime = false;
@@ -78,7 +65,7 @@ export async function saveSecrets(
 
 export async function deleteSecret(project: Asked, name: string) {
   const { liveBuildId } = await openToChange(project);
-  await limitChanges(project);
+  await limitSecrets(project);
   const readers = await noted(project, { what: "secret.deleted", about: name }, async () => {
     const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
     if (readers.length) return readers;
@@ -94,7 +81,7 @@ export async function deleteSecret(project: Asked, name: string) {
 /** Another key for what the project's site signs itself. It has no value that anybody could see. */
 export async function renewKey(project: Asked) {
   await openToChange(project);
-  await limitChanges(project);
+  await limitSecrets(project);
   await noted(project, { what: "key.renewed" }, async () =>
     foundIn(await openPlatform().renewKey(project)),
   );

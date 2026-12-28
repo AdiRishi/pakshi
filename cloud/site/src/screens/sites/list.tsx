@@ -2,9 +2,7 @@ import {
   type Column,
   DataTable,
   type Filter,
-  type ListView,
   Notice,
-  openView,
   type SavedView,
   useCursorPages,
   useFormat,
@@ -16,27 +14,22 @@ import { useState } from "react";
 
 import { useDeeds } from "../../deeds/words";
 import { readSites } from "../../pages/sites";
-import { askedStates } from "../../projects/states";
+import { siteStates } from "../../projects/states";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
+import { chosenIn, toAddress, toView } from "../frame/list-view";
 import { Page } from "../frame/page";
-import { State } from "./state";
+import { LastAttempt, State } from "./state";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/sites/");
 type Row = Awaited<ReturnType<typeof readSites>>["items"][number];
 
-/** The first of the choices of a filter that takes one. */
-const chosenIn = ({ filters }: ListView, name: string) => {
-  const value = filters[name];
-  return value && "choices" in value ? (value.choices[0] ?? null) : null;
-};
-
 export function Sites() {
   const text = useWords(words);
   const describe = useDeeds();
   const { momentInside } = useFormat();
-  const { teams, hasTeams, waiting } = useMe();
+  const { teams, hasTeams, waiting, isAdministrator } = useMe();
   const { leads, offers } = route.useLoaderData();
   const isLead = teams.some((team) => team.isLead);
 
@@ -50,47 +43,62 @@ export function Sites() {
     },
     { id: "all", name: text.all, view: {} },
   ];
-  const [view, setView] = useState<ListView>(() =>
-    openView({ id: waiting ? "waiting" : "all", name: "", view: {} }),
-  );
+  const navigate = route.useNavigate();
+  // It stays the same while somebody looks, also once nothing waits any more.
+  const [first] = useState(waiting ? "waiting" : "all");
+  const view = toView(route.useSearch(), first);
   const { cursor, pages } = useCursorPages(view);
   const state = chosenIn(view, "state");
   const { data, pending, error } = useQuery(readSites, {
     isWaiting: view.id === "waiting",
     search: view.search.trim() || null,
     team: chosenIn(view, "team"),
-    state: askedStates.find((one) => one === state) ?? null,
+    state: siteStates.find((one) => one === state) ?? null,
     cursor,
   });
+
+  const isNarrowed = view.search !== "" || Object.keys(view.filters).length > 0;
+  const isFirst = view.id === "all" && !isNarrowed && data?.total === 0;
 
   const columns: readonly Column<Row>[] = [
     {
       name: "state",
       label: text.state,
       onPhone: "beside",
-      cell: (row) => (
-        <span className="grid gap-0.5 whitespace-normal md:w-48">
-          <State state={row.state} />
-          {row.why !== null && (
-            <span className="text-muted-foreground line-clamp-2 wrap-anywhere">{row.why}</span>
-          )}
-          {[
-            row.isRestoring && text.restoring,
-            row.stoppedDomain !== null && text.stopped(row.stoppedDomain),
-            row.cantPay && text.cantPay,
-            row.needsOwner && text.noOwner,
-          ].map(
-            (remark) =>
-              remark !== false && (
-                <span key={remark} className="text-destructive wrap-anywhere">
+      cell: ({ state }) => <State state={state} />,
+    },
+    {
+      name: "attempt",
+      label: text.attempt,
+      onPhone: "below",
+      cell: (row) => {
+        const remarks = [
+          ...(row.why === null ? [] : [row.why]),
+          ...(row.isRestoring ? [text.restoring] : []),
+          ...(row.stoppedDomain === null ? [] : [text.stopped(row.stoppedDomain)]),
+          ...(row.cantPay ? [text.cantPay] : []),
+          ...(row.needsOwner ? [text.noOwner] : []),
+        ];
+        return (
+          (row.attempt !== null || remarks.length > 0) && (
+            <span className="grid gap-0.5 whitespace-normal md:w-56">
+              {row.attempt !== null && <LastAttempt attempt={row.attempt} />}
+              {remarks.map((remark) => (
+                <span key={remark} className="text-muted-foreground line-clamp-2 wrap-anywhere">
                   {remark}
                 </span>
-              ),
-          )}
-        </span>
-      ),
+              ))}
+            </span>
+          )
+        );
+      },
     },
-    { name: "address", label: text.address, onPhone: "hidden", cell: ({ host }) => host },
+    {
+      name: "address",
+      label: text.address,
+      onPhone: "below",
+      cell: ({ host }) => <span className="text-muted-foreground">{host}</span>,
+    },
     ...(hasTeams
       ? [
           {
@@ -110,8 +118,9 @@ export function Sites() {
         last && (
           <span className="grid">
             <span className="truncate">{describe(last)}</span>
-            <span className="text-muted-foreground wrap-anywhere">{last.by}</span>
-            <span className="text-muted-foreground">{momentInside(last.createdAt.getTime())}</span>
+            <span className="text-muted-foreground wrap-anywhere">
+              {`${last.by}, ${momentInside(last.createdAt.getTime())}`}
+            </span>
           </span>
         ),
     },
@@ -122,7 +131,7 @@ export function Sites() {
       label: text.state,
       kind: "choice",
       takesOne: true,
-      choices: askedStates.map((value) => ({ value, label: text.states[value] })),
+      choices: siteStates.map((value) => ({ value, label: text.states[value] })),
     },
     ...(hasTeams
       ? [
@@ -145,16 +154,24 @@ export function Sites() {
     );
   return (
     <Page title={text.title} {...(isLead && { mainAction: add })}>
-      {offers.map(({ name, team, by }) => (
+      {offers.map(({ name, from, team, by }) => (
         <Notice
           key={name}
           tone="waiting"
-          title={text.offer(by, name, team)}
+          title={text.offer(name, team)}
           actions={[{ label: text.look, link: <Link to="/sites/$name/take" params={{ name }} /> }]}
         >
-          {text.offerWhy}
+          {text.offerWhy(by, from)}
         </Notice>
       ))}
+      {isAdministrator && isFirst && (
+        <Notice
+          title={text.setUp}
+          actions={[{ label: text.setUpLook, link: <Link to="/installation" /> }]}
+        >
+          {text.setUpWhy}
+        </Notice>
+      )}
       <DataTable
         label={text.title}
         rows={data?.items}
@@ -169,7 +186,11 @@ export function Sites() {
         filters={filters}
         search={text.search}
         view={view}
-        onView={setView}
+        onView={(next) => {
+          navigate({ search: toAddress(next), replace: true, resetScroll: false }).catch(
+            reportError,
+          );
+        }}
         views={views}
         pages={pages(data?.nextCursor)}
         isLoading={pending}

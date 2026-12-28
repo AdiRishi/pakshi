@@ -5,39 +5,57 @@ import { action, field, query } from "pakshi";
 import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
 import { addKey, endKey, listKeys } from "../command/keys";
 import { limitOne, readLimits } from "../installation/limits";
-import { openProjectFor } from "../people/people";
+import { listTeams, openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { site } from "../site";
 
 const one = { name: field.text() };
 
+export const openDomains = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    return answerOf(() => listDomains(project));
+  },
+});
+
+export const openKeys = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    return Promise.all(
+      (await listKeys(project.id)).map(async ({ id, name, madeBy, usedAt }) => ({
+        id,
+        name,
+        madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
+        usedAt,
+      })),
+    );
+  },
+});
+
 export const openSettings = query({
   signedIn: true,
   input: one,
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    const [domains, keys, teams, limits] = await Promise.all([
-      answerOf(() => listDomains(project)),
-      listKeys(project.id),
+    const [teams, own, limits] = await Promise.all([
       isAllowed(project.role, "lead")
         ? site.system.data.teams.all({ orderBy: { name: "asc" } })
         : [],
+      listTeams(account.id),
       readLimits(),
     ]);
+    const led = new Set(own.filter(({ role }) => isAllowed(role, "lead")).map(({ id }) => id));
     return {
       emails: { own: project.emailsADay, forAll: limits.forAll },
-      domains,
-      keys: await Promise.all(
-        keys.map(async ({ id, name, madeBy, usedAt }) => ({
-          id,
-          name,
-          madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
-          usedAt,
-        })),
+      /** The teams to which it can move. One that this person doesn't lead has to accept it first. */
+      otherTeams: teams.flatMap(({ id, name }) =>
+        id === project.teamId ? [] : [{ name, isLed: led.has(id) }],
       ),
-      /** The teams to which it can move. */
-      otherTeams: teams.flatMap(({ id, name }) => (id === project.teamId ? [] : [name])),
     };
   },
 });
@@ -61,19 +79,17 @@ export const readSecrets = query({
   },
 });
 
+/** With a value that nobody can read again. */
+export const givenSecret = {
+  name: field.text(),
+  value: field.text({ private: true }),
+  reader: field.select({ options: ["site", "runtime"] }),
+};
+export const mostSecretsAtOnce = 20;
+
 export const saveSecret = action({
   signedIn: true,
-  input: {
-    ...one,
-    secrets: field.list({
-      max: 20,
-      fields: {
-        name: field.text(),
-        value: field.text({ private: true }),
-        reader: field.select({ options: ["site", "runtime"] }),
-      },
-    }),
-  },
+  input: { ...one, secrets: field.list({ max: mostSecretsAtOnce, fields: givenSecret }) },
   refusals,
   run: ({ input: { name, secrets }, account, refuse }) =>
     orRefuse(refuse, async () => {

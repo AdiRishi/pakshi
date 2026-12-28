@@ -23,7 +23,9 @@ it("offers every open review of a site before its launch, and says what came onl
   await visitor.run(() => publishPreview({ name: params.project, id: first.id, replaces: null }));
   await local.advance("0 minutes");
   const after = await draw(visitor, `/sites/${params.project}`);
-  expect(after.text).toContain(`Build ${first.build.slice(0, 8)} Online now`);
+  expect(after.text).toMatch(
+    new RegExp(`Build ${first.build.slice(0, 8)} Made [^.]+\\. Ends [^.]+\\. Online now`, "u"),
+  );
   expect(after.text).toContain("put release 1 online after this preview was made");
   expect(after.text.match(/Publish this build/gu)).toHaveLength(1);
 });

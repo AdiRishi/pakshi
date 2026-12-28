@@ -2,7 +2,7 @@ import type { RecordOf } from "pakshi";
 
 import { addressesOf, mainAddressOf } from "../platform";
 import { site } from "../site";
-import type { AskedState, SiteState } from "./states";
+import type { Attempt, Change, SiteState } from "./states";
 
 /** The teams that somebody is in, as `listTeams` gives them. */
 type Teams = readonly { readonly id: string; readonly name: string; readonly role: string }[];
@@ -11,20 +11,41 @@ type Project = RecordOf<typeof site.system.data.projects>;
 export function stateOf({
   dataGoesAt,
   takenOffline,
+  liveBuildId,
+}: Pick<Project, "dataGoesAt" | "takenOffline" | "liveBuildId">): SiteState {
+  if (dataGoesAt) return "deleted";
+  if (takenOffline) return liveBuildId === null ? "paused" : "offline";
+  return liveBuildId === null ? "new" : "online";
+}
+
+export function attemptOf({
   run,
   refusedBuildId,
   trouble,
+}: Pick<Project, "run" | "refusedBuildId" | "trouble">): Attempt | null {
+  if (trouble !== null) return "trouble";
+  if (run !== null) return "working";
+  return refusedBuildId === null ? null : "refused";
+}
+
+/** What somebody or Pakshi is doing to a project now, or `null` if nothing runs. */
+export function changeOf({
+  run,
+  dataGoesAt,
+  takenOffline,
+  restoring,
+  wantedBuildId,
   liveBuildId,
 }: Pick<
   Project,
-  "dataGoesAt" | "takenOffline" | "run" | "refusedBuildId" | "trouble" | "liveBuildId"
->): SiteState {
-  if (dataGoesAt) return "deleted";
-  if (takenOffline) return "offline";
-  if (trouble !== null) return "trouble";
-  if (run !== null) return "working";
-  if (refusedBuildId !== null) return "refused";
-  return liveBuildId === null ? "new" : "online";
+  "run" | "dataGoesAt" | "takenOffline" | "restoring" | "wantedBuildId" | "liveBuildId"
+>): Change | null {
+  if (run === null) return null;
+  if (dataGoesAt) return "delete";
+  if (takenOffline) return liveBuildId === null ? "pause" : "offline";
+  if (restoring !== null) return "restore";
+  if (wantedBuildId === null || wantedBuildId === liveBuildId) return "other";
+  return liveBuildId === null ? "launch" : "release";
 }
 
 /**
@@ -61,7 +82,8 @@ const remarksOn = ({
 const inState = {
   online: { liveBuildId: { not: null }, takenOffline: false, dataGoesAt: null },
   new: { liveBuildId: null, takenOffline: false, dataGoesAt: null },
-  offline: { takenOffline: true, dataGoesAt: null },
+  paused: { liveBuildId: null, takenOffline: true, dataGoesAt: null },
+  offline: { liveBuildId: { not: null }, takenOffline: true, dataGoesAt: null },
   deleted: { dataGoesAt: { not: null } },
 } as const;
 
@@ -85,7 +107,7 @@ export async function listSites(
     readonly isWaiting: boolean;
     readonly search: string | null;
     readonly team: string | null;
-    readonly state: AskedState | null;
+    readonly state: SiteState | null;
     readonly cursor: string | null;
   },
 ) {
@@ -114,6 +136,7 @@ export async function listSites(
       id: project.id,
       name: project.name,
       state: stateOf(project),
+      attempt: attemptOf(project),
       ...remarksOn(project),
       /** Why it is refused or in trouble. Only an administrator can do something about the second. */
       why: project.refusedBuild?.problem ?? (looksAfterAll ? project.trouble : null),

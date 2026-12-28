@@ -43,34 +43,37 @@ const noteChange = (project: Project) =>
 export const lastChange = (project: Project) =>
   Effect.map(readObject(changeKey(project)), (found) => new TextDecoder().decode(found?.bytes));
 
-/**
- * Keeps a secret, also before the first deployment. Its value is only in Cloudflare, which never
- * shows it. So every script that reads it gets it now, and each upload keeps it.
- */
-export const setSecret = Effect.fn("setSecret")(function* (
-  project: Project,
-  {
-    name,
-    value,
-    reader,
-  }: {
-    readonly name: string;
-    readonly value: Redacted.Redacted;
-    readonly reader: SecretReader;
-  },
-) {
-  yield* Schema.decodeEffect(SecretName)(name).pipe(
+interface Given {
+  readonly name: string;
+  readonly value: Redacted.Redacted;
+  readonly reader: SecretReader;
+}
+
+const checkName = ({ name }: Given) =>
+  Schema.decodeEffect(SecretName)(name).pipe(
     Effect.mapError(
       ({ message }) => new ProjectRefused({ reason: `${name} can't be a secret. ${message}.` }),
     ),
   );
+
+/** For whoever holds the project. */
+const keep = Effect.fnUntraced(function* (project: Project, { name, value, reader }: Given) {
+  if (reader === "runtime") yield* noteChange(project);
+  for (const script of (yield* holdersOf(project))[reader]) {
+    if ((yield* Scripts.findTags(script)) === null) yield* uploadPlaceholder(project, script);
+    yield* Scripts.putSecret(script, name, value);
+  }
+});
+
+/**
+ * Keeps a secret, also before the first deployment. Its value is only in Cloudflare, which never
+ * shows it. So every script that reads it gets it now, and each upload keeps it.
+ */
+export const setSecret = Effect.fn("setSecret")(function* (project: Project, given: Given) {
+  yield* checkName(given);
   const set = Effect.gen(function* () {
     yield* refuseUsedName(project, yield* findOwnTags(project));
-    if (reader === "runtime") yield* noteChange(project);
-    for (const script of (yield* holdersOf(project))[reader]) {
-      if ((yield* Scripts.findTags(script)) === null) yield* uploadPlaceholder(project, script);
-      yield* Scripts.putSecret(script, name, value);
-    }
+    yield* keep(project, given);
     return {};
   });
   return yield* holding(project, set);
@@ -122,6 +125,42 @@ export const describeSecrets = Effect.fn("describeSecrets")(function* (
   const needs =
     build === null ? { missing: [], companies: [] } : yield* needsOf(project, build, known);
   return { ...known, ...needs };
+});
+
+/**
+ * Keeps what a build still needs, for somebody who approves it. Meanwhile somebody else can have saved
+ * one of these, or deleted another. Then nothing is saved, and no value that is there is replaced.
+ */
+export const completeSecrets = Effect.fn("completeSecrets")(function* (
+  project: Project,
+  build: string,
+  secrets: readonly Given[],
+) {
+  yield* Effect.forEach(secrets, checkName);
+  const complete = Effect.gen(function* () {
+    yield* refuseUsedName(project, yield* findOwnTags(project));
+    const { missing } = yield* describeSecrets(project, build);
+    const names = (all: readonly { readonly name: string }[]) =>
+      all.map(({ name }) => name).join(", ");
+    const settled = secrets.filter(
+      (given) =>
+        !missing.some(({ name, reader }) => name === given.name && reader === given.reader),
+    );
+    if (settled.length)
+      return yield* new ProjectRefused({
+        reason: `This build doesn't wait for ${names(settled)} any more. Somebody may have saved it meanwhile. Nothing was saved now.`,
+      });
+    const left = missing.filter(
+      ({ name, company }) => company === null && !secrets.some((given) => given.name === name),
+    );
+    if (left.length)
+      return yield* new ProjectRefused({
+        reason: `This build now also needs ${names(left)}. Nothing was saved now.`,
+      });
+    yield* Effect.forEach(secrets, (given) => keep(project, given));
+    return {};
+  });
+  return yield* holding(project, complete);
 });
 
 const deleteEverywhere = Effect.fnUntraced(function* (project: Project, name: string) {

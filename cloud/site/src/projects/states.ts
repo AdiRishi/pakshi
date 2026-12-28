@@ -1,15 +1,16 @@
-/** For a list, where one word has to do. The first that is true counts. */
+/** What visitors get, whatever somebody tried last. */
 export const siteStates = [
-  "deleted",
-  "offline",
-  "working",
-  "refused",
-  "trouble",
   "online",
   "new",
+  /** Nobody can deploy it, and visitors never had a release. */
+  "paused",
+  "offline",
+  "deleted",
 ] as const;
 export type SiteState = (typeof siteStates)[number];
 
-/** Those that somebody can ask the list for. */
-export const askedStates = ["online", "new", "offline", "deleted"] as const;
-export type AskedState = (typeof askedStates)[number];
+/** How the last change of what visitors get is going, unless it is done. */
+export type Attempt = "working" | "refused" | "trouble";
+
+/** What the change that runs now is for. Only the first two bring visitors another build. */
+export type Change = "launch" | "release" | "restore" | "pause" | "offline" | "delete" | "other";

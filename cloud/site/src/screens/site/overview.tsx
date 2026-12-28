@@ -4,120 +4,137 @@ import {
   Facts,
   Loading,
   NextStep,
-  Notice,
   Section,
   TextLink,
   useFormat,
 } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { useAction, useQuery } from "pakshi/react";
+import type { ReactNode } from "react";
 import { useState } from "react";
 
-import { keepLive, bringInLine } from "../../pages/installation";
-import {
-  keepInTeam,
-  openOwnerLink,
-  putSiteOnline,
-  readSiteDeeds,
-  rewindSite,
-  undoDeletion,
-} from "../../pages/site";
+import { putSiteOnline, readSiteDeeds, undoDeletion } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
-import { LoginCommand, useMe } from "../frame/frame";
+import { words as frameWords } from "../frame/words";
 import { places } from "../sites/words";
 import { orSay } from "../use-do";
+import { Attention } from "./attention";
 import { DeedLines } from "./deeds";
 import { useSite } from "./frame";
-import { Previews } from "./previews";
+import { Launch } from "./launch";
+import { PreviewList } from "./previews";
 import { words } from "./words";
+
+/** So many previews stand here. Their own page has all of them. */
+const shownPreviews = 3;
 
 export function Overview() {
   const site = useSite();
-  const { name, live, ownAddress, address, studio, state, team, visitors, runtime } = site;
+  const { name, live, visitors, runtime, canChange, restoring } = site;
   const text = useWords(words);
+  const { previews } = useWords(frameWords);
   const placeText = useWords(places);
-  const { hasTeams } = useMe();
-  const isOffline = state === "offline" || state === "deleted";
-  const isNew = !live && !site.working && !site.refused && !isOffline && !site.restoring;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="grid min-w-0 gap-4">
-        <Now />
-        {!isOffline && <Previews key={name} />}
-        {isNew && site.previews.length === 0 && (
-          <>
-            <StartAgent />
-            <Start />
-          </>
-        )}
-        {live?.hasSource && !isOffline && (
-          <Section title={text.elsewhere} description={text.elsewhereWhy}>
-            <CopyText text={`npx @pakshi/cli pull ${name}`} label={text.copyCommand} />
-          </Section>
-        )}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        <Stopped />
+        {live && canChange && <Production />}
+        <Attention />
+        {!live && canChange && !restoring && <Launch />}
+        {canChange && <PreviewList key={name} most={shownPreviews} title={previews} />}
         <Section title={text.happened}>
           <Happened />
         </Section>
       </div>
-      <aside className="ui-panel min-w-0">
-        <Facts
-          items={[
-            [
-              text.address,
-              live ? (
-                <TextLink link={<Outside href={address} />}>{new URL(address).host}</TextLink>
-              ) : (
-                new URL(address).host
-              ),
-            ],
-            ["", address !== ownAddress && new URL(ownAddress).host],
-            [
-              text.studio,
-              live && <TextLink link={<Outside href={studio} />}>{new URL(studio).host}</TextLink>,
-            ],
-            [text.team, hasTeams && team.name],
-            [text.place, visitors && placeText[visitors]],
-            [text.version, runtime],
-          ]}
-        />
+      <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        <Section title={text.details}>
+          <Facts
+            items={[
+              [text.place, visitors && placeText[visitors]],
+              [text.version, runtime],
+            ]}
+          />
+        </Section>
+        {live?.hasSource && canChange && (
+          <Section title={text.elsewhere} description={text.elsewhereWhy}>
+            <CopyText text={`npx @pakshi/cli pull ${name}`} label={text.copyCommand} />
+          </Section>
+        )}
       </aside>
     </div>
   );
 }
 
-/** What is wrong or on its way, what waits for somebody first. */
-function Now() {
-  const site = useSite();
-  const { name, isLead, isAdministrator, live, offer, rewind } = site;
+/** What visitors get, and since when. */
+function Production() {
+  const { name, live, address, published, isSpreading } = useSite();
+  const text = useWords(words);
+  const { moment } = useFormat();
+  if (!live) return null;
+  return (
+    <Section
+      title={text.production}
+      action={{
+        label: text.allReleases,
+        link: <Link to="/sites/$name/releases" params={{ name }} />,
+      }}
+    >
+      <p className="text-lg font-semibold">
+        <TextLink link={<Outside href={address} />}>{new URL(address).host}</TextLink>
+      </p>
+      {isSpreading && <p className="text-muted-foreground">{text.spreading}</p>}
+      <dl className="border-border -mx-(--ui-inset) -mb-(--ui-inset) grid grid-cols-2 border-t md:grid-cols-4">
+        <Cell label={text.releaseLabel}>{live.release}</Cell>
+        <Cell label={text.build}>
+          <code className="bg-transparent p-0">{live.build.slice(0, 8)}</code>
+        </Cell>
+        <Cell label={text.publishedBy}>{publisherOf(published, text)}</Cell>
+        <Cell label={text.publishedAt}>{moment(live.since.getTime())}</Cell>
+      </dl>
+    </Section>
+  );
+}
+
+const Cell = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
+  <div className="border-border min-w-0 px-(--ui-inset) py-3 even:max-md:border-s nth-[n+3]:max-md:border-t not-first:md:border-s">
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd className="font-semibold wrap-anywhere">{children}</dd>
+  </div>
+);
+
+/** Who put a release online, and with which key. */
+export const publisherOf = (
+  who: { readonly by: string | null; readonly deployKey: string | null } | null,
+  text: Pick<(typeof words)["en"], "nobody" | "withKey">,
+) => {
+  if (!who?.by) return text.nobody;
+  return who.deployKey === null ? who.by : text.withKey(who.by, who.deployKey);
+};
+
+/** What was stopped on purpose, and the way back. */
+function Stopped() {
+  const { name, isLead, state, takenOffline, dataGoesAt, deletedBy } = useSite();
   const text = useWords(words);
   const { momentInside } = useFormat();
-  const inside = (date: Date) => momentInside(date.getTime());
   const online = useAction(putSiteOnline);
   const undelete = useAction(undoDeletion);
-  const keeping = useAction(keepInTeam);
-  const keepingLive = useAction(keepLive);
-  const making = useAction(bringInLine);
-  const rewinding = useAction(rewindSite);
-  const owning = useAction(openOwnerLink);
-
+  const stopped = state === "paused" ? text.paused : text.offline;
   const allow = (
     label: string,
     question: string,
     consequence: string,
     onAction: () => Promise<void>,
-  ) =>
-    ({
-      label,
-      onAction,
-      asks: { kind: "publish", question, consequence, confirm: label },
-    }) satisfies Action;
-
+  ): Action => ({
+    label,
+    onAction,
+    asks: { kind: "publish", question, consequence, confirm: label },
+  });
   return (
     <div className="grid gap-3 empty:hidden" aria-live="polite">
-      {site.dataGoesAt && (
+      {dataGoesAt && (
         <NextStep
-          title={text.deletedNow(site.deletedBy)}
+          title={text.deletedNow(deletedBy)}
           action={
             isLead
               ? allow(text.bringBack, text.bringBackAsk(name), text.bringBackWhy, () =>
@@ -126,209 +143,25 @@ function Now() {
               : undefined
           }
         >
-          {text.deletedWhy(inside(site.dataGoesAt))}
+          {text.deletedWhy(momentInside(dataGoesAt.getTime()))}
         </NextStep>
       )}
-      {site.takenOffline && !site.dataGoesAt && (
+      {takenOffline && !dataGoesAt && (
         <NextStep
-          title={text.offlineNow(site.takenOffline.by)}
+          title={stopped.now(takenOffline.by)}
           action={
             isLead
-              ? allow(text.putOnline, text.putOnlineAsk(name), text.putOnlineWhy, () =>
+              ? allow(stopped.end, stopped.endAsk(name), stopped.endWhy, () =>
                   orSay(online.run)({ name }),
                 )
               : undefined
           }
         >
-          {site.takenOffline.why && <p className="wrap-anywhere">{site.takenOffline.why}</p>}
-          <p>{text.offlineWhy}</p>
+          {takenOffline.why && <p className="wrap-anywhere">{takenOffline.why}</p>}
+          <p>{stopped.why}</p>
         </NextStep>
       )}
-      {site.working !== null && (
-        <Notice
-          tone="waiting"
-          title={live ? text.working : site.restoring ? text.gettingReady : text.goingOnline}
-        >
-          {site.working}
-        </Notice>
-      )}
-      {site.trouble !== null && (
-        <Notice
-          tone="bad"
-          title={text.trouble}
-          actions={
-            isAdministrator && site.working === null
-              ? [
-                  allow(text.keepLive, text.keepLiveAsk(name), text.keepLiveWhy, () =>
-                    orSay(keepingLive.run)({ name }),
-                  ),
-                  allow(text.makeAgain, text.makeAgainAsk(name), text.makeAgainWhy, () =>
-                    orSay(making.run)({ name }),
-                  ),
-                ]
-              : []
-          }
-        >
-          {isAdministrator ? site.trouble : text.troubleFor}
-        </Notice>
-      )}
-      {site.refused && (
-        <Notice tone="bad" title={text.refused}>
-          <p className="wrap-anywhere whitespace-pre-wrap">{site.refused.reason}</p>
-          {live && live.build !== site.refused.build && (
-            <p className="text-muted-foreground mt-1">{text.refusedStill}</p>
-          )}
-        </Notice>
-      )}
-      {site.needsOwner && (
-        <Notice
-          tone="waiting"
-          title={text.needsOwner}
-          actions={
-            isLead
-              ? [
-                  {
-                    label: text.becomeOwner,
-                    onAction: async () => {
-                      const { url } = await orSay(owning.run)({ name, email: null });
-                      window.location.assign(url);
-                    },
-                  },
-                ]
-              : []
-          }
-        >
-          {text.needsOwnerWhy}
-        </Notice>
-      )}
-      {site.stoppedDomain !== null && !site.takenOffline && !site.dataGoesAt && (
-        <Notice
-          tone="bad"
-          title={text.stopped(site.stoppedDomain)}
-          actions={[
-            {
-              label: text.toDomains,
-              link: <Link to="/sites/$name/settings" params={{ name }} hash="domains" />,
-            },
-          ]}
-        >
-          {text.stoppedWhy(new URL(site.address).host)}
-        </Notice>
-      )}
-      {offer !== null && (
-        <Notice
-          title={text.offered(offer.team)}
-          actions={
-            isLead
-              ? [
-                  {
-                    label: text.keepIt,
-                    onAction: async () => {
-                      await orSay(keeping.run)({ name, offerId: offer.id });
-                    },
-                  },
-                ]
-              : []
-          }
-        >
-          {text.offeredWhy}
-        </Notice>
-      )}
-      {site.restoring && !site.takenOffline && !site.dataGoesAt && (
-        <Notice tone="waiting" title={text.restoring}>
-          <p>{text.restoringWhy}</p>
-          <div className="mt-2">
-            <CopyText text="npx pakshi restore <folder>" label={text.copyCommand} />
-          </div>
-        </Notice>
-      )}
-      {rewind && !rewind.doneAt && site.working === null && (
-        <Notice tone="waiting" title={text.rewindWaits}>
-          {text.rewindWaitsWhy(inside(rewind.to))}
-        </Notice>
-      )}
-      {rewind?.doneAt && rewind.problem !== null && isRecent(rewind.doneAt) && (
-        <Notice tone="bad" title={text.rewindFailed}>
-          {text.rewindFailedWhy(inside(rewind.to))} {rewind.problem}
-        </Notice>
-      )}
-      {rewind?.doneAt && rewind.undo && isRecent(rewind.doneAt) && (
-        <Notice title={text.rewound} actions={isLead ? [undoOf(rewind.undo)] : []}>
-          {text.rewoundWhy(inside(rewind.doneAt), inside(rewind.to))}
-        </Notice>
-      )}
-      {site.missingKeys.length > 0 && live && !site.takenOffline && !site.dataGoesAt && (
-        <Notice
-          tone="waiting"
-          title={text.cantPay}
-          actions={[
-            {
-              label: text.setThem,
-              link: <Link to="/sites/$name/settings" params={{ name }} hash="secrets" />,
-            },
-          ]}
-        >
-          {text.cantPayWhy(
-            site.missingKeys.map(({ name }) => name).join(", "),
-            [...new Set(site.missingKeys.map(({ company }) => company))].join(", "),
-          )}
-        </Notice>
-      )}
     </div>
-  );
-
-  function undoOf(to: Date): Action {
-    return {
-      label: text.undoRewind,
-      onAction: async () => {
-        await orSay(rewinding.run)({ name, to });
-      },
-      asks: {
-        kind: "delete",
-        question: text.undoRewindAsk,
-        consequence: text.undoRewindWhy,
-        confirm: text.undoRewind,
-      },
-    };
-  }
-}
-
-/** After a day, only the settings have it. */
-const isRecent = (done: Date) => done.getTime() > Date.now() - 24 * 60 * 60 * 1000;
-
-function StartAgent() {
-  const { name } = useSite();
-  const { address } = useMe();
-  const text = useWords(words);
-  return (
-    <Section title={text.agent} description={text.agentWhy}>
-      <CopyText
-        text={`npx pakshi login --project ${address}/sites/${name}`}
-        label={text.copyCommand}
-      />
-      <p>{text.agentAccess}</p>
-      <p className="text-muted-foreground">{text.ownerLater}</p>
-    </Section>
-  );
-}
-
-function Start() {
-  const { name, isLead } = useSite();
-  const text = useWords(words);
-  return (
-    <Section title={text.start} description={text.startWhy}>
-      <ol className="grid max-w-xl grid-cols-[minmax(0,1fr)] gap-4">
-        <li className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-          <p>{text.startLogin}</p>
-          <LoginCommand label={text.copyCommand} />
-        </li>
-        <li className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-          <p>{text.startDeploy(name)}</p>
-          <CopyText text="npx pakshi deploy" label={text.copyCommand} />
-        </li>
-      </ol>
-      <p className="text-muted-foreground">{isLead ? text.startOwner : text.ownerLater}</p>
-    </Section>
   );
 }
 

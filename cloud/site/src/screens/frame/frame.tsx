@@ -1,7 +1,17 @@
-import { ActionMenu, CommandPalette, CopyText, type Place, Shell } from "@repo/ui";
-import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  ActionMenu,
+  CommandPalette,
+  CopyText,
+  Initial,
+  type MenuPart,
+  type PaletteItem,
+  type Place,
+  Shell,
+} from "@repo/ui";
+import { getRouteApi, Link, useLocation, useMatch, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
+  ArrowLeft,
   ChevronsUpDown,
   Globe,
   LogOut,
@@ -9,12 +19,14 @@ import {
   Server,
   UserRound,
   Users,
+  UsersRound,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { readSites } from "../../pages/sites";
+import { findAnything } from "../../pages/sites";
 import { useWords } from "../../words";
 import { Anchor } from "../anchor";
+import { useSitePages } from "./site-pages";
 import { words } from "./words";
 
 const app = getRouteApi("/_app");
@@ -28,47 +40,17 @@ export function LoginCommand({ label }: { readonly label: string }) {
 }
 
 export function Frame({ children }: { readonly children: ReactNode }) {
-  const { organization, isAdministrator, hasTeams, teams, waiting } = useMe();
+  const { organization } = useMe();
   const text = useWords(words);
   useFocusOnNewPage();
-  const sites: Place = {
-    label: text.sites,
-    link: <Link to="/sites" />,
-    icon: <Globe aria-hidden />,
-    useCount: () => waiting,
-  };
-  const own: readonly Place[] =
-    isAdministrator || !teams.length
-      ? []
-      : [
-          {
-            label: hasTeams ? text.teams : text.people,
-            link: hasTeams ? (
-              <Link to="/teams" />
-            ) : (
-              <Link to="/teams/$id" params={{ id: teams[0]?.id ?? "" }} />
-            ),
-            icon: <Users aria-hidden />,
-          },
-        ];
-  const looksAfterAll: readonly Place[] = isAdministrator
-    ? [
-        { label: text.people, link: <Link to="/people" />, icon: <Users aria-hidden /> },
-        {
-          label: text.installation,
-          link: <Link to="/installation" />,
-          icon: <Server aria-hidden />,
-        },
-        { label: text.activity, link: <Link to="/activity" />, icon: <Activity aria-hidden /> },
-      ]
-    : [];
-  const places = [sites, ...own, ...looksAfterAll];
+  const places = usePlaces();
+  const inside = useSitePlaces();
   return (
     <Shell
       brand={text.of(organization)}
       home={<Link to="/sites" />}
       search={<Search places={places} />}
-      menu={[{ places }]}
+      menu={inside ?? [{ places }]}
       account={<Account />}
     >
       {children}
@@ -76,31 +58,124 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function Search({ places }: { readonly places: readonly Place[] }) {
+/** Where somebody can go from everywhere. */
+function usePlaces(): readonly (Place & { readonly to: string })[] {
+  const { isAdministrator, hasTeams, teams, waiting, offers } = useMe();
+  const text = useWords(words);
+  const { pathname } = useLocation();
+  const [only] = teams;
+  const isTeam = pathname.startsWith("/teams") || pathname === "/people/teams";
+  const place = (to: string, one: Omit<Place, "isHere">, isHere = pathname.startsWith(to)) => ({
+    to,
+    isHere,
+    ...one,
+  });
+  return [
+    place("/sites", {
+      label: text.sites,
+      link: <Link to="/sites" />,
+      icon: <Globe aria-hidden />,
+      useCount: () => waiting + offers,
+    }),
+    ...(isAdministrator
+      ? [
+          place(
+            "/people",
+            { label: text.people, link: <Link to="/people" />, icon: <Users aria-hidden /> },
+            pathname.startsWith("/people") && !isTeam,
+          ),
+        ]
+      : []),
+    ...(isAdministrator || hasTeams
+      ? [
+          place(
+            "/teams",
+            { label: text.teams, link: <Link to="/teams" />, icon: <UsersRound aria-hidden /> },
+            isTeam,
+          ),
+        ]
+      : only
+        ? [
+            place(
+              `/teams/${only.id}`,
+              {
+                label: text.people,
+                link: <Link to="/teams/$id" params={{ id: only.id }} />,
+                icon: <Users aria-hidden />,
+              },
+              isTeam,
+            ),
+          ]
+        : []),
+    ...(isAdministrator
+      ? [
+          place("/activity", {
+            label: text.activity,
+            link: <Link to="/activity" />,
+            icon: <Activity aria-hidden />,
+          }),
+          place("/installation", {
+            label: text.installation,
+            link: <Link to="/installation" />,
+            icon: <Server aria-hidden />,
+          }),
+        ]
+      : []),
+  ];
+}
+
+/** Inside a site, the menu has its pages, and first the way back to all of them. */
+function useSitePlaces(): readonly MenuPart[] | null {
+  const text = useWords(words);
+  const match = useMatch({ from: "/_app/sites/$name", shouldThrow: false });
+  const pages = useSitePages(match?.params.name ?? "");
+  // Somebody can type the name of a site that isn't theirs.
+  if (!match?.loaderData) return null;
+  return [
+    {
+      places: [
+        {
+          label: text.allSites,
+          link: <Link to="/sites" activeOptions={{ exact: true }} />,
+          icon: <ArrowLeft aria-hidden className="rtl:-scale-x-100" />,
+        },
+      ],
+    },
+    { title: match.params.name, places: pages },
+  ];
+}
+
+function Search({ places }: { readonly places: ReturnType<typeof usePlaces> }) {
   const text = useWords(words);
   const navigate = useNavigate();
-  const { teams } = useMe();
-  const to = ["/sites", "/people", "/installation", "/activity"] as const;
-  const labels = {
-    "/sites": text.sites,
-    "/people": text.people,
-    "/installation": text.installation,
-    "/activity": text.activity,
-  };
+  const { teams, hasTeams } = useMe();
+  const inTeams = (typed: string): readonly PaletteItem[] =>
+    teams
+      .filter(({ name }) => hasTeams && name.toLowerCase().includes(typed.toLowerCase()))
+      .slice(0, 5)
+      .map(({ id, name }) => ({
+        id: `team ${id}`,
+        label: name,
+        onAction: () => navigate({ to: "/teams/$id", params: { id } }),
+      }));
   return (
     <CommandPalette
       groups={[
         {
           label: text.goTo,
           items: [
-            ...to
-              .filter((path) => places.some(({ label }) => label === labels[path]))
-              .map((path) => ({
-                id: path,
-                label: labels[path],
-                onAction: () => navigate({ to: path }),
-              })),
-            { id: "account", label: text.account, onAction: () => navigate({ to: "/account" }) },
+            ...places.map(({ to, label, icon }) => ({
+              id: to,
+              label,
+              icon,
+              onAction: () => navigate({ to }),
+            })),
+            {
+              id: "account",
+              label: text.account,
+              icon: <UserRound aria-hidden />,
+              onAction: () => navigate({ to: "/account" }),
+            },
             ...(teams.some(({ isLead }) => isLead)
               ? [
                   {
@@ -117,24 +192,28 @@ function Search({ places }: { readonly places: readonly Place[] }) {
       search={async (typed) => {
         const search = typed.trim();
         if (search.length < 2) return [];
-        const { items } = await readSites({
-          isWaiting: false,
-          search,
-          team: null,
-          state: null,
-          cursor: null,
-        });
+        const { sites, people } = await findAnything({ search });
         return [
           {
             label: text.sites,
-            items: items.slice(0, 10).map(({ name, team }) => ({
-              id: name,
+            items: sites.map(({ name, team }) => ({
+              id: `site ${name}`,
               label: name,
               hint: team,
               onAction: () => navigate({ to: "/sites/$name", params: { name } }),
             })),
           },
-        ];
+          { label: text.teams, items: inTeams(search) },
+          {
+            label: text.people,
+            items: people.map(({ id, name, email }) => ({
+              id: `person ${id}`,
+              label: name ?? email,
+              ...(name !== null && { hint: email }),
+              onAction: () => navigate({ to: "/people/$id", params: { id } }),
+            })),
+          },
+        ].filter(({ items }) => items.length > 0);
       }}
     />
   );
@@ -159,6 +238,7 @@ function Account() {
           ],
         ]}
       >
+        <Initial of={name ?? email} />
         <span className="min-w-0 flex-1 text-start">
           <span className="block truncate font-semibold">{name ?? email}</span>{" "}
           {name !== null && (

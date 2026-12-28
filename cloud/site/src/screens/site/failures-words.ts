@@ -5,6 +5,9 @@ export const words = inLanguages({
     title: "What broke",
     why: "In the last seven days, the newest first. A new one is here after about a minute.",
     none: "Nothing broke in the last seven days",
+    noneWhy: "Errors of the site's code and of Pakshi come here about a minute after they happen.",
+    noRelease: "No release yet",
+    noReleaseWhy: "Once visitors get the site, errors of its code and of Pakshi come here.",
     times: (count: number) => (count === 1 ? "Once" : `${count} times`),
     last: (when: string) => `last ${when}`,
     bySite: "The site's own code",
@@ -23,6 +26,11 @@ export const words = inLanguages({
     title: "Ce qui a échoué",
     why: "Pendant les sept derniers jours, le plus récent d'abord. Un nouveau est ici après une minute environ.",
     none: "Rien n'a échoué pendant les sept derniers jours",
+    noneWhy:
+      "Les erreurs du code du site et de Pakshi arrivent ici une minute environ après qu'elles se produisent.",
+    noRelease: "Aucune version pour l'instant",
+    noReleaseWhy:
+      "Quand les visiteurs reçoivent le site, les erreurs de son code et de Pakshi arrivent ici.",
     times: (count) => (count === 1 ? "Une fois" : `${count} fois`),
     last: (when) => `la dernière ${when}`,
     bySite: "Le code du site",

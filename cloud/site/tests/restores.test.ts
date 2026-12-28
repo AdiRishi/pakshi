@@ -9,6 +9,7 @@ import { addFromCloudflare } from "../src/installation/write-down";
 import { bringInLine, compareNow, keepLive, repairAll } from "../src/pages/installation";
 import { openSite } from "../src/pages/site";
 import { openProjectFor } from "../src/people/people";
+import { words } from "../src/screens/site/words";
 import { site } from "../src/site";
 import { invite, type Invited, local, openInstallation } from "./cloud";
 
@@ -113,7 +114,9 @@ it("notices a restore, and helps with what came after the backup", async () => {
   await local.advance("5 minutes");
   const [restore] = (await visitor.run(() => site.system.data.restores.list({ limit: 1 }))).items;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
-  expect((await vikram.record())?.trouble).toEqual(expect.any(String));
+  const trouble = (await vikram.record())?.trouble;
+  expect(trouble).toContain(`"${words.en.keepLive}"`);
+  expect(trouble).toContain(`"${words.en.makeAgain}"`);
   expect((await ursula.record())?.trouble).toBeNull();
   const found = await ada.run(findDifferences);
   expect(found.filter((one) => one.kind === "unknown" && one.projectId === projectId)).toEqual([
@@ -147,7 +150,7 @@ it("notices a restore, and helps with what came after the backup", async () => {
   ]);
 });
 
-it("repairs a mismatched Runtime through the administrator's deployment action", async () => {
+it("repairs a mismatched Runtime, and then a missing one, through the administrator's deployment action", async () => {
   const { visitor } = await openInstallation();
   const tea = await invite("marigold");
   const name = tea.params.project;
@@ -198,14 +201,22 @@ it("repairs a mismatched Runtime through the administrator's deployment action",
   expect(await differences()).toEqual([{ kind: "runtime", name, working: false }]);
   expect(await visitor.run(() => repairAll())).toMatchObject({ ok: true });
   const keep = await visitor.run(() => keepLive({ name }));
-  expect((await visitor.run(() => openSite({ name }))).trouble).toContain("Make it as recorded");
+  expect((await visitor.run(() => openSite({ name }))).trouble).toContain(words.en.makeAgain);
   expect(keep).toMatchObject({
     ok: false,
-    message: expect.stringContaining("Make it as recorded"),
+    message: expect.stringContaining(words.en.makeAgain),
   });
   expect(await visitor.run(() => bringInLine({ name }))).toMatchObject({ ok: true });
   await local.advance("0 minutes");
   expect(await readWorker(status)).toBe(current);
+  expect(await differences()).toEqual([]);
+
+  expect((await send(late.url, { method: "DELETE", headers: late.headers })).ok).toBe(true);
+  await visitor.run(markDifferences);
+  expect(await differences()).toEqual([{ kind: "missing", name, things: ["runtime"] }]);
+  expect((await visitor.run(() => openSite({ name }))).trouble).toContain(words.en.makeAgain);
+  expect(await visitor.run(() => bringInLine({ name }))).toMatchObject({ ok: true });
+  await local.advance("0 minutes");
   expect(await differences()).toEqual([]);
   expect(await tea.page()).toBe("one");
 });

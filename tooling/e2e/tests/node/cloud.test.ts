@@ -143,6 +143,14 @@ async function pressAndConfirm(page: Page, name: string, role: "button" | "menui
   await page.getByRole("alertdialog").getByRole("button", { name }).click();
 }
 
+/** The part of a site's page that says what visitors get. */
+const productionOn = (page: Page) => page.getByRole("group", { name: "Production" });
+const releaseOn = (page: Page, number: number) =>
+  page.getByRole("listitem").filter({ hasText: `Release ${number}` });
+
+const openPage = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name, exact: true }).click();
+
 async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -213,7 +221,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   // As a window does when somebody comes back to it.
   const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await comeBack();
-  await expect(page.getByText("Release 1 has been online")).toBeVisible();
+  await expect(productionOn(page)).toContainText(/Release\s*1/u);
 
   const pageOf = async (name = "walks") => (await account.visit(name).json()).page;
   await writePage("Down the hill");
@@ -225,8 +233,12 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   ]);
   await comeBack();
   await expect(page.getByRole("link", { name: hostname })).toBeVisible();
-  await pressAndConfirm(page, "Publish this build");
-  await expect(page.getByText("Release 2 has been online")).toBeVisible();
+  await page.getByRole("button", { name: "Publish this build" }).click();
+  const review = page.getByRole("dialog");
+  await expect(review).toContainText("Release 1, build");
+  await review.getByRole("button", { name: "Publish this build" }).click();
+  await expect(review).toBeHidden({ timeout: 20_000 });
+  await expect(productionOn(page)).toContainText(/Release\s*2/u);
   expect(await pageOf()).toBe("Down the hill");
   await page.getByRole("button", { name: /More for Build/u }).click();
   await pressAndConfirm(page, "End the preview", "menuitem");
@@ -240,16 +252,16 @@ it("takes somebody from an invitation to a site online, lets them look after it,
     /Release 3 of walks is live[\s\S]+near visitors in Africa[\s\S]+ 2 {2}went live/u,
   );
   await comeBack();
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(productionOn(page)).toContainText(/Release\s*3/u);
   await expect(pakshi("pull", "walks", join(computer, "walks-3"))).rejects.toThrow("wasn't saved");
 
   // The releases say what changed and who did it, and somebody can go back to each.
-  await page.getByRole("link", { name: "Releases" }).click();
-  await expect(page.getByRole("row", { name: /Release 2/u })).toContainText("ada@acme.example");
-  await expect(page.getByRole("row", { name: /Release 3/u })).toContainText("Online now");
+  await openPage(page, "Releases");
+  await expect(releaseOn(page, 2)).toContainText("ada@acme.example");
+  await expect(releaseOn(page, 3)).toContainText("Online now");
   await expect(page.getByText("Online now")).toHaveCount(1);
 
-  await page.getByRole("link", { name: "Settings" }).click();
+  await openPage(page, "Secrets");
   // The page refreshes itself, and a lost request takes nothing away from somebody who types.
   await page.getByRole("button", { name: "Save a secret" }).click();
   await page.getByLabel("Name").fill("WEATHER_KEY");
@@ -263,6 +275,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await page.keyboard.press("Escape");
   await page.getByRole("alertdialog").getByRole("button").last().click();
 
+  await openPage(page, "Domains");
   await page.getByRole("button", { name: "Add a domain" }).click();
   await page.getByLabel("Domain", { exact: true }).fill("www.walks.example");
   // The button works, and then the connection is lost. The page stays, and shows the domain by itself.
@@ -279,9 +292,9 @@ it("takes somebody from an invitation to a site online, lets them look after it,
 
   expect((await pakshi("destroy", "--confirm", "walks")).answer).toContain("walks is offline");
   expect(account.visit("walks").ok).toBe(false);
-  await page.getByRole("link", { name: "Overview" }).click();
+  await openPage(page, "Overview");
   await pressAndConfirm(page, "Bring it back");
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(productionOn(page)).toContainText(/Release\s*3/u);
   const databaseOf = (id: number) => {
     const found = [...account.databases.values()][id];
     if (!found) throw new Error(`There is no database ${id}.`);
@@ -323,14 +336,17 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await pakshi("pull", "hills", pulled);
   await expect(stat(join(pulled, "copy"))).rejects.toThrow("ENOENT");
   await comeBack();
-  await expect(page.getByText("Release 1 has been online")).toBeVisible();
+  await expect(productionOn(page)).toContainText(/Release\s*1/u);
   await expect(page.getByText("npx @pakshi/cli pull hills")).toBeVisible();
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   await page.goto(`${address}/sites/nothing-here`);
   await expect(page.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
-  await page.getByRole("link", { name: "People" }).click();
-  await page.getByRole("link", { name: "Teams" }).click();
+  await openPage(page, "People");
+  await page
+    .getByRole("navigation", { name: "People" })
+    .getByRole("link", { name: "Teams" })
+    .click();
   await page.getByRole("button", { name: "New team" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Clients");
   await page.getByRole("button", { name: "Make the team" }).click();
@@ -347,7 +363,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   const ravi = await (await browser.newContext()).newPage();
   await ravi.goto(`${address}/sites/walks`);
   await signIn(ravi, cloud, "ravi@elsewhere.example");
-  await expect(ravi.getByRole("heading", { name: "walks" })).toBeVisible();
+  await expect(ravi.getByRole("heading", { name: "walks", level: 1 })).toBeVisible();
 
   await page.goto(`${address}/people`);
   await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
@@ -368,7 +384,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   const { computer, folder, write, pakshi, withKey } = site;
   await installStarter(folder);
   await connect(person, site);
-  await page.getByRole("link", { name: "Settings" }).click();
+  await openPage(page, "Deploy keys");
   await page.getByRole("button", { name: "Make a key" }).click();
   await page.getByLabel("What it is for").fill("CI");
   await page.getByRole("dialog").getByRole("button", { name: "Make a key" }).click();
@@ -460,11 +476,9 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await expect(stat(ran)).rejects.toThrow("ENOENT");
 
   await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "Releases" }).click();
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
-  await expect(page.getByRole("row", { name: /Release 2/u })).toContainText(
-    /src\/site\.ts.+key CI/u,
-  );
+  await openPage(page, "Releases");
+  await expect(releaseOn(page, 3)).toContainText("Online now");
+  await expect(releaseOn(page, 2)).toContainText(/src\/site\.ts.+key CI/u);
 
   const broken = {
     level: "error",
@@ -481,19 +495,20 @@ it("saves the source of each release without secrets, and gets an earlier one ba
     { at: Date.now() - 1_000, ...lost },
   );
   expect((await pakshi("failures")).answer).toContain("The list of rooms is empty.");
-  await page.getByRole("link", { name: "Failures" }).click();
+  await openPage(page, "Problems");
   await expect(page.getByText("2 times")).toBeVisible();
   await page.getByRole("button", { name: "Show all of it" }).click();
   await expect(page.getByRole("dialog")).toContainText("TypeError");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("link", { name: "Settings" }).click();
+  await openPage(page, "Settings");
   await page.getByRole("button", { name: "Change the number" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Receipts and other notices in a day").fill("3000");
   await dialog.getByRole("button", { name: "Change the number" }).click();
   await expect(page.getByText("This site may send 3,000 receipts")).toBeVisible();
-  await page.getByRole("link", { name: "Installation" }).click();
+  await openPage(page, "All sites");
+  await openPage(page, "Installation");
   await expect(page.getByText("3,000 in a day")).toBeVisible();
 
   const pulled = join(computer, "hills-2");

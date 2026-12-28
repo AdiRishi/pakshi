@@ -17,6 +17,7 @@ import { z } from "zod";
 import { allowComputer } from "../src/command/logins";
 import { listDeeds } from "../src/deeds/list";
 import { describeDeed } from "../src/deeds/words";
+import { tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
 import { openOffer } from "../src/pages/site";
 import { readSites } from "../src/pages/sites";
@@ -305,6 +306,16 @@ export async function openInstallation() {
       return items.map((deed) => `${describeDeed(deed)} (${deed.by})`);
     },
   };
+}
+
+/** Tries a version of Pakshi on one project, as an administrator does. */
+export async function startTrial(tea: Invited, version: string) {
+  const { visitor, by } = await openInstallation();
+  await publish(tea, version);
+  await local.advance("2 minutes");
+  const { id } = await openRuntime(tea, version);
+  const actor = await by();
+  await visitor.run(() => tryRuntime(actor, id, tea.params.project));
 }
 
 /** Gives an account another address on Pakshi's own page, with the code that goes there. */

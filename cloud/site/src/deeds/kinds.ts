@@ -4,8 +4,13 @@ export const deeds = [
   "site.deployed",
   /** The number of the release. */
   "site.went_back",
+  /** A build that was refused, and won't go online by itself any more. */
+  "site.dropped",
   "site.offline",
   "site.online",
+  /** The same for a site that visitors never had. */
+  "site.paused",
+  "site.resumed",
   "site.deleted",
   "site.kept",
   /** The team that has it now. */
@@ -13,6 +18,8 @@ export const deeds = [
   /** The team that can take it over. */
   "site.offered",
   "site.offer_ended",
+  /** The team that didn't want it. */
+  "site.offer_declined",
   "preview.made",
   /** The name, and never the value. */
   "secret.set",

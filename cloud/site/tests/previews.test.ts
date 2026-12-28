@@ -28,6 +28,7 @@ import {
   openRuntime,
   outside,
   publish,
+  startTrial,
 } from "./cloud";
 
 const show = async ({ ask, params, upload }: Invited, page: "one" | "two" | "broken" | "shop") => {
@@ -404,15 +405,6 @@ it("leaves a review running on its original Runtime through a production upgrade
   });
   expect([await uma.page(), await read(address)]).toEqual(["one", "two"]);
 });
-
-async function startTrial(tea: Invited, version: string) {
-  const { visitor, by } = await openInstallation();
-  await publish(tea, version);
-  await local.advance("2 minutes");
-  const { id } = await openRuntime(tea, version);
-  const actor = await by();
-  await visitor.run(() => tryRuntime(actor, id, tea.params.project));
-}
 
 it("requires a fresh review when production would use a different Runtime", async () => {
   const tea = await invite("new-runtime");

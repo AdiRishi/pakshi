@@ -15,6 +15,7 @@ import {
 import { begin } from "../people/beginning";
 import { arrive, listTeams, openProjectFor, openTeamFor } from "../people/people";
 import { countWaiting } from "../projects/list";
+import { listOffers } from "../projects/transfer";
 import { site } from "../site";
 
 type Language = "en" | "fr";
@@ -43,10 +44,11 @@ export const openFrame = query({
   signedIn: true,
   run: async ({ account }) => {
     const teams = await listTeams(account.id);
-    const [administrator, known, waiting] = await Promise.all([
+    const [administrator, known, waiting, offers] = await Promise.all([
       site.system.data.administrators.get({ accountId: account.id }),
       site.system.data.teams.count(),
       countWaiting(teams),
+      listOffers(teams),
     ]);
     return {
       organization: organization.name,
@@ -60,6 +62,8 @@ export const openFrame = query({
       hasTeams: known > 1,
       teams: teams.map(({ id, name, role }) => ({ id, name, isLead: role !== "developer" })),
       waiting,
+      /** Sites that a team of theirs can accept or decline. */
+      offers: offers.length,
     };
   },
 });

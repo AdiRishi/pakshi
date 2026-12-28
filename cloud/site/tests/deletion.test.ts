@@ -1,9 +1,9 @@
 import { NoProject } from "@repo/cloud-contract";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { openTeamFor } from "../src/people/people";
 import { addProject } from "../src/projects/projects";
-import { cancelDeletion, start } from "../src/projects/wanted";
+import { cancelDeletion, deleteProject, start, takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { invite, local, outside } from "./cloud";
 
@@ -51,3 +51,24 @@ it("takes a deleted project offline at once, and its data after a week", async (
   );
   await expect(again).rejects.toThrow("is taken");
 });
+
+it.each(["taken offline", "deleted"] as const)(
+  "still gets %s when a look at its domain writes to the site in the same moment",
+  async (how) => {
+    const name = how === "deleted" ? "plum" : "pear";
+    const tree = await invite(name);
+    await tree.deploy("one");
+    const project = await tree.opened();
+    await tree.visitor.run(async () => {
+      const batch = site.system.batch.bind(site.system);
+      using saving = vi.spyOn(site.system, "batch");
+      saving.mockImplementationOnce(async (write) => {
+        await site.system.data.projects.update(project.id, { mainSeenAt: site.now() });
+        return batch(write);
+      });
+      await (how === "deleted" ? deleteProject(project) : takeOffline(project, ""));
+    });
+    await local.advance("0 minutes");
+    expect(await tree.page()).toBeNull();
+  },
+);

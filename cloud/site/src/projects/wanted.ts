@@ -2,7 +2,7 @@ import { NotNow, NoProject, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
-import { failWith } from "../data/refusals";
+import { failWith, ignore } from "../data/refusals";
 import { findBookmark } from "../data/rewinds";
 import type { DeedKind } from "../deeds/kinds";
 import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
@@ -11,10 +11,12 @@ import { runtimeFor } from "../installation/runtimes";
 import { lookAndWriteDown } from "../installation/write-down";
 import { listLeads } from "../people/members";
 import { type Asked, onlyForCaller } from "../people/people";
+import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
-import { emailOffline } from "./offline-email";
+import { completeSecrets, type GivenSecret, limitSecrets } from "./complete-secrets";
+import { emailOffline, emailPaused } from "./offline-email";
 import { retiringPreviews, reviewedBuild, week } from "./previews";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
@@ -44,7 +46,7 @@ export async function start(
           readonly dataGoesAt: null;
           readonly restoring?: null;
           readonly rewindId?: null;
-          readonly run?: null;
+          readonly run?: string | null;
           readonly liveBuildId?: string | null;
           readonly liveRuntime?: string | null;
           readonly newestRelease?: number;
@@ -83,6 +85,8 @@ export const by =
     noteIn(data, project.actor, { what, project, ...deed });
   };
 type Saving = NonNullable<Parameters<typeof start>[2]>;
+/** The project is still as somebody saw it when they decided. */
+type AsLooked = Extract<Saving["if"], { readonly ownership: number }>;
 
 /** Who wants a build from now on, and the line that says so until visitors get it. */
 function wantedFrom(project: Asked, what: DeedKind, about?: string) {
@@ -104,6 +108,9 @@ const want = (
         readonly takenOffline: true;
         readonly offlineBy: string | null;
         readonly offlineWhy: string | null;
+        /** A first deployment that isn't online yet ends, so that nothing follows once it is allowed. */
+        readonly wantedBuildId?: null;
+        readonly wantedRuntime?: null;
       }
     | { readonly takenOffline: false; readonly offlineBy: null; readonly offlineWhy: null }
     | ({
@@ -144,10 +151,28 @@ const wantRelease = (
     saving,
   );
 
-/** Visitors find no site from then on. The data, the files and Studio stay. */
+/**
+ * A change that withdraws the previews is only saved if nobody wrote to the project since it was read,
+ * and a look at its domain can do that in the same moment. So it reads everything once more. Whoever has
+ * lost their role is refused again.
+ */
+async function onceMoreIfChanged<Saved>(work: () => Promise<Saved>) {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof NoProject)) throw error;
+    return await work();
+  }
+}
+
+/**
+ * Visitors find no site from then on. The data, the files and Studio stay. Before the first release,
+ * this only keeps everybody from deploying.
+ */
 export async function takeOffline(asked: Asked, why: string) {
   const { takenOffline } = (await site.system.data.projects.get({ id: asked.id })) ?? {};
-  if (takenOffline) throw new Refused({ reason: `${asked.name} is offline already.` });
+  if (takenOffline)
+    throw new Refused({ reason: `${asked.name} is offline already, and nobody can deploy it.` });
   await limitTo(10, "offline", asked.id);
   // Somebody has to be able to do this at any time, also with a record from a backup.
   try {
@@ -156,30 +181,46 @@ export async function takeOffline(asked: Asked, why: string) {
     if (!(error instanceof NotNow) && !(error instanceof Refused)) throw error;
   }
   const { email } = asked.actor;
-  const previews = await retiringPreviews(asked);
-  await asLongAsAllowed(asked, () =>
-    want(
-      asked.id,
-      { takenOffline: true, offlineBy: email, offlineWhy: why },
-      {
-        alsoSave(data) {
-          previews.save(data);
-          by(asked, "site.offline", { about: why })(data);
+  const { wasLive, endedDeed } = await onceMoreIfChanged(async () => {
+    const project = await site.system.data.projects.get({ id: asked.id });
+    const wasLive = project?.liveBuildId != null;
+    // A restore goes on later with the same build, and only once its data is there.
+    const endsDeployment = !wasLive && project?.restoring == null;
+    const previews = await retiringPreviews(asked, project?.version);
+    await asLongAsAllowed(asked, () =>
+      want(
+        asked.id,
+        {
+          takenOffline: true,
+          offlineBy: email,
+          offlineWhy: why,
+          ...(endsDeployment && { wantedBuildId: null, wantedRuntime: null }),
         },
-      },
-    ),
-  );
+        {
+          alsoSave(data) {
+            previews.save(data);
+            by(asked, wasLive ? "site.offline" : "site.paused", { about: why })(data);
+          },
+        },
+      ),
+    );
+    return { wasLive, endedDeed: endsDeployment ? (project?.wantedDeed ?? null) : null };
+  });
+  await endDeed(endedDeed, "failed");
   for (const to of await listLeads(asked.teamId))
-    if (to !== email) await emailOffline({ to, by: email, project: asked.name, why });
+    if (to !== email)
+      await (wasLive ? emailOffline : emailPaused)({ to, by: email, project: asked.name, why });
 }
 
 export async function bringBack(asked: Asked) {
   await limitTo(10, "offline", asked.id);
+  const { liveBuildId = null } = (await site.system.data.projects.get({ id: asked.id })) ?? {};
+  const what = liveBuildId === null ? "site.resumed" : "site.online";
   await asLongAsAllowed(asked, () =>
     want(
       asked.id,
       { takenOffline: false, offlineBy: null, offlineWhy: null },
-      { alsoSave: by(asked, "site.online") },
+      { alsoSave: by(asked, what) },
     ),
   );
 }
@@ -215,19 +256,21 @@ export async function deleteProject(asked: Asked) {
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
   const gone = { dataGoesAt, deletedBy: actor.accountId, trouble: null };
-  const previews = await retiringPreviews(asked);
-  await asLongAsAllowed(asked, () =>
-    start(
-      id,
-      { ...gone, ...noOffer },
-      {
-        alsoSave(data) {
-          previews.save(data);
-          by(asked, "site.deleted")(data);
+  await onceMoreIfChanged(async () => {
+    const previews = await retiringPreviews(asked);
+    await asLongAsAllowed(asked, () =>
+      start(
+        id,
+        { ...gone, ...noOffer },
+        {
+          alsoSave(data) {
+            previews.save(data);
+            by(asked, "site.deleted")(data);
+          },
         },
-      },
-    ),
-  );
+      ),
+    );
+  });
   return dataGoesAt;
 }
 
@@ -265,6 +308,16 @@ async function limitDeployments({ id }: Project) {
 
 type OpenProject = Awaited<ReturnType<typeof openToChange>>;
 
+/** The version of the Runtime that production gets, which has to be the one of the review. */
+async function productionRuntime(project: OpenProject, reviewed: string | null) {
+  const wanted = await runtimeFor(project);
+  if (reviewed !== null && reviewed !== wanted)
+    throw new Refused({
+      reason: `The preview used Runtime ${reviewed}, but production would use ${wanted}. Ask the administrator to align the preview and production versions, then run \`npx pakshi preview --prebuilt\` and review the new link before publishing.`,
+    });
+  return wanted;
+}
+
 /**
  * As in an owner's account, a deployment brings the newest Runtime along. One that goes on after it was
  * refused stays that of whoever began it.
@@ -281,11 +334,7 @@ async function wantBuild(
     >,
   onlyIf: NonNullable<Saving["if"]>,
 ) {
-  const wantedRuntime = await runtimeFor(project);
-  if (from.reviewedRuntime !== null && from.reviewedRuntime !== wantedRuntime)
-    throw new Refused({
-      reason: `The preview used Runtime ${from.reviewedRuntime}, but production would use ${wantedRuntime}. Ask the administrator to align the preview and production versions, then run \`npx pakshi preview --prebuilt\` and review the new link before publishing.`,
-    });
+  const wantedRuntime = await productionRuntime(project, from.reviewedRuntime);
   await wantRelease(
     project.id,
     {
@@ -314,35 +363,75 @@ export async function resumeDeployment(project: OpenProject, refusedBuildId: str
   }
 }
 
+/** Visitors keep what they have, and a build that was refused doesn't go on once its secrets are there. */
+export async function dropRefused(asked: Asked, build: string) {
+  const { id, refusedBuildId, refusedBuild } = await openToChange(asked);
+  if (refusedBuild?.hash !== build) throw hasChanged();
+  await save(asked, (data) => {
+    data.projects.update(
+      id,
+      { refusedBuildId: null, reviewedRuntime: null },
+      { if: { run: null, refusedBuildId } },
+    );
+    noteIn(data, asked.actor, { what: "site.dropped", project: asked });
+  });
+}
+
 interface PreviewApproval {
   readonly preview: string;
   readonly replaces: number | null;
+  /** What production still misses for this build. */
+  readonly secrets?: readonly GivenSecret[];
 }
 
+const isRecovering = ({ name }: Project) =>
+  new Refused({ reason: `Wait until the team finishes recovering ${name} before deploying.` });
+
+/** Somebody decided about the release that was live then, so nothing may have come between. */
 async function checkApproval({ id, name, run, liveBuildId }: OpenProject, replaces: number | null) {
   if (run !== null)
     throw new Refused({
-      reason: `A change to ${name} is in progress. Wait for it to finish, then check the preview again.`,
+      reason: `A change to ${name} is in progress. Wait for it to finish, then look again before you decide.`,
     });
   if (liveBuildId === null && replaces === null) return;
   const current = liveBuildId === null ? null : await findNewest(id, liveBuildId);
   if (current?.number !== replaces)
     throw new Refused({
       reason: current
-        ? `Release ${current.number} is now live. Review it before publishing this preview.`
-        : `${name} no longer has a live release. Check the preview again before publishing.`,
+        ? `Release ${current.number} is live now. Look at it before you replace it.`
+        : `${name} has no live release any more. Look again before you decide.`,
     });
 }
+
+/** The same, for the moment in which the decision is saved. */
+const asReviewed = (asked: Asked, project: OpenProject): AsLooked => ({
+  teamId: asked.teamId,
+  ownership: asked.ownership,
+  takenOffline: false,
+  dataGoesAt: null,
+  restoring: null,
+  rewindId: null,
+  run: null,
+  liveBuildId: project.liveBuildId,
+  liveRuntime: project.liveRuntime,
+  newestRelease: project.newestRelease,
+});
+
+const orChanged = <Saved>({ name }: Project, work: () => Promise<Saved>) =>
+  work().catch(
+    failWith(
+      `${name} changed. Load the page again, and look before you decide.`,
+      "condition",
+      "not_found",
+    ),
+  );
 
 /** Save the exact source and the production decision together, while the review is still open. */
 async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval, backup?: string) {
   const project = await openToChange(asked);
   const reviewing = "preview" in taken;
   const scoped = asked.credential && "login" in asked.credential && asked.credential.scoped;
-  if ((reviewing || scoped) && (project.restoring || project.rewindId))
-    throw new Refused({
-      reason: `Wait until the team finishes recovering ${project.name} before deploying.`,
-    });
+  if ((reviewing || scoped) && (project.restoring || project.rewindId)) throw isRecovering(project);
   if (reviewing) await checkApproval(project, taken.replaces);
   if (!backup) await limitDeployments(asked);
   const { build, runtime: reviewedRuntime } = reviewing
@@ -350,20 +439,25 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
     : { build: await findBuild(project, taken), runtime: null };
   const { alsoSave, ...from } = wantedFrom(asked, backup ? "data.restored" : "site.deployed");
   const { accountId, deployKey } = asked.actor;
-  const allowed: Saving["if"] = {
-    teamId: asked.teamId,
-    ownership: asked.ownership,
-    takenOffline: false,
-    dataGoesAt: null,
-    ...((reviewing || scoped) && { restoring: null, rewindId: null }),
-    ...(reviewing && {
-      run: null,
-      liveBuildId: project.liveBuildId,
-      liveRuntime: project.liveRuntime,
-      newestRelease: project.newestRelease,
-    }),
+  const allowed: AsLooked = reviewing
+    ? asReviewed(asked, project)
+    : {
+        teamId: asked.teamId,
+        ownership: asked.ownership,
+        takenOffline: false,
+        dataGoesAt: null,
+        ...(scoped && { restoring: null, rewindId: null }),
+      };
+  /** Refuses the batch if the preview has ended since. */
+  const withReview = (data: BatchOf<typeof site.system>) => {
+    if (reviewing)
+      data.previews.update(
+        taken.preview,
+        { buildId: build.id },
+        { if: { projectId: project.id, buildId: build.id, until: { gt: site.now() } } },
+      );
   };
-  const submit = () =>
+  const submit = (onlyIf: AsLooked) =>
     wantBuild(
       project,
       build.id,
@@ -373,14 +467,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
         ...(backup && { restoring: backup }),
         alsoSave(data) {
           alsoSave(data);
-          if (reviewing)
-            data.previews.update(
-              taken.preview,
-              { buildId: build.id },
-              {
-                if: { projectId: project.id, buildId: build.id, until: { gt: site.now() } },
-              },
-            );
+          withReview(data);
           data.builds.update(build.id, {
             problem: null,
             ...(build.id !== project.liveBuildId && {
@@ -391,16 +478,40 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
           });
         },
       },
-      allowed,
+      onlyIf,
     );
-  if (!reviewing) return asLongAsAllowed(asked, submit);
-  await submit().catch(
-    failWith(
-      `${project.name} changed. Reload the page and check the preview again.`,
-      "condition",
-      "not_found",
-    ),
+  if (!reviewing) return asLongAsAllowed(asked, () => submit(allowed));
+  const { secrets = [] } = taken;
+  if (!secrets.length) return orChanged(project, () => submit(allowed));
+  await productionRuntime(project, reviewedRuntime);
+  await limitSecrets(project);
+  // The values are kept outside of this database. So this approval first takes the project, and no other
+  // approval can save its values or begin a release until it is done.
+  const claim = crypto.randomUUID();
+  await orChanged(project, () =>
+    site.system.batch((data) => {
+      onlyForCaller(data, asked);
+      withReview(data);
+      data.projects.update(
+        project.id,
+        { run: claim, step: "Saving the secrets of the build", progressAt: site.now() },
+        { if: allowed },
+      );
+    }),
   );
+  let isSaved = false;
+  try {
+    await completeSecrets(asked, build.hash, secrets);
+    isSaved = true;
+    await orChanged(project, () => submit({ ...allowed, run: claim }));
+  } catch (error) {
+    await site.system.data.projects
+      .update(project.id, { run: null, step: null }, { if: { run: claim } })
+      .catch(ignore("condition"));
+    if (isSaved && error instanceof Refused)
+      throw new Refused({ reason: `${error.reason} The secrets are saved.` });
+    throw error;
+  }
 }
 
 export const deploy = (asked: Asked, taken: BuildTaken | PreviewApproval) =>
@@ -444,9 +555,20 @@ export async function stopDeploymentsOf(accounts: readonly string[]) {
 export const restore = (asked: Asked, taken: BuildTaken, backup: string) =>
   requestRelease(asked, taken, backup);
 
-/** Puts an earlier release online again, or for `null` the one before the live one. */
-export async function rollBack(project: Asked, release: number | null) {
+/**
+ * Puts an earlier release online again, or for `null` the one before the live one. Whoever has `reviewed`
+ * what is live only replaces that. The command names no such release, and replaces whatever is wanted.
+ */
+export async function rollBack(
+  project: Asked,
+  release: number | null,
+  reviewed?: { readonly replaces: number | null },
+) {
   const opened = await openToChange(project);
+  if (reviewed) {
+    if (opened.restoring || opened.rewindId) throw isRecovering(opened);
+    await checkApproval(opened, reviewed.replaces);
+  }
   const { items } = await listReleases(project.id, null, 100);
   const [last] = items;
   if (!last)
@@ -480,7 +602,11 @@ export async function rollBack(project: Asked, release: number | null) {
     wantedRuntime: opened.liveRuntime ?? (await runtimeFor(opened)),
     ...from,
   };
-  await asLongAsAllowed(project, () => wantRelease(project.id, wanted, { alsoSave }));
+  if (reviewed)
+    await orChanged(project, () =>
+      wantRelease(project.id, wanted, { alsoSave, if: asReviewed(project, opened) }),
+    );
+  else await asLongAsAllowed(project, () => wantRelease(project.id, wanted, { alsoSave }));
   await endDeed(opened.wantedDeed, "failed");
   return {
     build: target.build,

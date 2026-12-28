@@ -67,7 +67,7 @@ it("keeps a project offline until all data of a backup is there", async () => {
   expect(await fill(xenia, "SELECT 1, 'two'")).toEqual([[[1, "two"]]]);
 
   await xenia.takeOffline();
-  await expect(fill(xenia, "SELECT 1")).rejects.toThrow("was taken offline");
+  await expect(fill(xenia, "SELECT 1")).rejects.toThrow("are paused");
   await xenia.bringBack();
   expect(await fill(xenia, "SELECT 1")).toEqual([[[1]]]);
   expect(await xenia.page()).toBeNull();

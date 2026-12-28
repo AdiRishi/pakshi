@@ -129,7 +129,7 @@ function Sending() {
             id: name,
             label: name,
             detail: text.inADay(number(emailsADay)),
-            link: <Link to="/sites/$name/settings" params={{ name }} hash="emails" />,
+            link: <Link to="/sites/$name/settings" params={{ name }} />,
           }))}
         />
       )}
