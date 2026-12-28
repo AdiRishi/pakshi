@@ -5,8 +5,9 @@ import type { Call } from "../calls/call.ts";
 import type { Failure } from "../calls/failure.ts";
 import type { Module, Pages } from "../module.ts";
 import type { HookAnswer } from "./hook.ts";
+import type { RetryJob, Work as JobWork } from "./job.ts";
 import type { AnyOperation, AnyOperations, Contract } from "./operation.ts";
-import { type Runnable, runnable, checkedHandler } from "./run.ts";
+import { runnable, checkedHandler } from "./run.ts";
 
 type Handler<One extends AnyOperation, Services> = (
   input: One["input"]["Type"],
@@ -37,7 +38,9 @@ interface AnyHookAnswer {
   readonly run: object;
 }
 type ServicesOfPages<All> = All extends Pages<infer Services> ? Services : never;
-type ServicesOfWork<Work> = Work extends Runnable<infer Services> | HookAnswer<infer Services>
+type ServicesOfWork<Work> = Work extends
+  | JobWork<infer Services, RetryJob>
+  | HookAnswer<infer Services>
   ? Services
   : never;
 

@@ -10,10 +10,10 @@ import type { Refusal } from "../refusal.ts";
 import type { AboutOperation, AnyOperation } from "./operation.ts";
 
 /** Something that can be asked by its name, with the code that does it. */
-export interface Runnable<Services> {
+export interface Runnable<Services, E = never> {
   /** Such as "access.give". */
   readonly name: string;
-  readonly run: (input: Json) => Effect.Effect<Json, Refusal, Services | Call>;
+  readonly run: (input: Json) => Effect.Effect<Json, Refusal | E, Services | Call>;
 }
 
 export type Schemas = Pick<AnyOperation, "input" | "output">;

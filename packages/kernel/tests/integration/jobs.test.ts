@@ -5,6 +5,7 @@ import {
   Database,
   doing,
   Jobs,
+  RetryJob,
   Site,
   type SiteStorage,
   Studio,
@@ -119,14 +120,27 @@ it(
 );
 
 it(
+  "retries a crashed job on schedule even if the error has an unrelated deadline",
+  withQueue(function* () {
+    yield* notify("Mira");
+    yield* runTaken(yield* takeOne, () =>
+      Effect.die(Object.assign(new Error("Request failed"), { againAt: 86_400_000 })),
+    );
+    yield* TestClock.adjust("20 seconds");
+    const mail = inbox();
+    yield* mail.deliver;
+    expect(mail.received).toEqual(["Mira"]);
+  }),
+);
+
+it(
   "waits for each provider deadline without exhausting retries or reusing attempts",
   withQueue(function* () {
     yield* notify("Mira");
     for (let day = 1; day <= 12; day++) {
       const againAt = day * 86_400_000;
-      yield* runTaken(yield* takeOne, () =>
-        Effect.die(Object.assign(new Error("Daily limit"), { againAt })),
-      );
+      const limited = doing(confirm, () => new RetryJob({ message: "Daily limit", againAt }));
+      yield* runTaken(yield* takeOne, dispatcherOf([], [limited]).run);
       yield* TestClock.setTime(againAt - 1);
       expect(yield* take).toEqual([]);
       yield* TestClock.setTime(againAt);
