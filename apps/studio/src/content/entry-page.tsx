@@ -26,7 +26,7 @@ import { useExplain } from "../errors.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { Described } from "../fields/files.tsx";
-import type { Values } from "../fields/values.ts";
+import { isBlank, type Values } from "../fields/values.ts";
 import { backToList } from "../lists/way.ts";
 import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
@@ -44,7 +44,15 @@ import {
   useSharingFields,
   withAddresses,
 } from "./differences.tsx";
-import { isGone, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
+import {
+  isGone,
+  partsOf,
+  seoKey,
+  shared,
+  type EntryState,
+  type Opened,
+  type Seo,
+} from "./draft.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
 import { Languages } from "./languages.tsx";
 import { languagesToOffer, standingOf } from "./online.ts";
@@ -62,7 +70,7 @@ import { useTree } from "./tree.tsx";
 import { useDraft } from "./use-draft.ts";
 import { useEntryMenu } from "./use-entry-menu.tsx";
 import { useEditorWords } from "./use-list-words.ts";
-import { useOnline, versionsQuery } from "./use-online.ts";
+import { useOnline } from "./use-online.ts";
 import { NotSaved, useSteps, type Step } from "./use-publish.ts";
 import { Versions } from "./versions.tsx";
 import { WhenDialog } from "./when-dialog.tsx";
@@ -134,17 +142,13 @@ interface EntryProps {
   isDeleted: boolean;
 }
 
-type Asked =
-  | "publish"
-  | "schedule"
-  | "ask_review"
-  | "send_back"
-  | "versions"
-  | "repeat"
-  | "offline"
-  | "date"
-  | "news"
-  | "changes";
+type Asked = "send_back" | "versions" | "repeat" | "offline" | "date" | "news" | "changes";
+
+/** A question about one saved text, which stays about that text however long it is open. */
+interface Deciding {
+  readonly kind: "publish" | "schedule" | "ask_review";
+  readonly opened: Pick<EntryState, "revision" | "draftRevision">;
+}
 
 const noSeo: Seo = { title: null, description: null, image: null };
 
@@ -163,6 +167,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const [language, setLanguage] = useState<string>(languages[0]);
   const [otherLanguage, setOtherLanguage] = useState<string>();
   const [asked, setAsked] = useState<Asked>();
+  const [deciding, setDeciding] = useState<Deciding>();
   const [reached, setReached] = useState<Editing["reached"]>();
   const [tries, setTries] = useState(0);
   /** Why it couldn't go online, and what it said then. */
@@ -228,9 +233,18 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     (written ?? field?.querySelector("button"))?.focus({ preventScroll: true });
   }, [reached]);
 
-  /** What a colleague changed is looked at first, before it goes online. */
-  const askTo = (next: Asked) =>
-    setAsked(news && (next === "publish" || next === "schedule") ? "news" : next);
+  /** Saves what is typed and gives where that stands. What a colleague changed is looked at first. */
+  async function readDraft() {
+    if (!(await draft.save({ isForced: true }))) return undefined;
+    const { state: current, news: unseen } = draft.read();
+    if (!unseen) return current ?? undefined;
+    setAsked("news");
+    return undefined;
+  }
+  async function decide(kind: Deciding["kind"]) {
+    const current = await readDraft();
+    if (current) setDeciding({ kind, opened: current });
+  }
 
   /** Runs a step, and shows on the page what is in its way. Anything else is for whoever asked. */
   async function run(step: Step) {
@@ -241,12 +255,6 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
       return true;
     } catch (problem) {
       if (problem instanceof NotSaved) return false;
-      if (problem instanceof StaffRefusal && problem.code === "condition") {
-        // The page has what a colleague did now, and says what to look at.
-        const { news: changes, step: taken } = draft.read();
-        if (!changes && !taken) toast.error(explain(problem));
-        return false;
-      }
       if (!(problem instanceof StaffRefusal) || !problem.problems.length) throw problem;
       setRefused({ why: problem, values: now });
       setTries((count) => count + 1);
@@ -275,18 +283,26 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     toast.success(text.isBack);
   }
   async function discard() {
-    if (!online) return;
-    await runStep({ kind: "restore", number: online.number });
-    const [kept] = await client.query({ ...versionsQuery(entry), staleTime: 0 });
+    const { undo } = await runStep({ kind: "discard" });
     toast.success(text.isDiscarded, {
-      ...(kept &&
-        !kept.isPublished && {
-          action: { label: text.undo, onAction: () => restore(kept.number) },
-        }),
+      ...(undo !== undefined && {
+        action: { label: text.undo, onAction: () => restore(undo) },
+      }),
     });
   }
 
+  const sayStep = ({ did, by }: NonNullable<typeof step>) =>
+    did === "due" || did === "over" ? text.byTime[did] : text.steps[did](by ?? text.somebody);
   const review = state?.review;
+  /** Translations that somebody has begun and visitors don't see in any version. */
+  const unpublished = languages.filter(
+    (one) =>
+      !state?.published.some((live) => live.language === one) &&
+      Object.entries(now).some(([key, value]) => {
+        const { language: where, name: field } = partsOf(key);
+        return where === one && field !== "" && !isBlank(value);
+      }),
+  );
   const isWritten = made === "single" || state !== null || draft.isUnsaved;
   const canSend =
     !isLost && isEdited && isWritten && (can.publish || (can.change && review?.kind !== "asked"));
@@ -320,7 +336,9 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               asks: {
                 kind: "delete",
                 question: text.discardTitle,
-                consequence: text.discardWhy,
+                consequence: unpublished.length
+                  ? `${text.discardWhy} ${text.discardKeeps(unpublished.map(languageName))}`
+                  : text.discardWhy,
                 confirm: text.discardConfirm,
               },
             }
@@ -336,7 +354,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     state,
     canRepeat: made === "content" && can.create && datesIn(fields, values).length > 0,
     runStep,
-    onOpen: askTo,
+    onSchedule: () => decide("schedule"),
+    onOpen: setAsked,
   });
   const usual = asksLanguage ? languagesToOffer(collection, languages, language) : languages;
   const offered = review?.kind === "asked" ? review.languages : usual;
@@ -445,8 +464,10 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               runStep={runStep}
               onSendBack={() => setAsked("send_back")}
               onTakeAlong={async ({ at, languages: chosen }) => {
-                if (news) setAsked("news");
-                else if (await run({ kind: "schedule", languages: chosen, at }))
+                const current = await readDraft();
+                if (!current) return;
+                const { draftRevision } = current;
+                if (await run({ kind: "schedule", languages: chosen, at, draftRevision }))
                   toast.success(text.isTakenAlong);
               }}
             />
@@ -462,11 +483,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           )}
           {step && !isLost && (
             <Notice
-              title={
-                step.did === "due" || step.did === "over"
-                  ? text.byTime[step.did]
-                  : text.steps[step.did](step.by ?? text.somebody)
-              }
+              title={sayStep(step)}
               actions={[{ label: text.gotIt, onAction: draft.dismissStep }]}
             >
               {null}
@@ -545,7 +562,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
                 await numbers.save();
                 return false;
               }
-              askTo(can.publish ? "publish" : "ask_review");
+              await decide(can.publish ? "publish" : "ask_review");
               // The question says how it went.
               return false;
             },
@@ -628,17 +645,22 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           onClose={() => setAsked(undefined)}
         />
       )}
-      {(asked === "publish" || asked === "schedule" || asked === "ask_review") && (
+      {state && deciding && (
         <PublishDialog
-          kind={asked}
+          kind={deciding.kind}
           title={title}
           state={state}
+          opened={deciding.opened}
+          movedOn={step ? sayStep(step) : undefined}
           entry={entry}
           languages={offered}
           asksLanguages={asksLanguage}
           standingOf={standing}
-          changed={changed.map(nameOfKey)}
-          also={asked === "publish" && hasNumbers ? numbers.says.savedFirst : undefined}
+          changed={changed.map((key) => ({
+            language: partsOf(key).language,
+            name: nameOfKey(key),
+          }))}
+          also={deciding.kind === "publish" && hasNumbers ? numbers.says.savedFirst : undefined}
           onStep={async (step) => {
             // They count at once anyway, and nothing goes online with a number that is refused.
             if (step.kind === "publish" && hasNumbers && !(await numbers.save())) return;
@@ -646,7 +668,11 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             if (step.kind === "schedule") toast.success(text.isPlanned(momentInside(step.at)));
             else toast.success(step.kind === "publish" ? text.isOnline : text.isAsked);
           }}
-          onClose={() => setAsked(undefined)}
+          onLook={() => {
+            setDeciding(undefined);
+            if (news) setAsked("news");
+          }}
+          onClose={() => setDeciding(undefined)}
         />
       )}
       {state && (asked === "offline" || asked === "date") && (

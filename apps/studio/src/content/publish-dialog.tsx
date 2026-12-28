@@ -1,12 +1,12 @@
 import { dayOf } from "@repo/definition/values";
 import { ChecksField, FormDialog, MomentField, Notice, useForm, useFormat } from "@repo/ui";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
-import type { EntryState } from "./draft.ts";
+import { shared, type EntryState } from "./draft.ts";
 import type { Standing } from "./online.ts";
 import { useEditorWords } from "./use-list-words.ts";
 import type { Step } from "./use-publish.ts";
@@ -14,19 +14,25 @@ import type { Step } from "./use-publish.ts";
 interface PublishDialogProps {
   kind: "publish" | "schedule" | "ask_review";
   title: string;
-  state: EntryState | null;
+  state: EntryState;
+  /** Where it stood when the question opened. */
+  opened: Pick<EntryState, "revision" | "draftRevision">;
+  /** What a colleague did meanwhile with where it stands. */
+  movedOn: string | undefined;
   entry: { collection: string; id: string };
   /** Ticked before somebody chooses. */
   languages: readonly string[];
   /** Whether a question about languages makes sense. */
   asksLanguages: boolean;
   standingOf: (language: string) => Standing;
-  /** The names of what visitors don't see yet, for an entry that is online. */
-  changed: readonly string[];
+  /** What visitors don't see yet, for an entry that is online. */
+  changed: readonly { readonly language: string; readonly name: string }[];
   /** What is saved with it and isn't a part of the draft. */
   also?: string | undefined;
   /** The page says how it went. */
   onStep: (step: Step) => Promise<void>;
+  /** Shows what a colleague changed in the text instead. */
+  onLook: () => void;
   onClose: () => void;
 }
 
@@ -35,6 +41,8 @@ export function PublishDialog({
   kind,
   title,
   state,
+  opened,
+  movedOn,
   entry,
   languages,
   asksLanguages,
@@ -42,6 +50,7 @@ export function PublishDialog({
   changed,
   also,
   onStep,
+  onLook,
   onClose,
 }: PublishDialogProps) {
   const text = useEditorWords(entry.collection);
@@ -52,7 +61,8 @@ export function PublishDialog({
   const now = useNow();
   const isLater = kind === "schedule";
   const isAsking = kind === "ask_review";
-  const planned = state?.scheduled;
+  const { draftRevision, scheduled: planned, review } = state;
+  const isStale = draftRevision !== opened.draftRevision;
   const timeOf = (when: string | null) => (when === null ? undefined : fromLocalInput(when, clock));
   const form = useForm<{ languages: readonly string[]; when: string | null }>({
     saved: {
@@ -61,30 +71,31 @@ export function PublishDialog({
         ? toLocalInput(planned.at, clock)
         : `${addDays(dayOf(now, clock.timeZone), 1)}T09:00`,
     },
-    required: ["languages", ...(isLater ? (["when"] as const) : [])],
+    required: isStale ? [] : ["languages", ...(isLater ? (["when"] as const) : [])],
     check: ({ when }) => ({
-      when: isLater && (timeOf(when) ?? Infinity) <= Date.now() ? text.whenPast : undefined,
+      when:
+        !isStale && isLater && (timeOf(when) ?? Infinity) <= Date.now() ? text.whenPast : undefined,
     }),
     save: async ({ languages: chosen, when }) => {
+      if (isStale) return onLook();
       const at = timeOf(when);
       const step: Step =
         isLater && at !== undefined
-          ? { kind: "schedule", languages: chosen, at }
-          : { kind: isAsking ? "ask_review" : "publish", languages: chosen };
+          ? { kind: "schedule", languages: chosen, at, draftRevision }
+          : { kind: isAsking ? "ask_review" : "publish", languages: chosen, draftRevision };
       await onStep(step);
       onClose();
     },
   });
   const at = timeOf(form.values.when);
+  // The answer to this person's own step comes before the question closes.
+  const hasMovedOn = !isStale && !form.isSaving && state.revision !== opened.revision;
   const chosen = form.values.languages;
   const { data: leftOut = [] } = useQuery({
-    queryFn: state
-      ? () =>
-          api.call("content.left_out", { ...entry, languages: chosen, revision: state.revision })
-      : skipToken,
-    // The question can come before the last words are saved.
-    queryKey: ["content.left_out", entry, chosen, state?.revision],
-    enabled: state !== null && chosen.length > 0 && !isAsking,
+    queryFn: () =>
+      api.call("content.left_out", { ...entry, languages: chosen, revision: state.revision }),
+    queryKey: ["content.left_out", entry, chosen, state.revision],
+    enabled: chosen.length > 0 && !isAsking,
   });
   const says = {
     publish: { title: text.publishTitle, why: text.publishWhy, submit: text.publish },
@@ -95,6 +106,9 @@ export function PublishDialog({
     },
     ask_review: { title: text.askReviewTitle, why: text.askReviewWhy, submit: text.askReview },
   }[kind];
+  const goesOut = changed.filter(
+    ({ language }) => language === shared || chosen.includes(language),
+  );
   return (
     <FormDialog
       isOpen
@@ -103,14 +117,34 @@ export function PublishDialog({
       }}
       form={form}
       title={says.title(title)}
-      submit={says.submit}
-      needsPerson={{ kind: isAsking ? "send" : "publish", consequence: says.why }}
+      submit={isStale ? text.seeNews : says.submit}
+      needsPerson={
+        isStale ? undefined : { kind: isAsking ? "send" : "publish", consequence: says.why }
+      }
     >
-      {changed.length > 0 && (
+      <p className="text-muted-foreground">
+        {text.savedBy(momentInside(state.updatedAt), state.updatedBy ?? text.byCode)}
+      </p>
+      {isStale && (
+        <Notice tone="bad" title={text.news(state.updatedBy ?? text.byCode)}>
+          {text.nothingDone}
+        </Notice>
+      )}
+      {hasMovedOn && (
+        <Notice
+          tone="waiting"
+          title={
+            movedOn ?? (review?.kind === "sent_back" ? text.cameBack(review.by) : text.movedOn)
+          }
+        >
+          {text.movedOnWhy}
+        </Notice>
+      )}
+      {goesOut.length > 0 && (
         <div>
           <p>{text.changedTitle}</p>
           <ul className="text-muted-foreground list-disc ps-5">
-            {changed.map((name) => (
+            {goesOut.map(({ name }) => (
               <li key={name}>{name}</li>
             ))}
           </ul>

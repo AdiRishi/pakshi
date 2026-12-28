@@ -48,6 +48,10 @@ export const words = inLanguages({
     publishTitle: (title: string) => `Publish “${title}”?`,
     publishWhy: "Visitors see it at once.",
     isOnline: "It's online",
+    savedBy: (moment: string, name: string) => `The draft saved ${moment}, by ${name}`,
+    nothingDone: "Nothing has gone out. Look at the changes, then decide again.",
+    movedOn: "A colleague changed where this stands while the question was open",
+    movedOnWhy: "The text is the same. Confirm again if you still want this.",
     later: "Publish later…",
     laterTitle: (title: string) => `Publish “${title}” later`,
     laterWhy: "It goes online by itself, as it is now. What changes after that isn't in it.",
@@ -89,6 +93,7 @@ export const words = inLanguages({
     asksIn: (languages: readonly string[]) =>
       `Publish it in ${new Intl.ListFormat("en").format(languages)}, or send it back and say what should change.`,
     asksToPublish: "Publish it, or send it back and say what should change.",
+    changedSinceAsked: "The draft has changed since then.",
     waits: "This waits for somebody who may publish it",
     waitsWhy: "You can go on writing. They see the page as it is then.",
     withdraw: "Don't ask after all",
@@ -151,6 +156,8 @@ export const words = inLanguages({
     discard: "Discard changes…",
     discardTitle: "Discard what changed since it went online?",
     discardWhy: "The draft says what visitors see again. You can bring back what you discard.",
+    discardKeeps: (languages: readonly string[]) =>
+      `The draft in ${new Intl.ListFormat("en").format(languages)} stays, because that isn't online.`,
     discardConfirm: "Discard changes",
     isDiscarded: "Your changes are discarded",
     undo: "Undo",
@@ -257,6 +264,10 @@ export const words = inLanguages({
     publishTitle: (title) => `Publier « ${title} » ?`,
     publishWhy: "Les visiteurs le voient aussitôt.",
     isOnline: "C'est en ligne",
+    savedBy: (moment, name) => `Le brouillon enregistré ${moment}, par ${name}`,
+    nothingDone: "Rien n'est parti. Regardez les changements, puis décidez à nouveau.",
+    movedOn: "Quelqu'un a modifié l'état de ceci pendant que la question était ouverte",
+    movedOnWhy: "Le texte est le même. Confirmez à nouveau si vous le voulez toujours.",
     later: "Publier plus tard…",
     laterTitle: (title) => `Publier « ${title} » plus tard`,
     laterWhy:
@@ -299,6 +310,7 @@ export const words = inLanguages({
     asksIn: (languages) =>
       `Publiez en ${new Intl.ListFormat("fr").format(languages.map(inside))}, ou renvoyez le texte en disant ce qui doit changer.`,
     asksToPublish: "Publiez, ou renvoyez le texte en disant ce qui doit changer.",
+    changedSinceAsked: "Le brouillon a changé depuis.",
     waits: "Ceci attend une personne qui peut le publier",
     waitsWhy: "Vous pouvez continuer à écrire. Elle verra la page telle qu'elle sera alors.",
     withdraw: "Ne plus demander",
@@ -366,6 +378,8 @@ export const words = inLanguages({
     discardTitle: "Abandonner ce qui a changé depuis la mise en ligne ?",
     discardWhy:
       "Le brouillon redevient ce que les visiteurs voient. Vous pouvez récupérer ce que vous abandonnez.",
+    discardKeeps: (languages) =>
+      `Le brouillon en ${new Intl.ListFormat("fr").format(languages.map(inside))} reste, car il n'est pas en ligne.`,
     discardConfirm: "Abandonner",
     isDiscarded: "Vos modifications sont abandonnées",
     undo: "Annuler",

@@ -17,7 +17,7 @@ interface PublicationNoticesProps {
 
 export function PublicationNotices({
   collection: { name, can },
-  state: { problem, scheduled: plan, offline, review },
+  state: { problem, scheduled: plan, offline, review, draftRevision },
   asksLanguage,
   runStep,
   onSendBack,
@@ -78,6 +78,7 @@ export function PublicationNotices({
             title={text.asks(review.by)}
             actions={[{ label: text.sendBack, onAction: onSendBack }]}
           >
+            {review.revision !== draftRevision && `${text.changedSinceAsked} `}
             {asksLanguage ? text.asksIn(review.languages.map(languageName)) : text.asksToPublish}
           </Notice>
         ) : (

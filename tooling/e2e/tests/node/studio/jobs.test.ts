@@ -715,9 +715,8 @@ it("publishes a colleague's change only after somebody has looked at it", async 
   const question = page.getByRole("dialog", { name: /^Publish “Summer fair”/u });
   await publish.click();
   await question.getByRole("button", { name: "Publish" }).click();
-  await expect(question).toBeHidden();
-  await expect(page.getByText("has changed this since you opened it")).toBeVisible();
-  await publish.click();
+  await expect(question.getByText("has changed this since you opened it")).toBeVisible();
+  await question.getByRole("button", { name: "See what changed" }).click();
   const changes = page.getByRole("dialog", { name: /^What .+ changed$/u });
   await expect(changes).toContainText("(https://elsewhere.example)");
   await expect(changes).not.toContainText("Summer fair");
