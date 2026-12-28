@@ -43,6 +43,7 @@ const readLevels = rowsOf(
     onShelf: Schema.Int,
     revision: Schema.Int,
     incoming: Schema.Int,
+    inTransit: Schema.Int,
   }),
 );
 const readVariants = rowsOf(
@@ -62,6 +63,8 @@ export const inventoryItem = Effect.fn("stock.item")(function* ({
     JOIN shop_variants v ON v.id=c.variant WHERE item=${item} ORDER BY v.product,v.place,v.id`);
   const rows = yield* readLevels(sql`SELECT l.id AS location, coalesce(s.on_shelf,0) AS onShelf,
     coalesce(s.revision,0) AS revision,
+    (SELECT coalesce(sum(x.remaining),0) FROM shop_transfer_lines x JOIN shop_transfers t ON t.id=x.transfer
+      WHERE x.item=${item} AND t.destination=l.id AND x.remaining>0) AS inTransit,
     (SELECT coalesce(sum(units),0) FROM shop_expected WHERE variant=${item} AND location=l.id AND received IS NULL) AS incoming
     FROM shop_locations l LEFT JOIN shop_levels s ON s.location=l.id AND s.item=${item}
     WHERE l.active=1 OR s.item IS NOT NULL ORDER BY l.id<>'main',l.id`);

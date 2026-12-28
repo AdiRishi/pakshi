@@ -33,6 +33,8 @@ export const saveLocation = Effect.fn("stock.saveLocation")(function* (input: Lo
   if (!active) {
     const [busy] =
       yield* sql`SELECT 1 WHERE EXISTS(SELECT 1 FROM shop_levels WHERE location=${id} AND on_shelf<>0)
+      OR EXISTS(SELECT 1 FROM shop_transfers t JOIN shop_transfer_lines l ON l.transfer=t.id
+        WHERE t.destination=${id} AND l.remaining>0)
       OR EXISTS(SELECT 1 FROM shop_expected WHERE location=${id} AND received IS NULL)`;
     if (busy)
       return yield* new Refusal({

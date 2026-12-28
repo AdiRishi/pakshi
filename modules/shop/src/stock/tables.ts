@@ -32,4 +32,18 @@ export const stockTables = [
       JOIN shop_order_lines l ON l.order_id=c.order_id AND l.variant=c.variant
       WHERE c.item=i.id AND l.to_send>0),0) AS promised
     FROM shop_items i`,
+  `CREATE TABLE shop_transfers (
+    id TEXT PRIMARY KEY REFERENCES shop_stock_actions(once),
+    origin TEXT NOT NULL REFERENCES shop_locations(id), destination TEXT NOT NULL REFERENCES shop_locations(id),
+    at INTEGER NOT NULL, note TEXT, by TEXT, CHECK (origin<>destination)
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE TABLE shop_transfer_lines (
+    transfer TEXT NOT NULL REFERENCES shop_transfers(id),item TEXT NOT NULL REFERENCES shop_items(id),
+    units INTEGER NOT NULL CHECK (units>0), received INTEGER NOT NULL DEFAULT 0 CHECK (received>=0),
+    damaged INTEGER NOT NULL DEFAULT 0 CHECK (damaged>=0),missing INTEGER NOT NULL DEFAULT 0 CHECK (missing>=0),
+    remaining INTEGER AS (units-received-damaged-missing) CHECK (remaining>=0),
+    PRIMARY KEY(transfer,item)
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE INDEX shop_transfers_by_item ON shop_transfer_lines(item,transfer)`,
+  `CREATE INDEX shop_in_transit ON shop_transfer_lines(transfer) WHERE remaining>0`,
 ];

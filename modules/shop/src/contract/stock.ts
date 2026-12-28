@@ -29,6 +29,12 @@ const Components = Schema.Array(
   Schema.Struct({ item: Name, units: Count.check(Schema.isLessThanOrEqualTo(1000000)) }),
 ).check(Schema.isMinLength(1), Schema.isMaxLength(100));
 const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Receipt = Schema.Struct({
+  item: Name,
+  received: NonNegative,
+  damaged: NonNegative,
+  missing: NonNegative,
+});
 const Level = Schema.Struct({
   location: Name,
   revision: Schema.Int,
@@ -38,6 +44,7 @@ const Level = Schema.Struct({
   held: Schema.Int,
   available: Units,
   incoming: Schema.Int,
+  inTransit: Schema.Int,
 });
 const Item = Schema.Struct({
   id: Name,
@@ -122,6 +129,42 @@ const ofStock = { thing: "stock" } as const;
  */
 export const stock = contract("stock", {
   operations: {
+    transfer: operation({
+      says: "Send these pieces to another location. Stock in transit cannot be sold. Retry with the same ID.",
+      input: { id: once, from: Name, to: Name, lines: Components, note },
+      who: editing,
+      output: Schema.Void,
+    }),
+    receive_transfer: operation({
+      says: "Record this receipt once. Only received pieces go onto the shelf. Leave outstanding pieces in transit or record them as damaged or missing.",
+      input: {
+        id: once,
+        once,
+        lines: Schema.Array(Receipt).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+        note,
+      },
+      who: editing,
+      output: Schema.Void,
+    }),
+    transfers: operation({
+      says: "Read open transfers, or include completed transfers by ID or stock item.",
+      input: { id: Schema.optionalKey(once), item: Schema.optionalKey(Name) },
+      who: editing,
+      reads: true,
+      output: Schema.Array(
+        Schema.Struct({
+          id: once,
+          from: Name,
+          to: Name,
+          note: Text,
+          at: Schema.Int,
+          by: Text,
+          lines: Schema.Array(
+            Schema.Struct({ ...Receipt.fields, units: Count, remaining: NonNegative }),
+          ),
+        }),
+      ),
+    }),
     create_item: operation({
       says: "Create a stock item that can be shared without listing it as a separate product.",
       who: editing,

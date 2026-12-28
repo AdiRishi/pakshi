@@ -61,7 +61,7 @@ export const moveStock = Effect.fnUntraced(function* (
       ? [
           sql<object>`INSERT INTO shop_levels (item,location,on_shelf,revision)
         SELECT m.variant,${location},iif(i.stock IS NULL,0,m.units),1 FROM ${moved} m
-        JOIN shop_items i ON i.id=m.variant WHERE true
+        JOIN shop_items i ON i.id=m.variant WHERE m.units<>0 OR ${reason}<>'transfer_in'
         ON CONFLICT (item,location) DO UPDATE SET on_shelf=CASE
           WHEN ${reason}='endless' THEN 0 ELSE on_shelf+excluded.on_shelf END,
           revision=revision+1`,

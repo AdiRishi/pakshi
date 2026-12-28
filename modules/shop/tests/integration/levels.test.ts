@@ -104,3 +104,79 @@ it("tracks components that are not sold separately and shows every affected vari
     items: [{ location: "north", units: 5, free: 5, note: "Box 84", by: "Mira" }],
   });
 });
+
+it("keeps a short transfer open, counts good receipts once and never sells damaged units", async () => {
+  const { shop, item, inventory } = await twoLocations();
+  const trip = { id: "van-9", from: "main", to: "north", lines: [{ item, units: 4 }] };
+  await shop.staff("stock.transfer", trip);
+  await shop.staff("stock.transfer", trip);
+  expect(await inventory()).toMatchObject({
+    free: 0,
+    levels: [{ onShelf: 0 }, { onShelf: 0, inTransit: 4 }],
+  });
+  const receipt = {
+    id: trip.id,
+    once: "box-a",
+    lines: [{ item, received: 1, damaged: 1, missing: 0 }],
+  };
+  await Promise.all([
+    shop.staff("stock.receive_transfer", receipt),
+    shop.staff("stock.receive_transfer", receipt),
+  ]);
+  expect(await inventory()).toMatchObject({
+    free: 1,
+    levels: [{ onShelf: 0 }, { onShelf: 1, inTransit: 2 }],
+  });
+  const read = () => shop.staff("stock.transfers", { item });
+  expect(await read()).toMatchObject([
+    { id: trip.id, lines: [{ item, units: 4, received: 1, damaged: 1, remaining: 2 }] },
+  ]);
+  const excess = {
+    id: trip.id,
+    once: "box-b",
+    lines: [{ item, received: 3, damaged: 0, missing: 0 }],
+  };
+  await expect(shop.staff("stock.receive_transfer", excess)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await shop.staff("stock.receive_transfer", {
+    ...excess,
+    lines: [{ item, received: 1, damaged: 0, missing: 1 }],
+  });
+  expect(await read()).toMatchObject([
+    { lines: [{ received: 2, damaged: 1, missing: 1, remaining: 0 }] },
+  ]);
+  expect(await inventory()).toMatchObject({
+    free: 2,
+    levels: [{ onShelf: 0 }, { onShelf: 2, inTransit: 0 }],
+  });
+  expect(await shop.staff("stock.history", { item, cursor: null })).toMatchObject({
+    items: [
+      { reason: "transfer_in", source: trip.id, location: "north", units: 1, free: 2 },
+      { reason: "transfer_in", source: trip.id, location: "north", units: 1, free: 1 },
+      { reason: "transfer_out", source: trip.id, location: "main", units: -4, free: 0 },
+      { reason: "counted", units: 4 },
+    ],
+  });
+});
+
+it("leaves the checkout reservation intact when staff try to transfer those pieces", async () => {
+  const { shop, item, inventory } = await twoLocations();
+  await addDeliveries(shop);
+  const asha = browserOf(shop, "asha");
+  await asha.add(item, 3);
+  await asha.checkout();
+  const trip = { id: "van", from: "main", to: "north", lines: [{ item, units: 2 }] };
+  await expect(shop.staff("stock.transfer", trip)).rejects.toMatchObject({ code: "condition" });
+  expect(await inventory()).toMatchObject({
+    held: 3,
+    free: 4,
+    levels: [{ onShelf: 4, available: 1 }, { inTransit: 0 }],
+  });
+  await shop.staff("stock.transfer", { ...trip, lines: [{ item, units: 1 }] });
+  expect(await inventory()).toMatchObject({
+    held: 3,
+    free: 3,
+    levels: [{ onShelf: 3, available: 0 }, { inTransit: 1 }],
+  });
+});

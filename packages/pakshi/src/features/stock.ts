@@ -33,15 +33,7 @@ export interface StockChange {
   readonly variant: string;
   /** Positive for pieces added and negative for pieces taken. A count can confirm the same number. */
   readonly units: number;
-  readonly reason:
-    | TakenOut["reason"]
-    | "counted"
-    | "received"
-    | "ordered"
-    | "cancelled"
-    | "returned"
-    | "parcel"
-    | "endless";
+  readonly reason: Movement["reason"];
   readonly orderId: string | null;
 }
 
@@ -64,6 +56,11 @@ export interface Stock {
   expect(options: Input<SiteCall, "stock.expect">): Promise<Answer<"stock.expect">>;
   reschedule(options: Input<SiteCall, "stock.reschedule">): Promise<Answer<"stock.reschedule">>;
   arrive(options: Input<SiteCall, "stock.arrive">): Promise<Answer<"stock.arrive">>;
+  transfer(options: Input<SiteCall, "stock.transfer">): Promise<Answer<"stock.transfer">>;
+  receiveTransfer(
+    options: Input<SiteCall, "stock.receive_transfer">,
+  ): Promise<Answer<"stock.receive_transfer">>;
+  transfers(options: Input<SiteCall, "stock.transfers">): Promise<Answer<"stock.transfers">>;
   components(which: Input<SiteCall, "stock.components">): Promise<Answer<"stock.components">>;
   setComponents(settings: Input<SiteCall, "stock.set_components">): Promise<void>;
   locations(): Promise<Answer<"stock.locations">>;
@@ -107,6 +104,9 @@ export const stockClient = ({ ask }: Scope): Stock => ({
   expect: (options) => ask("stock.expect", options),
   reschedule: (options) => ask("stock.reschedule", options),
   arrive: (options) => ask("stock.arrive", options),
+  transfer: (options) => ask("stock.transfer", options),
+  receiveTransfer: (options) => ask("stock.receive_transfer", options),
+  transfers: (options) => ask("stock.transfers", options),
   components: (which) => ask("stock.components", which),
   setComponents: (settings) => ask("stock.set_components", settings),
   locations: () => ask("stock.locations", {}),
