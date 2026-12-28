@@ -1,4 +1,5 @@
 import {
+  differsByLanguage,
   divideWords,
   type FieldDefinition,
   fieldIn,
@@ -251,5 +252,52 @@ export function withChanges(
     shared,
     languages: Object.fromEntries([...written].filter(([, values]) => Object.keys(values).length)),
     seo: draft.seo,
+  };
+}
+
+/**
+ * A draft with one language as an earlier draft had it. What all languages share stays, also where
+ * fields got languages or lost them in between.
+ */
+export function withLanguageOf(
+  collection: Collection,
+  draft: Draft,
+  earlier: Draft,
+  { language, languages }: { readonly language: string; readonly languages: Languages },
+): Draft {
+  const fields = Object.entries(fieldsOf(collection.definition)).map(
+    ([name, field]) => [keyOf(name, field), field] as const,
+  );
+  const read = (one: Draft, key: string, field: FieldDefinition) =>
+    valueIn(field, key, inLanguage(one, language, languages), keyOf);
+  // Writing what stands there already moves each value to its place, before this language changes.
+  const written = fields.flatMap(([key, field]) => {
+    const value = read(draft, key, field);
+    return value === undefined ? [] : [[key, value] as const];
+  });
+  const moved = withChanges(collection, draft, Object.fromEntries(written), {
+    language,
+    languages,
+  });
+
+  const was = earlier.languages[language] ?? {};
+  const own: Making = { ...was };
+  for (const [key, field] of fields) {
+    const wordsKey = wordsKeyOf(key);
+    delete own[key];
+    delete own[wordsKey];
+    if (!differsByLanguage(field)) continue;
+    const value = read(earlier, key, field);
+    if (isTranslated(field)) {
+      if (value !== undefined) own[key] = value;
+      continue;
+    }
+    const words = divideWords(field, value ?? null, keyOf, was[wordsKey]).own;
+    if (words.length) own[wordsKey] = words;
+  }
+  return {
+    shared: moved.shared,
+    languages: { ...moved.languages, [language]: own },
+    seo: { ...draft.seo, [language]: earlier.seo[language] ?? {} },
   };
 }

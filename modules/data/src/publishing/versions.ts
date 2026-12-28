@@ -25,7 +25,7 @@ import {
 } from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
-import { valuesIn } from "./values-in.ts";
+import { valuesIn, withLanguageOf } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
 
@@ -210,12 +210,10 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   const version = yield* findVersion(input);
   if (input.language === undefined) return yield* replaceDraft(input, entry, version);
   const language = yield* chooseLanguage(input.language);
-  const { draft } = entry;
-  return yield* replaceDraft(input, entry, {
-    shared: draft.shared,
-    languages: { ...draft.languages, [language]: version.languages[language] ?? {} },
-    seo: { ...draft.seo, [language]: version.seo[language] ?? {} },
-  });
+  const { languages } = (yield* Call).release.definition;
+  const collection = yield* findContent(input.collection);
+  const draft = withLanguageOf(collection, entry.draft, version, { language, languages });
+  return yield* replaceDraft(input, entry, draft);
 });
 
 export const discard = Effect.fn("data.discard")(function* (input: SavedEntry) {
