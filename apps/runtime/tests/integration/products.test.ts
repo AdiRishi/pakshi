@@ -85,9 +85,26 @@ it("puts a product into a category at once, unless something else in it waits", 
   };
   expect(await put("scarf", true)).toEqual([]);
   expect(await put("hat", true)).toEqual(["en"]);
-  expect(await count()).toEqual([{ category: "knits", products: 1 }]);
+  expect(await count()).toEqual([{ category: "knits", products: 1, buyable: 0 }]);
+  const blocked = async () => {
+    const { items } = await olga.call("content.list", {
+      ...listing,
+      collection: "shop/products",
+      language: "en",
+      show: "all",
+      where: { "shop.availability": { is: "blocked", category: "knits" } },
+    });
+    return items.map(({ id }) => id);
+  };
+  expect(await blocked()).toEqual(["scarf"]);
+  await olga.call("stock.count", {
+    once: "scarves",
+    changes: [{ product: "scarf", variant: "scarf-one", revision: 0, from: 0, to: 3 }],
+  });
+  expect(await count()).toEqual([{ category: "knits", products: 1, buyable: 1 }]);
+  expect(await blocked()).toEqual([]);
   await put("scarf", false);
-  expect(await count()).toEqual([{ category: "knits", products: 0 }]);
+  expect(await count()).toEqual([{ category: "knits", products: 0, buyable: 0 }]);
 });
 
 it("finds products by what is left of one of their sizes, for whoever counts the stock", async () => {
@@ -156,6 +173,35 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   await expect(
     rita.call("content.list", { ...asked, where: { "shop.stock": "sold_out" } }),
   ).rejects.toMatchObject({ code: "not_allowed" });
+
+  const forBuyers = async (wanted: { is: "buyable" | "blocked"; market?: string }) => {
+    const { items } = await rita.call("content.list", {
+      ...asked,
+      where: { "shop.availability": wanted },
+    });
+    return items.map(({ id }) => id).toSorted();
+  };
+  expect(await forBuyers({ is: "buyable" })).toEqual(["jumper", "scarf"]);
+  expect(await forBuyers({ is: "blocked" })).toEqual(["mug"]);
+  await olga.call("pricing.save_market", {
+    id: "ie",
+    name: "Ireland",
+    currency: "EUR",
+    countries: ["IE"],
+    revision: 0,
+  });
+  await olga.call("pricing.set_prices", {
+    market: "ie",
+    changes: [
+      {
+        product: "scarf",
+        variant: "scarf-one",
+        price: { from: null, to: { $money: [1100, "EUR"] } },
+      },
+    ],
+  });
+  expect(await forBuyers({ is: "buyable", market: "ie" })).toEqual(["scarf"]);
+  expect(await forBuyers({ is: "blocked", market: "ie" })).toEqual(["jumper", "mug"]);
 });
 
 it("sends the nightly stock email only to staff who can see stock", async () => {

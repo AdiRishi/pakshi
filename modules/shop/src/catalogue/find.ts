@@ -18,7 +18,7 @@ import type { ShopInput } from "../contract/index.ts";
 import { havingAll } from "../finding/terms.ts";
 import { selectedMarket } from "../prices/markets.ts";
 import { shopOfSite } from "../site.ts";
-import { available } from "../stock/free.ts";
+import { hasStock, pricedIn } from "./availability.ts";
 import { findCategory } from "./categories.ts";
 import { presentProducts } from "./product.ts";
 import { termOf } from "./terms.ts";
@@ -102,9 +102,8 @@ const hasVariant = Effect.fnUntraced(function* ({ options, inStock }: Wanted) {
   const market = yield* selectedMarket;
   const conditions = [
     sql`v.product = t.product AND v.on_sale = 1`,
-    sql`EXISTS (SELECT 1 FROM shop_prices p WHERE p.variant = v.id AND p.market = ${market.id}
-      AND p.currency = ${market.currency} AND p.price IS NOT NULL)`,
-    ...(inStock ? [sql`(v.stock IS NULL OR ${yield* available} > 0)`] : []),
+    yield* pricedIn([market]),
+    ...(inStock ? [yield* hasStock] : []),
     ...options.map(
       ([name, value]) => sql`EXISTS (SELECT 1 FROM json_each(v.options) o
         WHERE o.key = ${name} AND o.value = ${value})`,

@@ -52,6 +52,8 @@ const lists = [
   "content.overview",
   "content.translations",
   "attention.list",
+  "catalogue.availability",
+  "shop.category_counts",
 ];
 
 export const refreshLists = (client: QueryClient) =>

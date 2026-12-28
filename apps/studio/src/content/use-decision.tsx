@@ -1,6 +1,6 @@
 import { isSameEverywhere } from "@repo/definition";
 import { toast, useFormat } from "@repo/ui";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useSite, type Collection } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
@@ -22,8 +22,8 @@ interface DecisionOptions {
   open: OpenEntry;
   /** The language that this person looks at. */
   language: string;
-  /** What is saved with a publication and isn't a part of the draft. */
-  also?: string | undefined;
+  /** What else to show before publishing. */
+  also?: ReactNode;
   /** `false` if the page shows what is in the way. */
   onStep: (step: Step) => Promise<boolean>;
   onSeeNews: () => void;

@@ -11,6 +11,7 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { api } from "../api.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
@@ -46,8 +47,8 @@ interface PublishDialogProps {
   changed: readonly { readonly language: string; readonly name: string }[];
   /** What a plan for another language would take back, by the names of the fields. */
   planUndoes: readonly string[];
-  /** What is saved with it and isn't a part of the draft. */
-  also?: string | undefined;
+  /** What else to know before publishing, such as which sizes buyers can get. */
+  also?: ReactNode;
   /** The page says how it went. */
   onStep: (step: Step) => Promise<void>;
   /** Shows what a colleague changed in the text instead. */
@@ -257,7 +258,7 @@ export function PublishDialog({
           {alsoIn.length > 0 && <p>{text.sharedToo(alsoIn.map(languageName))}</p>}
         </div>
       )}
-      {also !== undefined && <p>{also}</p>}
+      {also}
       {leftOut.length > 0 && (
         <Notice tone="waiting" title={text.leftOut}>
           <ul className="list-disc ps-5">

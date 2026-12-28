@@ -1,6 +1,6 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import type { Column, Filter, ListView } from "@repo/ui";
+import type { Column, Filter, ListView, SavedView } from "@repo/ui";
 import { lazy, type ComponentType, type ReactNode } from "react";
 
 import { api } from "../../api.ts";
@@ -10,11 +10,14 @@ import type { EditProps } from "../../fields/edit.tsx";
 import type { Values } from "../../fields/values.ts";
 import type { Language } from "../../i18n/index.ts";
 import { loadPart } from "../../shell/part.ts";
+import { marketIn, useAvailabilityFilter } from "./availability-filter.ts";
+import { CategoryProducts } from "./category-products.tsx";
 import { asTree } from "./category-tree.ts";
 import { useCountColumn } from "./count-column.ts";
 import { categoryWords, listWords, pageWords } from "./list-words.ts";
 import { useProductNumbers, type OwnNumbers } from "./numbers.tsx";
 import { usePriceColumn } from "./price-column.tsx";
+import { useShopColumn } from "./shop-column.tsx";
 import { useStockColumn } from "./stock-column.ts";
 import { useStockFilter } from "./stock-filter.ts";
 
@@ -26,6 +29,7 @@ interface Additions {
   >;
   readonly useColumns: <Row extends { readonly id: string; readonly title: string }>(
     rows: readonly Row[],
+    filters: ListView["filters"],
   ) => { columns: readonly Column<Row>[]; choice?: ReactNode; footer?: ReactNode };
   readonly useFilters: () => OwnFilters;
   /** The order of the whole list while nobody looks for something in it. */
@@ -42,17 +46,20 @@ interface Additions {
 /** Filters that only the feature knows, and what each of its answers is for the server. */
 interface OwnFilters {
   readonly filters: readonly Filter[];
+  /** Lists above the table that start from them. */
+  readonly lists: readonly SavedView[];
   readonly whereOf: (filters: ListView["filters"]) => Readonly<Record<string, Json>>;
 }
 
-const noFilters: OwnFilters = { filters: [], whereOf: () => ({}) };
+const noFilters: OwnFilters = { filters: [], lists: [], whereOf: () => ({}) };
 const noNumbers: OwnNumbers = {
   count: 0,
   isWrong: false,
   error: null,
-  says: { waiting: "", save: "", savedFirst: "" },
+  says: { waiting: "", save: "" },
   save: async () => true,
   wrap: (fields) => fields,
+  beforePublishing: undefined,
 };
 const nothing: Additions = {
   fields: {},
@@ -66,11 +73,24 @@ const forProducts: Additions = {
       default: (await loadPart(() => import("./product-variants.tsx"))).ProductVariants,
     })),
   },
-  useColumns: (rows) => {
+  useColumns: (rows, filters) => {
     const prices = usePriceColumn(rows);
-    return { ...prices, columns: [...prices.columns, ...useStockColumn(rows)] };
+    const columns = [
+      ...useShopColumn(rows, marketIn(filters)),
+      ...prices.columns,
+      ...useStockColumn(rows),
+    ];
+    return { ...prices, columns };
   },
-  useFilters: useStockFilter,
+  useFilters: () => {
+    const forBuyers = useAvailabilityFilter();
+    const stock = useStockFilter();
+    return {
+      filters: [...forBuyers.filters, ...stock.filters],
+      lists: forBuyers.lists,
+      whereOf: (filters) => ({ ...forBuyers.whereOf(filters), ...stock.whereOf(filters) }),
+    };
+  },
   useNumbers: useProductNumbers,
   words: listWords,
   editorWords: pageWords,
@@ -81,6 +101,15 @@ const forCategories: Additions = {
   ...nothing,
   useColumns: (rows) => ({ columns: useCountColumn(rows) }),
   arrange: asTree,
+  useNumbers: (id, isOnline) => ({
+    ...noNumbers,
+    wrap: (fields) => (
+      <>
+        {isOnline && <CategoryProducts id={id} />}
+        {fields}
+      </>
+    ),
+  }),
   words: categoryWords,
 };
 

@@ -34,7 +34,7 @@ const readRows = rowsOf(
 export const showProductPrices = Effect.fnUntraced(function* ({
   products,
   market = "default",
-}: StaffInput<"shop.prices"> & { readonly market?: string }) {
+}: StaffInput<"shop.prices">) {
   const { sql } = yield* Database;
   const { currency } = yield* marketById(market);
   const money = (amount: number | null) => (amount === null ? null : wireMoney(amount, currency));
@@ -55,7 +55,7 @@ export const setPrices = Effect.fnUntraced(function* ({
   changes,
   stock,
   market,
-}: StaffInput<"shop.set_prices"> & { readonly market?: string }) {
+}: StaffInput<"shop.set_prices">) {
   if (stock) {
     yield* checkPerson("stock.edit");
     yield* countStock(stock);

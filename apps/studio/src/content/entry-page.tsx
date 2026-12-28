@@ -242,7 +242,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
     collection,
     open,
     language,
-    also: hasNumbers ? numbers.says.savedFirst : undefined,
+    also: numbers.beforePublishing,
     onStep: async (step) => {
       // They count at once anyway, and nothing goes online with a number that is refused.
       if (step.kind === "publish" && hasNumbers && !(await numbers.save())) return false;

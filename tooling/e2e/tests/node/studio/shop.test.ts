@@ -487,11 +487,15 @@ it("sells a new product in two sizes and two colours", async () => {
   await page.getByLabel("Long, Rust, Recommended price").fill("42");
   await page.getByLabel("Short, Moss, In stock").fill("4");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: /^Publish/u })
-    .getByRole("button", { name: "Publish" })
-    .click();
-  await expect(messagesOn(page).getByText("It's in the shop")).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: /^Publish/u });
+  await expect(dialog).toContainText(
+    "Not counted: Short, Rust, Long, Moss, and Long, Rust. Nobody can buy it before you count it.",
+  );
+  await dialog.getByRole("button", { name: "Publish" }).click();
+  await expect(messagesOn(page).getByText("It's published")).toBeVisible();
+  const selling = page.getByRole("group", { name: "Where it sells" });
+  await expect(selling).toContainText("Buyers can buy 1 of 4 variants now.");
+  await expect(selling.getByRole("link", { name: "Count it, Long, Rust" })).toBeVisible();
 
   const id = page.url().split("/").at(-1) ?? "";
   const prices = await staff.call("shop.prices", { products: [id] });

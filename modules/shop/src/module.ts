@@ -51,6 +51,7 @@ import {
 import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
+import { catalogue } from "./parts/catalogue.ts";
 import { codes } from "./parts/codes.ts";
 import { couriers } from "./parts/couriers.ts";
 import { deliveries } from "./parts/deliveries.ts";
@@ -96,6 +97,7 @@ export const shopModule: Module<
   ...orders,
   operations: [
     ...orders.operations,
+    ...(catalogue.operations ?? []),
     ...(merchantPricing.operations ?? []),
     ...(deliveries.operations ?? []),
     ...ways.operations,

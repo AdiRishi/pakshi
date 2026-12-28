@@ -8,7 +8,7 @@ import { words } from "./list-words.ts";
 /** More names than that say less than their number. */
 const mostNamed = 3;
 
-/** What is left of each product in a list, and which sizes are gone. */
+/** How many buyers can still get of each product in a list, and which sizes are gone. */
 export function useStockColumn<Row extends { readonly id: string }>(
   rows: readonly Row[],
 ): readonly Column<Row>[] {
@@ -26,7 +26,8 @@ export function useStockColumn<Row extends { readonly id: string }>(
     if (variants.some(({ isCounted }) => !isCounted)) return text.uncounted;
     if (variants.some(({ free }) => free === null)) return text.endless;
     const gone = variants.filter(({ sellable }) => sellable === 0);
-    if (gone.length === variants.length) return text.soldOut;
+    // Why there are none stands in the column for buyers.
+    if (gone.length === variants.length) return text.left(number(0));
     const items = variants.flatMap(({ components }) => components.map(({ item }) => item));
     if (new Set(items).size !== items.length)
       return text.sizesAvailable(number(variants.length - gone.length), number(variants.length));

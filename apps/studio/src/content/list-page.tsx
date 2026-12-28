@@ -42,7 +42,7 @@ interface List extends SavedView {
 }
 
 /** All of them, then what somebody still has to do, and what each language lacks. */
-function useLists(collection: Collection) {
+function useLists(collection: Collection, own: readonly SavedView[] = []) {
   const text = useListWords(collection.name);
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
@@ -57,6 +57,7 @@ function useLists(collection: Collection) {
   const lists: readonly List[] = [
     everything,
     list("published", "published", text.isOnline, text.onlineNone, text.onlineNoneWhy),
+    ...own.map((one) => ({ ...one, show: "all" as const })),
     list("draft", "draft", text.drafts, text.draftsDone, text.draftsDoneWhy),
     list("changed", "changed", text.changed, text.changedDone, text.changedDoneWhy),
     list("review", "review", text.review, text.reviewDone, text.reviewDoneWhy),
@@ -184,7 +185,7 @@ function Entries({ collection, add, team }: EntriesProps) {
     }) as const;
   const { lists, openOf, savingOf } = useTeamViews({
     team,
-    ...useLists(collection),
+    ...useLists(collection, own.lists),
     askedOf,
     countOf: async (question, signal) => {
       const input = { ...question, limit: 1, cursor: null, total: true };
@@ -224,6 +225,7 @@ function Entries({ collection, add, team }: EntriesProps) {
   const { title, columns, recordings, added } = useEntryColumns({
     collection,
     rows: rows ?? [],
+    filters: view.filters,
     titles: query.data?.titles ?? [],
     playing,
   });
@@ -297,15 +299,16 @@ interface EntryColumnsOptions extends Omit<
 > {
   collection: Collection;
   rows: readonly Row[];
+  filters: ListView["filters"];
 }
 
 /** Where an entry stands, its fields, its languages, and who changed it when. */
-function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) {
+function useEntryColumns({ collection, rows, filters, ...options }: EntryColumnsOptions) {
   const text = useListWords(collection.name);
   const { moment } = useFormat();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
-  const added = additionsTo(collection.name).useColumns(rows);
+  const added = additionsTo(collection.name).useColumns(rows, filters);
   const ofFields = useFieldColumns<Row>({
     ...options,
     collection,

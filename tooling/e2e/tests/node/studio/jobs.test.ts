@@ -693,7 +693,7 @@ it("leads from what isn't translated to the first field that needs it, beside th
   await page.keyboard.type("Chapeau");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(messagesOn(page).getByText("It's in the shop")).toBeVisible();
+  await expect(messagesOn(page).getByText("It's published")).toBeVisible();
   await openPage(page, "Website", "Translations");
   await expect(page.getByRole("heading", { name: "Translations" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Hat for the summer" })).toHaveCount(0);

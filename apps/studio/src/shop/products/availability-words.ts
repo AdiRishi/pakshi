@@ -1,0 +1,163 @@
+import { inLanguages } from "../../i18n/words.ts";
+import type { Shortage } from "./availability.ts";
+
+const english = new Intl.ListFormat("en");
+const french = new Intl.ListFormat("fr");
+
+const reasonsEn: Record<Shortage | "unpriced" | "several", string> = {
+  uncounted: "Not for sale, never counted",
+  sold_out: "Sold out",
+  promised: "Sold out, all promised to orders",
+  held: "Reserved for now",
+  late: "Paused, delivery overdue",
+  unpriced: "Not for sale, no price",
+  several: "Nothing can be bought",
+};
+const reasonsFr: typeof reasonsEn = {
+  uncounted: "Pas en vente, jamais compté",
+  sold_out: "Épuisé",
+  promised: "Épuisé, tout est promis à des commandes",
+  held: "Réservé pour l'instant",
+  late: "En pause, livraison en retard",
+  unpriced: "Pas en vente, sans prix",
+  several: "Rien ne peut être acheté",
+};
+
+export const words = inLanguages({
+  en: {
+    column: "For buyers",
+    marketColumn: (market: string) => `For buyers in ${market}`,
+    unpublished: "Not published",
+    unknown: "Couldn't check this",
+    onSale: "On sale",
+    someOnSale: (count: string, of: string) => `On sale, ${count} of ${of} variants`,
+    notIn: (markets: readonly string[]) => `no price in ${english.format(markets)}`,
+    reasons: reasonsEn,
+    fix: {
+      uncounted: "Count it",
+      sold_out: "Add stock",
+      promised: "Add stock",
+      held: "See what holds it",
+      late: "Open the delivery",
+    },
+    fixes: (what: string, name: string) => `${what}, ${name}`,
+
+    filter: "What buyers can do",
+    buyable: "Can be bought",
+    blocked: "Can't be bought",
+    buyableIn: (market: string) => `Can be bought in ${market}`,
+    blockedIn: (market: string) => `Can't be bought in ${market}`,
+    buyableNone: "Nothing can be bought",
+    buyableNoneWhy: "Look at “Can't be bought” for what stops each product.",
+    blockedNone: "Every published product can be bought",
+    blockedNoneWhy: "Products come here when they are sold out, not counted or have no price.",
+
+    title: "Where it sells",
+    usualMarket: "Main market",
+    all: "Buyers can buy it now.",
+    allVariants: (of: string) => `Buyers can buy all ${of} variants now.`,
+    some: (count: string, of: string) => `Buyers can buy ${count} of ${of} variants now.`,
+    none: "Buyers see it, and nobody can buy it.",
+    unseen: "Buyers don't see it.",
+    places: (countries: readonly string[]) => english.format(countries),
+    delivery:
+      "Delivery and tax are set for each market in Settings and are checked at the checkout.",
+    unpriced: (market: string) => `No price in ${market}, so buyers there don't see these.`,
+    allUnpriced: (market: string) => `It has no price in ${market}.`,
+    setPrice: "Set a price",
+    waitsForPublish: "It's new. Buyers see it once you publish the product.",
+    whole: "This product",
+    why: {
+      uncounted: "Nobody has counted it yet.",
+      sold_out: "None are left.",
+      promised: "All pieces are sold and still have to be sent.",
+      held: "The last pieces are in a checkout or a reservation. They come back if nobody pays.",
+      late: "A delivery is overdue, so advance orders are paused. Record what came or change the day.",
+    },
+    kit: (name: string, units: string) => `Each one takes ${units} × ${name}.`,
+    askStock: "Somebody who counts the stock can change this.",
+    askPrice: "Somebody who sets the prices can change this.",
+    market: "Prices for buyers in",
+    marketName: (name: string, currency: string) => `${name}, ${currency}`,
+    usualFirst: "Every variant needs a price in the main market before you publish.",
+    saveFirst: "Save the prices that you typed, or undo them, before you look at another market.",
+    otherMarket: (market: string) =>
+      `Prices in ${market} count as soon as you save them. Without one, buyers there don't see the variant.`,
+
+    before: "After you publish, these can't be bought yet",
+    beforeAll: "After you publish, nobody can buy it yet",
+    needsCountOne: "It isn't counted. Count it to start selling.",
+    needsStockOne: "There is nothing left to sell.",
+    needsCount: (names: readonly string[]) =>
+      `Not counted: ${english.format(names)}. Nobody can buy it before you count it.`,
+    needsStock: (names: readonly string[]) => `Nothing left: ${english.format(names)}.`,
+  },
+  fr: {
+    column: "Pour les acheteurs",
+    marketColumn: (market) => `Pour les acheteurs, ${market}`,
+    unpublished: "Pas publié",
+    unknown: "Vérification impossible",
+    onSale: "En vente",
+    someOnSale: (count, of) => `En vente, ${count} variantes sur ${of}`,
+    notIn: (markets) => `sans prix : ${french.format(markets)}`,
+    reasons: reasonsFr,
+    fix: {
+      uncounted: "Compter",
+      sold_out: "Ajouter du stock",
+      promised: "Ajouter du stock",
+      held: "Voir la réservation",
+      late: "Ouvrir la livraison",
+    },
+    fixes: (what, name) => `${what}, ${name}`,
+
+    filter: "Ce que les acheteurs peuvent faire",
+    buyable: "Peut être acheté",
+    blocked: "Ne peut pas être acheté",
+    buyableIn: (market) => `Peut être acheté, ${market}`,
+    blockedIn: (market) => `Ne peut pas être acheté, ${market}`,
+    buyableNone: "Rien ne peut être acheté",
+    buyableNoneWhy: "Voyez « Ne peut pas être acheté » pour savoir ce qui bloque chaque article.",
+    blockedNone: "Tous les articles publiés peuvent être achetés",
+    blockedNoneWhy: "Un article est ici s'il est épuisé, pas compté ou sans prix.",
+
+    title: "Où il se vend",
+    usualMarket: "Marché principal",
+    all: "Les acheteurs peuvent l'acheter maintenant.",
+    allVariants: (of) => `Les acheteurs peuvent acheter les ${of} variantes maintenant.`,
+    some: (count, of) => `Les acheteurs peuvent acheter ${count} variantes sur ${of} maintenant.`,
+    none: "Les acheteurs le voient, et personne ne peut l'acheter.",
+    unseen: "Les acheteurs ne le voient pas.",
+    places: (countries) => french.format(countries),
+    delivery:
+      "La livraison et la taxe se règlent pour chaque marché dans les réglages et sont vérifiées au paiement.",
+    unpriced: (market) => `Pas de prix, ${market} : les acheteurs n'y voient pas ces variantes.`,
+    allUnpriced: (market) => `Il n'a pas de prix : ${market}.`,
+    setPrice: "Fixer un prix",
+    waitsForPublish: "Nouvelle variante. Les acheteurs la voient quand vous publiez l'article.",
+    whole: "Cet article",
+    why: {
+      uncounted: "Personne ne l'a encore compté.",
+      sold_out: "Il n'en reste plus.",
+      promised: "Toutes les pièces sont vendues et restent à envoyer.",
+      held: "Les dernières pièces sont dans un paiement ou une réservation. Elles reviennent si personne ne paie.",
+      late: "Une livraison est en retard, les commandes à l'avance sont donc en pause. Notez ce qui est arrivé ou changez le jour.",
+    },
+    kit: (name, units) => `Il faut ${units} × ${name} pour chacun.`,
+    askStock: "Une personne qui compte le stock peut changer cela.",
+    askPrice: "Une personne qui fixe les prix peut changer cela.",
+    market: "Prix pour les acheteurs de",
+    marketName: (name, currency) => `${name}, ${currency}`,
+    usualFirst: "Chaque variante a besoin d'un prix sur le marché principal avant la publication.",
+    saveFirst: "Enregistrez ou annulez les prix saisis avant de voir un autre marché.",
+    otherMarket: (market) =>
+      `Les prix de ${market} comptent dès que vous les enregistrez. Sans prix, les acheteurs n'y voient pas la variante.`,
+
+    before: "Après la publication, ceci ne peut pas encore être acheté",
+    beforeAll: "Après la publication, personne ne peut encore l'acheter",
+    needsCountOne: "Il n'est pas compté. Comptez-le pour commencer à vendre.",
+    needsStockOne: "Il n'y a rien à vendre.",
+    needsCount: (names) =>
+      `Pas compté : ${french.format(names)}. Personne ne peut l'acheter avant le comptage.`,
+    needsStock: (names) => `Il n'en reste plus : ${french.format(names)}.`,
+  },
+});
