@@ -27,12 +27,15 @@ const long = (sentence: string) => `${sentence} ${"This goes on for a while. ".r
 const titles = (found: Awaited<ReturnType<Awaited<ReturnType<typeof openSite>>["find"]>>) =>
   found.map(({ entry }) => entry.title);
 
-it("revokes private transcript matches immediately and keeps the words out of AI Search", async () => {
+const members = {
+  ...archive,
+  pages: { signIn: "/sign-in" },
+  accounts: { join: "app", signInWith: [], fields: {} },
+} as const;
+
+it("revokes private transcript matches for one reader without removing another reader's access", async () => {
   const instance = instanceInMemory();
-  const site = await openSite(
-    { ...archive, accounts: { join: "anyone", signInWith: ["email"], fields: {} } },
-    instance,
-  );
+  const site = await openSite(members, instance);
   const id = await site.publish("talks", {
     title: "An evening in May",
     transcript: subtitles(
@@ -42,8 +45,10 @@ it("revokes private transcript matches immediately and keeps the words out of AI
   });
   await site.settle();
   expect(instance.texts()).toEqual(["An evening in May"]);
-  const reader = { session: "ravi" };
-  await site.give("ravi", id);
+  const reader = { session: await site.reader("ravi") };
+  const other = { session: await site.reader("mira") };
+  await site.give(reader.session, id);
+  expect(await site.find("forgive", other)).toEqual([]);
   const [first] = await site.find("forgive", reader);
   expect(first).toMatchObject({
     collection: "talks",
@@ -52,8 +57,35 @@ it("revokes private transcript matches immediately and keeps the words out of AI
   });
   expect(first?.entry).not.toHaveProperty("transcript");
   expect(await site.find("forgive", { visitor: true })).toEqual([]);
-  await site.revoke("ravi", id);
+  await site.give(other.session, id);
+  await site.revoke(reader.session, id);
   expect(await site.find("forgive", reader)).toEqual([]);
+  expect(await site.find("forgive", other)).toEqual([first]);
+});
+
+it("uses only public words to suggest related reading to a member with transcript access", async () => {
+  const instance = instanceInMemory((query, text) =>
+    query.includes("Rain") && text === "Umbrellas" ? 0.91 : 0,
+  );
+  const queries: string[] = [];
+  const site = await openSite(members, {
+    ...instance,
+    async search(input) {
+      queries.push(input.query ?? "");
+      return instance.search(input);
+    },
+  });
+  const id = await site.publish("talks", {
+    title: "Rain",
+    transcript: subtitles("Secret address"),
+  });
+  await site.publish("essays", { title: "Umbrellas", body: "Stay dry" });
+  const session = await site.reader("ravi");
+  await site.give(session, id);
+  await site.settle();
+  expect(titles(await site.like("talks", id, { session }))).toEqual(["Umbrellas"]);
+  expect(queries.join(" ")).not.toContain("Secret address");
+  expect(instance.ingested.toSorted()).toEqual(["Rain", "Stay dry", "Umbrellas"]);
 });
 
 it("uses a retimed cue even when AI Search still returns the old second", async () => {
@@ -96,6 +128,7 @@ it("finds what is published now, and nothing else", async () => {
   await site.unpublish("essays", rain);
   await site.publish("essays", { body: "Rage keeps you awake." }, { id: bed });
   expect(await site.find("tired")).toEqual([]);
+  expect(await site.find("phone", { visitor: true })).toEqual([]);
   expect(titles(await site.find("rage"))).toEqual(["Early to bed"]);
   expect(await site.find("water")).toEqual([]);
   await site.draft("essays", { title: "Late nights", body: "Caffeine delays sleep." }, { id: bed });
@@ -250,7 +283,9 @@ it("keeps local edits searchable during an AI Search outage and retries at night
   const instance = instanceInMemory((query, text) =>
     query === "rage" && text === "Furious" ? 0.9 : 0,
   );
-  const site = await openSite(archive, instance, { outage: true });
+  const clock = { now: Date.parse("2027-01-01T03:00:00+05:30") };
+  const site = await openSite(archive, instance, { outage: true, clock });
+  await site.tick();
   const id = await site.publish("essays", { title: "Rain", body: "Call Asha on 5551234." });
   await site.settle();
 
@@ -260,15 +295,12 @@ it("keeps local edits searchable during an AI Search outage and retries at night
   await site.settle();
   expect((await site.find("write"))[0]?.passage.text).toBe("Write to us instead.");
 
-  // By now the queue has given the job up.
   instance.recover();
   expect(await site.find("rage")).toEqual([]);
-  await site.nightly();
-  await site.settle();
+  clock.now = Date.parse("2027-01-01T03:20:00+05:30");
+  await site.tick();
   expect(titles(await site.find("rage"))).toEqual(["Furious"]);
-  expect(await site.find("water")).toEqual([]);
-
-  expect(instance.texts()).not.toContain("Call Asha on 5551234.");
+  expect(instance.texts().sort()).toEqual(["Furious", "Write to us instead."]);
 });
 
 it("repairs partial index loss and rebuilds from current publication", async () => {
@@ -335,8 +367,12 @@ it("empties the index once no release that searched can come back", async () => 
     await site.settle();
     return instance.texts();
   };
-  expect(await nightly("2027-01-30T04:00:00Z")).not.toEqual([]);
+  expect((await nightly("2027-01-30T04:00:00Z")).sort()).toEqual(["None.", "Secret nettles"]);
   expect(await nightly("2027-02-02T04:00:00Z")).toEqual([]);
+  await site.release(archive);
+  await site.settle();
+  expect(instance.texts().sort()).toEqual(["None.", "Secret nettles"]);
+  expect(titles(await site.find("nettles", { visitor: true }))).toEqual(["Secret nettles"]);
 });
 
 it("indexes what was there before a release adds it to the search", async () => {
@@ -345,15 +381,25 @@ it("indexes what was there before a release adds it to the search", async () => 
     fields: { heading: text, notes: { ...text, private: true } },
   } as const;
   const collections = { books: { title: text, chapters }, essays: { title: text } };
-  const site = await openSite(siteOf(collections, { search: { essays: ["title"] } }));
+  const instance = instanceInMemory();
+  const site = await openSite(siteOf(collections), instance);
   await site.publish("books", {
     title: "A garden",
     chapters: [{ heading: "Marigolds", notes: "Secret nettles" }],
   });
   await site.settle();
+  await site.publish("essays", { title: "Early spring" });
+  await site.nightly();
+  await site.settle();
+  expect(instance.ingested).toEqual([]);
+  await site.release(siteOf(collections, { search: { essays: ["title"] } }));
+  await site.settle();
+  expect(titles(await site.find("spring"))).toEqual(["Early spring"]);
+  expect(await site.find("marigolds")).toEqual([]);
   const search = { books: ["title", "chapters"] };
   await site.release(siteOf(collections, { search }));
   await site.settle();
+  expect(instance.texts().sort()).toEqual(["A garden", "Marigolds"]);
   expect((await site.find("marigolds"))[0]?.passage).toEqual({
     text: "Marigolds",
     field: "chapters",
