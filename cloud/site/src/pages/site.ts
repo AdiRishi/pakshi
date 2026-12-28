@@ -166,11 +166,16 @@ export const readSiteDeeds = query({
 
 export const goBack = action({
   signedIn: true,
-  input: { ...one, release: field.number() },
+  input: {
+    ...one,
+    release: field.number(),
+    /** The release that was live when they decided, or `null` if there was none. */
+    replaces: field.number({ optional: true, min: 1 }),
+  },
   refusals,
-  run: ({ input, account, refuse }) =>
+  run: ({ input: { name, release, replaces }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await rollBack(await openProjectFor(account, input.name, "developer"), input.release);
+      await rollBack(await openProjectFor(account, name, "developer"), release, { replaces });
     }),
 });
 

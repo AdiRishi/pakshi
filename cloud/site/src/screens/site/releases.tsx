@@ -5,24 +5,22 @@ import {
   Empty,
   Facts,
   Failed,
-  FormDialog,
   Loading,
   Section,
   SidePanel,
-  useForm,
   useFormat,
 } from "@repo/ui";
 import { Boxes } from "lucide-react";
-import { useAction, useQuery } from "pakshi/react";
+import { useQuery } from "pakshi/react";
 import { useEffect, useState } from "react";
 
-import { compareReleases, goBack, readReleases } from "../../pages/site";
+import { compareReleases, readReleases } from "../../pages/site";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
-import { orRefuseForm } from "../use-do";
 import { RefusedRow } from "./attention";
 import { useSite } from "./frame";
 import { publisherOf } from "./overview";
+import { useRollBack } from "./roll-back";
 import { words } from "./words";
 
 type Release = Awaited<ReturnType<typeof readReleases>>["items"][number];
@@ -40,13 +38,13 @@ export function Releases() {
     if (!isCompared) compareReleases({ name, cursor }).catch(console.error);
   }, [isCompared, name, cursor]);
   const [shown, setShown] = useState<Release | null>(null);
-  const [target, setTarget] = useState<Release | null>(null);
+  const rollBack = useRollBack();
   const { items, nextCursor = null } = data ?? {};
   const back = (release: Release): Action => ({
     label: text.back,
     about: text.release(release.number),
     isDisabled: working !== null,
-    onAction: () => setTarget(release),
+    onAction: () => rollBack.open(release),
   });
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -112,47 +110,8 @@ export function Releases() {
       >
         {shown && <Details release={shown} />}
       </SidePanel>
-      {target && <GoBack to={target} onClose={() => setTarget(null)} />}
+      {rollBack.dialog}
     </div>
-  );
-}
-
-/** What somebody needs to know before visitors get an earlier release again. */
-function GoBack({ to, onClose }: { readonly to: Release; readonly onClose: () => void }) {
-  const { name, live, address } = useSite();
-  const text = useWords(words);
-  const { moment } = useFormat();
-  const { run } = useAction(goBack);
-  const form = useForm({
-    saved: {},
-    save: async () => {
-      const refused = await orRefuseForm(run)({ name, release: to.number });
-      return refused ?? onClose();
-    },
-  });
-  return (
-    <FormDialog
-      form={form}
-      title={text.backAsk(to.number)}
-      submit={text.backTo(to.number)}
-      isWide
-      isOpen
-      onOpenChange={onClose}
-      needsPerson={{ kind: "publish", consequence: text.backWhy }}
-    >
-      <Facts
-        items={[
-          [text.address, new URL(address).host],
-          [text.live, live && `${text.release(live.release)}, ${live.build.slice(0, 8)}`],
-          [
-            text.goesBackTo,
-            `${text.release(to.number)}, ${to.build.slice(0, 8)}, ${moment(to.at.getTime())}`,
-          ],
-          [text.dataLabel, text.dataStays],
-          [text.ifUnsafe, text.ifUnsafeWhy],
-        ]}
-      />
-    </FormDialog>
   );
 }
 

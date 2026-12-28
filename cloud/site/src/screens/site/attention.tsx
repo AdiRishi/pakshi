@@ -14,11 +14,12 @@ import { useAction } from "pakshi/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { bringInLine, keepLive } from "../../pages/installation";
-import { goBack, keepCurrent, keepInTeam, openOwnerLink, rewindSite } from "../../pages/site";
+import { keepCurrent, keepInTeam, openOwnerLink, rewindSite } from "../../pages/site";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
 import { orSay } from "../use-do";
 import { useSite } from "./frame";
+import { useRollBack } from "./roll-back";
 import { useSecrets } from "./use-secrets";
 import { words } from "./words";
 
@@ -254,7 +255,7 @@ export function RefusedRow() {
   const text = useWords(words);
   const secrets = useSecrets();
   const keeping = useAction(keepCurrent);
-  const again = useAction(goBack);
+  const rollBack = useRollBack();
   if (!refused) return null;
   const { build, reason, release } = refused;
   const missing =
@@ -291,15 +292,7 @@ export function RefusedRow() {
                 {
                   label: text.tryAgain,
                   isDisabled: working !== null,
-                  onAction: async () => {
-                    await orSay(again.run)({ name, release });
-                  },
-                  asks: {
-                    kind: "publish" as const,
-                    question: text.backAsk(release),
-                    consequence: text.backWhy,
-                    confirm: text.backTo(release),
-                  },
+                  onAction: () => rollBack.open({ number: release, build }),
                 },
               ]
             : []),
@@ -319,6 +312,7 @@ export function RefusedRow() {
           <p className="bg-muted rounded-ui p-3 wrap-anywhere whitespace-pre-wrap">{reason}</p>
         )
       )}
+      {rollBack.dialog}
     </Row>
   );
 }

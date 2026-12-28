@@ -1,9 +1,12 @@
-import { expect, it } from "vitest";
+import { Refused } from "@repo/cloud-contract";
+import { expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { saveSecret } from "../src/pages/settings";
-import { publishPreview, readReleases, stopPreview } from "../src/pages/site";
-import { invite, type Invited, join, local, startTrial } from "./cloud";
+import { goBack, publishPreview, readReleases, stopPreview } from "../src/pages/site";
+import { deploy, rollBack } from "../src/projects/wanted";
+import { site } from "../src/site";
+import { before, invite, type Invited, join, local, startTrial } from "./cloud";
 
 const given = (value: string) => [{ name: "WEATHER_KEY", value, reader: "site" }] as const;
 
@@ -105,4 +108,66 @@ it("publishes the reviewed build, and not an earlier one that waited for the sam
   await local.advance("0 minutes");
   const { items } = await fir.visitor.run(() => readReleases({ name }));
   expect(items).toMatchObject([{ number: 1, commit: "a".repeat(40) }]);
+});
+
+it("rolls back only while the release that somebody reviewed is still live", async () => {
+  const tea = await invite("stale-rollback");
+  const name = tea.params.project;
+  await tea.deploy("one");
+  await tea.deploy("two");
+  const project = await tea.opened();
+  const hotfix = { build: await tea.upload("one"), commit: "b".repeat(40) };
+  await local.advance("2 minutes");
+  await tea.visitor.run(() => deploy(project, hotfix));
+  await local.advance("0 minutes");
+  const goBackFrom = (replaces: number) =>
+    tea.visitor.run(() => goBack({ name, release: 2, replaces }));
+  expect(await goBackFrom(2)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("Release 3"),
+  });
+  expect((await tea.status()).live).toMatchObject({ release: 3 });
+  expect(await goBackFrom(3)).toMatchObject({ ok: true });
+  await local.advance("0 minutes");
+  expect(await tea.page()).toBe("two");
+});
+
+it("doesn't cancel a colleague's deployment with a rollback", async () => {
+  const tea = await invite("busy-rollback");
+  await tea.deploy("one");
+  await tea.deploy("two");
+  await local.advance("2 minutes");
+  const project = await tea.opened();
+  let failure: unknown;
+  before("/deploy/prepare", async () => {
+    try {
+      await rollBack(project, 1, { replaces: 2 });
+    } catch (error) {
+      failure = error;
+    }
+  });
+  await tea.deploy("one");
+  expect(failure).toBeInstanceOf(Refused);
+  expect((await tea.status()).live).toMatchObject({ release: 3 });
+});
+
+it("doesn't replace a release that comes while the rollback is being saved", async () => {
+  const tea = await invite("late-rollback");
+  await tea.deploy("one");
+  await tea.deploy("two");
+  await local.advance("2 minutes");
+  const project = await tea.opened();
+  const hotfix = { build: await tea.upload("one"), commit: "c".repeat(40) };
+  const batch = site.system.batch.bind(site.system);
+  using saving = vi.spyOn(site.system, "batch");
+  saving.mockImplementationOnce(async (write) => {
+    await deploy(project, hotfix);
+    return batch(write);
+  });
+  const answer = await tea.visitor.run(() =>
+    goBack({ name: tea.params.project, release: 1, replaces: 2 }),
+  );
+  expect(answer).toMatchObject({ ok: false });
+  await local.advance("0 minutes");
+  expect((await tea.status()).live).toMatchObject({ release: 3, build: hotfix.build });
 });

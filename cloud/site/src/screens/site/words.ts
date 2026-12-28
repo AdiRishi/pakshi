@@ -161,6 +161,8 @@ export const words = inLanguages({
     what: "What changed",
     live: "Online now",
     back: "Roll back…",
+    busy: (site: string) =>
+      `Another change of ${site} is on its way. Wait until it is done, and look again.`,
     backTo: (number: number) => `Roll back to release ${number}`,
     goesBackTo: "Rolls back to",
     dataLabel: "Data",
@@ -376,6 +378,8 @@ export const words = inLanguages({
     what: "Ce qui a changé",
     live: "En ligne",
     back: "Revenir…",
+    busy: (site) =>
+      `Un autre changement est en route pour ${site}. Attendez qu'il soit terminé, puis regardez de nouveau.`,
     backTo: (number) => `Revenir à la version ${number}`,
     goesBackTo: "Revient à",
     dataLabel: "Données",
