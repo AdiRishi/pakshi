@@ -122,6 +122,37 @@ it.each([
   for (const { text } of shop.emails) expect(text).toContain(says.address);
 });
 
+it("asks again if postage changes while the bank closes the previous payment page", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const buyer = browserOf(shop, "asha");
+  const variant = jumper.ids["S"] ?? "";
+  await buyer.add(variant);
+  await buyer.goToPay(post);
+  await buyer.add(variant);
+  const url = await buyer.checkout();
+  const page = await buyer.get(url);
+  shop.duringNextBankRequest(async () => {
+    await shop.staff("shop.save_delivery", {
+      id: "post",
+      name: { "en-GB": "Royal Mail" },
+      help: {},
+      goesTo: ["GB"],
+      notTo: [],
+      collects: false,
+      price: { by: "order", price: pounds(600) },
+      notFor: [],
+      freeFrom: null,
+    });
+  });
+  const changed = await buyer.fill(url, page, post);
+  expect(changed.location).toBeNull();
+  const { bank } = await buyer.pressPay(url, changed, post);
+  await shop.pay(bank ?? "");
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 4200, currency: "GBP" }]);
+});
+
 it("shows a new price before anybody pays it", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
