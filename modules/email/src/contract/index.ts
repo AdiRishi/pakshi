@@ -41,7 +41,7 @@ const draft = {
   language: Schema.String,
   /** Defaults to the first fictional example. Only preview can use "latest". */
   example: Schema.optionalKey(Schema.String),
-  /** To look at words that aren't saved yet. Without it, it has those that are. */
+  /** Draft fields replace saved words. Omit a field to keep it or use an empty string to restore its default. */
   texts: Schema.optionalKey(Texts),
 };
 

@@ -66,7 +66,8 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     if (example !== undefined && !choices(kind, staff).some(({ id }) => id === example))
       return yield* none();
     if (!texts) return yield* drawEmail(kind, reader, undefined, example);
-    const { own, problems } = check(kind, texts, { reader, staff, path: "texts" });
+    const saved = yield* readOwnTexts(kind, language);
+    const { own, problems } = check(kind, texts, { reader, staff, path: "texts" }, saved.texts);
     return problems.length ? yield* refuse(problems) : yield* drawEmail(kind, reader, own, example);
   });
 
@@ -186,18 +187,24 @@ function check(
     staff,
     path,
   }: { readonly reader: Reader; readonly staff: Reader; readonly path: string },
+  saved: OwnTexts = {},
 ) {
   const { canChange, labels } = kind;
   const pakshis = defaultTexts(kind, reader);
-  const own: { [Place in EmailPlace]?: string } = {};
+  const own: { [Place in EmailPlace]?: string } = { ...saved };
   const problems = emailPlaces.flatMap((place) => {
+    if (texts[place] === undefined) return [];
+    if (!canChange.includes(place))
+      return [problemAt(place, forStaff.said("change.fixed"), { staff, path })];
     const isLong = place === "opening" || place === "note";
     const text = (isLong ? texts[place] : texts[place]?.replaceAll(/\s+/gu, " "))?.trim();
-    if (!text || text === pakshis[place]) return [];
+    if (!text || text === pakshis[place]) {
+      delete own[place];
+      return [];
+    }
     const stray = strayBraces(text, labels);
-    const wrong = !canChange.includes(place)
-      ? forStaff.said("change.fixed")
-      : stray !== undefined
+    const wrong =
+      stray !== undefined
         ? forStaff.said("change.unknown", { name: stray })
         : text.length > longest[place]
           ? forStaff.said("change.tooLong", { most: longest[place] })

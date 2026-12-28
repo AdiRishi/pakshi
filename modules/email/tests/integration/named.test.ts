@@ -273,3 +273,27 @@ it("refuses unknown examples and never forwards a real customer's data in a test
   });
   expect(await site.emails()).toEqual([]);
 });
+
+it("tests a partial draft with the saved subject without publishing the new greeting", async () => {
+  const site = await openSite();
+  await site.publishMessages(messages);
+  const id = await confirmationId(site);
+  await site.asStaff(
+    "email.change",
+    { id, texts: { fr: { subject: { from: null, to: "Atelier de mai" } } } },
+    asEditor,
+  );
+  const draft = { id, language: "fr", texts: { opening: "À bientôt {student}" } };
+  const shown = await site.asStaff("email.preview", draft, asEditor);
+  expect(shown.subject).toBe("Atelier de mai");
+  expect(shown.text).toContain("À bientôt Lee\n\nPlaces\n2");
+  await site.asStaff("email.send_to_myself", draft, asEditor);
+  await site.ask("email.send_named", booking);
+  expect(await site.emails()).toMatchObject([
+    { to: asEditor.staff.email, subject: shown.subject, html: shown.html, text: shown.text },
+    { to: booking.to, subject: "Atelier de mai", text: expect.stringContaining("Bonjour Ada") },
+  ]);
+  expect(
+    await site.asStaff("email.preview", { ...draft, texts: { subject: "" } }, asEditor),
+  ).toMatchObject({ subject: "Réservation" });
+});

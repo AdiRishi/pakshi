@@ -322,6 +322,10 @@ it("edits one confirmation across releases and resumes the previous form reply o
   ]);
   expect(await emailsTo("desk@site.example")).toMatchObject([{ replyTo: asha.email }]);
 
+  expect(await olga.call("email.history", { id })).toMatchObject([
+    { template: id, language: "fr", test: false, state: "captured", attempts: 1 },
+  ]);
+
   await openSite(withReply(2));
   await send({ ...asha, email: "ben@home.example" }, "/fr/contact");
   expect(await emailsTo("ben@home.example")).toMatchObject([
@@ -333,4 +337,20 @@ it("edits one confirmation across releases and resumes the previous form reply o
     { text: expect.stringContaining("within one day") },
   ]);
   expect(await emailsTo(asha.email)).toHaveLength(1);
+});
+
+it("shows the published form template to the site developer with the same fallback as delivery", async () => {
+  await openSite(withReply(1));
+  const owner = await openAsOwner();
+  const { siteReply } = await owner.call("forms.settings", { collection });
+  if (!siteReply) throw new Error("No automatic reply in form settings.");
+  const { id } = siteReply;
+  await owner.call("email.change", {
+    id,
+    texts: { en: { opening: { from: null, to: "Welcome {name}, see you Friday." } } },
+  });
+  const shown = await owner.call("email.preview", { id, language: "en" });
+  const preview = await onSite(`/pakshi/emails/${id}?language=hi`);
+  expect(await preview.text()).toBe(shown.html);
+  expect(shown.text).toContain("Welcome Ada, see you Friday.");
 });
