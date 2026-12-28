@@ -195,12 +195,10 @@ const command = async (args: string[], input = "", program = cli, interrupt = fa
     child.on("error", fail);
   });
   assert(!output.includes(token) && !progress.includes(token), "The command printed the token");
-  if (interrupt) {
-    assert.equal(child.signalCode, "SIGKILL");
-    return {};
-  }
+  if (interrupt && child.signalCode === "SIGKILL") return {};
   if (code !== 0)
     throw new Error(`${args[0]} failed. ${progress.slice(-500)} ${output.slice(-400)}`);
+  assert(!interrupt, "The update finished before it could be interrupted.");
   return Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject))(output);
 };
 const host = ["host", "--name", prefix];
@@ -281,8 +279,6 @@ async function check() {
       );
     };
     await online(home);
-    const backup = join(temp.path, "backup");
-    await command(["backup", backup]);
     assert(typeof deployed.ownerLink === "string");
     await page.goto(deployed.ownerLink);
     await page.getByLabel("Your name").fill("Ada");
@@ -303,6 +299,8 @@ async function check() {
         )
         .toBe(true);
 
+    const backup = join(temp.path, "backup");
+    await command(["backup", backup]);
     const release = async () =>
       Schema.decodeUnknownSync(Schema.Struct({ release: Schema.Int }))(
         await (await fetch(website + "/pakshi/release")).json(),
