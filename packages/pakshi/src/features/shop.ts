@@ -13,7 +13,7 @@ import type {
   Wrong,
 } from "@repo/module/site";
 
-import type { Answer } from "../calling/calls.ts";
+import type { CallResult } from "../calling/calls.ts";
 import { type Context, currentContext, noteHeadOf } from "../calling/context.ts";
 import { leadOn } from "../calling/redirect.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
@@ -376,7 +376,7 @@ interface Among {
 /** What `site.shop` and `site.system.shop` both have. */
 interface Goods<S extends SiteDefinition> {
   /** Markets served by this shop. The initial selection is "default". */
-  markets(): Promise<Answer<"pricing.markets">>;
+  markets(): Promise<CallResult<"pricing.markets">>;
   readonly products: {
     get(
       which: { readonly slug: string } | { readonly id: string },
@@ -584,7 +584,7 @@ export function shopClient(scope: Scope) {
     { category, search, tag, options, inStock, language }: ProductQuery,
     listing: ReturnType<typeof listingOf>,
   ) =>
-    showPage<Answer<"shop.products.list">["items"][number], boolean>(
+    showPage<CallResult<"shop.products.list">["items"][number], boolean>(
       await ask("shop.products.list", {
         category: category ?? null,
         search: search ?? null,
@@ -596,7 +596,7 @@ export function shopClient(scope: Scope) {
       }),
     );
   const readOrders = async ({ status }: WithStatus, listing: ReturnType<typeof listingOf>) =>
-    showPage<Answer<"orders.all">["items"][number], boolean>(
+    showPage<CallResult<"orders.all">["items"][number], boolean>(
       await ask("orders.all", { status: status ?? null, ...listing }),
     );
   return {

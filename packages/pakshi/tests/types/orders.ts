@@ -1,11 +1,11 @@
 import type { OpenedOrder, Order } from "pakshi";
 import { expectTypeOf } from "vitest";
 
-import type { Answer } from "../../src/calling/calls.ts";
+import type { CallResult } from "../../src/calling/calls.ts";
 import { site } from "../blocks-site/site.ts";
 
-expectTypeOf<NonNullable<Answer<"orders.one">>>().toEqualTypeOf<Order>();
-expectTypeOf<NonNullable<Answer<"shop.orders.get">>>().toEqualTypeOf<OpenedOrder>();
+expectTypeOf<NonNullable<CallResult<"orders.one">>>().toEqualTypeOf<Order>();
+expectTypeOf<NonNullable<CallResult<"shop.orders.get">>>().toEqualTypeOf<OpenedOrder>();
 
 const order = await site.system.shop.orders.get({ id: "order-1" });
 const receipt = await site.shop.orders.get({ link: "receipt-link" });
