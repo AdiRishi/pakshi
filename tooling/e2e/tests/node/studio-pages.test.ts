@@ -261,7 +261,7 @@ it("applies stylesheet edits inside the open frame", async ({ onTestFinished }) 
   await expect(lessons).toHaveCSS("color", "rgb(0, 0, 128)", { timeout: 20_000 });
 }, 90_000);
 
-it("returns to the filtered queue and the updated record in a replacement page", async ({
+it("keeps a custom queue while a record loads and on return after an edit", async ({
   onTestFinished,
 }) => {
   const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
@@ -309,12 +309,34 @@ it("returns to the filtered queue and the updated record in a replacement page",
   await save.click();
   await expect(page.getByRole("heading", { name: "Daniel Kim" })).toBeVisible();
   const candidates = page.getByRole("main").getByRole("link", { name: "Candidates" });
-  await candidates.click();
-
+  await page.goto(new URL("/studio/own/pipeline", studio).href);
   const inside = page.frameLocator("main iframe");
   const search = inside.getByRole("textbox", { name: "Find a candidate" });
+  const daniel = inside.getByRole("button", { name: "Daniel Kim" });
   await search.fill("Daniel");
-  await inside.getByRole("button", { name: "Daniel Kim" }).press("Enter");
+  const release = Promise.withResolvers<void>();
+  await page.route("**/record-page*.js", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  const loading = page.waitForRequest("**/record-page*.js");
+  await daniel.press("Enter");
+  await loading;
+  try {
+    await expect(search).toHaveValue("Daniel");
+    await expect(daniel).toBeFocused();
+  } finally {
+    release.resolve();
+  }
+  await expect(name).toHaveValue("Daniel Kim");
+  await page.goBack();
+  await expect(search).toHaveValue("Daniel");
+  await expect(daniel).toBeFocused();
+
+  await daniel.press("Enter");
+  await candidates.click();
+  await search.fill("Daniel");
+  await daniel.press("Enter");
   await name.fill("Daniel Lee");
   await save.click();
   await expect(page.getByRole("heading", { name: "Daniel Lee" })).toBeVisible();
