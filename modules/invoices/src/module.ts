@@ -27,6 +27,7 @@ import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { correct } from "./issuing/correct.ts";
 import { issue } from "./issuing/issue.ts";
 import { putOff } from "./issuing/owed.ts";
+import { isReplaced } from "./issuing/replaced.ts";
 import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
 import { filesInSql } from "./keeping/files.ts";
 import { beginRegistration, recordRegistration } from "./keeping/fiscal.ts";
@@ -72,6 +73,34 @@ const explainJob: ExplainJob = (name, payload) => {
 };
 
 const Owed = Schema.Struct({ count: Schema.Int, at: Schema.NullOr(Schema.Int) });
+
+const Refused = Schema.Struct({ count: Schema.Int, at: Schema.NullOr(Schema.Int) });
+
+/** A buyer never gets what a tax office refused. It is settled once another invoice takes its place. */
+const findRefused: FindAttention<never> = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const read = SqlSchema.findOne({
+    Request: Schema.Void,
+    Result: Refused,
+    execute: () => sql`SELECT count(*) AS count, max(fiscal ->> 'at') AS at
+      FROM invoices_documents d WHERE fiscal ->> 'status' = 'rejected' AND NOT ${isReplaced(sql)}`,
+  });
+  const { count, at } = yield* Effect.orDie(read());
+  if (count === 0) return [];
+  return [
+    {
+      section: "problem",
+      needs: "payments.read",
+      kind: "invoices.refused",
+      title: forStaff.said("refused.title", { count }),
+      detail: forStaff.said("refused.why"),
+      count: null,
+      at,
+      by: null,
+      opens: { place: "invoices", show: "held" },
+    },
+  ];
+});
 
 /** Money waits neither for a name nor for a number, but its invoice does. */
 const findOwed: FindAttention<never> = Effect.gen(function* () {
@@ -151,7 +180,7 @@ export const invoicesModule = defineModule(invoices, {
   pages: invoiceRoutes,
   things: { issuer: issuerThing, documents: documentsThing },
   finds: findDocuments,
-  attention: findOwed,
+  attention: Effect.map(Effect.all([findOwed, findRefused]), (found) => found.flat()),
   explainJob,
   backup: { files: filesInSql, without: ["invoices_downloads", "invoices_expired"] },
   schedules: (site) => [nightly(tidyJob, site)],

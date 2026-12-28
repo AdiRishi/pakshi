@@ -38,6 +38,8 @@ export const migrations: Migrations = [
     `CREATE INDEX invoices_documents_keep ON invoices_documents (keep_until)`,
     `CREATE INDEX invoices_documents_unfinished ON invoices_documents (issued_at)
       WHERE copy_bytes IS NULL OR pdf_bytes IS NULL`,
+    `CREATE INDEX invoices_documents_refused ON invoices_documents (id)
+      WHERE fiscal ->> 'status' = 'rejected'`,
 
     `CREATE TABLE invoices_owed (
       number INTEGER PRIMARY KEY, once TEXT NOT NULL UNIQUE, asked TEXT NOT NULL,

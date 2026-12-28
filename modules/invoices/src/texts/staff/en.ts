@@ -1,5 +1,6 @@
 export const en = {
-  notReady: "Wait for archival and any required registration before downloading these documents.",
+  notReady:
+    "Some of these documents are on hold, so their buyers can't have them yet. Filter the list by “Ready” to download the others.",
   "confirm.title": "Which invoice number comes next?",
   "confirm.why":
     "The site was put back from a backup, and nobody here knows which numbers buyers got since. Invoices wait until you say it.",
@@ -80,6 +81,11 @@ export const en = {
   "log.taxNumber": "Tax number",
   "log.yearStarts": "First month of the tax year",
   noDay: "Write a day such as 2026-12-31.",
+  "refused.title": {
+    one: "A tax office refused {count} document",
+    other: "A tax office refused {count} documents",
+  },
+  "refused.why": "The buyer can't open it. Open the document to read why it was refused.",
   "owed.title": {
     one: "{count} invoice waits for the name of your business",
     other: "{count} invoices wait for the name of your business",

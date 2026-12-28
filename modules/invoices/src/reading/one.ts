@@ -23,7 +23,7 @@ type Input<Name extends keyof (typeof invoices)["operations"]> = InputOf<typeof 
 
 export const documentsAbout = Effect.fnUntraced(function* ({ source, sourceId }: Input<"about">) {
   const { sql } = yield* Database;
-  return yield* findNamed(sql`source = ${source} AND source_id = ${sourceId}`);
+  return yield* findListed(sql`source = ${source} AND source_id = ${sourceId}`);
 });
 
 export const available = Effect.fnUntraced(function* ({ source, sourceId }: Input<"available">) {
@@ -77,6 +77,7 @@ export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
     sourceAttempt: content.sourceAttempt ?? null,
     isArchived: stored.copy_bytes !== null,
     isReady: isReady(stored),
+    keepUntil: content.keepUntil,
     fiscalisation: stored.fiscal,
     document,
     place: placeInWords(document.place, yield* staffReader),

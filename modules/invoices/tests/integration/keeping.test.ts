@@ -310,6 +310,43 @@ it("holds a rejected submission and keeps the rejection after restore", async ()
   await expect(site.register(invoice.id)).rejects.toMatchObject({ code: "condition" });
 });
 
+it("lists what is on hold, and tells staff of a refusal until another invoice takes its place", async () => {
+  const site = await openSite({ registers: true });
+  await site.saveIssuer();
+  const sent = await site.issue(orderOf("sent"));
+  const refused = await site.issue(orderOf("refused"));
+  assert.isNotNull(sent);
+  assert.isNotNull(refused);
+  await site.settle();
+  await site.begin(sent.id);
+  await site.register(sent.id);
+  await site.begin(refused.id);
+  await site.reject(refused.id);
+  await site.settle();
+  const numbers = async (isReady: boolean) =>
+    (await site.ask("invoices.list", { ...all, isReady }, site.asStaff)).items.map(
+      ({ number }) => number,
+    );
+  expect(await numbers(true)).toEqual([sent.number]);
+  expect(await numbers(false)).toEqual([refused.number]);
+  expect(await site.attention()).toMatchObject([
+    {
+      title: "A tax office refused 1 document",
+      opens: { place: "invoices", show: "held" },
+    },
+  ]);
+
+  await site.correct("refused", refused.number);
+  expect(await site.attention()).toEqual([]);
+  expect(
+    await site.ask("invoices.about", { source: "shop", sourceId: "refused" }, site.asStaff),
+  ).toMatchObject([
+    { number: "RJ/26-27/I00002", fiscalStatus: "rejected", corrects: [] },
+    { number: "RJ/26-27/C00001", corrects: ["RJ/26-27/I00002"] },
+    { number: "RJ/26-27/I00003", corrects: ["RJ/26-27/I00002", "RJ/26-27/C00001"] },
+  ]);
+});
+
 it("never publishes an unarchived number across an interrupted restore", async () => {
   const site = await openSite();
   const { id } = await site.saveIssuer();

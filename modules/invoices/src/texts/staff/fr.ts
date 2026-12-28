@@ -4,7 +4,7 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   notReady:
-    "Attendez la fin de l’archivage et de l’enregistrement avant de télécharger ces documents.",
+    "Certains de ces documents sont en attente, et leurs acheteurs ne peuvent pas encore les avoir. Filtrez la liste par « Prêt » pour télécharger les autres.",
   "confirm.title": "Quel numéro de facture vient ensuite ?",
   "confirm.why":
     "Le site a été remis en place à partir d'une sauvegarde, et personne ici ne sait quels numéros les acheteurs ont reçus depuis. Les factures attendent que vous le disiez.",
@@ -89,6 +89,12 @@ export const fr = translation<typeof en>()({
   "log.taxNumber": "Numéro fiscal",
   "log.yearStarts": "Premier mois de l'année fiscale",
   noDay: "Écrivez un jour comme 2026-12-31.",
+  "refused.title": {
+    one: "L'administration fiscale a refusé {count} document",
+    other: "L'administration fiscale a refusé {count} documents",
+  },
+  "refused.why":
+    "L'acheteur ne peut pas l'ouvrir. Ouvrez le document pour lire la raison du refus.",
   "owed.title": {
     one: "{count} facture attend le nom de votre entreprise",
     other: "{count} factures attendent le nom de votre entreprise",

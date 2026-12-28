@@ -44,6 +44,8 @@ const Listed = Schema.Struct({
   /** The legal name of the issuer. */
   issuer: Schema.String,
   buyer: Schema.String,
+  /** The numbers of the invoices that it takes back or replaces. */
+  corrects: Schema.Array(Schema.String),
   /** The receipt went out without it, so the buyer got it in an email of its own. */
   isLate: Schema.Boolean,
   net: StaffMoney,
@@ -77,6 +79,8 @@ export const narrowing = {
   kind: Schema.NullOr(Kind),
   /** The ID of an issuer. */
   issuer: Schema.NullOr(Schema.String),
+  /** Whether the buyer can have it. Both if it is left out. */
+  isReady: Schema.optionalKey(Schema.Boolean),
   /** The first and the last day of issue, both included, or the tax year of today. */
   days: Schema.NullOr(
     Schema.Union([
@@ -182,7 +186,7 @@ export const invoices = contract("invoices", {
     about: operation({
       says: "The invoices and credit notes about one thing, the oldest first.",
       input: source,
-      output: Schema.Array(Named),
+      output: Schema.Array(Listed),
       who: reading,
       reads: true,
     }),
@@ -421,6 +425,8 @@ export const invoices = contract("invoices", {
         sourceAttempt: Schema.NullOr(Schema.String),
         isArchived: Schema.Boolean,
         isReady: Schema.Boolean,
+        /** The first day on which it may be deleted. */
+        keepUntil: Schema.String,
         fiscalisation: Schema.NullOr(Fiscalisation),
         document: Document,
         /** Where the tax is due, in words such as "Rajasthan, India". */
