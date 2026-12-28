@@ -96,7 +96,7 @@ it("shows and restores the English title that visitors still see", async () => {
     { title: "Fête d'été", place: "Garden", note: null },
   ]);
 
-  const { undo } = await olga.call("content.discard", {
+  const { state, undo } = await olga.call("content.discard", {
     ...event,
     revision: await revisionOf(olga),
   });
@@ -104,11 +104,13 @@ it("shows and restores the English title that visitors still see", async () => {
     { title: "Open day", place: "Garden", note: null },
     { title: "Fête d'été", place: "Garden", note: null },
   ]);
-  await olga.call("content.restore_version", {
+  expect(state).toMatchObject({ changed: [], rewritten: [] });
+  const undone = await olga.call("content.restore_version", {
     ...event,
     number: undo,
-    revision: await revisionOf(olga),
+    revision: state.revision,
   });
+  expect(undone.rewritten).toEqual(["en"]);
   expect(await draftOf(olga)).toMatchObject([
     { title: "Summer fair", place: "Garden", note: "Bring a coat" },
     { title: "Fête d'été", place: "Garden" },

@@ -225,15 +225,24 @@ export const discard = Effect.fn("data.discard")(function* (input: SavedEntry) {
       collection: input.collection,
     });
   const online = yield* readOnline(input, live);
-  return yield* replaceDraft(input, entry, {
+  const draft: Draft = {
     shared: online.shared,
     languages: { ...entry.draft.languages, ...online.languages },
     seo: { ...entry.draft.seo, ...online.seo },
-  });
+  };
+  // Visitors see this draft, also where a release has moved a field since they got it.
+  const asItIs = Object.fromEntries(live.map((language) => [language, [null, null]] as const));
+  return yield* replaceDraft(input, entry, draft, { draft, live: { ...entry.live, ...asItIs } });
 });
 
 /** Returns the exact version to use for undo, even when an earlier snapshot already matched. */
-const replaceDraft = Effect.fnUntraced(function* (input: EntryName, entry: Entry, version: Draft) {
+const replaceDraft = Effect.fnUntraced(function* (
+  input: EntryName,
+  entry: Entry,
+  version: Draft,
+  /** What to compare it with, to say what visitors don't see yet. */
+  beside: Pick<Entry, "draft" | "live"> = entry,
+) {
   const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
   const { draft } = entry;
@@ -266,7 +275,7 @@ const replaceDraft = Effect.fnUntraced(function* (input: EntryName, entry: Entry
       {
         id,
         draft: gone.size ? withoutFilesOf(version, gone) : version,
-        before: entry,
+        before: { ...entry, ...beside },
       },
     ],
     keep,
