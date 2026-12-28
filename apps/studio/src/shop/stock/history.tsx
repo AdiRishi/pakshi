@@ -1,11 +1,15 @@
-import { Button, Empty, Loaded, SidePanel, TextLink, Timeline, useFormat } from "@repo/ui";
+import { Button, Empty, Loaded, Section, SidePanel, TextLink, Timeline, useFormat } from "@repo/ui";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { api, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
+import { useLocations } from "./items.ts";
 import { words } from "./words.ts";
+
+type Move = Answer<"stock.history">["items"][number];
+const start: number | null = null;
 
 interface StockHistoryProps {
   variant: string;
@@ -15,7 +19,7 @@ interface StockHistoryProps {
   onOpenChange: (isOpen: boolean) => void;
 }
 
-/** Why there are as many of something as there are. */
+/** The same beside a product, whose variant can use several items. */
 export function StockHistory({ variant, name, isOpen, onOpenChange }: StockHistoryProps) {
   const text = useWords(words);
   return (
@@ -25,19 +29,26 @@ export function StockHistory({ variant, name, isOpen, onOpenChange }: StockHisto
       title={name}
       description={text.historyWhy}
     >
-      {isOpen && <Moves variant={variant} />}
+      {isOpen && <Moves of={{ variant }} />}
     </SidePanel>
   );
 }
 
-type Move = Answer<"stock.history">["items"][number];
-const start: number | null = null;
+/** Why there are as many of an item as there are. */
+export function Movements({ item }: { item: string }) {
+  const text = useWords(words);
+  return (
+    <Section title={text.history} description={text.historyWhy}>
+      <Moves of={{ item }} />
+    </Section>
+  );
+}
 
-function Moves({ variant }: { variant: string }) {
+function Moves({ of }: { of: { readonly item: string } | { readonly variant: string } }) {
   const text = useWords(words);
   const query = useInfiniteQuery({
-    queryKey: ["stock.history", variant],
-    queryFn: ({ pageParam }) => api.call("stock.history", { variant, cursor: pageParam }),
+    queryKey: ["stock.history", of],
+    queryFn: ({ pageParam }) => api.call("stock.history", { ...of, cursor: pageParam }),
     initialPageParam: start,
     getNextPageParam: ({ nextCursor }) => nextCursor,
     select: ({ pages }) => pages.flatMap(({ items }) => items),
@@ -70,12 +81,14 @@ function useMove() {
   const text = useWords(words);
   const { number } = useFormat();
   const mayOpen = useCan()("orders.read");
-  const signed = (units: number) => (units > 0 ? `+${number(units)}` : number(units));
-  return ({ id, at, by, reason, units, free, order, note }: Move) => {
+  const { isSeveral, nameOf } = useLocations();
+  const signed = (units: number) => text.signed(units > 0, number(Math.abs(units)));
+  return ({ id, at, by, reason, units, free, order, note, location, source }: Move) => {
     const isSame = reason === "counted" && units === 0;
     const said = free === null ? text.reasons[reason] : `${signed(units)} ${text.reasons[reason]}`;
     const what = isSame ? text.asItWas : said;
     const named = order && (order.number === null ? text.oldOrder : text.order(order.number));
+    const isTransfer = reason === "transfer_in" || reason === "transfer_out";
     return {
       id: String(id),
       at,
@@ -93,8 +106,22 @@ function useMove() {
               )}
             </span>
           )}
+          {isTransfer && source !== null && (
+            <span className="block">
+              <TextLink link={<Link to="/inventory/transfers/$id" params={{ id: source }} />}>
+                {text.openTransfer}
+              </TextLink>
+            </span>
+          )}
           {note !== null && <span className="block wrap-anywhere">{note}</span>}
-          {free !== null && <span className="block">{text.freeAfter(number(free))}</span>}
+          <span className="block">
+            {[
+              isSeveral && location !== null && nameOf(location),
+              free !== null && text.freeAfter(number(free)),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </>
       ),
     };

@@ -155,7 +155,7 @@ function StockLine({ one: { stock, variant }, state, name }: StockLineProps) {
   return (
     <li>
       {canCount ? (
-        <StockLink stock={stock}>
+        <StockLink item={stock.item}>
           {name ? text.fixes(text.fix[state], name) : text.fix[state]}
         </StockLink>
       ) : (

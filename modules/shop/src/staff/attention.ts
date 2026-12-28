@@ -41,7 +41,7 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
       count: uncounted?.count ?? 0,
       oldest: null,
       newest: null,
-      opens: { place: "stock" },
+      opens: { place: "stock", show: "uncounted" },
     },
     ...queues.map(({ show, count, oldest }): Waiting => ({
       needs: "orders.fulfil",
@@ -188,7 +188,7 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
             title: forStaff.said("home.short"),
             detail: forStaff.said("home.shortWhy"),
             count: found.short,
-            opens: { place: "stock" },
+            opens: { place: "stock", show: "out" },
           } as const,
         ]
       : []),

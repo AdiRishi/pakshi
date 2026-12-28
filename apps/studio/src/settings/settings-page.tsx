@@ -8,6 +8,7 @@ import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { couriersQuery } from "../shop/couriers/data.ts";
+import { locationsQuery } from "../shop/stock/items.ts";
 import { isFailing, receiversQuery } from "./apps/data.ts";
 import { words as appWords } from "./apps/words.ts";
 import { toneOfEmails } from "./connections-page.tsx";
@@ -39,6 +40,7 @@ export function SettingsPage() {
     languages: useLanguages(),
     invoices: useInvoices(has("invoices")),
     delivery: useDelivery(has("delivery")),
+    locations: useStockLocations(has("locations")),
     ways: useWays(has("ways")),
     tax: useTax(has("tax")),
     apps: useApps(has("apps")),
@@ -63,6 +65,12 @@ export function SettingsPage() {
       </div>
     </Page>
   );
+}
+
+function useStockLocations(isHere: boolean): Line {
+  const few = useFew();
+  const { data } = useQuery({ ...locationsQuery, enabled: isHere });
+  return { detail: data && few(data.filter(({ active }) => active).map(({ name }) => name)) };
 }
 
 /** Names two of them, and counts the others. */

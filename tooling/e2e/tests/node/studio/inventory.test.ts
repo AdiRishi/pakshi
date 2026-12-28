@@ -1,0 +1,159 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+import { it } from "vitest";
+
+import { addJumper, messagesOn, openPage, openStudio, order, settle, staff } from "./school";
+
+const phone = { width: 390, height: 844 };
+
+async function openInventory(page: Page) {
+  await page.goto(new URL("/studio/inventory", page.url()).href);
+  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
+}
+async function openCount(page: Page) {
+  await openInventory(page);
+  await page.getByRole("link", { name: "Count stock" }).click();
+  await expect(page.getByRole("heading", { name: "Count stock", level: 1 })).toBeVisible();
+}
+const choose = async (within: Page | Locator, page: Page, field: string, option: string) => {
+  await within.getByRole("combobox", { name: field }).click();
+  await page.getByRole("option", { name: option }).click();
+};
+const saved = async (page: Page) =>
+  expect(messagesOn(page).getByText("Saved", { exact: true }).last()).toBeVisible();
+const paste = async (field: Locator, text: string) =>
+  field.evaluate((input, copied) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", copied);
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+    );
+  }, text);
+
+it("moves a scanner to the first size of the product it found", async () => {
+  await addJumper("Alpine jumper", 5);
+  await addJumper("Bristol jumper", 8);
+  await settle();
+  const page = await openStudio(phone);
+  await openCount(page);
+  await expect(page.getByRole("textbox", { name: "Counted: Alpine jumper, S" })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: /^Search by name/u });
+  await search.fill("Bristol");
+  await search.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Counted: Bristol jumper, S" })).toBeFocused();
+});
+
+it("counts the stock with the keyboard while somebody buys", async () => {
+  const { product, small } = await addJumper("Summer shirt", 5);
+  await settle();
+  const page = await openStudio();
+  await openCount(page);
+  const input = (size: string) =>
+    page.getByRole("textbox", { name: `Counted: Summer shirt, ${size}` });
+  await input("S").fill("10");
+  await input("S").press("Enter");
+  await page.keyboard.type("7");
+  await page.keyboard.press("Tab");
+  // One of the 10 on the shelf is sold before they save. It is still there.
+  await order([small]);
+  await page.getByRole("button", { name: "Save 2 numbers" }).click();
+  await saved(page);
+  expect(await staff.call("stock.of", { products: [product] })).toMatchObject([
+    { onShelf: 10, free: 9 },
+    { onShelf: 7, free: 7 },
+  ]);
+});
+
+it("pastes warning numbers for several sizes and clears one to follow the shop", async () => {
+  const { product } = await addJumper("Linen jacket", 5);
+  await settle();
+  const page = await openStudio(phone);
+  await openCount(page);
+  await choose(page, page, "What happened?", "Low stock warnings");
+  const small = page.getByRole("textbox", { name: "Warn below: Linen jacket, S" });
+  const save = page.getByRole("button", { name: "Save warnings" });
+  await page.getByRole("textbox", { name: "Shop default" }).fill("6");
+  await paste(small, "5\n10");
+  await save.click();
+  await saved(page);
+  await expect(small).toHaveValue("5");
+  const stock = () => staff.call("stock.of", { products: [product] });
+  expect(await stock()).toMatchObject([
+    { lowAt: 5, isLow: false },
+    { lowAt: 10, isLow: true },
+  ]);
+  await small.fill("");
+  await small.press("Tab");
+  await save.click();
+  await expect(save).toBeHidden();
+  expect(await stock()).toMatchObject([
+    { lowAt: null, isLow: true },
+    { lowAt: 10, isLow: true },
+  ]);
+});
+
+it("opens a second warehouse, fills it with a transfer and sells a set from both", async () => {
+  const { small } = await addJumper("Harbour coat", 6);
+  const { product: set, small: kit } = await addJumper("Winter set", 0);
+  await settle();
+  const page = await openStudio();
+  await openPage(page, "Settings");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Locations/u })
+    .click();
+  await page.getByRole("link", { name: "New location" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Bristol warehouse");
+  await page.getByRole("checkbox", { name: "It has an address" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("link", { name: "Bristol warehouse" }).click();
+
+  // Four of six leave, three arrive and one of them is damaged.
+  await openInventory(page);
+  await page.getByRole("link", { name: "Harbour coat, S" }).click();
+  await expect(page.getByRole("heading", { name: "Harbour coat, S", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Transfer", exact: true }).click();
+  await page.getByRole("textbox", { name: "How many?: Harbour coat, S" }).fill("4");
+  await page.getByRole("button", { name: "Send transfer" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Main to Bristol warehouse", level: 1 }),
+  ).toBeVisible();
+  await page.getByRole("textbox", { name: "Received" }).fill("2");
+  await page.getByRole("textbox", { name: "Damaged" }).fill("1");
+  await page.getByRole("button", { name: "Save receipt" }).click();
+  await expect(page.getByText("Partly received")).toBeVisible();
+  expect(await staff.call("stock.item", { item: small })).toMatchObject({
+    free: 4,
+    levels: [{ onShelf: 2 }, { onShelf: 2, inTransit: 1 }],
+  });
+  await page.getByRole("checkbox", { name: "Nothing else is coming" }).click();
+  await page.getByRole("button", { name: "Save receipt" }).click();
+  await expect(page.getByText("Received, 2 short")).toBeVisible();
+
+  // The set takes two coats and a box, which nobody sells alone.
+  await page.goto(new URL(`/studio/inventory/${kit}`, page.url()).href);
+  await page.getByRole("button", { name: "What it uses" }).click();
+  const recipe = page.getByRole("dialog", { name: "What it uses" });
+  const add = recipe.getByRole("combobox", { name: "Add an item" });
+  await add.fill("Harbour coat, S");
+  await page.getByRole("option", { name: "Harbour coat, S" }).click();
+  await recipe.getByRole("textbox", { name: "Pieces for one: Harbour coat, S" }).fill("2");
+  await add.fill("Gift box");
+  await page.getByRole("option", { name: "Add “Gift box”" }).click();
+  await recipe.getByRole("button", { name: "Leave out Winter set, S" }).click();
+  await recipe.getByRole("button", { name: "Save what it uses" }).click();
+  await saved(page);
+
+  await openInventory(page);
+  await page.getByRole("radio", { name: "Not counted" }).click();
+  await page.getByRole("link", { name: "Gift box" }).click();
+  await page.getByRole("button", { name: "Count: Bristol warehouse" }).click();
+  const count = page.getByRole("dialog", { name: "Adjust stock" });
+  await count.getByRole("textbox", { name: "Counted" }).fill("5");
+  await count.getByRole("button", { name: "Save count" }).click();
+  await expect(count).toBeHidden();
+  await expect(page.getByRole("list", { name: "Sold as" })).toContainText("2 can be sold");
+  expect(await staff.call("stock.of", { products: [set] })).toMatchObject([
+    { variant: kit, sellable: 2 },
+    { sellable: 0 },
+  ]);
+});

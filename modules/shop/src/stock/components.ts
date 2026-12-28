@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, isOneOf, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -47,14 +47,11 @@ export const setComponents = Effect.fn("stock.setComponents")(function* ({
   const items = components.map((c) => c.item);
   const known = yield* sql`SELECT id FROM shop_items WHERE ${isOneOf(sql, "id", items)}`;
   if (known.length !== items.length)
-    return yield* new Refusal({ code: "invalid", message: "Choose distinct stock items." });
+    return yield* staffRefusal("invalid", forStaff.said("stock.distinct"));
   const changed = yield* sql`UPDATE shop_variants SET component_revision=component_revision+1
     WHERE id=${variant} AND component_revision=${revision} RETURNING id`;
   if (!changed.length)
-    return yield* new Refusal({
-      code: "condition",
-      message: "Reload the components before editing them.",
-    });
+    return yield* staffRefusal("condition", forStaff.said("stock.componentsChanged"));
   yield* sql`DELETE FROM shop_components WHERE variant=${variant}`;
   yield* sql`INSERT INTO shop_components(variant,item,units)
     SELECT ${variant},value->>'item',value->>'units' FROM json_each(${JSON.stringify(components)})`;
@@ -80,8 +77,5 @@ export const requireOwnItems = Effect.fnUntraced(function* (
     yield* sql`SELECT 1 FROM shop_components WHERE ${isOneOf(sql, "variant", variants)}
     AND (variant<>item OR units<>1) LIMIT 1`;
   if (shared || (action === "count" && (yield* stockedElsewhere(variants))))
-    return yield* new Refusal({
-      code: "condition",
-      message: "Count each stock item at its location.",
-    });
+    return yield* staffRefusal("condition", forStaff.said("stock.eachItem"));
 });

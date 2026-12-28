@@ -69,7 +69,7 @@ export const pricing = contract("pricing", {
       says: "List the markets buyers can choose and the countries each one serves.",
       input: {},
       output: Schema.Array(Market),
-      who: { visitor: true, ...editing },
+      who: { visitor: true, business: true, staff: { can: "any staff" } },
       reads: true,
     }),
     save_market: operation({

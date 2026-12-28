@@ -32,13 +32,12 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
         text.reasons[by],
         ...(isUnpriced && by !== "unpriced" ? [text.notIn(here.map(marketName))] : []),
       ].join(", ");
-      const stock = own.find((one) => one.isPublished && one.stock.item === item)?.stock;
       return (
         <span className="grid min-w-48 justify-items-start gap-0.5 *:whitespace-normal">
           <Mark tone={by === "held" && !isUnpriced ? "waiting" : "bad"}>{says}</Mark>
-          {stock && canCount && by !== "unpriced" && by !== "several" && (
+          {item !== null && canCount && by !== "unpriced" && by !== "several" && (
             <span className="relative z-1 text-sm">
-              <StockLink stock={stock}>
+              <StockLink item={item}>
                 {text.fix[by]}
                 <span className="sr-only">, {title}</span>
               </StockLink>

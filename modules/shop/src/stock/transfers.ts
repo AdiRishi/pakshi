@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -9,7 +9,7 @@ import { carryOut } from "../orders/carry-out.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alreadyApplied } from "./actions.ts";
 import { moveStock } from "./change.ts";
-import { activeLocation, inventoryItem } from "./levels.ts";
+import { activeLocation, stockItem } from "./levels.ts";
 
 const checkLines = (lines: readonly { readonly item: string }[]) =>
   new Set(lines.map((line) => line.item)).size === lines.length
@@ -35,12 +35,11 @@ export const transfer = Effect.fn("stock.transfer")(function* ({
     ])
   )
     return;
-  if (from === to)
-    return yield* new Refusal({ code: "invalid", message: "Choose two different locations." });
+  if (from === to) return yield* staffRefusal("invalid", forStaff.said("stock.sameLocation"));
   yield* activeLocation(from);
   yield* activeLocation(to);
   for (const { item, units } of lines) {
-    const record = yield* inventoryItem({ item });
+    const record = yield* stockItem(item);
     const source = record.levels.find((level) => level.location === from);
     if (
       !source ||
@@ -49,10 +48,7 @@ export const transfer = Effect.fn("stock.transfer")(function* ({
       record.free === null ||
       record.free - record.held < units
     )
-      return yield* new Refusal({
-        code: "condition",
-        message: "Transfer only unreserved stock on the shelf at the source.",
-      });
+      return yield* staffRefusal("condition", forStaff.said("stock.notFree"));
   }
   const row = {
     id,
@@ -94,20 +90,14 @@ export const receiveTransfer = Effect.fn("stock.receiveTransfer")(function* ({
   const [transfer] = yield* readDestination(
     sql`SELECT destination FROM shop_transfers WHERE id=${id}`,
   );
-  if (!transfer)
-    return yield* new Refusal({ code: "not_found", message: "Choose an existing transfer." });
+  if (!transfer) return yield* staffRefusal("not_found", forStaff.said("stock.noTransfer"));
   for (const { item, received, damaged, missing } of lines) {
     const total = received + damaged + missing;
-    if (!total)
-      return yield* new Refusal({ code: "invalid", message: "Record at least one piece." });
+    if (!total) return yield* staffRefusal("invalid", forStaff.said("stock.noPieces"));
     const [updated] = yield* sql`UPDATE shop_transfer_lines SET received=received+${received},
       damaged=damaged+${damaged}, missing=missing+${missing}
       WHERE transfer=${id} AND item=${item} AND remaining>=${total} RETURNING item`;
-    if (!updated)
-      return yield* new Refusal({
-        code: "condition",
-        message: "Check how many pieces are still in transit.",
-      });
+    if (!updated) return yield* staffRefusal("condition", forStaff.said("stock.tooMany"));
   }
   yield* carryOut(
     yield* moveStock(
@@ -134,16 +124,28 @@ const readTransfers = rowsOf(
   }),
 );
 
+const mostClosed = 100;
+
 export const transfers = Effect.fn("stock.transfers")(function* ({
   item,
   id,
+  closed = false,
 }: InputOf<typeof stock, "transfers">) {
   const { sql } = yield* Database;
+  const open = sql`SELECT transfer FROM shop_transfer_lines WHERE remaining>0`;
+  const isWanted =
+    id !== undefined
+      ? sql`t.id=${id}`
+      : item !== undefined
+        ? sql`t.id IN (SELECT transfer FROM shop_transfer_lines WHERE item=${item})`
+        : closed
+          ? sql`t.id IN (SELECT id FROM shop_transfers WHERE id NOT IN (${open})
+              ORDER BY at DESC,id LIMIT ${mostClosed})`
+          : sql`t.id IN (${open})`;
   const rows =
     yield* readTransfers(sql`SELECT t.*,l.item,l.units,l.received,l.damaged,l.missing,l.remaining
     FROM shop_transfers t JOIN shop_transfer_lines l ON l.transfer=t.id
-    WHERE ${id !== undefined ? sql`t.id=${id}` : item !== undefined ? sql`t.id IN (SELECT transfer FROM shop_transfer_lines WHERE item=${item})` : sql`t.id IN (SELECT transfer FROM shop_transfer_lines WHERE remaining>0)`}
-    ORDER BY t.at DESC,t.id,l.item`);
+    WHERE ${isWanted} ORDER BY t.at DESC,t.id,l.item`);
   return [...Map.groupBy(rows, (row) => row.id)].map(([id, group]) => {
     const { origin, destination, at, note, by } = group[0]!;
     return {

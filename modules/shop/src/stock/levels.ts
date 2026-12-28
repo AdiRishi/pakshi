@@ -1,5 +1,6 @@
+import { nameOfThing } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Database, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, isOneOf, mayDo, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
@@ -10,7 +11,9 @@ import { heldByOthers } from "../orders/held.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alreadyApplied } from "./actions.ts";
 import { moveStock } from "./change.ts";
+import { advanceSales, plannedSales } from "./free.ts";
 import { locationById } from "./locations.ts";
+import { presentStanding, standingOf } from "./standing.ts";
 
 const readId = rowsOf(Schema.Struct({ id: Schema.String }));
 export const createItem = Effect.fn("stock.createItem")(function* ({
@@ -28,17 +31,22 @@ export const createItem = Effect.fn("stock.createItem")(function* ({
   return { id };
 });
 
-const readItem = rowsOf(
+const readItems = rowsOf(
   Schema.Struct({
     id: Schema.String,
     name: Schema.NullOr(Schema.String),
     free: Schema.NullOr(Schema.Int),
+    counted: Schema.BooleanFromBit,
     held: Schema.Int,
     promised: Schema.Int,
+    advance: Schema.Int,
+    sells: Schema.Int,
+    usual: Schema.Int,
   }),
 );
 const readLevels = rowsOf(
   Schema.Struct({
+    item: Schema.String,
     location: Schema.String,
     onShelf: Schema.Int,
     revision: Schema.Int,
@@ -47,53 +55,129 @@ const readLevels = rowsOf(
   }),
 );
 const readVariants = rowsOf(
-  Schema.Struct({ variant: Schema.String, product: Schema.String, units: Schema.Int }),
+  Schema.Struct({
+    item: Schema.String,
+    variant: Schema.String,
+    product: Schema.String,
+    units: Schema.Int,
+    isOnSale: Schema.BooleanFromBit,
+  }),
 );
+
+const withoutItem = <Row extends { readonly item: string }>(row: Row) => {
+  const { item: _, ...rest } = row;
+  return rest;
+};
+
+type Record = Effect.Success<ReturnType<typeof readItems>>[number];
+type Shelf = Omit<Effect.Success<ReturnType<typeof readLevels>>[number], "item">;
+
+/** Orders and then checkouts draw from the shelves in their order, so no piece is taken twice. */
+function allot({ free, promised, held }: Record, shelves: readonly Shelf[]) {
+  let toCommit = promised;
+  let toHold = held;
+  return shelves.map((shelf) => {
+    const isCounted = shelf.revision > 0;
+    if (free === null && shelf.location === "main")
+      return {
+        ...shelf,
+        onShelf: null,
+        available: null,
+        committed: toCommit,
+        held: toHold,
+        isCounted,
+      };
+    const onHand = Math.max(0, shelf.onShelf);
+    const committed = Math.min(toCommit, onHand);
+    toCommit -= committed;
+    const holding = Math.min(toHold, onHand - committed);
+    toHold -= holding;
+    return {
+      ...shelf,
+      committed,
+      held: holding,
+      isCounted,
+      available: onHand - committed - holding,
+    };
+  });
+}
+
+const readStock = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const { sql } = yield* Database;
+  const records = yield* readItems(sql`SELECT i.id,i.name,i.stock AS free,i.counted,
+    ${yield* heldByOthers("stock", "i.id", null)} AS held,i.promised,
+    ${yield* advanceSales} AS advance,${yield* plannedSales} AS sells,
+    (SELECT low_at FROM shop_stock_settings) AS usual
+    FROM shop_inventory i WHERE ${isOneOf(sql, "i.id", ids)}`);
+  const shelves = yield* readLevels(sql`SELECT i.id AS item,l.id AS location,
+    coalesce(s.on_shelf,0) AS onShelf,coalesce(s.revision,0) AS revision,
+    (SELECT coalesce(sum(x.remaining),0) FROM shop_transfer_lines x JOIN shop_transfers t ON t.id=x.transfer
+      WHERE x.item=i.id AND t.destination=l.id AND x.remaining>0) AS inTransit,
+    (SELECT coalesce(sum(units),0) FROM shop_expected WHERE item=i.id AND location=l.id AND received IS NULL) AS incoming
+    FROM shop_items i CROSS JOIN shop_locations l LEFT JOIN shop_levels s ON s.location=l.id AND s.item=i.id
+    WHERE ${isOneOf(sql, "i.id", ids)} AND (l.active=1 OR s.item IS NOT NULL)
+    ORDER BY l.id<>'main',l.id`);
+  const byItem = Map.groupBy(shelves, ({ item }) => item);
+  return records.map((record) => ({
+    ...record,
+    levels: allot(record, (byItem.get(record.id) ?? []).map(withoutItem)),
+  }));
+});
+
+/** What one item has on each shelf, for an operation that is about to change it. */
+export const stockItem = Effect.fnUntraced(function* (id: string) {
+  const [record] = yield* readStock([id]);
+  return record ?? (yield* staffRefusal("not_found", forStaff.said("stock.noItem")));
+});
+
+/** The same with the names and pictures that staff know the items by, in the order of the IDs. */
+export const presentItems = Effect.fnUntraced(function* (ids: readonly string[]) {
+  if (!ids.length) return [];
+  const { sql } = yield* Database;
+  const variants =
+    yield* readVariants(sql`SELECT c.item,c.variant,v.product,c.units,v.on_sale AS isOnSale
+    FROM shop_components c JOIN shop_variants v ON v.id=c.variant
+    WHERE ${isOneOf(sql, "c.item", ids)} ORDER BY v.product,v.place,v.id`);
+  const users = Map.groupBy(variants, ({ item }) => item);
+  const own = yield* presentStanding([...(yield* standingOf(ids)).values()]);
+  const named = new Map(own.items.map((item) => [item.variant, item]));
+  const found = new Map((yield* readStock(ids)).map((record) => [record.id, record]));
+  return ids.flatMap((id) => {
+    const record = found.get(id);
+    if (!record) return [];
+    const { usual, name, counted: isCounted, ...stock } = record;
+    const variant = named.get(id);
+    const lowAt = variant?.lowAt ?? null;
+    const used = (users.get(id) ?? []).map(withoutItem);
+    return [
+      {
+        ...stock,
+        name: name ?? (variant?.title ? nameOfThing(variant) : null),
+        sku: variant?.sku ?? null,
+        image: variant?.image ?? null,
+        isCounted,
+        lowAt,
+        isLow:
+          isCounted &&
+          stock.free !== null &&
+          stock.free < (lowAt ?? usual) &&
+          used.some(({ isOnSale }) => isOnSale),
+        variants: used,
+      },
+    ];
+  });
+});
 
 export const inventoryItem = Effect.fn("stock.item")(function* ({
   item,
 }: InputOf<typeof stock, "item">) {
-  const { sql } = yield* Database;
-  const [record] = yield* readItem(sql`SELECT i.id,coalesce(i.name,v.title) AS name,i.stock AS free,
-    ${yield* heldByOthers("stock", "i.id", null)} AS held,i.promised
-    FROM shop_inventory i LEFT JOIN shop_variants v ON v.id=i.id WHERE i.id=${item}`);
-  if (!record)
-    return yield* new Refusal({ code: "not_found", message: "Choose an existing stock item." });
-  const variants = yield* readVariants(sql`SELECT c.variant,v.product,c.units FROM shop_components c
-    JOIN shop_variants v ON v.id=c.variant WHERE item=${item} ORDER BY v.product,v.place,v.id`);
-  const rows = yield* readLevels(sql`SELECT l.id AS location, coalesce(s.on_shelf,0) AS onShelf,
-    coalesce(s.revision,0) AS revision,
-    (SELECT coalesce(sum(x.remaining),0) FROM shop_transfer_lines x JOIN shop_transfers t ON t.id=x.transfer
-      WHERE x.item=${item} AND t.destination=l.id AND x.remaining>0) AS inTransit,
-    (SELECT coalesce(sum(units),0) FROM shop_expected WHERE item=${item} AND location=l.id AND received IS NULL) AS incoming
-    FROM shop_locations l LEFT JOIN shop_levels s ON s.location=l.id AND s.item=${item}
-    WHERE l.active=1 OR s.item IS NOT NULL ORDER BY l.id<>'main',l.id`);
-  let promised = record.promised;
-  let reserved = record.held;
-  const levels = rows.map((row) => {
-    const isCounted = row.revision > 0;
-    if (record.free === null && row.location === "main")
-      return {
-        ...row,
-        onShelf: null,
-        available: null,
-        committed: promised,
-        held: reserved,
-        isCounted,
-      };
-    const onHand = Math.max(0, row.onShelf);
-    const committed = Math.min(promised, onHand);
-    promised -= committed;
-    const held = Math.min(reserved, onHand - committed);
-    reserved -= held;
-    return { ...row, committed, held, isCounted, available: onHand - committed - held };
-  });
-  return { ...record, variants, levels };
+  const [found] = yield* presentItems([item]);
+  return found ?? (yield* staffRefusal("not_found", forStaff.said("stock.noItem")));
 });
 
 export const activeLocation = Effect.fnUntraced(function* (id: string) {
   if (!(yield* locationById(id))?.active)
-    return yield* new Refusal({ code: "condition", message: "Choose an active stock location." });
+    return yield* staffRefusal("condition", forStaff.said("stock.noLocation"));
 });
 
 export const countLevel = Effect.fn("stock.countLevel")(function* ({
@@ -106,7 +190,7 @@ export const countLevel = Effect.fn("stock.countLevel")(function* ({
 }: InputOf<typeof stock, "count_level">) {
   if (yield* alreadyApplied(once, ["level", item, location, revision, units, note])) return;
   yield* activeLocation(location);
-  const current = yield* inventoryItem({ item });
+  const current = yield* stockItem(item);
   if (current.free === null)
     return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
   const level = current.levels.find((l) => l.location === location);
@@ -122,6 +206,58 @@ export const countLevel = Effect.fn("stock.countLevel")(function* ({
       note,
     }),
   );
+});
+
+export const adjustLevel = Effect.fn("stock.adjust")(function* ({
+  once,
+  location,
+  reason,
+  lines,
+  note,
+}: InputOf<typeof stock, "adjust">) {
+  if (new Set(lines.map(({ item }) => item)).size < lines.length)
+    return yield* staffRefusal("invalid", forStaff.said("stock.twice"));
+  const pieces = lines.map(({ item, units }) => [item, units]);
+  if (yield* alreadyApplied(once, ["adjust", location, reason, pieces, note])) return;
+  yield* activeLocation(location);
+  for (const { item, units } of lines) {
+    const { free, levels } = yield* stockItem(item);
+    if (free === null) return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
+    // What somebody sold elsewhere is gone, whatever the number said. The rest was there to be seen.
+    const onShelf = levels.find((level) => level.location === location)?.onShelf ?? 0;
+    if ((reason === "damaged" || reason === "lost") && onShelf < units)
+      return yield* staffRefusal("condition", forStaff.said("stock.gone"));
+  }
+  const sign = reason === "received" ? 1 : -1;
+  yield* carryOut(
+    yield* moveStock(
+      lines.map(({ item, units }) => ({ variant: item, units: sign * units })),
+      { reason, location, once, note },
+    ),
+  );
+});
+
+const readCommitted = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    number: Schema.NullOr(Schema.String),
+    name: Schema.NullOr(Schema.String),
+    at: Schema.Int,
+    units: Schema.Int,
+  }),
+);
+
+export const commitments = Effect.fn("stock.commitments")(function* ({
+  item,
+}: InputOf<typeof stock, "commitments">) {
+  const { sql } = yield* Database;
+  if (!mayDo((yield* Call).staff, "orders.read")) return [];
+  return yield* readCommitted(sql`SELECT o.id,cast(o.number AS TEXT) AS number,o.name,
+    coalesce(o.placed_at,o.updated_at) AS at,
+    sum(l.to_send*c.units) AS units
+    FROM shop_order_components c JOIN shop_order_lines l ON l.order_id=c.order_id AND l.variant=c.variant
+      JOIN shop_orders o ON o.id=c.order_id
+    WHERE c.item=${item} AND l.to_send>0 GROUP BY o.id ORDER BY at,o.number LIMIT 100`);
 });
 
 /**

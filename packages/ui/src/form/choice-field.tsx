@@ -38,7 +38,7 @@ export function SelectField<Value extends string>({
         presentation="auto"
       >
         <SelectTrigger aria-required={field.isRequired}>
-          <SelectValue />
+          <SelectValue className="min-w-0 truncate" />
         </SelectTrigger>
         <SelectContent />
       </Select>

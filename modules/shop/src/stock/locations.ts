@@ -1,11 +1,12 @@
 import { readPlace } from "@repo/addresses";
 import { AddressSchema } from "@repo/addresses/schema";
 import { placeForm } from "@repo/addresses/world";
-import { Database, Refusal, rowsOf, staffReader } from "@repo/module/runtime";
+import { Database, rowsOf, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Location } from "../contract/stock.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 const read = rowsOf(
   Schema.Struct({
@@ -36,23 +37,19 @@ export const saveLocation = Effect.fn("stock.saveLocation")(function* (input: Lo
       OR EXISTS(SELECT 1 FROM shop_transfers t JOIN shop_transfer_lines l ON l.transfer=t.id
         WHERE t.destination=${id} AND l.remaining>0)
       OR EXISTS(SELECT 1 FROM shop_expected WHERE location=${id} AND received IS NULL)`;
-    if (busy)
-      return yield* new Refusal({
-        code: "condition",
-        message: "Move the stock and finish open deliveries before closing this location.",
-      });
+    if (busy) return yield* staffRefusal("condition", forStaff.said("stock.closeBusy"));
   }
   let { address } = input;
   if (id === "main" && !active)
-    return yield* new Refusal({ code: "invalid", message: "Keep the main location active." });
+    return yield* staffRefusal("invalid", forStaff.said("stock.mainOpen"));
   if (address) {
     const form = placeForm(address.country, yield* staffReader);
     const result = form && readPlace(form, address);
     if (!result || Object.keys(result.mistakes).length)
-      return yield* new Refusal({ code: "invalid", message: "Check the location address." });
+      return yield* staffRefusal("invalid", forStaff.said("stock.address"));
     address = { ...address, ...result.place };
   } else if (pickup) {
-    return yield* new Refusal({ code: "invalid", message: "Add an address for pickup." });
+    return yield* staffRefusal("invalid", forStaff.said("stock.pickupAddress"));
   }
   const row = {
     name,
@@ -67,9 +64,6 @@ export const saveLocation = Effect.fn("stock.saveLocation")(function* (input: Lo
       ? yield* sql`INSERT INTO shop_locations ${sql.insert({ id, ...row })} ON CONFLICT DO NOTHING RETURNING id`
       : yield* sql`UPDATE shop_locations SET ${sql.update(row)} WHERE id = ${id} AND revision = ${revision} RETURNING id`;
   if (!saved.length)
-    return yield* new Refusal({
-      code: "condition",
-      message: "Reload this location before saving changes.",
-    });
+    return yield* staffRefusal("condition", forStaff.said("stock.locationChanged"));
   return { ...input, address, revision: row.revision };
 });
