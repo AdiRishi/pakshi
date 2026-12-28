@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import type { Charge, Checkout } from "../provider/index.ts";
+import { mandateMethods, type Charge, type Checkout } from "../provider/index.ts";
 import { Amount, Method } from "../provider/values.ts";
 import { periods } from "../rules/periods.ts";
 
@@ -16,6 +16,7 @@ const AskedCheckout = Schema.Struct({
   returnUrl: Schema.String,
   expiresAt: Schema.toCodecJson(Schema.Date),
   quotedAt: Schema.optionalKey(Schema.Int),
+  mandateMethod: Schema.optionalKey(Schema.Literals(mandateMethods)),
   language: Schema.String,
   agreement: Schema.NullOr(
     Schema.Struct({

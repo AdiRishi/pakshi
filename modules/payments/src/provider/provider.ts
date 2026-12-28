@@ -15,10 +15,15 @@ import type { Reason } from "./reason.ts";
 
 export type { Agreement, Amount, Refund, SavedMethod, TakenBack };
 
+export const mandateMethods = ["card", "upi"] as const;
+export type MandateMethod = (typeof mandateMethods)[number];
+
 /** Our own providers learn the address for their notices when a release goes live, or never. */
 export type Checkout = Omit<OutsideCheckout, "noticesUrl"> & {
   /** The instant used to price the offer, in milliseconds since 1970. */
   readonly quotedAt?: number;
+  /** Only for recurring authorizations that require a method at registration. */
+  readonly mandateMethod?: MandateMethod;
 };
 export type Charge = Omit<OutsideCharge, "noticesUrl">;
 
@@ -236,6 +241,8 @@ export interface PaymentProvider {
         readonly kind: "automatic";
         /** Whether Pakshi can initiate a debit against this specific authorization. */
         readonly allowsCharge?: (renewal: RenewalMethod) => boolean;
+        /** Registration choices in display order. The first is the default. */
+        readonly mandateMethods?: readonly MandateMethod[];
         readonly most: ((currency: string) => number | null) | null;
         /** Whether it can keep a card when there is nothing to pay yet. */
         readonly savesForNothing: boolean;
