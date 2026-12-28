@@ -36,10 +36,10 @@ export const words = inLanguages({
     newZone: "The site's time zone changed, and some days were counted on the old clock.",
     notCompared: "Data from the time before is missing, so there is no comparison.",
     none: "No page views in this period",
-    noneHelp: "Counting worked on all of these days.",
+    noneHelp: "No missing days were found.",
     noneSeen: "No page views recorded",
     noneSeenHelp: "There may have been some on the days without data.",
-    noneToday: "No page views yet today",
+    noneToday: "No page views recorded yet today",
   },
   fr: {
     periods: {
@@ -86,9 +86,9 @@ export const words = inLanguages({
       "Le fuseau horaire du site a changé, et certains jours ont été comptés à l'ancienne heure.",
     notCompared: "Il manque des données de la période d'avant, il n'y a donc pas de comparaison.",
     none: "Aucune page vue pendant cette période",
-    noneHelp: "Le comptage a fonctionné tous ces jours.",
+    noneHelp: "Aucun jour manquant n'a été trouvé.",
     noneSeen: "Aucune page vue enregistrée",
     noneSeenHelp: "Il y en a peut-être eu les jours sans données.",
-    noneToday: "Aucune page vue pour l'instant aujourd'hui",
+    noneToday: "Aucune page vue enregistrée pour l'instant aujourd'hui",
   },
 });
