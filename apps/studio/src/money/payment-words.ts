@@ -62,10 +62,10 @@ export const words = inLanguages({
     renews: "Renews by itself",
     renewsUpTo: (amount: string) => `Yes, up to ${amount} each time`,
     renewsNot: "No. They pay each time.",
-    noAgreement: "Nobody was asked for this one. It follows from their membership.",
+    noAgreement: "Nobody was asked for this one. It follows from their subscription.",
     period: "Pays for",
     fromTo: (from: string, until: string) => `${from} to ${until}`,
-    seePlan: "See the membership",
+    seePlan: "See the subscription",
     provider: "Provider",
 
     payoutTitle: (day: string) => `Payout of ${day}`,
