@@ -11,8 +11,8 @@ export async function loadPlaceForm(country: string) {
 }
 
 /** Shows something as an app would, in English and on the clock of India. */
-export const show = (children: ReactNode) =>
-  render(
+function App({ children }: { children: ReactNode }) {
+  return (
     <UiProvider
       language="en-GB"
       timeZone="Asia/Kolkata"
@@ -21,8 +21,11 @@ export const show = (children: ReactNode) =>
       loadPlaceForm={loadPlaceForm}
     >
       {children}
-    </UiProvider>,
+    </UiProvider>
   );
+}
+
+export const show = (children: ReactNode) => render(children, { wrapper: App });
 
 /** Lets promises and the short waits of the components end. */
 export const settle = (time = 0) =>

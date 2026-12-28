@@ -13,7 +13,8 @@ interface SearchProps {
 /** Asks when somebody stops typing. */
 export function Search({ hint, value, onChange }: SearchProps) {
   const [draft, setDraft] = useState({ text: value, of: value });
-  const text = draft.of === value ? draft.text : value;
+  if (draft.of !== value) setDraft({ text: value, of: value });
+  const { text } = draft;
   const input = useRef<HTMLInputElement>(null);
   useShortcut("/", () => input.current?.focus());
   useSettledChange(text, value, onChange);
