@@ -49,6 +49,12 @@ const definition: SiteDefinition = {
         },
       },
     },
+    models: {
+      made: "records",
+      unique: [["brand", "model"]],
+      fields: { brand: { kind: "text" }, model: { kind: "text" }, stock: { kind: "number" } },
+    },
+    repairs: { made: "records", fields: { modelId: { kind: "reference", to: "models" } } },
     supplies: {
       made: "records",
       unique: [["name"]],
@@ -991,4 +997,64 @@ it("publishes the drafts of an earlier spreadsheet but keeps a colleague's chang
   expect(await productsIn("winter")).toMatchObject({
     items: [{ tags: [], variants: [{ price: { $money: [1400, "EUR"] } }] }],
   });
+});
+
+it("keeps both models when spaces fall in different key columns", async () => {
+  const table = (...rows: string[]) =>
+    folder.write("catalog/models.csv", ["brand,model,stock", ...rows].join("\n"));
+  const models = async () =>
+    (
+      await staff.call("records.list", { collection: "models", show: "all", ...listing })
+    ).items.filter(({ values }) => values["brand"] === "North" || values["brand"] === "North Star");
+  await table("North Star,Lite,4");
+  await run("models", "catalog");
+  await table("North,Star Lite,7");
+  await run("models", "catalog");
+  const both = await models();
+  expect(both.map(({ values }) => values)).toEqual(
+    expect.arrayContaining([
+      { brand: "North Star", model: "Lite", stock: 4 },
+      { brand: "North", model: "Star Lite", stock: 7 },
+    ]),
+  );
+
+  await table("North,Star Lite,9", "North Star,Lite,4");
+  expect(await run("models", "catalog")).toMatchObject({ new: [], changed: ["models.csv line 2"] });
+  expect(await run("models", "catalog")).toMatchObject({
+    new: [],
+    changed: [],
+    same: { length: 2 },
+  });
+  const after = await models();
+  expect(after).toHaveLength(2);
+  for (const { id, values } of both) {
+    const stock = values["brand"] === "North" ? 9 : 4;
+    expect(after.find((row) => row.id === id)?.values).toEqual({ ...values, stock });
+  }
+});
+
+it("requires an explicit id before changing a row with an ambiguous earlier key", async () => {
+  const write = (text: string) => folder.write("catalog/models.csv", text);
+  await write("id,brand,model,stock\nWest Star,West,Star,5");
+  await run("models", "catalog");
+  await folder.write("catalog/repairs.csv", "id,modelId\njob,West Star");
+  expect(await run("repairs", "catalog")).toMatchObject({ new: ["job"] });
+  await write("brand,model,stock\nWest,Star,6");
+  expect(await run("models", "catalog")).toMatchObject({
+    error: { code: "MistakesFound", message: expect.stringMatching(/models.csv line 2.*id/u) },
+  });
+  const models = async () =>
+    (await staff.call("records.list", { collection: "models", show: "all", ...listing })).items;
+  const original = (await models()).find(({ values }) => values["brand"] === "West");
+  if (!original) throw new Error("The original model was lost");
+  expect(original.values["stock"]).toBe(5);
+  await write("id,brand,model,stock\nWest Star,West,Star,6");
+  expect(await run("models", "catalog")).toMatchObject({ changed: ["West Star"] });
+  expect((await models()).find(({ id }) => id === original.id)?.values["stock"]).toBe(6);
+  const repairs = await staff.call("records.list", {
+    collection: "repairs",
+    show: "all",
+    ...listing,
+  });
+  expect(repairs.items).toMatchObject([{ values: { modelId: original.id } }]);
 });

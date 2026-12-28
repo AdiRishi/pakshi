@@ -66,7 +66,7 @@ export function convertEntry(
     timeZone,
     now,
   }: Target,
-  { name, shownAs = name, file, entry, account }: NamedEntry,
+  { name, file, shownAs = typeof name === "string" ? name : file, entry, account }: NamedEntry,
   idOf: Conversion["idOf"],
 ): Converted {
   const mistakes: (Mistake & { readonly field: string })[] = [];
@@ -112,7 +112,7 @@ export function convertEntry(
   });
 
   const { languages: inLanguages, prices } =
-    collection === productsCollection
+    collection === productsCollection && typeof name === "string"
       ? splitPrices(inEach, (variant) => entryIdOf(key, `${collection}/${name}`, variant))
       : { languages: inEach, prices: undefined };
 
