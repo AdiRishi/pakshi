@@ -65,6 +65,8 @@ export const Note = Schema.TaggedUnion({
   link_sent: {},
   card_changed: { card: Text },
   card_forgotten: {},
+  /** For the next period of a plan that a restore had put on hold. */
+  link_asked: {},
   /** Nothing is charged to them without their approval. */
   needs_buyer: {},
   /** Staff have to decide first. */

@@ -1,17 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { minute, isEmailAddress } from "@repo/definition/values";
-import { signInPage } from "@repo/definition/wire";
 import { Call, Database } from "@repo/module/runtime";
-import {
-  goOn,
-  html,
-  inLanguage,
-  leave,
-  type NewCookie,
-  show,
-  type Visit,
-  textIn,
-} from "@repo/pages";
+import { goOn, html, leave, type NewCookie, show, type Visit, textIn } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -34,7 +24,7 @@ import { saleOf } from "../starting/sale.ts";
 import { forVisitors } from "../texts/index.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
-import { cameFrom, message, readerIn, toReturn, writingFor } from "./look.ts";
+import { cameFrom, message, readerIn, signInFor, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { needsOwner, offerFor, textOf } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
@@ -102,22 +92,13 @@ const isArrived = Effect.fnUntraced(function* ({ id, state }: Payment) {
 });
 const backTo = (visit: Visit, { secret }: Payment) => goOn(visit, `/pakshi/pay/${secret}/back`);
 
-/** The page for signing in, which leads back to this payment. */
-const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
-  const { pages, accounts } = (yield* Call).release.definition;
-  const own = visit.framed && accounts?.join !== "app" ? undefined : pages.signIn;
-  const url = new URL(own ?? signInPage, visit.url);
-  url.searchParams.set("returnTo", yield* payUrl(payment));
-  return (yield* inLanguage(url, visit.language.tag)).href;
-});
-
 /** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
 const askToSignIn = Effect.fnUntraced(function* (
   visit: Visit,
   payment: Payment,
   isSignedIn: boolean,
 ) {
-  const signIn = yield* signInFor(visit, payment);
+  const signIn = yield* signInFor(visit, yield* payUrl(payment));
   if (!isSignedIn) return yield* goOn(visit, signIn);
   const { say } = yield* writingFor(visit);
   const more = html`<p><a class="button" href="${signIn}">${say("signIn")}</a></p>`;
@@ -207,7 +188,9 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
   const mayBeTheirs =
     shown.kind === "offer" && shown.offer.isForAnother && buyer.payer.accountId === null;
   const signIn =
-    mayBeTheirs && (yield* ownerCanSignIn(payment)) ? yield* signInFor(visit, payment) : null;
+    mayBeTheirs && (yield* ownerCanSignIn(payment))
+      ? yield* signInFor(visit, yield* payUrl(payment))
+      : null;
   return yield* showOffer(visit, buyer.payment, shown, {
     // A name from their account is nothing that whoever has the link has to know.
     paysFor: payment.nameIsGiven ? payment.buyerName : null,

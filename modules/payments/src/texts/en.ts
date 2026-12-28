@@ -124,6 +124,10 @@ export const en = {
   stopAsked:
     "It won't renew, and it ends on {day}. We're waiting for the payment company to confirm that. If a payment still goes through, you get it back.",
   held: "Automatic renewal is on hold. Only the buyer can authorize future charges.",
+  heldLink:
+    "We can email you a link for the next payment on {day}. Nothing is charged unless you pay there.",
+  askForLink: "Email me the link",
+  linkAsked: "We'll email you the link for the next payment.",
   authorize: "Authorize automatic renewal at {amount} {every}",
   card: "Use another card",
   cardOnce: "Pay another way next time",

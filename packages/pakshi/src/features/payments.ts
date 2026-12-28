@@ -83,7 +83,8 @@ export interface Subscription<
    * "by_link" means the buyer must confirm each payment. Pakshi emails a link.
    * "provider" means the provider schedules debits and retries. "enrolling" and "stopping"
    * await confirmation from the provider. "held" means a restore left automatic renewal without current buyer approval.
-   * Pakshi sends no payment request and access lasts through `paidUntil`.
+   * Pakshi sends no payment request and access lasts through `paidUntil`. At `manageUrl` the buyer can
+   * approve it again, or ask for a payment link if the provider needs a payment for that.
    * "off" means that it was cancelled and stops at `paidUntil`. "paid" means that the last part of
    * a price is paid, so nothing more is charged and it stays for good.
    */

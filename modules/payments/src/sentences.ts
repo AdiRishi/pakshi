@@ -79,6 +79,7 @@ export const sayNote = Note.match({
   link_sent: () => said("note.link_sent"),
   card_changed: ({ card }) => said("note.card_changed", { card }),
   card_forgotten: () => said("note.card_forgotten"),
+  link_asked: () => said("note.link_asked"),
   needs_buyer: () => said("note.needs_buyer"),
   paused: () => said("note.paused"),
   stopped: ({ by }) => said(`note.stopped_by_${by}`),

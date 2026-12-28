@@ -131,6 +131,10 @@ export const mfe = translation<typeof en>()({
   stopAsked:
     "Li pa pou renouvle, ek li fini le {day}. Nou pe atann ki konpagni peyman konfirme sa. Si enn peyman pase kanmem, ou gagn ou larzan back.",
   held: "Renouvleman otomatik an atant. Zis dimounn ki finn aste kapav donn so lakor pou prosin peyman.",
+  heldLink:
+    "Nou kapav avoy ou enn lien par imel le {day} pou prosin peyman. Nou pa pran nanye si ou pa peye laba.",
+  askForLink: "Avoy mwa lien-la",
+  linkAsked: "Nou pou avoy ou lien-la par imel pou prosin peyman.",
   authorize: "Otorize pou renouvle otomatikman pou {amount} {every}",
   card: "Servi enn lot kart",
   cardOnce: "Pey enn lot fason prosin fwa",

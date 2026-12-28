@@ -83,6 +83,7 @@ export const fr = translation<typeof en>()({
   "note.link_sent": "L'acheteur a reçu par e-mail un lien pour payer la période suivante.",
   "note.card_changed": "L'acheteur a changé de carte : {card}.",
   "note.card_forgotten": "L'acheteur veut utiliser une autre carte pour le prochain paiement.",
+  "note.link_asked": "L'acheteur a demandé un lien pour payer la prochaine période.",
   "note.needs_buyer":
     "L'acheteur a payé quelque chose que Pakshi ne connaît pas. Il validera donc lui-même le prochain paiement.",
   "note.paused":

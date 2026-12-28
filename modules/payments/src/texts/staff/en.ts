@@ -76,6 +76,7 @@ export const en = {
   "note.link_sent": "The buyer got an email with a link to pay for the next period.",
   "note.card_changed": "The buyer changed the card to {card}.",
   "note.card_forgotten": "The buyer wants to use another card for the next payment.",
+  "note.link_asked": "The buyer asked for a link to pay for the next period.",
   "note.needs_buyer":
     "The buyer paid for something that Pakshi doesn't know, so they approve the next payment themselves.",
   "note.paused":

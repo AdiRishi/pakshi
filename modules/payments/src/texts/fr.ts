@@ -132,6 +132,10 @@ export const fr = translation<typeof en>()({
   stopAsked:
     "Il n'est pas renouvelé et se termine le {day}. Nous attendons la confirmation du prestataire de paiement. Si un paiement passe quand même, il vous est rendu.",
   held: "Le renouvellement automatique est suspendu. Seul l'acheteur peut autoriser de nouveaux débits.",
+  heldLink:
+    "Nous pouvons vous envoyer un lien pour le prochain paiement le {day}. Rien n'est débité si vous n'y payez pas.",
+  askForLink: "M'envoyer le lien",
+  linkAsked: "Nous vous enverrons le lien pour le prochain paiement.",
   authorize: "Autoriser le renouvellement automatique à {amount} {every}",
   card: "Utiliser une autre carte",
   cardOnce: "Payer autrement la prochaine fois",
