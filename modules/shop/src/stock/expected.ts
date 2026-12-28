@@ -23,7 +23,7 @@ import { alreadyApplied } from "./actions.ts";
 import { allocation } from "./allocation.ts";
 import { moveStock } from "./change.ts";
 import { today } from "./free.ts";
-import { activeLocation, inventoryItem } from "./levels.ts";
+import { activeLocation, stockItem } from "./levels.ts";
 import { presentStanding, standingOf } from "./standing.ts";
 
 const read = rowsOf(
@@ -49,10 +49,7 @@ const delivery = Effect.fnUntraced(function* (id: string) {
 
 const changed = staffRefusal("condition", forStaff.said("stock.deliveryChanged"));
 
-const chooseItem = new Refusal({
-  code: "invalid",
-  message: "Choose a stock item or a single-item variant.",
-});
+const chooseItem = staffRefusal("invalid", forStaff.said("stock.oneItem"));
 
 export const expectStock = Effect.fn("stock.expect")(function* ({
   id,
@@ -86,7 +83,7 @@ export const expectStock = Effect.fn("stock.expect")(function* ({
     if (!own) return yield* chooseItem;
   }
   yield* activeLocation(location);
-  const row = yield* inventoryItem({ item });
+  const row = yield* stockItem(item);
   if (row.free === null) return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
   if (day < (yield* today)) return yield* staffRefusal("invalid", forStaff.said("stock.past"));
   yield* sql`INSERT INTO shop_expected ${sql.insert({ id, item, location, day, ordered: units, note: note ?? null, sells: Number(sells) })}`;

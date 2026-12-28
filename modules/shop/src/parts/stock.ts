@@ -12,9 +12,15 @@ import {
   expectedThing,
   expectedStock,
 } from "../stock/expected.ts";
-import { createItem, inventoryItem, countLevel } from "../stock/levels.ts";
+import {
+  adjustLevel,
+  commitments,
+  countLevel,
+  createItem,
+  inventoryItem,
+} from "../stock/levels.ts";
 import { readLocations, saveLocation } from "../stock/locations.ts";
-import { listStock, stockHistory, stockOf } from "../stock/read.ts";
+import { listItems, listStock, stockHistory, stockOf } from "../stock/read.ts";
 import { reserve, release, reservations } from "../stock/reservations.ts";
 import { stockThing, warningThing } from "../stock/thing.ts";
 import { transfer, receiveTransfer, transfers } from "../stock/transfers.ts";
@@ -30,6 +36,9 @@ const { operations } = defineModule(contract, {
     receive_transfer: receiveTransfer,
     transfers,
     item: inventoryItem,
+    items: listItems,
+    commitments,
+    adjust: adjustLevel,
     create_item: createItem,
     count_level: countLevel,
     components,

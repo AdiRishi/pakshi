@@ -15,7 +15,9 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { stock } from "../contract/stock.ts";
-import { available } from "./free.ts";
+import { heldByOthers } from "../orders/held.ts";
+import { available, itemSupply } from "./free.ts";
+import { presentItems } from "./levels.ts";
 import { stockReasons } from "./reasons.ts";
 import { findStanding, presentStanding } from "./standing.ts";
 import { stockSettings } from "./warnings.ts";
@@ -89,6 +91,89 @@ export const listStock = Effect.fn("stock.list")(function* ({
   return {
     usual: (yield* stockSettings).low_at,
     items: ids.flatMap((id) => byVariant.get(id) ?? []),
+    nextCursor: page.nextCursor,
+    total: page.total,
+    seen: page.seen,
+  };
+});
+
+/** Physical items, where `listStock` has what a shop sells. */
+export const listItems = Effect.fn("stock.items")(function* ({
+  show,
+  search,
+  location,
+  ids,
+  ...asked
+}: InputOf<typeof stock, "items">) {
+  const { sql } = yield* Database;
+  const [language] = (yield* Call).release.definition.languages;
+  const typed = search?.trim() ?? "";
+  const words = wordsOf(typed, language);
+  const isSold = sql`EXISTS (SELECT 1 FROM shop_components c JOIN shop_variants u ON u.id=c.variant
+    WHERE c.item=i.id AND u.on_sale=1)`;
+  const at = (column: string) =>
+    location === undefined ? sql`` : sql`AND ${sql.literal(column)}=${location}`;
+  const arrives = sql`(EXISTS (SELECT 1 FROM shop_expected e
+      WHERE e.item=i.id AND e.received IS NULL ${at("e.location")})
+    OR EXISTS (SELECT 1 FROM shop_transfer_lines x JOIN shop_transfers t ON t.id=x.transfer
+      WHERE x.item=i.id AND x.remaining>0 ${at("t.destination")}))`;
+  const isThere = sql`EXISTS (SELECT 1 FROM shop_levels s
+    WHERE s.item=i.id AND s.on_shelf<>0 ${at("s.location")})`;
+  const isUsed = sql`(${isSold} OR i.name IS NOT NULL OR ${isThere} OR ${arrives})`;
+  const isWanted = {
+    all: isUsed,
+    expected: arrives,
+    uncounted:
+      location === undefined
+        ? sql`${isUsed} AND i.stock IS NOT NULL AND i.counted=0`
+        : sql`${isUsed} AND i.stock IS NOT NULL AND NOT EXISTS (SELECT 1 FROM shop_levels s
+            WHERE s.item=i.id AND s.revision>0 ${at("s.location")})`,
+    out: sql`${isSold} AND i.counted=1 AND i.stock IS NOT NULL
+      AND ${yield* itemSupply}-${yield* heldByOthers("stock", "i.id", null)}<=0`,
+    low: sql`${isSold} AND i.counted=1 AND i.stock IS NOT NULL
+      AND i.stock<coalesce(v.low_at,(SELECT low_at FROM shop_stock_settings))`,
+  }[show];
+  const isFound =
+    typed && !words.length
+      ? sql`0`
+      : sql.and([
+          sql`1`,
+          ...words.map(
+            (word) => sql`(' '||coalesce(i.name,'') LIKE ${likeStart(word)} ESCAPE '\\'
+              OR EXISTS (SELECT 1 FROM shop_components c JOIN shop_variants u ON u.id=c.variant
+                WHERE c.item=i.id AND coalesce(u.found_by,'')||' '||coalesce(u.barcode,'')
+                  LIKE ${likeStart(word)} ESCAPE '\\'))`,
+          ),
+        ]);
+  const isHere =
+    location === undefined || show === "uncounted" ? sql`1` : sql`(${isThere} OR ${arrives})`;
+  const [text, values] = (
+    ids === undefined
+      ? sql`${isWanted} AND ${isHere} AND ${isFound}`
+      : sql`${isOneOf(sql, "i.id", ids)} AND ${isFound}`
+  ).compile();
+  const byName = [
+    { value: "coalesce(i.name,v.title,'') COLLATE NOCASE", is: "text", direction: "asc" },
+    { value: "coalesce(v.product,'')", is: "text", direction: "asc" },
+    { value: "coalesce(v.place,0)", is: "number", direction: "asc" },
+    { value: "i.id", is: "text", direction: "asc" },
+  ] as const;
+  const page = yield* readPage({
+    limit: yield* checkLimit(asked.limit),
+    cursor: asked.cursor,
+    total: asked.total,
+    columns: "i.id",
+    from: "shop_items i LEFT JOIN shop_variants v ON v.id=i.id",
+    where: { text, values },
+    order:
+      show === "low" || show === "out"
+        ? [{ value: "i.stock", is: "number", direction: "asc" }, ...byName]
+        : byName,
+    list: ["shop_items", show, typed, location ?? null, ids ?? null],
+  });
+  return {
+    usual: (yield* stockSettings).low_at,
+    items: yield* presentItems((yield* checkVariants(page.rows)).map(({ id }) => id)),
     nextCursor: page.nextCursor,
     total: page.total,
     seen: page.seen,

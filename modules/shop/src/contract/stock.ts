@@ -46,14 +46,28 @@ const Level = Schema.Struct({
   incoming: Schema.Int,
   inTransit: Schema.Int,
 });
+/** A physical thing on a shelf. Several variants can use it, and a kit uses several of them. */
 const Item = Schema.Struct({
   id: Name,
+  /** Its own name, or that of the variant it was made for. */
   name: Text,
+  sku: Text,
+  image: Schema.NullOr(WireImage),
+  /** Whether staff have counted it anywhere. An uncounted item isn't the same as an empty shelf. */
+  isCounted: Schema.Boolean,
+  /** The warning number of its own variant. A null value follows the shop. */
+  lowAt: Schema.NullOr(Count),
+  isLow: Schema.Boolean,
   free: Units,
   held: Schema.Int,
   promised: Schema.Int,
   variants: Schema.Array(
-    Schema.Struct({ variant: Schema.String, product: Schema.String, units: Count }),
+    Schema.Struct({
+      variant: Schema.String,
+      product: Schema.String,
+      units: Count,
+      isOnSale: Schema.Boolean,
+    }),
   ),
   levels: Schema.Array(Level),
 });
@@ -177,8 +191,12 @@ export const stock = contract("stock", {
       output: Schema.Void,
     }),
     transfers: operation({
-      says: "Read open transfers, or include completed transfers by ID or stock item.",
-      input: { id: Schema.optionalKey(once), item: Schema.optionalKey(Name) },
+      says: "Read open transfers, or include completed transfers by ID or stock item. Set closed for the last 100 completed ones.",
+      input: {
+        id: Schema.optionalKey(once),
+        item: Schema.optionalKey(Name),
+        closed: Schema.optionalKey(Schema.Boolean),
+      },
       who: editing,
       reads: true,
       output: Schema.Array(
@@ -207,6 +225,46 @@ export const stock = contract("stock", {
       reads: true,
       input: { item: Name },
       output: Item,
+    }),
+    items: operation({
+      says: "The stock items with their pieces at every location. `all` leaves out items that nobody sells or keeps. `uncounted` have no count, and `out` were counted and have nothing left to sell. `expected` are on their way. With a location, `uncounted` are those without a count there, and the other lists have what is or arrives there. The search finds words of a name, a SKU or a barcode, also of the variants that use an item.",
+      input: {
+        ...listing,
+        show: Schema.Literals(["all", "low", "out", "uncounted", "expected"]),
+        location: Schema.optionalKey(Name),
+        /** Only these, whether or not anybody sells them. */
+        ids: Schema.optionalKey(Schema.Array(Name).check(Schema.isMaxLength(100))),
+      },
+      output: Schema.Struct({ ...pageOf(Item), usual: Count }),
+      who: editing,
+      reads: true,
+    }),
+    commitments: operation({
+      says: "The first 100 orders that still need this item, the oldest first. Empty for staff who can't read orders.",
+      input: { item: Name },
+      output: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          number: Text,
+          name: Text,
+          at: Schema.Int,
+          units: Count,
+        }),
+      ),
+      who: editing,
+      reads: true,
+    }),
+    adjust: operation({
+      says: "Add received pieces to one location, or take damaged, lost or elsewhere sold pieces off it. All lines succeed together. Retry with the same once key.",
+      input: {
+        once,
+        location: Name,
+        reason: Schema.Literals(["received", ...takenOut]),
+        lines: Components,
+        note,
+      },
+      who: editing,
+      output: Schema.Void,
     }),
     count_level: operation({
       says: "Set the physical count of one item at one location. A stale level revision refuses the count.",

@@ -65,9 +65,29 @@ interface FindStock<T extends boolean = boolean> {
   readonly search?: string;
 }
 
+type Item = Calls["stock.item"]["output"];
+interface FindItems<T extends boolean = boolean> {
+  readonly limit: number;
+  readonly cursor?: string | null;
+  readonly total?: T;
+  /** "uncounted" has no count yet, which isn't the same as "out". */
+  readonly show?: "all" | "low" | "out" | "uncounted" | "expected";
+  /** What is or arrives there. Together with "uncounted", what has no count there. */
+  readonly location?: string;
+  readonly search?: string;
+}
+
 export interface Stock {
   readonly createItem: Method<"stock.create_item">;
   readonly item: Method<"stock.item">;
+  /** Physical items with their pieces at every location, including components that nobody buys alone. */
+  items<T extends boolean = false>(
+    options: FindItems<T>,
+  ): Promise<Page<Item, T> & { readonly usual: number }>;
+  /** Orders that still need this item. */
+  readonly commitments: Method<"stock.commitments">;
+  /** Add or take off pieces at one location, and say why. */
+  readonly adjust: Method<"stock.adjust">;
   readonly countLevel: Method<"stock.count_level">;
   readonly expected: Method<"stock.expected">;
   readonly expect: Method<"stock.expect">;
@@ -115,6 +135,24 @@ export interface Stock {
 export const stockClient = ({ ask }: Scope): Stock => ({
   createItem: (options) => ask("stock.create_item", options),
   item: (options) => ask("stock.item", options),
+  items: async <T extends boolean>({
+    show = "all",
+    search,
+    cursor = null,
+    total,
+    ...options
+  }: FindItems<T>) => {
+    const page = await ask("stock.items", {
+      ...options,
+      show,
+      search: search ?? null,
+      cursor,
+      ...(total && { total }),
+    });
+    return { ...showPage<Item, T>(page), usual: page.usual };
+  },
+  commitments: (options) => ask("stock.commitments", options),
+  adjust: (options) => ask("stock.adjust", options),
   countLevel: (options) => ask("stock.count_level", options),
   expected: (options) => ask("stock.expected", options),
   expect: (options) => ask("stock.expect", options),
