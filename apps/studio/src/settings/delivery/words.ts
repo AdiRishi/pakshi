@@ -71,6 +71,8 @@ export const words = inLanguages({
 
     changedMeanwhile:
       "Somebody changed or deleted this while you had it open. What you typed is still here, beside what is stored now. Look at both, then save again.",
+    savedBefore:
+      "Your first save was stored, although its answer got lost. What you typed since is still here. Save again to store it too.",
     goneTitle: "Somebody deleted this delivery",
     gone: "Buyers can't choose it any more. What you see here is how it was, with what you typed. Save adds it again.",
     goneZoneTitle: "Somebody deleted this zone",
@@ -286,6 +288,8 @@ export const words = inLanguages({
 
     changedMeanwhile:
       "Quelqu'un l'a modifiée ou supprimée pendant que vous l'aviez ouverte. Votre saisie est toujours là, avec ce qui est enregistré maintenant. Regardez les deux, puis enregistrez de nouveau.",
+    savedBefore:
+      "Votre premier enregistrement a réussi, mais sa réponse s'est perdue. Ce que vous avez saisi depuis est toujours là. Enregistrez de nouveau pour le garder aussi.",
     goneTitle: "Quelqu'un a supprimé cette livraison",
     gone: "Les acheteurs ne peuvent plus la choisir. Vous voyez son dernier état, avec ce que vous avez saisi. Enregistrer l'ajoute de nouveau.",
     goneZoneTitle: "Quelqu'un a supprimé cette zone",

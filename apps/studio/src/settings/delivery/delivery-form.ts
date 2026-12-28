@@ -56,7 +56,7 @@ export const valuesOf = (delivery: Delivery | undefined, begin: Beginning): Valu
   name: delivery?.name ?? {},
   help: delivery?.help ?? {},
   location: delivery ? (delivery.location ?? null) : begin.location,
-  goesTo: begin.goesTo,
+  goesTo: delivery?.goesTo ?? begin.goesTo,
   notTo: delivery?.notTo ?? [],
   carrier: draftOf(delivery?.carrier),
   price: {

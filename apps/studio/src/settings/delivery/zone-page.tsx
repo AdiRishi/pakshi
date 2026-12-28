@@ -43,7 +43,14 @@ import { words } from "./words.ts";
 
 export function NewZone() {
   const markets = useQuery(byMarketQuery);
-  return <Loaded from={markets}>{(all) => <ZoneForm markets={all} zones={[]} />}</Loaded>;
+  const query = useQuery(zonesQuery);
+  return (
+    <Loaded from={query}>
+      {(zones) => (
+        <Loaded from={markets}>{(all) => <ZoneForm markets={all} zones={zones} />}</Loaded>
+      )}
+    </Loaded>
+  );
 }
 
 export function ZonePage() {
@@ -98,14 +105,16 @@ interface ZoneFormProps {
 }
 
 /** Some places under one name, for ways of delivery. Without `zone` it is a new one. */
-function ZoneForm({ markets, zones, zone, isGone = false }: ZoneFormProps) {
+function ZoneForm({ markets, zones, zone: opened, isGone = false }: ZoneFormProps) {
   const text = useWords(words);
   const { texts } = useUi();
   const client = useQueryClient();
   const navigate = useNavigate();
   const countryName = useCountryName();
   const deliverTo = [...new Set(markets.flatMap(({ countries }) => countries))];
-  const [id] = useState(() => zone?.id ?? crypto.randomUUID());
+  const [id] = useState(() => opened?.id ?? crypto.randomUUID());
+  // A new one is stored already if only the answer to its first save got lost.
+  const zone = opened ?? zones.find((one) => one.id === id);
   const goBack = () => navigate({ to: "/settings/delivery", ignoreBlocker: true });
 
   const form = useForm<Values>({
@@ -121,7 +130,7 @@ function ZoneForm({ markets, zones, zone, isGone = false }: ZoneFormProps) {
     }),
     save: ({ name, countries, regions, postcodes }) => {
       const isPart = countries.length === 1;
-      return saveLatest(client, text.changedMeanwhile, () =>
+      return saveLatest(client, opened ? text.changedMeanwhile : text.savedBefore, () =>
         api.call("shop.save_zone", {
           id,
           revision: isGone ? 0 : (zone?.revision ?? 0),
@@ -149,7 +158,7 @@ function ZoneForm({ markets, zones, zone, isGone = false }: ZoneFormProps) {
       back={{ label: text.title, link: <Link to="/settings/delivery" /> }}
       saving={{
         done: text.zoneDone,
-        isNew: !zone || isGone,
+        isNew: !opened || isGone,
         onSaved: () => {
           goBack().catch(reportError);
         },

@@ -35,7 +35,7 @@ import {
   byMarketQuery,
   type Delivery,
   inMarket,
-  type Market,
+  type MarketDeliveries,
   onLatest,
   saveLatest,
   useMarketName,
@@ -137,7 +137,7 @@ export function DeliveryPage() {
 }
 
 interface DeliveryFormProps {
-  market: Market;
+  market: MarketDeliveries;
   /** With one market, nobody has to read its name. */
   isOnly: boolean;
   zones: readonly Zone[];
@@ -153,7 +153,7 @@ function DeliveryForm({
   isOnly,
   zones,
   begin,
-  delivery,
+  delivery: opened,
   isGone = false,
 }: DeliveryFormProps) {
   const text = useWords(words);
@@ -167,7 +167,9 @@ function DeliveryForm({
   const problemOf = useProblemOf(shipping);
   const [language] = useSite().languages;
   const { currency, countries } = market;
-  const [id] = useState(() => delivery?.id ?? crypto.randomUUID());
+  const [id] = useState(() => opened?.id ?? crypto.randomUUID());
+  // A new one is stored already if only the answer to its first save got lost.
+  const delivery = opened ?? market.deliveries.find((one) => one.id === id);
   const title = delivery?.name[language] ?? text.add;
   const problem = delivery && !isGone && problemOf(delivery);
 
@@ -225,7 +227,7 @@ function DeliveryForm({
     },
     save: (values) => {
       const notTo = values.notTo.filter(isWithin(values.goesTo));
-      return saveLatest(client, text.changedMeanwhile, () =>
+      return saveLatest(client, opened ? text.changedMeanwhile : text.savedBefore, () =>
         api.call("shop.save_delivery", {
           id,
           revision: isGone ? 0 : (delivery?.revision ?? 0),
@@ -257,7 +259,7 @@ function DeliveryForm({
       {...(!isOnly && { facts: text.inMarket(marketName(market), currency) })}
       saving={{
         done: text.done,
-        isNew: !delivery || isGone,
+        isNew: !opened || isGone,
         onSaved: () => {
           goBack().catch(reportError);
         },

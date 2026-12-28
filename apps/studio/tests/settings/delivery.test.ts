@@ -6,6 +6,7 @@ import type { Json } from "@repo/definition/wire";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import * as z from "zod/mini";
 
 import type { Answer } from "../../src/api.ts";
 import { App } from "../../src/app.tsx";
@@ -110,6 +111,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const readMethod = (input: Json) =>
+  z.looseObject({ id: z.string(), revision: z.number() }).parse(input);
+
 async function openStudio(path: string, answer: (call: string, input: Json) => Response) {
   Object.assign(navigator, { locks });
   window.scrollTo = () => {};
@@ -132,8 +136,80 @@ it("shows deliveries without their amounts to a role that may not see them, and 
   expect(screen.queryByRole("textbox", { name: "Price" })).toBeNull();
 });
 
+const owner = { ...member, permissions: ["settings.edit", "payments.read"] };
+const rupees = (cents: number) => ({ $money: [cents, "MUR"] });
+const press = async (name: string) =>
+  fireEvent.click(await screen.findByRole("button", { name }, { timeout: 4000 }));
+async function type(label: string, value: string) {
+  const field = await screen.findByRole("textbox", { name: label }, { timeout: 4000 });
+  fireEvent.focus(field);
+  fireEvent.input(field, { target: { value } });
+  fireEvent.blur(field);
+  return field;
+}
+
+it("goes on with a new delivery whose first save was stored without an answer", async () => {
+  let stored: { id: string; revision: number } | undefined;
+  const revisions: number[] = [];
+  await openStudio("settings/delivery/new", (call, input) => {
+    if (call === "staff.me") return Response.json({ ok: owner });
+    if (call === "shop.deliveries") return Response.json({ ok: stored ? [stored] : [] });
+    if (call !== "shop.save_delivery") return known(call);
+    const method = readMethod(input);
+    revisions.push(method.revision);
+    if (method.revision !== (stored?.revision ?? 0))
+      return Response.json({ refused: { code: "condition", message: "Changed." } });
+    stored = { ...method, revision: method.revision + 1 };
+    if (revisions.length === 1) throw new TypeError("Failed to fetch");
+    return Response.json({ ok: stored });
+  });
+  await type("Name", "Our drivers");
+  await type("Price", "150");
+  await press("Save");
+  await vi.waitFor(() => expect(stored).toMatchObject({ revision: 1 }));
+
+  await type("Price", "175");
+  await press("Save");
+  await screen.findByText(/Your first save was stored/u);
+  await press("Save");
+  await screen.findByRole("heading", { level: 1, name: "Delivery" });
+  expect(revisions).toEqual([0, 0, 1]);
+  expect(stored).toMatchObject({
+    revision: 2,
+    name: { "en-GB": "Our drivers" },
+    price: { by: "order", price: rupees(17_500) },
+  });
+});
+
+it("says that the rate before goes on when somebody takes the current one away", async () => {
+  const vat = (id: string, from: string, percent: number) => ({
+    id,
+    from,
+    parts: [{ name: "VAT", percent }],
+    cheaper: null,
+  });
+  const kind = {
+    kind: null,
+    title: "Most goods",
+    now: vat("july", "2026-07-01", 14),
+    later: [],
+    earlier: [vat("january", "2026-01-01", 12)],
+    pakshis: { ...vat("", "", 15), id: null, from: null },
+    products: 0,
+  };
+  const place = { country: "MU", region: "", name: "Mauritius", taxName: "VAT", sources: [] };
+  const answer = { issuer: "filao", withoutTax: [], places: [{ ...place, kinds: [kind] }] };
+  await openStudio("settings/tax/MU/rate", (call) => {
+    if (call === "staff.me") return Response.json({ ok: owner });
+    return call === "taxes.places" ? Response.json({ ok: answer }) : known(call);
+  });
+  await press("Take away: VAT 14%");
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog.textContent).toContain("Then the rate before it goes on.");
+  expect(dialog.textContent).not.toContain("Pakshi");
+});
+
 it("keeps what somebody typed when a colleague saved first, and saves it over what they then saw", async () => {
-  const rupees = (cents: number) => ({ $money: [cents, "MUR"] });
   const post = {
     id: "drivers",
     name: { "en-GB": "Our drivers" },
@@ -151,10 +227,7 @@ it("keeps what somebody typed when a colleague saved first, and saves it over wh
   let stored: Json = post;
   const saved: Json[] = [];
   await openStudio("settings/delivery/drivers", (call, input) => {
-    if (call === "staff.me") {
-      const me = { ...member, permissions: ["settings.edit", "payments.read"] };
-      return Response.json({ ok: me });
-    }
+    if (call === "staff.me") return Response.json({ ok: owner });
     if (call === "shop.deliveries") return Response.json({ ok: [stored] });
     if (call !== "shop.save_delivery") return known(call);
     saved.push(input);
@@ -162,16 +235,13 @@ it("keeps what somebody typed when a colleague saved first, and saves it over wh
     stored = { ...post, freeFrom: rupees(100_000), revision: 2 };
     return Response.json({ refused: { code: "condition", message: "Changed." } });
   });
-  const name = await screen.findByRole("textbox", { name: "Name" }, { timeout: 4000 });
-  fireEvent.focus(name);
-  fireEvent.input(name, { target: { value: "Our vans" } });
-  fireEvent.blur(name);
-  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  const name = await type("Name", "Our vans");
+  await press("Save");
   await screen.findByText(/Somebody changed or deleted this while you had it open/u);
   await screen.findByDisplayValue("MUR 1,000.00");
   expect(name).toHaveProperty("value", "Our vans");
 
-  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  await press("Save");
   await vi.waitFor(() => expect(saved).toHaveLength(2));
   expect(saved).toMatchObject([
     { revision: 1, freeFrom: rupees(200_000) },
