@@ -36,6 +36,7 @@ export const french: UiTexts = {
   },
   form: {
     putIn: "Insérer",
+    putInto: (field) => `Insérer dans ${field}`,
     missing: "Ce champ est obligatoire.",
     choose: "Choisir",
     save: "Enregistrer",

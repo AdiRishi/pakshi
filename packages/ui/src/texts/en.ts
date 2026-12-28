@@ -44,7 +44,8 @@ export const english = {
     failed: (parts: string) => `Pakshi couldn't look in ${parts}. Try again in a moment.`,
   },
   form: {
-    putIn: "Put in",
+    putIn: "Insert",
+    putInto: (field: string) => `Insert into ${field}`,
     missing: "This is needed.",
     choose: "Choose",
     save: "Save",

@@ -58,7 +58,14 @@ export const TextField = ({
   const { hasLeft, onBlur } = useHasLeft();
   const { control, putIn } = usePutIn<HTMLInputElement>(field);
   return (
-    <Field {...frameOf(field)}>
+    <Field
+      {...frameOf(field)}
+      tool={
+        pieces.length ? (
+          <Pieces about={field.label} pieces={pieces} onPick={putIn} control={control} />
+        ) : undefined
+      }
+    >
       <Input
         ref={control}
         onBlur={onBlur}
@@ -92,7 +99,6 @@ export const TextField = ({
       {unreadable !== undefined && (
         <Unreadable isShown={hasLeft && field.value !== ""}>{unreadable}</Unreadable>
       )}
-      {pieces.length > 0 && <Pieces about={field.label} pieces={pieces} onPick={putIn} />}
     </Field>
   );
 };
@@ -118,6 +124,11 @@ export function LongTextField({
   return (
     <Field
       {...frameOf(field)}
+      tool={
+        pieces.length ? (
+          <Pieces about={field.label} pieces={pieces} onPick={putIn} control={control} />
+        ) : undefined
+      }
       hint={
         maxLength === undefined ? (
           hint
@@ -140,7 +151,6 @@ export function LongTextField({
         dir="auto"
       />
       <TooLong text={field.value} maxLength={maxLength} />
-      {pieces.length > 0 && <Pieces about={field.label} pieces={pieces} onPick={putIn} />}
     </Field>
   );
 }
