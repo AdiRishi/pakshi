@@ -29,7 +29,13 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
   if (known) return { payment: known, isNew: false };
   const now = yield* Clock.currentTimeMillis;
   const calendar = { from: one.countedFrom, periods: one.periods };
-  const period = comingPeriod({ ...one, calendar }, { now, timeZone: yield* siteTimeZone });
+  const period = comingPeriod(
+    { ...one, calendar },
+    {
+      now: one.scheduleZone === null ? now : one.paidUntil,
+      timeZone: one.scheduleZone ?? (yield* siteTimeZone),
+    },
+  );
   const record = recordOf(one);
   const payment: Payment = {
     id,

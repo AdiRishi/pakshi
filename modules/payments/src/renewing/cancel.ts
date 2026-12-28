@@ -27,7 +27,7 @@ export const cancelRenewal = Effect.fnUntraced(function* (
   if (one.state !== "active" && one.state !== "waiting") return;
   const about = { subscription: one.id };
   yield* stopRenewing(one);
-  yield* announce("cancelled", [one.id, one.version], about);
+  if (one.scheduleCheck === null) yield* announce("cancelled", [one.id, one.version], about);
   yield* note(about, why);
 }, transaction);
 
@@ -58,7 +58,8 @@ const countNextMoney = Effect.fnUntraced(function* (one: Subscription) {
 export const renewAfterAll = Effect.fnUntraced(function* (id: string) {
   const { subscriptions, note } = yield* Books;
   const one = yield* subscriptions.one(id);
-  if (!one || one.renews || one.replacedBy !== null || isPaidUp(one)) return;
+  if (!one || one.scheduleZone !== null || one.renews || one.replacedBy !== null || isPaidUp(one))
+    return;
   const now = yield* Clock.currentTimeMillis;
   if (one.paidUntil <= now) return;
   if (one.state !== "active" && one.state !== "waiting") return;

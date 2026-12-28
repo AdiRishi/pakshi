@@ -174,9 +174,11 @@ const renews = (
   const part = parts && { paid: String(parts.paid), times: String(parts.of) };
   if (parts && parts.paid >= parts.of) return say("mail.lastPart", { times: String(parts.of) });
   if (collection === "off") return say("lasts", { day: on });
+  if (collection === "stopping" || collection === "enrolling")
+    return `${say("lasts", { day: on })} ${say(collection)}`;
   if (collection === "held") return say("mail.held", { day: on });
   const next =
-    collection === "automatic"
+    collection === "automatic" || collection === "provider"
       ? say("mail.renews", { amount, every: forVisitors.said(every), day: on })
       : say("mail.renewsByLink", { amount, day: on });
   return part ? `${say("mail.part", part)} ${next}` : next;
@@ -387,17 +389,24 @@ export const failedEmail = defineEmail({
   },
   labels: { ...labels, ...amountLabel },
   write: (
-    sale: Sale & {
-      /** `null` once nobody can pay it any more. */
-      readonly pay: string | null;
-      /** When the plan ends without a payment. */
-      readonly ends: Day | null;
-      readonly manage: string | null;
-    },
+    sale: Sale & { readonly manage: string | null } & (
+        | { readonly providerRetry: true; readonly ends: Day }
+        | { readonly pay: string | null; readonly ends: Day | null }
+      ),
     reader,
   ) => {
-    const { title, amount, pay, ends, manage } = sale;
+    const { title, amount, ends, manage } = sale;
     const say = forVisitors.in(reader);
+    if ("providerRetry" in sale)
+      return {
+        values: { title, amount },
+        parts: [
+          { text: say("mail.providerRetry") },
+          { text: say("mail.toPayEnds", { day: sale.ends }) },
+          ...links(say("mail.manage"), manage),
+        ],
+      };
+    const { pay } = sale;
     return {
       values: { title, amount },
       url: pay ?? undefined,
@@ -649,14 +658,17 @@ export const stoppedEmail = defineEmail({
   says: forVisitors,
   texts: { subject: "mail.stopped", heading: "mail.stoppedHeading", opening: "mail.stoppedWhy" },
   labels: { ...labels, day: forStaff.said("value.endsOn") },
-  write: ({ title, ends, manage }: { title: string; ends: Day; manage: string }, reader) => ({
+  write: (
+    { title, ends, resume }: { title: string; ends: Day; resume: string | null },
+    reader,
+  ) => ({
     values: { title, day: ends },
-    parts: links(forVisitors.in(reader)("mail.stoppedKeep"), manage),
+    parts: links(forVisitors.in(reader)("mail.stoppedKeep"), resume),
   }),
   example: Effect.map(example, ({ title, nextMonth, link }) => ({
     title,
     ends: nextMonth,
-    manage: link,
+    resume: link,
   })),
 });
 

@@ -10,7 +10,7 @@ import { newAttempt, type Attempt, type Deal, type Payer, type Payment } from ".
 import { uncountedOf } from "../books/uncounted.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
-import type { Entrance, PaymentProvider } from "../provider/index.ts";
+import type { Entrance, MandateMethod, PaymentProvider } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { canBePaid, mostTries, triesWithin } from "../rules/attempts.ts";
 import { deliver } from "../settling/arrive.ts";
@@ -36,6 +36,7 @@ export interface Confirmation {
   readonly at: number;
   /** The offer that the buyer saw, from `textOf`. */
   readonly seen: string;
+  readonly mandateMethod?: string;
   /** The page has checked that they may pay it. */
   readonly payer: Payer;
   /** What they answered about the plans beside this one. */
@@ -90,7 +91,10 @@ export const confirm = Effect.fnUntraced(function* (
   );
 });
 
-const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside }: Confirmation) {
+const agree = Effect.fnUntraced(function* (
+  id: string,
+  { at, seen, payer, beside, mandateMethod: selected }: Confirmation,
+) {
   const now = yield* Clock.currentTimeMillis;
   const found = yield* (yield* Books).payments.one(id);
   if (!found || found.state === "closed") return { next: "gone" } as const;
@@ -109,7 +113,11 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
     ...offer.deal,
     cancels: beside === "stop" ? offer.beside.map((one) => one.id) : [],
   };
-  return yield* prepare(payment, payer, offer, deal);
+  const mandateMethod = selected
+    ? offer.mandateMethods.find((method) => method === selected)
+    : offer.mandateMethods[0];
+  if (selected && !mandateMethod) return { next: "look_again" } as const;
+  return yield* prepare(payment, payer, offer, deal, mandateMethod);
 });
 
 /**
@@ -122,6 +130,7 @@ const prepare = Effect.fnUntraced(function* (
   payer: Payer,
   offer: Offer,
   deal: Deal | null,
+  mandateMethod: MandateMethod | undefined,
 ) {
   const { sql, subscriptions, attempts } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
@@ -136,7 +145,10 @@ const prepare = Effect.fnUntraced(function* (
   if (older) {
     const isHere = older.provider === name && older.account === provider.account;
     const isTheirs = isSamePerson(older.payer, payer);
-    const isOver = !isHere || !isTheirs || !isTheSame(older, payment, deal, amount, keepsCard, now);
+    const isOver =
+      !isHere ||
+      !isTheirs ||
+      !isTheSame(older, payment, deal, amount, keepsCard, mandateMethod, now);
     // They may have typed another name or address since.
     if (!isOver) yield* attempts.update(older.id, { payer });
     return { attempt: older, isOver } as const;
@@ -161,6 +173,7 @@ const prepare = Effect.fnUntraced(function* (
     amount: { minorUnits: amount, currency },
     expiresAt,
     ...(startsPlan && { quotedAt: offer.at }),
+    ...(mandateMethod && { mandateMethod }),
     keepsCard,
     language: payer.language,
   });
@@ -203,6 +216,7 @@ const isTheSame = (
   deal: Deal | null,
   amount: number,
   keepsCard: boolean,
+  mandateMethod: MandateMethod | undefined,
   now: number,
 ) =>
   attempt.kind === "checkout" &&
@@ -212,6 +226,7 @@ const isTheSame = (
   Equal.equals(attempt.deal, deal) &&
   checkoutOf(attempt).buyer.email === buyerEmail &&
   (checkoutOf(attempt).agreement !== null) === keepsCard &&
+  checkoutOf(attempt).mandateMethod === mandateMethod &&
   (attempt.expiresAt ?? 0) > now + holdAfter;
 
 /**

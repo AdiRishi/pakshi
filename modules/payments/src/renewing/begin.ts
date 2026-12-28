@@ -101,6 +101,7 @@ export const beginPlan = Effect.fnUntraced(function* (
   payment: Payment,
   deal: Deal,
   collector: Collector | null,
+  providerZone: string | null,
 ) {
   const { sql, subscriptions } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
@@ -115,6 +116,8 @@ export const beginPlan = Effect.fnUntraced(function* (
 
   const { waits } = deal;
   const paid = deal.due + deal.stops.reduce((sum, { credit }) => sum + credit, 0);
+  const renews = yield* mayRenew(payment, collector);
+  const scheduleZone = renews ? providerZone : null;
   const subscription: Subscription = {
     id: yield* nameFor("subscription", payment.terms),
     extension: payment.extension,
@@ -137,10 +140,13 @@ export const beginPlan = Effect.fnUntraced(function* (
     language: payment.language,
     returnTo: payment.returnTo,
     state: waits ? "waiting" : "active",
-    renews: yield* mayRenew(payment, collector),
+    renews,
+    scheduleZone,
+    scheduleReference: null,
+    scheduleCheck: scheduleZone ? now : null,
     startsAt: deal.starts,
-    countedFrom: waits ? deal.starts : deal.calendar.from,
-    periods: waits ? 0 : deal.calendar.periods,
+    countedFrom: scheduleZone ? deal.until : waits ? deal.starts : deal.calendar.from,
+    periods: waits || scheduleZone ? 0 : deal.calendar.periods,
     paidFrom: deal.starts,
     paidUntil: waits ? deal.starts : deal.until,
     lastPayment: waits ? null : payment.id,

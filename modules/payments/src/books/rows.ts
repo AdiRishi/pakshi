@@ -230,6 +230,10 @@ export const Subscription = Schema.Struct({
   method: Schema.NullOr(json(Method)),
   /** The buyer checkout or card setup that authorized this method for this plan. */
   approvedBy: Text,
+  /** A provider schedule keeps its calendar and owner even after collection stops. */
+  scheduleZone: Text,
+  scheduleReference: Text,
+  scheduleCheck: Maybe,
   failedAt: Maybe,
   failures: Schema.Int,
   reminders: Schema.Int,

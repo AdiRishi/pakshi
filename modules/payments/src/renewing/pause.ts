@@ -22,6 +22,7 @@ const canPause = Effect.fnUntraced(function* (one: Subscription, now: number) {
   const { state, renews, replacedBy, pausedUntil, paused, owedSince, failedAt, paidUntil } = one;
   const next = yield* (yield* Books).payments.one(one.nextPayment);
   return (
+    one.scheduleZone === null &&
     state === "active" &&
     renews &&
     replacedBy === null &&

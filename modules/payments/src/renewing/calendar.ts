@@ -10,10 +10,28 @@ import { graceDays, isPaidUp, nextStep, noticeFor } from "../rules/renewals.ts";
 
 const byLink = { kind: "by_link" } as const;
 
+export const mustStopSchedule = (one: Subscription) =>
+  !one.renews || one.state !== "active" || one.replacedBy !== null || one.paused || one.needsBuyer;
+
+/** A replacement can already have paid access while an older series is still collecting. */
+export const awaitingCancellation = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Books;
+  const pending = yield* sql`SELECT 1 FROM payments_subscriptions
+    WHERE replaced_by = ${id} AND schedule_check IS NOT NULL LIMIT 1`;
+  return pending.length > 0;
+});
+
 /** Only the buyer can authorize the next debit. A bank statement proves payment for one period. */
 export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
+  if (one.scheduleCheck !== null) {
+    if (mustStopSchedule(one)) return { kind: "stopping" } as const;
+    return one.scheduleReference === null
+      ? ({ kind: "enrolling" } as const)
+      : ({ kind: "provider" } as const);
+  }
   if (isPaidUp(one)) return { kind: "paid" } as const;
-  if (!one.renews || one.replacedBy !== null) return { kind: "off" } as const;
+  if (!one.renews || one.replacedBy !== null || one.scheduleZone !== null)
+    return { kind: "off" } as const;
   if (!one.method) return byLink;
   const name = yield* providerNameFor(one.currency);
   if (name !== one.provider) return byLink;
@@ -26,6 +44,9 @@ export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
     return { kind: "held" } as const;
   if (one.needsBuyer) return byLink;
   if (terms.account === null) return yield* terms.error;
+  const amount = { currency: one.currency, minorUnits: one.price };
+  if (terms.allowsCharge && !terms.allowsCharge({ amount, every: one.every, method: one.method }))
+    return byLink;
   return { kind: "automatic", takesHours: terms.takesHours } as const;
 });
 
@@ -39,8 +60,15 @@ export const noticeOf = ({ every, buyerPlace }: Pick<Subscription, "every" | "bu
   noticeFor(every, rulesOf(buyerPlace?.country ?? "").noticeOfYear);
 
 /** What happens next to a subscription. */
-export const stepOf = (one: Subscription, renewal: Effect.Success<ReturnType<typeof renewalOf>>) =>
-  nextStep({
+export const stepOf = (
+  one: Subscription,
+  renewal: Effect.Success<ReturnType<typeof renewalOf>>,
+) => {
+  if (one.scheduleCheck !== null && one.renews && one.replacedBy === null)
+    return renewal.kind === "provider" && one.warns
+      ? ({ at: one.paidUntil - noticeOf(one), what: "warn" } as const)
+      : null;
+  return nextStep({
     ...one,
     // A dispute still waits for a decision, even if consent was lost.
     renews: one.renews && (renewal.kind !== "held" || one.paused),
@@ -50,9 +78,17 @@ export const stepOf = (one: Subscription, renewal: Effect.Success<ReturnType<typ
     isPaused: one.paused,
     startsAt: one.state === "waiting" ? one.startsAt : null,
   });
+};
 
 /** Later than anybody decides. `null` would mean that they own it for good. */
 const undecided = Date.UTC(9999, 0);
+
+/** When it is over if nobody pays for the next period. */
+export const endsUnpaid = ({
+  paidUntil,
+  owedSince,
+}: Pick<Subscription, "paidUntil" | "owedSince">) =>
+  Math.max(paidUntil, owedSince ?? 0) + graceDays * day;
 
 type Paid = Pick<
   Subscription,

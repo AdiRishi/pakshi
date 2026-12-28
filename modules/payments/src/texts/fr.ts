@@ -121,6 +121,8 @@ export const fr = translation<typeof en>()({
   stopWhyPaused:
     "Si vous l'arrêtez, rien d'autre n'est débité. Il vous reste le temps que vous avez payé, du {from} au {day}.",
   keep: "Le garder finalement",
+  enrolling: "Le prestataire de paiement doit encore confirmer le renouvellement automatique.",
+  stopping: "Le prestataire de paiement doit encore confirmer l'annulation.",
   held: "Le renouvellement automatique est suspendu. Seul l'acheteur peut autoriser de nouveaux débits.",
   authorize: "Autoriser le renouvellement automatique à {amount} {every}",
   card: "Utiliser une autre carte",
@@ -188,6 +190,8 @@ export const fr = translation<typeof en>()({
   "mail.failedWhy": "Votre banque n'a pas payé {amount} pour « {title} ». Rien n'a été débité.",
   "mail.failedPlan":
     "Nous réessaierons dans les prochains jours. Sans paiement, cela se termine le {day}.",
+  "mail.providerRetry":
+    "Votre prestataire de paiement réessaiera de débiter votre carte dans les prochains jours.",
   "mail.failedSale":
     "Ce que nous gardions pour vous est de nouveau libre. Vous pouvez recommencer sur notre site.",
   "mail.chargeSoon": "Bientôt : {amount} pour {title}",

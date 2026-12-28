@@ -22,6 +22,7 @@ import { periodWhileCharging, renewalOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isExpected, isWatched } from "../rules/attempts.ts";
 import { goneIn } from "../rules/taken-back.ts";
+import { siteTimeZone } from "../site.ts";
 import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
@@ -77,9 +78,11 @@ const mayCharge = Effect.fnUntraced(function* (attempt: Attempt, charge: Charge)
 }, transaction);
 
 type Answer = Exclude<Standing | ChargeStanding, { state: "open" }>;
+type Billing = Pick<PaymentProvider, "renewals" | "schedules">;
 /** What is known about an attempt after its provider was asked. */
 type Heard =
-  | Answer
+  | Exclude<Answer, { state: "paid" }>
+  | (Extract<Answer, { state: "paid" }> & { readonly billing: Billing })
   /** Nobody has paid yet, and the page is still there. */
   | { readonly state: "open" }
   /** Nobody knows, so nothing changes, and staff hear of it if there is something to say. */
@@ -154,7 +157,8 @@ const check = Effect.fnUntraced(function* (
 ) {
   if (answer.state !== "paid") return answer;
   const { amount: has, reference } = answer;
-  if (has.minorUnits === attempt.amount && has.currency === attempt.currency) return answer;
+  if (has.minorUnits === attempt.amount && has.currency === attempt.currency)
+    return { ...answer, billing: provider };
   const taken = yield* readTakenBack(provider, reference, has.currency).pipe(Effect.result);
   if (taken._tag === "Failure") return unclear(attempt, taken.failure);
   return goneIn(taken.success) >= has.minorUnits
@@ -251,7 +255,8 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     const { reference, method } = heard;
     const arrived = { attempt, at: heard.at.getTime(), reference, method };
     yield* rememberCard(arrived);
-    yield* attempt.kind === "card" ? saveCard(arrived) : receive(arrived, payment);
+    const accepted = yield* authorizedMethod(arrived, payment, heard.billing);
+    yield* attempt.kind === "card" ? saveCard(accepted) : receive(accepted, payment);
     yield* solved(uncountedAlert(attempt));
     return "paid";
   }
@@ -312,8 +317,31 @@ const rememberCard = Effect.fnUntraced(function* ({ attempt, method }: Arrived) 
     VALUES (${JSON.stringify(method)}, ${attempt.provider}, ${attempt.account}) ON CONFLICT DO NOTHING`;
 });
 
+/** A new provider capability cannot retroactively authorize a method that required the buyer. */
+const authorizedMethod = Effect.fnUntraced(function* (
+  arrived: Arrived,
+  payment: Payment | null,
+  billing: Billing,
+) {
+  const { attempt, method } = arrived;
+  if (!method || attempt.kind === "charge") return arrived;
+  const { agreement } = checkoutOf(attempt);
+  if (!agreement || billing.renewals.kind === "by_link") return { ...arrived, method: null };
+  const terms = { amount: agreement.amount, every: agreement.every, method };
+  if (
+    payment?.subscriptionId === null &&
+    payment.times === null &&
+    !attempt.deal?.waits &&
+    billing.schedules?.supports(terms)
+  )
+    return { ...arrived, scheduleZone: billing.schedules.timeZone ?? (yield* siteTimeZone) };
+  if (billing.renewals.allowsCharge && !billing.renewals.allowsCharge(terms))
+    return { ...arrived, method: null };
+  return arrived;
+});
+
 /** Delivers what was paid, or gives the money back if that is no longer possible. */
-const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment | null) {
+export const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment | null) {
   const { attempt } = arrived;
   if (!payment) return yield* Effect.die(new Error(`Attempt ${attempt.id} pays nothing.`));
   yield* deliver(payment, arrived, dealOf(payment, attempt)).pipe(
@@ -357,8 +385,11 @@ const saveCard = Effect.fnUntraced(function* ({ attempt, at, method }: Arrived) 
   yield* attempts.update(attempt.id, { state: "paid", paidAt: at, lookAt: null });
   const one = yield* subscriptions.one(attempt.subscriptionId);
   if (!method || !one || one.state === "ended" || one.state === "replaced") return;
+  const current = yield* attempts.one(one.approvedBy);
+  if (current?.kind === "card" && current.number > attempt.number) return;
   const agreement = checkoutOf(attempt).agreement;
   if (
+    one.scheduleZone !== null ||
     !one.renews ||
     one.replacedBy !== null ||
     !agreement ||

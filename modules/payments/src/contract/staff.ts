@@ -203,6 +203,7 @@ export const money = contract("money", {
         accountId: Text,
         /** Such as "Visa 4242", or `null` if the buyer pays each time. */
         card: Text,
+        renewal: Subscription.fields.renewal,
         /** The record that it is for. */
         record: Schema.NullOr(RecordName),
         /** The record goes when the membership ends. */

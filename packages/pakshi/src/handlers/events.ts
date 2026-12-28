@@ -139,7 +139,7 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
               readonly subscription: SubscriptionOf<S>;
             };
           };
-          /** A renewal didn't go through. Pakshi has already emailed the buyer a link to change the card, and tries again for 7 days. */
+          /** The first renewal attempt failed. Pakshi emails the buyer. For provider-managed renewals, the provider handles retries. */
           "subscription.payment_failed": {
             readonly subscription: SubscriptionOf<S>;
             readonly buyer: Payment["buyer"];

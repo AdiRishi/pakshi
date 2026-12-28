@@ -23,6 +23,7 @@ it("goes on when the buyer changes their mind before the end", async () => {
   const manage = (await asha.plans())[0]?.manageUrl ?? "";
   await asha.send(manage, [["do", "stop"]]);
   await site.advance(5 * day);
+  expect(site.emails.at(-1)?.text).toContain(manage);
   await asha.send(manage, [["do", "keep"]]);
   await site.advanceTo(at("2027-04-11T09:00"));
   expect(await charged(site)).toEqual([1200, 1200]);

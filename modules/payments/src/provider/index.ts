@@ -1,4 +1,5 @@
 export { NoticeForged, ProviderRefused, ProviderUnclear } from "./errors.ts";
+export { mandateMethods } from "./provider.ts";
 export type {
   Agreement,
   Amount,
@@ -7,10 +8,17 @@ export type {
   Checkout,
   Entrance,
   History,
+  MandateMethod,
   Notice,
   Opened,
   PaymentProvider,
   Payouts,
+  ProviderSchedules,
+  RenewalMethod,
+  Schedule,
+  ScheduledPayment,
+  ScheduleQuery,
+  ScheduleStanding,
   Refund,
   RefundStanding,
   SavedMethod,

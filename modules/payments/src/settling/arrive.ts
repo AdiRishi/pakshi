@@ -44,6 +44,7 @@ export interface Arrived {
   /** `null` for money that staff took. */
   readonly reference: string | null;
   readonly method: SavedMethod | null;
+  readonly scheduleZone?: string;
 }
 
 /** Writes down that the money of an attempt is there. */
@@ -157,7 +158,12 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   };
   if (payment.subscriptionId === null) {
     yield* checkNotTheirs(payment);
-    return yield* beginPlan(payment, deal, collector);
+    return yield* beginPlan(
+      payment,
+      deal,
+      collector,
+      forAnother ? null : (arrived?.scheduleZone ?? null),
+    );
   }
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));

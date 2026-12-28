@@ -15,10 +15,15 @@ import type { Reason } from "./reason.ts";
 
 export type { Agreement, Amount, Refund, SavedMethod, TakenBack };
 
+export const mandateMethods = ["card", "upi"] as const;
+export type MandateMethod = (typeof mandateMethods)[number];
+
 /** Our own providers learn the address for their notices when a release goes live, or never. */
 export type Checkout = Omit<OutsideCheckout, "noticesUrl"> & {
   /** The instant used to price the offer, in milliseconds since 1970. */
   readonly quotedAt?: number;
+  /** Only for recurring authorizations that require a method at registration. */
+  readonly mandateMethod?: MandateMethod;
 };
 export type Charge = Omit<OutsideCharge, "noticesUrl">;
 
@@ -160,6 +165,62 @@ export interface Payouts {
   readonly until: Date;
 }
 
+export interface RenewalMethod {
+  readonly amount: Amount;
+  readonly every: Agreement["every"];
+  readonly method: SavedMethod;
+}
+
+/** A recurring series after checkout. The first debit is due at the end of the paid period. */
+export interface Schedule extends RenewalMethod {
+  readonly description: string;
+  /** Stable Pakshi subscription ID and idempotency key, also used to recover a lost reply. */
+  readonly id: string;
+  readonly firstDue: Date;
+  readonly timeZone: string;
+}
+
+export interface ScheduleQuery {
+  readonly id: string;
+  /** The provider's subscription ID, null until enrollment is confirmed. */
+  readonly reference: string | null;
+  readonly method: SavedMethod;
+  /** Look up this exact service period, including on a stopped schedule. */
+  readonly due: Date;
+}
+
+export type ScheduledPayment =
+  | { readonly state: "retrying" | "processing" }
+  | {
+      readonly state: "paid";
+      readonly starts: Date;
+      readonly until: Date;
+      readonly amount: Amount;
+      readonly at: Date;
+      /** The payment reference for refunds. */
+      readonly reference: string;
+    };
+
+export interface ScheduleStanding {
+  readonly reference: string;
+  /** Stopped means no further debits or retries. A debit already in flight can still settle. */
+  readonly state: "active" | "stopped";
+  readonly payment: ScheduledPayment | null;
+}
+
+/** The provider schedules and retries payments independently of Pakshi. */
+export interface ProviderSchedules {
+  /** Calendar for cycles anchored at firstDue. Defaults to the site time zone. */
+  readonly timeZone?: string;
+  readonly supports: (renewal: RenewalMethod) => boolean;
+  /** Replaying the same ID must never create a second series. Returns the provider's ID. */
+  readonly start: (schedule: Schedule) => Effect.Effect<string, ProviderRefused | ProviderUnclear>;
+  /** Null proves enrollment never happened. An inconclusive lookup fails with ProviderUnclear. */
+  readonly read: (query: ScheduleQuery) => Effect.Effect<ScheduleStanding | null, ProviderUnclear>;
+  /** Idempotent. Pakshi checks read again to confirm the stop and reconcile outstanding money. */
+  readonly stop: (reference: string) => Effect.Effect<void, ProviderUnclear>;
+}
+
 /**
  * A company that collects money. Everything here asks the provider or tells it to do something, and
  * decides nothing. `ProviderRefused` means that nothing happened. `ProviderUnclear` means that nobody
@@ -178,6 +239,10 @@ export interface PaymentProvider {
   readonly renewals:
     | {
         readonly kind: "automatic";
+        /** Whether Pakshi can initiate a debit against this specific authorization. */
+        readonly allowsCharge?: (renewal: RenewalMethod) => boolean;
+        /** Registration choices in display order. The first is the default. */
+        readonly mandateMethods?: readonly MandateMethod[];
         readonly most: ((currency: string) => number | null) | null;
         /** Whether it can keep a card when there is nothing to pay yet. */
         readonly savesForNothing: boolean;
@@ -185,6 +250,8 @@ export interface PaymentProvider {
         readonly takesHours: (currency: string) => number;
       }
     | { readonly kind: "by_link" };
+  /** Prefer these schedules for eligible agreements. Otherwise Pakshi can charge eligible methods. */
+  readonly schedules?: ProviderSchedules;
   readonly refunds: boolean;
 
   readonly open: (checkout: Checkout) => Effect.Effect<Opened, ProviderRefused | ProviderUnclear>;

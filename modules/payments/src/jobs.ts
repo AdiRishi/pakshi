@@ -9,6 +9,7 @@ const id = { id: Schema.String };
 
 /** Each does what is due for one thing. Doing it twice, or too early, changes nothing. */
 export const settleJob = job("payments.settle", id);
+export const scheduleJob = job("payments.schedule", id);
 export const renewJob = job("payments.renew", id);
 export const sendRefundJob = job("payments.send_refund", id);
 /** Compares what went back for one attempt with the books. */

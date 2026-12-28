@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { recordOf, type EndedReason, type Subscription } from "../books/rows.ts";
-import { doAt, renewJob } from "../jobs.ts";
+import { doAt, renewJob, scheduleJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "./access.ts";
 import { saveSubscription } from "./saving.ts";
@@ -54,6 +54,7 @@ export const finish = Effect.fnUntraced(function* (one: Subscription) {
   const because = one.endedBecause ?? "not_renewed";
   const about = { subscription: one.id };
   yield* subscriptions.update(one.id, { nextAt: null });
+  if (one.scheduleCheck !== null) yield* doAt(scheduleJob, one.id);
   // Plans that would have ended for this one keep their time, and don't renew.
   for (const old of yield* subscriptions.find(sql`replaced_by = ${one.id} AND state = 'active'`))
     yield* saveSubscription(old.id, { replacedBy: null, renews: false });

@@ -267,6 +267,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   const confirmed = yield* confirm(buyer.payment, {
     at: Number.isSafeInteger(at) ? at : 0,
     seen: textIn(answers, "seen"),
+    mandateMethod: textIn(answers, "mandateMethod"),
     payer: {
       ...payer,
       email: buyer.payment.buyerEmail === null ? typed : payer.email,

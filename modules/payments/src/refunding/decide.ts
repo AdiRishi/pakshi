@@ -38,7 +38,10 @@ const saveWithAccess = Effect.fnUntraced(function* (
  */
 export const pausePlans = Effect.fnUntraced(function* (payment: string) {
   const { note } = yield* Books;
-  const plans = (yield* plansOf(payment)).filter(({ paused }) => !paused);
+  // A local pause cannot suspend the provider's independent billing schedule.
+  const plans = (yield* plansOf(payment)).filter(
+    ({ paused, scheduleZone }) => !paused && scheduleZone === null,
+  );
   for (const one of plans) {
     yield* saveWithAccess(one, { paused: true });
     yield* note({ subscription: one.id }, { _tag: "paused" });

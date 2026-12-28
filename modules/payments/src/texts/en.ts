@@ -113,6 +113,8 @@ export const en = {
   stopWhyPaused:
     "If you stop it, nothing more is charged. You still have the time that you paid for, from {from} to {day}.",
   keep: "Keep it after all",
+  enrolling: "The payment provider has yet to confirm automatic renewal.",
+  stopping: "The payment provider has yet to confirm cancellation.",
   held: "Automatic renewal is on hold. Only the buyer can authorize future charges.",
   authorize: "Authorize automatic renewal at {amount} {every}",
   card: "Use another card",
@@ -177,6 +179,7 @@ export const en = {
   "mail.failed": "Your payment didn't work: {title}",
   "mail.failedWhy": "Your bank didn't pay {amount} for \"{title}\". You haven't been charged.",
   "mail.failedPlan": "We'll try again in the next days. Without a payment, it ends on {day}.",
+  "mail.providerRetry": "Your payment provider will try your card again in the next few days.",
   "mail.failedSale": "What we kept for you is free again. You can start again on our website.",
   "mail.chargeSoon": "Coming up: {amount} for {title}",
   "mail.chargeSoonHeading": "A payment is coming",
