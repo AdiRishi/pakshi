@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import {
   AddressField,
   CheckField,
@@ -12,17 +13,16 @@ import {
   SelectField,
   TextField,
   TimeZoneField,
-  toast,
   useForm,
   useUi,
   type Page as PageOfUi,
 } from "@repo/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Eye, Plus } from "lucide-react";
-import { useDeferredValue, useState, type ComponentProps } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
+import { useDeferredValue, useRef, useState, type ComponentProps } from "react";
 
-import { api, ask, type Question } from "../../api.ts";
+import { api, ask } from "../../api.ts";
 import { useSettled } from "../../components/use-settled.ts";
 import { usePreviewRoom } from "../../components/use-width.ts";
 import { useWords } from "../../i18n/words.ts";
@@ -31,67 +31,19 @@ import { atFields } from "../../saving/refused.ts";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { taxCountryQuery } from "../tax/data.ts";
+import { Clash } from "./clash.tsx";
 import { CollectsField } from "./collects-field.tsx";
 import {
   countryQuery,
   issuersQuery,
+  refreshIssuers,
   type Collects,
   type Issuer,
-  type IssuerForm,
   type Law,
 } from "./data.ts";
+import { changesBetween, useIssuerFacts, type IssuerFact } from "./use-issuer-facts.ts";
+import { inputOf, valuesOf, type Values } from "./values.ts";
 import { words } from "./words.ts";
-
-interface Values extends Omit<IssuerForm, "otherNumbers" | "keepsFor" | "width"> {
-  /** By their names. The law of the country says which there are, and an older one can have others. */
-  otherNumbers: Readonly<Record<string, string>>;
-  width: number | null;
-  keepsFor: number | null;
-  nextInvoice: number | null;
-  nextCredit: number | null;
-}
-
-const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "", country: "" };
-
-const valuesOf = (issuer: Issuer | undefined, timeZone: string): Values => ({
-  place: issuer?.place ?? nowhere,
-  legalName: issuer?.legalName ?? "",
-  legalForm: issuer?.legalForm ?? "",
-  timeZone: issuer?.timeZone ?? timeZone,
-  taxNumberName: issuer?.taxNumberName ?? "",
-  taxNumber: issuer?.taxNumber ?? "",
-  otherNumbers: Object.fromEntries(
-    issuer?.otherNumbers.map(({ name, number }) => [name, number]) ?? [],
-  ),
-  footer: issuer?.footer ?? "",
-  invoiceFormat: issuer?.invoiceFormat ?? "",
-  creditFormat: issuer?.creditFormat ?? "",
-  width: issuer?.width ?? 4,
-  yearStarts: issuer?.yearStarts ?? 1,
-  keepsFor: issuer?.keepsFor ?? null,
-  isMain: issuer?.isMain ?? false,
-  collects: issuer?.collects ?? [],
-  nextInvoice: issuer?.next.invoice.count ?? 1,
-  nextCredit: issuer?.next.credit_note.count ?? 1,
-});
-
-/** What the server takes. */
-const inputOf = ({
-  otherNumbers,
-  width,
-  keepsFor,
-  nextInvoice,
-  nextCredit,
-  ...values
-}: Values): Question<"invoices.preview"> => ({
-  issuer: {
-    ...values,
-    width: width ?? 0,
-    keepsFor: keepsFor ?? 0,
-    otherNumbers: Object.entries(otherNumbers).map(([name, number]) => ({ name, number })),
-  },
-  next: { invoice: nextInvoice, credit_note: nextCredit },
-});
 
 /** A business that isn't registered for the tax collects it nowhere, and has no number. */
 const needsNumber = ({ taxNumber }: Law, collects: readonly Collects[]) =>
@@ -114,21 +66,32 @@ interface IssuerPageProps {
   back: ComponentProps<typeof PageOfUi>["back"];
 }
 
-/** One business: its names and numbers, and beside them an invoice of it. */
+/** The form of one business, and beside it an invoice with what stands there now. */
 export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
   const hasRoom = usePreviewRoom();
   const [isLooking, setIsLooking] = useState(false);
-  const refresh = () =>
-    client.invalidateQueries({
-      predicate: ({ queryKey }) =>
-        String(queryKey[0]).startsWith("invoices.") || queryKey[0] === "attention.list",
-    });
-
+  /** Whose page opens after saving. A new one gets its ID then. */
+  const saved = useRef(issuer?.id);
   const { texts } = useUi();
   const { timeZone } = useSite();
+  const factsOf = useIssuerFacts();
+  const allFactsOf = (one: Issuer): readonly IssuerFact[] => {
+    const { identity, numbers, rest } = factsOf(one);
+    const { invoice, credit_note } = one.next;
+    return [
+      [text.nextInvoice, invoice.number],
+      [text.nextCredit, credit_note.number],
+      ...identity,
+      ...numbers,
+      ...rest,
+    ];
+  };
+  // What somebody has before them stays what they compare with, also when the page reads it again.
+  const [seen, setSeen] = useState(issuer);
+  const [isRefused, setIsRefused] = useState(false);
   const form = useForm<Values>({
     saved: valuesOf(issuer, timeZone),
     required: ["legalName", "invoiceFormat", "creditFormat", "width", "keepsFor", "timeZone"],
@@ -146,10 +109,30 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
     },
     save: (values) =>
       atFields(async () => {
-        await api.call("invoices.save_issuer", { id: issuer?.id ?? null, ...inputOf(values) });
-        await refresh();
+        try {
+          const { id } = await api.call("invoices.save_issuer", {
+            id: seen?.id ?? null,
+            ...(seen && { expected: { revision: seen.revision, next: seen.next } }),
+            ...inputOf(values),
+          });
+          saved.current = id;
+        } catch (error) {
+          if (error instanceof StaffRefusal && error.code === "condition") {
+            await refreshIssuers(client);
+            setIsRefused(true);
+          }
+          throw error;
+        }
+        await refreshIssuers(client);
       }),
   });
+  if (seen !== issuer && !form.hasChanges && !form.isSaving) setSeen(issuer);
+  const missed =
+    isRefused && seen && issuer ? changesBetween(allFactsOf(seen), allFactsOf(issuer)) : [];
+  const goOn = () => {
+    setSeen(issuer);
+    setIsRefused(false);
+  };
   const { values } = form;
   const { country } = values.place;
   const { data: law } = useQuery({ ...countryQuery(country), enabled: country !== "" });
@@ -190,43 +173,13 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
 
   return (
     <Page
-      title={issuer && others > 0 ? issuer.legalName : others > 0 ? text.newOne : text.title}
+      title={issuer ? text.editTitle(issuer.legalName) : others > 0 ? text.newOne : text.title}
       {...(back && { back })}
       facts={others === 0 || issuer?.isMain ? text.why : text.whyOther}
       actions={
         hasRoom
           ? []
           : [{ label: text.see, icon: <Eye aria-hidden />, onAction: () => setIsLooking(true) }]
-      }
-      more={
-        issuer
-          ? [
-              [
-                {
-                  label: text.add,
-                  icon: <Plus aria-hidden />,
-                  link: <Link to="/settings/invoices/new" />,
-                },
-              ],
-              [
-                {
-                  label: text.remove,
-                  onAction: async () => {
-                    await api.call("invoices.remove_issuer", { id: issuer.id });
-                    toast.success(text.removed(issuer.legalName));
-                    await navigate({ to: "/settings/invoices", ignoreBlocker: true });
-                    await refresh();
-                  },
-                  asks: {
-                    kind: "delete",
-                    question: text.removeTitle(issuer.legalName),
-                    consequence: others > 0 ? text.removeWhy : text.removeLast(shop !== null),
-                    confirm: text.removeConfirm,
-                  },
-                },
-              ],
-            ]
-          : []
       }
       saving={{
         done: text.saved,
@@ -246,8 +199,12 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
             needsPerson: { kind: "publish", consequence: text.issuesNow(waiting) },
           }),
         onSaved: () => {
-          if (others > 0)
-            navigate({ to: "/settings/invoices", ignoreBlocker: true }).catch(reportError);
+          const id = saved.current;
+          const link =
+            others > 0 && id
+              ? ({ to: "/settings/invoices/$id", params: { id } } as const)
+              : ({ to: "/settings/invoices" } as const);
+          navigate({ ...link, ignoreBlocker: true }).catch(reportError);
         },
       }}
       preview={hasRoom ? paper : null}
@@ -281,6 +238,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
           </>
         )}
       </Form>
+      <Clash changes={missed} onSeen={goOn} />
       <Dialog isOpen={isLooking} onOpenChange={setIsLooking} title={text.preview} isWide>
         {paper}
       </Dialog>

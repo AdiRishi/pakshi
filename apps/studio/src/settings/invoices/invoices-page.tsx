@@ -2,41 +2,44 @@ import { LinkList, Loaded, Mark, Page } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
 
+import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { NotFound } from "../../shell/not-found.tsx";
+import { useCountryName } from "../../shop/countries.ts";
 import { useBackToSettings } from "../back.tsx";
 import { ConfirmNumbers } from "./confirm-numbers.tsx";
-import { issuersQuery } from "./data.ts";
+import { issuersQuery, type Issuer } from "./data.ts";
 import { IssuerPage } from "./issuer-page.tsx";
+import { FormerIssuer, IssuerOverview } from "./overview.tsx";
 import { words } from "./words.ts";
 
-/** Who issues invoices. Mostly it is one business, and then its form is the page. */
+/** What waits is issued one after the other as soon as there is somebody. */
+const useIssuers = () =>
+  useQuery({
+    ...issuersQuery,
+    refetchInterval: ({ state: { data } }) => (data?.waiting && data.issuers.length ? 1500 : false),
+  });
+
+/** Who issues invoices. Mostly it is one business, and then it is the page. */
 export function InvoiceSettings() {
   const text = useWords(words);
   const back = useBackToSettings();
-  const query = useQuery({
-    ...issuersQuery,
-    // They are issued one after the other as soon as there is somebody.
-    refetchInterval: ({ state: { data } }) => (data?.waiting && data.issuers.length ? 1500 : false),
-  });
+  const countryName = useCountryName();
+  const query = useIssuers();
   const [only, ...others] = query.data?.issuers ?? [];
   if (query.data?.toConfirm.length)
     return <ConfirmNumbers issuers={query.data.toConfirm} back={back} />;
-  if (query.data && !others.length)
-    return (
-      <IssuerPage
-        key={only?.id}
-        issuer={only}
-        others={0}
-        waiting={query.data.waiting}
-        back={back}
-      />
-    );
+  if (query.data && !only)
+    return <IssuerPage others={0} waiting={query.data.waiting} back={back} />;
+  if (query.data && only && !others.length)
+    return <IssuerOverview issuer={only} others={0} waiting={query.data.waiting} back={back} />;
   return (
     <Page
       title={text.title}
       back={back}
+      facts={text.titleWhy}
       actions={
         others.length
           ? [
@@ -54,11 +57,15 @@ export function InvoiceSettings() {
           <div className="max-w-3xl">
             <LinkList
               label={text.title}
-              rows={issuers.map(({ id, legalName, next, isMain }) => ({
+              rows={issuers.map(({ id, legalName, next, isMain, place, ...issuer }) => ({
                 id,
                 label: legalName,
                 link: <Link to="/settings/invoices/$id" params={{ id }} />,
-                detail: text.next(next.invoice.number),
+                detail: [
+                  countryName(place.country),
+                  `${issuer.taxNumberName} ${issuer.taxNumber || text.noTaxNumber}`,
+                  text.next(next.invoice.number),
+                ].join(" · "),
                 end: isMain ? <Mark>{text.main}</Mark> : undefined,
               }))}
             />
@@ -87,22 +94,68 @@ export function NewIssuer() {
 export function OneIssuer() {
   const { id } = getRouteApi("/studio/settings/invoices/$id").useParams();
   const back = useBackToInvoices();
-  const query = useQuery(issuersQuery);
+  return (
+    <Issuing id={id}>
+      {(issuer, { others, waiting }) => (
+        <IssuerOverview key={id} issuer={issuer} others={others} waiting={waiting} back={back} />
+      )}
+    </Issuing>
+  );
+}
+
+export function EditIssuer() {
+  const { id } = getRouteApi("/studio/settings/invoices/$id/edit").useParams();
+  return (
+    <Issuing id={id}>
+      {(issuer, { others }) => (
+        <IssuerPage
+          key={id}
+          issuer={issuer}
+          others={others}
+          waiting={0}
+          back={{
+            label: issuer.legalName,
+            link: <Link to="/settings/invoices/$id" params={{ id }} />,
+          }}
+        />
+      )}
+    </Issuing>
+  );
+}
+
+interface IssuingProps {
+  id: string;
+  children: (
+    issuer: Issuer,
+    among: { readonly others: number; readonly waiting: number },
+  ) => ReactNode;
+}
+
+/** The page of a business that issues invoices now, or what it was if it issues no more. */
+function Issuing({ id, children }: IssuingProps) {
+  const query = useIssuers();
   return (
     <Loaded from={query}>
-      {({ issuers }) => {
+      {({ issuers, waiting }) => {
         const issuer = issuers.find((one) => one.id === id);
         return issuer ? (
-          <IssuerPage
-            key={id}
-            issuer={issuer}
-            others={issuers.length - 1}
-            waiting={0}
-            back={back}
-          />
+          children(issuer, { others: issuers.length - 1, waiting })
         ) : (
-          <NotFound />
+          <Former id={id} />
         );
+      }}
+    </Loaded>
+  );
+}
+
+function Former({ id }: { id: string }) {
+  const back = useBackToInvoices();
+  const query = useQuery(ask("invoices.issuer_history", { id }));
+  return (
+    <Loaded from={query}>
+      {(versions) => {
+        const last = versions.at(-1);
+        return last ? <FormerIssuer issuer={last} back={back} /> : <NotFound />;
       }}
     </Loaded>
   );

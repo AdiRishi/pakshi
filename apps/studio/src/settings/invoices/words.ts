@@ -10,6 +10,41 @@ export const words = inLanguages({
     next: (number: string) => `The next invoice is ${number}`,
     main: "Main",
 
+    titleWhy: "Whose name and tax number stand on invoices and credit notes.",
+    edit: "Edit",
+    editTitle: (name: string) => `Edit ${name}`,
+    issuing: "Issues invoices",
+    seeInvoices: "See its invoices",
+    onNew: "On new documents",
+    onNewWhy: "Documents that exist keep the details that they were issued with.",
+    noTaxNumber: "none",
+    numbersRule: "They go up by one and none is given twice.",
+    rules: "Tax and keeping",
+    collectsNowhere: "Nowhere, so nothing it sells has tax",
+    upTo: (amount: string) => `goods up to ${amount}`,
+    yearCount: (count: number) => (count === 1 ? "1 year" : `${count} years`),
+    paymentsToo: "Used for payments",
+    yes: "Yes",
+    no: "No",
+    beingIssued: (count: number) =>
+      count === 1 ? "1 invoice is being issued" : `${count} invoices are being issued`,
+    beingIssuedWhy: "They waited for this business and get the next numbers now.",
+    overTime: "Details over time",
+    overTimeWhy: "An invoice keeps the details that counted when the sale was made.",
+    began: "Began to issue invoices",
+    issuesAgain: "Issues invoices again",
+    changed: (labels: readonly string[]) => `Changed: ${labels.join(", ")}`,
+    beforeThat: (label: string, value: string) => `${label} was: ${value}`,
+    empty: "empty",
+    stopped: "Issues no more invoices",
+    stoppedWhy: "Its documents stay as they are, and a credit note for one still has its name.",
+    lastDetails: "Its last details",
+    clashTitle: "This changed while you were editing",
+    clashWhy:
+      "Nothing of yours is saved yet. This is what is there now. Look at it, and then save again.",
+    wasBefore: (value: string) => `You had: ${value}`,
+    clashGoOn: "Go on with my changes",
+
     waiting: (count: number) =>
       count === 1
         ? "1 invoice waits for the name of your business"
@@ -146,6 +181,44 @@ export const words = inLanguages({
     newOne: "Une autre entreprise",
     next: (number) => `La prochaine facture est ${number}`,
     main: "Principale",
+
+    titleWhy: "Le nom et le numéro fiscal qui figurent sur les factures et les avoirs.",
+    edit: "Modifier",
+    editTitle: (name) => `Modifier ${name}`,
+    issuing: "Émet des factures",
+    seeInvoices: "Voir ses factures",
+    onNew: "Sur les nouveaux documents",
+    onNewWhy: "Les documents qui existent gardent les informations de leur émission.",
+    noTaxNumber: "aucun",
+    numbersRule: "Ils augmentent de un et aucun n'est donné deux fois.",
+    rules: "Taxe et conservation",
+    collectsNowhere: "Nulle part, donc rien de ce qu'elle vend n'a de taxe",
+    upTo: (amount) => `articles jusqu'à ${amount}`,
+    yearCount: (count) => (count === 1 ? "1 an" : `${count} ans`),
+    paymentsToo: "Utilisée pour les paiements",
+    yes: "Oui",
+    no: "Non",
+    beingIssued: (count) =>
+      count === 1
+        ? "1 facture est en cours d'émission"
+        : `${count} factures sont en cours d'émission`,
+    beingIssuedWhy:
+      "Elles attendaient cette entreprise et reçoivent maintenant les prochains numéros.",
+    overTime: "Informations au fil du temps",
+    overTimeWhy: "Une facture garde les informations qui comptaient au moment de la vente.",
+    began: "A commencé à émettre des factures",
+    issuesAgain: "Émet de nouveau des factures",
+    changed: (labels) => `Modifié : ${labels.join(", ")}`,
+    beforeThat: (label, value) => `${label}, avant : ${value}`,
+    empty: "vide",
+    stopped: "N'émet plus de factures",
+    stoppedWhy: "Ses documents restent comme ils sont, et un avoir pour l'un d'eux porte son nom.",
+    lastDetails: "Ses dernières informations",
+    clashTitle: "Ceci a changé pendant que vous modifiiez",
+    clashWhy:
+      "Rien de vous n'est encore enregistré. Voici ce qui est là maintenant. Regardez, puis enregistrez de nouveau.",
+    wasBefore: (value) => `Vous aviez : ${value}`,
+    clashGoOn: "Continuer avec mes changements",
 
     waiting: (count) =>
       count === 1

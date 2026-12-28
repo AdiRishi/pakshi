@@ -5,6 +5,7 @@ import type { ComponentProps } from "react";
 import { api, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
+import { refreshIssuers } from "./data.ts";
 import { words } from "./words.ts";
 
 type ToConfirm = Answer<"invoices.issuers">["toConfirm"];
@@ -36,10 +37,7 @@ export function ConfirmNumbers({ issuers, back }: ConfirmNumbersProps) {
             credit_note: values[`${id} credit_note`] ?? 1,
           })),
         });
-        await client.invalidateQueries({
-          predicate: ({ queryKey }) =>
-            String(queryKey[0]).startsWith("invoices.") || queryKey[0] === "attention.list",
-        });
+        await refreshIssuers(client);
       }),
   });
   return (

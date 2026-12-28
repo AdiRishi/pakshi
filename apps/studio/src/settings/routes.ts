@@ -202,6 +202,12 @@ const oneIssuer = createRoute({
   component: lazyPage(() => import("./invoices/invoices-page.tsx"), "OneIssuer"),
 });
 
+const editIssuer = createRoute({
+  getParentRoute: () => invoices,
+  path: "$id/edit",
+  component: lazyPage(() => import("./invoices/invoices-page.tsx"), "EditIssuer"),
+});
+
 const tax = createRoute({
   getParentRoute: () => root,
   path: "tax",
@@ -324,7 +330,7 @@ export const settingsRoute = root.addChildren([
   index,
   connections,
   languages,
-  invoices.addChildren([issuers, newIssuer, oneIssuer]),
+  invoices.addChildren([issuers, newIssuer, oneIssuer, editIssuer]),
   ways.addChildren([allWays, cash]),
   tax.addChildren([taxPlaces, taxPlace.addChildren([taxRates, taxRate, newTaxKind])]),
   locations.addChildren([allLocations, newLocation, oneLocation]),
