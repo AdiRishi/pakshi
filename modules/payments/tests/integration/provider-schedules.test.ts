@@ -231,6 +231,20 @@ it("says on both pages that the month may be paid, and never names a charge in t
   expect(await page()).not.toContain(mayBePaid);
 });
 
+it("shows when access closed while the provider still processes the renewal", async () => {
+  const { site, bank, join } = await openScheduledSchool();
+  const { id } = await join();
+  bank.payments.set(april, { state: "processing" });
+  await site.advanceTo(april + 8 * day);
+
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect((await site.staff("money.membership", { id })).access).toEqual({
+    state: "closed",
+    until: april + 7 * day,
+    unlessPaid: false,
+  });
+});
+
 it("says that a charge is pending while the provider works on it, until it says how it went", async () => {
   const { site, asha, bank, join } = await openScheduledSchool();
   const { id, manageUrl } = await join();

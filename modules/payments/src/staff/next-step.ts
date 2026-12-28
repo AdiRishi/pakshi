@@ -79,5 +79,6 @@ export function accessOf(
   }
   if (bank.isOnItsWay) return open(null);
   if (!one.renews || one.replacedBy !== null || renewal.kind === "held") return open(one.paidUntil);
+  if (opensAccount) return openTo(periodOf(one));
   return open(endsUnpaid(one), true);
 }

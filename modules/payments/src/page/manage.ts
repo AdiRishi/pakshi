@@ -122,7 +122,7 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
     </p>
     ${one.times !== null && html`<p>${say("partsPaid", { paid: String(one.timesPaid), times: String(one.times) })}</p>`}
     ${one.pausedUntil !== null && html`<p>${say("onBreak", { day: date(one.pausedUntil) })}</p>`}
-    ${unpaid && trouble(unpaid)} ${isUnsettled && notice(say("mayBePaid"))}
+    ${unpaid && trouble(unpaid)}
     ${yield* Effect.forEach(due, (payment) =>
       Effect.map(
         payUrl(payment),
@@ -135,6 +135,7 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
       ),
     )}
     <section>
+      ${isUnsettled && notice(say("mayBePaid"))}
       ${
         renewal.kind === "stopping" || renewal.kind === "enrolling"
           ? html`<p>
