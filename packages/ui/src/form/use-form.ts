@@ -73,6 +73,8 @@ interface Draft<Values> {
   readonly before: Partial<Values>;
   /** An accepted save counts as stored until the page refreshes. */
   readonly sent?: { readonly values: Values; readonly over: Values };
+  /** Edits that may already be stored, even though the reply was lost. */
+  readonly unconfirmed?: Partial<Values>;
 }
 
 const isEmpty = <Value>(value: Value) =>
@@ -111,7 +113,7 @@ export function useForm<Values extends object>({
     // The page checks every section up front. A later section must send that exact snapshot.
     onSubmit: ({ meta }: { meta: () => Promise<void> }) => meta(),
   });
-  const { edits, before, sent } = useSelector(draft.store, (state) => state.values);
+  const { edits, before, sent, unconfirmed } = useSelector(draft.store, (state) => state.values);
   const isSaving = useSelector(draft.store, (state) => state.isSubmitting);
   const [refused, setRefused] = useState<Refused<Values> & { count: number }>({ count: 0 });
   const accepted = sent && isSame(sent.over, saved) ? sent : undefined;
@@ -121,14 +123,23 @@ export function useForm<Values extends object>({
   const currentValues = (): Values => ({ ...latest.read(), ...draft.state.values.edits });
   const required = typeof needed === "function" ? needed(values) : needed;
   const editCount = Object.keys(edits).length;
-  const changes = pick(edits, (name) => !isSame(edits[name], stored[name]));
+  const changes = pick(edits, (name) => {
+    if (!isSame(edits[name], stored[name])) return true;
+    if (!unconfirmed || !(name in unconfirmed)) return false;
+    // An undo still needs saving until the page shows a newer value for this field.
+    return isSame(before[name], stored[name]) && !isSame(unconfirmed[name], edits[name]);
+  });
 
   // Until the save settles, even the old value can be a new edit.
   useLayoutEffect(() => {
     if (!isSaving && (sent !== accepted || editCount !== Object.keys(changes).length)) {
-      draft.reset({ edits: changes, before, sent: accepted }, { keepDefaultValues: true });
+      const pending = unconfirmed && pick(unconfirmed, (name) => name in changes);
+      draft.reset(
+        { edits: changes, before, sent: accepted, unconfirmed: pending },
+        { keepDefaultValues: true },
+      );
     }
-  }, [draft, changes, before, sent, accepted, editCount, isSaving]);
+  }, [draft, changes, before, sent, accepted, editCount, isSaving, unconfirmed]);
 
   const findMistakes = () =>
     new Map([
@@ -206,6 +217,7 @@ export function useForm<Values extends object>({
           const why = await save(values, changes);
           if (why) return refuse(why);
         } catch (thrown) {
+          draft.setFieldValue("unconfirmed", (now) => ({ ...changes, ...now }));
           return refuse({ problem: explain(toError(thrown)) });
         }
         const now = draft.state.values.edits;
