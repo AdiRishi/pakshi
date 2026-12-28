@@ -1,6 +1,5 @@
 import { takeBack } from "../data/rewinds";
 import { endDeed } from "../deeds/note";
-import { olderThanCloudflare } from "../installation/write-down";
 import { lookForOwner } from "../people/owners";
 import { isRemoved } from "../people/removal";
 import { neverChecked } from "../people/studios";
@@ -16,6 +15,7 @@ import {
   saveFor,
   wantedOf,
 } from "./record";
+import { recordDiffers } from "./trouble";
 import { stopDeploymentsOf } from "./wanted";
 
 /** The operator gives it another Runtime. Visitors have the same build already, and nobody deployed. */
@@ -114,7 +114,7 @@ async function stopForOldRecord(
   }
   await saveFor(run, {
     ...noRun,
-    trouble: olderThanCloudflare,
+    trouble: recordDiffers,
     ...(hasDeployed && { refusedBuildId: wantedBuild.id }),
   });
 }

@@ -9,12 +9,10 @@ import { foundIn, limitTo, openPlatform } from "../platform";
 import { withdraw } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { wantedOf } from "../projects/record";
+import { missingOnCloudflare, recordDiffers, runtimeDiffers } from "../projects/trouble";
 import { site } from "../site";
 import { tellLimits } from "./limits";
-import { olderThanCloudflare, writeDown } from "./write-down";
-
-export const runtimeMismatch =
-  'The Runtime doesn\'t match the live release. Choose "Apply the site record" to deploy the recorded release again.';
+import { writeDown } from "./write-down";
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */
 async function compare() {
@@ -113,15 +111,9 @@ export async function markDifferences() {
     tellLimits(),
   ]);
   const troubles = new Map([
-    ...behind.map(({ id }) => [id, olderThanCloudflare] as const),
-    ...mismatched.map(({ id }) => [id, runtimeMismatch] as const),
-    ...missing.map(
-      ({ id, things }) =>
-        [
-          id,
-          `Something this site needs is missing on Cloudflare: ${things.join(", ")}. "Apply the site record" creates what is missing. It doesn't bring back lost data.`,
-        ] as const,
-    ),
+    ...behind.map(({ id }) => [id, recordDiffers] as const),
+    ...mismatched.map(({ id }) => [id, runtimeDiffers] as const),
+    ...missing.map(({ id, things }) => [id, missingOnCloudflare(things)] as const),
   ]);
   for (const { project, preview } of otherPreviews) await withdraw(project, preview);
   for (const { id, version, run, trouble: before } of records.values()) {

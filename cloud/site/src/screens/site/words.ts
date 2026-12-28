@@ -81,6 +81,12 @@ export const words = inLanguages({
     dontPublish: "Don't publish it",
     trouble: "Pakshi can't update this site now",
     troubleFor: "Ask an administrator to look at it.",
+    recordDiffers:
+      'This site\'s record doesn\'t match what Cloudflare has, so nothing was changed. That can happen after this console was restored from a backup. "Keep the live version" updates the record. "Apply the site record" changes the site.',
+    runtimeDiffers:
+      'The Runtime doesn\'t match the live release. Choose "Apply the site record" to deploy the recorded release again.',
+    missingOnCloudflare: (things: string) =>
+      `Something this site needs is missing on Cloudflare: ${things}. "Apply the site record" creates what is missing. It doesn't bring back lost data.`,
     keepLive: "Keep the live version",
     keepLiveAsk: (site: string) => `Keep the live version of ${site}?`,
     keepLiveWhy:
@@ -307,6 +313,12 @@ export const words = inLanguages({
     dontPublish: "Ne pas le publier",
     trouble: "Pakshi ne peut pas mettre à jour ce site maintenant",
     troubleFor: "Demandez à un administrateur de regarder.",
+    recordDiffers:
+      'La fiche de ce site ne correspond pas à ce qu\'il y a chez Cloudflare, donc rien n\'a été changé. Cela peut arriver quand cette console a été restaurée à partir d\'une sauvegarde. "Garder la version en ligne" met à jour la fiche. "Appliquer la fiche du site" modifie le site.',
+    runtimeDiffers:
+      'Le Runtime ne correspond pas à la version en ligne. Choisissez "Appliquer la fiche du site" pour déployer à nouveau la version de la fiche.',
+    missingOnCloudflare: (things) =>
+      `Il manque chez Cloudflare quelque chose dont ce site a besoin : ${things}. "Appliquer la fiche du site" crée ce qui manque. Les données perdues ne reviennent pas.`,
     keepLive: "Garder la version en ligne",
     keepLiveAsk: (site) => `Garder la version en ligne de ${site} ?`,
     keepLiveWhy:

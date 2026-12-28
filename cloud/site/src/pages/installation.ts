@@ -6,7 +6,7 @@ import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { deedAreas, kindsIn } from "../deeds/kinds";
 import { listDeeds } from "../deeds/list";
 import { limitAll, readLimits } from "../installation/limits";
-import { findDifferences, runtimeMismatch, writeDownAll } from "../installation/reconcile";
+import { findDifferences, writeDownAll } from "../installation/reconcile";
 import { tellLeads } from "../installation/restores";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, writeDown } from "../installation/write-down";
@@ -147,12 +147,12 @@ const one = { name: field.text() };
 export const keepLive = action({
   signedIn: true,
   input: one,
-  refusals,
+  refusals: { ...refusals, runtime_differs: "The Runtime doesn't match the live release." },
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
       const { id, name } = await openProjectFor(account, input.name, "administrator");
       const seen = foundIn(await openPlatform().findLive({ id, name }));
-      if (seen.mismatched) return refuse("refused", runtimeMismatch);
+      if (seen.mismatched) return refuse("runtime_differs");
       await writeDown({ id, name }, seen);
     }),
 });

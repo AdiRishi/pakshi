@@ -15,10 +15,12 @@ import { useState } from "react";
 import { useDeeds } from "../../deeds/words";
 import { readSites } from "../../pages/sites";
 import { siteStates } from "../../projects/states";
+import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { chosenIn, toAddress, toView } from "../frame/list-view";
 import { Page } from "../frame/page";
+import { words as siteWords } from "../site/words";
 import { LastAttempt, State } from "./state";
 import { words } from "./words";
 
@@ -27,6 +29,7 @@ type Row = Awaited<ReturnType<typeof readSites>>["items"][number];
 
 export function Sites() {
   const text = useWords(words);
+  const site = useWords(siteWords);
   const describe = useDeeds();
   const { momentInside } = useFormat();
   const { teams, hasTeams, waiting, isAdministrator } = useMe();
@@ -73,7 +76,7 @@ export function Sites() {
       onPhone: "below",
       cell: (row) => {
         const remarks = [
-          ...(row.why === null ? [] : [row.why]),
+          ...(row.why === null ? [] : [sayTrouble(row.why, site)]),
           ...(row.isRestoring ? [text.restoring] : []),
           ...(row.stoppedDomain === null ? [] : [text.stopped(row.stoppedDomain)]),
           ...(row.cantPay ? [text.cantPay] : []),

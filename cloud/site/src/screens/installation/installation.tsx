@@ -30,6 +30,7 @@ import {
   tellAll,
   tryVersion,
 } from "../../pages/installation";
+import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -90,6 +91,7 @@ export function Installation() {
 
 /** What waits for an administrator, and how much that is. */
 function useAttention() {
+  const site = useWords(siteWords);
   const text = useWords(words);
   const { momentInside } = useFormat();
   const { restores, versions, troubled } = route.useLoaderData();
@@ -166,7 +168,7 @@ function useAttention() {
             icon={<Wrench />}
             title={name}
             link={<Link to="/sites/$name" params={{ name }} />}
-            detail={trouble}
+            detail={sayTrouble(trouble, site)}
             state={{ tone: "bad", label: text.stuck }}
           />
         ))}
