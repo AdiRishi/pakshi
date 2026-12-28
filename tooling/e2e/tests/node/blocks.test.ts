@@ -451,7 +451,7 @@ it("quotes the complete address and takes payment when the courier is the only d
   await expect(page.getByText("Flat 5", { exact: true })).toBeVisible();
 }, 60_000);
 
-it("leads whoever has paid to the page of their order, which opens on another device too", async (context) => {
+async function postalCheckout(context: TestContext) {
   const { address, newPage, page, staff, variant, language } = await openShop(context, 1);
   const year = new Date().getUTCFullYear() + 1;
   await staff.call("stock.expect", {
@@ -485,13 +485,43 @@ it("leads whoever has paid to the page of their order, which opens on another de
     Postcode: "LS1 1AA",
   }))
     await page.getByLabel(label, { exact: true }).fill(text);
+  const order = page.getByRole("region", { name: "Your order" });
+  const pay = page.getByRole("button", { name: "Pay £39.95" });
+  await expect(order).toHaveAttribute("aria-busy", "false");
+  await expect(pay).toBeEnabled();
+  return { page, newPage, staff, postFor, year, order, pay };
+}
+
+it("asks the buyer to check a new price that arrives while pressing Pay", async (context) => {
+  const { page, pay, staff, postFor } = await postalCheckout(context);
+  await pay.hover();
+  await postFor(495);
+  // Pressing Pay commits the postcode. Let its quote arrive before releasing the button.
+  await page.mouse.down();
+  const updated = page.getByRole("button", { name: "Pay £40.95" });
+  await expect(updated).toBeVisible();
+  await page.mouse.up();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Something in your order has changed since you opened this page. Please look at it again.",
+  );
+  const payments = await staff.call("money.payments", { show: "all", search: null, cursor: null });
+  expect(payments.items).toEqual([]);
+  await updated.click();
+  await expect(page.getByText("Your order: £40.95")).toBeVisible();
+}, 60_000);
+
+it("leads whoever has paid to the page of their order, which opens on another device too", async (context) => {
+  const { page, newPage, year, order, pay, postFor } = await postalCheckout(context);
+  await page.getByLabel("Postcode", { exact: true }).press("Tab");
+  await expect(order).toHaveAttribute("aria-busy", "false");
+  await expect(pay).toBeEnabled();
   await expect(
     page.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
       exact: true,
     }),
   ).toBeVisible();
   await postFor(495);
-  await page.getByRole("button", { name: "Pay £39.95" }).click();
+  await pay.click();
   await expect(page.getByRole("alert")).toHaveText(
     "Something in your order has changed since you opened this page. Please look at it again.",
   );

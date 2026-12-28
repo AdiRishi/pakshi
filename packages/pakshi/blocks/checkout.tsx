@@ -81,20 +81,26 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   const [atDoor, setAtDoor] = useState(false);
   const cash = (atDoor || !now.online) && way?.cash;
   const payment = cash || way;
+  const seen = payment?.seen ?? "";
+  const [pressed, press] = useState<string>();
+  // Leaving the last address field can change the quote before the click.
+  const rememberOffer = () => press(seen);
   // Whoever could only collect it can write an address, and see whether somebody goes there.
   const hasAddress =
     (way && !way.collects) ||
     !!chosen.postcode ||
     (now.noDelivery !== null && now.noDelivery !== "not_in_country");
-  // The first answer says the same as the page.
-  const isLooking = pending && data !== undefined;
   return (
-    <div data-block="checkout" className="grid max-w-5xl items-start gap-10 lg:grid-cols-5">
+    <div
+      data-block="checkout"
+      className="grid max-w-5xl items-start gap-10 lg:grid-cols-5"
+      onSubmit={() => press(undefined)}
+    >
       <h1 className="m-0 text-3xl font-semibold lg:col-span-5">{words.title}</h1>
       <section
         className="grid gap-3 lg:order-last lg:col-span-2"
         aria-label={words.order}
-        aria-busy={isLooking}
+        aria-busy={pending}
       >
         {now.changes.map((change) => (
           <output key={change} className={notice}>
@@ -149,12 +155,6 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
           };
           return (
             <>
-              <input
-                type="hidden"
-                name={form.field("seen").name}
-                value={payment?.seen ?? ""}
-                readOnly
-              />
               <div className="grid gap-4">
                 <Input
                   {...input("email")}
@@ -313,7 +313,16 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                 </p>
               )}
               {way && (
-                <button disabled={form.pending} className={strong}>
+                <button
+                  disabled={form.pending}
+                  className={strong}
+                  name={form.field("seen").name}
+                  value={pressed ?? seen}
+                  onPointerDown={rememberOffer}
+                  onKeyDown={({ key, repeat }) => {
+                    if (!repeat && (key === " " || key === "Enter")) rememberOffer();
+                  }}
+                >
                   {cash
                     ? words.orderFor(cash.total.text)
                     : way.total.minorUnits
