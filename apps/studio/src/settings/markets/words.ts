@@ -25,7 +25,7 @@ export const words = inLanguages({
     payment: "Payment",
     states: {
       selling: "Selling",
-      partly: "In some countries",
+      partly: "In some places",
       not_selling: "Not selling yet",
       closed: "Closed",
     },
@@ -46,6 +46,7 @@ export const words = inLanguages({
     taxMissing: (countries: string) =>
       `You collect tax in ${countries}, and nobody has said how much. Nobody there can order.`,
     taxThere: "Every price includes the tax that you collect there.",
+    taxOnly: (places: string) => `You collect tax only in ${places}. Prices there include it.`,
     taxNone: "You collect no tax in these countries.",
     setTax: "Set the tax rate",
     paymentWorks: (currency: string) => `Buyers can pay online in ${currency}.`,
@@ -127,7 +128,7 @@ export const words = inLanguages({
     payment: "Paiement",
     states: {
       selling: "En vente",
-      partly: "Dans certains pays",
+      partly: "À certains endroits",
       not_selling: "Pas encore en vente",
       closed: "Fermé",
     },
@@ -149,6 +150,8 @@ export const words = inLanguages({
     taxMissing: (countries) =>
       `Vous percevez une taxe pour ${countries}, et personne n'a indiqué le taux. Personne ne peut y commander.`,
     taxThere: "Chaque prix comprend la taxe que vous y percevez.",
+    taxOnly: (places) =>
+      `Vous percevez une taxe seulement ici : ${places}. Les prix la comprennent.`,
     taxNone: "Vous ne percevez pas de taxe dans ces pays.",
     setTax: "Fixer le taux",
     paymentWorks: (currency) => `Les acheteurs peuvent payer en ligne en ${currency}.`,

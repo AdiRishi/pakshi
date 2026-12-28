@@ -35,6 +35,8 @@ export const taxNow = Effect.fnUntraced(function* (currency: string) {
   const on = from ? dayOf(yield* Clock.currentTimeMillis, from.timeZone) : "";
   return {
     issuer: from?.id ?? null,
+    /** Every place where the business collects tax. */
+    collects: from?.collects ?? [],
     of: (lines: readonly TaxedLine[], to: TaxPlace | null) => {
       const result = taxIn({
         from,

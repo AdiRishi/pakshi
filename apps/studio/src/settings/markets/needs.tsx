@@ -51,11 +51,17 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
   const { countries, priced, published, online, cash, currency } = market;
 
   const named = (wanted: readonly Market["countries"][number][]) =>
-    new Intl.ListFormat(language).format(wanted.map(({ country }) => countryName(country)));
+    list.format(wanted.map(({ country }) => countryName(country)));
   const reachedBy = (how: Market["countries"][number]["delivery"]) =>
     countries.filter(({ delivery }) => delivery === how);
   const [none, part, collect] = [reachedBy("none"), reachedBy("part"), reachedBy("collect")];
-  const untaxed = countries.filter(({ tax }) => tax === null);
+  const list = new Intl.ListFormat(language);
+  const regions = countries.flatMap((country) => country.regions);
+  const untaxedCountries = countries.filter(({ tax }) => tax === null);
+  const untaxed = [
+    ...untaxedCountries.map(({ country }) => ({ place: country, name: countryName(country) })),
+    ...regions.filter(({ tax }) => tax === null),
+  ];
   const [firstUntaxed] = untaxed;
   const noCountry = (some: readonly object[]) => some.length === countries.length;
 
@@ -115,13 +121,13 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
         </Need>
         <Need
           title={text.tax}
-          level={noCountry(untaxed) ? "missing" : untaxed.length ? "some" : "good"}
+          level={noCountry(untaxedCountries) ? "missing" : untaxed.length ? "some" : "good"}
           action={
             firstUntaxed && mayTax
               ? {
                   label: text.setTax,
                   link: (
-                    <Link to="/settings/tax/$place/rate" params={{ place: firstUntaxed.country }} />
+                    <Link to="/settings/tax/$place/rate" params={{ place: firstUntaxed.place }} />
                   ),
                 }
               : undefined
@@ -129,10 +135,12 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
           who={untaxed.length > 0 && !mayTax && text.askSettings}
         >
           {untaxed.length
-            ? text.taxMissing(named(untaxed))
+            ? text.taxMissing(list.format(untaxed.map(({ name }) => name)))
             : countries.some(({ tax }) => tax?.length)
               ? text.taxThere
-              : text.taxNone}
+              : regions.length
+                ? text.taxOnly(list.format(regions.map(({ name }) => name)))
+                : text.taxNone}
         </Need>
         <Need
           title={text.payment}

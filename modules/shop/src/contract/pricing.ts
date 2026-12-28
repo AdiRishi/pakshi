@@ -12,6 +12,10 @@ export const Market = Schema.Struct({
 });
 export type Market = typeof Market.Type;
 
+const IncludedTax = Schema.NullOr(
+  Schema.Array(Schema.Struct({ name: Schema.String, percent: Schema.Finite })),
+);
+
 /** Whether buyers in one country of a market can order. */
 const Reach = Schema.Struct({
   country: Schema.String,
@@ -21,7 +25,18 @@ const Reach = Schema.Struct({
    * What a price there includes, without any where the shop collects none. `null` if the shop collects
    * tax there and nobody has said how much, so that nobody can order.
    */
-  tax: Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.String, percent: Schema.Finite }))),
+  tax: IncludedTax,
+  /** Where the shop collects a tax of its own in the country, such as Washington. */
+  regions: Schema.Array(
+    Schema.Struct({
+      /** Whose rates count there, such as "US-WA". */
+      place: Schema.String,
+      /** In words, such as "Washington, United States". */
+      name: Schema.String,
+      tax: IncludedTax,
+    }),
+  ),
+  /** Whether buyers somewhere in it can order. */
   isServed: Schema.Boolean,
 });
 
@@ -29,7 +44,7 @@ const Readiness = Schema.Struct({
   ...Market.fields,
   /** Buyers can choose it. */
   isOpen: Schema.Boolean,
-  /** `partly` if buyers in some of its countries can't order. */
+  /** `partly` if buyers in some of its countries, or in a region without a tax rate, can't order. */
   state: Schema.Literals(["selling", "partly", "not_selling"]),
   /** How many published variants there are, and how many of them have a price in this market. */
   published: Schema.Int,

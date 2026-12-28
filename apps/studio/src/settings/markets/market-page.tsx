@@ -167,7 +167,11 @@ function MarketForm({ all, market }: MarketFormProps) {
         <ByCountry market={market} note={text.usualFixed} />
       ) : (
         <>
-          {market && market.countries.length > 1 && <ByCountry market={market} />}
+          {market &&
+            (market.countries.length > 1 ||
+              market.countries.some(({ regions }) => regions.length)) && (
+              <ByCountry market={market} />
+            )}
           <Form form={form}>
             <CountriesField
               label={text.countries}
@@ -209,10 +213,15 @@ function ByCountry({ market, note }: { market: Market; note?: string }) {
   const { number } = useFormat();
   const countryName = useCountryName();
   const tones = { all: "good", part: "waiting", collect: "waiting", none: "bad" } as const;
+  const taxOf = (tax: Market["countries"][number]["tax"]) => {
+    if (tax === null) return <Mark tone="bad">{text.noRate}</Mark>;
+    if (!tax.length) return text.noTax;
+    return tax.map(({ name, percent }) => text.rate(name, number(percent))).join(" + ");
+  };
   return (
     <Section title={text.byCountry} description={note}>
       <ul className="divide-border grid divide-y">
-        {market.countries.map(({ country, delivery, tax }) => (
+        {market.countries.map(({ country, delivery, tax, regions }) => (
           <li
             key={country}
             className="grid gap-x-4 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]"
@@ -224,13 +233,15 @@ function ByCountry({ market, note }: { market: Market; note?: string }) {
             </span>
             <span>
               <span className="sr-only">{text.tax}: </span>
-              {tax === null ? (
-                <Mark tone="bad">{text.noRate}</Mark>
-              ) : tax.length ? (
-                tax.map(({ name, percent }) => text.rate(name, number(percent))).join(" + ")
-              ) : (
-                text.noTax
+              {(!regions.length || tax === null || tax.length > 0) && (
+                <span className="block">{taxOf(tax)}</span>
               )}
+              {regions.map((region) => (
+                <span key={region.place} className="block">
+                  {taxOf(region.tax)}
+                  <span className="text-muted-foreground block">{region.name}</span>
+                </span>
+              ))}
             </span>
           </li>
         ))}
