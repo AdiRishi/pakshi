@@ -1,7 +1,7 @@
 import { inboxOf } from "@repo/definition/values";
 import { notFound } from "@tanstack/react-router";
 
-import { describeGrant, isOver } from "../command/logins";
+import { describeGrant, onlyWorking } from "../command/logins";
 import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
 import { describeInvitation } from "./invitations";
@@ -189,14 +189,12 @@ export async function openPerson(id: string) {
           : [],
       )
       .toSorted((a, b) => a.name.localeCompare(b.name)),
-    computers: logins
-      .filter(({ usedAt }) => !isOver(usedAt))
-      .map(({ id, computer, usedAt, grant }) => ({
-        id,
-        computer,
-        usedAt,
-        grant: describeGrant(grant),
-      })),
+    computers: (await onlyWorking(logins)).map(({ id, computer, usedAt, grant }) => ({
+      id,
+      computer,
+      usedAt,
+      grant: describeGrant(grant),
+    })),
     keys: keys.map(({ id, name, usedAt, project }) => ({
       id,
       name,

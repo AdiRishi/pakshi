@@ -15,7 +15,8 @@ import {
   openComputers,
   openProjectConnection,
 } from "../src/pages/frame";
-import { addMember, openTeam, takeOut } from "../src/pages/people";
+import { addMember, openTeam, setRole, takeOut } from "../src/pages/people";
+import { openPerson } from "../src/people/list";
 import { commandOf, invite, join, local, upload } from "./cloud";
 
 async function requestLogin(visitor: TestVisitor, project: string) {
@@ -44,6 +45,16 @@ async function connect(visitor: TestVisitor, project: string, access?: ProjectGr
   const login = await request.finish(code.value, project);
   return { grant: login.grant, ask: commandOf(await local.visitor(), login.token) };
 }
+
+/** The computers that somebody sees on their account, and an administrator on their page. */
+async function computersOf(visitor: TestVisitor) {
+  const names = (computers: readonly { readonly computer: string }[]) =>
+    computers.map(({ computer }) => computer).toSorted();
+  const own = await visitor.run(() => openComputers());
+  const person = await visitor.run(() => openPerson(visitor.accountId ?? ""));
+  return { account: names(own.computers), person: names(person.computers) };
+}
+const only = (...computers: readonly string[]) => ({ account: computers, person: computers });
 
 it("lets a default login review and end builds only on its project without changing production", async () => {
   const tea = await invite("tea");
@@ -157,11 +168,14 @@ it("ends outstanding approvals and logins even when a project moves back to the 
   const code = await pending.approve("production");
   if (!code.ok) throw new Error(code.message);
   const login = await connect(visitor, params.project, "production");
+  expect(await computersOf(visitor)).toEqual(only("Workshop", "a laptop", "jasmine's laptop"));
   const move = (team: string) =>
     ask((cloud) => cloud.transfer.start({ params, payload: { team } }));
   expect((await move("Team of orchard")).hasMoved).toBe(true);
   await expect(login.ask((cloud) => cloud.project.status({ params }))).rejects.toThrow(LoginNeeded);
+  expect(await computersOf(visitor)).toEqual(only("a laptop", "jasmine's laptop"));
   expect((await move("Team of jasmine")).hasMoved).toBe(true);
+  expect(await computersOf(visitor)).toEqual(only("a laptop", "jasmine's laptop"));
   expect((await review.approve()).ok).toBe(false);
   await expect(pending.finish(code.value, params.project)).rejects.toThrow(Refused);
   await expect(login.ask((cloud) => cloud.account.projects())).rejects.toThrow(LoginNeeded);
@@ -177,11 +191,19 @@ it("does not restore a project login when a former member rejoins", async () => 
   const { members } = await visitor.run(() => openTeam({ id: team }));
   const member = members.find((one) => one.email === email);
   if (!member) throw new Error("Missing team member");
+  // Another role in the same team ends no login, so the pages still show it.
+  for (const role of ["lead", "developer"] as const) {
+    await visitor.run(() => setRole({ team, id: member.id, role }));
+    expect(await login.ask((cloud) => cloud.account.me())).toMatchObject({ email });
+    expect(await computersOf(developer.visitor)).toEqual(only("Workshop", "a laptop"));
+  }
   expect((await visitor.run(() => takeOut({ team, id: member.id }))).ok).toBe(true);
   const me = () => login.ask((cloud) => cloud.account.me());
   await expect(me()).rejects.toThrow(LoginNeeded);
+  expect(await computersOf(developer.visitor)).toEqual(only("a laptop"));
   expect((await visitor.run(() => addMember({ team, email, role: "developer" }))).ok).toBe(true);
   await expect(me()).rejects.toThrow(LoginNeeded);
+  expect(await computersOf(developer.visitor)).toEqual(only("a laptop"));
   expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([
     { name: "verbena-site" },
   ]);
