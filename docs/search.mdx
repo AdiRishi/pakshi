@@ -43,7 +43,7 @@ Search looks in published content and singles with a path. Choose fields with wo
 
 Use `site.search.find("WH-1000XM5", { exact: true })` for a complete code in its own text field or an entry ID. Case and punctuation matter. To filter by another field, name one collection, as in `site.search.find("harbour", { in: ["stories"], where: { title: "Port closures" } })`. This uses the same filters as [ordinary reads](./records.mdx).
 
-For related articles use `site.search.like({ stories: id }, { limit: 3 })`. Results come best first. The default limit is 10 and the maximum is 20.
+For related articles use `site.search.like({ stories: id }, { limit: 3 })`. Results come best first. The default limit is 10 and the maximum is 20. Calling `like` on every page view can incur [AI Search query charges](https://developers.cloudflare.com/ai-search/platform/limits-pricing/) on a live site.
 
 Word matches change when staff publish. Development and isolated previews use local search. On a live site, Cloudflare AI Search also ranks public passages by meaning. New text can take minutes to appear in those results. Pakshi checks every match against the current publication and the reader's access.
 
