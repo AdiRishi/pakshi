@@ -1,23 +1,14 @@
-import { isSameEverywhere } from "@repo/definition";
 import type { LinkProps } from "@tanstack/react-router";
 
 import { useWords } from "../i18n/words.ts";
 import { usePageContext, type PageContext } from "../shell/menu.tsx";
-import type { Site } from "../shell/site.ts";
 import { words } from "./words.ts";
-
-/** The content that says something else in each language. */
-export const translatedIn = ({ collections }: Pick<Site, "collections">) =>
-  collections.filter(
-    (one) => (one.made === "content" || one.made === "single") && !isSameEverywhere(one),
-  );
 
 /** Who may open which page of Settings, in the order of its index. */
 export const isPageHere = {
   invoices: ({ site, can }: PageContext) => site.invoices && can("settings.edit"),
   connections: ({ can }: PageContext) => can("settings.edit"),
-  languages: ({ site, can }: PageContext) =>
-    site.languages.length > 1 && can("website.read") && translatedIn(site).length > 0,
+  languages: ({ opens }: PageContext) => opens("translations"),
   delivery: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   ways: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   tax: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),

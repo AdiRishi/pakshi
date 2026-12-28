@@ -1,4 +1,4 @@
-import { LinkList, Mark, Page, useFormat, useUi } from "@repo/ui";
+import { LinkList, Mark, Page, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -14,7 +14,6 @@ import { toneOfEmails } from "./connections-page.tsx";
 import { deliveriesQuery } from "./delivery/data.ts";
 import { usePriceText } from "./delivery/use-price-text.ts";
 import { issuersQuery } from "./invoices/data.ts";
-import { useMissing } from "./languages-page.tsx";
 import { useSettingsPages } from "./pages.ts";
 import { taxPlacesQuery } from "./tax/data.ts";
 import { useRateText } from "./tax/rate-text.ts";
@@ -37,7 +36,7 @@ export function SettingsPage() {
   const has = (wanted: string) => pages.some(({ page }) => page === wanted);
   const lines: Record<(typeof pages)[number]["page"], Line> = {
     connections: useConnections(has("connections")),
-    languages: useLanguages(has("languages")),
+    languages: useLanguages(),
     invoices: useInvoices(has("invoices")),
     delivery: useDelivery(has("delivery")),
     ways: useWays(has("ways")),
@@ -104,18 +103,11 @@ function useConnections(enabled: boolean): Line {
   };
 }
 
-function useLanguages(enabled: boolean): Line {
-  const { notThere } = useWords(words);
+function useLanguages(): Line {
   const { language } = useUi();
-  const { number } = useFormat();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
-  const { missing } = useMissing(enabled);
-  const count = missing?.reduce((sum, one) => sum + one.count, 0) ?? 0;
-  return {
-    detail: new Intl.ListFormat(language).format(languages.map(languageName)),
-    end: count ? <Mark tone="waiting">{notThere(count, number(count))}</Mark> : undefined,
-  };
+  return { detail: new Intl.ListFormat(language).format(languages.map(languageName)) };
 }
 
 function useInvoices(enabled: boolean): Line {

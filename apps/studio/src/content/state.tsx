@@ -19,7 +19,10 @@ export function EntryMark({ state, collection }: EntryMarkProps) {
   const { momentInside } = useFormat();
   const [tone, said]: [Tone, string] = (() => {
     if (state?.problem) return ["bad", text.isStopped];
-    if (state?.scheduled) return ["waiting", text.isPlanned(momentInside(state.scheduled.at))];
+    if (state?.scheduled) {
+      const { at, isOld } = state.scheduled;
+      return ["waiting", (isOld ? text.isPlannedOld : text.isPlanned)(momentInside(at))];
+    }
     if (state?.review?.kind === "asked") return ["waiting", text.isAsked];
     if (state?.review) return ["waiting", text.isSentBack];
     if (!state?.published.length) return ["neutral", text.isDraft];

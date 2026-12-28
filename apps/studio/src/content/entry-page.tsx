@@ -26,52 +26,48 @@ import { useExplain } from "../errors.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { Described } from "../fields/files.tsx";
-import type { Values } from "../fields/values.ts";
+import { isBlank, type Values } from "../fields/values.ts";
 import { backToList } from "../lists/way.ts";
 import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
-import { Clashes } from "../saving/clashes.tsx";
 import { isSame } from "../saving/merge.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
 import { Addresses } from "./addresses.tsx";
-import { entryQuery } from "./data.ts";
-import {
-  changedKeys,
-  Differences,
-  useKeyName,
-  useSharingFields,
-  withAddresses,
-} from "./differences.tsx";
-import { isGone, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
+import { entryQuery, openEntryQuery } from "./data.ts";
+import { Differences } from "./differences.tsx";
+import { DraftClashes, DraftNotices, News } from "./draft-notices.tsx";
+import { isGone, partsOf, seoKey, shared, type Draft, type Opened, type Seo } from "./draft.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
 import { Languages } from "./languages.tsx";
-import { languagesToOffer, standingOf } from "./online.ts";
 import { OtherLanguage } from "./other-language.tsx";
 import { PagePreview } from "./page-preview.tsx";
-import { fieldAt, namesIn } from "./parted.ts";
+import { namesIn } from "./parted.ts";
 import { placeOf } from "./pressed.ts";
 import { PublicationNotices } from "./publication-notices.tsx";
-import { PublishDialog } from "./publish-dialog.tsx";
 import { RepeatEntry } from "./repeat-entry.tsx";
 import { SendBackDialog } from "./send-back.tsx";
 import { Sharing } from "./sharing.tsx";
 import { EntryMark } from "./state.tsx";
 import { useTree } from "./tree.tsx";
-import { useDraft } from "./use-draft.ts";
+import { useDecision } from "./use-decision.tsx";
 import { useEntryMenu } from "./use-entry-menu.tsx";
+import { useEntry } from "./use-entry.ts";
 import { useEditorWords } from "./use-list-words.ts";
-import { useOnline, versionsQuery } from "./use-online.ts";
-import { NotSaved, useSteps, type Step } from "./use-publish.ts";
-import { Versions } from "./versions.tsx";
+import { NotSaved, type Step } from "./use-publish.ts";
 import { WhenDialog } from "./when-dialog.tsx";
+import { WhereItStands } from "./where-it-stands.tsx";
 
 interface EntryPageProps {
   collection: string;
   id: string;
   /** Nobody has saved it yet, as far as the address knows. */
   isNew: boolean;
+  /** What the address asks for: the language to write in, and one to have in view. */
+  language?: string | undefined;
+  beside?: string | undefined;
 }
 
 /** One entry at a time. Without the key, the text of one could be saved into the next. */
@@ -79,17 +75,9 @@ export const EntryPage = (props: EntryPageProps) => (
   <OpenEntry key={`${props.collection} ${props.id}`} {...props} />
 );
 
-function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
+function OpenEntry({ collection: name, id, isNew, language, beside }: EntryPageProps) {
   const collection = useCollection(name);
-  // A colleague can change it, plan it, send it back or delete it while it is open.
-  const query = useQuery({
-    ...entryQuery(name, id),
-    staleTime: 0,
-    // It opens as it is now, and not as this person saw it an hour ago.
-    gcTime: 0,
-    refetchInterval: 20_000,
-    enabled: collection !== undefined,
-  });
+  const query = useQuery({ ...openEntryQuery(name, id), enabled: collection !== undefined });
   const isMissing = query.error instanceof StaffRefusal && query.error.code === "not_found";
   // The page stays the same when a new entry is saved for the first time.
   const [isEmpty, setIsEmpty] = useState(false);
@@ -105,6 +93,8 @@ function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
           opened={query.data}
           isNew={isNew}
           isDeleted={isMissing}
+          language={language}
+          beside={beside}
         />
       </Described>
     );
@@ -125,7 +115,7 @@ function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
   );
 }
 
-interface EntryProps {
+interface EntryProps extends Pick<EntryPageProps, "language" | "beside"> {
   collection: Collection;
   id: string;
   opened: Opened | undefined;
@@ -134,21 +124,11 @@ interface EntryProps {
   isDeleted: boolean;
 }
 
-type Asked =
-  | "publish"
-  | "schedule"
-  | "ask_review"
-  | "send_back"
-  | "versions"
-  | "repeat"
-  | "offline"
-  | "date"
-  | "news"
-  | "changes";
+type Asked = "send_back" | "repeat" | "offline" | "date" | "news" | "changes";
 
 const noSeo: Seo = { title: null, description: null, image: null };
 
-function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
+function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, beside }: EntryProps) {
   const text = useEditorWords(collection.name);
   const { momentInside } = useFormat();
   const { languages } = useSite();
@@ -156,12 +136,14 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const describe = useDescribe();
   const explain = useExplain();
   const languageName = useSiteLanguageName();
+  const names = usePageNames();
   const hasPreviewRoom = usePreviewRoom();
   const formId = useId();
   const { name, fields, path, label, made, can } = collection;
-  const entry = { collection: name, id };
-  const [language, setLanguage] = useState<string>(languages[0]);
-  const [otherLanguage, setOtherLanguage] = useState<string>();
+  const [language, setLanguage] = useState<string>(
+    languages.find((one) => one === wanted) ?? languages[0],
+  );
+  const [otherLanguage, setOtherLanguage] = useState(languages.find((one) => one === beside));
   const [asked, setAsked] = useState<Asked>();
   const [reached, setReached] = useState<Editing["reached"]>();
   const [tries, setTries] = useState(0);
@@ -169,38 +151,18 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const [refused, setRefused] = useState<{ readonly why: StaffRefusal; readonly values: Values }>();
   const [isSending, setIsSending] = useState(false);
 
-  const editing = useDraft({ collection, id, opened, isNew });
-  const { draft, saved, edits, state, error, clash, news, step, isSaving } = editing;
+  const open = useEntry({ collection, id, opened, isNew, language });
+  const { entry, draft, state, error, isSaving, runStep } = open;
+  const { title, now, values, titles, online, nowSeen, complete, changed, standing } = open;
   const isLost = state !== null && (isDeleted || isGone(error));
-  const runStep = useSteps(draft, entry);
-  const now = { ...saved, ...edits };
   const problems = problemsOf(refused?.why, ({ field, language: where }) => {
     const keys = [`${shared}/${field}`, `${where ?? languages[0]}/${field}`];
     return keys.every((key) => isSame(now[key], refused?.values[key]));
   });
-  const standing = (one: string) =>
-    standingOf(one, state, (language) =>
-      Object.entries(edits).some(
-        ([key, value]) => partsOf(key).language === language && !isSame(value, saved[key]),
-      ),
-    );
   /** Otherwise only the texts for search engines differ. */
   const asksLanguage = languages.length > 1 && !isSameEverywhere(collection);
 
-  const values = valuesIn(fields, now, language);
   const tree = useTree({ fields, values, opened, language });
-  const titles = opened?.titles ?? [];
-  const { title: named } = collection;
-  const ownTitle =
-    named !== null && fields[named] && describe(fields[named], values[named], titles);
-  const title = made === "single" ? label : ownTitle || (state ? text.untitled : text.newIn(label));
-
-  const online = useOnline(entry, fields, state);
-  const complete = (all: Values) => withAddresses(fields, all, opened?.addresses ?? []);
-  const nowSeen = complete(now);
-  const changed = online ? changedKeys(fields, complete(online.values), nowSeen) : [];
-  const nameOfKey = useKeyName(fields);
-  const sharing = useSharingFields();
   const isOnline = Boolean(state?.published.length);
   const published = state?.published.find((one) => one.language === language);
   const isEdited = draft.isUnsaved || !published || Boolean(state?.changed.length);
@@ -216,6 +178,14 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     placeholderData: keepPreviousData,
   });
 
+  const isTranslating = languages.some((one) => one === beside);
+  // Whoever comes to translate starts at the first thing that is missing.
+  const [isArriving, setIsArriving] = useState(isTranslating);
+  if (isArriving && unfinished) {
+    setIsArriving(false);
+    if (unfinished.paths[0] !== undefined) setReached({ path: unfinished.paths[0] });
+  }
+
   function reach(place: string | undefined) {
     if (place !== undefined) setReached({ path: place });
   }
@@ -228,10 +198,6 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     (written ?? field?.querySelector("button"))?.focus({ preventScroll: true });
   }, [reached]);
 
-  /** What a colleague changed is looked at first, before it goes online. */
-  const askTo = (next: Asked) =>
-    setAsked(news && (next === "publish" || next === "schedule") ? "news" : next);
-
   /** Runs a step, and shows on the page what is in its way. Anything else is for whoever asked. */
   async function run(step: Step) {
     setIsSending(true);
@@ -241,12 +207,6 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
       return true;
     } catch (problem) {
       if (problem instanceof NotSaved) return false;
-      if (problem instanceof StaffRefusal && problem.code === "condition") {
-        // The page has what a colleague did now, and says what to look at.
-        const { news: changes, step: taken } = draft.read();
-        if (!changes && !taken) toast.error(explain(problem));
-        return false;
-      }
       if (!(problem instanceof StaffRefusal) || !problem.problems.length) throw problem;
       setRefused({ why: problem, values: now });
       setTries((count) => count + 1);
@@ -259,13 +219,22 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     }
   }
 
-  function putBack(keys: readonly string[], from: Values) {
-    for (const key of keys) draft.putBack(key, from);
-  }
+  const { decide, readDraft, question } = useDecision({
+    collection,
+    open,
+    language,
+    also: hasNumbers ? numbers.says.savedFirst : undefined,
+    onStep: async (step) => {
+      // They count at once anyway, and nothing goes online with a number that is refused.
+      if (step.kind === "publish" && hasNumbers && !(await numbers.save())) return false;
+      return run(step);
+    },
+    onSeeNews: () => setAsked("news"),
+  });
+
   async function restore(number: number) {
     await runStep({ kind: "restore", number });
     toast.success(text.isBack);
-    setAsked(undefined);
   }
   async function bringBack() {
     await api.call("content.bring_back", entry);
@@ -275,18 +244,24 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     toast.success(text.isBack);
   }
   async function discard() {
-    if (!online) return;
-    await runStep({ kind: "restore", number: online.number });
-    const [kept] = await client.query({ ...versionsQuery(entry), staleTime: 0 });
+    const { undo } = await runStep({ kind: "discard" });
     toast.success(text.isDiscarded, {
-      ...(kept &&
-        !kept.isPublished && {
-          action: { label: text.undo, onAction: () => restore(kept.number) },
-        }),
+      ...(undo !== undefined && {
+        action: { label: text.undo, onAction: () => restore(undo) },
+      }),
     });
   }
 
   const review = state?.review;
+  /** Translations that somebody has begun and visitors don't see in any version. */
+  const unpublished = languages.filter(
+    (one) =>
+      !state?.published.some((live) => live.language === one) &&
+      Object.entries(now).some(([key, value]) => {
+        const { language: where, name: field } = partsOf(key);
+        return where === one && field !== "" && !isBlank(value);
+      }),
+  );
   const isWritten = made === "single" || state !== null || draft.isUnsaved;
   const canSend =
     !isLost && isEdited && isWritten && (can.publish || (can.change && review?.kind !== "asked"));
@@ -320,7 +295,9 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               asks: {
                 kind: "delete",
                 question: text.discardTitle,
-                consequence: text.discardWhy,
+                consequence: unpublished.length
+                  ? `${text.discardWhy} ${text.discardKeeps(unpublished.map(languageName))}`
+                  : text.discardWhy,
                 confirm: text.discardConfirm,
               },
             }
@@ -336,13 +313,10 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     state,
     canRepeat: made === "content" && can.create && datesIn(fields, values).length > 0,
     runStep,
-    onOpen: askTo,
+    onSchedule: () => decide("schedule"),
+    language,
+    onOpen: setAsked,
   });
-  const usual = asksLanguage ? languagesToOffer(collection, languages, language) : languages;
-  const offered = review?.kind === "asked" ? review.languages : usual;
-
-  const recent = asked === "news" ? news : null;
-  const before = recent?.before ?? (asked === "changes" ? online?.values : undefined);
 
   const place: Editing = {
     collection: name,
@@ -379,13 +353,22 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   return (
     <Page
       title={title}
-      {...(made === "content" && {
-        back: {
-          label,
-          link: (
-            <Link to="/content/$collection" params={{ collection: name }} {...backToList(name)} />
-          ),
-        },
+      {...((made === "content" || isTranslating) && {
+        back: isTranslating
+          ? {
+              label: names.translations,
+              link: <Link to="/translations" search={{ language: wanted }} />,
+            }
+          : {
+              label,
+              link: (
+                <Link
+                  to="/content/$collection"
+                  params={{ collection: name }}
+                  {...backToList(name)}
+                />
+              ),
+            },
       })}
       state={<EntryMark state={state} collection={name} />}
       facts={
@@ -440,13 +423,17 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           {state && (
             <PublicationNotices
               collection={collection}
+              id={id}
               state={state}
               asksLanguage={asksLanguage}
               runStep={runStep}
+              planShares={open.planShares}
               onSendBack={() => setAsked("send_back")}
               onTakeAlong={async ({ at, languages: chosen }) => {
-                if (news) setAsked("news");
-                else if (await run({ kind: "schedule", languages: chosen, at }))
+                const current = await readDraft();
+                if (!current) return;
+                const { draftRevision } = current;
+                if (await run({ kind: "schedule", languages: chosen, at, draftRevision }))
                   toast.success(text.isTakenAlong);
               }}
             />
@@ -460,42 +447,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               {can.delete ? text.isDeletedWhy : text.isDeletedCopy}
             </Notice>
           )}
-          {step && !isLost && (
-            <Notice
-              title={
-                step.did === "due" || step.did === "over"
-                  ? text.byTime[step.did]
-                  : text.steps[step.did](step.by ?? text.somebody)
-              }
-              actions={[{ label: text.gotIt, onAction: draft.dismissStep }]}
-            >
-              {null}
-            </Notice>
-          )}
-          {news && !isLost && (
-            <Notice
-              tone="waiting"
-              title={text.news(news.by ?? text.byCode)}
-              actions={[{ label: text.seeNews, onAction: () => setAsked("news") }]}
-            >
-              {can.publish ? text.newsWhy : null}
-            </Notice>
-          )}
-          {error && !isLost && (
-            <Notice
-              tone="bad"
-              title={text.failed}
-              actions={[
-                {
-                  label: text.retry,
-                  onAction: async () => {
-                    await draft.save();
-                  },
-                },
-              ]}
-            >
-              {explain(error)} {text.failedWhy}
-            </Notice>
+          {!isLost && (
+            <DraftNotices collection={collection} open={open} onSeeNews={() => setAsked("news")} />
           )}
           {numbers.error && <Notice tone="bad">{explain(numbers.error)}</Notice>}
           {problems.length > 0 && <Notice tone="bad">{text.unfinished(problems.length)}</Notice>}
@@ -505,20 +458,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             </div>
           )}
         </div>
-        {clash && (
-          <Clashes
-            by={clash.by}
-            clashes={clash.keys.map((key) => ({
-              key,
-              label: nameOfKey(key),
-              field: fieldAt(fields, key) ?? sharing,
-            }))}
-            mine={edits}
-            theirs={saved}
-            titles={titles}
-            onChoose={draft.choose}
-          />
-        )}
+        <DraftClashes collection={collection} open={open} />
         {opened && opened.actions.length > 0 && (
           <Actions
             collection={collection}
@@ -545,7 +485,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
                 await numbers.save();
                 return false;
               }
-              askTo(can.publish ? "publish" : "ask_review");
+              await decide(can.publish ? "publish" : "ask_review");
               // The question says how it went.
               return false;
             },
@@ -562,6 +502,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               other={{ language: otherLanguage, onChange: setOtherLanguage }}
             />
           )}
+          {state && <WhereItStands entry={entry} state={state} language={language} />}
           {unfinished && unfinished.missing.length > 0 && problems.length === 0 && (
             <div className="text-muted-foreground">
               <p>{asksLanguage ? text.missingIn(languageName(language)) : text.missing}</p>
@@ -628,27 +569,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           onClose={() => setAsked(undefined)}
         />
       )}
-      {(asked === "publish" || asked === "schedule" || asked === "ask_review") && (
-        <PublishDialog
-          kind={asked}
-          title={title}
-          state={state}
-          entry={entry}
-          languages={offered}
-          asksLanguages={asksLanguage}
-          standingOf={standing}
-          changed={changed.map(nameOfKey)}
-          also={asked === "publish" && hasNumbers ? numbers.says.savedFirst : undefined}
-          onStep={async (step) => {
-            // They count at once anyway, and nothing goes online with a number that is refused.
-            if (step.kind === "publish" && hasNumbers && !(await numbers.save())) return;
-            if (!(await run(step))) return;
-            if (step.kind === "schedule") toast.success(text.isPlanned(momentInside(step.at)));
-            else toast.success(step.kind === "publish" ? text.isOnline : text.isAsked);
-          }}
-          onClose={() => setAsked(undefined)}
-        />
-      )}
+      {question}
       {state && (asked === "offline" || asked === "date") && (
         <WhenDialog
           asks={asked}
@@ -674,37 +595,24 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           onClose={() => setAsked(undefined)}
         />
       )}
-      {asked === "versions" && (
-        <Versions
-          entry={entry}
-          fields={fields}
-          now={nowSeen}
-          complete={complete}
-          canChange={can.change}
-          onPutBack={putBack}
-          onRestore={restore}
-          onClose={() => setAsked(undefined)}
-        />
+      {asked === "news" && (
+        <News collection={collection} open={open} onClose={() => setAsked(undefined)} />
       )}
-      {before && (
+      {asked === "changes" && online && (
         <SidePanel
           isOpen
           isWide
-          onOpenChange={() => {
-            if (recent) draft.look();
-            setAsked(undefined);
-          }}
-          title={recent ? text.newsTitle(recent.by ?? text.byCode) : text.changedTitle}
-          description={recent ? text.newsLook : text.changedWhy}
+          onOpenChange={() => setAsked(undefined)}
+          title={text.changedTitle}
+          description={text.changedWhy}
         >
           <Differences
             fields={fields}
-            before={complete(before)}
+            before={complete(online.values)}
             now={nowSeen}
-            titles={recent ? titles : [...(online?.titles ?? []), ...titles]}
-            beforeName={recent ? text.before : text.online}
-            canPutBack={can.change}
-            onPutBack={(key) => draft.putBack(key, before)}
+            titles={[...online.titles, ...titles]}
+            beforeName={text.online}
+            onPutBack={can.change ? (key) => draft.putBack(key, online.values) : undefined}
           />
         </SidePanel>
       )}
@@ -718,7 +626,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
 
 /** Shows the draft in a tab of its own, for a window without room beside the fields. */
 async function openDraft(
-  draft: ReturnType<typeof useDraft>["draft"],
+  draft: Draft,
   entry: { collection: string; id: string; language: string },
 ) {
   // It has to open while the person's press still counts, and gets its address later.

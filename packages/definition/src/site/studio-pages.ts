@@ -1,3 +1,4 @@
+import { isSameEverywhere } from "../fields/translated.ts";
 import type { Permission, StarterRole } from "./permissions.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site.ts";
 
@@ -10,8 +11,10 @@ export const studioPages = [
   "codes",
   "people",
   "payments",
+  "content",
   "media",
   "menus",
+  "translations",
   "oldAddresses",
   "visits",
 ] as const;
@@ -26,8 +29,10 @@ const about = {
   codes: ["shop", "prices.edit"],
   people: ["accounts or shop", "people.read"],
   payments: ["payments", "payments.read"],
+  content: ["content", null],
   media: ["content", null],
   menus: ["menus", "website.read"],
+  translations: ["content in several languages", "website.read"],
   oldAddresses: ["content with a path", null],
   visits: ["website", null],
 } as const satisfies {
@@ -40,10 +45,10 @@ interface Seen {
   readonly payments?: object | boolean | undefined;
   readonly shop?: object | null | undefined;
   readonly menus?: object | undefined;
-  readonly collections: readonly {
-    readonly made: CollectionDefinition["made"];
-    readonly path?: string | null | undefined;
-  }[];
+  readonly languages: readonly string[];
+  readonly collections: readonly (Pick<CollectionDefinition, "made" | "fields"> & {
+    readonly path?: string | null;
+  })[];
 }
 
 const isContent = ({ made }: Seen["collections"][number]) =>
@@ -55,6 +60,8 @@ const has = {
   "accounts or shop": ({ accounts, shop }: Seen) => Boolean(accounts) || Boolean(shop),
   payments: ({ payments }: Seen) => Boolean(payments),
   menus: ({ menus = {} }: Seen) => Object.keys(menus).length > 0,
+  "content in several languages": ({ languages, collections }: Seen) =>
+    languages.length > 1 && collections.some((one) => isContent(one) && !isSameEverywhere(one)),
   content: ({ collections }: Seen) => collections.some(isContent),
   // Only a page with an address can be somewhere else than before.
   "content with a path": ({ collections }: Seen) =>

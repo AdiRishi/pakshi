@@ -1,5 +1,6 @@
 import { differsByLanguage } from "@repo/definition";
 
+import type { Answer } from "../api.ts";
 import type { Collection } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 
@@ -24,3 +25,21 @@ export const languagesToOffer = (
   all: readonly string[],
   language: string,
 ): readonly string[] => (hasTranslation(fields) ? [language] : all);
+
+export type Version = Answer<"content.versions">[number];
+
+/** What a version is to whoever reads one language. `versions` has the newest first. */
+export function placeOf(
+  version: Version,
+  versions: readonly Version[],
+  language: string,
+  isOnline: boolean,
+) {
+  if (!version.isPublished) return { kind: "draft" } as const;
+  if (!version.languages.includes(language)) return { kind: "elsewhere" } as const;
+  const next = versions.findLast(
+    (one) => one.isPublished && one.languages.includes(language) && one.number > version.number,
+  );
+  if (next) return { kind: "replaced", at: next.at } as const;
+  return { kind: isOnline ? "online" : "offline" } as const;
+}

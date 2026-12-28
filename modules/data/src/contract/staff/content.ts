@@ -155,13 +155,25 @@ export const EntriesAsked = Schema.Struct({
   /**
    * `changed` has changes that visitors don't see yet. A scheduled one can also be published.
    * In `review`, somebody asks for it to be published. `missingIn` has what visitors see in another
-   * language and not in this one.
+   * language and not in this one. `changedIn` is online in this language, and its own text there
+   * says something else in the draft.
    */
   show: Schema.Union([
     Schema.Literals(["all", "draft", "review", "published", "changed", "scheduled"]),
     Schema.Struct({ missingIn: Schema.String }),
+    Schema.Struct({ changedIn: Schema.String }),
   ]),
   ...listing,
+});
+
+/** An entry in a list. */
+export const Listed = Schema.Struct({
+  id: Schema.String,
+  /** In another language if this one has none. Empty if nobody has written one yet. */
+  title: Schema.String,
+  /** Only the fields in `columns` of the collection. */
+  values: Values,
+  ...EntryState.fields,
 });
 
 /** What the list of deleted content takes. */
@@ -179,19 +191,63 @@ export const content = contract("content", {
       says: "Entries as their drafts are, also those that were never published.",
       input: EntriesAsked.fields,
       output: Schema.Struct({
-        ...pageOf(
-          Schema.Struct({
-            id: Schema.String,
-            /** In another language if this one has none. Empty if nobody has written one yet. */
-            title: Schema.String,
-            /** Only the fields in `columns` of the collection. */
-            values: Values,
-            ...EntryState.fields,
-          }),
-        ),
+        ...pageOf(Listed),
         titles: Titles,
       }),
       who: { staff: reading },
+      reads: true,
+    }),
+    overview: operation({
+      says: "Where all content stands that this person may read, without what a shop sells.",
+      input: {},
+      output: Schema.Struct({
+        singles: Schema.Array(
+          Schema.Struct({
+            collection: Schema.String,
+            /** `null` if nobody has saved it yet. */
+            entry: Schema.NullOr(Listed),
+          }),
+        ),
+        /** How many of each there are. One can be in several. */
+        lists: Schema.Array(
+          Schema.Struct({
+            collection: Schema.String,
+            online: Schema.Int,
+            drafts: Schema.Int,
+            changed: Schema.Int,
+            review: Schema.Int,
+            scheduled: Schema.Int,
+          }),
+        ),
+        /** What visitors don't see as it is: at most 10, those that somebody asks about first. */
+        waiting: Schema.Array(Schema.Struct({ collection: Schema.String, ...Listed.fields })),
+      }),
+      who: { staff: { can: "any staff" } },
+      reads: true,
+    }),
+    /** A collection that lacks nothing isn't in it. Each list has at most 10. */
+    translations: operation({
+      says: "What visitors can't read in one language, by collection, and what each draft still needs.",
+      input: { language: Schema.String },
+      output: Schema.Array(
+        Schema.Struct({
+          collection: Schema.String,
+          /** As `show: { changedIn }` in `content.list`. */
+          changed: Schema.Struct({ items: Schema.Array(Listed), total: Schema.Int }),
+          /** As `show: { missingIn }`. */
+          missing: Schema.Struct({
+            items: Schema.Array(
+              Schema.Struct({
+                ...Listed.fields,
+                /** How many things are missing, as in `content.unfinished`. */
+                unfinished: Schema.Int,
+              }),
+            ),
+            total: Schema.Int,
+          }),
+        }),
+      ),
+      who: { staff: { can: "any staff" } },
       reads: true,
     }),
     open: operation({
@@ -437,7 +493,13 @@ export const content = contract("content", {
     /** What the draft said until then is in `content.versions` afterwards. */
     restore_version: operation({
       says: "Makes the draft what it was in a version. Visitors see it once somebody publishes it.",
-      input: { ...entry, number: Schema.Int, revision },
+      input: {
+        ...entry,
+        number: Schema.Int,
+        revision,
+        /** Only its own text. What all languages share stays, and so do the other languages. */
+        language: Schema.optionalKey(Schema.String),
+      },
       output: EntryState,
       who: { staff: editing },
       thing: "entry",

@@ -9,10 +9,6 @@ export type Pages = ReadonlyMap<string, MenuPage>;
 
 type Entries = readonly Entry[];
 
-/** What stands there in the first language of the site, or else in any. Studio shows that one. */
-export const textOf = (texts: Link["label"], first: string) =>
-  texts?.[first] ?? Object.values(texts ?? {})[0];
-
 const asEntry = (link: Link): Entry => ({ ...link, items: [] });
 const asLink = ({ id, label, to }: Link): Link => ({ id, label, to });
 

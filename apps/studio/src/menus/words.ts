@@ -35,6 +35,9 @@ export const words = inLanguages({
     nothingBelow: "Visitors don't see this heading while it has nothing below it.",
     offlineIn: (languages: readonly string[]) => `Not online in ${and(languages)}`,
     unwritten: (languages: readonly string[]) => `Not in ${and(languages)}`,
+    seenIn: "As visitors see it in",
+    leftOutIn: (language: string) => `Visitors don't see this in ${language}.`,
+    openPage: "Open its page",
 
     publish: "Publish",
     published: "The menu is online",
@@ -96,6 +99,9 @@ export const words = inLanguages({
     nothingBelow: "Les visiteurs ne voient pas ce titre tant qu'il n'a rien en dessous.",
     offlineIn: (languages) => `Pas en ligne en ${et(languages)}`,
     unwritten: (languages) => `Pas en ${et(languages)}`,
+    seenIn: "Comme les visiteurs le voient en",
+    leftOutIn: (language) => `Les visiteurs ne voient pas ceci en ${inside(language)}.`,
+    openPage: "Ouvrir sa page",
 
     publish: "Publier",
     published: "Le menu est en ligne",

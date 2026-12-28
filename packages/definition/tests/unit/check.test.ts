@@ -313,6 +313,17 @@ it.each<[string, SiteDefinition, [string, ...string[]]]>([
     ["studio.menu", "media", "content"],
   ],
   [
+    "a Studio translations page with one language",
+    siteOf(
+      { news: { made: "content", fields: { title: { ...text, translated: true } } } },
+      {
+        languages: ["en"],
+        studio: { menu: ["translations"] },
+      },
+    ),
+    ["studio.menu", "translations", "several languages"],
+  ],
+  [
     "a role that opens a missing Studio page",
     siteOf({}, { studio: { byRole: { editor: { opensOn: { page: "register" } } } } }),
     ["studio.byRole.editor.opensOn", "register"],

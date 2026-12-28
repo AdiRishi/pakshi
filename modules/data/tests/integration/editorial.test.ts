@@ -397,3 +397,78 @@ it("reports a site refusal even if the draft is saved during the scheduled check
   });
   expect(languages[0]?.values).toMatchObject({ title: "New dates" });
 });
+
+it("tells a finished translation from one that lacks something, and finds corrections nobody published", async () => {
+  const { staff, save, live } = await newsroom();
+  const write = async (id: string, language: string, title: string, revision: string | null) =>
+    staff("content.save_draft", {
+      collection: "articles",
+      id,
+      language,
+      revision,
+      values: { title, section: "News" },
+      seo: null,
+    });
+  await save(live.revision, "fr", "Vacances");
+  const autumn = await write("autumn", "en", "Autumn", null);
+  const input = { collection: "articles", id: "autumn", languages: ["en"] };
+  await staff("content.publish", { ...input, revision: autumn.revision });
+
+  const inFrench = () => staff("content.translations", { language: "fr" });
+  expect(await inFrench()).toMatchObject([
+    {
+      collection: "articles",
+      changed: { total: 1, items: [{ id: "summer" }] },
+      missing: { total: 1, items: [{ id: "autumn", title: "Autumn", unfinished: 1 }] },
+    },
+  ]);
+  const { state } = await staff("content.open", { collection: "articles", id: "autumn" });
+  await write("autumn", "fr", "Automne", state?.revision ?? null);
+  expect(await inFrench()).toMatchObject([
+    { missing: { items: [{ id: "autumn", title: "Automne", unfinished: 0 }] } },
+  ]);
+  // English says nothing new, so its translator has nothing to do.
+  expect(await staff("content.translations", { language: "en" })).toEqual([]);
+});
+
+it("puts what somebody asks about before other work that visitors don't see", async () => {
+  const { staff, save, live } = await newsroom();
+  const changed = await save(live.revision, "en", "Holidays");
+  await staff("content.ask_review", { ...article, languages: ["en"], revision: changed.revision });
+  const draft = { collection: "articles", id: "winter", language: "en", seo: null };
+  await staff("content.save_draft", { ...draft, revision: null, values: { title: "Winter" } });
+  const { lists, waiting } = await staff("content.overview", {});
+  expect(lists).toEqual([
+    { collection: "articles", online: 1, drafts: 1, changed: 1, review: 1, scheduled: 0 },
+  ]);
+  expect(waiting.map(({ title }) => title)).toEqual(["Holidays", "Winter"]);
+});
+
+it("restores one language, and keeps what its writer had there a minute ago", async () => {
+  const { staff, save, live } = await newsroom();
+  const english = await save(live.revision, "en", "Holidays", "Travel");
+  const first = await save(english.revision, "fr", "Vacances");
+  const french = await save(first.revision, "fr", "Quarante minutes de travail");
+  const input = { ...article, number: 1, language: "fr", revision: french.revision };
+
+  const restored = await staff("content.restore_version", input);
+  expect((await staff("content.open", article)).languages).toMatchObject([
+    { values: { title: "Holidays", section: "Travel" }, seo: { title: "Holidays" } },
+    { values: { title: "Été", section: "Travel" }, seo: { title: "Été" } },
+    { values: { title: null } },
+  ]);
+  const [kept] = await staff("content.versions", article);
+  expect(kept).toMatchObject({ isPublished: false });
+  const { languages } = await staff("content.open_version", {
+    ...article,
+    number: kept?.number ?? 0,
+  });
+  expect(languages[1]?.values).toMatchObject({ title: "Quarante minutes de travail" });
+
+  await expect(staff("content.restore_version", input)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await expect(
+    staff("content.restore_version", { ...input, revision: restored.revision, language: "de" }),
+  ).rejects.toMatchObject({ code: "invalid" });
+});

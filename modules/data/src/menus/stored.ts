@@ -66,16 +66,3 @@ function linkFrom(
   // The language is put in when somebody reads the menu, so a language that comes later has it too.
   return { id, label: own, to: { address: { [languages[0] ?? ""]: link.path } } };
 }
-
-type Texts = MenuLink["label"];
-
-/** What stands there in this language, or else in the first one of the site. */
-export const writtenFor = (texts: Texts, language: string, first: string) =>
-  texts?.[language] || texts?.[first] || undefined;
-
-/**
- * The same, or else in any language. The first one of a site can change after staff wrote a menu, and
- * another language is better than nothing.
- */
-export const textFor = (texts: Texts, language: string, first: string) =>
-  writtenFor(texts, language, first) ?? Object.values(texts ?? {}).find(Boolean);

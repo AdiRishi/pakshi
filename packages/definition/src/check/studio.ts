@@ -6,7 +6,7 @@ import { findTwice } from "./find.ts";
 
 type Checked = Pick<
   SiteDefinition,
-  "studio" | "roles" | "collections" | "accounts" | "payments" | "shop" | "menus"
+  "studio" | "roles" | "languages" | "collections" | "accounts" | "payments" | "shop" | "menus"
 > &
   Partial<Pick<SiteDefinition, "handlers">>;
 

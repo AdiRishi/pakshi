@@ -1,15 +1,16 @@
 import { isOfShop } from "@repo/definition";
 import { createRoute, getRouteApi } from "@tanstack/react-router";
-import { FileText, PanelTop, Plus } from "lucide-react";
+import { FileText, Languages, LayoutList, PanelTop, Plus } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { useCollection } from "../shell/site.ts";
+import { useCollection, type Collection } from "../shell/site.ts";
 
 const EntriesPage = lazyPage(() => import("./list-page.tsx"), "EntriesPage");
+const HistoryPage = lazyPage(() => import("./history-page.tsx"), "HistoryPage");
 const EntryPage = lazyPage(() => import("./entry-page.tsx"), "EntryPage");
 
 const root = createRoute({
@@ -60,14 +61,82 @@ function CollectionPage() {
 const one = createRoute({
   getParentRoute: () => root,
   path: "$id",
-  validateSearch: z.object({ isNew: z.catch(z.optional(z.boolean()), undefined) }),
+  validateSearch: z.object({
+    isNew: z.catch(z.optional(z.boolean()), undefined),
+    language: z.catch(z.optional(z.string()), undefined),
+    /** Another language to have in view, such as the one to translate from. */
+    beside: z.catch(z.optional(z.string()), undefined),
+  }),
   component: OneEntry,
 });
 
 function OneEntry() {
   const { collection, id } = one.useParams();
-  const { isNew = false } = one.useSearch();
-  return <EntryPage collection={collection} id={id} isNew={isNew} />;
+  const { isNew = false, language, beside } = one.useSearch();
+  return (
+    <EntryPage collection={collection} id={id} isNew={isNew} language={language} beside={beside} />
+  );
 }
 
-export const contentRoute = root.addChildren([list, one]);
+/** One of the texts that an entry has or had: its draft, what is planned, or a version by number. */
+const Which = z.union([z.literal(["draft", "planned", "online"]), z.int()]);
+export type Which = z.infer<typeof Which>;
+
+const history = createRoute({
+  getParentRoute: () => root,
+  path: "$id/history",
+  validateSearch: z.object({
+    language: z.catch(z.optional(z.string()), undefined),
+    version: z.catch(z.optional(Which), undefined),
+    against: z.catch(z.optional(Which), undefined),
+  }),
+  component: OneHistory,
+});
+
+function OneHistory() {
+  const { collection, id } = history.useParams();
+  return <HistoryPage key={`${collection} ${id}`} collection={collection} id={id} />;
+}
+
+const isOwnPage = ({ name, made }: Collection) =>
+  made === "single" || (made === "content" && !isOfShop(name));
+
+export const overviewRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/website",
+  component: lazyPage(() => import("./overview-page.tsx"), "OverviewPage"),
+  staticData: {
+    // The menu leads straight to the only one.
+    isHere: ({ site, opens }) => opens("content") && site.collections.filter(isOwnPage).length > 1,
+    menu: ({ names }) => [
+      {
+        part: "website",
+        page: "content",
+        label: names.content,
+        icon: LayoutList,
+        link: { to: "/website" },
+      },
+    ],
+  },
+});
+
+export const translationsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/translations",
+  validateSearch: z.object({ language: z.catch(z.optional(z.string()), undefined) }),
+  component: lazyPage(() => import("./translations-page.tsx"), "TranslationsPage"),
+  staticData: {
+    isHere: ({ opens }) => opens("translations"),
+    menu: ({ names }) => [
+      {
+        part: "website",
+        page: "translations",
+        label: names.translations,
+        icon: Languages,
+        link: { to: "/translations" },
+      },
+    ],
+  },
+});
+
+export const contentRoute = root.addChildren([list, one, history]);

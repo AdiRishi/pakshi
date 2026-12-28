@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { labelOf, menuLabelFor } from "@repo/definition";
 import { readLink } from "@repo/definition/values";
 import {
   Call,
@@ -24,7 +24,7 @@ import { Collections } from "../schema/collections.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { readersClock, titleColumn, titleReader } from "../titles/title.ts";
 import { pagesIn } from "./get.ts";
-import { readMenus, textFor, writeEntries, writtenFor } from "./stored.ts";
+import { readMenus, writeEntries } from "./stored.ts";
 
 const keyOf = ({ collection, id }: EntryName) => JSON.stringify([collection, id]);
 
@@ -202,13 +202,7 @@ export const menuThing: ReadThing<Database | Collections> = Effect.fnUntraced(fu
   /** As visitors read it, and not as somebody has drafted it. */
   const wordsOf = ({ label, to }: MenuLink) => {
     const page = to && "id" in to ? pages.find((one) => keyOf(one) === keyOf(to)) : undefined;
-    return (
-      writtenFor(label, first, first) ??
-      page?.titles[first] ??
-      textFor(label, first, first) ??
-      page?.title ??
-      ""
-    );
+    return menuLabelFor({ label, title: page?.titles[first] }, first, first) ?? page?.title ?? "";
   };
   const entries = menu.entries.map((entry) => {
     const below = entry.items.map(wordsOf);

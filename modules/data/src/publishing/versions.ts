@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
+import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -24,7 +25,7 @@ import {
 } from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
-import { valuesIn } from "./values-in.ts";
+import { inPlace, valuesIn, withLanguageOf } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
 
@@ -203,10 +204,16 @@ export const findVersion = Effect.fnUntraced(function* ({
 const readNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
 
 export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
-  input: SavedEntry & { readonly number: number },
+  input: SavedEntry & { readonly number: number; readonly language?: string | undefined },
 ) {
   const entry = yield* findRevision(input);
-  return yield* replaceDraft(input, entry, yield* findVersion(input));
+  const version = yield* findVersion(input);
+  if (input.language === undefined) return yield* replaceDraft(input, entry, version);
+  const language = yield* chooseLanguage(input.language);
+  const { languages } = (yield* Call).release.definition;
+  const collection = yield* findContent(input.collection);
+  const draft = withLanguageOf(collection, entry.draft, version, { language, languages });
+  return yield* replaceDraft(input, entry, draft);
 });
 
 export const discard = Effect.fn("data.discard")(function* (input: SavedEntry) {
@@ -218,15 +225,26 @@ export const discard = Effect.fn("data.discard")(function* (input: SavedEntry) {
       collection: input.collection,
     });
   const online = yield* readOnline(input, live);
-  return yield* replaceDraft(input, entry, {
+  const collection = yield* findContent(input.collection);
+  const kept = inPlace(collection, entry.draft, { language: languages[0], languages });
+  const draft: Draft = {
     shared: online.shared,
-    languages: { ...entry.draft.languages, ...online.languages },
-    seo: { ...entry.draft.seo, ...online.seo },
-  });
+    languages: { ...kept.languages, ...online.languages },
+    seo: { ...kept.seo, ...online.seo },
+  };
+  // Visitors see this draft, also where a release has moved a field since they got it.
+  const asItIs = Object.fromEntries(live.map((language) => [language, [null, null]] as const));
+  return yield* replaceDraft(input, entry, draft, { draft, live: { ...entry.live, ...asItIs } });
 });
 
 /** Returns the exact version to use for undo, even when an earlier snapshot already matched. */
-const replaceDraft = Effect.fnUntraced(function* (input: EntryName, entry: Entry, version: Draft) {
+const replaceDraft = Effect.fnUntraced(function* (
+  input: EntryName,
+  entry: Entry,
+  version: Draft,
+  /** What to compare it with, to say what visitors don't see yet. */
+  beside: Pick<Entry, "draft" | "live"> = entry,
+) {
   const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
   const { draft } = entry;
@@ -259,7 +277,7 @@ const replaceDraft = Effect.fnUntraced(function* (input: EntryName, entry: Entry
       {
         id,
         draft: gone.size ? withoutFilesOf(version, gone) : version,
-        before: entry,
+        before: { ...entry, ...beside },
       },
     ],
     keep,

@@ -1,3 +1,4 @@
+import { inside } from "../content/list-words.ts";
 import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
@@ -14,7 +15,8 @@ export const words = inLanguages({
     search: "Search by address",
     path: "Old address",
     leadsTo: "Leads to",
-    offline: (title: string) => `${title} (offline, so it leads nowhere now)`,
+    offline: "Offline, so it leads nowhere",
+    opensIn: (language: string, path: string) => `For ${language}, opens ${path}`,
     isGone: "Something that the website doesn't have any more",
     untitled: "Untitled",
     since: "Since",
@@ -53,7 +55,8 @@ export const words = inLanguages({
     search: "Rechercher par adresse",
     path: "Ancienne adresse",
     leadsTo: "Mène à",
-    offline: (title) => `${title} (hors ligne, elle ne mène donc nulle part)`,
+    offline: "Hors ligne, elle ne mène nulle part",
+    opensIn: (language, path) => `Pour ${inside(language)}, ouvre ${path}`,
     isGone: "Quelque chose que le site n'a plus",
     untitled: "Sans titre",
     since: "Depuis",

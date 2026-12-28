@@ -11,6 +11,16 @@ type Show = Question<"content.list">["show"];
 export const entryQuery = (collection: string, id: string) =>
   ask("content.open", { collection, id });
 
+/** For a page that stays open: a colleague can change the entry, plan it, send it back or delete it. */
+export const openEntryQuery = (collection: string, id: string) =>
+  queryOptions({
+    ...entryQuery(collection, id),
+    staleTime: 0,
+    // It opens as it is now, and not as this person saw it an hour ago.
+    gcTime: 0,
+    refetchInterval: 20_000,
+  });
+
 export function entriesQuery(collection: string, language: string, show: Show, view: ListView) {
   const input = { collection, language, show, ...listingOf(view) };
   return infiniteQueryOptions({
@@ -36,7 +46,13 @@ export const entriesPage = (input: Question<"content.list">) =>
 export const deletedQuery = (input: Question<"content.list_deleted">) =>
   ask("content.list_deleted", input);
 
-const lists = ["content.list", "content.list_deleted", "attention.list"];
+const lists = [
+  "content.list",
+  "content.list_deleted",
+  "content.overview",
+  "content.translations",
+  "attention.list",
+];
 
 export const refreshLists = (client: QueryClient) =>
   client.invalidateQueries({

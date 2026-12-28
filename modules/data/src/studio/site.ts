@@ -64,6 +64,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
   const currency = shopCurrency(payments);
 
   const seen = {
+    languages,
     accounts,
     payments,
     shop,

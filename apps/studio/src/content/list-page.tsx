@@ -72,6 +72,22 @@ function useLists(collection: Collection) {
           };
         })
       : []),
+    ...(languages.length > 1 && !isSameEverywhere(collection)
+      ? languages.map((language) => {
+          const name = languageName(language);
+          const id = `changed ${language}`;
+          return {
+            ...list(
+              { changedIn: language },
+              id,
+              text.changedIn(name),
+              text.changedDone,
+              text.changedDoneWhy,
+            ),
+            group: { name: text.changedInOne, choice: name },
+          };
+        })
+      : []),
   ];
   return { lists, everything };
 }

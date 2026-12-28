@@ -1,6 +1,6 @@
 import { toast, useFormat, type Action } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { CalendarClock, CalendarDays, CalendarSync, CalendarX, Copy, History } from "lucide-react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
@@ -26,7 +26,10 @@ interface MenuOptions {
   /** Whether it is on a day, so that it can be on others too. */
   canRepeat: boolean;
   runStep: RunStep;
-  onOpen: (dialog: "schedule" | "versions" | "repeat" | "offline" | "date") => void;
+  onSchedule: () => Promise<void>;
+  /** The language that this person writes in. */
+  language: string;
+  onOpen: (dialog: "repeat" | "offline" | "date") => void;
 }
 
 /** What can happen to an entry as a whole, beside publishing it now. */
@@ -38,6 +41,8 @@ export function useEntryMenu({
   state,
   canRepeat,
   runStep,
+  onSchedule,
+  language,
   onOpen,
 }: MenuOptions): readonly (readonly Action[])[] {
   const text = useWords(words);
@@ -55,7 +60,7 @@ export function useEntryMenu({
     label: text.later,
     icon: <CalendarClock aria-hidden />,
     isDisabled: isBusy,
-    onAction: () => onOpen("schedule"),
+    onAction: onSchedule,
   };
   const publishing = can.publish ? [later] : [];
   if (!state) return [publishing];
@@ -112,9 +117,15 @@ export function useEntryMenu({
           ]
         : []),
       {
-        label: text.versions,
+        label: text.history,
         icon: <History aria-hidden />,
-        onAction: () => onOpen("versions"),
+        link: (
+          <Link
+            to="/content/$collection/$id/history"
+            params={{ collection: name, id }}
+            search={{ language }}
+          />
+        ),
       },
       ...history,
     ],
