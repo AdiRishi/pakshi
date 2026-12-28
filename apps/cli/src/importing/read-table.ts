@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import type { Target } from "./convert.ts";
+import { entryIdOf, isPrivateName } from "./entry-id.ts";
 import type { Mistake, NamedEntry } from "./read-folder.ts";
 import { readText } from "./read-text.ts";
 
@@ -142,23 +143,57 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
       : field?.kind === "account" || (field?.kind === "text" && field.format === "email");
   };
 
+  const previous = key.length > 1 ? new Set(target.entries.map(({ id }) => id)) : null;
   const lines = new Map<string, number>();
+  const emailColumns = key.filter(isAddress);
   const entries = others.flatMap(({ line, cells }: CsvRow): NamedEntry[] => {
     const place = `${file} line ${line}`;
     const cellOf = (name: string) => cells[names.indexOf(name)] ?? "";
-    const name = key
-      .map((column) => (isAddress(column) ? cleanAddress(cellOf(column)) : cellOf(column)))
+    const parts = key.map(
+      (column) =>
+        [
+          column,
+          emailColumns.includes(column) ? cleanAddress(cellOf(column)) : cellOf(column),
+        ] as const,
+    );
+    const joined = parts
+      .map(([, value]) => value)
       .join(" ")
       .trim();
-    const before = lines.get(name);
-    lines.set(name, line);
-    if (!name) mistakes.push({ file: place, text: `needs a value for ${key.join(" and ")}.` });
-    else if (before !== undefined)
+    if (!joined) {
+      mistakes.push({ file: place, text: `needs a value for ${key.join(" and ")}.` });
+      return [];
+    }
+    const name = key.length === 1 ? joined : parts;
+    // An earlier import lost the boundaries between cells. The saved ID alone can't identify its row.
+    if (
+      previous?.has(entryIdOf(target.key, collection, joined)) &&
+      !previous.has(entryIdOf(target.key, collection, name))
+    ) {
+      const lowercase = emailColumns.length
+        ? ` Lowercase the email addresses in ${emailColumns.join(" and ")} first.`
+        : "";
       mistakes.push({
         file: place,
-        text: `has the same ${key.join(" and ")} as line ${before}: "${name}".${key.every(cellOf) ? "" : ` To tell rows with an empty cell apart, add a column "${keyColumn}".`}`,
+        text: `An earlier ID matches ${key.join(" and ")} joined in that order. Check the original import. Move all matching rows to a file in a separate folder with an "id" column. Reuse the old ID only for the original row.${lowercase} Join its original values in the listed order with one space between cells. Give each other matching row a new, distinct ID. Leave only unaffected rows in the file without an "id" column.`,
       });
-    if (!name || before !== undefined) return [];
+      return [];
+    }
+    const privateKey = emailColumns.length > 0 || isPrivateName(joined);
+    const identity = JSON.stringify(name);
+    const before = lines.get(identity);
+    if (before !== undefined) {
+      const detail = privateKey || key.length > 1 ? "" : `: "${joined}"`;
+      const hint = key.every(cellOf)
+        ? ""
+        : ` To tell rows with an empty cell apart, add a column "${keyColumn}".`;
+      mistakes.push({
+        file: place,
+        text: `has the same ${key.join(" and ")} as line ${before}${detail}.${hint}`,
+      });
+      return [];
+    }
+    lines.set(identity, line);
     const values = names.flatMap((column): [string, Json][] => {
       const field = Object.hasOwn(fields, column) ? fields[column] : undefined;
       if (!field) return [];
@@ -171,7 +206,7 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
     return [
       {
         name,
-        ...(key.some(isAddress) && { shownAs: place }),
+        ...(privateKey && { shownAs: place }),
         file: place,
         entry: { fields: Object.fromEntries(values) },
         ...(owner !== null && names.includes(ownerColumn) && { account }),

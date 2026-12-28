@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import type { ImportName } from "./entry-id.ts";
 import { readText } from "./read-text.ts";
 
 const inOneLanguage = {
@@ -29,7 +30,7 @@ const decode = decodeInput(Schema.fromJsonString(EntryFile));
 
 export interface NamedEntry {
   /** What tells it from the others: the name of its file without `.json`, or the key of its row. */
-  readonly name: string;
+  readonly name: ImportName;
   /** What the command calls it, where its name has the address of somebody. */
   readonly shownAs?: string;
   /** Where it is, for messages. */

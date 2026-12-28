@@ -46,6 +46,8 @@ npx pakshi import rooms sheets --local
 
 Open Studio and check the two rooms. Each content entry has a JSON file. A single has one file in its folder. Keep the names stable for later imports. Import referenced entries first. Use their filenames without `.json` as reference values. For an existing Studio entry use its ID.
 
+If another spreadsheet will reference a row identified by several columns, add an `id` column before the first import. Give each row a stable value such as `room-west` and use it in references. If you already imported the row without an `id`, use its saved record ID. Joining column values with spaces can point to the wrong row.
+
 Write formatted text as HTML. For an image use `{ "file": "pier.jpg", "alt": "Boats at the pier" }` beside the image file. Use local dates such as `2027-05-01T10:00`. A money field takes major units, such as `19.50` for £19.50.
 
 For a catalogue use [the product spreadsheet](./products.mdx). Give the records command a folder containing `rooms.csv`. Use the field names as headers. Records take effect immediately. Content stays in draft unless you pass `--publish`. Check the command's report for edits it skipped.

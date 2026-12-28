@@ -8,8 +8,8 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { readRestoreSource } from "../src/restore-source.ts";
-import { openFolder } from "./run-command.ts";
+import { readRestoreSource } from "../../src/restore-source.ts";
+import { openFolder, type OnFinish } from "../run-command.ts";
 
 const backup = {
   account: "cloud.example",
@@ -23,8 +23,11 @@ const backup = {
   missing: [],
 };
 
-async function computer(read: () => Effect.Success<ReturnType<typeof readRestoreSource>>) {
-  const folder = await openFolder();
+async function computer(
+  onTestFinished: OnFinish,
+  read: () => Effect.Success<ReturnType<typeof readRestoreSource>>,
+) {
+  const folder = await openFolder(onTestFinished);
   await folder.write(
     "pakshi/login.json",
     JSON.stringify({ site: "https://cloud.example", token: "test" }),
@@ -67,15 +70,19 @@ const earlierSource = {
 };
 const empty = { ...earlierSource, blockRevision: null };
 
-it("refuses to move people when the original Runtime cannot report account blocks", async () => {
-  const run = await computer(() => earlierSource);
+it("refuses to move people when the original Runtime cannot report account blocks", async ({
+  onTestFinished,
+}) => {
+  const run = await computer(onTestFinished, () => earlierSource);
   await expect(run(checkRestoreSource(backup, readRestoreSource))).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
 });
 
-it("requires access to the original site when restoring people but skips it for an empty backup", async () => {
-  const run = await computer(() => empty);
+it("requires access to the original site when restoring people but skips it for an empty backup", async ({
+  onTestFinished,
+}) => {
+  const run = await computer(onTestFinished, () => empty);
   const gone = { ...backup, account: accountId };
   await expect(run(checkRestoreSource(gone, readRestoreSource))).rejects.toMatchObject({
     _tag: "RestoreRefused",
@@ -86,30 +93,39 @@ it("requires access to the original site when restoring people but skips it for 
   await run(recheck);
 });
 
-it("refuses an unidentified backup even if the current site reports no erasures", async () => {
-  const run = await computer(() => ({ ...empty, source: null }));
+it("refuses an unidentified backup even if the current site reports no erasures", async ({
+  onTestFinished,
+}) => {
+  const run = await computer(onTestFinished, () => ({ ...empty, source: null }));
   await expect(
     run(checkRestoreSource({ ...backup, source: null }, readRestoreSource)),
   ).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });
 
-it.each([null, "replacement"])("refuses a hosted source with identity %s", async (source) => {
-  const run = await computer(() => ({ ...empty, source }));
+it.for([
+  { identity: "missing", source: null },
+  { identity: "different", source: "replacement" },
+])("refuses a hosted source with a $identity identity", async ({ source }, { onTestFinished }) => {
+  const run = await computer(onTestFinished, () => ({ ...empty, source }));
   await expect(run(checkRestoreSource(backup, readRestoreSource))).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
 });
 
-it("checks file erasures even when every upload was missing at backup time", async () => {
-  const run = await computer(() => ({ ...earlierSource, files: ["files/lost"] }));
+it("checks file erasures even when every upload was missing at backup time", async ({
+  onTestFinished,
+}) => {
+  const run = await computer(onTestFinished, () => ({ ...earlierSource, files: ["files/lost"] }));
   const night = { ...backup, hasPeople: false, missing: ["files/lost"] };
   const { erased } = await run(checkRestoreSource(night, readRestoreSource));
   expect(erased.files).toEqual(["files/lost"]);
 });
 
-it("accepts a verified empty list but stops if an account was erased during the move", async () => {
+it("accepts a verified empty list but stops if an account was erased during the move", async ({
+  onTestFinished,
+}) => {
   const accounts: string[] = [];
-  const run = await computer(() => ({ ...empty, accounts }));
+  const run = await computer(onTestFinished, () => ({ ...empty, accounts }));
   const { recheck } = await run(checkRestoreSource(backup, readRestoreSource));
   await run(recheck);
   accounts.push("guest");

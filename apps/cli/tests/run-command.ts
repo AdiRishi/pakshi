@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,12 +7,14 @@ import { fileURLToPath } from "node:url";
 
 import { siteFormat } from "@repo/definition";
 import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
-import { onTestFinished } from "vitest";
+import type { TestContext } from "vitest";
+
+export type OnFinish = TestContext["onTestFinished"];
 
 const program = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 /** A new folder, in which `pakshi` runs the built command, without a way to sign in. */
-export async function openFolder(env: NodeJS.ProcessEnv = {}) {
+export async function openFolder(onTestFinished: OnFinish, env: NodeJS.ProcessEnv = {}) {
   const folder = await mkdtemp(join(tmpdir(), "pakshi-cli-"));
   onTestFinished(() => rm(folder, { recursive: true }));
   return {
@@ -29,9 +32,29 @@ export async function openFolder(env: NodeJS.ProcessEnv = {}) {
           { cwd: folder, env: { PATH: folder, HOME: folder, ...env } },
           (_, stdout, stderr) => resolve({ code: child.exitCode, stdout, stderr }),
         );
+        onTestFinished(async () => {
+          if (child.exitCode !== null || child.signalCode !== null) return;
+          const closed = once(child, "close");
+          child.kill();
+          await closed;
+        });
         child.stdin?.end();
       }),
   };
+}
+
+export async function writeBuildScript(
+  folder: Awaited<ReturnType<typeof openFolder>>,
+  script: string,
+) {
+  await folder.write(
+    "package.json",
+    JSON.stringify({
+      dependencies: { pakshi: "1.0.0" },
+      scripts: { build: `"${process.execPath}" build.mjs` },
+    }),
+  );
+  await folder.write("build.mjs", script);
 }
 
 export async function writeBuild(folder: Awaited<ReturnType<typeof openFolder>>) {

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, it } from "vitest";
 
-import { openFolder } from "./run-command.ts";
+import { openFolder, type OnFinish } from "../run-command.ts";
 
 const config = (more: string) => `
 import { bindings, defineConfig } from "cf/config";
@@ -38,21 +38,23 @@ export default { plugins: [cloudflare()] };`,
   "src/handlers/greet.ts": 'export const greet = () => new Response("Hello");\n',
 };
 
-async function openApp(files: { readonly [path: string]: string }) {
-  const folder = await openFolder();
+async function openApp(onTestFinished: OnFinish, files: { readonly [path: string]: string }) {
+  const folder = await openFolder(onTestFinished);
   for (const [path, code] of Object.entries(files)) await folder.write(path, code);
   const cf = dirname(fileURLToPath(import.meta.resolve("cf/package.json")));
   await mkdir(join(folder.path, "node_modules"));
   await symlink(cf, join(folder.path, "node_modules/cf"));
   await symlink(
-    join(import.meta.dirname, "../node_modules/@cloudflare"),
+    join(import.meta.dirname, "../../node_modules/@cloudflare"),
     join(folder.path, "node_modules/@cloudflare"),
   );
   return folder;
 }
 
-it("adds Pakshi to an app without changing its files, and says what is left to do", async () => {
-  const { pakshi, read } = await openApp(app);
+it("adds Pakshi to an app without changing its files, and says what is left to do", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write } = await openApp(onTestFinished, app);
   const { code, stdout } = await pakshi("add");
   expect(code).toBe(0);
   for (const [path, before] of Object.entries(app)) expect(await read(path)).toBe(before);
@@ -62,6 +64,13 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
     address: "https://www.orchard.example",
     ownTool: true,
   });
+  const custom = (await read("src/site.ts")).replace("orchard", "Orchard Nursery");
+  await write("src/site.ts", custom);
+  const retry = await pakshi("add", "--json");
+  expect(retry.code).toBe(0);
+  expect(JSON.parse(retry.stdout)).toMatchObject({ written: [] });
+  expect(await read("src/site.ts")).toContain("Orchard Nursery");
+  expect(await read("src/server/main.ts")).toBe(main);
   expect(await read("src/pakshi.gen.ts")).not.toContain("handlers/greet");
   for (const change of ["plugins: [pakshi(), ...]", binding, imported, "nodejs_compat"])
     expect(stdout).toContain(change);
@@ -70,8 +79,10 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
   );
 });
 
-it("reports a missing site and inactive plugins in both check outputs even with the right binding", async () => {
-  const { pakshi } = await openApp({
+it("reports a missing site and inactive plugins in both check outputs even with the right binding", async ({
+  onTestFinished,
+}) => {
+  const { pakshi } = await openApp(onTestFinished, {
     ...app,
     "cloudflare.config.ts": config(binding),
     "pakshi.json": JSON.stringify({ name: "orchard", ownTool: true }),
@@ -86,6 +97,12 @@ it("reports a missing site and inactive plugins in both check outputs even with 
   const { problems, nextStep }: { problems: { file: string; says: string }[]; nextStep: string } =
     JSON.parse(json.stdout);
   expect(human.stdout).toContain(nextStep);
+  expect(JSON.parse(json.stdout)).toMatchObject({
+    status: "failed",
+    smokeTested: false,
+    mode: "vite",
+    nextStep: expect.stringContaining("pakshi check"),
+  });
   expect(problems).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ file: "src/site.ts" }),
@@ -99,8 +116,10 @@ it("reports a missing site and inactive plugins in both check outputs even with 
   for (const { says } of problems) expect(human.stdout).toContain(says);
 });
 
-it("keeps config output separate from a JSON error when loading the Worker fails", async () => {
-  const { pakshi } = await openApp({
+it("keeps config output separate from a JSON error when loading the Worker fails", async ({
+  onTestFinished,
+}) => {
+  const { pakshi } = await openApp(onTestFinished, {
     ...app,
     "cloudflare.config.ts":
       'console.log("Worker settings"); throw new Error("Missing radio settings");',
@@ -113,8 +132,8 @@ it("keeps config output separate from a JSON error when loading the Worker fails
   });
 });
 
-it("refuses a binding to a named export on the correct Runtime", async () => {
-  const { pakshi } = await openApp({
+it("refuses a binding to a named export on the correct Runtime", async ({ onTestFinished }) => {
+  const { pakshi } = await openApp(onTestFinished, {
     ...app,
     "cloudflare.config.ts": config(
       'PAKSHI: bindings.worker({ worker: "orchard-runtime", props: { door: "site" }, exportName: "Archive" }),',
@@ -129,8 +148,10 @@ it("refuses a binding to a named export on the correct Runtime", async () => {
   );
 });
 
-it("flags an unregistered handler and a wrapper imported but never called", async () => {
-  const { pakshi, write } = await openApp({
+it("flags an unregistered handler and a wrapper imported but never called", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, write } = await openApp(onTestFinished, {
     ...app,
     "src/server/main.ts": `${imported}\n// withPakshi()\n${main}`,
   });
@@ -145,8 +166,10 @@ it("flags an unregistered handler and a wrapper imported but never called", asyn
   expect(stdout).toContain("export default withPakshi(");
 });
 
-it("distinguishes aliases for the Pakshi site from aliases for the app's site configuration", async () => {
-  const { pakshi, read } = await openApp({
+it("distinguishes aliases for the Pakshi site from aliases for the app's site configuration", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read } = await openApp(onTestFinished, {
     ...app,
     "package.json": JSON.stringify({
       ...manifest,
@@ -165,10 +188,11 @@ it("distinguishes aliases for the Pakshi site from aliases for the app's site co
   expect(generated).not.toContain("handlers/menu");
 });
 
-it("refuses an app that isn't on Cloudflare, and writes nothing", async () => {
-  const { pakshi, read } = await openApp({ "package.json": app["package.json"] });
+it("refuses an app that isn't on Cloudflare, and writes nothing", async ({ onTestFinished }) => {
+  const { pakshi, read } = await openApp(onTestFinished, { "package.json": app["package.json"] });
   const { code, stderr } = await pakshi("add");
   expect(code).toBe(1);
   expect(stderr).toContain("Pakshi runs in apps on Cloudflare Workers only");
-  await expect(read("src/site.ts")).rejects.toThrow("ENOENT");
+  for (const file of ["src/site.ts", "src/pakshi.gen.ts", "pakshi.json"])
+    await expect(read(file)).rejects.toThrow("ENOENT");
 });

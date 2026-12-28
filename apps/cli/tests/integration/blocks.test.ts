@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { openFolder } from "./run-command.ts";
+import { openFolder, type OnFinish } from "../run-command.ts";
 
 const lines = (...all: readonly string[]) => `${all.join("\n")}\n`;
 const header = lines(
@@ -17,12 +17,9 @@ const header = lines(
 );
 const parts = lines('export const quiet = "rounded-lg";');
 const files = { "header.tsx": header, "parts.ts": parts, "header.css": ".rounded-lg {}\n" };
-const says = (version: string) =>
-  `// Copied from pakshi ${version}. Keep this line, because an update reads it.\n`;
-
 /** A site with a version of `pakshi` that has these blocks. */
-async function openSite() {
-  const folder = await openFolder();
+async function openSite(onTestFinished: OnFinish) {
+  const folder = await openFolder(onTestFinished);
   const install = async (version: string, shipped: Readonly<Record<string, string>>) => {
     const manifest = { name: "pakshi", version, type: "module", exports: "./index.js" };
     const about = { header: { says: "The top.", files: Object.keys(shipped) } };
@@ -40,45 +37,68 @@ async function openSite() {
 }
 const newer = { ...files, "header.tsx": header.replace("<header>", '<header className="b">') };
 
-it("copies a block, and brings a later correction into the copy that the site has changed", async () => {
-  const { pakshi, read, write, install } = await openSite();
+it("merges an upstream header correction with the site’s own import and sign-in label", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write, install } = await openSite(onTestFinished);
   await write("src/admin.css", "p {}\n");
   const fonts =
     "@import url(https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap);";
   await write("src/styles/site.css", `${fonts}\nbody {}\n`);
   await write("src/routes/__root.tsx", 'import css from "../styles/site.css?url";\n');
   expect((await pakshi("add", "header")).code).toBe(0);
-  expect(await read("src/blocks/header.tsx")).toBe(says("1.9.0") + header);
+  const copied = await read("src/blocks/header.tsx");
+  expect(copied).toContain(header);
   expect(await read("src/styles/site.css")).toBe(
     `${fonts}\n@import "../blocks/header.css";\nbody {}\n`,
   );
 
-  const theirs = `import "./own";\n${header.replace("Sign in", "Come in")}`;
-  await write("src/blocks/header.tsx", says("1.9.0") + theirs);
+  const mine = copied
+    .replace("Sign in", "Come in")
+    .replace("import { quiet }", 'import "./own";\nimport { quiet }');
+  await write("src/blocks/header.tsx", mine);
   await install("1.10.0", newer);
-  expect((await pakshi("doctor")).stdout).toContain("an update joins both");
+  expect(JSON.parse((await pakshi("doctor", "--json")).stdout)).toMatchObject({
+    newer: ["src/blocks/header.tsx"],
+  });
   expect((await pakshi("update")).code).toBe(0);
-  expect(await read("src/blocks/header.tsx")).toBe(
-    `${says("1.10.0")}import "./own";\n${newer["header.tsx"].replace("Sign in", "Come in")}`,
-  );
-  expect((await pakshi("doctor")).stdout).toContain("have everything");
+  const merged = await read("src/blocks/header.tsx");
+  expect(merged).toContain('import "./own";');
+  expect(merged).toContain('const label = "Come in";');
+  expect(merged).toContain('<header className="b">');
+  expect(JSON.parse((await pakshi("doctor", "--json")).stdout)).toEqual({
+    newer: [],
+    gone: [],
+    behind: [],
+    marked: [],
+    missing: [],
+  });
 });
 
-it("takes no correction out again where an older pakshi is installed", async () => {
-  const { pakshi, read, write, install } = await openSite();
+it("preserves a corrected block when the installed package is older", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write, install } = await openSite(onTestFinished);
   await write("src/styles.css", "");
   await pakshi("add", "header");
   await install("1.10.0", newer);
   await pakshi("update");
   const updated = await read("src/blocks/header.tsx");
   await install("1.9.0", files);
-  for (const command of ["doctor", "update"] as const)
-    expect((await pakshi(command)).stderr).toContain("Run `npm install` first");
+  for (const command of ["doctor", "update"]) {
+    const result = await pakshi(command, "--json");
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      error: { code: "PakshiIsOlder", message: expect.stringContaining("npm install") },
+    });
+  }
   expect(await read("src/blocks/header.tsx")).toBe(updated);
 });
 
-it("follows a site that has moved its blocks, and names what isn't where the record says", async () => {
-  const { pakshi, read, write, install } = await openSite();
+it("adds dependencies beside moved blocks and identifies missing and outdated copies", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write, install } = await openSite(onTestFinished);
   await write("src/styles.css", "");
   await pakshi("add", "header");
   const record = await read("pakshi.blocks.json");
@@ -88,44 +108,53 @@ it("follows a site that has moved its blocks, and names what isn't where the rec
   await install("1.10.0", { ...newer, "menu.tsx": "export const menu = 1;\n" });
   await pakshi("update");
   expect(await read("src/ui/menu.tsx")).toContain("menu = 1");
+  expect(await read("src/ui/header.tsx")).toContain('<header className="b">');
+  await expect(read("src/blocks/menu.tsx")).rejects.toThrow("ENOENT");
 
   await write(
     "pakshi.blocks.json",
-    (await read("pakshi.blocks.json")).replace("src/ui/h", "src/h"),
+    (await read("pakshi.blocks.json")).replace("src/ui/header.tsx", "src/header.tsx"),
   );
-  const { stdout } = await pakshi("doctor");
-  expect(stdout).toContain("isn't there. If you moved it");
+  const missing = await pakshi("doctor", "--json");
+  expect(JSON.parse(missing.stdout)).toMatchObject({ gone: ["src/header.tsx"] });
   // It took the newer record in a merge, and the older file.
   await write(
     "pakshi.blocks.json",
-    (await read("pakshi.blocks.json")).replace("src/h", "src/ui/h"),
+    (await read("pakshi.blocks.json")).replace("src/header.tsx", "src/ui/header.tsx"),
   );
   for (const name of ["header.tsx", "header.css"])
     await write(`src/ui/${name}`, await read(`src/blocks/${name}`));
-  expect((await pakshi("doctor")).stdout).toContain("is older than pakshi.blocks.json says");
+  const stale = await pakshi("doctor", "--json");
+  expect(JSON.parse(stale.stdout)).toMatchObject({ gone: [], behind: ["src/ui/header.tsx"] });
 });
 
-it("marks the lines that both changed, and goes on once somebody has decided them", async () => {
-  const { pakshi, read, write, install } = await openSite();
+it("marks the lines that both changed, and goes on once somebody has decided them", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write, install } = await openSite(onTestFinished);
   await write("src/styles.css", "");
   await pakshi("add", "header");
-  const mine = says("1.9.0") + header.replace("Sign in", "Come in");
+  const mine = (await read("src/blocks/header.tsx")).replace("Sign in", "Come in");
   await write("src/blocks/header.tsx", mine);
   await install("1.10.0", { ...files, "header.tsx": header.replace("Sign in", "Log in") });
-  expect((await pakshi("update")).stdout).toContain("in one place");
+  expect(JSON.parse((await pakshi("update", "--json")).stdout)).toMatchObject({
+    updated: [{ path: "src/blocks/header.tsx", clashes: 1 }],
+  });
   const marked = await read("src/blocks/header.tsx");
   expect(marked).toContain('<<<<<<< yours\n  const label = "Come in";\n=======\n');
+  expect(marked).toContain('  const label = "Log in";\n>>>>>>> pakshi');
   for (const left of [marked, marked.replace("<<<<<<< yours", "<<<<<<< HEAD")]) {
     await write("src/blocks/header.tsx", left);
     expect((await pakshi("update")).stderr).toContain("src/blocks/header.tsx still has places");
     expect(await read("src/blocks/header.tsx")).toBe(left);
   }
   await write("src/blocks/header.tsx", mine);
-  expect((await pakshi("update")).stdout).toContain("have everything");
+  expect((await pakshi("update")).code).toBe(0);
+  expect(await read("src/blocks/header.tsx")).toBe(mine);
 });
 
-it("puts the styles below the classes of a site with Tailwind", async () => {
-  const { pakshi, read, write } = await openSite();
+it("puts the styles below the classes of a site with Tailwind", async ({ onTestFinished }) => {
+  const { pakshi, read, write } = await openSite(onTestFinished);
   const own = '/* @import "tailwindcss"; */\r\n@import "tailwindcss" prefix(tw);\r\n@theme {}\r\n';
   await write("src/a.css", '/* @import "tailwindcss"; */\n');
   await write("src/styles.css", own);
@@ -135,9 +164,12 @@ it("puts the styles below the classes of a site with Tailwind", async () => {
   );
 });
 
-it("copies nothing over a file of the site, and nothing into a site without a stylesheet", async () => {
-  const { pakshi, read, write } = await openSite();
-  expect((await pakshi("add", "header")).stderr).toContain("Make src/styles.css");
+it("copies nothing over a file of the site, and nothing into a site without a stylesheet", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write } = await openSite(onTestFinished);
+  expect((await pakshi("add", "header")).stderr).toContain("src/styles.css");
+  await expect(read("src/blocks/header.tsx")).rejects.toThrow("ENOENT");
   await write("src/styles.css", "body {}\n");
   await write("src/blocks/parts.ts", "mine");
   expect((await pakshi("add", "header")).stderr).toContain("src/blocks/parts.ts");

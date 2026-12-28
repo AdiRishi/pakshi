@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { openFolder, writeBuild } from "./run-command.ts";
+import { writeBuildScript, openFolder, writeBuild, type OnFinish } from "../run-command.ts";
 
 const project = {
   account: "a".repeat(32),
@@ -9,32 +9,32 @@ const project = {
   studio: "https://studio.school.example",
 };
 
-async function openSite(build: string, settings = JSON.stringify(project)) {
-  const folder = await openFolder();
+async function openSite(
+  onTestFinished: OnFinish,
+  build: string,
+  settings = JSON.stringify(project),
+) {
+  const folder = await openFolder(onTestFinished);
   await folder.write("pakshi.json", settings);
-  await folder.write(
-    "package.json",
-    JSON.stringify({
-      dependencies: { pakshi: "1.0.0" },
-      scripts: { build: `"${process.execPath}" build.mjs` },
-    }),
-  );
-  await folder.write("build.mjs", build);
+  await writeBuildScript(folder, build);
   return folder;
 }
 
-async function builtSite(build = "", settings?: string) {
-  const folder = await openSite(build, settings);
+async function builtSite(onTestFinished: OnFinish, build = "", settings?: string) {
+  const folder = await openSite(onTestFinished, build, settings);
   await writeBuild(folder);
   return folder;
 }
 
-it("keeps Pakshi deploy available when the owner's build fails", async () => {
-  const { pakshi, read } = await openSite(`
+it("keeps Pakshi deploy available when the owner's build fails", async ({ onTestFinished }) => {
+  const { pakshi, read } = await openSite(
+    onTestFinished,
+    `
     import { copyFileSync } from "node:fs";
     copyFileSync("pakshi.json", "during-build.json");
     process.exit(1);
-  `);
+  `,
+  );
   const attempt = await pakshi("runtime", "--json");
   expect(attempt.code).toBe(1);
   expect(JSON.parse(attempt.stdout)).toMatchObject({ error: { code: "BuildFailed" } });
@@ -44,17 +44,21 @@ it("keeps Pakshi deploy available when the owner's build fails", async () => {
   expect(JSON.parse(retry.stdout)).toMatchObject({ error: { code: "BuildFailed" } });
 });
 
-it("keeps the project intact when the Studio address needs a sign-in", async () => {
+it("keeps the project intact when the Studio address needs a sign-in", async ({
+  onTestFinished,
+}) => {
   const settings = JSON.stringify({ ...project, studio: undefined });
-  const { pakshi, read } = await builtSite("", settings);
+  const { pakshi, read } = await builtSite(onTestFinished, "", settings);
   const attempt = await pakshi("runtime", "--json");
   expect(attempt.code).toBe(1);
   expect(JSON.parse(attempt.stdout)).toMatchObject({ error: { code: "SignInNeeded" } });
   expect(await read("pakshi.json")).toBe(settings);
 });
 
-it("keeps the project intact when the Runtime output cannot be written", async () => {
-  const { pakshi, read, write } = await builtSite();
+it("keeps the project intact when the Runtime output cannot be written", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write } = await builtSite(onTestFinished);
   await write(".pakshi", "occupied");
   const attempt = await pakshi("runtime", "--json");
   expect(attempt.code).toBe(1);
@@ -62,12 +66,17 @@ it("keeps the project intact when the Runtime output cannot be written", async (
   expect(await read("pakshi.json")).toBe(JSON.stringify(project));
 });
 
-it("refuses to switch deployment tools over a project edited during the build", async () => {
+it("refuses to switch deployment tools over a project edited during the build", async ({
+  onTestFinished,
+}) => {
   const edited = JSON.stringify({ ...project, name: "college" });
-  const { pakshi, read } = await builtSite(`
+  const { pakshi, read } = await builtSite(
+    onTestFinished,
+    `
     import { writeFileSync } from "node:fs";
     writeFileSync("pakshi.json", ${JSON.stringify(edited)});
-  `);
+  `,
+  );
   const attempt = await pakshi("runtime", "--json");
   expect(attempt.code).toBe(1);
   expect(JSON.parse(attempt.stdout)).toMatchObject({ error: { code: "ProjectChanged" } });
@@ -75,8 +84,11 @@ it("refuses to switch deployment tools over a project edited during the build", 
   await expect(read(".pakshi/runtime/wrangler/wrangler.jsonc")).rejects.toThrow("ENOENT");
 });
 
-it("gives the existing app's Runtime the same private visits scope in both upload formats", async () => {
+it("gives the existing app's Runtime the same private visits scope in both upload formats", async ({
+  onTestFinished,
+}) => {
   const { pakshi, read } = await builtSite(
+    onTestFinished,
     "",
     JSON.stringify({ ...project, visitsWorker: "reports" }),
   );
