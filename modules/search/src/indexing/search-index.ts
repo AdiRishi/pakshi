@@ -3,16 +3,28 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 export interface SearchBinding extends Pick<AiSearchInstance, "search"> {
   readonly items: Pick<AiSearchInstance["items"], "upload" | "list" | "delete">;
 }
 
-export class SearchIndex extends Context.Service<SearchIndex, SearchBinding | null>()(
+interface LiveIndex {
+  readonly instance: SearchBinding;
+  readonly writer: Semaphore.Semaphore;
+}
+
+export class SearchIndex extends Context.Service<SearchIndex, LiveIndex | null>()(
   "@repo/search/SearchIndex",
 ) {
   static readonly layer = (instance?: SearchBinding) =>
-    Layer.succeed(SearchIndex, instance ?? null);
+    Layer.effect(
+      SearchIndex,
+      Effect.gen(function* () {
+        if (!instance) return null;
+        return { instance, writer: yield* Semaphore.make(1) };
+      }),
+    );
 }
 
 export class SearchFailed extends Schema.TaggedError<

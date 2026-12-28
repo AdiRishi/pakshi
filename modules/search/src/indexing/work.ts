@@ -68,7 +68,7 @@ const updateLocal = Effect.fnUntraced(function* () {
 
 export const work = Effect.fn("search.work")(function* () {
   if ((yield* transaction(updateLocal())) || (yield* sync()))
-    yield* (yield* Jobs).send(workJob, {});
+    yield* yield* (yield* Jobs).save(workJob, {}, { key: "continue" });
 });
 
 export const rebuild = Effect.fn("search.rebuild")(function* () {

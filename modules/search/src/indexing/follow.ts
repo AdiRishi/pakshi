@@ -23,5 +23,9 @@ export const followChanges = Effect.fnUntraced(function* ({
       changed.map((one) => one.id),
     );
   }
-  if (yield* SearchIndex) yield* yield* (yield* Jobs).save(workJob, {}, { key: "changes" });
+  const index = yield* SearchIndex;
+  if (!index) return;
+  // Replacing an active job would also replace its retry if the upload fails.
+  const wake = yield* (yield* Jobs).save(workJob, {}, { key: "changes" });
+  yield* index.writer.withPermitsIfAvailable(1)(wake);
 });

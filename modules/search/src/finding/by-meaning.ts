@@ -16,13 +16,13 @@ const noMatches: readonly MeaningMatch[] = [];
 /** Ask again without the first entries when one long recording fills a page. */
 export const matchMeaning = Effect.fn("search.hybrid")(
   function* (query: string, language: string, { collections, besides }: Among, limit: number) {
-    const instance = yield* SearchIndex;
-    if (!instance || !query || !collections.length) return noMatches;
+    const index = yield* SearchIndex;
+    if (!index || !query || !collections.length) return noMatches;
     const matches: MeaningMatch[] = [];
     const seen = new Set(besides);
     for (let page = 0; page < 3; page++) {
       const { chunks } = yield* request("search published text", () =>
-        instance.search({
+        index.instance.search({
           query,
           ai_search_options: {
             retrieval: {

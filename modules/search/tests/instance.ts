@@ -17,6 +17,8 @@ interface Document extends AiSearchItemInfo {
 /** The item API acknowledges a write before the hybrid index sees it. */
 export function instanceInMemory(score: (question: string, text: string) => number = () => 0) {
   const items = new Map<string, Document>();
+  const ingested: string[] = [];
+  let beforeUpload: (() => Promise<void>) | undefined;
   let visible: Document[] = [];
   let works = true;
   let immediate = true;
@@ -32,6 +34,10 @@ export function instanceInMemory(score: (question: string, text: string) => numb
       async upload(key, content, options) {
         available();
         if (typeof content !== "string") throw new Error("Expected a text item");
+        const before = beforeUpload;
+        beforeUpload = undefined;
+        await before?.();
+        ingested.push(content);
         const item: Document = {
           id: items.get(key)?.id ?? crypto.randomUUID().replaceAll("-", ""),
           key,
@@ -95,6 +101,10 @@ export function instanceInMemory(score: (question: string, text: string) => numb
   };
   return {
     ...instance,
+    ingested,
+    beforeNextUpload: (run: () => Promise<void>) => {
+      beforeUpload = run;
+    },
     fail: () => {
       works = false;
     },

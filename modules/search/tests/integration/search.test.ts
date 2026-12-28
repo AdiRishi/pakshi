@@ -502,3 +502,35 @@ it("keeps a public result when many private passages match the same code", async
   expect(titles(await site.find("AB-2049", { visitor: true, exact: true }))).toEqual(["AB-2049"]);
   expect(titles(await site.find("2049", { visitor: true }))).toContain("Where to find AB-2049");
 });
+
+it("sends one copy of each passage when a publication overlaps a backlog upload", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(
+    siteOf({ stories: { title: text } }, { search: { stories: ["title"] } }),
+    instance,
+  );
+  await site.settle();
+  const titles = Array.from({ length: 45 }, (_, i) => `Chapter ${i}`);
+  for (const title of titles) await site.publish("stories", { title });
+  instance.beforeNextUpload(async () => {
+    await site.publish("stories", { title: "New arrival" });
+    await site.work();
+  });
+  await site.settle();
+  expect(instance.ingested.toSorted()).toEqual([...titles, "New arrival"].sort());
+});
+
+it("removes a late upload after its publication was withdrawn and keeps the replacement", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(archive, instance);
+  await site.settle();
+  const id = await site.publish("essays", { title: "Original", body: "Old address" });
+  instance.beforeNextUpload(async () => {
+    await site.unpublish("essays", id);
+    await site.work();
+    await site.publish("essays", { title: "Updated", body: "New address" }, { id });
+    await site.work();
+  });
+  await site.settle();
+  expect(instance.texts().toSorted()).toEqual(["New address", "Updated"]);
+});

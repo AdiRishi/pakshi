@@ -1,6 +1,7 @@
 import { job } from "@repo/module/contract";
 import { Database, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { keyFor, passageId, request, SearchIndex, type SearchBinding } from "./search-index.ts";
@@ -49,9 +50,7 @@ const remove = Effect.fn("search.remove")(function* (
   return null;
 });
 
-export const sync = Effect.fn("search.sync")(function* () {
-  const instance = yield* SearchIndex;
-  if (!instance) return false;
+const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
   const { sql } = yield* Database;
   const changes =
     yield* readChanges(sql`SELECT c.number, c.id, i.item, p.collection, p.entry, p.language, p.text
@@ -88,6 +87,15 @@ export const sync = Effect.fn("search.sync")(function* () {
     }),
     { concurrency: 3, discard: true },
   );
+});
+
+export const sync = Effect.fn("search.sync")(function* () {
+  const index = yield* SearchIndex;
+  if (!index) return false;
+  const sent = yield* index.writer.withPermitsIfAvailable(1)(syncBatch(index.instance));
+  if (Option.isNone(sent)) return false;
+  // Check after releasing the permit. A publication during the batch left its changes for us.
+  const { sql } = yield* Database;
   return (yield* sql`SELECT 1 FROM search_changes LIMIT 1`).length > 0;
 });
 
@@ -106,11 +114,11 @@ export const audit = Effect.fn("search.audit")(function* ({
   readonly page?: number;
   readonly scan?: string;
 }) {
-  const instance = yield* SearchIndex;
-  if (!instance) return false;
+  const index = yield* SearchIndex;
+  if (!index) return false;
   const { sql } = yield* Database;
   const { result } = yield* request("list search items", () =>
-    instance.items.list({ page, per_page: pageSize }),
+    index.instance.items.list({ page, per_page: pageSize }),
   );
   const items = result.flatMap(({ id: item, key, status, next_action }) => {
     const id = passageId(key);
