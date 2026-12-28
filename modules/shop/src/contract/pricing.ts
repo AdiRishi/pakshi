@@ -163,6 +163,8 @@ export const pricing = contract("pricing", {
         search: Schema.NullOr(Schema.String),
         /** Only these, also if they aren't published any more. */
         ids: Schema.optionalKey(Schema.Array(Name).check(Schema.isMaxLength(1000))),
+        /** Only those of this product. */
+        product: Schema.optionalKey(Name),
         /** Only those without a price in this market. */
         unpriced: Schema.optionalKey(Schema.Boolean),
         limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })),

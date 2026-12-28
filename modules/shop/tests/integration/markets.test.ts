@@ -319,4 +319,6 @@ it("finds the published variants that a market still needs a price for", async (
   expect(await shop.staff("pricing.variants", { ...asked, search: "jump" })).toMatchObject({
     items: [{ price: euro(2300) }, { price: null }],
   });
+  await addProduct(shop, { title: "Another jumper", sizes: { "": [900, 1] } });
+  expect((await shop.staff("pricing.variants", { ...asked, product })).items).toHaveLength(2);
 });

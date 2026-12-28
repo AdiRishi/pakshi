@@ -8,13 +8,17 @@ import {
   Notice,
   NumberField,
   PickSeveralField,
+  toast,
   useFormat,
+  type Found,
   type useForm,
   type ListView,
 } from "@repo/ui";
 import { X } from "lucide-react";
 import { useRef, useState } from "react";
 
+import type { Answer } from "../../api.ts";
+import { useExplain } from "../../errors.ts";
 import { useWords } from "../../i18n/words.ts";
 import { findVariants, mostPrices, type PricedVariant } from "./data.ts";
 import { fieldOf, type ListValues } from "./list-fields.ts";
@@ -23,6 +27,9 @@ import { percentBelow, reducedBy } from "./rules.ts";
 
 /** So many inputs are still quick to draw. */
 const rowsAtOnce = 25;
+/** So many a page of the search reads. */
+const variantsAtOnce = 200;
+const noPages = () => ({ cursors: [null], seen: new Set<string>() });
 const start: ListView = { id: "all", search: "", filters: {}, sort: null, columns: null };
 
 interface PricesOfListProps {
@@ -37,6 +44,7 @@ interface PricesOfListProps {
 /** The products of a list, each with its price in it. */
 export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfListProps) {
   const text = useWords(words);
+  const explain = useExplain();
   const { money, number } = useFormat();
   const [percent, setPercent] = useState<number | null>(null);
   const [note, setNote] = useState<string>();
@@ -44,7 +52,8 @@ export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfLi
   const [page, setPage] = useState(0);
   // A row stays while somebody types its price, so a view keeps what it had when it was opened.
   const [kept, setKept] = useState<ReadonlySet<string>>();
-  const found = useRef<ReadonlyMap<string, readonly PricedVariant[]>>(new Map());
+  // Where each page of the search starts, and the products that the pages before it had.
+  const pagesFound = useRef<{ cursors: (string | null)[]; seen: Set<string> }>(noPages());
 
   const priceOf = ({ variant }: PricedVariant) => form.values[fieldOf(variant)] ?? null;
   const regularOf = ({ price }: PricedVariant) => price?.$money[0] ?? null;
@@ -62,13 +71,30 @@ export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfLi
   const pageNow = Math.min(page, Math.max(0, Math.ceil(matching.length / rowsAtOnce) - 1));
   const shown = matching.slice(pageNow * rowsAtOnce, (pageNow + 1) * rowsAtOnce);
 
-  function add(variants: readonly PricedVariant[]) {
-    const room = mostPrices - rows.length;
-    const news = variants.filter(
-      (one) => one.price && form.values[fieldOf(one.variant)] === undefined,
-    );
+  const room = mostPrices - rows.length;
+  const isNew = (one: PricedVariant) =>
+    one.price !== null && form.values[fieldOf(one.variant)] === undefined;
+  function add(news: readonly PricedVariant[]) {
     setNote(news.length > room ? text.onlyFirst(number(mostPrices)) : undefined);
     onAdd(news.slice(0, room));
+  }
+  async function addAll() {
+    const news: PricedVariant[] = [];
+    let cursor: string | null = null;
+    do {
+      const { items, nextCursor }: Answer<"pricing.variants"> = await findVariants(market, {
+        cursor,
+      });
+      news.push(...items.filter(isNew));
+      cursor = nextCursor;
+      // One more than there is room for is enough to know that some stay out.
+    } while (cursor !== null && news.length <= room);
+    add(news);
+  }
+  async function addProduct({ value: product, label }: Found) {
+    const { items } = await findVariants(market, { product });
+    if (items.some(({ price }) => price)) add(items.filter(isNew));
+    else setNote(text.noPriceYet(label));
   }
   const reduce = (some: readonly PricedVariant[]) => () => {
     if (percent === null) return;
@@ -87,34 +113,41 @@ export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfLi
             label={text.addProduct}
             // What somebody picks goes into the list below, so the field is empty again.
             value={[]}
-            search={async (search, { signal }) => {
-              const { items } = await findVariants(market, search, signal);
-              const products = Map.groupBy(items, ({ product }) => product);
-              // Somebody can still pick from the results before these.
-              found.current = new Map([...found.current, ...products]);
+            search={async (search, { signal, page: at }) => {
+              if (at === 0) pagesFound.current = noPages();
+              const { cursors, seen } = pagesFound.current;
+              const { items, nextCursor } = await findVariants(
+                market,
+                { search, limit: variantsAtOnce, cursor: cursors[at] ?? null },
+                signal,
+              );
+              cursors[at + 1] = nextCursor;
+              // The variants of a product can be on two pages.
+              const products = [...Map.groupBy(items, ({ product }) => product)].filter(
+                ([product]) => !seen.has(product),
+              );
+              for (const [product] of products) seen.add(product);
               return {
-                items: [...products].map(([product, variants]) => ({
-                  value: product,
-                  label: variants[0]?.title ?? "",
-                  hint: variants.some(({ price }) => price)
-                    ? text.variants(variants.length, number(variants.length))
-                    : text.noPrice,
-                })),
-                hasMore: false,
+                items: products.map(([product, variants]) => {
+                  // The rest of the last one may be on the next page.
+                  const isWhole = nextCursor === null || product !== items.at(-1)?.product;
+                  const count = text.variants(variants.length, number(variants.length));
+                  const hint = variants.some(({ price }) => price) ? count : text.noPrice;
+                  return {
+                    value: product,
+                    label: variants[0]?.title ?? "",
+                    ...(isWhole && { hint }),
+                  };
+                }),
+                hasMore: nextCursor !== null,
               };
             }}
             onChange={([chosen]) => {
-              if (!chosen) return;
-              const variants = found.current.get(chosen.value) ?? [];
-              if (variants.some(({ price }) => price)) add(variants);
-              else setNote(text.noPriceYet(chosen.label));
+              if (chosen) addProduct(chosen).catch((error: Error) => toast.error(explain(error)));
             }}
           />
         </div>
-        <Button
-          label={text.addAll}
-          onAction={async () => add((await findVariants(market, "")).items)}
-        />
+        <Button label={text.addAll} onAction={addAll} />
       </div>
       {note !== undefined && <Notice tone="waiting">{note}</Notice>}
       {rows.length > 0 && (

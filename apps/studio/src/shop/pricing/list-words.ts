@@ -24,7 +24,8 @@ export const words = inLanguages({
     noPrice: "No regular price in this market",
     noPriceYet: (title: string) =>
       `${title} has no regular price in this market yet. Set one on the product first.`,
-    onlyFirst: (most: string) => `A list can have ${most} prices. The first ones are in it now.`,
+    onlyFirst: (most: string) =>
+      `A list can have ${most} prices. The other variants aren't in it, so buyers pay their regular price. Put them into another list.`,
     percent: "Percent below the regular price",
     fillEmpty: (count: number, shown: string) =>
       count === 1 ? "Set the empty price" : `Set the ${shown} empty prices`,
@@ -108,7 +109,8 @@ export const words = inLanguages({
     noPrice: "Pas de prix normal dans ce marché",
     noPriceYet: (title) =>
       `${title} n'a pas encore de prix normal dans ce marché. Fixez-le d'abord sur l'article.`,
-    onlyFirst: (most) => `Une liste contient au plus ${most} prix. Les premiers y sont maintenant.`,
+    onlyFirst: (most) =>
+      `Une liste contient au plus ${most} prix. Les autres variantes n'y sont pas, et les acheteurs paient leur prix normal. Mettez-les dans une autre liste.`,
     percent: "Pourcentage sous le prix normal",
     fillEmpty: (count, shown) =>
       count === 1 ? "Fixer le prix vide" : `Fixer les ${shown} prix vides`,

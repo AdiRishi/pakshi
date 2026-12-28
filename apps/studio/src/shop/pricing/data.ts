@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { api, ask, type Answer } from "../../api.ts";
+import { api, ask, type Answer, type Question } from "../../api.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 
 export type Market = Answer<"pricing.readiness">[number];
@@ -23,10 +23,14 @@ export const variantsQuery = (market: string, ids: readonly string[]) =>
   ask("pricing.variants", { ...everything, market, ids });
 export const unpricedQuery = (market: string) =>
   ask("pricing.variants", { ...everything, market, unpriced: true });
-export const findVariants = (market: string, search: string, signal?: AbortSignal) =>
+export const findVariants = (
+  market: string,
+  { search = "", ...asked }: Partial<Question<"pricing.variants">>,
+  signal?: AbortSignal,
+) =>
   api.call(
     "pricing.variants",
-    { ...everything, market, search: search.trim() || null },
+    { ...everything, ...asked, market, search: search?.trim() || null },
     signal && { signal },
   );
 

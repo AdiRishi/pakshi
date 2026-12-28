@@ -31,6 +31,7 @@ export const findVariants = Effect.fn("pricing.variants")(function* ({
   market: id,
   search,
   ids,
+  product,
   unpriced = false,
   limit,
   cursor,
@@ -41,6 +42,7 @@ export const findVariants = Effect.fn("pricing.variants")(function* ({
   const priceIn = (one: typeof market) => sql`(SELECT price FROM shop_prices
     WHERE variant = v.id AND market = ${one.id} AND currency = ${one.currency})`;
   const [text, values] = sql`${ids ? isOneOf(sql, "v.id", ids) : sql`v.on_sale = 1`}
+    AND ${product === undefined ? sql`1` : sql`v.product = ${product}`}
     AND ${unpriced ? sql`${priceIn(market)} IS NULL` : sql`1`}
     AND ${yield* variantsNamed(search)}`.compile();
   const page = yield* readPage({
@@ -55,7 +57,7 @@ export const findVariants = Effect.fn("pricing.variants")(function* ({
       { value: "v.place", is: "number", direction: "asc" },
       { value: "v.id", is: "text", direction: "asc" },
     ],
-    list: ["pricing.variants", market.id, search, unpriced, ids ?? null],
+    list: ["pricing.variants", market.id, search, unpriced, ids ?? null, product ?? null],
   });
   const found = JSON.stringify((yield* checkIds(page.rows)).map((row) => row.id));
   const rows = yield* readVariants(sql`SELECT v.id AS variant, v.product, v.title, v.options,
