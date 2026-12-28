@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import { hash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { BoundSocket } from "node:net";
 import { join, resolve } from "node:path";
 
 import { onTestFinished } from "vitest";
+
+import { copySiteInto } from "../../scripts/copy-site.ts";
 
 /** Without this, Vite would take the site for one that is being tested, and its build for no real one. */
 export const siteEnv = { ...process.env, NODE_ENV: undefined, VITEST: "", NO_COLOR: "1" };
@@ -37,22 +39,8 @@ export async function copySite(
   // Vite doesn't watch a folder inside of node_modules.
   const site = await mkdtemp(join(workspace, "tooling/e2e/.site-"));
   onCleanup(() => rm(site, { recursive: true }));
-  await copySiteInto(source, packagesOf, site);
+  await copySiteInto(workspace, source, packagesOf, site);
   return site;
-}
-
-export async function copySiteInto(source: string, packagesOf: string, site: string) {
-  await cp(join(workspace, source), site, {
-    recursive: true,
-    filter: (path) => !/\/(?:node_modules|\.\w+)$/u.test(path),
-  });
-  // A folder of its own, because Vite keeps its cache there.
-  const installed = join(workspace, packagesOf, "node_modules");
-  await mkdir(join(site, "node_modules"));
-  const packages = (await readdir(installed)).filter((name) => name !== ".vite");
-  await Promise.all(
-    packages.map((name) => symlink(join(installed, name), join(site, "node_modules", name))),
-  );
 }
 
 /** Runs `vite dev` in the folder of a site until the test ends, and reads what it prints. */

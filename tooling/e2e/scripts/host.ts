@@ -1,7 +1,7 @@
 /** node tooling/e2e/scripts/host.ts <zone> <previous CLI's index.js> */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cp, mkdir, mkdtempDisposable, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -22,6 +22,8 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+
+import { installStarter } from "./copy-site.ts";
 
 const account = Schema.decodeUnknownSync(AccountId)(process.env.CLOUDFLARE_ACCOUNT_ID);
 const token = process.env.CLOUDFLARE_API_TOKEN;
@@ -159,17 +161,9 @@ async function clean() {
   );
 }
 
-const projectFolder = join(root, "apps/create-pakshi/dist/template");
 await using temp = await mkdtempDisposable(join(tmpdir(), "host-"));
 const folder = join(temp.path, "site");
-await mkdir(folder);
-for (const file of ["package.json", "src", "tsconfig.json", "vite.config.ts"])
-  await cp(join(projectFolder, file), join(folder, file), { recursive: true });
-await symlink(
-  join(root, "examples/starter/node_modules"),
-  join(folder, "node_modules"),
-  "junction",
-);
+await installStarter(root, folder);
 const command = async (args: string[], input = "", program = cli, interrupt = false) => {
   console.info(interrupt ? "Stopping the update after the engine" : `Running pakshi ${args[0]}`);
   const child = spawn(process.execPath, [program, ...args, "--json"], {

@@ -1,15 +1,5 @@
 import { execFile } from "node:child_process";
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  symlink,
-  truncate,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -23,7 +13,8 @@ import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
 
-import { copySite, copySiteInto, siteEnv, startDev, workspace } from "./dev-server";
+import { installStarter } from "../../scripts/copy-site.ts";
+import { copySite, siteEnv, startDev, workspace } from "./dev-server";
 
 const run = promisify(execFile);
 
@@ -70,14 +61,6 @@ const definition: SiteDefinition = {
   secrets: [],
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
-
-async function installStarter(folder: string) {
-  await copySiteInto("apps/create-pakshi/dist/template", "examples/starter", folder);
-  const installed = join(folder, "node_modules/pakshi");
-  await rm(installed);
-  await cp(join(workspace, "packages/pakshi/dist"), installed, { recursive: true });
-  await symlink(join(workspace, "packages/pakshi/node_modules"), join(installed, "node_modules"));
-}
 
 /** The folder of somebody's website, whose build is there already, and the command in it. */
 async function openFolder(cloud: string, redirect: string) {
@@ -327,7 +310,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await makeSite(page, address, "hills", "The United Kingdom, and the rest of Western Europe");
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
-  await installStarter(folder);
+  await installStarter(workspace, folder);
   expect((await pakshi("restore", copy)).answer).toContain(
     "https://hills.sites.example has the records and files",
   );
@@ -380,7 +363,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   const { person, page } = await begin(browser, cloud, "hills");
   const site = await openFolder(cloud.address, cloud.redirect);
   const { computer, folder, write, pakshi, withKey } = site;
-  await installStarter(folder);
+  await installStarter(workspace, folder);
   await connect(person, site);
   await openPage(page, "Deploy keys");
   await page.getByRole("button", { name: "Make a key" }).click();
