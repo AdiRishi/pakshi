@@ -153,7 +153,11 @@ it("recovers one £5 refund after a lost reply and refuses more than the balance
 it("removes a failed refund from the amount returned to the buyer", async () => {
   const { stripe, provider, run, payment } = await member();
   const refund = { id: crypto.randomUUID(), payment, amount: { minorUnits: 500, currency: "GBP" } };
-  await run(provider.refund(refund));
+  expect(await run(provider.refund(refund))).toEqual({
+    state: "done",
+    amount: refund.amount,
+    at: now,
+  });
   stripe.refunds[0]!.status = "pending";
   expect(await run(provider.lookRefund(refund))).toEqual({ state: "processing" });
   stripe.refunds[0]!.status = "failed";
