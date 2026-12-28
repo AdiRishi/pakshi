@@ -2,7 +2,7 @@
 import "@repo/ui/test-setup";
 import { locks } from "node:worker_threads";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
@@ -121,7 +121,7 @@ it("keeps the rows of a report on the screen when refreshing it fails, and says 
   );
   await screen.findByText("Asha", {}, { timeout: 4000 });
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-  const problem = await screen.findByRole("alert");
+  const problem = await within(screen.getByRole("main")).findByRole("alert");
   expect(problem.textContent).toMatch(/The timetable is being changed.*You still see the data/u);
   expect(screen.getByText("Asha")).toBeTruthy();
 });
