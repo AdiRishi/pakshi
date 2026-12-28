@@ -20,7 +20,9 @@ export type RunWorkflow = (call: {
   readonly step: Step;
 }) => Promise<void>;
 
-type Lists = { -readonly [Kind in keyof Handlers]-?: NonNullable<Handlers[Kind]>[number][] };
+type Lists = {
+  -readonly [Kind in Exclude<keyof Handlers, "webhooks">]-?: NonNullable<Handlers[Kind]>[number][];
+};
 
 /** Another version of the site can have it, while two of them share the visitors. */
 export class UnknownHandler extends Error {}

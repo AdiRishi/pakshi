@@ -19,6 +19,7 @@ import { calling, Host } from "./calling.ts";
 import { hasTable } from "./has-table.ts";
 import { refuseMissing } from "./missing-module.ts";
 import { installed, modulesFor } from "./modules.ts";
+import { checkPendingWork } from "./pending-work.ts";
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
 const refuseHalfRestored = Effect.gen(function* () {
@@ -125,9 +126,11 @@ export const goLive = Effect.fnUntraced(function* (release: number) {
   // `bringUpToDate` has said it if this Runtime can't read that one.
   const before = yield* Effect.catchCause(liveRelease, () => Effect.undefined);
   const { onActivation } = yield* installed;
-  const switched = Effect.flatMap(onActivation.save(before?.definition), (jobs) =>
-    activateRelease(release, jobs),
-  );
+  const switched = Effect.gen(function* () {
+    if (before?.number !== release) yield* checkPendingWork;
+    const jobs = yield* onActivation.save(before?.definition);
+    yield* activateRelease(release, jobs);
+  });
   yield* calling({ actor: "business" }, transaction(switched)).pipe(
     Effect.updateService(Host, (host) => ({ ...host, release })),
   );

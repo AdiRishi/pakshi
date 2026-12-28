@@ -57,15 +57,19 @@ const heardBy = (...names: readonly string[]) =>
       workflows: [],
     },
   });
-async function submit() {
+async function submit(release?: number) {
   const body = new FormData();
   body.set("pakshi.opened", String(Date.now() - 60_000));
   body.set("town", "Leeds");
-  const response = await onSite("/pakshi/forms/enquiries", {
-    method: "POST",
-    body,
-    headers: { Origin: "https://site.example", Accept: "application/json" },
-  });
+  const response = await onSite(
+    "/pakshi/forms/enquiries",
+    {
+      method: "POST",
+      body,
+      headers: { Origin: "https://site.example", Accept: "application/json" },
+    },
+    release,
+  );
   expect(response.status).toBe(200);
 }
 const hour = 3_600_000;
@@ -84,15 +88,22 @@ it("runs only the handler of an event again that failed, and names it for staff"
   );
 });
 
-it("gives up at once what waited for a handler that has another name now, and says so", async () => {
+it("keeps the current handler while a form submission waits for another attempt", async () => {
   await openSite(heardBy("broken"));
-  const owner = await openAsOwner();
   await submit();
   await settle();
-  await openSite(heardBy("Tell the desk"));
+  await expect(openSite(heardBy("Tell the desk"))).rejects.toThrow(/422.*broken/u);
   const before = await handlersSeen();
   await advanceTo(Date.now() + 60_000);
-  expect(await handlersSeen()).toEqual(before);
+  expect((await handlersSeen()).slice(before.length)).toContain(`event:${event}:broken`);
+});
+
+it("reports a late submission from an older Worker when its handler is gone", async () => {
+  const previous = await openSite(heardBy("broken"));
+  const owner = await openAsOwner();
+  await openSite(heardBy("Tell the desk"));
+  await submit(previous);
+  await settle();
   expect(await owner.call("attention.list", {})).toContainEqual(
     expect.objectContaining({
       title: '"broken" failed',

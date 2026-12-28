@@ -197,6 +197,8 @@ export const Handlers = Schema.Struct({
   ),
   /** The collections for which the site has a rule that can refuse what somebody saves. */
   checks: optional(Names),
+  /** Incoming messages that this build can handle. */
+  webhooks: optional(Names),
   pages: optional(
     Schema.Array(
       Schema.Struct({
