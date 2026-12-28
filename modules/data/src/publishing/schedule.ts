@@ -68,6 +68,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
     { key: `${name}/${id}`, at: input.at },
   );
   const { staff, release } = yield* Call;
+  const text = writeDraft(draft);
   const plan = writePlan({
     at,
     languages,
@@ -79,7 +80,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
   yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
     sql`UPDATE pakshi_entries SET plan = ${plan}, publish_problem = NULL, review = NULL,
-      planned = ${writeDraft(draft)}, plan_is_old = 0,
+      draft = ${text}, planned = ${text}, plan_is_old = 0,
       last_step = ${yield* stepOf("schedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name} AND id = ${id}`,
     ...(yield* Files).use(

@@ -263,9 +263,6 @@ it("keeps a scheduled link on the same imported article after its old slug is re
     run,
     entries: [{ source: "news", entry: { id, languages: [source] } }],
   });
-  await importing("import.publish", { collection: name, run, entries: [published] });
-  const oldLink = () => site.call("data.find_moved", { path: "/breaking.html" }, visitor);
-  expect(await oldLink()).toBe("/news/summer");
   const home = { collection: "home", id: "home" };
   const saved = await staff("content.save_draft", {
     ...home,
@@ -274,6 +271,9 @@ it("keeps a scheduled link on the same imported article after its old slug is re
     seo: null,
     revision: null,
   });
+  await importing("import.publish", { collection: name, run, entries: [published] });
+  const oldLink = () => site.call("data.find_moved", { path: "/breaking.html" }, visitor);
+  expect(await oldLink()).toBe("/news/summer");
   const at = Date.now() + 60_000;
   await staff("content.schedule", { ...home, revision: saved.revision, languages: ["en"], at });
   const { state } = await staff("content.open", article);
@@ -308,6 +308,7 @@ it("keeps a scheduled link on the same imported article after its old slug is re
   expect(await site.get(name, { slug: "summer" }, {}, visitor)).toMatchObject({ id: "other" });
   vi.setSystemTime(at);
   await site.settle();
+  expect((await staff("content.open", home)).state?.changed).toEqual([]);
   expect(await site.get("home", "home", {}, visitor)).toMatchObject({
     more: { $path: "/news/school?from=front#dates" },
   });
