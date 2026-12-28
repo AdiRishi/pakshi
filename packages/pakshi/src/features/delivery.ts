@@ -2,7 +2,7 @@ import { wireMoney } from "@repo/definition/wire";
 import type { Money } from "@repo/module/site";
 
 import type { Scope } from "../scope.ts";
-import type { Calls, Method } from "./rate-calls.ts";
+import type { Calls, Method } from "./commerce-calls.ts";
 
 export interface Delivery {
   couriers(): Promise<Calls["couriers.all"]["output"]>;
