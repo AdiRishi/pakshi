@@ -31,6 +31,7 @@ const site = defineSite({
       },
     }),
     letters: form({ fields: { from: field.text(), text: field.text({ multiline: true }) } }),
+    tips: form({ fields: { message: field.text() }, staffQuestions: true }),
     log: records({ fields: { what: field.text() } }),
   },
 });
@@ -234,6 +235,26 @@ it("saves nothing if the rule breaks, takes too long, says nothing or wants to w
       message: expect.stringContaining("nothing was saved"),
     });
   expect(await count()).toEqual(before);
+});
+
+it("checks test submissions against the questions staff currently require", async () => {
+  const ask = (optional: boolean, revision: string | null) =>
+    staff.call("records.save_questions", {
+      collection: "tips",
+      questions: [{ id: "source", field: { kind: "text", label: "Source", optional } }],
+      revision,
+    });
+  const tip = { message: "The quay is closed" };
+  const { revision } = await ask(false, null);
+  await expect(local.submit("tips", tip)).rejects.toMatchObject({
+    code: "invalid",
+    fields: { "answers.source": expect.any(String) },
+  });
+
+  await ask(true, revision);
+  await local.submit("tips", tip);
+  const visitor = await local.visitor();
+  expect(await visitor.run(() => site.system.data.tips.all())).toMatchObject([tip]);
 });
 
 it("tells a visitor beside the input what is wrong with a form", async () => {
