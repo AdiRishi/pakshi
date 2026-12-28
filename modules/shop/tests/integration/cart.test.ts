@@ -115,7 +115,7 @@ it("speaks the language that the site asks for, up to the payment", async () => 
     problems: ["Il ne reste que 1 exemplaire de Moor jumper (S)."],
     total: { $money: [1800, "GBP"] },
   });
-  await asha.goToPay(post);
+  await asha.goToPay({ ...post, acceptedChanges: "yes" });
   await expect(browserOf(shop, "ben", null, "de").cart()).rejects.toMatchObject({
     code: "invalid",
     message: expect.stringContaining('no language "de"'),

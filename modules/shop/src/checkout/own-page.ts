@@ -15,7 +15,7 @@ import { tellDifference } from "./differences.ts";
 import { type Draft, findCheckout, lookAt } from "./draft.ts";
 import { nameOfCountry, whyNone } from "./no-delivery.ts";
 import { placeOrder } from "./place.ts";
-import { deliveryOf } from "./quote.ts";
+import { deliveryOf, payByOf } from "./quote.ts";
 import { pageOf } from "./start.ts";
 
 /** The checkout in the language of the page, which the order then keeps. */
@@ -48,6 +48,7 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   checkout,
   language,
   chosen,
+  previousSeen,
   from,
 }: ShopInput<"shop.open_checkout">) {
   const { order, draft, reader } = yield* open(checkout, language);
@@ -55,12 +56,14 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   if (!draft) return null;
   const { quote, typed, place, countries, mistakes } = yield* lookAt(draft, {
     typed: chosen,
+    previousSeen,
     // What was typed belongs to the country beside it, and what is known perhaps to the one before.
     fieldsOf: chosen.postcode === undefined ? undefined : chosen.country,
     from,
   });
   const { things, code, currency, country } = quote;
   const noDelivery = whyNone(quote);
+  const selected = deliveryOf(quote, typed.delivery);
   const money = (amount: number) => wireMoney(amount, currency);
 
   const included = ({ taxes, tax }: Pick<(typeof quote.deliveries)[number], "taxes" | "tax">) => ({
@@ -87,6 +90,7 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
       note: note || null,
       total: money(price * quantity),
     })),
+    requiresAcceptance: quote.requiresAcceptance,
     changes: quote.differences.map((one) => tellDifference(one, forVisitors.in(reader), currency)),
     discount: code.takes && { code: code.name, amount: money(quote.discount) },
     codeProblem: code.problem && (yield* explainCode(code.problem, currency, reader)),
@@ -103,6 +107,8 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
       seen: way.seen,
       price: money(way.price),
       total: money(way.total),
+      deposit: way.deposit === null ? null : money(way.deposit),
+      balance: way.deposit === null ? null : money(way.total - way.deposit),
       ...included(way),
       cash: way.cash && {
         fee: money(way.cash.fee),
@@ -112,7 +118,8 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
         ...included(way.cash),
       },
     })),
-    deliveryId: deliveryOf(quote, typed.delivery)?.id ?? null,
+    deliveryId: selected?.id ?? null,
+    payBy: selected ? payByOf(quote, selected, typed.payBy) : null,
     pakshiPage: new URL(pageOf(checkout), (yield* Site).address).href,
     noDelivery,
     taxProblem: noDelivery && quote.missingTax ? forVisitors.in(reader)("missingTax") : null,
@@ -131,6 +138,7 @@ export const placeFromSite = Effect.fn("shop.place_order")(function* ({
   checkout,
   language,
   seen,
+  acceptedChanges,
   typed,
 }: ShopInput<"shop.place_order">) {
   const { order, draft } = yield* open(checkout, language);
@@ -138,7 +146,7 @@ export const placeFromSite = Effect.fn("shop.place_order")(function* ({
   if (!draft) return yield* refuse("not_found", forVisitors.said("lost"));
   const shown = yield* lookAt(draft, { typed, from: null, fieldsOf: typed.country });
   if (!shown.quote.things.length) return yield* refuse("condition", forVisitors.said("nothing"));
-  const placed = yield* placeOrder(draft.order, shown, seen);
+  const placed = yield* placeOrder(draft.order, shown, seen, acceptedChanges);
   if ("trouble" in placed) return yield* refuse("condition", placed.trouble);
   if ("url" in placed) return { url: placed.url.href };
   const { mistakes } = placed;

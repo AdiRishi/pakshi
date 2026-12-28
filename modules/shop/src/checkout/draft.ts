@@ -8,7 +8,7 @@ import { cartOfOrder, isTheirs } from "../cart/owner.ts";
 import { findOrders, type OrderRow } from "../orders/rows.ts";
 import { marketOfCart } from "../prices/markets.ts";
 import { completed, type Typed, typedFor } from "./answers.ts";
-import { quoteFor } from "./quote.ts";
+import { offers, quoteFor } from "./quote.ts";
 
 /** An order that its buyer still works on, with the cart that it is made of. */
 export interface Draft {
@@ -42,6 +42,7 @@ const knownAbout = Effect.fnUntraced(function* (order: OrderRow) {
       ...typed,
       email,
       name,
+      payBy: order.pay_by,
       ...(delivery !== null && { delivery }),
     } satisfies Partial<Typed>;
   const accountId = yield* (yield* CurrentAccount).id;
@@ -57,6 +58,7 @@ const knownAbout = Effect.fnUntraced(function* (order: OrderRow) {
 
 interface Asked {
   readonly typed: Partial<Typed>;
+  readonly previousSeen?: string | undefined;
   /** The country whose fields the page had, if it isn't the one that they chose. */
   readonly fieldsOf?: string | undefined;
   /** Where the visitor probably is, such as "IN", until they say it. */
@@ -66,7 +68,7 @@ interface Asked {
 /** What the checkout shows for what the buyer has said so far. */
 export const lookAt = Effect.fnUntraced(function* (
   { order, owner }: Draft,
-  { typed: asked, fieldsOf, from }: Asked,
+  { typed: asked, fieldsOf, from, previousSeen }: Asked,
 ) {
   const { countries: deliverTo } = yield* marketOfCart(owner);
   const known = yield* knownAbout(order);
@@ -78,6 +80,12 @@ export const lookAt = Effect.fnUntraced(function* (
   const typed = typedFor(country, fieldsOf ?? order.address?.country ?? country, all);
   const { place: to, mistakes } = readPlace(place, typed);
   const wrongPostcode = typed.postcode ? mistakes.postcode : undefined;
+  // With a typing mistake, nobody knows yet whether something goes there.
+  const quote = yield* quoteFor(
+    owner,
+    order,
+    wrongPostcode === undefined ? to : { ...to, postcode: "" },
+  );
   return {
     outsideMarket: !!asked.country && !deliverTo.includes(asked.country),
     countries: deliverTo,
@@ -86,12 +94,8 @@ export const lookAt = Effect.fnUntraced(function* (
     typed: typed.region ? typed : { ...typed, region: to.region },
     /** What the buyer can already read about what they typed. */
     mistakes: wrongPostcode === undefined ? {} : { postcode: wrongPostcode },
-    // With a typing mistake, nobody knows yet whether something goes there.
-    quote: yield* quoteFor(
-      owner,
-      order,
-      wrongPostcode === undefined ? to : { ...to, postcode: "" },
-    ),
+    quote:
+      previousSeen && !offers(quote, previousSeen) ? { ...quote, requiresAcceptance: true } : quote,
   };
 });
 export type Look = Effect.Success<ReturnType<typeof lookAt>>;

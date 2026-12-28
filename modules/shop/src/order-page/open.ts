@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 
 import type { OpenedOrder, ShopInput } from "../contract/index.ts";
 import { placeOf } from "../orders/emails.ts";
+import { funding } from "../orders/funding.ts";
 import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { presentOrder } from "../orders/present.ts";
 import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
@@ -63,11 +64,8 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const undecided = all.filter(hasLeft).map((one) => isStranded(one) && one.decided === null);
   const isShort = (yield* isLongOver(order, all)) && !(yield* isOwner(order));
   const payments = yield* ask(orderMoney, "of", { order: order.id });
-  // What staff wrote down by mistake never came, so nothing of it goes back.
-  const real = payments.filter(({ isMistaken }) => !isMistaken);
-  const back = real.reduce((sum, { refunded }) => sum + refunded, 0);
-  const goingBack = real.reduce((sum, one) => sum + one.goingBack, 0);
-  const open = payments.find(({ url }) => url !== null);
+  const funds = funding(order, shown.total.$money[0], payments);
+  const money = (amount: number) => wireMoney(amount, order.currency);
   const seen = parcels.map((parcel, index) => ({
     ...parcel,
     ...(isShort && { tracking: null, trackingUrl: null }),
@@ -86,9 +84,16 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
       ...seen.filter((parcel) => isStranded(parcel)),
     ],
     leftOut: isShort ? { signInUrl: yield* signInFor(shown.url) } : null,
-    toPay: open?.url ? { amount: wireMoney(open.amount, open.currency), url: open.url } : null,
-    refunded: wireMoney(back - goingBack, order.currency),
-    goingBack: wireMoney(goingBack, order.currency),
+    paid: money(funds.paid),
+    deposit: order.deposit === null ? null : money(order.deposit),
+    credit: money(funds.credit),
+    due: order.pay_by === "cash" || order.status === "cancelled" ? shown.due : money(funds.due),
+    checking: money(funds.checking),
+    declined: funds.declined,
+    toPay: funds.toPay && { amount: money(funds.toPay.amount), url: funds.toPay.url },
+    held: funds.held,
+    refunded: money(funds.returned),
+    goingBack: money(funds.goingBack),
     collect: order.collects
       ? {
           place: placeOf(order, costOf(lines).delivery.title),

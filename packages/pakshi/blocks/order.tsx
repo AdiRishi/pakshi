@@ -13,6 +13,7 @@ const words = {
   goneWhy:
     "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
   toPay: "We're waiting for your payment",
+  held: "Your order is on hold. Please wait before paying.",
   paying: "Your payment is on its way",
   payingWhy: "You don't have to pay again. We'll email you when the money is here.",
   thanks: (name: string) => `Thank you, ${name}`,
@@ -65,6 +66,8 @@ function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
   switch (news) {
     case "to_pay":
       return [words.toPay];
+    case "held":
+      return [words.held];
     case "paying":
       return [words.paying, words.payingWhy];
     case "thanks":

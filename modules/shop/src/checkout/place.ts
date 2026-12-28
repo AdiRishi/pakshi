@@ -9,6 +9,7 @@ import { check } from "./answers.ts";
 import type { Look } from "./draft.ts";
 import { sayNone } from "./no-delivery.ts";
 import { askForMoney, placeWithCash } from "./pay.ts";
+import { offers } from "./quote.ts";
 
 /**
  * Asks for the money of an order, once nothing is missing and the buyer has seen what it costs. `seen`
@@ -19,6 +20,7 @@ export const placeOrder = Effect.fnUntraced(function* (
   order: OrderRow,
   { quote, typed, place, outsideMarket }: Look,
   seen: string,
+  acceptedChanges = false,
 ) {
   const reader = yield* readerFor(order.language);
   const { said } = forVisitors;
@@ -30,11 +32,12 @@ export const placeOrder = Effect.fnUntraced(function* (
   const choice = payBy === "cash" && delivery.cash ? delivery.cash : delivery;
   if (seen !== choice.seen) {
     // Without scripts, a page has the total of the delivery that was chosen before.
-    const isOther = quote.deliveries.some((way) => way.seen === seen || way.cash?.seen === seen);
+    const isOther = offers(quote, seen);
     const amount = { minorUnits: choice.total, currency: quote.currency };
     const now = said("totalNow", { delivery: delivery.name, amount });
     return { trouble: isOther ? now : said("changed") };
   }
+  if (quote.requiresAcceptance && !acceptedChanges) return { trouble: said("changed") };
   if (payBy === "cash") {
     const placed = yield* placeWithCash(order, quote, checked.answers).pipe(
       Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
@@ -51,6 +54,6 @@ export const placeOrder = Effect.fnUntraced(function* (
   // Somebody else was faster, or a provider doesn't take so little.
   if (!("id" in payment))
     return { trouble: said(payment.code === "invalid" ? "tooLittle" : "changed") };
-  const paying = yield* payAtOnce({ id: payment.id, amount: delivery.total });
+  const paying = yield* payAtOnce({ id: payment.id, amount: payment.amount });
   return "trouble" in paying ? paying : { url: new URL(paying.url) };
 });

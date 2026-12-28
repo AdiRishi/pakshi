@@ -1,5 +1,13 @@
 import { wireMoney } from "@repo/definition/wire";
-import { Database, findNoted, isOneOf, rowsOf } from "@repo/module/runtime";
+import {
+  Call,
+  mayDo,
+  seesAmounts,
+  Database,
+  findNoted,
+  isOneOf,
+  rowsOf,
+} from "@repo/module/runtime";
 import { orderPayments } from "@repo/payments";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -11,7 +19,7 @@ import { costOf, type LineRow, OrderRow, statusOf, stillTheirs, toSendOf } from 
 import type { Shortage } from "../stock/allocation.ts";
 
 /**
- * Prepaid orders count their current bill, even if a replacement is still open after dispatch.
+ * Count each receipt. After dispatch, keep counting a replacement bill while it is open.
  * Cash orders count only payments the couriers brought, excluding corrected reports.
  * Keep refunds separate so the original payment and what went back can both be shown.
  */
@@ -20,7 +28,7 @@ export const receipts = (sql: SqlClient, where: Statement<object>) =>
     SELECT o.id, o.paid_at, p.id AS payment, p.amount, p.refunded, p.lost
     FROM (SELECT id, payment_id, pay_by, paid_at FROM shop_orders WHERE ${where}) o
     JOIN (${sql.literal(orderPayments)}) p ON p.goods = o.id
-      AND iif(o.pay_by = 'cash', p.arrived, p.id = o.payment_id)`;
+      AND (p.arrived OR (o.pay_by = 'online' AND o.paid_at IS NOT NULL AND p.id = o.payment_id))`;
 
 const readReceipts = rowsOf(
   Schema.Struct({
@@ -52,8 +60,20 @@ export const notedAmong = Effect.fnUntraced(function* (orders: readonly string[]
   return yield* findNoted({ kind: "order", ids });
 });
 
+export const orderAccess = Effect.map(Call, (call) => {
+  const payments = seesAmounts(call);
+  const contacts = mayDo(call.staff, "orders.edit") || mayDo(call.staff, "people.read");
+  return {
+    payments,
+    contacts,
+    money: (amount: number, currency: string) =>
+      payments ? wireMoney(amount, currency) : { $money: null },
+  };
+});
+
 /** An order as every list of staff has it. */
 export const orderLine = (
+  access: Effect.Success<typeof orderAccess>,
   order: OrderRow,
   lines: readonly LineRow[],
   refunded: number,
@@ -77,7 +97,9 @@ export const orderLine = (
         .at(-1) ?? null,
     hasNotes,
     label,
-    buyer: { name: order.name ?? "", email: order.email ?? "" },
+    buyer: access.contacts
+      ? { name: order.name ?? "", email: order.email ?? "" }
+      : { name: "", email: "" },
     things: (waiting.length ? waiting : stillTheirs(order, lines)).map(
       ({ title, options, quantity }) => ({
         title,
@@ -85,11 +107,11 @@ export const orderLine = (
         quantity,
       }),
     ),
-    town: order.address?.city ?? null,
+    town: access.contacts ? (order.address?.city ?? null) : null,
     delivery: delivery.title,
-    total: wireMoney(total, order.currency),
+    total: access.money(total, order.currency),
     isDueAtDoor: order.pay_by === "cash" && order.paid_at === null && order.status === "placed",
-    refunded: refunded > 0 ? wireMoney(refunded, order.currency) : null,
+    refunded: refunded > 0 ? access.money(refunded, order.currency) : null,
     at: order.placed_at ?? order.updated_at,
   };
 };

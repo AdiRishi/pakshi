@@ -144,3 +144,17 @@ it("honours a paid order when the buyer corrects their email before the bank rep
   expect(latest()).toMatchObject([{ id: first.id, state: "paid", amount: 3000 }]);
   expect(resumed.url).toContain("/thanks");
 });
+
+it("preserves the original order price while the bank cannot confirm a payment", async () => {
+  const { site, sell, latest } = await openMarket();
+  const buyer = browserOf(site, null, "guest-1");
+  const initial = await sell("deposit", 3000);
+  const page = buyer.checkoutIn(await buyer.agree(initial.url));
+  await site.bank.pay(page ?? "");
+  await site.bank.feel({ answers: false });
+  await expect(sell("deposit", 4500)).rejects.toMatchObject({ code: "condition" });
+  await site.bank.feel({ answers: true });
+  await buyer.get(new URL(initial.url).pathname + "/back");
+  expect(latest()).toMatchObject([{ id: initial.id, amount: 3000, state: "paid" }]);
+  expect(await site.bank.refunds()).toEqual([]);
+});

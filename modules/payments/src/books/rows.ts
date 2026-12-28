@@ -313,6 +313,7 @@ export const Attempt = Schema.Struct({
   paidAt: Maybe,
   /** When it last failed. Money can still come after that. */
   failedAt: Maybe,
+  declined: Bit,
 });
 export type Attempt = typeof Attempt.Type;
 
@@ -378,6 +379,7 @@ export const newAttempt = (
     | "looks"
     | "silentSince"
     | "paidAt"
+    | "declined"
     | "failedAt"
   >,
 ): Attempt => ({
@@ -392,6 +394,7 @@ export const newAttempt = (
   silentSince: null,
   paidAt: null,
   failedAt: null,
+  declined: false,
   ...attempt,
 });
 

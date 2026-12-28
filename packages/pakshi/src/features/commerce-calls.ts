@@ -13,6 +13,8 @@ type CommerceCall = Extract<
       | "catalogue.availability"
       | "shop.open_checkout"
       | "shop.orders.get"
+      | "orders.funding"
+      | "ways_to_pay.save_deposit"
       | "shop.deliveries"
       | "shop.save_delivery"
       | "shop.try_delivery"

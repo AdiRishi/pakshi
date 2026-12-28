@@ -131,6 +131,15 @@ export type Order = typeof Order.Type;
 const { buyer: _, accountId: __, parcels: ___, ...ofOrder } = Order.fields;
 /** An order as its own page shows it, to whoever has the address. */
 const OpenedOrder = Schema.Struct({
+  /** Do not offer payment or handover while the order is on hold. */
+  held: Schema.Boolean,
+  paid: WireMoney,
+  /** The agreed initial payment, or null if full payment was due. */
+  deposit: Schema.NullOr(WireMoney),
+  /** Included in due. Do not offer another payment while this is positive. */
+  checking: WireMoney,
+  credit: WireMoney,
+  declined: Schema.Boolean,
   documents: Schema.Array(Named),
   ...ofOrder,
   /**
@@ -142,6 +151,7 @@ const OpenedOrder = Schema.Struct({
   news: Schema.Literals([
     "to_pay",
     "paying",
+    "held",
     "thanks",
     "placed",
     "ready",
@@ -280,6 +290,7 @@ const OpenedCheckout = Schema.Struct({
   ),
   /** What isn't as the buyer left it in the cart, each as a sentence. */
   changes: Schema.Array(Schema.String),
+  requiresAcceptance: Schema.Boolean,
   discount: Schema.NullOr(Discount),
   codeProblem: Text,
   /** Where the shop delivers. */
@@ -315,6 +326,8 @@ const OpenedCheckout = Schema.Struct({
       ...IncludedTax,
       /** Of the whole order with this delivery. */
       total: WireMoney,
+      deposit: Schema.NullOr(WireMoney),
+      balance: Schema.NullOr(WireMoney),
       /** Send back that of the delivery whose total the buyer has read. */
       seen: Schema.String,
       cash: Schema.NullOr(
@@ -330,6 +343,7 @@ const OpenedCheckout = Schema.Struct({
   ),
   /** The one that is chosen. `null` if there is none. */
   deliveryId: Text,
+  payBy: Schema.NullOr(Schema.Literals(["online", "cash"])),
   /**
    * Why nobody brings it to the buyer, who may still collect it: some things aren't taken there, the
    * order is too heavy or costs too much for whatever goes there, the buyer first has to say their state
@@ -425,6 +439,7 @@ export const ShopCalls = calls(
       /** The secret in the address of the checkout. */
       checkout: Schema.String,
       chosen: Typed,
+      previousSeen: Schema.optionalKey(Schema.String),
       /** The country of the visitor as Cloudflare says it, such as "IN". */
       from: Text,
     },
@@ -432,7 +447,13 @@ export const ShopCalls = calls(
     reads: true,
   }),
   call("shop.place_order", {
-    input: { language, checkout: Schema.String, seen: Schema.String, typed: Typed },
+    input: {
+      language,
+      checkout: Schema.String,
+      seen: Schema.String,
+      acceptedChanges: Schema.optionalKey(Schema.Boolean),
+      typed: Typed,
+    },
     /** Where the buyer pays, or their order if they have. */
     output: Schema.Struct({ url: Schema.String }),
     log: "never",

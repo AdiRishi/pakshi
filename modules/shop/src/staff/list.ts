@@ -23,7 +23,7 @@ import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
 import { missingOf } from "../stock/allocation.ts";
-import { notedAmong, orderLine, receiptsOf } from "./lines.ts";
+import { notedAmong, orderAccess, orderLine, receiptsOf } from "./lines.ts";
 
 const isReleased = "status = 'placed' AND released_at IS NOT NULL AND fulfilment_state";
 /** What is true of the orders that staff call this, as `statusOf` says it of one. */
@@ -120,9 +120,11 @@ export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
   const missing = yield* missingOf(ids);
   const labels = yield* waitingLabels(ids);
   const isNoted = yield* notedAmong(ids);
+  const access = yield* orderAccess;
   return {
     items: orders.map((one) =>
       orderLine(
+        access,
         one,
         lines.get(one.id) ?? [],
         receipts(one.id).refunded,

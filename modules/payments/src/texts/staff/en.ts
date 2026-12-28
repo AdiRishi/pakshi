@@ -169,6 +169,8 @@ export const en = {
   "refund.doneBefore":
     "Your first try worked, with another amount. Close this to see what went back.",
   "refund.wentBack": "{amount} went back already. Look at how much is left before you go on.",
+  "record.held": "Resolve the disputed payment on this order before collecting more.",
+  "refund.splitOrder": "This payment is part of an order. Cancel the whole order from Orders.",
   "refund.changed":
     "Something changed while you were looking, for example a colleague gave money back. Look at the amounts again.",
   "export.date": "Date",

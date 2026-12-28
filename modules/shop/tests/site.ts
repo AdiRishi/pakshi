@@ -454,6 +454,7 @@ export async function openShop({
       nextRequest = action;
     },
     refunds: () => run(bank.refundsMade),
+    decide: (id: string, outcome: "won" | "lost") => run(bank.decide(id, outcome)),
     paymentsAtBank: () => run(bank.paymentsMade),
     /** A buyer goes to their bank. Pakshi hears of it when it asks. */
     dispute: (reference: string, minorUnits: number) =>

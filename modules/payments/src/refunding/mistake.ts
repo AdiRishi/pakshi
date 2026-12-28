@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
+import { requireSinglePayment, sharesOrder } from "../books/order.ts";
 import { type Attempt, type Deal, type Payment, recordFor } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { doAt, remindJob } from "../jobs.ts";
@@ -51,6 +52,7 @@ export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
   const { payment, staff, reason, outcome } = mistake;
   const { sql, payments, refunds, holdings, solved } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
+  if (outcome === "cancel") yield* requireSinglePayment(payment);
   const target = { payment: payment.id };
   const cause = { _tag: "mistake", name: staff, reason } as const;
 
@@ -162,7 +164,10 @@ const sameThing = Effect.fnUntraced(function* (
   now: number,
 ) {
   const { goods, accountId, opens, opensUntil, every } = payment;
-  if (goods !== null) return { dueOn, remindAt, goods, heldUntil: ends };
+  if (goods !== null) {
+    if (yield* sharesOrder(payment)) return { goods };
+    return { dueOn, remindAt, goods, heldUntil: ends };
+  }
   if (every !== null) {
     const deal = attempt.deal ?? payment.deal;
     const owed = deal && (yield* owePeriod(payment, deal, id, now));

@@ -122,6 +122,7 @@ export const fr = translation<typeof en>()({
   "page.thanksCollect":
     "Nous avons reçu votre commande {number} et votre paiement. Nous vous écrirons quand vous pourrez venir la chercher.",
   "page.toPay": "Votre commande {number} attend votre paiement",
+  "page.held": "Votre commande est en attente. Veuillez patienter avant de payer.",
   "page.paying": "Votre paiement est en route",
   "page.payingWhy":
     "Vous n'avez pas à payer une deuxième fois. Nous vous écrirons quand l'argent sera arrivé.",

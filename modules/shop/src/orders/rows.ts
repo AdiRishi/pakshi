@@ -40,6 +40,7 @@ export const writeTaxes = Schema.encodeSync(Taxes);
 
 export const OrderRow = Schema.Struct({
   revision: Schema.Int,
+  quote_id: Text,
   id: Schema.String,
   secret: Schema.String,
   link: Schema.String,
@@ -72,6 +73,7 @@ export const OrderRow = Schema.Struct({
   currency: Schema.String,
   code: Text,
   fulfilment_state: Schema.Literals(fulfilmentStates),
+  deposit: Schema.NullOr(Schema.Int),
   payment_id: Text,
   pay_by: Schema.Literals(["online", "cash"]),
   /** The smallest amount of cash that a courier takes. */
@@ -195,6 +197,7 @@ export function statusOf(order: OrderRow): ListedOrder["status"] {
 /** The site sees one that is still here as paid or placed, wherever staff are with it. */
 export const siteStatusOf = (order: OrderRow): Order["status"] => {
   const status = statusOf(order);
+  if (status === "unpaid" && order.paid_at !== null) return "paid";
   const isHere =
     status === "started" || status === "to_send" || status === "to_collect" || status === "ready";
   if (!isHere) return status;

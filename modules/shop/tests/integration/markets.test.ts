@@ -158,7 +158,7 @@ it("requires a fresh quote when the weekend ends and keeps the sale price on the
   ).toMatchObject({ variants: [{ price: pounds(1500), was: pounds(1800) }] });
   await addCode(shop, { code: "WELCOME", takes: { percent: 50 } });
   expect(await buyer.useCode("WELCOME")).toMatchObject({ total: pounds(1500), discount: null });
-  const order = await buyer.buy({ delivery: "post" });
+  const order = await buyer.buy({ delivery: "post", acceptedChanges: "yes" });
   const ben = browserOf(shop, "ben");
   await ben.add(variant);
   const url = await ben.checkout();
@@ -208,7 +208,7 @@ it("requires fresh consent when a release changes the currency but keeps the sam
   });
   const refused = await buyer.fill(url, gbp, { delivery: "post" });
   expect(refused.location).toBeNull();
-  const { bank } = await buyer.pressPay(url, refused, { delivery: "post" });
+  const { bank } = await buyer.pressPay(url, refused, { delivery: "post", acceptedChanges: "yes" });
   await shop.pay(bank ?? "");
   expect(await shop.paymentsAtBank()).toMatchObject([{ currency: "EUR", minorUnits: 2195 }]);
 });

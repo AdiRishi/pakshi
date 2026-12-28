@@ -172,7 +172,11 @@ it("shows a new price before anybody pays it", async () => {
   expect(second.text).toContain("£21.00");
 
   expect(second.text).toContain("Pay £24.95");
-  const { url: payment, bank } = await asha.pressPay(url, second, post);
+  expect((await asha.fill(url, second, post)).location).toBeNull();
+  const { url: payment, bank } = await asha.pressPay(url, second, {
+    ...post,
+    acceptedChanges: "yes",
+  });
   // From here on, what the page showed is what they pay.
   await jumper.changePrices({ S: 9900 });
   await shop.pay(bank ?? "");
@@ -372,4 +376,64 @@ it("takes no orders and keeps no stock before the owner has payment keys", async
   await expect(asha.goToPay(post)).rejects.toMatchObject({ code: "cannot_pay" });
   const stock = await stockOf(shop, jumper.id);
   expect(stock(jumper.ids["S"])).toMatchObject({ stock: 5, held: 0 });
+});
+
+it("requires consent to the £120 quote and invalidates it if the deposit changes", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirts = await addProduct(shop, { title: "Shirt", sizes: { S: [3000, 2] } });
+  const coat = await addProduct(shop, { title: "Field coat", sizes: { M: [5600, 1] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(shirts.ids["S"] ?? "", 2);
+  await buyer.add(coat.ids["M"] ?? "");
+  const checkout = new URL(await buyer.checkout()).pathname.split("/").at(-1) ?? "";
+  const request = { checkout, language: null };
+  const who = { visitor: buyer.visitor };
+  const typed = {
+    email: "sophie@home.example",
+    name: "Sophie Bell",
+    country: "GB",
+    delivery: "collect",
+  };
+  const open = async (previousSeen?: string) => {
+    const opened = await shop.call(
+      "shop.open_checkout",
+      {
+        ...request,
+        chosen: typed,
+        from: null,
+        ...(previousSeen && { previousSeen }),
+      },
+      who,
+    );
+    if (!opened || !("deliveries" in opened)) throw new Error("Checkout not found");
+    const delivery = opened.deliveries.find((way) => way.id === "collect");
+    if (!delivery) throw new Error("No pickup");
+    return { opened, delivery };
+  };
+  const place = (seen: string, acceptedChanges = false) =>
+    shop.call("shop.place_order", { ...request, typed, seen, acceptedChanges }, who);
+  const first = await open();
+  expect(first.delivery.total).toEqual(pounds(11600));
+  await coat.changePrices({ M: 6000 });
+  await expect(place(first.delivery.seen, true)).rejects.toMatchObject({ code: "condition" });
+  const changed = await open(first.delivery.seen);
+  expect(changed.opened).toMatchObject({
+    requiresAcceptance: true,
+    deliveryId: "collect",
+    payBy: "online",
+    typed: { email: typed.email, name: typed.name },
+    changes: [expect.stringMatching(/£56.*£60/u)],
+  });
+  expect(changed.delivery).toMatchObject({ total: pounds(12000), deposit: null, balance: null });
+  await expect(place(changed.delivery.seen)).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  await expect(place(changed.delivery.seen, true)).rejects.toMatchObject({ code: "condition" });
+  const split = await open(changed.delivery.seen);
+  expect(split.delivery).toMatchObject({
+    total: pounds(12000),
+    deposit: pounds(3000),
+    balance: pounds(9000),
+  });
+  expect(await shop.paymentsAtBank()).toEqual([]);
 });

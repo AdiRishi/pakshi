@@ -110,6 +110,7 @@ export const mfe = translation<typeof en>()({
   "page.thanksCollect":
     "Nou finn gagn ou komann {number} ek ou peyman. Nou pou ekrir ou kan ou kapav vinn pran li.",
   "page.toPay": "Ou komann {number} pe atann ou peyman",
+  "page.held": "Ou komann an atant. Atann avan ou peye.",
   "page.paying": "Ou peyman lor sime",
   "page.payingWhy": "Ou pa bizin peye ankor. Nou pou avoy ou enn imel kan larzan-la finn arive.",
   "page.collected": "Ou finn pran ou komann",

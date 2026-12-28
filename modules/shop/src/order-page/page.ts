@@ -23,6 +23,8 @@ function newsIn(
   switch (news) {
     case "to_pay":
       return [say("page.toPay", { number })];
+    case "held":
+      return [say("page.held")];
     case "paying":
       return [say("page.paying"), say("page.payingWhy")];
     case "thanks":

@@ -91,6 +91,9 @@ export const migrations: Migrations = [
       location TEXT REFERENCES shop_locations(id), carrier TEXT, priced_by TEXT NOT NULL, steps TEXT NOT NULL, grams_without INTEGER NOT NULL,
       free_from INTEGER, not_for TEXT NOT NULL,
       revision INTEGER NOT NULL CHECK (revision > 0)) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_deposits (
+      id INTEGER PRIMARY KEY CHECK(id = 1), rate INTEGER CHECK(rate BETWEEN 1 AND 9999)) STRICT`,
+    `INSERT INTO shop_deposits (id) VALUES (1)`,
     `CREATE TABLE shop_ways (
       way TEXT NOT NULL, currency TEXT NOT NULL, is_on INTEGER NOT NULL, fee INTEGER NOT NULL,
       most INTEGER, unit INTEGER NOT NULL, deliveries TEXT,
@@ -136,6 +139,7 @@ export const migrations: Migrations = [
       quote_id TEXT, quoted_at INTEGER, promotion_discount INTEGER NOT NULL DEFAULT 0 CHECK (promotion_discount >= 0),
       market TEXT NOT NULL DEFAULT 'default', currency TEXT NOT NULL, code TEXT, promotion_id TEXT REFERENCES shop_codes(id),
       fulfilment_state TEXT NOT NULL DEFAULT 'unsent',
+      deposit INTEGER CHECK(deposit > 0),
       payment_id TEXT, held_until INTEGER, pay_until INTEGER, told_at INTEGER,
       updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER,
       person_id TEXT, issuer_id TEXT, tax_terms TEXT,
@@ -175,6 +179,12 @@ export const migrations: Migrations = [
       CHECK (cancelled + returned <= quantity)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_order_lines_order ON shop_order_lines (order_id, position)`,
     `CREATE INDEX shop_order_lines_to_send ON shop_order_lines (variant, to_send) WHERE to_send > 0`,
+    `CREATE TABLE shop_order_allocations (
+      order_id TEXT NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, payment TEXT NOT NULL, line TEXT REFERENCES shop_order_lines(id),
+      amount INTEGER NOT NULL CHECK (amount > 0)) STRICT`,
+    `CREATE UNIQUE INDEX shop_order_tenders ON shop_order_allocations
+      (order_id, payment, revision, coalesce(line,''))`,
     `CREATE TABLE shop_holds (
       order_id TEXT NOT NULL, kind TEXT NOT NULL,
       key TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),

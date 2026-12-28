@@ -1,6 +1,6 @@
 import { type Said, write } from "@repo/definition/texts";
 import { readerFor } from "@repo/module/runtime";
-import { goOn, html, leave, show, type Visit } from "@repo/pages";
+import { goOn, html, leave, show, textIn, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { explainCode } from "../cart/explain-code.ts";
@@ -8,7 +8,7 @@ import { orderUrl } from "../order-page/url.ts";
 import type { OrderRow } from "../orders/rows.ts";
 import { forVisitors } from "../texts/index.ts";
 import { fieldsOf, type Mistakes, typedIn } from "./answers.ts";
-import { type Draft, findCheckout, type Look, lookAt } from "./draft.ts";
+import { type Draft, findCheckout, lookAt } from "./draft.ts";
 import { checkoutForm } from "./form.ts";
 import { placeOrder } from "./place.ts";
 import { pageOf } from "./start.ts";
@@ -52,19 +52,21 @@ const instead = Effect.fnUntraced(function* (visit: Visit, order: OrderRow | nul
   return yield* leave(visit, yield* orderUrl(order));
 });
 
-const look = (visit: Visit, draft: Draft, form: FormData) => {
+const look = Effect.fnUntraced(function* (visit: Visit, draft: Draft, form: FormData) {
   const country = form.get(fieldsOf);
-  return lookAt(draft, {
+  const shown = yield* lookAt(draft, {
+    previousSeen: textIn(form, "seen"),
     typed: typedIn(form),
     fieldsOf: typeof country === "string" ? country : undefined,
     from: visit.headers.get("CF-IPCountry"),
   });
-};
+  return { ...shown, previousTotal: textIn(form, "previousTotal").slice(0, 80) || null };
+});
 
 const showForm = Effect.fnUntraced(function* (
   visit: Visit,
   { came_from: back, secret }: OrderRow,
-  { quote, mistakes: already, ...seen }: Look,
+  { quote, mistakes: already, ...seen }: Effect.Success<ReturnType<typeof look>>,
   { mistakes = {}, trouble = null }: { mistakes?: Mistakes; trouble?: Said | null } = {},
 ) {
   const { language } = visit;
@@ -96,8 +98,12 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   const seen = yield* look(visit, draft, form);
   if (form.get("looks") === "yes" || !seen.quote.things.length)
     return yield* showForm(visit, draft.order, seen);
-  const mark = form.get("seen");
-  const placed = yield* placeOrder(draft.order, seen, typeof mark === "string" ? mark : "");
+  const placed = yield* placeOrder(
+    draft.order,
+    seen,
+    textIn(form, "seen"),
+    form.get("acceptedChanges") === "yes",
+  );
   if ("mistakes" in placed) return yield* showForm(visit, draft.order, seen, placed);
   if ("trouble" in placed)
     return yield* showForm(visit, draft.order, yield* look(visit, draft, form), placed);

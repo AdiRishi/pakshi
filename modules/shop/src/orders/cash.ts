@@ -5,8 +5,9 @@ import * as Effect from "effect/Effect";
 import { drop } from "../rules/books.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { allocatePayments } from "./allocations.ts";
 import { isOut, type ParcelRow } from "./parcels.ts";
-import { hereOf, type LineRow, type OrderRow, poolHere } from "./rows.ts";
+import { linesOf, hereOf, type LineRow, type OrderRow, poolHere } from "./rows.ts";
 
 /*
  * Cash that a buyer pays at the door. A parcel is to bring what is in it, with the delivery and the fee in
@@ -86,6 +87,9 @@ export const takeCash = Effect.fnUntraced(function* (
     at,
   });
   yield* sql`UPDATE shop_parcels SET cash_payment = ${id} WHERE id = ${parcel.id}`;
+  const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+  const payments = yield* ask(orderMoney, "of", { order: order.id });
+  yield* allocatePayments(order, lines, payments, { id: parcel.id, payment: id });
 });
 
 /** The report was wrong, so the courier doesn't have it. */

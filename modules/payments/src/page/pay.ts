@@ -429,7 +429,13 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
       refreshAfter: 15,
       body: html`<p class="lead" role="status">${say("arrivedWhy")}</p>`,
     });
-  if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
+  if (!outcomes.includes("unknown")) {
+    if (latest.goods !== null && latest.bill !== null)
+      return (yield* isTheirBrowser(latest))
+        ? yield* toReturn(visit, latest)
+        : yield* leave(visit, new URL(yield* payUrl(latest)));
+    return yield* leave(visit, yield* cameFrom(latest));
+  }
   return yield* show(visit, {
     title: say("waiting"),
     refreshAfter: waitsFor > patience ? 15 : 3,
