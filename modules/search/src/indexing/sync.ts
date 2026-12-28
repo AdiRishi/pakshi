@@ -1,7 +1,6 @@
 import { job } from "@repo/module/contract";
 import { Database, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { keyFor, passageId, request, SearchIndex, type SearchBinding } from "./search-index.ts";
@@ -92,8 +91,8 @@ const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
 export const sync = Effect.fn("search.sync")(function* () {
   const index = yield* SearchIndex;
   if (!index) return false;
-  const sent = yield* index.writer.withPermitsIfAvailable(1)(syncBatch(index.instance));
-  if (Option.isNone(sent)) return false;
+  // A replacement job owns the retry even if the previous upload is still running.
+  yield* index.writer.withPermit(syncBatch(index.instance));
   // Check after releasing the permit. A publication during the batch left its changes for us.
   const { sql } = yield* Database;
   return (yield* sql`SELECT 1 FROM search_changes LIMIT 1`).length > 0;

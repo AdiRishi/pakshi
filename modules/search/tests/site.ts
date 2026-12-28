@@ -14,7 +14,9 @@ import {
 import type { Json } from "@repo/definition/wire";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
+import { runTaken, takeJobs } from "@repo/kernel";
 import type { OperationsOf } from "@repo/module/contract";
+import { dispatcherOf } from "@repo/module/host";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -95,9 +97,15 @@ const readers = Layer.mergeAll(
 export async function openSite(
   first: SiteDefinition,
   instance?: SearchBinding,
-  optionsForJobs: { twice?: boolean; outage?: boolean; clock?: { now: number } } = {},
+  optionsForJobs: {
+    scheduled?: boolean;
+    twice?: boolean;
+    outage?: boolean;
+    clock?: { now: number };
+  } = {},
 ) {
   const site = await openModules({
+    beforeSending: () => (optionsForJobs.scheduled ? false : undefined),
     definition: first,
     modules: [filesModule, dataModule, accessModule, searchModule],
     layer: Collections.layer.pipe(
@@ -109,7 +117,25 @@ export async function openSite(
     ...(optionsForJobs.clock && { clock: optionsForJobs.clock }),
     ...(optionsForJobs.outage && { onFailedJob: () => undefined }),
   });
-  const { during, work, settle } = site;
+  const { during } = site;
+  /** Claim one job per wake. A new revision can supersede a running attempt. */
+  const room = { places: 2, left: 1 };
+  const take = takeJobs({ secret: room, pakshi: room, site: room, both: room, services: room });
+  const jobs = dispatcherOf([], searchModule.work);
+  const work = (started?: () => void) => {
+    if (!optionsForJobs.scheduled) return site.work();
+    return during(
+      Effect.gen(function* () {
+        const [job] = yield* take;
+        if (!job) return false;
+        yield* runTaken(job, (name, payload) => {
+          started?.();
+          return jobs.run(name, payload);
+        });
+        return true;
+      }),
+    );
+  };
 
   const follow = (definition: SiteDefinition) =>
     during(searchModule.whenLive?.(definition) ?? Effect.void);
@@ -174,7 +200,10 @@ export async function openSite(
           deleteEntry({ collection, id, revision }),
         ),
       ),
-    settle,
+    async settle() {
+      if (!optionsForJobs.scheduled) return site.settle();
+      while (await work());
+    },
     work,
     async nightly() {
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])

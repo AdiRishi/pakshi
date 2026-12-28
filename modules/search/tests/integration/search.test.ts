@@ -508,14 +508,17 @@ it("sends one copy of each passage when a publication overlaps a backlog upload"
   const site = await openSite(
     siteOf({ stories: { title: text } }, { search: { stories: ["title"] } }),
     instance,
+    { scheduled: true },
   );
   await site.settle();
   const titles = Array.from({ length: 45 }, (_, i) => `Chapter ${i}`);
   for (const title of titles) await site.publish("stories", { title });
-  instance.beforeNextUpload(async () => {
-    await site.publish("stories", { title: "New arrival" });
-    await site.work();
-  });
+  const upload = instance.holdNextUpload();
+  await site.nightly();
+  const first = site.work();
+  await upload.started;
+  await site.publish("stories", { title: "New arrival" });
+  await Promise.all([first, site.work(upload.succeed)]);
   await site.settle();
   expect(instance.ingested.toSorted()).toEqual([...titles, "New arrival"].sort());
 });
@@ -525,12 +528,41 @@ it("removes a late upload after its publication was withdrawn and keeps the repl
   const site = await openSite(archive, instance);
   await site.settle();
   const id = await site.publish("essays", { title: "Original", body: "Old address" });
-  instance.beforeNextUpload(async () => {
-    await site.unpublish("essays", id);
-    await site.work();
-    await site.publish("essays", { title: "Updated", body: "New address" }, { id });
-    await site.work();
-  });
-  await site.settle();
+  const upload = instance.holdNextUpload();
+  const work = site.settle();
+  await upload.started;
+  await site.unpublish("essays", id);
+  await site.publish("essays", { title: "Updated", body: "New address" }, { id });
+  upload.succeed();
+  await work;
   expect(instance.texts().toSorted()).toEqual(["New address", "Updated"]);
+});
+
+it.each([
+  { job: "rebuild", count: 1 },
+  { job: "continuation", count: 20 },
+])("delivers a failed upload after staff replace a running $job", async ({ count }) => {
+  const instance = instanceInMemory();
+  const site = await openSite(
+    siteOf({ stories: { title: text } }, { search: { stories: ["title"] } }),
+    instance,
+    { scheduled: true },
+  );
+  const titles = Array.from({ length: count }, (_, i) => `Chapter ${i}`);
+  for (const title of titles) await site.publish("stories", { title });
+  await site.settle();
+  for (const title of titles) instance.lose(title);
+
+  const rebuild = async () => {
+    await site.rebuild();
+    // With a full batch the upload belongs to the continuation.
+    if (count === 20) await site.work();
+  };
+  const upload = instance.holdNextUpload();
+  await rebuild();
+  const first = site.work();
+  await upload.started;
+  await rebuild();
+  await Promise.all([first, site.work(upload.fail)]);
+  expect(instance.texts().toSorted()).toEqual(titles.sort());
 });

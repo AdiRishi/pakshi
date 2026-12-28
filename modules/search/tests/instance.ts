@@ -102,8 +102,18 @@ export function instanceInMemory(score: (question: string, text: string) => numb
   return {
     ...instance,
     ingested,
-    beforeNextUpload: (run: () => Promise<void>) => {
-      beforeUpload = run;
+    holdNextUpload() {
+      const started = Promise.withResolvers<void>();
+      const reply = Promise.withResolvers<void>();
+      beforeUpload = () => {
+        started.resolve();
+        return reply.promise;
+      };
+      return {
+        started: started.promise,
+        succeed: reply.resolve,
+        fail: () => reply.reject(new Error("AI Search unavailable")),
+      };
     },
     fail: () => {
       works = false;

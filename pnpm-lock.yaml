@@ -1802,6 +1802,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing

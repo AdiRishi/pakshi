@@ -26,6 +26,7 @@
     "@repo/accounts": "workspace:*",
     "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/kernel": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",
