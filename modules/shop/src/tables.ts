@@ -62,10 +62,9 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_terms_made_for (what TEXT NOT NULL) STRICT`,
 
     ...stockTables,
-    // Retries must match the original quantity even when stock is unlimited.
     `CREATE TABLE shop_stock_moves (
       id INTEGER PRIMARY KEY AUTOINCREMENT, variant TEXT NOT NULL, units INTEGER NOT NULL,
-      unlimited_units INTEGER, free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT,
+      free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT REFERENCES shop_stock_actions(once),
       at INTEGER NOT NULL, by TEXT) STRICT`,
     `CREATE INDEX shop_stock_moves_variant ON shop_stock_moves (variant, id)`,
     `CREATE UNIQUE INDEX shop_stock_moves_once ON shop_stock_moves (once, variant)

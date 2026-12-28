@@ -1,7 +1,6 @@
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, aWhile, browserOf, day, stockOf } from "../buyer.ts";
-import { brokenRules } from "../order-rules.ts";
 import { minute, openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -101,6 +100,12 @@ it("refuses a second count based on the same shelf number", async () => {
   const { product, variant, onShelf: from, revision } = seen!;
   const changes = [{ product, variant, from, revision, to: 8 }];
   await shop.staff("stock.count", { once: "mira", changes });
+  await expect(
+    shop.staff("stock.count", {
+      once: "mira",
+      changes: [{ product, variant, from: 8, to: 11, revision: revision + 1 }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
   await expect(shop.staff("stock.count", { once: "priya", changes })).rejects.toMatchObject({
     code: "condition",
   });
@@ -220,7 +225,7 @@ it("counts again what never ran out, without what is promised to orders", async 
     });
   await count("ten", 1, null, 10);
   expect((await stockOf(shop, jumper.id))(variant)).toEqual({ stock: 7, held: 0, toSend: 3 });
-  expect(await brokenRules(shop)).toEqual({});
+  await expect(count("ten", 1, null, 4)).rejects.toMatchObject({ code: "condition" });
   // A colleague still sees that it never runs out.
   await expect(count("late", 1, null, 4)).rejects.toMatchObject({ code: "condition" });
   await count("endless", 2, 10, null);
