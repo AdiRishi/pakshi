@@ -7,8 +7,10 @@ import * as Schema from "effect/Schema";
 import { eachForItself } from "../each-for-itself.ts";
 import { openCollections, readPlaces } from "./collections.ts";
 import { dropCopies, withoutKeys } from "./drop-copies.ts";
+import { dropNested } from "./drop-nested.ts";
 import { indexesOf } from "./indexes.ts";
 import { collectionOf, tablesOf } from "./layout.ts";
+import { type NestedPath, readPath, storageKeys, topLevel } from "./paths.ts";
 import { identifier } from "./text.ts";
 
 /** A release is prepared a few minutes before it is stored, and must find its columns then. */
@@ -42,7 +44,7 @@ export const dropUnused = Effect.fn("data.dropUnused")(function* () {
     );
     for (const collection of tablesOf(collections.values())) {
       usedTables.add(collection.table);
-      for (const { key } of collection.fields.values()) usedKeys.add(`${collection.table} ${key}`);
+      for (const [table, key] of storageKeys(collection)) usedKeys.add(`${table} ${key}`);
       for (const { name } of indexesOf(collection)) usedIndexes.add(name);
     }
   }
@@ -86,7 +88,9 @@ export const dropUnused = Effect.fn("data.dropUnused")(function* () {
 const dropApproved = Effect.fnUntraced(function* (table: string) {
   const { sql } = yield* Database;
   const { name } = collectionOf(table);
-  const keys = yield* readKeys(sql`SELECT key FROM pakshi_columns WHERE table_name = ${table}`);
+  const keys = yield* readKeys(
+    sql`SELECT key FROM pakshi_columns WHERE table_name = ${table} AND ${sql.literal(topLevel)}`,
+  );
   yield* Effect.all(
     yield* dropCopies(
       table,
@@ -106,9 +110,15 @@ const dropFrom = Effect.fnUntraced(function* (
   fields: readonly Place[],
 ) {
   const { sql } = yield* Database;
+  const nested: NestedPath[] = [];
+  const roots: Place[] = [];
+  for (const field of fields) {
+    if (field.key.startsWith("[")) nested.push(readPath(field.key));
+    else roots.push(field);
+  }
   const keysIn = (wanted: Place["place"]) =>
-    fields.flatMap(({ key, place }) => (place === wanted ? [key] : []));
-  const keys = fields.map(({ key }) => key);
+    roots.flatMap(({ key, place }) => (place === wanted ? [key] : []));
+  const keys = roots.map(({ key }) => key);
   const inMore = keysIn("more");
   // SQLite refuses to drop a column that an index or a trigger uses.
   for (const name of indexes) yield* sql`DROP INDEX IF EXISTS ${sql.literal(identifier(name))}`;
@@ -119,6 +129,15 @@ const dropFrom = Effect.fnUntraced(function* (
     yield* sql`UPDATE ${sql(table)} SET more = json_patch(more, ${withoutKeys(inMore)})`;
   if (keys.length)
     yield* sql`UPDATE ${sql(table)} SET folded = json_patch(folded, ${withoutKeys(keys)})`;
-  if (keys.length) yield* Effect.all(yield* dropCopies(table, keys), { discard: true });
-  yield* sql`DELETE FROM pakshi_columns WHERE table_name = ${table} AND ${isOneOf(sql, "key", keys)}`;
+  const parents = yield* dropNested(
+    table,
+    nested.filter(([key]) => !keys.includes(key)),
+  );
+  if (keys.length || parents.length)
+    yield* Effect.all(yield* dropCopies(table, keys, parents), { discard: true });
+  yield* sql`DELETE FROM pakshi_columns WHERE table_name = ${table} AND ${isOneOf(
+    sql,
+    "key",
+    fields.map(({ key }) => key),
+  )}`;
 });

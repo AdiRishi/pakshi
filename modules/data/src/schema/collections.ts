@@ -18,6 +18,7 @@ import {
   type Collection,
   type ShownCollection,
 } from "./layout.ts";
+import { topLevel } from "./paths.ts";
 
 export type SiteCollections = ReadonlyMap<string, Collection>;
 export type ShownCollections = ReadonlyMap<string, ShownCollection>;
@@ -48,7 +49,9 @@ export const leftApproved = Effect.fnUntraced(function* (collections: SiteCollec
 /** Where the values are whose fields have a column type. The rest are always in `more`. */
 export const readPlaces = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const rows = yield* readKept(sql`SELECT table_name, key, place FROM pakshi_columns`);
+  const rows = yield* readKept(
+    sql`SELECT table_name, key, place FROM pakshi_columns WHERE ${sql.literal(topLevel)}`,
+  );
   return new Map(rows.map((row) => [`${row.table_name} ${row.key}`, row.place]));
 });
 
