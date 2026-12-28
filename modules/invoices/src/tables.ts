@@ -2,25 +2,17 @@ import type { Migrations } from "@repo/module/runtime";
 
 export const migrations: Migrations = [
   [
-    // Removed issuers can still owe credit notes for their invoices.
     `CREATE TABLE invoices_issuers (
-      id TEXT PRIMARY KEY, legal_name TEXT NOT NULL, legal_form TEXT NOT NULL, place TEXT NOT NULL,
-      tax_number_name TEXT NOT NULL, tax_number TEXT NOT NULL, other_numbers TEXT NOT NULL,
-      footer TEXT NOT NULL, time_zone TEXT NOT NULL, year_starts INTEGER NOT NULL,
-      invoice_format TEXT NOT NULL, credit_format TEXT NOT NULL,
-      width INTEGER NOT NULL, keeps_for INTEGER NOT NULL,
-      is_main INTEGER NOT NULL, is_removed INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
-    `CREATE UNIQUE INDEX invoices_issuers_main ON invoices_issuers (is_main) WHERE is_main = 1`,
-
-    `CREATE TABLE invoices_collects (
-      issuer_id TEXT NOT NULL REFERENCES invoices_issuers (id) ON DELETE CASCADE,
-      place TEXT NOT NULL, rates_country TEXT NOT NULL, rates_region TEXT NOT NULL,
-      goods_up_to INTEGER, tax_number TEXT,
-      PRIMARY KEY (issuer_id, place)) STRICT, WITHOUT ROWID`,
+      id TEXT NOT NULL, revision TEXT PRIMARY KEY, since INTEGER NOT NULL, until INTEGER,
+      issuer TEXT NOT NULL CHECK (json_valid(issuer))) STRICT`,
+    `CREATE UNIQUE INDEX invoices_issuers_active ON invoices_issuers (id) WHERE until IS NULL`,
+    `CREATE UNIQUE INDEX invoices_issuers_main ON invoices_issuers ((issuer ->> 'isMain'))
+      WHERE until IS NULL AND issuer ->> 'isMain' = 1`,
+    `CREATE INDEX invoices_issuers_history ON invoices_issuers (id, since)`,
 
     // A tax year in the prefix starts a new number series each year.
     `CREATE TABLE invoices_series (
-      issuer_id TEXT NOT NULL, kind TEXT NOT NULL, prefix TEXT NOT NULL, next INTEGER NOT NULL,
+      issuer_id TEXT NOT NULL, kind TEXT NOT NULL, prefix TEXT NOT NULL, next INTEGER NOT NULL CHECK (next > 0),
       PRIMARY KEY (issuer_id, kind, prefix)) STRICT, WITHOUT ROWID`,
 
     `CREATE TABLE invoices_documents (

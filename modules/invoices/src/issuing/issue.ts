@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { type Document, type DocumentLine, invoices, type Issuer } from "../contract/index.ts";
-import { readFormerIssuers, readIssuers } from "../issuers/rows.ts";
+import { issuerAt, readFormerIssuers, readIssuers } from "../issuers/rows.ts";
 import { takeNumber } from "../issuers/series.ts";
 import { keepJob } from "../jobs.ts";
 import { findStored } from "../keeping/keep.ts";
@@ -243,6 +243,8 @@ export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {
   if (last)
     // Its numbers go on, also after staff took the business away.
     return [...all, ...(yield* readFormerIssuers)].find((one) => one.id === last.issuerId);
+  const original = yield* issuerAt(id, asked.suppliedAt);
+  if (original) return original;
   if (id === null) return all.find(({ isMain }) => isMain);
   return (
     all.find((one) => one.id === id) ??

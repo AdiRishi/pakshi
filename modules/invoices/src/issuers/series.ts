@@ -44,18 +44,10 @@ export function canMeet(one: string, other: string) {
   return one === other || fits(one, other) || fits(other, one);
 }
 
-const Begun = Schema.Struct({ hasBegun: Schema.Int });
-
 /** The number that the next document gets, for staff to look at. */
 export const nextNumber = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, day: string) {
   const { sql } = yield* Database;
   const prefix = prefixFor(issuer, kind, day);
-  const begun = SqlSchema.findOne({
-    Request: Schema.Void,
-    Result: Begun,
-    execute: () => sql`SELECT EXISTS (SELECT 1 FROM invoices_documents
-      WHERE issuer_id = ${issuer.id} AND kind = ${kind} AND prefix = ${prefix}) AS hasBegun`,
-  });
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Next,
@@ -64,6 +56,5 @@ export const nextNumber = Effect.fnUntraced(function* (issuer: Issuer, kind: Kin
   });
   const [found] = yield* read();
   const count = found?.next ?? 1;
-  const { hasBegun } = yield* Effect.orDie(begun());
-  return { number: numberOf(prefix, count, issuer.width), count, hasBegun: hasBegun === 1 };
+  return { number: numberOf(prefix, count, issuer.width), count, hasBegun: found !== undefined };
 });

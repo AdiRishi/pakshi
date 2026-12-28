@@ -7,6 +7,8 @@ export const fr = translation<typeof en>()({
   "confirm.why":
     "Le site a été remis en place à partir d'une sauvegarde, et personne ici ne sait quels numéros les acheteurs ont reçus depuis. Les factures attendent que vous le disiez.",
   "did.invoices.confirm_numbers": "A dit quels numéros de facture viennent ensuite",
+  "issuer.changed":
+    "Les données ou les numéros ont changé. Vérifiez les valeurs actuelles et réessayez.",
   "issuer.needsNumber": "Écrivez le numéro {name}. La loi de ce pays le veut sur chaque facture.",
   "issuer.needsTaxNumber":
     "Écrivez le {name}. Personne ne peut facturer cette taxe sans en avoir un.",

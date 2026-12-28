@@ -21,6 +21,7 @@ import {
   saveIssuer,
   whereItCollects,
 } from "./issuers/operations.ts";
+import { issuerHistory } from "./issuers/rows.ts";
 import { issuerThing } from "./issuers/thing.ts";
 import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { correct } from "./issuing/correct.ts";
@@ -77,7 +78,7 @@ const findOwed: FindAttention<never> = Effect.gen(function* () {
     Request: Schema.Void,
     Result: Owed,
     execute: () => sql`SELECT count(*) AS count, min(asked_at) AS at FROM invoices_owed
-      WHERE NOT EXISTS (SELECT 1 FROM invoices_issuers)`,
+      WHERE NOT EXISTS (SELECT 1 FROM invoices_issuers WHERE until IS NULL)`,
   });
   if (yield* Effect.orDie(asksForNumbers))
     return [
@@ -123,6 +124,7 @@ export const invoicesModule = defineModule(invoices, {
     collects: whereItCollects,
     registered: saveRegistration,
     issuers: () => listIssuers,
+    issuer_history: issuerHistory,
     country: aboutCountry,
     preview: previewIssuer,
     save_issuer: saveIssuer,

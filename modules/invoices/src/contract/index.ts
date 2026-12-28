@@ -15,8 +15,8 @@ export {
 } from "./document.ts";
 export { Collects, type Issuer, type IssuerForm } from "./issuer.ts";
 
-const settings = { staff: { can: "settings.edit" } } as const;
-const reading = { staff: { can: "payments.read" } } as const;
+const settings = { business: true, staff: { can: "settings.edit" } } as const;
+const reading = { business: true, staff: { can: "payments.read" } } as const;
 const byModules = { modules: true } as const;
 
 /** What a document is about, by the name of a module and its own ID. */
@@ -55,6 +55,14 @@ const NextNumber = Schema.Struct({
 const ChosenNext = Schema.Struct({
   invoice: Schema.NullOr(Schema.Int),
   credit_note: Schema.NullOr(Schema.Int),
+});
+
+const Next = Schema.Struct({ invoice: NextNumber, credit_note: NextNumber });
+const Version = Schema.Struct({
+  ...Issuer.fields,
+  revision: Schema.String,
+  since: Schema.Int,
+  until: Schema.NullOr(Schema.Int),
 });
 
 /** What somebody can narrow the list by. `null` for all. */
@@ -222,8 +230,8 @@ export const invoices = contract("invoices", {
       output: Schema.Struct({
         issuers: Schema.Array(
           Schema.Struct({
-            ...Issuer.fields,
-            next: Schema.Struct({ invoice: NextNumber, credit_note: NextNumber }),
+            ...Version.fields,
+            next: Next,
           }),
         ),
         /** How many documents wait until somebody issues them. */
@@ -241,10 +249,17 @@ export const invoices = contract("invoices", {
           Schema.Struct({
             id: Schema.String,
             legalName: Schema.String,
-            next: Schema.Struct({ invoice: NextNumber, credit_note: NextNumber }),
+            next: Next,
           }),
         ),
       }),
+      who: settings,
+      reads: true,
+    }),
+    issuer_history: operation({
+      says: "Registrations of one issuer, oldest first. Each applies until the next edit or removal.",
+      input: { id: Schema.String },
+      output: Schema.Array(Version),
       who: settings,
       reads: true,
     }),
@@ -303,10 +318,12 @@ export const invoices = contract("invoices", {
       input: {
         /** `null` for a new one. */
         id: Schema.NullOr(Schema.String),
+        /** Refuse an edit if the registration or either series changed after preview. */
+        expected: Schema.optionalKey(Schema.Struct({ revision: Schema.String, next: Next })),
         issuer: IssuerForm,
         next: ChosenNext,
       },
-      output: Schema.Struct({ id: Schema.String }),
+      output: Schema.Struct({ id: Schema.String, revision: Schema.String }),
       who: settings,
       thing: "issuer",
     }),
@@ -345,6 +362,10 @@ export const invoices = contract("invoices", {
       output: Schema.Struct({
         ...Named.fields,
         ...source,
+        issuerId: Schema.String,
+        sourceAttempt: Schema.NullOr(Schema.String),
+        isArchived: Schema.Boolean,
+        isReady: Schema.Boolean,
         document: Document,
         /** Where the tax is due, in words such as "Rajasthan, India". */
         place: Schema.String,

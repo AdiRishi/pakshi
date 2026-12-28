@@ -320,3 +320,49 @@ it("begins a day and a tax year where the business is", async () => {
   const { document } = await site.ask("invoices.get", { id: invoice?.id ?? "" }, site.asStaff);
   expect(document).toMatchObject({ issuedOn: "2027-04-01", suppliedOn: "2027-04-01" });
 });
+
+it("retains the registration in effect at the sale and rejects stale changes", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const {
+    issuers: [original],
+  } = await site.ask("invoices.issuers", {}, site.asStaff);
+  if (!original) throw new Error("Missing issuer");
+  const sold = site.clock.now;
+  site.clock.now += 60_000;
+  await site.saveIssuer({ legalName: "New name", collects: [] }, { id });
+  await expect(
+    site.ask(
+      "invoices.save_issuer",
+      {
+        id,
+        issuer: rangrez,
+        next: { invoice: null, credit_note: null },
+        expected: { revision: original.revision, next: original.next },
+      },
+      site.asStaff,
+    ),
+  ).rejects.toMatchObject({ code: "condition" });
+  const history = await site.ask("invoices.issuer_history", { id }, site.asStaff);
+  expect(history).toMatchObject([
+    { legalName: rangrez.legalName, collects: rangrez.collects, until: sold + 60_000 },
+    { legalName: "New name", collects: [], until: null },
+  ]);
+  const invoice = await site.issue(orderOf("delayed", { suppliedAt: sold }));
+  const shown = await site.ask("invoices.get", { id: invoice?.id ?? "" }, site.asStaff);
+  expect(shown.document.seller.legalName).toBe(rangrez.legalName);
+});
+
+it("keeps the next serial after the last document in a series expires", async () => {
+  const site = await openSite();
+  const issuer = { invoiceFormat: "SALE/" };
+  const { id } = await site.saveIssuer(issuer);
+  await site.issue(orderOf("one"));
+  await site.settle();
+  site.clock.now = Date.parse("2034-12-27T09:00:00Z");
+  await site.tick();
+  await expect(site.saveIssuer(issuer, { id, next: 1 })).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await site.issue(orderOf("two"))).toMatchObject({ number: "SALE/00002" });
+});

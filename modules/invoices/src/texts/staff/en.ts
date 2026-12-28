@@ -3,6 +3,7 @@ export const en = {
   "confirm.why":
     "The site was put back from a backup, and nobody here knows which numbers buyers got since. Invoices wait until you say it.",
   "did.invoices.confirm_numbers": "Said which invoice numbers come next",
+  "issuer.changed": "The issuer or its numbers changed. Check the current details and try again.",
   "issuer.needsNumber": "Write the {name}. The law there wants it on each invoice.",
   "issuer.needsTaxNumber": "Write the {name}. Nobody without one may charge this tax.",
   "issuer.onlyHigher":

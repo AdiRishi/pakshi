@@ -87,9 +87,11 @@ export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: 
   if (!issuer.legalName) return yield* wrong("legalName", forStaff.said("issuer.name"));
   const form = placeForm(place.country, yield* staffReader);
   if (!form) return yield* wrong("place", forStaff.said("issuer.country"));
-  if (Object.keys(readPlace(form, place).mistakes).length)
+  const normalized = readPlace(form, place);
+  if (Object.keys(normalized.mistakes).length)
     return yield* wrong("place", forStaff.said("issuer.address"));
-  yield* checkTaxNumber(issuer);
+  const checked = { ...issuer, place: normalized.place };
+  yield* checkTaxNumber(checked);
   const rules = rulesOf(place.country);
   const missing = rules.otherNumbers.find(
     ({ name, isNeeded }) => isNeeded && !otherNumbers.some((one) => one.name === name),
@@ -119,4 +121,5 @@ export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: 
   if (isTaken(issuer.invoiceFormat))
     return yield* wrong("invoiceFormat", forStaff.said("issuer.numbersTaken"));
   for (const kind of kinds) yield* checkSeries(issuer, kind);
+  return checked;
 });
