@@ -29,7 +29,7 @@ providerCases(
     currency: "INR",
     // From https://razorpay.com/docs/payments/international-payments#supported-currencies
     amounts: [
-      { currency: "INR", minorUnits: 1999, asked: "1999" },
+      { currency: "INR", minorUnits: 210000, asked: "210000" },
       { currency: "JPY", minorUnits: 500, asked: "500" },
       { currency: "ISK", minorUnits: 500, asked: "500" },
       { currency: "MGA", minorUnits: 500, asked: "50000" },
@@ -188,9 +188,36 @@ it("still takes money for five days after it stops offering an order", async () 
   expect(await run(provider.look(checkout))).toMatchObject({ state: "paid", method: null });
 });
 
-it("refunds once, and counts a lost dispute once", async () => {
+it("uses the captured payment amount and currency after a late authorization", async () => {
+  const company = new PretendRazorpay();
+  const { run, fail } = new Connection(company);
+  const checkout = checkoutOf("INR", { amount: rupees(2100) });
+  await run(provider.open(checkout));
+  company.decline(checkout.id);
+  const attempt = company.paid[0]!;
+  Object.assign(attempt, { status: "authorized" });
+  expect(await run(provider.look(checkout))).toEqual({ state: "processing" });
+  Object.assign(attempt, { status: "captured", captured: true, amount: 209900, currency: "INR" });
+  expect(await run(provider.look(checkout))).toMatchObject({
+    state: "paid",
+    amount: { currency: "INR", minorUnits: 209900 },
+    reference: attempt.id,
+  });
+  Object.assign(attempt, { currency: "EUR" });
+  expect(await run(provider.look(checkout))).toMatchObject({
+    amount: { currency: "EUR", minorUnits: 209900 },
+  });
+  company.orders[0]!.status = "paid";
+  Object.assign(attempt, { order_id: "order_elsewhere" });
+  expect(await fail(provider.look(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
+});
+
+it("keeps an in-flight partial refund unresolved and finds it after the first page", async () => {
   const { razorpay, run, fail, payment } = await member();
   const refund = { id: crypto.randomUUID(), payment, amount: rupees(100) };
+  razorpay.refundInFlight = true;
+  expect(await fail(provider.refund(refund))).toMatchObject({ _tag: "ProviderUnclear" });
+  razorpay.refundInFlight = false;
   expect(await run(provider.refund(refund))).toEqual({ state: "processing" });
   expect(await run(provider.refund(refund))).toEqual({
     state: "done",
@@ -201,13 +228,49 @@ it("refunds once, and counts a lost dispute once", async () => {
   const tooMuch = { ...refund, id: "another", amount: rupees(5000) };
   expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
 
+  const first = razorpay.refunds[0]!;
+  for (let index = 0; index < 100; index += 1)
+    razorpay.refunds.unshift({
+      id: `rfnd_${index}-dashboard`,
+      payment_id: payment,
+      amount: 100,
+      currency: "INR",
+      status: "processed",
+      notes: [],
+      created_at: 1798192800,
+    });
+  expect(await run(provider.lookRefund(refund))).toMatchObject({
+    state: "done",
+    amount: { minorUnits: 10000, currency: "INR" },
+  });
+  first.status = "failed";
+  expect(await run(provider.lookRefund(refund))).toMatchObject({ state: "failed" });
+  if (!provider.history) throw new Error("Expected Razorpay history");
+  expect((await run(provider.history(now))).takenBack).toEqual([payment]);
+});
+
+it("keeps a dispute debit and an independent dashboard refund of equal value", async () => {
+  const { razorpay, run, payment } = await member();
   const created_at = now.getTime() / 1000;
   const more = { currency: "INR", created_at };
   // Razorpay lists the disputes of everybody.
   for (let other = 0; other < 100; other += 1)
     razorpay.disputes.push({ ...more, id: "o", payment_id: "pay_o", amount: 100, status: "lost" });
   razorpay.disputes.push(
-    { ...more, id: "disp_lost", payment_id: payment, amount: 20_000, status: "lost" },
+    {
+      ...more,
+      id: "disp_lost",
+      payment_id: payment,
+      amount: 20_000,
+      status: "lost",
+      lifecycle: [
+        {
+          change: {
+            new: { deduction_source_id: "jrn_1", deduction_source_type: "dispute_journal" },
+          },
+        },
+      ],
+    },
     { ...more, id: "disp_open", payment_id: payment, amount: 7000, status: "open" },
     { ...more, id: "disp_won", payment_id: payment, amount: 5000, status: "won" },
     {
@@ -220,15 +283,23 @@ it("refunds once, and counts a lost dispute once", async () => {
       status: "open",
     },
   );
-  const written = { ...more, id: "rfnd_lost", amount: 20_000, status: "processed", notes: [] };
+  const written = {
+    ...more,
+    id: "rfnd_dashboard",
+    payment_id: payment,
+    amount: 20_000,
+    status: "processed",
+    notes: [],
+  };
   razorpay.refunds.push(written);
   const taken = await run(provider.takenBack(payment));
+  expect(taken).toHaveLength(4);
   expect(
     new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided])),
   ).toEqual(
     new Set([
-      [refund.id, "refund", 10_000, null],
-      ["rfnd_lost", "refund", 20_000, null],
+      ["disp_lost", "dispute", 20_000, "lost"],
+      ["rfnd_dashboard", "refund", 20_000, null],
       ["disp_won", "dispute", 5000, "won"],
       ["disp_taken", "dispute", 3000, null],
     ]),
@@ -260,8 +331,25 @@ it("counts a sterling dispute once when Razorpay debits the merchant in rupees",
 
   dispute.status = "lost";
   expect(await taken()).toMatchObject([{ why: "dispute", amount, decided: "lost" }]);
-  razorpay.refunds.push({ ...claim, id: "rfnd_1", status: "processed", notes: [] });
-  expect(await taken()).toMatchObject([{ why: "refund", amount }]);
+  razorpay.refunds.push({
+    ...claim,
+    id: "rfnd_unknown",
+    payment_id: paid.reference,
+    status: "processed",
+    notes: [],
+  });
+  expect(await new Connection(razorpay).fail(provider.takenBack(paid.reference))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+});
+
+it("rejects a signed webhook sent for a different merchant account", async () => {
+  const { fail } = new Connection(new PretendRazorpay());
+  const notice = await signed(
+    { refund: { entity: { payment_id: "pay_1", notes: [] } } },
+    "acc_another",
+  );
+  expect(await fail(provider.readNotice(notice))).toMatchObject({ _tag: "NoticeForged" });
 });
 
 it("reads who a notice is about", async () => {
@@ -300,8 +388,17 @@ it("says what each day's settlement had, with the number on the bank statement",
     settled_at,
   };
   company.settlements.set("2026-12-22", [
+    { ...line, entity_id: "pay_wait", type: "payment", credit: 10000, settled_at: null },
     { ...line, entity_id: "pay_1", type: "payment", credit: 97_100, fee: 2900 },
     { ...line, entity_id: "rfnd_1", type: "refund", debit: 42_500, payment_id: "pay_1" },
+    {
+      ...line,
+      entity_id: "adj_dispute",
+      type: "adjustment",
+      debit: 9000,
+      payment_id: "pay_1",
+      dispute_id: "disp_1",
+    },
     { ...line, entity_id: "adj_1", type: "adjustment", credit: 1012, description: "test reason" },
   ]);
   const { payouts } = provider;
@@ -313,6 +410,7 @@ it("says what each day's settlement had, with the number on the bank statement",
   expect(settled).toMatchObject([
     { kind: "payment", payment: "pay_1", amount: { minorUnits: 100_000 }, fee: 2900, payout },
     { kind: "back", payment: "pay_1", refund: "rfnd_1", amount: { minorUnits: -42_500 }, payout },
+    { kind: "back", payment: "pay_1", refund: "disp_1", amount: { minorUnits: -9000 }, payout },
     { kind: "other", title: "test reason", amount: { minorUnits: 1012 }, payout },
   ]);
 });

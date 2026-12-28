@@ -81,7 +81,7 @@ export function checkouts(
     if (paid)
       return {
         state: "paid",
-        amount: ours(known.amount, known.currency),
+        amount: ours(paid.amount, paid.currency),
         at: new Date(paid.created_at * 1000),
         reference: paid.id,
         method: checkout.agreement ? yield* mandate.savedBy(paid) : null,

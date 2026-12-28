@@ -31,6 +31,8 @@ export const Order = Schema.Struct({
 export const Orders = listOf(Order);
 
 export const Payment = Schema.Struct({
+  order_id: Schema.NullOr(Schema.String),
+  currency: Schema.String,
   id: Schema.String,
   amount: Schema.Int,
   status: Schema.String,
@@ -50,6 +52,8 @@ export const Payers = listOf(
   Schema.Struct({
     id: Schema.String,
     captured: Payment.fields.captured,
+    amount: Payment.fields.amount,
+    currency: Payment.fields.currency,
     order_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
     email: Schema.NullOr(Schema.String),
   }),
@@ -70,6 +74,7 @@ export const Token = Schema.Struct({
 });
 
 export const Refund = Schema.Struct({
+  payment_id: Schema.String,
   id: Schema.String,
   amount: Schema.Int,
   currency: Schema.String,
@@ -80,7 +85,18 @@ export const Refund = Schema.Struct({
 export const Refunds = listOf(Refund);
 export const TakenFrom = listOf(Schema.Struct({ payment_id: Schema.String }));
 
+const Deduction = Schema.Struct({
+  deduction_source_type: Schema.optionalKey(Schema.String),
+  deduction_source_id: Schema.optionalKey(Schema.String),
+});
 export const Dispute = Schema.Struct({
+  lifecycle: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        change: Schema.Struct({ new: Deduction }),
+      }),
+    ),
+  ),
   id: Schema.String,
   payment_id: Schema.String,
   amount: Schema.Int,
@@ -101,6 +117,7 @@ const OfPayment = Schema.Struct({
   entity: Schema.Struct({ payment_id: Schema.String, notes: Schema.optionalKey(Notes) }),
 });
 const Event = Schema.Struct({
+  account_id: Schema.String,
   payload: Schema.Struct({
     order: Schema.optionalKey(About),
     payment: Schema.optionalKey(About),
@@ -134,6 +151,7 @@ export const Reconciled = listOf(
     description: Schema.NullOr(Schema.String),
     /** Of a refund. A payment is the entity itself. */
     payment_id: Schema.NullOr(Schema.String),
+    dispute_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
     settlement_id: Schema.NullOr(Schema.String),
     /** The number on the bank statement. */
     settlement_utr: Schema.NullOr(Schema.String),

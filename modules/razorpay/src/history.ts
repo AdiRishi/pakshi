@@ -1,26 +1,10 @@
 import type { History } from "@repo/payments/provider";
 import { quoteTime } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 
-import type { RazorpayApi } from "./api.ts";
+import { allPages, pageSize, type RazorpayApi } from "./api.ts";
 import { ours } from "./currencies.ts";
 import { Disputes, Orders, ourNotes, Payers, TakenFrom } from "./objects.ts";
-
-const pageSize = 100;
-
-const allPages = <Item, Error>(
-  read: (skip: number) => Effect.Effect<readonly Item[], Error>,
-): Effect.Effect<readonly Item[], Error> =>
-  Stream.paginate(0, (skip) =>
-    read(skip).pipe(
-      Effect.map((items) => {
-        const next = items.length < pageSize ? Option.none() : Option.some(skip + pageSize);
-        return [items, next] as const;
-      }),
-    ),
-  ).pipe(Stream.runCollect);
 
 /** Everything with a name of Pakshi's that was made since a time. A paid order stays paid. */
 export const history = (api: RazorpayApi) =>
@@ -57,14 +41,14 @@ export const history = (api: RazorpayApi) =>
         } = ourNotes(notes);
         const id = checkout ?? charge;
         if (status !== "paid" || id === undefined) return [];
-        const { email = null, id: payment = null } = payers.get(order) ?? {};
+        const payer = payers.get(order);
         return [
           {
             id,
             reference: null,
-            amount: ours(amount, currency),
-            email,
-            payment,
+            amount: payer ? ours(payer.amount, payer.currency) : ours(amount, currency),
+            email: payer?.email ?? null,
+            payment: payer?.id ?? null,
             ...quoteTime(time),
           },
         ];

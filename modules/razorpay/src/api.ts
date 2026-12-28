@@ -3,8 +3,10 @@ import { ask, hideSecrets, understand } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type { Input } from "effect/http/UrlParams";
+import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 import { ErrorAnswer, reasonIn } from "./objects.ts";
 
@@ -75,3 +77,17 @@ export function razorpayApi(keyId: Redacted.Redacted, keySecret: Redacted.Redact
     remove: (path: string) => send(HttpClientRequest.delete(path), Schema.Unknown),
   };
 }
+
+export const pageSize = 100;
+
+export const allPages = <Item, Error>(
+  read: (skip: number) => Effect.Effect<readonly Item[], Error>,
+): Effect.Effect<readonly Item[], Error> =>
+  Stream.paginate(0, (skip) =>
+    read(skip).pipe(
+      Effect.map((items) => {
+        const next = items.length < pageSize ? Option.none() : Option.some(skip + pageSize);
+        return [items, next] as const;
+      }),
+    ),
+  ).pipe(Stream.runCollect);

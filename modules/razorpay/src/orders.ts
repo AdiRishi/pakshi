@@ -42,18 +42,30 @@ export function orders(api: RazorpayApi) {
           ),
           // An order from before a restored backup can have another price, and nobody may pay that.
           Effect.filterOrFail(
-            (order) => order.amount === theirs(amount) && order.currency === amount.currency,
+            (order) =>
+              order.receipt === receipt &&
+              order.amount === theirs(amount) &&
+              order.currency === amount.currency,
             () =>
               new ProviderUnclear({
-                message: "Razorpay has this order with another amount.",
+                message: "Razorpay returned a different order or price.",
                 keyRefused: false,
               }),
           ),
         ),
-    paymentsOf: ({ id, status }: typeof Order.Type) =>
-      // "created" lasts until somebody tries to pay.
-      status === "created"
-        ? Effect.succeed([])
-        : api.get(`orders/${id}/payments`, Payments).pipe(Effect.map(({ items }) => items)),
+    paymentsOf: Effect.fnUntraced(function* ({ id, status }: typeof Order.Type) {
+      const { items } = yield* api.get(`orders/${id}/payments`, Payments);
+      const captures = items.filter((payment) => payment.captured).length;
+      if (
+        items.some((payment) => payment.order_id !== id) ||
+        captures > 1 ||
+        (status === "paid" && captures === 0)
+      )
+        return yield* new ProviderUnclear({
+          message: "Razorpay did not identify the payment for this order.",
+          keyRefused: false,
+        });
+      return items;
+    }),
   };
 }

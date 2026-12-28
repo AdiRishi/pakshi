@@ -23,12 +23,15 @@ export const noticeEvents = [
 /** https://razorpay.com/docs/webhooks/validate-test#validate-webhooks */
 export const readNotice = Effect.fnUntraced(function* (
   secret: Redacted.Redacted,
+  account: string,
   { headers, body }: { readonly headers: Headers; readonly body: string },
 ): Effect.fn.Return<Notice | null, NoticeForged> {
   if (!(yield* isSigned(secret, headers.get("x-razorpay-signature") ?? "", body)))
     return yield* new NoticeForged({ message: "The signature is not Razorpay's." });
   const event = Option.getOrNull(decodeEvent(body));
   if (!event) return null;
+  if (event.account_id.replace(/^acc_/u, "") !== account)
+    return yield* new NoticeForged({ message: "Razorpay sent a notice for a different account." });
   const { order, payment, refund, dispute } = event.payload;
   // A refund's and a dispute's message has the payment in it too.
   const change = refund ?? dispute;

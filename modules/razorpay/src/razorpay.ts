@@ -1,6 +1,7 @@
 import type { PaymentProvider } from "@repo/payments/provider";
 import { accountOf } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 
 import { razorpayApi } from "./api.ts";
 import { charges } from "./charge.ts";
@@ -38,12 +39,13 @@ export const about = {
 
 /** Nobody has tried this with a real account. It follows the documentation of 25 December 2026. */
 export function make(keys: RazorpaySettings): PaymentProvider {
+  const merchant = Redacted.value(keys.RAZORPAY_ACCOUNT).trim().replace(/^acc_/u, "");
   const api = razorpayApi(keys.RAZORPAY_KEY_ID, keys.RAZORPAY_KEY_SECRET);
   const order = orders(api);
   const mandate = mandates(api);
   return {
     name: "Razorpay",
-    account: accountOf(keys.RAZORPAY_ACCOUNT, keys.RAZORPAY_KEY_ID).replace("acc_", ""),
+    account: accountOf(Redacted.make(merchant), keys.RAZORPAY_KEY_ID),
     least,
     renewals,
     refunds: about.refunds,
@@ -52,7 +54,7 @@ export function make(keys: RazorpaySettings): PaymentProvider {
     ...refunds(api),
     history: history(api),
     payouts: payouts(api),
-    readNotice: (request) => readNotice(keys.RAZORPAY_WEBHOOK_SECRET, request),
+    readNotice: (request) => readNotice(keys.RAZORPAY_WEBHOOK_SECRET, merchant, request),
     asksToReadNotices: false,
     thanks: "",
     // Razorpay doesn't say whose key it is, so this can't compare the account.
