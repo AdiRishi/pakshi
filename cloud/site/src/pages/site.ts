@@ -15,6 +15,7 @@ import {
 } from "../projects/previews";
 import { linkForOwner, readState } from "../projects/projects";
 import { compareLeft, findKept, findNewest, isLeft, listReleases } from "../projects/releases";
+import { saveSecrets } from "../projects/secrets";
 import {
   cancelOffer,
   declineOffer,
@@ -34,6 +35,7 @@ import {
   takeOffline,
 } from "../projects/wanted";
 import { site } from "../site";
+import { givenSecret, mostSecretsAtOnce } from "./settings";
 
 const one = { name: field.text() };
 
@@ -223,12 +225,19 @@ export const planPreview = query({
 
 export const publishPreview = action({
   signedIn: true,
-  input: { ...selection, replaces: field.number({ optional: true, min: 1 }) },
+  input: {
+    ...selection,
+    replaces: field.number({ optional: true, min: 1 }),
+    /** What this build still needs. Given apart, it could put another build online that waits for it. */
+    secrets: field.list({ optional: true, max: mostSecretsAtOnce, fields: givenSecret }),
+  },
   refusals,
-  run: ({ input: { name, id, replaces }, account, refuse }) =>
-    orRefuse(refuse, async () =>
-      deploy(await openProjectFor(account, name, "developer"), { preview: id, replaces }),
-    ),
+  run: ({ input: { name, id, replaces, secrets }, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      const project = await openProjectFor(account, name, "developer");
+      if (secrets?.length) await saveSecrets(project, secrets, { isPublishing: true });
+      await deploy(project, { preview: id, replaces });
+    }),
 });
 
 /** A link with which somebody becomes an owner in Studio. Without an address, it is for this person. */

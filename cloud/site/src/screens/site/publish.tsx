@@ -2,7 +2,6 @@ import { Button, Facts, FormDialog, Notice, PasswordField, useForm, useFormat } 
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { saveSecret } from "../../pages/settings";
 import { openSite, planPreview, publishPreview } from "../../pages/site";
 import { useWords } from "../../words";
 import { refusedForm, SaysNo } from "../use-do";
@@ -53,7 +52,7 @@ export function Publish({ preview, about }: { readonly preview: Preview; readonl
 
 /** What visitors get and lose, and the secrets without which the build can't go online. */
 function PublishReview({
-  site: { name, live, address, refused },
+  site: { name, live, address },
   preview,
   plan,
   onClose,
@@ -61,9 +60,8 @@ function PublishReview({
   const text = useWords(words);
   const { readers } = useWords(settingsWords);
   const { momentInside } = useFormat();
-  const saving = useAction(saveSecret);
-  const publishing = useAction(publishPreview);
-  const { id, build, createdAt, newerThanPreview: newer } = preview;
+  const { run } = useAction(publishPreview);
+  const { id, createdAt, newerThanPreview: newer } = preview;
   const short = shortBuild(preview);
   const host = new URL(address).host;
   const missing = "missing" in plan ? plan.missing : [];
@@ -73,19 +71,13 @@ function PublishReview({
     saved: Object.fromEntries(required.map(({ name }) => [name, ""])),
     required: required.map(({ name }) => name),
     save: async (values) => {
-      if (required.length) {
-        const secrets = required.map(({ name, reader }) => ({
-          name,
-          reader,
-          value: values[name] ?? "",
-        }));
-        const saved = await saving.run({ name, secrets });
-        if (!saved.ok) return refusedForm(saved);
-        // This build was refused for want of them, so it goes on by itself now.
-        if (refused?.build === build) return undefined;
-      }
-      const published = await publishing.run({ name, id, replaces: live?.release ?? null });
-      return published.ok ? undefined : refusedForm(published);
+      const published = await run({
+        name,
+        id,
+        replaces: live?.release ?? null,
+        secrets: required.map(({ name, reader }) => ({ name, reader, value: values[name] ?? "" })),
+      });
+      return published.ok ? onClose() : refusedForm(published);
     },
   });
   return (
@@ -93,7 +85,6 @@ function PublishReview({
       form={form}
       title={text.publishAsk(short, name)}
       submit={required.length ? text.publishWith(required.length) : text.publish}
-      done={text.publishing(short)}
       isWide
       isOpen
       onOpenChange={onClose}

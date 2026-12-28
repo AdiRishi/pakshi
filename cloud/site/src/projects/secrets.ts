@@ -50,6 +50,8 @@ export async function saveSecrets(
     readonly value: string;
     readonly reader: SecretReader;
   }[],
+  /** A release follows at once. It takes the place of a refused build, and starts the Runtime itself. */
+  { isPublishing = false }: { readonly isPublishing?: boolean } = {},
 ) {
   const opened = await openToChange(project);
   const { liveBuildId, refusedBuild } = opened;
@@ -70,6 +72,7 @@ export async function saveSecrets(
     throw error;
   }
   const missing = required.filter((name) => !saved.has(name));
+  if (isPublishing) return { missing };
   if (refusedBuild && required.length && !missing.length)
     await resumeDeployment(opened, refusedBuild.id).catch(ignore("condition"));
   else if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);

@@ -79,19 +79,17 @@ export const readSecrets = query({
   },
 });
 
+/** With a value that nobody can read again. */
+export const givenSecret = {
+  name: field.text(),
+  value: field.text({ private: true }),
+  reader: field.select({ options: ["site", "runtime"] }),
+};
+export const mostSecretsAtOnce = 20;
+
 export const saveSecret = action({
   signedIn: true,
-  input: {
-    ...one,
-    secrets: field.list({
-      max: 20,
-      fields: {
-        name: field.text(),
-        value: field.text({ private: true }),
-        reader: field.select({ options: ["site", "runtime"] }),
-      },
-    }),
-  },
+  input: { ...one, secrets: field.list({ max: mostSecretsAtOnce, fields: givenSecret }) },
   refusals,
   run: ({ input: { name, secrets }, account, refuse }) =>
     orRefuse(refuse, async () => {
