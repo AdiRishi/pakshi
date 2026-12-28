@@ -174,7 +174,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     rita.call("content.list", { ...asked, where: { "shop.stock": "sold_out" } }),
   ).rejects.toMatchObject({ code: "not_allowed" });
 
-  const forBuyers = async (wanted: { is: "buyable" | "blocked"; market?: string }) => {
+  const forBuyers = async (wanted: { is: "buyable" | "blocked" | "unpriced"; market?: string }) => {
     const { items } = await rita.call("content.list", {
       ...asked,
       where: { "shop.availability": wanted },
@@ -194,14 +194,21 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     market: "ie",
     changes: [
       {
+        product: "jumper",
+        variant: "jumper-M",
+        price: { from: null, to: { $money: [2300, "EUR"] } },
+      },
+      {
         product: "scarf",
         variant: "scarf-one",
         price: { from: null, to: { $money: [1100, "EUR"] } },
       },
     ],
   });
-  expect(await forBuyers({ is: "buyable", market: "ie" })).toEqual(["scarf"]);
-  expect(await forBuyers({ is: "blocked", market: "ie" })).toEqual(["jumper", "mug"]);
+  expect(await forBuyers({ is: "buyable", market: "ie" })).toEqual(["jumper", "scarf"]);
+  expect(await forBuyers({ is: "blocked", market: "ie" })).toEqual(["mug"]);
+  expect(await forBuyers({ is: "unpriced", market: "ie" })).toEqual(["jumper", "mug"]);
+  expect(await forBuyers({ is: "unpriced", market: "default" })).toEqual([]);
 });
 
 it("sends the nightly stock email only to staff who can see stock", async () => {
