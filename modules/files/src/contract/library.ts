@@ -93,7 +93,7 @@ export const library = {
     who,
   }),
   replace: operation({
-    says: "Puts another file behind an ID, for everything that names it.",
+    says: "Puts another file behind an ID, for everything that names it. The same one again changes only what it shows.",
     input: {
       id: Schema.String,
       /** An upload that nothing uses yet. */
@@ -106,7 +106,7 @@ export const library = {
   }),
   /** What it is now can come back in the same way. */
   bring_back: operation({
-    says: "Puts back what a file was before somebody replaced it.",
+    says: "Puts back what a file was before somebody replaced it. One that is back already stays.",
     input: { id: Schema.String, former: Schema.String },
     output: Schema.Void,
     who,

@@ -2,11 +2,10 @@ import { FormDialog, MediaField, TextField, toast, useForm, type Medium } from "
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import { api } from "../api.ts";
 import { isRecording } from "../fields/player.tsx";
 import { useWords } from "../i18n/words.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
-import { mediumQuery, refreshMedia, uploadInPlaceOf } from "./data.ts";
+import { refreshMedia, replaceMedium, uploadInPlaceOf } from "./data.ts";
 import type { Opened } from "./medium-page.tsx";
 import { Uses } from "./uses.tsx";
 import { words } from "./words.ts";
@@ -34,7 +33,6 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
   const languageName = useSiteLanguageName();
   const [size, setSize] = useState<Proportions>();
   const [upload] = useState(() => uploadInPlaceOf(opened));
-  const [before] = useState(() => opened.former.map(({ id }) => id));
   const count = uses.length + hidden;
   const form = useForm<{ files: readonly Medium[] } & Record<`alt ${string}`, string>>({
     saved: {
@@ -48,17 +46,14 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
         languages.map((one) => [one, String(alts[`alt ${one}`] ?? "")]),
       );
       try {
-        await api.call("media.replace", {
+        await replaceMedium({
           id: medium.id,
           by: next.id,
           alt: next.kind === "image" ? alt : {},
         });
       } catch (error) {
-        // The answer can get lost on its way back. The new file is in its place then.
-        const now = await client.query(mediumQuery(medium.id)).catch(() => undefined);
-        const isThere =
-          now?.medium.name === next.name && now.former.some(({ id }) => !before.includes(id));
-        if (!isThere) throw error;
+        refreshMedia(client).catch(reportError);
+        throw error;
       }
       toast.success(text.isReplaced);
       onClose();

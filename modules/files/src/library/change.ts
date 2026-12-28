@@ -59,7 +59,12 @@ const exchange = Effect.fnUntraced(function* (
 
 export const replace = Effect.fn("files.replace")(function* ({ id, by, alt }: Input<"replace">) {
   const { sql } = yield* Database;
-  yield* findRow(id);
+  const { object } = yield* findRow(id);
+  // Somebody sends it again when the answer got lost, maybe with other words.
+  if (object === by) {
+    yield* sql`UPDATE files SET alt = ${writeAlt(alt)} WHERE id = ${id}`;
+    return;
+  }
   const [upload] = yield* readStored(sql`SELECT id, ${sql.literal(columns)} FROM files
     WHERE id = ${by} AND NOT in_library AND ${isUnused(sql)}`);
   if (!upload) return yield* staffRefusal("not_found", forStaff.said("media.noUpload"));
@@ -72,7 +77,8 @@ export const bringBack = Effect.fn("files.bringBack")(function* ({
   former,
 }: Input<"bring_back">) {
   const { sql } = yield* Database;
-  yield* findRow(id);
+  const { object } = yield* findRow(id);
+  if (object === former) return;
   const found = (yield* findFormer(id)).find(({ object }) => object === former);
   if (!found) return yield* staffRefusal("not_found", forStaff.said("media.noFormer"));
   const { replaced_at: _, ...next } = found;

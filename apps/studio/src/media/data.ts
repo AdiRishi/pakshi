@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import type { Medium as ShownMedium, SearchMedia, Upload } from "@repo/ui";
 import type { QueryClient } from "@tanstack/react-query";
 
@@ -81,6 +82,16 @@ export const uploadInPlaceOf = ({ medium, accepts }: Answer<"media.open">) =>
     ...accepts,
     image: accepts.image || (medium.width > 0 && isImage(file)),
   }));
+
+/** Puts an upload in the place of a file. Only the answer can be lost, and the server knows the same upload again. */
+export async function replaceMedium(input: Question<"media.replace">) {
+  try {
+    await api.call("media.replace", input);
+  } catch (error) {
+    if (error instanceof StaffRefusal) throw error;
+    await api.call("media.replace", input);
+  }
+}
 
 /** The most files that one call takes. */
 const inOneCall = 100;

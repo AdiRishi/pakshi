@@ -79,13 +79,9 @@ function Medium({ opened }: { opened: Opened }) {
   const [isReplacing, setIsReplacing] = useState(false);
   const isPicture = width > 0;
   const count = uses.length + hidden;
-  const locked = !mayDelete
-    ? undefined
-    : isHeld
-      ? text.isHeld
-      : canChange
-        ? undefined
-        : text.needsPublish;
+  const locks = mayDelete
+    ? [!canChange && text.needsPublish, isHeld && text.isHeld].filter((why) => why !== false)
+    : [];
 
   const form = useForm<{ name: string; focus: Point } & Record<`alt ${string}`, string>>({
     saved: {
@@ -111,9 +107,12 @@ function Medium({ opened }: { opened: Opened }) {
     else await navigate({ to: "/media", ignoreBlocker: true });
   }
   async function bringBack(wanted: string) {
-    await api.call("media.bring_back", { id, former: wanted });
+    try {
+      await api.call("media.bring_back", { id, former: wanted });
+    } finally {
+      await refreshMedia(client);
+    }
     toast.success(text.isBack);
-    await refreshMedia(client);
   }
 
   return (
@@ -218,7 +217,13 @@ function Medium({ opened }: { opened: Opened }) {
         </>
       }
     >
-      {locked !== undefined && <Notice>{locked}</Notice>}
+      {locks.length > 0 && (
+        <Notice>
+          {locks.map((why) => (
+            <p key={why}>{why}</p>
+          ))}
+        </Notice>
+      )}
       <section aria-label={text.file} className="ui-panel grid grid-cols-[minmax(0,1fr)] gap-5">
         {isPicture ? (
           <FocusField

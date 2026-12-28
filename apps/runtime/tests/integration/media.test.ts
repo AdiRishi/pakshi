@@ -177,6 +177,33 @@ it("replaces a picture on every page, and gives each former one back that staff 
   });
 });
 
+it("takes the same replacement twice when its answer got lost, and no older one", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  await olga.call("media.add", { ids: [owl] });
+  const { id: hers } = await upload(olga, "hero.png");
+  const { id: his } = await upload(olga, "hero.png");
+  const replace = async (by: string, alt: string) =>
+    olga.call("media.replace", { id: owl, by, alt: { en: alt } });
+  await replace(hers, "Her hero");
+  await replace(hers, "Her hero at night");
+  const now = await olga.call("media.open", { id: owl });
+  expect(now).toMatchObject({
+    medium: { name: "hero.png", alt: { en: "Her hero at night" } },
+    former: [{ name: "owl.png" }],
+  });
+  const former = now.former[0]?.id ?? "";
+  await olga.call("media.bring_back", { id: owl, former });
+  await olga.call("media.bring_back", { id: owl, former });
+  expect((await olga.call("media.open", { id: owl })).former).toMatchObject([{ name: "hero.png" }]);
+
+  // A colleague's file of the same name took the place of hers since.
+  await replace(his, "His hero");
+  await expect(replace(hers, "Her hero")).rejects.toMatchObject({ code: "not_found" });
+  expect((await olga.call("media.open", { id: owl })).medium.alt).toEqual({ en: "His hero" });
+});
+
 it("puts the smallest and the oldest files first on request, across pages", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
