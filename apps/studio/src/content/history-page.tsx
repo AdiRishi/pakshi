@@ -1,20 +1,6 @@
 import { isSameEverywhere } from "@repo/definition";
-import { dayOf } from "@repo/definition/values";
 import { StaffRefusal } from "@repo/staff-client";
-import {
-  Button,
-  Failed,
-  LinkList,
-  Loading,
-  Mark,
-  Notice,
-  Page,
-  SelectField,
-  toast,
-  useFormat,
-  type LinkRow,
-  type Tone,
-} from "@repo/ui";
+import { Button, Failed, Loading, Notice, Page, SelectField, toast } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
@@ -38,8 +24,8 @@ import { openEntryQuery } from "./data.ts";
 import { changedKeys, Differences } from "./differences.tsx";
 import { DraftClashes, DraftNotices, News } from "./draft-notices.tsx";
 import { flatten, partsOf, shared, type Opened } from "./draft.ts";
+import { HistoryList, useNameOf } from "./history-list.tsx";
 import { words } from "./history-words.ts";
-import { placeOf, type Version } from "./online.ts";
 import type { Which } from "./routes.tsx";
 import { EntryMark } from "./state.tsx";
 import { useDecision } from "./use-decision.tsx";
@@ -94,8 +80,8 @@ interface HistoryProps {
 
 function History({ collection, id, opened }: HistoryProps) {
   const text = useWords(words);
-  const { publish, askReview, byCode, dontPublish, staysDraft } = useEditorWords(collection.name);
-  const { moment, day } = useFormat();
+  const nameOf = useNameOf();
+  const { publish, askReview, dontPublish, staysDraft } = useEditorWords(collection.name);
   const clock = useClock();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
@@ -130,7 +116,6 @@ function History({ collection, id, opened }: HistoryProps) {
   const isOnline = state?.published.some((one) => one.language === language) ?? false;
   const plan = state?.scheduled;
   const isPlanned = plan?.languages.includes(language) ?? false;
-  const placeIn = (version: Version) => placeOf(version, versions, language, isOnline);
   const review = state?.review?.kind === "asked" ? state.review : undefined;
   const hasChanged = changed.some((one) => one.language === shared || one.language === language);
 
@@ -153,10 +138,6 @@ function History({ collection, id, opened }: HistoryProps) {
         : bases.find((one) => one !== "draft");
   const against = bases.find((one) => one === search.against) ?? usual;
 
-  const nameOf = (one: Which) =>
-    typeof one === "number"
-      ? text.version(one)
-      : { draft: text.draft, planned: text.scheduled, online: text.online }[one];
   const asDraft: Said = { values: now, titles };
   const old = useSaid(entry, fields, which);
   const other = useSaid(entry, fields, against);
@@ -170,70 +151,6 @@ function History({ collection, id, opened }: HistoryProps) {
           : version.said;
   const says = saidIn(which, old);
   const base = saidIn(against, other);
-
-  const rowOf = (one: Which, detail: string, tone: Tone, state: string): LinkRow => ({
-    id: String(one),
-    label: nameOf(one),
-    detail,
-    end: <Mark tone={tone}>{state}</Mark>,
-    link: (
-      <Link
-        to="/content/$collection/$id/history"
-        params={entry}
-        search={{ language: search.language, version: one }}
-        aria-current={one === which ? "true" : undefined}
-        activeProps={{}}
-        resetScroll={false}
-      />
-    ),
-  });
-  const versionRow = (version: Version) => {
-    const { number, at, by, wasPlanned, revision } = version;
-    const place = placeIn(version);
-    const who = !wasPlanned ? (by ?? byCode) : by === null ? text.asPlanned : text.plannedBy(by);
-    const asks = review?.revision === revision && [text.reviewAsked(review.by)];
-    return rowOf(
-      number,
-      [moment(at), who, ...(asks || [])].join(", "),
-      place.kind === "online" ? "good" : "neutral",
-      {
-        online: () => text.online,
-        offline: () => text.wasOnline,
-        draft: () => text.wasDraft,
-        elsewhere: () => text.publishedIn(version.languages.map(languageName)),
-        replaced: () => ("at" in place ? text.replaced(day(dayOf(place.at, clock.timeZone))) : ""),
-      }[place.kind](),
-    );
-  };
-  const rows = [
-    ...(state
-      ? [
-          rowOf(
-            "draft",
-            [
-              moment(state.updatedAt),
-              state.updatedBy ?? byCode,
-              ...(review?.revision === state.draftRevision ? [text.reviewAsked(review.by)] : []),
-            ].join(", "),
-            isOnline && !hasChanged ? "neutral" : "waiting",
-            !isOnline ? text.isNew : hasChanged ? text.isChanged : text.isSame,
-          ),
-        ]
-      : []),
-    ...(plan && isPlanned
-      ? [
-          rowOf(
-            "planned",
-            [plan.by ?? byCode, ...(hasLanguages ? plan.languages.map(languageName) : [])].join(
-              ", ",
-            ),
-            "waiting",
-            moment(plan.at),
-          ),
-        ]
-      : []),
-    ...versions.map(versionRow),
-  ];
 
   /** Only what somebody reads in this language, which has what all languages share in it. */
   const inLanguage = (values: Values): Values =>
@@ -300,7 +217,13 @@ function History({ collection, id, opened }: HistoryProps) {
               onChange={(value) => show({ ...search, language: value ?? undefined })}
             />
           )}
-          <LinkList label={text.all} rows={rows} />
+          <HistoryList
+            open={open}
+            versions={versions}
+            language={language}
+            asked={search.language}
+            which={which}
+          />
           <p className="text-muted-foreground text-pretty">{text.times(timeZoneName(clock))}</p>
         </div>
         <section
