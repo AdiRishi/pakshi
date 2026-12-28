@@ -294,8 +294,9 @@ it("sells with cash on delivery, from the switch in Settings to what the courier
   await openPage(page, "Settings");
   await page
     .getByRole("main")
-    .getByRole("link", { name: /^Ways to pay/u })
+    .getByRole("link", { name: /^Payment methods/u })
     .click();
+  await page.getByRole("link", { name: "Set up: Cash on delivery" }).click();
   await page.getByRole("switch", { name: "Offer cash on delivery" }).click();
   await page.getByLabel("Fee").fill("2");
   await page.getByRole("button", { name: "Save" }).click();
