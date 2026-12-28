@@ -256,3 +256,27 @@ it("discards to the live French text and leaves English, which nobody has publis
     { title: "Portes ouvertes", courses: [{ name: "Boats" }] },
   ]);
 });
+
+it.each([
+  { saved: "nobody", next: undefined },
+  { saved: "an editor of French", next: { language: "fr", values: { title: "Fête" } } },
+  { saved: "an editor of English", next: { language: "en", values: { title: "Open day" } } },
+])(
+  "keeps the unpublished English draft when discarding after a release, once $saved has saved",
+  async ({ next }) => {
+    const page = await openPage({ title: words, motto: shared, courses: courses(shared) });
+    const course = (name: string) => [{ id: "a", name, year: 1904 }];
+    await page.first({ title: "Open day", motto: "Row well", courses: course("Boats") });
+    await page.save("fr", { title: "Portes ouvertes" });
+    await page.publish("fr");
+    await page.save("en", { motto: "Row fast", courses: course("Rowing") });
+
+    await page.release({ title: words, motto: words, courses: courses(words) });
+    if (next) await page.save(next.language, next.values);
+    await page.discard();
+    expect(await page.draft()).toEqual([
+      { title: "Open day", motto: "Row fast", courses: course("Rowing") },
+      { title: "Portes ouvertes", motto: "Row well", courses: course("Boats") },
+    ]);
+  },
+);

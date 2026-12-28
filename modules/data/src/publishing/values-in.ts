@@ -256,6 +256,25 @@ export function withChanges(
 }
 
 /**
+ * The same draft with each value where its field is kept now. Parts of two drafts only fit together
+ * once both are, because a release can have moved a field since either was saved.
+ */
+export function inPlace(
+  collection: Collection,
+  draft: Draft,
+  /** What was shared before its field got languages only moves for the first language. */
+  { language, languages }: { readonly language: string; readonly languages: Languages },
+): Draft {
+  const kept = inLanguage(draft, language, languages);
+  const written = Object.entries(fieldsOf(collection.definition)).flatMap(([name, field]) => {
+    const key = keyOf(name, field);
+    const value = valueIn(field, key, kept, keyOf);
+    return value === undefined ? [] : [[key, value] as const];
+  });
+  return withChanges(collection, draft, Object.fromEntries(written), { language, languages });
+}
+
+/**
  * A draft with one language as an earlier draft had it. What all languages share stays, also where
  * fields got languages or lost them in between.
  */
@@ -277,18 +296,7 @@ export function withLanguageOf(
   const fields = Object.entries(fieldsOf(collection.definition)).map(
     ([name, field]) => [keyOf(name, field), field] as const,
   );
-  const read = (one: Draft, key: string, field: FieldDefinition) =>
-    valueIn(field, key, inLanguage(one, language, languages), keyOf);
-  // Writing what stands there already moves each value to its place, before this language changes.
-  const written = fields.flatMap(([key, field]) => {
-    const value = read(draft, key, field);
-    return value === undefined ? [] : [[key, value] as const];
-  });
-  const moved = withChanges(collection, draft, Object.fromEntries(written), {
-    language,
-    languages,
-  });
-
+  const moved = inPlace(collection, draft, { language, languages });
   const was = inLanguage(earlier, language, languages);
   /** Visitors can read what another language published for all, which this version doesn't know. */
   const liveOf = (key: string, field: FieldDefinition) => {

@@ -25,7 +25,7 @@ import {
 } from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
-import { valuesIn, withLanguageOf } from "./values-in.ts";
+import { inPlace, valuesIn, withLanguageOf } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
 
@@ -225,10 +225,12 @@ export const discard = Effect.fn("data.discard")(function* (input: SavedEntry) {
       collection: input.collection,
     });
   const online = yield* readOnline(input, live);
+  const collection = yield* findContent(input.collection);
+  const kept = inPlace(collection, entry.draft, { language: languages[0], languages });
   const draft: Draft = {
     shared: online.shared,
-    languages: { ...entry.draft.languages, ...online.languages },
-    seo: { ...entry.draft.seo, ...online.seo },
+    languages: { ...kept.languages, ...online.languages },
+    seo: { ...kept.seo, ...online.seo },
   };
   // Visitors see this draft, also where a release has moved a field since they got it.
   const asItIs = Object.fromEntries(live.map((language) => [language, [null, null]] as const));
