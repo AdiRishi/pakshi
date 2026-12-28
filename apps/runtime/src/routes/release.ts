@@ -1,4 +1,4 @@
-import { checkUniqueKeys } from "@repo/data/runtime";
+import { checkReleaseData } from "@repo/data/runtime";
 import { whichReleasePath } from "@repo/definition/hosting";
 import { findRelease, nameRelease } from "@repo/kernel";
 import { Call, type Release } from "@repo/module/runtime";
@@ -16,7 +16,7 @@ const checkCandidate = Effect.fnUntraced(function* (release: Release) {
   if (live?.number === release.number) return;
   const before = live && (yield* findRelease(live.number));
   return yield* checkPendingWork.pipe(
-    Effect.andThen(checkUniqueKeys(before?.definition)),
+    Effect.andThen(checkReleaseData(release.definition, before?.definition)),
     Effect.catchTag("Refusal", Effect.succeed),
   );
 }, Effect.orDie);
