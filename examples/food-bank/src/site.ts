@@ -28,6 +28,14 @@ export const site = defineSite({
       can: ["shifts.read", "bookings.read", "register.mark", "register.release"],
     },
   },
+  studio: {
+    byRole: {
+      coordinator: {
+        opensOn: { collection: "bookings" },
+        menu: [{ collection: "bookings" }, { collection: "shifts" }],
+      },
+    },
+  },
   accounts: {
     join: "invited",
     fields: {

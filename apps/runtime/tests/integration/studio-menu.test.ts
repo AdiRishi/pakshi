@@ -14,8 +14,7 @@ const studio = {
   ],
 } as const;
 const lessons = { made: "content", fields: { title: { kind: "text" } } } as const;
-const school = siteOf({
-  studio,
+const office = siteOf({
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   payments: { currencies: { GBP: "stripe" } },
   roles: {
@@ -39,6 +38,9 @@ const school = siteOf({
     reports: [{ name: "months", label: "Months", needs: "visits.read", columns: {} }],
   },
 });
+
+const school = { ...office, studio };
+const shop = { ...office, shop: { deliverTo: ["GB"], fields: {} } };
 
 it("gives everybody the menu of the site, without the names of what they may not see", async () => {
   await openSite(school);
@@ -85,6 +87,22 @@ it("opens the same pages for a teacher and the owner looking as that teacher", a
     menu: [{ group: "Desk", items: [{ collection: "visits" }, { report: "months" }] }],
   });
   expect(await owner.call("studio.open", {})).toMatchObject({ opensOn: null, menu: studio.menu });
+});
+
+const packer = { label: "Packer", can: ["visits.read"] } as const;
+it.each([
+  ["on the orders of a shop", shop, "orders"],
+  ["on Home if the site says so", { ...shop, studio: { byRole: { packer: {} } } }, null],
+  [
+    "where the site says",
+    { ...shop, studio: { byRole: { packer: { opensOn: "stock" } } } },
+    "stock",
+  ],
+  ["on Home of a site without a shop", { ...office, roles: { packer } }, null],
+] as const)("starts a packer %s", async (_where, site, opensOn) => {
+  await openSite(site);
+  const tom = await openAsColleague(await openAsOwner(), "Tom", "packer");
+  expect((await tom.call("studio.open", {})).opensOn).toEqual(opensOn);
 });
 
 it("only replaces a list for staff who can open both the list and the custom page", async () => {

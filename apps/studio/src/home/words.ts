@@ -2,12 +2,15 @@ import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
+    blocked: "Blocked",
+    moreFor: (title: string) => `More for “${title}”`,
+
     waiting: "Waiting for you",
     calm: "Nothing is waiting for you",
     calmWhy: "Whatever needs you shows up here.",
     oldest: (moment: string) => `The oldest one came ${moment}.`,
     newest: (moment: string) => `The newest one came ${moment}.`,
-    see: "Have a look",
+    see: "View details",
 
     tryAgain: "Try again",
     triesAgain: "Pakshi tries it again now",
@@ -31,13 +34,11 @@ export const words = inLanguages({
 
     today: "Sales today",
     yesterday: "Sales yesterday",
-    visits: "Visits in the last 7 days",
-    week: "Sales in the last 7 days",
+    week: "Sales for the 7 days ending yesterday",
     refunded: "Refunds of those sales",
     orders: (count: number, written: string) => `${written} ${count === 1 ? "order" : "orders"}`,
     thanWeekday: (weekday: string) => `than the ${weekday} before`,
     thanWeek: "than in the 7 days before",
-    bestSellers: "Best sellers in the last 7 days",
 
     untilOpen: "Until you can sell",
     untilOpenWhy: "Do these in any order.",
@@ -56,12 +57,15 @@ export const words = inLanguages({
     nothingHereWhy: "Ask an owner of the site what you should see.",
   },
   fr: {
+    blocked: "Bloqué",
+    moreFor: (title) => `Plus pour « ${title} »`,
+
     waiting: "Ce qui vous attend",
     calm: "Rien ne vous attend",
     calmWhy: "Ce qui a besoin de vous s'affiche ici.",
     oldest: (moment) => `Depuis le plus longtemps : ${moment}.`,
     newest: (moment) => `Dernier arrivé : ${moment}.`,
-    see: "Regarder",
+    see: "Voir les détails",
 
     tryAgain: "Réessayer",
     triesAgain: "Pakshi réessaie maintenant",
@@ -85,13 +89,11 @@ export const words = inLanguages({
 
     today: "Ventes d'aujourd'hui",
     yesterday: "Ventes d'hier",
-    visits: "Visites des 7 derniers jours",
-    week: "Ventes des 7 derniers jours",
+    week: "Ventes des 7 jours jusqu'à hier inclus",
     refunded: "Remboursements de ces ventes",
     orders: (count, written) => `${written} ${count < 2 ? "commande" : "commandes"}`,
     thanWeekday: (weekday) => `que le ${weekday} d'avant`,
     thanWeek: "que les 7 jours d'avant",
-    bestSellers: "Meilleures ventes des 7 derniers jours",
 
     untilOpen: "Avant de pouvoir vendre",
     untilOpenWhy: "Dans l'ordre que vous voulez.",

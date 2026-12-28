@@ -16,6 +16,8 @@ pnpm example newspaper
 4. Reload `/en`. Follow the red alert about medicine and fresh food. Kevin Ah-Lim's report explains why January deliveries will be six days late.
 5. Visit `/fr`. Follow the French alert to **Le port rouvre, dix-neuf navires attendent leur tour**.
 
+6. Open the editor's invitation from the terminal in a private window and choose a password. Studio opens on **Articles**, with only the pages that an editor works on in the menu. **Find** still reaches the old addresses.
+
 Press Ctrl+C and run the command again to return the alert to draft.
 
 ## Adapt the newsroom

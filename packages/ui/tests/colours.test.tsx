@@ -42,6 +42,7 @@ test.each([
   { minimum: 4.5, names: ["foreground", "muted-foreground", "primary"], on: planes },
   { minimum: 4.5, names: ["success", "warning", "destructive"], on: planes },
   { minimum: 4.5, names: ["primary-foreground"], on: ["primary"] },
+  { minimum: 4.5, names: ["solid-foreground"], on: ["solid"] },
   { minimum: 3, names: ["input", "ring"], on: planes },
 ])("$names can be seen wherever they stand, at $minimum to 1", ({ minimum, names, on }) => {
   const found = names.flatMap((name) =>

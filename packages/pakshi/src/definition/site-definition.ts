@@ -185,7 +185,8 @@ export interface SiteDefinition {
      * Choose where a role starts and what appears in its menu, as in
      * `{ tutor: { opensOn: { page: "register" } }, packer: { opensOn: "orders", menu: ["orders", "stock"] } }`.
      * A role keeps the site menu unless you supply one. It starts on Home if it has no first page
-     * or cannot open it. Neither choice changes permissions.
+     * or cannot open it. A packer starts on the orders without a choice here. Write `packer: {}` for
+     * Home. Neither choice changes permissions.
      */
     byRole?: { readonly [role: string]: { opensOn?: StudioItem; menu?: StudioMenu } };
   };

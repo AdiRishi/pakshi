@@ -34,7 +34,6 @@ function openAt(path: "/orders" | "/guides") {
             page("Orders", "/orders"),
             {
               label: "Website",
-              startsOpen: false,
               useCount: () => 3,
               places: [page("News", "/news"), page("Guides", "/guides")],
             },

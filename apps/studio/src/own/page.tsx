@@ -47,10 +47,36 @@ async function loadFrame() {
   const response = await fetch(frameUrl);
   if (!response.ok) throw new Error(response.statusText);
   const frame = await response.text();
-  const css = [...document.styleSheets]
-    .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
+  const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+  const css = rules
+    .filter((rule) => !(rule instanceof CSSFontFaceRule))
+    .map((rule) => rule.cssText)
     .join("\n");
-  return { frame, css };
+  return { frame, css, fonts: await loadFonts(rules) };
+}
+
+/** The font files that Studio itself uses now. The frame can't ask for any, so it gets their bytes. */
+async function loadFonts(rules: readonly CSSRule[]) {
+  await document.fonts.ready;
+  const inUse = new Set(
+    [...document.fonts].filter(({ status }) => status === "loaded").map((one) => one.unicodeRange),
+  );
+  const faces = rules
+    .filter((rule) => rule instanceof CSSFontFaceRule)
+    .filter(({ style }) => inUse.has(style.getPropertyValue("unicode-range")));
+  return Promise.all(
+    faces.map(async ({ style, parentStyleSheet }) => {
+      const [, file = ""] = /url\("?([^")]+)/u.exec(style.getPropertyValue("src")) ?? [];
+      const response = await fetch(new URL(file, parentStyleSheet?.href ?? location.href));
+      if (!response.ok) throw new Error(response.statusText);
+      return {
+        family: style.getPropertyValue("font-family").replaceAll('"', ""),
+        weight: style.getPropertyValue("font-weight"),
+        unicodeRange: style.getPropertyValue("unicode-range"),
+        bytes: await response.arrayBuffer(),
+      };
+    }),
+  );
 }
 
 async function load(client: QueryClient, name: string) {

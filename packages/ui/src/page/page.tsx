@@ -12,7 +12,7 @@ import { Readable } from "./readable.tsx";
 
 interface PageProps {
   title: string;
-  /** Where this page belongs, such as the list of orders. */
+  /** Where this page belongs, such as the list of orders. The app finds the link by `data-back`. */
   back?: { readonly label: string; readonly link: ReactElement };
   /** The state of the record, as one or more marks. */
   state?: ReactNode;
@@ -79,6 +79,7 @@ export function Page({
           <div className="min-w-0 flex-1 basis-72">
             {back && (
               <PlainLink
+                data-back
                 link={back.link}
                 className="text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1 pointer-coarse:-mt-3 pointer-coarse:mb-0 pointer-coarse:min-h-11"
               >

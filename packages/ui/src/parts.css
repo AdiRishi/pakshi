@@ -47,6 +47,11 @@
   border-color: var(--ui-edge);
 }
 
+[data-variant="solid"]:is([data-slot]) {
+  --ui-primary: var(--ui-solid);
+  --ui-primary-foreground: var(--ui-solid-foreground);
+}
+
 [data-variant="quiet"]:is([data-slot]) {
   border-color: transparent;
   background: transparent;
@@ -406,11 +411,16 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
     text-align: end;
   }
   [data-lead] {
-    min-width: 2.25rem;
-    font-size: 1.125rem;
+    display: inline-grid;
+    align-self: center;
+    place-items: center;
+    min-width: 2rem;
+    height: 2rem;
+    padding-inline: 0.375rem;
+    border: 1px solid var(--ui-edge);
+    border-radius: var(--ui-radius);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    text-align: end;
   }
 }
 

@@ -1,35 +1,41 @@
 /*
- * The workspace is tinted, and what somebody reads or fills in lies on white. The accent is only for
- * where somebody is, what they chose and what to do next. The other colours are states.
+ * The workspace is nearly white, and what somebody reads or fills in lies on white. A solid button is
+ * ink. The accent is for links, for what somebody chose and for the focus. The other colours are states.
  */
 :root {
-  --ui-canvas: light-dark(oklch(0.971 0.005 215), oklch(0.175 0.012 230));
-  --ui-background: light-dark(oklch(1 0 0), oklch(0.215 0.014 230));
-  --ui-foreground: light-dark(oklch(0.23 0.025 235), oklch(0.955 0.006 215));
-  --ui-muted: light-dark(oklch(0.952 0.009 215), oklch(0.27 0.017 230));
-  --ui-muted-foreground: light-dark(oklch(0.495 0.022 225), oklch(0.74 0.016 220));
-  --ui-border: light-dark(oklch(0.898 0.012 215), oklch(0.32 0.018 230));
+  --ui-canvas: light-dark(oklch(0.985 0 286), oklch(0.201 0.004 286));
+  --ui-background: light-dark(oklch(1 0 0), oklch(0.236 0.006 286));
+  --ui-foreground: light-dark(oklch(0.21 0.006 286), oklch(0.959 0.003 286));
+  --ui-muted: light-dark(oklch(0.967 0.001 286), oklch(0.287 0.009 286));
+  --ui-muted-foreground: light-dark(oklch(0.49 0.014 286), oklch(0.74 0.014 286));
+  --ui-border: light-dark(oklch(0.925 0.004 286), oklch(0.32 0.009 286));
   /* Around a button, which its text already shows. A field needs the stronger one. */
-  --ui-edge: light-dark(oklch(0.83 0.016 215), oklch(0.4 0.02 230));
-  --ui-input: light-dark(oklch(0.625 0.025 220), oklch(0.56 0.025 225));
-  --ui-primary: light-dark(oklch(0.43 0.085 220), oklch(0.8 0.095 210));
-  --ui-primary-foreground: light-dark(oklch(1 0 0), oklch(0.2 0.03 230));
-  --ui-accent: light-dark(oklch(0.955 0.017 212), oklch(0.285 0.036 218));
+  --ui-edge: light-dark(oklch(0.875 0.007 286), oklch(0.4 0.012 286));
+  --ui-input: light-dark(oklch(0.63 0.012 286), oklch(0.575 0.014 286));
+  --ui-solid: light-dark(oklch(0.228 0.006 286), oklch(0.96 0.002 286));
+  --ui-solid-foreground: light-dark(oklch(1 0 0), oklch(0.21 0.006 286));
+  --ui-primary: light-dark(oklch(0.476 0.081 185), oklch(0.75 0.106 183));
+  --ui-primary-foreground: light-dark(oklch(1 0 0), oklch(0.21 0.02 185));
+  --ui-accent: light-dark(oklch(0.955 0.012 184), oklch(0.298 0.028 185));
   --ui-success: light-dark(oklch(0.5 0.13 150), oklch(0.77 0.15 152));
   --ui-warning: light-dark(oklch(0.52 0.12 60), oklch(0.8 0.13 75));
   --ui-destructive: light-dark(oklch(0.535 0.205 25.5), oklch(0.735 0.165 22.8));
-  --ui-ring: light-dark(oklch(0.56 0.105 220), oklch(0.72 0.105 215));
+  --ui-ring: light-dark(oklch(0.56 0.095 185), oklch(0.7 0.105 183));
   --ui-ring-border: var(--ui-ring);
-  --ui-overlay: light-dark(oklch(0.23 0.025 235 / 0.4), oklch(0.1 0.01 235 / 0.65));
+  --ui-overlay: light-dark(oklch(0.21 0.006 286 / 0.4), oklch(0.1 0.004 286 / 0.65));
   --ui-shadow:
-    0 1px 2px light-dark(oklch(0.23 0.025 235 / 0.08), oklch(0 0 0 / 0.4)),
-    0 10px 28px -10px light-dark(oklch(0.23 0.025 235 / 0.24), oklch(0 0 0 / 0.7));
+    0 1px 2px light-dark(oklch(0.21 0.006 286 / 0.08), oklch(0 0 0 / 0.4)),
+    0 10px 28px -10px light-dark(oklch(0.21 0.006 286 / 0.24), oklch(0 0 0 / 0.7));
   --ui-radius: 0.375rem;
+  /* A phone gets larger text. Inter has no Tamil or Arabic, for example, and the device has. */
   --ui-font-size: 0.875rem;
+  --ui-font-sans:
+    "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   /* From the edge of a panel to what is in it. */
   --ui-inset: 0.875rem;
 
   @media (width >= 48rem) {
+    --ui-font-size: 0.8125rem;
     --ui-inset: 1.125rem;
   }
 
@@ -52,6 +58,8 @@
   --color-muted-foreground: var(--ui-muted-foreground);
   --color-border: var(--ui-border);
   --color-control: var(--ui-input);
+  --color-solid: var(--ui-solid);
+  --color-solid-foreground: var(--ui-solid-foreground);
   --color-primary: var(--ui-primary);
   --color-primary-foreground: var(--ui-primary-foreground);
   --color-destructive: var(--ui-destructive);
@@ -65,21 +73,22 @@
   --radius-ui: var(--ui-radius);
   --radius-panel: calc(var(--ui-radius) * 1.5);
   --shadow-*: initial;
+  --shadow-line: 0 1px 2px light-dark(oklch(0.21 0.006 286 / 0.06), oklch(0 0 0 / 0.4));
   --shadow-ui: var(--ui-shadow);
 
   --text-*: initial;
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.125rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.0625rem;
   --text-sm: var(--ui-font-size);
   --text-sm--line-height: 1.25rem;
-  --text-base: 0.9375rem;
+  --text-base: 0.875rem;
   --text-base--line-height: 1.375rem;
-  --text-lg: 1.125rem;
+  --text-lg: 1rem;
   --text-lg--line-height: 1.5rem;
-  --text-xl: 1.25rem;
-  --text-xl--line-height: 1.75rem;
-  --text-2xl: 1.625rem;
-  --text-2xl--line-height: 2rem;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.625rem;
+  --text-2xl: 1.375rem;
+  --text-2xl--line-height: 1.875rem;
 }
 
 @layer base {

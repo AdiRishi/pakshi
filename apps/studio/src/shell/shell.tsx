@@ -1,8 +1,8 @@
-import { Loading, Shell as Frame, TextLink } from "@repo/ui";
+import { Button, Loading, Shell as Frame } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useLocation } from "@tanstack/react-router";
+import { Link, Outlet } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import { meQuery, type Me } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
@@ -13,6 +13,7 @@ import { ConnectFirst } from "../me/connect-first.tsx";
 import { inStaffWords } from "../shop/labels.ts";
 import { words as shopWords } from "../shop/words.ts";
 import { Account } from "./account.tsx";
+import { useFocusOnNewPage } from "./focus.ts";
 import { Looking } from "./looking.tsx";
 import { MeProvider, useMe } from "./me.ts";
 import { useIsHere, useMenu } from "./menu.tsx";
@@ -93,7 +94,7 @@ function Studio() {
 function Opened() {
   const site = useSite();
   const { openWebsite } = useWords(words);
-  const { places, replacement } = useMenu();
+  const { menu, replacement } = useMenu();
   const isHere = useIsHere();
   useFocusOnNewPage();
   return (
@@ -101,13 +102,16 @@ function Opened() {
       brand={site.name}
       home={<Link {...homeLink(site)} />}
       site={
-        <span className="text-muted-foreground flex items-center gap-1 pointer-coarse:[&_a]:py-3">
-          <TextLink link={<Anchor href={site.address} target="_blank" />}>{openWebsite}</TextLink>
-          <ExternalLink aria-hidden className="size-3.5" />
-        </span>
+        <Button
+          isIconOnly
+          variant="quiet"
+          label={openWebsite}
+          icon={<ExternalLink aria-hidden />}
+          link={<Anchor href={site.address} target="_blank" />}
+        />
       }
       search={<Search />}
-      menu={[{ places }]}
+      menu={menu}
       account={<Account />}
     >
       <Looking />
@@ -125,15 +129,3 @@ const PageLoads = () => (
     <Loading />
   </div>
 );
-
-/** A screen reader goes on where the new page starts, and not on the link that opened it. */
-function useFocusOnNewPage() {
-  const { pathname } = useLocation();
-  const [first] = useState(pathname);
-  const last = useRef(first);
-  useEffect(() => {
-    if (last.current === pathname) return;
-    last.current = pathname;
-    document.querySelector("main")?.focus({ preventScroll: true });
-  }, [pathname]);
-}

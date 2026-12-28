@@ -279,7 +279,7 @@ it("looks a family up, gives them access and notes an absence for them", async (
     page.getByText("Nobody has given them access, and they haven't paid for any."),
   ).toBeVisible();
 
-  await openPage(page, "Day to day", "Absences");
+  await openPage(page, "Lists", "Absences");
   await page.getByRole("link", { name: "New entry" }).first().click();
   await page.getByRole("combobox", { name: /Belongs to/u }).fill("Ines");
   await page.getByRole("option", { name: /Ines Moreau/u }).click();
@@ -396,7 +396,7 @@ it("repeats an absence every week, without the day that somebody leaves out", as
   const values = { accountId, child: "Noé", born, day: "2027-05-03", reason: "Swimming" };
   await staff.call("records.create", { collection: "absences", id, values });
   const page = await openStudio();
-  await openPage(page, "Day to day", "Absences");
+  await openPage(page, "Lists", "Absences");
   const dialog = await openRepeating(page, "Noé");
   await dialog.getByRole("radio", { name: "Day" }).click();
   await fillUntil(dialog, "31/05/2027");
@@ -429,7 +429,7 @@ it("says why a week can't be added when a rule allows only one of something", as
   const absence = { collection: "absences", id: crypto.randomUUID() };
   await staff.call("records.create", { ...absence, values });
   const page = await openStudio();
-  await openPage(page, "Day to day", "Absences");
+  await openPage(page, "Lists", "Absences");
   const dialog = await openRepeating(page, "Ida");
   await fillUntil(dialog, "10/05/2027");
   await dialog.getByRole("button", { name: "Add 1" }).click();

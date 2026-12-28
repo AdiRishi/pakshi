@@ -105,11 +105,12 @@ export async function openStudio(size?: { width: number; height: number }) {
 /** What Studio says for a moment in a corner. It is there twice, because screen readers hear a copy. */
 export const messagesOn = (page: Page) => page.getByRole("region", { name: "Messages" });
 
-/** Goes to a page through the menu, such as "News" in the group "Website". */
+/** Goes to a page through the menu, such as "News" in the group "Website". A short menu has no closed groups. */
 export async function openPage(page: Page, ...names: readonly string[]) {
   const isPhone = (page.viewportSize()?.width ?? 0) < 768;
   if (isPhone) await page.getByRole("button", { name: "Menu" }).click();
   const menu = page.getByRole("navigation", { name: "Menu" });
+  await menu.getByRole("link").first().waitFor();
   for (const [at, one] of names.entries()) {
     const name = new RegExp(`^${one}`, "u");
     if (at === names.length - 1) {
@@ -117,7 +118,8 @@ export async function openPage(page: Page, ...names: readonly string[]) {
       return;
     }
     const group = menu.getByRole("button", { name });
-    if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
+    if ((await group.count()) && (await group.getAttribute("aria-expanded")) === "false")
+      await group.click();
   }
 }
 

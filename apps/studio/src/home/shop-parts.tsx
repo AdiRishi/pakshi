@@ -1,7 +1,6 @@
 import { productsCollection } from "@repo/definition";
 import { dayOf, nameOfThing } from "@repo/definition/values";
 import {
-  Bars,
   Failed,
   Figure,
   Figures,
@@ -28,18 +27,6 @@ import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { followsSales } from "../shop/data.ts";
 import { words } from "./words.ts";
 
-/** How the shop is doing, with only what this person may see. */
-export function ShopParts({ isNew }: { isNew: boolean }) {
-  const mayOpen = useMayOpen();
-  return (
-    <>
-      {!isNew && mayOpen("/shop/sales") && <Sales />}
-      {mayOpen("/inventory") && <RunningOut />}
-      {!isNew && mayOpen("/shop/sales") && <BestSellers />}
-    </>
-  );
-}
-
 type Sold = Answer<"shop.sales">;
 
 /** Whole days, so that a number doesn't look small only because the day isn't over. */
@@ -53,16 +40,15 @@ function useSales(from: number, until: number) {
   });
 }
 
-const useLastWeek = () => useSales(-7, 0);
-
-function Sales() {
+/** How the shop is doing. */
+export function Sales() {
   const text = useWords(words);
   const { language, timeZone } = useUi();
   const { money, number } = useFormat();
   const today = useSales(0, 1);
   const yesterday = useSales(-1, 0);
   const sameDayBefore = useSales(-8, -7);
-  const week = useLastWeek();
+  const week = useSales(-7, 0);
   const weekBefore = useSales(-14, -7);
   const all = [today, yesterday, sameDayBefore, week, weekBefore];
   const now = useNow();
@@ -70,14 +56,12 @@ function Sales() {
   const failed = all.find(({ isLoadingError }) => isLoadingError);
   if (failed?.error) {
     return (
-      <div className="lg:col-span-2">
-        <Failed
-          error={failed.error}
-          onRetry={async () => {
-            await Promise.all(all.map(({ refetch }) => refetch()));
-          }}
-        />
-      </div>
+      <Failed
+        error={failed.error}
+        onRetry={async () => {
+          await Promise.all(all.map(({ refetch }) => refetch()));
+        }}
+      />
     );
   }
   if (!today.data || !yesterday.data || !sameDayBefore.data || !week.data || !weekBefore.data) {
@@ -97,46 +81,30 @@ function Sales() {
     return amountBefore ? { by: (amount - amountBefore) / amountBefore, than } : undefined;
   };
   return (
-    <div className="lg:col-span-2">
-      <Figures>
-        <Figure label={text.today} value={written(today.data.total)}>
-          {ordersOf(today.data)}
-        </Figure>
-        <Figure
-          label={text.yesterday}
-          value={written(yesterday.data.total)}
-          change={change(yesterday.data.total, sameDayBefore.data.total, text.thanWeekday(weekday))}
-        >
-          {ordersOf(yesterday.data)}
-        </Figure>
-        <Figure
-          label={text.week}
-          value={written(week.data.total)}
-          change={change(week.data.total, weekBefore.data.total, text.thanWeek)}
-        >
-          {ordersOf(week.data)}
-        </Figure>
-        <Figure label={text.refunded} value={written(week.data.refunded)} />
-      </Figures>
-    </div>
+    <Figures>
+      <Figure label={text.today} value={written(today.data.total)}>
+        {ordersOf(today.data)}
+      </Figure>
+      <Figure
+        label={text.yesterday}
+        value={written(yesterday.data.total)}
+        change={change(yesterday.data.total, sameDayBefore.data.total, text.thanWeekday(weekday))}
+      >
+        {ordersOf(yesterday.data)}
+      </Figure>
+      <Figure
+        label={text.week}
+        value={written(week.data.total)}
+        change={change(week.data.total, weekBefore.data.total, text.thanWeek)}
+      >
+        {ordersOf(week.data)}
+      </Figure>
+      <Figure label={text.refunded} value={written(week.data.refunded)} />
+    </Figures>
   );
 }
 
-function BestSellers() {
-  const { bestSellers } = useWords(words);
-  const { number } = useFormat();
-  const best = useLastWeek().data?.things.slice(0, 5) ?? [];
-  if (!best.length) return null;
-  return (
-    <Bars
-      title={bestSellers}
-      format={number}
-      items={best.map((thing) => ({ label: nameOfThing(thing), value: thing.quantity }))}
-    />
-  );
-}
-
-function RunningOut() {
+export function RunningOut() {
   const text = useWords(words);
   const { number } = useFormat();
   const query = useQuery({
@@ -229,13 +197,8 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   }
   if (!steps.length) return null;
   return (
-    <div className="lg:col-start-1">
-      <Section
-        title={text.untilOpen}
-        description={steps.length > 1 ? text.untilOpenWhy : undefined}
-      >
-        <LinkList label={text.untilOpen} rows={steps} />
-      </Section>
-    </div>
+    <Section title={text.untilOpen} description={steps.length > 1 ? text.untilOpenWhy : undefined}>
+      <LinkList label={text.untilOpen} rows={steps} />
+    </Section>
   );
 }

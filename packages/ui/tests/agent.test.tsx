@@ -238,8 +238,7 @@ test("whatever a person can press, an agent finds by its name", async () => {
           places: [
             {
               label: "School",
-              startsOpen: true,
-              places: [{ label: "Lessons", link, useCount: () => 3 }],
+              places: [{ label: "Lessons", link, isHere: true, useCount: () => 3 }],
             },
           ],
         },

@@ -101,6 +101,7 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("Reception");
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
   await expect(page).toHaveURL(appointments.href);
   await expect(inside.getByText("Private frame")).toBeVisible();
   await menu.getByRole("link", { name: "Today", exact: true }).click();
