@@ -1212,34 +1212,77 @@ it("keeps both models when spaces fall in different key columns", async ({ onTes
   }
 });
 
-it("requires an explicit id before changing a row with an ambiguous earlier key", async ({
-  onTestFinished,
-}) => {
+it("recovers both models that share an ambiguous earlier key", async ({ onTestFinished }) => {
   const { folder, run, staff } = await openImport(onTestFinished);
-  const write = (text: string) => folder.write("catalog/models.csv", text);
-  await write("id,brand,model,stock\nWest Star,West,Star,5");
-  await run("models", "catalog");
-  await folder.write("catalog/repairs.csv", "id,modelId\njob,West Star");
-  expect(await run("repairs", "catalog")).toMatchObject({ new: ["job"] });
-  await write("brand,model,stock\nWest,Star,6");
-  await expect(run("models", "catalog")).rejects.toMatchObject({
-    _tag: "MistakesFound",
-    message: expect.stringMatching(/models.csv line 2.*id/u),
-  });
   const models = async () =>
     (await staff.call("records.list", { collection: "models", show: "all", ...listing })).items;
-  const original = (await models()).find(({ values }) => values["brand"] === "West");
-  if (!original) throw new Error("The original model was lost");
-  expect(original.values["stock"]).toBe(5);
-  await write("id,brand,model,stock\nWest Star,West,Star,6");
-  expect(await run("models", "catalog")).toMatchObject({ changed: ["West Star"] });
-  expect((await models()).find(({ id }) => id === original.id)?.values["stock"]).toBe(6);
-  const repairs = await staff.call("records.list", {
-    collection: "repairs",
-    show: "all",
-    ...listing,
+  const repairs = async () =>
+    (await staff.call("records.list", { collection: "repairs", show: "all", ...listing })).items;
+  await folder.write(
+    "catalog/models.csv",
+    "id,brand,model,stock\nNorth Star Lite,North Star,Lite,4",
+  );
+  await run("models", "catalog");
+  await folder.write("catalog/repairs.csv", "id,modelId\njob,North Star Lite");
+  await run("repairs", "catalog");
+  const [original] = await models();
+  const [job] = await repairs();
+  if (!original || !job) throw new Error("Missing original model or repair");
+
+  await folder.write(
+    "catalog/models.csv",
+    ["brand,model,stock", "North,Star Lite,7", "North Star,Lite,5", "South,Pro,9"].join("\n"),
+  );
+  const refused = await folder.pakshi("import", "models", "catalog", "--local", "--json");
+  expect(refused.code).toBe(1);
+  const { error }: { error: { code: string; message: string } } = JSON.parse(refused.stdout);
+  expect(error.code).toBe("MistakesFound");
+  expect(error.message).toContain("models.csv line 2");
+  expect(error.message).toContain("models.csv line 3");
+  expect(error.message).not.toContain("models.csv line 4");
+  expect(error.message).toMatch(/old ID.*only.*original row/u);
+  expect(error.message).toMatch(/other matching row.*distinct ID/u);
+  expect(error.message).toMatch(/only unaffected rows.*without an "id"/u);
+  expect(await models()).toEqual([original]);
+
+  await folder.write(
+    "recovery/models.csv",
+    [
+      "id,brand,model,stock",
+      "north-second,North,Star Lite,7",
+      "North Star Lite,North Star,Lite,5",
+    ].join("\n"),
+  );
+  await folder.write("catalog/models.csv", "brand,model,stock\nSouth,Pro,9");
+  expect(await run("models", "recovery")).toMatchObject({
+    new: ["north-second"],
+    changed: ["North Star Lite"],
   });
-  expect(repairs.items).toMatchObject([{ values: { modelId: original.id } }]);
+  expect(await run("models", "catalog")).toMatchObject({ new: ["models.csv line 2"] });
+  expect(await run("models", "recovery")).toMatchObject({
+    new: [],
+    changed: [],
+    same: ["north-second", "North Star Lite"],
+  });
+  const after = await models();
+  expect(after).toHaveLength(3);
+  expect(after.find(({ id }) => id === original.id)?.values).toEqual({
+    brand: "North Star",
+    model: "Lite",
+    stock: 5,
+  });
+  const second = after.find(({ values }) => values["brand"] === "North");
+  if (!second) throw new Error("Missing second model");
+  expect(second.values).toEqual({ brand: "North", model: "Star Lite", stock: 7 });
+
+  await folder.write(
+    "catalog/repairs.csv",
+    "id,modelId\njob,North Star Lite\nsecond-job,north-second",
+  );
+  expect(await run("repairs", "catalog")).toMatchObject({ same: ["job"], new: ["second-job"] });
+  const linked = await repairs();
+  expect(linked.find(({ id }) => id === job.id)?.values["modelId"]).toBe(original.id);
+  expect(linked.find(({ id }) => id !== job.id)?.values["modelId"]).toBe(second.id);
 });
 
 it("recovers an earlier loan in key order without printing the mixed-case owner's email", async ({

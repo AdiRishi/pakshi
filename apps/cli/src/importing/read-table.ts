@@ -175,7 +175,7 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
         : "";
       mistakes.push({
         file: place,
-        text: `An earlier ID matches ${key.join(" and ")} joined in that order. Check the original rows. Import those rows from a separate folder with an "id" column.${lowercase} To recreate each ID, join the original values in the listed order with one space between cells. Leave the other rows in the original folder without an "id" column.`,
+        text: `An earlier ID matches ${key.join(" and ")} joined in that order. Check the original import. Move all matching rows to a file in a separate folder with an "id" column. Reuse the old ID only for the original row.${lowercase} Join its original values in the listed order with one space between cells. Give each other matching row a new, distinct ID. Leave only unaffected rows in the file without an "id" column.`,
       });
       return [];
     }
