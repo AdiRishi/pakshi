@@ -354,7 +354,7 @@ it("tells the caller that an address can't be right", async () => {
   });
 });
 
-it("sends through a provider that the site brings", async () => {
+it("shows staff which mailbox the site provider refused and delivers to the other", async () => {
   const sent: OutgoingEmail[] = [];
   const site = await openSite({
     answer: async (request) => {
@@ -368,14 +368,40 @@ it("sends through a provider that the site brings", async () => {
   });
   await site.send({ to: "asha@home.example" });
   await site.send({ to: "gone@home.example" });
-  const done = [];
-  for (const message of site.queue) done.push(await site.deliver(message));
-  expect(done).toEqual([true, true]);
+  await site.deliverAll();
+  expect(await site.problems()).toMatchObject([
+    {
+      title: expect.stringContaining("gone@home.example"),
+      detail: expect.stringContaining("There is no such mailbox."),
+      failedJobs: { canRunAgain: true },
+    },
+  ]);
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
     { state: "refused" },
     { state: "accepted" },
   ]);
   expect(sent).toMatchObject([{ to: "asha@home.example", from: { name: "Tom & Asha's school" } }]);
+});
+
+it("keeps a provider's copy of a sign-in code out of staff recovery", async () => {
+  const site = await openSite({
+    answer: async (request) => {
+      const { input } = await request.json<{ input: OutgoingEmail }>();
+      return Response.json({ ok: { refused: `Rejected ${input.subject}: ${input.text}` } });
+    },
+  });
+  await site.send({
+    to: "asha@home.example",
+    secret: true,
+    subject: "Sign in with 742915",
+    text: "Open https://school.example/sign-in/private-ticket",
+  });
+  await site.deliverAll();
+  const problems = await site.problems();
+  expect(problems).toMatchObject([
+    { title: expect.stringContaining("asha@home.example"), failedJobs: { canRunAgain: false } },
+  ]);
+  expect(JSON.stringify(problems)).not.toMatch(/742915|private-ticket/u);
 });
 
 it("retries a custom provider only when it confirms it did not accept the message", async () => {
