@@ -21,6 +21,7 @@ export const ar = translation<typeof en>()({
   depositReceived: "استلمنا العربون",
   balanceLeft: "المبلغ المتبقي",
   balanceByEmail: "يمكن للمشتري دفع المبلغ المتبقي باستخدام الرابط المرسل إليه بالبريد الإلكتروني.",
+  declinedOrder: "رُفضت دفعتك بقيمة {amount}. يمكنك المحاولة مرة أخرى.",
   payDeposit: "ادفع عربونًا بقيمة {amount}",
   orderBalance: "المبلغ المتبقي عليك",
   checkingOrder: "نتحقق من دفعتك",

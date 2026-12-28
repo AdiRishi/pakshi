@@ -17,6 +17,7 @@ export const en = {
   depositReceived: "Deposit received",
   balanceLeft: "Balance",
   balanceByEmail: "The buyer can pay the remaining balance using the link in their email.",
+  declinedOrder: "Your payment of {amount} was declined. You can try again.",
   payDeposit: "Pay {amount} deposit",
   orderBalance: "Your remaining balance",
   checkingOrder: "We're checking your payment",

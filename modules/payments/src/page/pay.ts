@@ -505,10 +505,10 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
   if (!outcomes.includes("unknown") && !(yield* isUnsettled(latest))) {
     const blocked = yield* blockedOffer(visit, latest, yield* Clock.currentTimeMillis);
     if (blocked) return blocked;
-    if (latest.goods !== null && latest.bill !== null)
-      return (yield* isTheirBrowser(latest))
-        ? yield* toReturn(visit, latest)
-        : yield* leave(visit, new URL(yield* payUrl(latest)));
+    const balance = latest.goods !== null && latest.bill !== null;
+    if (balance && (yield* isTheirBrowser(latest))) return yield* toReturn(visit, latest);
+    if (balance || (yield* reservationFor(latest)))
+      return yield* leave(visit, new URL(yield* payUrl(latest)));
     return yield* leave(visit, yield* cameFrom(latest));
   }
   if (latest.goods !== null) {

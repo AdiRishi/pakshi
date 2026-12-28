@@ -21,6 +21,7 @@ export const hi = translation<typeof en>()({
   depositReceived: "अग्रिम राशि मिल गई",
   balanceLeft: "बाकी राशि",
   balanceByEmail: "खरीदार अपने ईमेल में दिए लिंक से बाकी राशि चुका सकते हैं।",
+  declinedOrder: "आपका {amount} का भुगतान अस्वीकार हो गया। आप फिर से कोशिश कर सकते हैं।",
   payDeposit: "{amount} अग्रिम भुगतान करें",
   orderBalance: "आपकी बाकी राशि",
   checkingOrder: "हम आपके भुगतान की जाँच कर रहे हैं",

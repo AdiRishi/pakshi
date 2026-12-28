@@ -23,6 +23,7 @@ export const fr = translation<typeof en>()({
   depositReceived: "Acompte reçu",
   balanceLeft: "Solde",
   balanceByEmail: "L'acheteur peut régler le solde avec le lien reçu par e-mail.",
+  declinedOrder: "Votre paiement de {amount} a été refusé. Vous pouvez réessayer.",
   payDeposit: "Payer un acompte de {amount}",
   orderBalance: "Le solde de votre commande",
   checkingOrder: "Nous vérifions votre paiement",

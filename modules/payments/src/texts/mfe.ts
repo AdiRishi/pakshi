@@ -21,6 +21,7 @@ export const mfe = translation<typeof en>()({
   depositReceived: "Avans resevwar",
   balanceLeft: "Restan",
   balanceByEmail: "Dimounn ki finn aste kapav pey restan avek lien dan so imel.",
+  declinedOrder: "Labank inn refiz ou peyman {amount}. Ou kapav sey ankor.",
   payDeposit: "Pey enn avans {amount}",
   orderBalance: "Restan pou peye",
   checkingOrder: "Nou pe verifie ou peyman",

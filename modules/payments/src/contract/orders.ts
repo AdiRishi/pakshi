@@ -142,12 +142,13 @@ export const orderMoney = contract("order_money", {
       reads: true,
     }),
     instalments: hook({
-      says: "Show the price and remaining commitment on a shared payment link. Return amounts only, without private order details.",
+      says: "Show the price and remaining commitment on a shared payment link. Return amounts and whether this payment was declined, without private order details.",
       input: { ...order, payment: Schema.String },
       output: Schema.NullOr(
         Schema.Struct({
           total: Schema.Int,
-          deposit: Schema.Int,
+          deposit: Schema.NullOr(Schema.Int),
+          declined: Schema.Boolean,
           paid: Schema.Int,
           due: Schema.Int,
           checking: Schema.Int,

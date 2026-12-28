@@ -105,7 +105,12 @@ export const showOffer = Effect.fnUntraced(function* (
   return yield* show(visit, {
     title: balance ? say("orderBalance") : payment.title,
     body: html`${balance && html`<p class="lead">${payment.title}</p>`}
-      ${tried.trouble !== undefined && trouble(tried.trouble)}
+      ${
+        tried.trouble !== undefined
+          ? trouble(tried.trouble)
+          : terms?.declined &&
+            trouble(say("declinedOrder", { amount: money(charged, payment.currency) }))
+      }
       ${reservation?.expected.map(
         ({ day, quantity }) =>
           html`<p class="notice">
@@ -117,6 +122,7 @@ export const showOffer = Effect.fnUntraced(function* (
       )}
       ${
         terms &&
+        (deposit || terms.paid > 0) &&
         html`<dl class="sums">
           <div>
             <dt>${say("orderTotal")}</dt>
@@ -126,10 +132,9 @@ export const showOffer = Effect.fnUntraced(function* (
             deposit
               ? html`<div>
                   <dt>${say("balanceLater")}</dt>
-                  <dd>${money(terms.total - terms.deposit, payment.currency)}</dd>
+                  <dd>${money(terms.total - charged, payment.currency)}</dd>
                 </div>`
-              : terms.paid > 0 &&
-                html`<div>
+              : html`<div>
                   <dt>${say(terms.paid === terms.deposit ? "depositReceived" : "orderPaid")}</dt>
                   <dd>${money(terms.paid, payment.currency)}</dd>
                 </div>`

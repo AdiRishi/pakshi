@@ -164,13 +164,13 @@ export const instalments = Effect.fnUntraced(function* ({
   payment,
 }: Told<"instalments">) {
   const order = yield* orderById(id);
-  if (!order || order.deposit === null || order.status === "cancelled") return null;
+  if (!order || order.status === "cancelled") return null;
   const payments = yield* ask(orderMoney, "of", { order: id });
   const link = payments.find(({ id }) => id === payment);
   if (!link || link.isCancelled || link.isMistaken || link.state === "closed") return null;
   const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
   const { paid, due, checking } = funding(order, total, payments);
-  return { total, deposit: order.deposit, paid, due, checking };
+  return { total, deposit: order.deposit, paid, due, checking, declined: link.declined };
 });
 
 /** Whether the clock ends an order after the last day to pay it. */
