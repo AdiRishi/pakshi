@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, type TestContext } from "vitest";
 
 import { type Basin, basin } from "../../src/basin.ts";
 import stream from "../../stream.json" with { type: "json" };
@@ -9,7 +9,7 @@ type Row = Parameters<Basin["VISITS_STREAM"]["send"]>[0][number];
 const arrival = { website: "news.example", country: "AU" };
 const zone = "Australia/Sydney";
 
-function warehouse() {
+function warehouse({ onTestFinished }: TestContext) {
   const db = new DatabaseSync(":memory:");
   onTestFinished(() => db.close());
   const fields = stream.schema.fields;
@@ -63,8 +63,8 @@ function warehouse() {
   };
 }
 
-it("keeps delayed views and their rankings with the site that received them", async () => {
-  const { publish, service, clock } = warehouse();
+it("keeps delayed views and their rankings with the site that received them", async (context) => {
+  const { publish, service, clock } = warehouse(context);
   const tea = service("tea");
   const music = service("music");
   await tea.collect({ page: "/shared", arrival }, zone);
@@ -104,8 +104,8 @@ it("keeps delayed views and their rankings with the site that received them", as
   });
 });
 
-it("ranks a late sale after a thousand routes and reconciles Other without hiding unknown countries", async () => {
-  const { service, publish, populate } = warehouse();
+it("ranks a late sale after a thousand routes and reconciles Other without hiding unknown countries", async (context) => {
+  const { service, publish, populate } = warehouse(context);
   populate(`WITH RECURSIVE pages(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM pages WHERE i < 1001)
     INSERT INTO "default".visits SELECT 'tea', '2026-10-04', 'Australia/Sydney', 1791072000000,
       '/p/' || i, 1, 1, i || '.example', 1, 'AU', 1 FROM pages`);
@@ -123,8 +123,8 @@ it("ranks a late sale after a thousand routes and reconciles Other without hidin
   expect(report.unknownCountry).toBe(4);
 });
 
-it("compares two full years across leap day and refreshes a late arrival in the first month", async () => {
-  const { clock, service, populate, publish } = warehouse();
+it("compares two full years across leap day and refreshes a late arrival in the first month", async (context) => {
+  const { clock, service, populate, publish } = warehouse(context);
   populate(`WITH RECURSIVE days(d) AS (
     VALUES('2024-02-29') UNION ALL SELECT date(d, '+1 day') FROM days WHERE d < '2026-03-01'
     ) INSERT INTO "default".visits SELECT 'tea', d, 'UTC', unixepoch(d)*1000,
@@ -184,8 +184,8 @@ it.each([
   await expect(service.look("today", zone)).rejects.toBeInstanceOf(Error);
 });
 
-it("keeps the original calendar day after a time zone change and flags the history", async () => {
-  const { clock, service, publish } = warehouse();
+it("keeps the original calendar day after a time zone change and flags the history", async (context) => {
+  const { clock, service, publish } = warehouse(context);
   const tea = service("tea");
   clock.now = Date.parse("2026-10-04T13:15:00Z");
   await tea.collect({ page: "/late", arrival }, zone);
@@ -201,8 +201,8 @@ it("keeps the original calendar day after a time zone change and flags the histo
   });
 });
 
-it("refreshes totals and rankings together when a batch lands during a read", async () => {
-  const { service, publish } = warehouse();
+it("refreshes totals and rankings together when a batch lands during a read", async (context) => {
+  const { service, publish } = warehouse(context);
   const tea = service("tea", publish);
   await tea.collect({ page: "/shop", arrival }, zone);
   publish();
@@ -215,8 +215,8 @@ it("refreshes totals and rankings together when a batch lands during a read", as
   });
 });
 
-it("stops after a second inconsistent read and recovers on the next request", async () => {
-  const { service, publish } = warehouse();
+it("stops after a second inconsistent read and recovers on the next request", async (context) => {
+  const { service, publish } = warehouse(context);
   const tea = service("tea", () => publish(1));
   for (let i = 0; i < 4; i++) await tea.collect({ page: "/shop", arrival: null }, zone);
   publish(1);
