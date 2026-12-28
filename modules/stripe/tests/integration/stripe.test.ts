@@ -201,15 +201,15 @@ it("keeps each dashboard refund and bank dispute across pages", async () => {
     stripe.disputes.push({ ...more, id: `du_${status}`, status });
   const taken = await run(provider.takenBack(payment));
   expect(
-    taken.map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided]).sort(),
-  ).toEqual(
-    [
-      ["re_dashboard", "refund", 300, null],
-      ["du_needs_response", "dispute", 300, null],
-      ["du_won", "dispute", 300, "won"],
-      ["du_lost", "dispute", 300, "lost"],
-    ].sort(),
-  );
+    taken
+      .toSorted((a, b) => a.id.localeCompare(b.id))
+      .map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided]),
+  ).toEqual([
+    ["du_lost", "dispute", 300, "lost"],
+    ["du_needs_response", "dispute", 300, null],
+    ["du_won", "dispute", 300, "won"],
+    ["re_dashboard", "refund", 300, null],
+  ]);
 });
 
 it("reads who a notice is about, and doesn't take an old one again", async () => {
@@ -417,4 +417,163 @@ it("preserves the quoted time in Stripe history even beside malformed metadata",
   expect(paid.find(({ id }) => id === valid.id)?.quotedAt).toBe(quotedAt);
   expect(paid.find(({ id }) => id === other.id)).toMatchObject({ amount: other.amount });
   expect(paid.find(({ id }) => id === other.id)?.quotedAt).toBeUndefined();
+});
+
+async function membership() {
+  const { stripe, provider, method } = await member();
+  const connection = new Connection(stripe);
+  const schedules = provider.schedules;
+  if (!schedules) throw new Error("Expected Stripe Billing");
+  const firstDue = new Date("2027-01-25T10:00:00.234Z");
+  const schedule = { ...agreement, id: "choir-1", method, firstDue, timeZone: "UTC" };
+  const query = { id: schedule.id, method, due: firstDue, reference: null };
+  return { stripe, connection, schedules, schedule, query };
+}
+
+it("recovers the same Stripe subscription after losing the reply and the idempotency key", async () => {
+  const { stripe, connection, schedules, schedule, query } = await membership();
+  expect(schedules.supports(schedule)).toBe(true);
+  expect(schedules.supports({ ...schedule, amount: { currency: "INR", minorUnits: 150000 } })).toBe(
+    false,
+  );
+  expect(await connection.run(schedules.read(query))).toBeNull();
+  stripe.loseSubscriptionReply = true;
+  expect(await connection.fail(schedules.start(schedule))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+  stripe.loseSubscriptionReply = false;
+  stripe.answered.clear();
+  const [sub] = stripe.subscriptions;
+  if (!sub) throw new Error("Missing subscription at Stripe");
+  expect(Object.fromEntries(sub.form)).toMatchObject({
+    customer: "cus_1",
+    default_payment_method: "pm_1",
+    trial_end: String(Date.parse("2027-01-25T10:00:00Z") / 1000),
+    "items[0][price_data][unit_amount]": "1200",
+    "items[0][price_data][currency]": "gbp",
+    "items[0][price_data][recurring][interval]": "month",
+    "metadata[pakshi_subscription]": "choir-1",
+  });
+  expect(await connection.run(schedules.read(query))).toEqual({
+    reference: sub.id,
+    state: "active",
+    payment: null,
+  });
+  expect(await connection.run(schedules.start(schedule))).toBe(sub.id);
+  await connection.run(schedules.stop(sub.id));
+  await connection.run(schedules.stop(sub.id));
+  expect(await connection.run(schedules.read(query))).toEqual({
+    reference: sub.id,
+    state: "stopped",
+    payment: null,
+  });
+  expect(await connection.run(schedules.start(schedule))).toBe(sub.id);
+  expect(stripe.subscriptions).toHaveLength(1);
+});
+
+it("finds the paid cycle after cancellation even when a newer invoice is retrying", async () => {
+  const { stripe, connection, schedules, schedule, query } = await membership();
+  const reference = await connection.run(schedules.start(schedule));
+  const current = { ...query, reference };
+  const starts = Date.parse("2027-01-25T10:00:00Z") / 1000;
+  const until = Date.parse("2027-02-25T10:00:00Z") / 1000;
+  const invoice = (id: string, start: number, end: number) => ({
+    id,
+    subscription: reference,
+    status: "open",
+    billing_reason: "subscription_cycle",
+    currency: "gbp",
+    amount_paid: 0,
+    attempted: true,
+    lines: {
+      has_more: false,
+      data: [
+        {
+          parent: {
+            type: "subscription_item_details",
+            subscription_item_details: { subscription: reference, proration: false },
+          },
+          period: { start, end },
+        },
+      ],
+    },
+  });
+  const first = invoice("in_first", starts, until);
+  stripe.invoices.push(invoice("in_next", until, until + 2419200), first);
+  stripe.pageSize = 1;
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    payment: { state: "retrying" },
+  });
+  first.amount_paid = 400;
+  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
+  first.status = "paid";
+  first.amount_paid = 1200;
+  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
+  stripe.invoicePayments.push({
+    id: "inpay_1",
+    invoice: "in_first",
+    status: "paid",
+    amount_paid: 1200,
+    currency: "gbp",
+    payment: { type: "payment_intent", payment_intent: "pi_renewal" },
+    status_transitions: { paid_at: starts + 600 },
+  });
+  await connection.run(schedules.stop(reference));
+  expect(await connection.run(schedules.read(current))).toEqual({
+    reference,
+    state: "stopped",
+    payment: {
+      state: "paid",
+      reference: "pi_renewal",
+      amount: { currency: "GBP", minorUnits: 1200 },
+      starts: new Date("2027-01-25T10:00:00Z"),
+      until: new Date("2027-02-25T10:00:00Z"),
+      at: new Date("2027-01-25T10:10:00Z"),
+    },
+  });
+  expect(await connection.fail(schedules.read({ ...current, id: "another" }))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+});
+
+it("routes both Stripe subscription and invoice notices to the agreement", async () => {
+  const { run } = new Connection(new PretendStripe());
+  const metadata = { pakshi_subscription: "choir-1" };
+  const provider = withKey(key);
+  for (const object of [{ metadata }, { parent: { subscription_details: { metadata } } }])
+    expect(await run(provider.readNotice(await signed(object)))).toEqual({ id: "choir-1" });
+});
+
+it("schedules a quarterly card renewal without taking a payment during setup", async () => {
+  const stripe = new PretendStripe();
+  const { run } = new Connection(stripe);
+  const provider = withKey(key);
+  const checkout = checkoutOf("GBP", {
+    agreement: { ...agreement, every: "quarter" },
+    amount: { minorUnits: 0, currency: "GBP" },
+    lines: [],
+  });
+  await run(provider.open(checkout));
+  stripe.pay(checkout.id);
+  const standing = await run(provider.look(checkout));
+  if (standing?.state !== "paid" || !standing.method || !provider.schedules)
+    throw new Error("Expected a saved card.");
+  expect(standing.amount).toEqual({ minorUnits: 0, currency: "GBP" });
+  await run(
+    provider.schedules.start({
+      id: "choir-quarter",
+      description: "Quarterly membership",
+      every: "quarter",
+      amount: agreement.amount,
+      method: standing.method,
+      firstDue: new Date("2027-03-25T10:00:00Z"),
+      timeZone: "UTC",
+    }),
+  );
+  expect(stripe.intents).toEqual([]);
+  expect(Object.fromEntries(stripe.subscriptions[0]!.form)).toMatchObject({
+    "items[0][price_data][recurring][interval]": "month",
+    "items[0][price_data][recurring][interval_count]": "3",
+    "payment_settings[payment_method_types][]": "card",
+  });
 });

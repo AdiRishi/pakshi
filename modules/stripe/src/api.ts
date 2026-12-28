@@ -80,8 +80,8 @@ export function stripeApi(secretKey: Redacted.Redacted) {
         ),
         schema,
       ),
-    remove: (path: string) =>
-      send(HttpClientRequest.delete(path), Schema.Struct({ deleted: Schema.Boolean })),
+    remove: <S extends Answers>(path: string, schema: S) =>
+      send(HttpClientRequest.delete(path), schema),
     /** Everything in a list, the newest first. */
     list: <S extends Schema.Codec<{ readonly id: string }, unknown>>(
       path: string,

@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 /** Only what Pakshi reads. The names are Stripe's: https://docs.stripe.com/api */
 
-const Names = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
+export const Names = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
 
 const Failure = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
@@ -111,6 +111,15 @@ const Event = Schema.Struct({
   data: Schema.Struct({
     object: Schema.Struct({
       metadata: Schema.optionalKey(Names),
+      parent: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            subscription_details: Schema.optionalKey(
+              Schema.NullOr(Schema.Struct({ metadata: Names })),
+            ),
+          }),
+        ),
+      ),
       payment_intent: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
   }),

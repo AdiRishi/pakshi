@@ -159,7 +159,10 @@ async function membership() {
   assert.deepEqual(await run(provider.refund(refund)), refunded);
   await stripe("POST", "refunds", { payment_intent: reference, amount: "300" });
   const taken = await run(provider.takenBack(reference));
-  assert.deepEqual(taken.map(({ amount }) => amount.minorUnits).sort(), [300, 500]);
+  assert.deepEqual(
+    taken.map(({ amount }) => amount.minorUnits).sort((a, b) => a - b),
+    [300, 500],
+  );
   assert.ok(taken.some(({ id }) => id === refund.id));
   say("£5 refunded twice, and £3 in Stripe's dashboard", "£5 and £3 went back");
   assert.ok(provider.history);
