@@ -60,6 +60,20 @@ it("keeps the old price if too many pieces have sold to save the count", async (
   expect(await seen()).toMatchObject([{ price: pounds(1800) }]);
 });
 
+it("rolls back a stock count when a colleague has changed the price", async () => {
+  const { shop, jumper, variant } = await openWithJumper();
+  const product = jumper.id;
+  await expect(
+    shop.staff("shop.set_prices", {
+      changes: [{ product, variant, price: { from: pounds(1500), to: pounds(2100) } }],
+      stock: { once: "count", changes: [{ product, variant, revision: 1, from: 5, to: 2 }] },
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("stock.of", { products: [product] })).toMatchObject([
+    { onShelf: 5, revision: 1 },
+  ]);
+});
+
 it("sells nothing without a price", async () => {
   const { shop, seen, change } = await openWithJumper();
   await expect(change(1800, null)).rejects.toMatchObject({ code: "invalid" });

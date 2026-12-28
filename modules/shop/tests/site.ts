@@ -491,6 +491,13 @@ export async function openShop({
       const published = row?.["revision"];
       return { id, revision: Predicate.isString(published) ? published : null };
     },
+    changeCurrencies: async (next: readonly string[]) => {
+      const payments = {
+        currencies: Object.fromEntries(next.map((currency) => [currency, "pretend"])),
+      };
+      await site.release({ ...definition, payments });
+      await settle();
+    },
     /** Puts a release online whose products have other fields of the site's own. */
     changeFields: async (fields: Fields) => {
       const changed = siteWith(deliverTo, fields, hear);

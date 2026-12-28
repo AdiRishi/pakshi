@@ -16,20 +16,25 @@ async function twoWantOneCode() {
     await buyer.add(jumper.ids["S"] ?? "");
     await buyer.useCode("half");
   }
-  const { bank } = await asha.goToPay(post);
-  expect(await ben.cart()).toMatchObject({ problems: ["This code has been used up."] });
+  const { bank, url } = await asha.goToPay(post);
+  expect(await ben.cart()).toMatchObject({ discount: null, total: pounds(1800) });
   const codes = async () => (await shop.staff("shop.codes", { search: "ha", cursor: null })).items;
   expect(await codes()).toMatchObject([{ standing: "used_up", used: 1 }]);
   await shop.advance(aWhile);
   expect(await codes()).toMatchObject([{ standing: "works", used: 0 }]);
-  return { shop, asha, ben, lateBank: bank ?? "", codes };
+  return { shop, asha, ben, lateBank: bank ?? "", url, codes };
 }
 
 it("keeps the price that a buyer saw if their money comes late, also when others used the code", async () => {
-  const { shop, ben, lateBank, codes } = await twoWantOneCode();
+  const { shop, asha, ben, lateBank, url, codes } = await twoWantOneCode();
   expect(await ben.order(await ben.buy(post))).toMatchObject({ total: { $money: [1295, "GBP"] } });
   await shop.pay(lateBank);
   await shop.compareWithBank();
+  const link = (await asha.comeBack(url)).location?.split("/pakshi/order/")[1] ?? "";
+  expect(await shop.call("shop.orders.get", { link }, { visitor: asha.visitor })).toMatchObject({
+    total: pounds(1295),
+    discount: { code: "HALF", amount: pounds(900) },
+  });
   expect(await shop.refunds()).toEqual([]);
   expect(await codes()).toMatchObject([{ used: 2, standing: "used_up" }]);
 });

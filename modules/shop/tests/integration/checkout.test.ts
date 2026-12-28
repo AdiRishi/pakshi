@@ -317,16 +317,18 @@ it("sends an order for nothing without a payment", async () => {
   await asha.useCode("gift");
   const id = await asha.buy({ delivery: "collect" });
   expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(0) });
+  expect(await shop.paymentsAtBank()).toEqual([]);
   expect(shop.events).toMatchObject([{ name: "order.paid" }, { name: "payment.paid" }]);
 
   const ben = browserOf(shop, "guest-2");
   await ben.add(jumper.ids["S"] ?? "");
-  expect(await ben.useCode("gift")).toMatchObject({
-    problems: ["Moor jumper (S) is sold out.", "This code has been used up."],
-    discount: null,
-  });
+  expect(await ben.useCode("gift")).toMatchObject({ discount: null });
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 0 });
   await shop.staff("orders.cancel", { id });
-  expect(await ben.useCode("gift")).toMatchObject({ problems: [] });
+  expect(await ben.useCode("gift")).toMatchObject({
+    problems: [],
+    discount: { amount: pounds(1800) },
+  });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
 });
 
