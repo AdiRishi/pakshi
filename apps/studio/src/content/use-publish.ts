@@ -1,9 +1,7 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
 import type { Draft, EntryState } from "./draft.ts";
-import { versionsQuery } from "./use-online.ts";
 
 interface OfDraft {
   readonly languages: readonly string[];
@@ -35,8 +33,6 @@ export class NotSaved extends Error {}
 
 /** What can happen to an entry as a whole. Everything that is typed is saved first. */
 export function useSteps(draft: Draft, entry: { collection: string; id: string }) {
-  const client = useQueryClient();
-
   async function run(step: Step): Promise<Done> {
     if (!(await draft.save({ isForced: true }))) throw new NotSaved();
     const { state } = draft.read();
@@ -85,7 +81,6 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
       if (step.kind === "restore" || step.kind === "discard")
         draft.receive(await api.call("content.open", entry), { isMine: true });
       draft.moveOn(done.state);
-      await client.invalidateQueries({ queryKey: versionsQuery(entry).queryKey });
       return done;
     } catch (error) {
       if (error instanceof StaffRefusal && error.code === "condition")

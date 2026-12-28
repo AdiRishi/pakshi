@@ -10,6 +10,7 @@ import { shellRoute } from "../shell/route.ts";
 import { useCollection } from "../shell/site.ts";
 
 const EntriesPage = lazyPage(() => import("./list-page.tsx"), "EntriesPage");
+const HistoryPage = lazyPage(() => import("./history-page.tsx"), "HistoryPage");
 const EntryPage = lazyPage(() => import("./entry-page.tsx"), "EntryPage");
 
 const root = createRoute({
@@ -60,14 +61,41 @@ function CollectionPage() {
 const one = createRoute({
   getParentRoute: () => root,
   path: "$id",
-  validateSearch: z.object({ isNew: z.catch(z.optional(z.boolean()), undefined) }),
+  validateSearch: z.object({
+    isNew: z.catch(z.optional(z.boolean()), undefined),
+    language: z.catch(z.optional(z.string()), undefined),
+    /** Another language to have in view, such as the one to translate from. */
+    beside: z.catch(z.optional(z.string()), undefined),
+  }),
   component: OneEntry,
 });
 
 function OneEntry() {
   const { collection, id } = one.useParams();
-  const { isNew = false } = one.useSearch();
-  return <EntryPage collection={collection} id={id} isNew={isNew} />;
+  const { isNew = false, language, beside } = one.useSearch();
+  return (
+    <EntryPage collection={collection} id={id} isNew={isNew} language={language} beside={beside} />
+  );
 }
 
-export const contentRoute = root.addChildren([list, one]);
+/** One of the texts that an entry has or had: its draft, what is planned, or a version by number. */
+const Which = z.union([z.literal(["draft", "planned", "online"]), z.int()]);
+export type Which = z.infer<typeof Which>;
+
+const history = createRoute({
+  getParentRoute: () => root,
+  path: "$id/history",
+  validateSearch: z.object({
+    language: z.catch(z.optional(z.string()), undefined),
+    version: z.catch(z.optional(Which), undefined),
+    against: z.catch(z.optional(Which), undefined),
+  }),
+  component: OneHistory,
+});
+
+function OneHistory() {
+  const { collection, id } = history.useParams();
+  return <HistoryPage key={`${collection} ${id}`} collection={collection} id={id} />;
+}
+
+export const contentRoute = root.addChildren([list, one, history]);

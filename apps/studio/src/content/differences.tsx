@@ -85,8 +85,10 @@ interface DifferencesProps {
   titles: Titles;
   /** What stands above the older text, such as "Online". */
   beforeName: string;
-  canPutBack: boolean;
-  onPutBack: (key: string) => void;
+  /** What stands above the newer text, if that isn't how it is now. */
+  nowName?: string | undefined;
+  /** Without it, somebody only looks. */
+  onPutBack?: ((key: string) => void) | undefined;
 }
 
 /** What somebody changed, each with the text from before and a way back to it. */
@@ -96,7 +98,7 @@ export function Differences({
   now,
   titles,
   beforeName,
-  canPutBack,
+  nowName,
   onPutBack,
 }: DifferencesProps) {
   const text = useWords(words);
@@ -116,7 +118,7 @@ export function Differences({
           <li key={key} className="grid gap-2 py-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-semibold">{nameOfKey(key)}</h3>
-              {canPutBack && !(field && isFixed(field)) && (
+              {onPutBack && !(field && isFixed(field)) && (
                 <Button
                   label={text.putBack}
                   about={nameOfKey(key)}
@@ -133,6 +135,7 @@ export function Differences({
                 isOnlyWords={wordsAt(fields, key) !== undefined}
                 titles={titles}
                 beforeName={beforeName}
+                nowName={nowName}
               />
             ) : (
               <Inside
@@ -141,6 +144,7 @@ export function Differences({
                 now={readObject(now[key]) ?? {}}
                 titles={titles}
                 beforeName={beforeName}
+                nowName={nowName}
               />
             )}
           </li>

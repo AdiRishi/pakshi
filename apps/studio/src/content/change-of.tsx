@@ -29,6 +29,8 @@ interface ChangeProps<Kind extends FieldDefinition["kind"] = FieldDefinition["ki
   titles: Titles;
   /** What stands above the older one, such as "Online". */
   beforeName: string;
+  /** What stands above the newer one, if that isn't how it is now. */
+  nowName?: string | undefined;
   /** What items are called, by their ID, where a part of them can't say it. */
   names?: ReadonlyMap<string, string> | undefined;
   /** Whether these are only the words of a language, in items that all languages share. */
@@ -39,7 +41,7 @@ interface ChangeProps<Kind extends FieldDefinition["kind"] = FieldDefinition["ki
 export function ChangeOf(props: ChangeProps) {
   const text = useWords(words);
   const describe = useDescribe();
-  const { field, before, now, titles, beforeName } = props;
+  const { field, before, now, titles, beforeName, nowName } = props;
   if (field.kind === "list" || field.kind === "blocks")
     return <ItemChanges {...props} field={field} />;
   if (field.kind === "group")
@@ -50,6 +52,7 @@ export function ChangeOf(props: ChangeProps) {
         now={readObject(now) ?? {}}
         titles={titles}
         beforeName={beforeName}
+        nowName={nowName}
       />
     );
   const [oldLines, ownLines] = [linesOf(field, before), linesOf(field, now)];
@@ -65,6 +68,7 @@ export function ChangeOf(props: ChangeProps) {
     <>
       <Sides
         beforeName={beforeName}
+        nowName={nowName}
         before={<ShowFully field={field} value={before} titles={titles} />}
         now={<ShowFully field={field} value={now} titles={titles} />}
       />
@@ -92,18 +96,19 @@ function ShowFully({
 
 interface SidesProps {
   beforeName: string;
+  nowName: string | undefined;
   before: ReactNode;
   now: ReactNode;
 }
 
-function Sides({ beforeName, before, now }: SidesProps) {
+function Sides({ beforeName, nowName, before, now }: SidesProps) {
   const text = useWords(words);
   return (
     <dl className="grid gap-3 sm:grid-cols-2">
       {(
         [
           [beforeName, before],
-          [text.now, now],
+          [nowName ?? text.now, now],
         ] as const
       ).map(([name, value]) => (
         <div key={name} className="min-w-0">
@@ -120,7 +125,7 @@ interface LineChangesProps extends Omit<ChangeProps, "before" | "now"> {
   now: readonly Line[];
 }
 
-function LineChanges({ field, before, now, titles, beforeName }: LineChangesProps) {
+function LineChanges({ field, before, now, titles, beforeName, nowName }: LineChangesProps) {
   const text = useWords(words);
   const changes = changesIn(before, now);
   if (!changes.length) return <p>{text.looksSame}</p>;
@@ -144,12 +149,13 @@ function LineChanges({ field, before, now, titles, beforeName }: LineChangesProp
               now={block.now}
               titles={titles}
               beforeName={beforeName}
+              nowName={nowName}
             />
           );
         const [old, own] = marked(change);
         return (
           <div key={place} className="grid gap-1 pb-3">
-            <Sides beforeName={beforeName} before={side(old)} now={side(own)} />
+            <Sides beforeName={beforeName} nowName={nowName} before={side(old)} now={side(own)} />
             {hasLookalike(linksOf(change.before), linksOf(change.now)) && (
               <p className="text-destructive font-medium">{text.addressLookalike}</p>
             )}
@@ -274,6 +280,7 @@ interface InsideProps {
   now: Values;
   titles: Titles;
   beforeName: string;
+  nowName?: string | undefined;
   names?: ChangeProps["names"];
   isOnlyWords?: boolean;
 }

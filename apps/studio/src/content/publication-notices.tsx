@@ -1,13 +1,17 @@
-import { Notice, toast, useFormat } from "@repo/ui";
+import { Notice, TextLink, toast, useFormat } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { useMe } from "../shell/me.ts";
 import { type Collection, useSiteLanguageName } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 import { useEditorWords } from "./use-list-words.ts";
+import { versionsQuery } from "./use-online.ts";
 import type { RunStep, Step } from "./use-publish.ts";
 
 interface PublicationNoticesProps {
   collection: Collection;
+  id: string;
   state: EntryState;
   asksLanguage: boolean;
   runStep: RunStep;
@@ -17,7 +21,8 @@ interface PublicationNoticesProps {
 
 export function PublicationNotices({
   collection: { name, can },
-  state: { problem, scheduled: plan, offline, review, draftRevision },
+  id,
+  state: { revision, problem, scheduled: plan, offline, review, draftRevision },
   asksLanguage,
   runStep,
   onSendBack,
@@ -27,6 +32,7 @@ export function PublicationNotices({
   const { momentInside } = useFormat();
   const { isLooking } = useMe();
   const languageName = useSiteLanguageName();
+  const entry = { collection: name, id };
   const run = (step: Step, message: string) => async () => {
     await runStep(step);
     toast.success(message);
@@ -34,6 +40,13 @@ export function PublicationNotices({
   const drop = run({ kind: "unschedule" }, text.staysDraft);
   const stay = run({ kind: "take_offline_at", at: null }, text.stays);
   const withdraw = run({ kind: "withdraw_review" }, text.isWithdrawn);
+
+  const isOldReview = review?.kind === "asked" && review.revision !== draftRevision;
+  const { data: asked } = useQuery({
+    ...versionsQuery(entry, revision),
+    enabled: isOldReview,
+    select: (versions) => versions.find((one) => one.revision === review?.revision)?.number,
+  });
 
   return (
     <>
@@ -60,7 +73,18 @@ export function PublicationNotices({
               : []
           }
         >
-          {plan.isOld && text.oldPlanWhy}
+          {plan.isOld && `${text.oldPlanWhy} `}
+          <TextLink
+            link={
+              <Link
+                to="/content/$collection/$id/history"
+                params={entry}
+                search={{ language: plan.languages[0], version: "planned" }}
+              />
+            }
+          >
+            {text.seePlanned}
+          </TextLink>
         </Notice>
       )}
       {offline && (
@@ -78,7 +102,29 @@ export function PublicationNotices({
             title={text.asks(review.by)}
             actions={[{ label: text.sendBack, onAction: onSendBack }]}
           >
-            {review.revision !== draftRevision && `${text.changedSinceAsked} `}
+            {isOldReview && (
+              <>
+                {text.changedSinceAsked}{" "}
+                {/* Pakshi keeps what was asked for only once somebody else has gone on with it. */}
+                {asked !== undefined && (
+                  <TextLink
+                    link={
+                      <Link
+                        to="/content/$collection/$id/history"
+                        params={entry}
+                        search={{
+                          language: review.languages[0],
+                          version: "draft",
+                          against: asked,
+                        }}
+                      />
+                    }
+                  >
+                    {text.seeSince}
+                  </TextLink>
+                )}{" "}
+              </>
+            )}
             {asksLanguage ? text.asksIn(review.languages.map(languageName)) : text.asksToPublish}
           </Notice>
         ) : (

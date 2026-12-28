@@ -1,7 +1,7 @@
 import type { Fields } from "@repo/definition";
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 
-import { api, ask } from "../api.ts";
+import { api, ask, type Answer } from "../api.ts";
 import { flatten, type EntryState } from "./draft.ts";
 
 interface EntryName {
@@ -9,7 +9,13 @@ interface EntryName {
   readonly id: string;
 }
 
-export const versionsQuery = (entry: EntryName) => ask("content.versions", entry);
+/** A colleague's step can add one, so it is asked for again whenever the entry has moved on. */
+export const versionsQuery = (entry: EntryName, revision: string | undefined) => ({
+  queryKey: ["content.versions", entry, revision],
+  queryFn: () => api.call("content.versions", entry),
+  placeholderData: keepPreviousData<Answer<"content.versions">>,
+});
+
 export const versionQuery = (entry: EntryName, number: number) => ({
   ...ask("content.open_version", { ...entry, number }),
   staleTime: Infinity,
@@ -27,4 +33,18 @@ export function useOnline(entry: EntryName, fields: Fields, state: EntryState | 
     placeholderData: keepPreviousData,
   });
   return isOnline && data ? { values: flatten(fields, data), titles: data.titles } : undefined;
+}
+
+/** What goes online at the planned time, by `keyFor`, in the planned languages. */
+export function usePlanned(entry: EntryName, fields: Fields, state: EntryState | null) {
+  const isPlanned = state !== null && state.scheduled !== null;
+  const { data } = useQuery({
+    queryKey: ["content.planned", entry, state?.revision],
+    queryFn: isPlanned
+      ? () => api.call("content.planned", { ...entry, revision: state.revision })
+      : skipToken,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+  return isPlanned && data ? { values: flatten(fields, data), titles: data.titles } : undefined;
 }

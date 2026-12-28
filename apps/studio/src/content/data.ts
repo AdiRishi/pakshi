@@ -11,6 +11,16 @@ type Show = Question<"content.list">["show"];
 export const entryQuery = (collection: string, id: string) =>
   ask("content.open", { collection, id });
 
+/** For a page that stays open: a colleague can change the entry, plan it, send it back or delete it. */
+export const openEntryQuery = (collection: string, id: string) =>
+  queryOptions({
+    ...entryQuery(collection, id),
+    staleTime: 0,
+    // It opens as it is now, and not as this person saw it an hour ago.
+    gcTime: 0,
+    refetchInterval: 20_000,
+  });
+
 export function entriesQuery(collection: string, language: string, show: Show, view: ListView) {
   const input = { collection, language, show, ...listingOf(view) };
   return infiniteQueryOptions({

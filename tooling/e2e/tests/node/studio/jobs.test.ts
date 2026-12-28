@@ -726,6 +726,51 @@ it("publishes a colleague's change only after somebody has looked at it", async 
   await expect(messagesOn(page).getByText("It's online")).toBeVisible();
 });
 
+it("tells the scheduled translation from the live one and the draft, and restores the live one", async () => {
+  const entry = { collection: "articles", id: await addFair() };
+  const write = async (title: string) => {
+    const { state } = await staff.call("content.open", entry);
+    const revision = state?.revision ?? null;
+    const values = { title };
+    return staff.call("content.save_draft", {
+      ...entry,
+      language: "fr",
+      values,
+      seo: null,
+      revision,
+    });
+  };
+  const { revision } = await write("Fête de demain");
+  const at = Date.now() + 86_400_000;
+  await staff.call("content.schedule", { ...entry, languages: ["fr"], at, revision });
+  await write("Fête sans date");
+
+  const page = await openStudio();
+  await openPage(page, "Website", "News");
+  await expect(page.getByRole("heading", { level: 1, name: "News" })).toBeVisible();
+  await page.locator(`a[href$="${entry.id}"]`).click();
+  await page.getByRole("button", { name: /^French/u }).click();
+  await page.getByRole("link", { name: "History" }).click();
+  const versions = page.getByRole("list", { name: "All versions" });
+  const text = page.getByRole("region", { name: /^(?:Draft|Scheduled|Version)/u });
+  await expect(versions.getByRole("listitem")).toContainText([
+    /^Draft.*Changes not online$/u,
+    /^Scheduled.*Tomorrow/u,
+    /^Version 1.*Online now$/u,
+  ]);
+  await expect(text).toContainText("Fête sans date");
+  await versions.getByRole("link", { name: "Scheduled" }).press("Enter");
+  await expect(text).toContainText("Fête de demain");
+  await expect(text).not.toContainText("Fête sans date");
+
+  await versions.getByRole("link", { name: "Version 1" }).press("Enter");
+  await text.getByRole("button", { name: "Restore to draft" }).press("Enter");
+  await expect(messagesOn(page).getByText("It's the draft now.")).toBeVisible();
+  const { state, languages } = await staff.call("content.open", entry);
+  expect(languages[1]?.values).toMatchObject({ title: "Fête du printemps" });
+  expect(state).toMatchObject({ changed: [], scheduled: { languages: ["fr"], isOld: true } });
+});
+
 it("replaces a picture wherever the website shows it", async () => {
   const id = await addFair();
   const page = await openStudio();
