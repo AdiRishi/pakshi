@@ -166,6 +166,8 @@ export async function takeOffline(asked: Asked, why: string) {
   const { email } = asked.actor;
   const project = await site.system.data.projects.get({ id: asked.id });
   const wasLive = project?.liveBuildId != null;
+  // A restore goes on later with the same build, and only once its data is there.
+  const endsDeployment = !wasLive && project?.restoring == null;
   const previews = await retiringPreviews(asked, project?.version);
   await asLongAsAllowed(asked, () =>
     want(
@@ -174,7 +176,7 @@ export async function takeOffline(asked: Asked, why: string) {
         takenOffline: true,
         offlineBy: email,
         offlineWhy: why,
-        ...(!wasLive && { wantedBuildId: null, wantedRuntime: null }),
+        ...(endsDeployment && { wantedBuildId: null, wantedRuntime: null }),
       },
       {
         alsoSave(data) {
@@ -184,7 +186,7 @@ export async function takeOffline(asked: Asked, why: string) {
       },
     ),
   );
-  if (!wasLive) await endDeed(project?.wantedDeed ?? null, "failed");
+  if (endsDeployment) await endDeed(project?.wantedDeed ?? null, "failed");
   for (const to of await listLeads(asked.teamId))
     if (to !== email)
       await (wasLive ? emailOffline : emailPaused)({ to, by: email, project: asked.name, why });

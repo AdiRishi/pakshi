@@ -32,7 +32,7 @@ const shownPreviews = 3;
 
 export function Overview() {
   const site = useSite();
-  const { name, live, visitors, runtime, team, canChange, previews, restoring } = site;
+  const { name, live, visitors, runtime, team, canChange, restoring } = site;
   const text = useWords(words);
   const placeText = useWords(places);
   const { hasTeams } = useMe();
@@ -43,9 +43,7 @@ export function Overview() {
         {live && canChange && <Production />}
         <Attention />
         {!live && canChange && !restoring && <Launch />}
-        {previews.length > 0 && canChange && (
-          <PreviewList key={name} most={shownPreviews} title={text.toReview} />
-        )}
+        {canChange && <PreviewList key={name} most={shownPreviews} title={text.toReview} />}
         <Section title={text.happened}>
           <Happened />
         </Section>
