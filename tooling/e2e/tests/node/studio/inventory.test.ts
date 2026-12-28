@@ -197,3 +197,21 @@ it("offers pickup at a warehouse that already sends orders", async () => {
     "Kendal warehouse",
   );
 });
+
+it("returns to the checked item on page two of a filtered inventory", async () => {
+  for (let size = 100; size <= 150; size++)
+    await staff.call("stock.create_item", { name: `Ribbon ${size} cm`, once: crypto.randomUUID() });
+
+  const page = await openStudio();
+  await page.goto(new URL("/studio/inventory?list=uncounted&q=Ribbon", page.url()).href);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const checked = page.getByRole("checkbox", { name: "Select Ribbon 150 cm" });
+  const item = page.getByRole("link", { name: "Ribbon 150 cm" });
+  await checked.click();
+  await item.click();
+  await page.getByRole("main").getByRole("link", { name: "Inventory", exact: true }).click();
+  await expect(checked).toBeChecked();
+  await expect(item).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Not counted" })).toBeChecked();
+  await expect(page.getByRole("searchbox", { name: /^Search by name/u })).toHaveValue("Ribbon");
+});
