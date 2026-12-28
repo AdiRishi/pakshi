@@ -59,7 +59,7 @@ export const readArticle = query({
 
 ## Connect the preview to a field
 
-Studio opens a page beside its preview. In a narrow window, **Preview** and **Write** switch between the page and its fields.
+Studio opens a page of blocks beside its preview. An article, which has a `field.richText` and no blocks, opens with the whole width for writing until the editor presses **Preview**. In a narrow window, **Preview** and **Write** switch between the page and its fields.
 
 In the article component, spread `previewField` onto each element that should open a field. Pass the item itself for each list or block. Studio uses its ID to find the right caption even when two buttons say "Book now" or the editor moves a section.
 

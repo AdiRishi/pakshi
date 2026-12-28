@@ -16,6 +16,7 @@ import {
 } from "@repo/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import clsx from "clsx";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -42,7 +43,7 @@ import { entryQuery, openEntryQuery } from "./data.ts";
 import { Differences } from "./differences.tsx";
 import { DraftClashes, DraftNotices, News } from "./draft-notices.tsx";
 import { isGone, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
-import { EntryFields, valuesIn } from "./entry-fields.tsx";
+import { EntryFields, isArticle, valuesIn } from "./entry-fields.tsx";
 import { FieldPicker } from "./field-picker.tsx";
 import { Languages } from "./languages.tsx";
 import { OtherLanguage } from "./other-language.tsx";
@@ -150,7 +151,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   const [otherLanguage, setOtherLanguage] = useState(languages.find((one) => one === beside));
   const [asked, setAsked] = useState<Asked>();
   const [reached, setReached] = useState<Editing["reached"]>();
-  const view = useEditorView({ startsBeside: true });
+  const view = useEditorView({ startsBeside: !isArticle(collection) });
   const [tries, setTries] = useState(0);
   /** Why it couldn't go online, and what it said then. */
   const [refused, setRefused] = useState<{ readonly why: StaffRefusal; readonly values: Values }>();
@@ -444,7 +445,12 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
         ),
       })}
     >
-      <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
+      <div
+        className={clsx(
+          "grid grid-cols-[minmax(0,1fr)] gap-6",
+          isArticle(collection) ? "max-w-6xl" : "max-w-3xl",
+        )}
+      >
         <div ref={notices} className="grid gap-3 empty:hidden">
           {state && (
             <PublicationNotices
