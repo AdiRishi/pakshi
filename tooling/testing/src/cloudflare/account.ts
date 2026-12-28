@@ -31,6 +31,7 @@ const NewVersion = Schema.Struct({
       entrypoint: Schema.optionalKey(Schema.String),
       props: Schema.optionalKey(
         Schema.Struct({
+          door: Schema.optionalKey(Schema.String),
           release: Schema.optionalKey(Schema.Int),
           from: Schema.optionalKey(Schema.String),
         }),
@@ -553,6 +554,7 @@ export function fakeAccount() {
     const pakshi = bindingOf(version, "PAKSHI");
     const runtime = liveVersion(pakshi?.service ?? "");
     if (!runtime || !isRuntime(runtime)) return new Response("no Runtime", { status: 502 });
+    if (pakshi?.props?.door !== "site") return new Response(null, { status: 403 });
     if (url.pathname === "/pakshi/release")
       return Response.json({ release: pakshi?.props?.release ?? null });
     if (url.pathname !== "/") return new Response("Not found", { status: 404 });
