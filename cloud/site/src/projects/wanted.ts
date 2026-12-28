@@ -36,7 +36,7 @@ export async function start(
       | { readonly dataGoesAt: { readonly gt: Date } }
       | { readonly rewindId: null }
       | { readonly restoring: string; readonly wantedBuildId: string | null }
-      | { readonly refusedBuildId: string }
+      | { readonly refusedBuildId: string; readonly reviewedRuntime: string | null }
       | {
           readonly teamId: string;
           readonly ownership: number;
@@ -46,6 +46,8 @@ export async function start(
           readonly rewindId?: null;
           readonly run?: null;
           readonly liveBuildId?: string | null;
+          readonly liveRuntime?: string | null;
+          readonly newestRelease?: number;
         }
       | { readonly run: string | null; readonly wantedBy: string }
       | typeof atRest;
@@ -123,6 +125,7 @@ const wantRelease = (
   release: {
     readonly wantedBuildId: string;
     readonly wantedRuntime: string;
+    readonly reviewedRuntime?: string | null;
     readonly restoring?: string;
     readonly staffCheckedAt?: Date;
   } & WantedFrom,
@@ -133,6 +136,7 @@ const wantRelease = (
     {
       restoring: null,
       restoredBackup: null,
+      reviewedRuntime: null,
       ...release,
       skippedRuntime: null,
       skippedRuntimeWhy: null,
@@ -265,16 +269,23 @@ type OpenProject = Awaited<ReturnType<typeof openToChange>>;
  * As in an owner's account, a deployment brings the newest Runtime along. One that goes on after it was
  * refused stays that of whoever began it.
  */
-export async function wantBuild(
+async function wantBuild(
   project: OpenProject,
   buildId: string,
   {
     alsoSave,
     ...from
-  }: WantedFrom & { readonly restoring?: string } & Pick<Saving, "alsoSave"> = {},
-  onlyIf?: Saving["if"],
+  }: WantedFrom & { readonly restoring?: string; readonly reviewedRuntime: string | null } & Pick<
+      Saving,
+      "alsoSave"
+    >,
+  onlyIf: NonNullable<Saving["if"]>,
 ) {
   const wantedRuntime = await runtimeFor(project);
+  if (from.reviewedRuntime !== null && from.reviewedRuntime !== wantedRuntime)
+    throw new Refused({
+      reason: `The preview used Runtime ${from.reviewedRuntime}, but production would use ${wantedRuntime}. Ask the administrator to align the preview and production versions, then run \`npx pakshi preview --prebuilt\` and review the new link before publishing.`,
+    });
   await wantRelease(
     project.id,
     {
@@ -284,9 +295,23 @@ export async function wantBuild(
       ...(project.restoring !== null && { staffCheckedAt: neverChecked }),
       ...from,
     },
-    { ...(alsoSave && { alsoSave }), ...(onlyIf && { if: onlyIf }) },
+    { ...(alsoSave && { alsoSave }), if: onlyIf },
   );
   if (from.wantedDeed) await endDeed(project.wantedDeed, "failed");
+}
+
+export async function resumeDeployment(project: OpenProject, refusedBuildId: string) {
+  const { reviewedRuntime } = project;
+  const condition = { refusedBuildId, reviewedRuntime };
+  try {
+    await wantBuild(project, refusedBuildId, { reviewedRuntime }, condition);
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    await site.system.batch((data) => {
+      data.projects.update(project.id, { reviewedRuntime }, { if: condition });
+      data.builds.update(refusedBuildId, { problem: error.reason });
+    });
+  }
 }
 
 interface PreviewApproval {
@@ -320,9 +345,9 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
     });
   if (reviewing) await checkApproval(project, taken.replaces);
   if (!backup) await limitDeployments(asked);
-  const build = reviewing
-    ? (await reviewedBuild(asked, taken.preview)).build
-    : await findBuild(project, taken);
+  const { build, runtime: reviewedRuntime } = reviewing
+    ? await reviewedBuild(asked, taken.preview)
+    : { build: await findBuild(project, taken), runtime: null };
   const { alsoSave, ...from } = wantedFrom(asked, backup ? "data.restored" : "site.deployed");
   const { accountId, deployKey } = asked.actor;
   const allowed: Saving["if"] = {
@@ -331,7 +356,12 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
     takenOffline: false,
     dataGoesAt: null,
     ...((reviewing || scoped) && { restoring: null, rewindId: null }),
-    ...(reviewing && { run: null, liveBuildId: project.liveBuildId }),
+    ...(reviewing && {
+      run: null,
+      liveBuildId: project.liveBuildId,
+      liveRuntime: project.liveRuntime,
+      newestRelease: project.newestRelease,
+    }),
   };
   const submit = () =>
     wantBuild(
@@ -339,6 +369,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
       build.id,
       {
         ...from,
+        reviewedRuntime,
         ...(backup && { restoring: backup }),
         alsoSave(data) {
           alsoSave(data);

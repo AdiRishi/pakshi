@@ -404,3 +404,54 @@ it("leaves a review running on its original Runtime through a production upgrade
   });
   expect([await uma.page(), await read(address)]).toEqual(["one", "two"]);
 });
+
+async function startTrial(tea: Invited, version: string) {
+  const { visitor, by } = await openInstallation();
+  await publish(tea, version);
+  await local.advance("2 minutes");
+  const { id } = await openRuntime(tea, version);
+  const actor = await by();
+  await visitor.run(() => tryRuntime(actor, id, tea.params.project));
+}
+
+it("requires a fresh review when production would use a different Runtime", async () => {
+  const tea = await invite("new-runtime");
+  const { params } = tea;
+  await tea.deploy("one");
+  const original = await show(tea, "one");
+  const review = await show(tea, "two");
+  const version = "7.0.0-other";
+  await startTrial(tea, version);
+  const current = await tea.visitor.run(() => openSite({ name: params.project }));
+  expect(current.runtime).toBe(version);
+  const result = await tea.visitor.run(() =>
+    publishPreview({
+      name: params.project,
+      id: review.id,
+      replaces: current.live?.release ?? null,
+    }),
+  );
+  expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/preview/iu) });
+  expect(current.previews.find(({ id }) => id === original.id)?.isLive).toBe(false);
+  expect(await tea.page()).toBe("one");
+  expect(await read(review.address)).toBe("two");
+});
+
+it("keeps the reviewed Runtime requirement while waiting for a production secret", async () => {
+  const tea = await invite("waiting-runtime");
+  const { params } = tea;
+  await tea.deploy("one");
+  const review = await show(tea, "shop");
+  await tea.visitor.run(() => publishPreview({ name: params.project, id: review.id, replaces: 1 }));
+  expect((await tea.status()).refused?.reason).toContain("WEATHER_KEY");
+  await startTrial(tea, "7.0.0-trial");
+  await tea.ask((cloud) =>
+    cloud.secrets.set({
+      params: { ...params, name: "WEATHER_KEY" },
+      payload: { reader: "site", value: "production" },
+    }),
+  );
+  await local.advance("0 minutes");
+  expect(await tea.page()).toBe("one");
+  expect((await tea.status()).refused?.reason).toMatch(/preview/iu);
+});

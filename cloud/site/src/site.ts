@@ -179,6 +179,8 @@ export const site = defineSite({
         // What visitors should get, unless it was taken offline: a build, and Pakshi's Runtime for it.
         wantedBuildId: field.reference({ to: "builds", optional: true }),
         wantedRuntime: field.text({ optional: true }),
+        /** A preview approval still applies when the project waits for a missing secret. */
+        reviewedRuntime: field.text({ optional: true }),
         /** The account of who began to deploy it. */
         wantedBy: field.text({ optional: true }),
         /** The line in `deeds` that says so. */

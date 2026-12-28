@@ -99,7 +99,7 @@ export async function activeReviews({ id: projectId, ownership }: Pick<Asked, "i
       ? [
           {
             preview: { id, ...ready, runtime, until, build: build.hash },
-            isLive: build.id === project.liveBuildId,
+            isLive: build.id === project.liveBuildId && runtime === project.liveRuntime,
             createdAt,
           },
         ]
@@ -120,7 +120,7 @@ export async function reviewedBuild(asked: Asked, id: string) {
     throw ended();
   if (row.project?.ownership !== asked.ownership || isOffline(row.project))
     throw new NoProject({ project: asked.name });
-  return { build: row.build, project: row.project };
+  return { build: row.build, runtime: row.runtime, project: row.project };
 }
 
 export async function leftBehindByPreview(project: Asked, id: string) {
