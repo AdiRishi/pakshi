@@ -21,7 +21,8 @@ import {
   before,
   commandOf,
   invite,
-  type Invited,
+  readSecrets,
+  showBuild,
   join,
   local,
   openInstallation,
@@ -30,11 +31,6 @@ import {
   publish,
   startTrial,
 } from "../cloud";
-
-const show = async ({ ask, params, upload }: Invited, page: "one" | "two" | "broken" | "shop") => {
-  const build = await upload(page);
-  return ask((cloud) => cloud.project.preview({ params, payload: { build } }));
-};
 
 const read = async (address: string) => {
   const answer = await fetch(address);
@@ -47,9 +43,9 @@ it("keeps two reviews open before launch and publishes exactly the selected one"
     visitor,
     params: { project: name },
   } = tea;
-  const first = await show(tea, "one");
+  const first = await showBuild(tea, "one");
   const selection = { name, id: first.id };
-  const second = await show(tea, "two");
+  const second = await showBuild(tea, "two");
   expect(second.address).not.toBe(first.address);
   expect(second.studio).not.toBe(first.studio);
   expect([await read(first.address), await read(second.address), await tea.page()]).toEqual([
@@ -92,7 +88,7 @@ it("gives a signed-in teammate the selected Studio and inbox only while the revi
   const tea = await invite("reviewer-tea");
   const { visitor } = await join(tea, "reviewer@example.com", "developer");
   const other = await invite("another-shop");
-  const { id, studio } = await show(tea, "shop");
+  const { id, studio } = await showBuild(tea, "shop");
   const selection = { name: tea.params.project, id };
   const link = await visitor.run(() => openPreviewLink(selection));
   if (!link.ok) throw new Error(link.message);
@@ -123,10 +119,27 @@ it("gives a signed-in teammate the selected Studio and inbox only while the revi
   expect((await tea.status()).live).toBeNull();
 });
 
+it("keeps the live site secret out of a review even when both builds use the same setting", async () => {
+  const shop = await invite("real-weather");
+  const { params, ask } = shop;
+  await ask((cloud) =>
+    cloud.secrets.set({
+      params: { ...params, name: "WEATHER_KEY" },
+      payload: { reader: "site", value: "live-weather" },
+    }),
+  );
+  await shop.deploy("shop");
+  const { address } = await showBuild(shop, "shop");
+  expect(await readSecrets(address)).not.toHaveProperty("WEATHER_KEY");
+  expect(await readSecrets((await shop.status()).address)).toMatchObject({
+    WEATHER_KEY: "live-weather",
+  });
+});
+
 it("keeps a colleague's release live until the reviewer approves replacing it", async () => {
   const tea = await invite("stale-question");
   const { visitor, params } = tea;
-  const { id } = await show(tea, "two");
+  const { id } = await showBuild(tea, "two");
   const publish = (replaces: number | null) =>
     visitor.run(() => publishPreview({ name: params.project, id, replaces }));
   await tea.deploy("one");
@@ -146,7 +159,7 @@ it("keeps a colleague's release live until the reviewer approves replacing it", 
 
 it("does not interrupt a deployment that started while a publish question was open", async () => {
   const tea = await invite("still-deploying");
-  const { id } = await show(tea, "two");
+  const { id } = await showBuild(tea, "two");
   const project = await tea.opened();
   let failure: unknown;
   before("/deploy/prepare", async () => {
@@ -164,8 +177,8 @@ it("does not interrupt a deployment that started while a publish question was op
 it("accepts only one of two simultaneous approvals for the first launch", async () => {
   const tea = await invite("joint-launch");
   const colleague = await join(tea, "other-reviewer@example.com", "developer");
-  const first = await show(tea, "one");
-  const second = await show(tea, "two");
+  const first = await showBuild(tea, "one");
+  const second = await showBuild(tea, "two");
   const name = tea.params.project;
   const [a, b] = await Promise.all([
     tea.visitor.run(() => publishPreview({ name, id: first.id, replaces: null })),
@@ -177,7 +190,7 @@ it("accepts only one of two simultaneous approvals for the first launch", async 
 
 it("allows a corrected preview after refusing one with missing production settings", async () => {
   const tea = await invite("simulated-shop");
-  const { id, address, build } = await show(tea, "shop");
+  const { id, address, build } = await showBuild(tea, "shop");
   const selection = { name: tea.params.project, id };
   await tea.visitor.run(() => publishPreview({ ...selection, replaces: null }));
   await local.advance("0 minutes");
@@ -186,7 +199,7 @@ it("allows a corrected preview after refusing one with missing production settin
     refused: { build, reason: expect.stringContaining("WEATHER_KEY") },
   });
   expect(await read(address)).toBe("shop");
-  const fixed = await show(tea, "one");
+  const fixed = await showBuild(tea, "one");
   await tea.visitor.run(() =>
     publishPreview({ name: tea.params.project, id: fixed.id, replaces: null }),
   );
@@ -197,13 +210,13 @@ it("expires a review after its week, without ending a newer one", async () => {
   const wim = await invite("wim");
   const { visitor } = wim;
   const started = await visitor.run(async () => site.now());
-  const first = await show(wim, "one");
+  const first = await showBuild(wim, "one");
   expect(Math.round((first.until.getTime() - started.getTime()) / 86_400_000)).toBe(7);
   // Move just this deadline. Advancing a week would also run every other site's scheduled jobs.
   await visitor.run(() =>
     site.system.data.previews.update(first.id, { until: new Date(site.now().getTime() + 60_000) }),
   );
-  const second = await show(wim, "two");
+  const second = await showBuild(wim, "two");
   await local.advance("6 minutes");
   expect(await read(first.address)).toBeNull();
   expect((await wim.status()).previews).toMatchObject([{ id: second.id }]);
@@ -222,8 +235,8 @@ it.each([
     const shop = await invite(`${reason}-${stage}`);
     const { visitor, params } = shop;
     if (live) await shop.deploy("one");
-    const first = await show(shop, "one");
-    const second = await show(shop, "two");
+    const first = await showBuild(shop, "one");
+    const second = await showBuild(shop, "two");
     let pageDuringCleanup: string | null | undefined;
     before("preview-claims/", async () => {
       pageDuringCleanup = await shop.page();
@@ -243,7 +256,7 @@ it.each([
       dataGoesAt: null,
       previews: [],
     });
-    const fresh = await show(shop, "two");
+    const fresh = await showBuild(shop, "two");
     expect([
       await read(first.address),
       await read(second.address),
@@ -254,8 +267,8 @@ it.each([
 
 it("accepts the same end request after a lost reply without touching another review", async () => {
   const tea = await invite("lost-stop");
-  const first = await show(tea, "one");
-  const second = await show(tea, "two");
+  const first = await showBuild(tea, "one");
+  const second = await showBuild(tea, "two");
   const params = { ...tea.params, preview: first.id };
   const end = () => tea.ask((cloud) => cloud.project.endPreview({ params }));
   await end();
@@ -267,9 +280,9 @@ it("accepts the same end request after a lost reply without touching another rev
 it("withdraws review access during a production deployment and reports pending cleanup", async () => {
   const tea = await invite("busy-tea");
   const { visitor, params, ask } = tea;
-  const browser = await show(tea, "one");
-  const cli = await show(tea, "one");
-  const active = await show(tea, "two");
+  const browser = await showBuild(tea, "one");
+  const cli = await showBuild(tea, "one");
+  const active = await showBuild(tea, "two");
   const project = await tea.opened();
   let pending = false;
   let cliFailure: unknown;
@@ -301,7 +314,7 @@ it("retries a handoff during provisioning without ending the new team's review",
   const { params, ask } = tea;
   await join(next, "handoff@example.com", "lead");
   await tea.deploy("one");
-  const first = await show(tea, "two");
+  const first = await showBuild(tea, "two");
   const build = await tea.upload("one");
   before("/deploy/activate", async () => {
     await ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of new-owners" } }));
@@ -350,7 +363,7 @@ it("retires a pending upload when the key that started it ends", async () => {
 
 it("reports a page that failed to load without losing its review", async () => {
   const zak = await invite("zak");
-  const { address, problem } = await show(zak, "broken");
+  const { address, problem } = await showBuild(zak, "broken");
   expect(problem).toBeTruthy();
   expect((await zak.status()).previews).toMatchObject([{ address }]);
 });
@@ -362,9 +375,9 @@ it("retires every affected review when team removal stalls at the host", async (
   const { members } = await visitor.run(() => openTeam({ id: team }));
   const member = members.find(({ accountId }) => accountId === tutor.id);
   if (!member) throw new Error("Missing team member");
-  const first = await show(school, "one");
-  const second = await show(school, "two");
-  const other = await show(await invite("separate-tea"), "one");
+  const first = await showBuild(school, "one");
+  const second = await showBuild(school, "two");
+  const other = await showBuild(await invite("separate-tea"), "one");
 
   let duringRemoval: (string | null)[] = [];
   before("preview-claims/", async () => {
@@ -384,7 +397,7 @@ it("leaves a review running on its original Runtime through a production upgrade
   const uma = await invite("uma");
   const { params, ask } = uma;
   await uma.deploy("one");
-  const { address, runtime } = await show(uma, "two");
+  const { address, runtime } = await showBuild(uma, "two");
   const version = "7.0.0-next";
   await publish(uma, version);
   await local.advance("2 minutes");
@@ -410,8 +423,8 @@ it("requires a fresh review when production would use a different Runtime", asyn
   const tea = await invite("new-runtime");
   const { params } = tea;
   await tea.deploy("one");
-  const original = await show(tea, "one");
-  const review = await show(tea, "two");
+  const original = await showBuild(tea, "one");
+  const review = await showBuild(tea, "two");
   const version = "7.0.0-other";
   await startTrial(tea, version);
   const current = await tea.visitor.run(() => openSite({ name: params.project }));
@@ -433,7 +446,7 @@ it("keeps the reviewed Runtime requirement while waiting for a production secret
   const tea = await invite("waiting-runtime");
   const { params } = tea;
   await tea.deploy("one");
-  const review = await show(tea, "shop");
+  const review = await showBuild(tea, "shop");
   await tea.visitor.run(() => publishPreview({ name: params.project, id: review.id, replaces: 1 }));
   expect((await tea.status()).refused?.reason).toContain("WEATHER_KEY");
   await startTrial(tea, "7.0.0-trial");

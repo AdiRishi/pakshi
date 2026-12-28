@@ -1,12 +1,24 @@
-import { expect, it, vi } from "vitest";
+import type { LeftBehind } from "@repo/definition";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
 
-import { bringAbout } from "../../src/handlers/bring-about";
 import { saveSecret } from "../../src/pages/settings";
 import { keepCurrent, planPreview, publishPreview } from "../../src/pages/site";
 import { findAnything } from "../../src/pages/sites";
 import type { Asked } from "../../src/people/people";
 import { bringBack, deleteProject, takeOffline } from "../../src/projects/wanted";
-import { before, invite, type Invited, local, openInstallation } from "../cloud";
+import { Provider } from "../../src/screens/frame/provider";
+import { SavedDataNotice, type Plan } from "../../src/screens/site/saved-data-notice";
+import {
+  before,
+  intercept,
+  invite,
+  type Invited,
+  local,
+  loseStart,
+  openInstallation,
+  showBuild,
+} from "../cloud";
 import { draw } from "../draw";
 
 it("pauses deployments of a site that visitors never had, without saying that it was online", async () => {
@@ -34,11 +46,6 @@ it("pauses deployments of a site that visitors never had, without saying that it
   await fig.takeOffline();
   expect((await draw(fig.visitor, address)).text).toContain("Put it online again");
 });
-
-const showBuild = async ({ ask, params, upload }: Invited, page: "one" | "two" | "shop") => {
-  const payload = { build: await upload(page) };
-  return ask((cloud) => cloud.project.preview({ params, payload }));
-};
 
 it("names the secrets that a reviewed build needs before anybody publishes it", async () => {
   const oak = await invite("oak");
@@ -113,9 +120,7 @@ it.each([
     const plum = await invite(`${how}-new`);
     if (how === "allowing") await plum.takeOffline();
     const project = await plum.opened();
-    // It is saved, and the run waits. So the page shows what goes on.
-    using starting = vi.spyOn(bringAbout, "start");
-    starting.mockRejectedValue(new Error("No run starts now."));
+    loseStart();
     await plum.visitor.run(async () => {
       await act(project);
     });
@@ -124,3 +129,79 @@ it.each([
     expect(text).not.toMatch(/release is on its way|The site has a build/u);
   },
 );
+
+it("offers every open review of a site before its launch, and says what came online after one", async () => {
+  const site = await invite("preview-board");
+  const { visitor, params } = site;
+  const first = await showBuild(site, "one");
+  const second = await showBuild(site, "two");
+  const before = await draw(visitor, `/sites/${params.project}`);
+  expect(before.text).toContain("Not online yet");
+  for (const { address, build } of [first, second]) {
+    expect(before.html).toContain(`href="${address}"`);
+    expect(before.text).toContain(`Build ${build.slice(0, 8)}`);
+  }
+  expect(before.text.match(/Publish this build/gu)).toHaveLength(2);
+
+  await visitor.run(() => publishPreview({ name: params.project, id: first.id, replaces: null }));
+  await local.advance("0 minutes");
+  const after = await draw(visitor, `/sites/${params.project}`);
+  expect(after.text).toMatch(
+    new RegExp(`Build ${first.build.slice(0, 8)} Made [^.]+\\. Ends [^.]+\\. Online now`, "u"),
+  );
+  expect(after.text).toContain("put release 1 online after this preview was made");
+  expect(after.text.match(/Publish this build/gu)).toHaveLength(1);
+});
+
+const warning = (plan: Plan, language: "en" | "fr") =>
+  renderToStaticMarkup(
+    <Provider language={language}>
+      <SavedDataNotice plan={plan} />
+    </Provider>,
+  )
+    .replaceAll(/<[^>]+>/gu, " ")
+    .replaceAll(/\s+/gu, " ")
+    .replaceAll("&#x27;", "'");
+
+it("warns that edits can overwrite nested fields before all supported releases expire", async () => {
+  const shop = await invite("old-prices");
+  await shop.deploy("one");
+  const { params, visitor } = shop;
+  const { id } = await showBuild(shop, "two");
+  const report = {
+    keptUntil: Date.parse("2031-02-14T23:59:00Z"),
+    values: [{ place: "products.variants.price", entries: 2, isInside: true }],
+    remarks: [],
+  } satisfies LeftBehind;
+  intercept(({ url }) => (url.endsWith("/deploy/left-behind") ? Response.json(report) : undefined));
+  const plan = await visitor.run(() => planPreview({ name: params.project, id }));
+  if ("problem" in plan) throw new Error(plan.problem);
+  const english = warning(plan, "en");
+  expect(english).toMatch(/products\.variants\.price in 2 entries/u);
+  expect(english).toMatch(/30-day.+(?:14 Feb|Feb 14)/u);
+  expect(english).toMatch(/permanently deletes.+no supported release needs/u);
+  expect(english).toMatch(/list or rich text.+sooner.+does not undo edits/u);
+  const french = warning(plan, "fr");
+  expect(french).toMatch(/products\.variants\.price dans 2 entrées/u);
+  expect(french).toMatch(/30 jours.+14 févr/u);
+  expect(french).toMatch(/supprime définitivement.+aucune version prise en charge/u);
+  expect(french).toMatch(/liste ou un texte enrichi.+plus tôt.+n'annule pas/u);
+  expect(await shop.page()).toBe("one");
+});
+
+it("distinguishes an unavailable saved data report from a release with nothing to remove", async () => {
+  const shop = await invite("old-runtime");
+  await shop.deploy("one");
+  const { id } = await showBuild(shop, "two");
+  const plan = async () => {
+    const review = await shop.visitor.run(() => planPreview({ name: shop.params.project, id }));
+    if ("problem" in review) throw new Error(review.problem);
+    return warning(review, "en");
+  };
+  const recover = intercept(({ url }) =>
+    url.endsWith("/deploy/left-behind") ? new Response(null, { status: 404 }) : undefined,
+  );
+  expect(await plan()).toMatch(/Nobody can say.+saved values/u);
+  recover();
+  expect(await plan()).not.toMatch(/Nobody can say|permanently deletes/u);
+});
