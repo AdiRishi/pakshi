@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { Delivery, DeliveryFailed, DeliveryUncertain, DeliveryRefused } from "./delivery.ts";
 
 const Outcome: Schema.Codec<EmailAnswer | null> = Schema.NullOr(
@@ -48,8 +49,11 @@ export const siteDelivery = Layer.effect(
           });
         return yield* new DeliveryRefused({
           message: "The email provider refused the email.",
-          says: outcome.refused,
-          // It can name whoever should have got it.
+          // A provider can quote the original subject or body in its refusal.
+          says:
+            email.purpose === "code"
+              ? forStaff.said("refused.secret", { to: email.to })
+              : outcome.refused,
           about: "reader",
         });
       }),

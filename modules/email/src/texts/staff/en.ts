@@ -19,6 +19,8 @@ export const en = {
     "The site has sent as many emails as it may in one day. These go out by themselves once it may send more.",
   "refused.plan":
     "The site's Cloudflare plan only sends to verified addresses. Whoever looks after the site can change the plan.",
+  "refused.secret":
+    "The email service refused this message. Check the address {to} before requesting a new code or link.",
   "refused.stopped":
     "Cloudflare no longer sends to {to}, because an email came back or somebody complained. Check the address.",
   "refused.theirServer": "The mail server of {to} did not accept the email. Check the address.",
