@@ -235,8 +235,10 @@ class Rules {
       if (one.isGone) this.records.delete(id);
       if (!this.release.isModerated) Object.assign(one, { online: null, mark: null });
       if (this.release.hasMore) continue;
-      for (const values of [one.latest, one.online ?? {}])
+      for (const values of [one.latest, one.online ?? {}]) {
         for (const name of onlyInMore) delete values[name];
+        values["photos"] = photosAs(this.release, values);
+      }
     }
   }
 }
