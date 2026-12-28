@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 
 import { openCollections, readPlaces } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
-import { isContent, storedValue, type Collection, type StoredField } from "./layout.ts";
+import { isContent, storedValue, tablesOf, type Collection, type StoredField } from "./layout.ts";
 import { childrenOf } from "./paths.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
@@ -63,19 +63,20 @@ export const leavesBehind = Effect.fn("data.leavesBehind")(
   Effect.catchTag("SqlError", Effect.die),
 );
 
-/** Content is there twice: what visitors see, and the draft, which may never have been published. */
-function sourcesOf({ name, table, definition }: Collection): readonly Source[] {
-  const saved = (tests: readonly string[]): Source => ({
+function sourcesOf(collection: Collection): readonly Source[] {
+  const { name, definition } = collection;
+  const saved = (table: string, tests: readonly string[]): Source => ({
     objects: { source: `${identifier(table)} e`, item: "e.more", tests, depth: 0 },
     valueOf: (field) => storedValue(field, "e"),
   });
-  if (!isContent(definition)) return [saved(["e.deleted_at IS NULL"])];
+  if (!isContent(definition))
+    return tablesOf([collection]).map(({ table }) => saved(table, ["e.deleted_at IS NULL"]));
   const entries = `FROM pakshi_entries d`;
   const isThere = `d.collection = ${literal(name)} AND d.deleted_at IS NULL`;
   const drafts = `(SELECT d.id, d.draft -> '$.shared' AS more ${entries} WHERE ${isThere}
     UNION ALL SELECT d.id, l.value ${entries}, json_each(d.draft, '$.languages') l WHERE ${isThere}) e`;
   return [
-    saved([]),
+    saved(collection.table, []),
     {
       objects: { source: drafts, item: "e.more", tests: [], depth: 0 },
       valueOf: ({ key }) => `(e.more ->> ${literal(`$."${key}"`)})`,

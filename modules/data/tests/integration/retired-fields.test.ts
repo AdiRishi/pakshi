@@ -1,6 +1,8 @@
 import type { Fields } from "@repo/definition";
+import * as Effect from "effect/Effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { dataModule } from "../../src/runtime.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const day = 86_400_000;
@@ -12,6 +14,30 @@ afterEach(() => vi.useRealTimers());
 
 const note: Fields = { note: { kind: "text", optional: true } };
 const entry = { collection: "pages", id: "about" };
+
+it("counts a removed field once per record even when only the approved copy has it", async () => {
+  const reviews = (extra: Fields) =>
+    siteOf({
+      reviews: collection(
+        "records",
+        {
+          quotes: { kind: "list", fields: { author: text, ...extra } },
+        },
+        { moderated: true },
+      ),
+    });
+  const live = reviews(note);
+  const site = await openSite(live);
+  for (const author of ["Asha", "Mira"]) {
+    const { id } = await site.create("reviews", { quotes: [{ id: "a", author, note: "Old" }] });
+    await site.staff("records.approve", { collection: "reviews", id });
+    if (author === "Asha") await site.update("reviews", id, { quotes: [{ id: "a", author }] });
+  }
+  const warning = await site.during(
+    dataModule.leavesBehind?.(live, reviews({})) ?? Effect.succeed([]),
+  );
+  expect(warning).toEqual([{ place: "reviews.quotes.note", entries: 2, isInside: true }]);
+});
 
 it("forgets a removed list field in each publication, translation, draft and scheduled copy", async () => {
   const pages = (extra: Fields) =>
