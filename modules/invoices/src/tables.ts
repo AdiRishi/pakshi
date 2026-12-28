@@ -39,11 +39,6 @@ export const migrations: Migrations = [
     `CREATE INDEX invoices_documents_unfinished ON invoices_documents (issued_at)
       WHERE copy_bytes IS NULL OR pdf_bytes IS NULL`,
 
-    `CREATE TABLE invoices_lines (
-      document_id TEXT NOT NULL REFERENCES invoices_documents (id) ON DELETE CASCADE,
-      source TEXT NOT NULL, quantity INTEGER NOT NULL, net INTEGER NOT NULL, gross INTEGER NOT NULL,
-      PRIMARY KEY (document_id, source)) STRICT, WITHOUT ROWID`,
-
     `CREATE TABLE invoices_owed (
       number INTEGER PRIMARY KEY, once TEXT NOT NULL UNIQUE, asked TEXT NOT NULL,
       asked_at INTEGER NOT NULL) STRICT`,

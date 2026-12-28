@@ -210,6 +210,17 @@ export async function openSite({ registers = false, definition: site = definitio
           transaction(Effect.tap(ask(invoices, "issue", asked), () => then)),
         ),
       ),
+    correct: (sourceId: string, number: string) =>
+      during(
+        ask(invoices, "correct", {
+          once: "correction",
+          source: "shop",
+          sourceId,
+          number,
+          reason: "Buyer name",
+          buyer: { name: "Meera Kapoor", place: null, taxNumber: null },
+        }),
+      ),
     /** What an add-on says once a tax office has answered. */
     register: (id: string) =>
       during(ask(invoices, "registered", { id, number: "IRN-7781", code: "signed" })),

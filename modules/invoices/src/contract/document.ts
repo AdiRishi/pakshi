@@ -32,6 +32,8 @@ export type WhyNoTax = typeof WhyNoTax.Type;
 export const DocumentLine = Schema.Struct({
   /** Whoever sells it knows this line by it. A credit note takes back a line of the same name. */
   source: Schema.String,
+  /** The original invoice number of this credit line. */
+  invoice: Schema.optionalKey(Schema.String),
   title: Schema.String,
   /** Such as "Size L, blue". It can be empty. */
   detail: Schema.String,
@@ -98,6 +100,7 @@ export const Document = Schema.Struct({
   seller: Seller,
   buyer: Buyer,
   place: SupplyPlace,
+  reason: Schema.optionalKey(Schema.String),
   /**
    * For a credit note: the invoices that have its lines. For an invoice that takes the place of a wrong
    * one: that one, and the credit note that took it back.

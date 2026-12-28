@@ -46,7 +46,7 @@ export const saveKept = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { id, once, secret, source, sourceId, issuerId, prefix, count, document } = kept;
-  const { kind, number, currency, net, gross, lines, seller, buyer, issuedOn } = document;
+  const { kind, number, currency, net, gross, seller, buyer, issuedOn } = document;
   yield* sql`INSERT INTO invoices_documents ${sql.insert({
     id,
     once,
@@ -69,12 +69,4 @@ export const saveKept = Effect.fnUntraced(function* (
     content: write(kept),
     ...more,
   })}`;
-  for (const line of lines)
-    yield* sql`INSERT INTO invoices_lines ${sql.insert({
-      document_id: id,
-      source: line.source,
-      quantity: line.quantity,
-      net: line.net,
-      gross: line.gross,
-    })}`;
 });

@@ -103,6 +103,8 @@ export const correctInvoice = Effect.fnUntraced(function* ({
   yield* subscriptions.updateAll(sql`id = ${payment.subscriptionId}`, buyer);
   const { invoice } = yield* ask(invoices, "correct", {
     once: correctionName(once),
+    number: seen,
+    reason,
     source: "payments",
     sourceId: id,
     buyer: { name, place, taxNumber: null },

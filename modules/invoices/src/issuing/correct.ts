@@ -4,32 +4,29 @@ import { Database, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { DocumentLine, invoices } from "../contract/index.ts";
+import type { invoices } from "../contract/index.ts";
 import { readFormerIssuers, readIssuers } from "../issuers/rows.ts";
 import { nextNumber } from "../issuers/series.ts";
 import { findStored } from "../keeping/keep.ts";
 import { findNamed } from "../reading/named.ts";
+import { rulesOf } from "../rules/countries.ts";
 import { asOneTax } from "../rules/regions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { linesLeft } from "./going-back.ts";
-import { write } from "./issue.ts";
+import { type Asked, write } from "./issue.ts";
 import { waitsForItsNumber } from "./owed.ts";
 
-/** What is left of a line, as an invoice says it: the whole thing, for less. */
-const asSold = (left: DocumentLine, sold: DocumentLine | undefined): DocumentLine =>
-  sold
-    ? { ...left, quantity: sold.quantity, discount: sold.unitNet * sold.quantity - left.net }
-    : left;
-
 /**
- * Takes back what is left of the last invoice about a thing, and issues a new one for it. No money
+ * Takes back what is left of the selected invoice, and issues a new one for it. No money
  * moves, and each of the two names the other.
  */
-export const correct = Effect.fnUntraced(function* ({
+export const correct = Effect.fn("invoices.correct")(function* ({
   once,
   source,
   sourceId,
   buyer,
+  number,
+  reason,
 }: InputOf<typeof invoices, "correct">) {
   const { sql } = yield* Database;
   const names = { credit_note: `${once}:credit_note`, invoice: `${once}:invoice` };
@@ -38,11 +35,13 @@ export const correct = Effect.fnUntraced(function* ({
   if (credit_note && invoice) return { credit_note, invoice };
 
   const documents = yield* findStored(sql`source = ${source} AND source_id = ${sourceId}`);
-  const wrong = documents.findLast(({ content }) => content.document.kind === "invoice")?.content;
+  const wrong = documents.find(
+    ({ content }) => content.document.kind === "invoice" && content.document.number === number,
+  )?.content;
   if (!wrong) return yield* staffRefusal("not_found", forStaff.said("correct.none"));
   if (yield* waitsForItsNumber)
     return yield* staffRefusal("condition", forStaff.said("correct.later"));
-  const left = linesLeft(documents);
+  const left = linesLeft(wrong, documents);
   const back = left.reduce((sum, { gross }) => sum + gross, 0);
   if (back === 0) return yield* staffRefusal("condition", forStaff.said("correct.wentBack"));
   const all = [...(yield* readIssuers), ...(yield* readFormerIssuers)];
@@ -51,10 +50,11 @@ export const correct = Effect.fnUntraced(function* ({
 
   const now = yield* Clock.currentTimeMillis;
   const { document } = wrong;
-  const { currency, language, number, issuedOn, suppliedOn, seller } = document;
+  const { currency, language, issuedOn, suppliedOn, seller } = document;
   const about = {
     source,
     sourceId,
+    reason,
     ...(wrong.sourceAttempt !== undefined && { sourceAttempt: wrong.sourceAttempt }),
     issuer: issuer.id,
     currency,
@@ -62,43 +62,49 @@ export const correct = Effect.fnUntraced(function* ({
     place: null,
   };
   const next = yield* nextNumber(issuer, "invoice", dayOf(now, issuer.timeZone));
+  const credit: Asked = {
+    ...about,
+    once: names.credit_note,
+    kind: "credit_note",
+    buyer: document.buyer,
+    suppliedAt: now,
+    lines: { back, invoice: number },
+  };
   const taken = yield* write(
+    credit,
     {
-      ...about,
-      once: names.credit_note,
-      kind: "credit_note",
-      buyer: document.buyer,
-      suppliedAt: now,
-      lines: { back },
+      issuer,
+      credit: {
+        original: wrong,
+        corrects: [{ number, issuedOn }],
+        lines: left.map((line) => ({ ...line, invoice: number })),
+      },
     },
-    issuer,
     { replacedBy: next.number },
   );
-  const [first, ...others] = left.map((line) =>
-    asOneTax(
-      asSold(
-        line,
-        document.lines.find((sold) => sold.source === line.source),
-      ),
-      seller.place.country,
-    ),
-  );
-  if (!first) return yield* Effect.die(new Error(`Nothing is left of ${number}.`));
-  const suppliedAt = Temporal.PlainDate.from(suppliedOn).toZonedDateTime({
-    timeZone: issuer.timeZone,
-    plainTime: "12:00",
-  });
+  const { country, region } =
+    (rulesOf(seller.place.country).byRegion && buyer.place) || document.place;
+  const destination = { country, region };
+  const moved =
+    destination.country !== document.place.country || destination.region !== document.place.region;
+  const [first, ...others] = moved
+    ? left.map((line) => asOneTax(line, seller.place.country))
+    : left;
+  if (!first) return yield* staffRefusal("condition", forStaff.said("correct.wentBack"));
   const issued = yield* write(
     {
       ...about,
       once: names.invoice,
       kind: "invoice",
       buyer,
-      suppliedAt: suppliedAt.epochMilliseconds,
+      place: destination,
+      suppliedAt: now,
       lines: [first, ...others],
     },
-    issuer,
+    { issuer },
     {
+      seller,
+      suppliedOn,
       corrects: [
         { number, issuedOn },
         { number: taken.number, issuedOn: dayOf(now, issuer.timeZone) },

@@ -96,6 +96,7 @@ export const invoices = contract("invoices", {
         /** Of all with this name, only the first is issued. Start it with the name of your module. */
         once: Schema.String,
         kind: Kind,
+        reason: Schema.optionalKey(Schema.String),
         ...source,
         /** The attempt that paid for this purchase, if the source tracks attempts. */
         sourceAttempt: Schema.optionalKey(Schema.String),
@@ -117,7 +118,7 @@ export const invoices = contract("invoices", {
          */
         lines: Schema.Union([
           Schema.NonEmptyArray(DocumentLine),
-          Schema.Struct({ back: Schema.Int }),
+          Schema.Struct({ back: Schema.Int, invoice: Schema.optionalKey(Schema.String) }),
         ]),
       },
       /**
@@ -128,11 +129,13 @@ export const invoices = contract("invoices", {
       who: byModules,
     }),
     correct: operation({
-      says: "Takes back the last invoice about a thing with a credit note, and issues a new one for another buyer or place. No money moves.",
+      says: "Takes back the selected invoice with a credit note, and issues a new one for another buyer or place. No money moves.",
       input: {
         /** Of all with this name, only the first is done. Start it with the name of your module. */
         once: Schema.String,
         ...source,
+        number: Schema.String,
+        reason: Schema.String,
         buyer: Buyer,
       },
       output: Schema.Struct({ credit_note: Named, invoice: Named }),

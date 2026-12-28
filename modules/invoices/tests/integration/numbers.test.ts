@@ -366,3 +366,41 @@ it("keeps the next serial after the last document in a series expires", async ()
   });
   expect(await site.issue(orderOf("two"))).toMatchObject({ number: "SALE/00002" });
 });
+
+it("corrects just the selected parcel without changing its seller or rounding", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const first = await site.issue(orderOf("two", { once: "parcel-1" }));
+  await site.issue(orderOf("two", { once: "parcel-2" }));
+  await site.saveIssuer({ legalName: "New owner", taxNumber: "08AABCR1234M2Z5" }, { id });
+  const { invoice, credit_note } = await site.correct("two", first?.number ?? "");
+  const replacement = await site.ask("invoices.get", { id: invoice.id }, site.asStaff);
+  expect(replacement.document).toMatchObject({
+    seller: { legalName: rangrez.legalName, taxNumber: rangrez.taxNumber },
+    lines: [
+      { quantity: 1, net: 128486, discount: 14276, taxes: [{ amount: 3212 }, { amount: 3212 }] },
+    ],
+    corrects: [{ number: "RJ/26-27/I00001" }, { number: "RJ/26-27/C00001" }],
+  });
+  const credit = await site.ask("invoices.get", { id: credit_note.id }, site.asStaff);
+  expect(credit.document).toMatchObject({
+    corrects: [{ number: "RJ/26-27/I00001" }],
+    lines: [{ invoice: "RJ/26-27/I00001", source: "kurta", gross: 134910 }],
+  });
+});
+
+it("refuses a credit that substitutes a different tax with the same amount", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  await site.issue(orderOf("one"));
+  const credit = creditOf("one");
+  if ("back" in credit.lines) throw new Error("Expected an item credit");
+  const [line] = credit.lines;
+  await expect(
+    site.issue({
+      ...credit,
+      lines: [{ ...line, taxes: [{ name: "IGST", rate: 50000, taxable: 128486, amount: 6424 }] }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await site.issue(credit)).toMatchObject({ number: "RJ/26-27/C00001" });
+});
