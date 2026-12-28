@@ -473,7 +473,7 @@ export const invoices = contract("invoices", {
       input: { once: Schema.String, ...source, kind: Kind, wasDeferred: Schema.Boolean },
       output: Schema.Struct({ sends: Schema.Boolean }),
     }),
-    /** Queue a job, then call begin_registration before the first submission or any lookup. */
+    /** Queue by document ID. A restore repeats this hook for unfinished submissions. Call begin_registration before each submission or lookup. */
     issued: hook({
       says: "An invoice or a credit note has a number. At most one fiscal authority may claim it.",
       input: {

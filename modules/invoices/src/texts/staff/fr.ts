@@ -74,6 +74,8 @@ export const fr = translation<typeof en>()({
   "job.issue": "Une facture n'a pas été émise",
   "job.keep": "Le PDF de {number} n'est pas encore créé",
   "job.keepAdvice": "Vérifiez les archives et le service PDF, puis réessayez.",
+  "job.resume": "L'enregistrement de {number} n'a pas pu reprendre",
+  "job.resumeAdvice": "Vérifiez la connexion à l'administration fiscale d'origine et réessayez.",
   "job.other": "Les factures ont besoin d'un nouvel essai",
   "log.collects": "Collecte la taxe dans",
   "log.creditFormat": "Numéros des avoirs",

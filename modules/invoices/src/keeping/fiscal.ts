@@ -1,19 +1,71 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, Jobs, Refusal, transaction } from "@repo/module/runtime";
+import { Database, Jobs, Refusal, rowsOf, tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
-import type { Fiscalisation, invoices } from "../contract/index.ts";
-import { keepJob } from "../jobs.ts";
+import { type Fiscalisation, invoices } from "../contract/index.ts";
+import type { Kept } from "../issuing/kept.ts";
+import { keepJob, resumeJob } from "../jobs.ts";
 import { archive, findStored } from "./keep.ts";
 import { isHeld } from "./restores.ts";
 
 type Submission = InputOf<typeof invoices, "begin_registration">;
 const refused = (message: string) => new Refusal({ code: "condition", message });
 
+export const notifyAuthority = Effect.fnUntraced(function* ({
+  id,
+  once,
+  issuer,
+  source,
+  sourceId,
+  document,
+}: Kept) {
+  const answers = yield* tell(invoices, "issued", {
+    id,
+    once,
+    issuer: issuer.id,
+    source,
+    sourceId,
+    document,
+  });
+  const authorities = answers.flatMap(({ authority }) => authority ?? []);
+  if (authorities.length > 1) return yield* refused("Only one authority can register a document.");
+  return authorities[0];
+});
+
+const readOutstanding = rowsOf(resumeJob.payloadSchema);
+
+/** Schedule each document separately so that an absent connection can't stop the restore. */
+export const resumeRegistrations = Effect.gen(function* () {
+  if (yield* isHeld) return;
+  const { sql } = yield* Database;
+  const { save } = yield* Jobs;
+  const outstanding = yield* readOutstanding(sql`SELECT id, number FROM invoices_documents
+    WHERE fiscal ->> 'status' IN ('pending', 'unknown')`);
+  for (const entry of outstanding) yield* yield* save(resumeJob, entry, { key: entry.id });
+});
+
+const waitForNumbers = Effect.gen(function* () {
+  if (yield* isHeld) return yield* Effect.die(new Error("Reconcile the restored series first."));
+});
+
+export const resumeRegistration = Effect.fnUntraced(function* ({
+  id,
+}: typeof resumeJob.payloadSchema.Type) {
+  yield* waitForNumbers;
+  const { sql } = yield* Database;
+  const [stored] = yield* findStored(sql`id = ${id}`);
+  if (stored?.fiscal?.status !== "pending" && stored?.fiscal?.status !== "unknown") return;
+  const authority = yield* notifyAuthority(stored.content);
+  if (authority !== stored.fiscal.authority)
+    return yield* Effect.die(
+      new Error(`Reconnect ${stored.fiscal.authority} to resume the registration.`),
+    );
+}, transaction);
+
 const read = Effect.fnUntraced(function* ({ id, authority }: Submission) {
-  if (yield* isHeld) return yield* refused("Reconcile the restored series first.");
+  yield* waitForNumbers;
   const { sql } = yield* Database;
   const [stored] = yield* findStored(sql`id = ${id}`);
   if (!stored || stored.fiscal?.authority !== authority)
@@ -42,9 +94,7 @@ export const beginRegistration = Effect.fn("invoices.beginRegistration")(functio
   input: Submission,
 ) {
   const { action, stored } = yield* claim(input);
-  yield* archive(stored).pipe(
-    Effect.catchTag("BucketDown", () => refused("Archive the document before submitting it.")),
-  );
+  yield* archive(stored).pipe(Effect.catchTag("BucketDown", Effect.die));
   return { action, submission: stored.id };
 });
 

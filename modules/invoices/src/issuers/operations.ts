@@ -8,6 +8,7 @@ import * as Struct from "effect/Struct";
 import { Seller } from "../contract/document.ts";
 import type { invoices, Issuer, IssuerForm, Kind } from "../contract/index.ts";
 import { catchUpJob } from "../jobs.ts";
+import { resumeRegistrations } from "../keeping/fiscal.ts";
 import { readBack } from "../keeping/read-back.ts";
 import { asksForNumbers, isConfirmed, mayHaveForgotten, nameBucket } from "../keeping/restores.ts";
 import { asksBuyersFor, isKnown, rulesOf } from "../rules/countries.ts";
@@ -233,6 +234,7 @@ export const confirmNumbers = Effect.fnUntraced(function* (asked: Input<"confirm
     for (const kind of kinds) yield* goOnAt(issuer, kind, next[kind]);
   }
   yield* isConfirmed;
+  yield* resumeRegistrations;
   yield* yield* (yield* Jobs).save(catchUpJob, {}, { key: "all" });
 });
 

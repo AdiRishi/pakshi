@@ -1,13 +1,15 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { attentionModule } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
-import { contract, type InputOf, type OperationsOf } from "@repo/module/contract";
+import { contract, type InputOf, job, type OperationsOf } from "@repo/module/contract";
 import {
   answerTo,
   ask,
   Bucket,
   Database,
   defineModule,
+  doing,
+  Jobs,
   Refusal,
   type Staff,
 } from "@repo/module/runtime";
@@ -16,6 +18,7 @@ import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import { invoices, type IssuerForm } from "../src/contract/index.ts";
 import { invoiceRoutes } from "../src/page/routes.ts";
@@ -123,11 +126,50 @@ export const creditOf = (sourceId: string): Asked =>
   orderOf(sourceId, { once: `shop:${sourceId}:credit`, kind: "credit_note" });
 
 /** Stands for an add-on that registers each document with a tax office before the buyer has it. */
-const taxOffice = defineModule(contract("tax_office", { operations: {} }), {
-  migrations: [],
-  handlers: {},
-  answers: [answerTo(invoices, "issued", () => Effect.succeed({ authority: "office" }))],
-});
+const register = job("tax_office.register", { id: Schema.String });
+
+function taxOffice(automatic: boolean) {
+  const office = { losesReply: false };
+  const registered = new Map<string, string>();
+  const module = defineModule(contract("tax_office", { operations: {} }), {
+    migrations: [],
+    handlers: {},
+    answers: [
+      answerTo(
+        invoices,
+        "issued",
+        Effect.fnUntraced(function* ({ id }) {
+          if (automatic) {
+            const save = yield* (yield* Jobs).save(register, { id }, { key: id });
+            yield* save;
+          }
+          return { authority: "office" };
+        }),
+      ),
+    ],
+    jobs: [
+      doing(
+        register,
+        Effect.fnUntraced(function* ({ id }) {
+          const input = { id, authority: "office" };
+          const { action, submission } = yield* ask(invoices, "begin_registration", input);
+          if (action === "done") return;
+          const found = registered.get(submission);
+          if (found && action === "submit")
+            return yield* Effect.die(new Error("Duplicate submission"));
+          const number = found ?? `IRN-${submission}`;
+          if (!found) registered.set(submission, number);
+          if (office.losesReply) return yield* Effect.die(new Error("The reply was lost."));
+          yield* ask(invoices, "record_registration", {
+            ...input,
+            result: { status: "accepted", registration: { number, code: "signed" } },
+          });
+        }),
+      ),
+    ],
+  });
+  return { module, office };
+}
 
 /** The files of the site, which nobody can reach while the bucket is down. */
 const breakable = (real: R2Bucket, state: { isDown: boolean; stopCopy: boolean }) =>
@@ -147,7 +189,7 @@ const breakable = (real: R2Bucket, state: { isDown: boolean; stopCopy: boolean }
 interface Options {
   readonly definition?: SiteDefinition;
   /** With an add-on that registers documents. */
-  readonly registers?: boolean;
+  readonly registers?: boolean | "queued";
 }
 
 /** Starts the module with a real database and bucket, a clock, and a browser that can be down. */
@@ -155,7 +197,8 @@ export async function openSite({ registers = false, definition: site = definitio
   const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
   const browser = { isDown: false };
   const bucket = { isDown: false, stopCopy: false };
-  const all = [invoicesModule, ...(registers ? [taxOffice] : [])];
+  const { module, office } = taxOffice(registers === "queued");
+  const all = [invoicesModule, ...(registers ? [module] : [])];
   const printer = Layer.succeed(Printer, {
     print: () =>
       Effect.suspend(() => {
@@ -175,7 +218,7 @@ export async function openSite({ registers = false, definition: site = definitio
         throw new Error(`The job ${name} failed.`);
     },
   });
-  const { asking, context, during, inObject, rows, serve, settle } = opened;
+  const { asking, context, during, serve, settle } = opened;
   const web = HttpRouter.toWebHandler(
     invoiceRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
     { disableLogger: true },
@@ -189,6 +232,14 @@ export async function openSite({ registers = false, definition: site = definitio
     clock,
     browser,
     bucket,
+    office,
+    /** A message already in transit can arrive after a restore. Acknowledging it ends retries. */
+    inTransit: () => {
+      const message = opened.queue.find(({ name }) => name === register._tag);
+      if (!message) throw new Error("No registration is queued.");
+      opened.queue.splice(opened.queue.indexOf(message), 1);
+      return () => opened.deliver(message);
+    },
     settle,
     advanceTo: opened.advanceTo,
     tick: opened.tick,
@@ -263,30 +314,6 @@ export async function openSite({ registers = false, definition: site = definitio
       await env.FILES.delete(objects.flatMap(({ key }) => (kept.includes(key) ? [] : [key])));
     },
     /** Copies the database, and gives back what puts the copy in its place. The bucket stays. */
-    backUp: async () => {
-      const takenAt = clock.now;
-      const tables = await rows(
-        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name GLOB 'invoices_*'",
-      );
-      const names = tables.map(({ name }) => String(name));
-      await inObject(({ sql }) => {
-        for (const name of names) sql.exec(`CREATE TABLE copy_${name} AS SELECT * FROM ${name}`);
-      });
-      return () =>
-        inObject((storage) =>
-          storage.transactionSync(() => {
-            storage.sql.exec("PRAGMA defer_foreign_keys = 1");
-            for (const name of names) {
-              storage.sql.exec(`DELETE FROM ${name}`);
-              storage.sql.exec(`INSERT INTO ${name} SELECT * FROM copy_${name}`);
-            }
-            storage.sql.exec(
-              "INSERT INTO pakshi_restores VALUES ('rewind', ?, ?)",
-              takenAt,
-              clock.now,
-            );
-          }),
-        );
-    },
+    backUp: () => opened.backUp([]),
   };
 }

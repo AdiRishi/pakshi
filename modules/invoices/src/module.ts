@@ -27,9 +27,9 @@ import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { correct } from "./issuing/correct.ts";
 import { issue } from "./issuing/issue.ts";
 import { putOff } from "./issuing/owed.ts";
-import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
+import { catchUpJob, keepJob, resumeJob, tidyJob } from "./jobs.ts";
 import { filesInSql } from "./keeping/files.ts";
-import { beginRegistration, recordRegistration } from "./keeping/fiscal.ts";
+import { beginRegistration, recordRegistration, resumeRegistration } from "./keeping/fiscal.ts";
 import { keep, readySql } from "./keeping/keep.ts";
 import { sameNumberJob } from "./keeping/read-back.ts";
 import { asksForNumbers } from "./keeping/restores.ts";
@@ -61,6 +61,12 @@ const explainJob: ExplainJob = (name, payload) => {
         needs,
         title: forStaff.said("job.keep", { number }),
         advice: forStaff.said("job.keepAdvice"),
+      };
+    case resumeJob._tag:
+      return {
+        needs,
+        title: forStaff.said("job.resume", { number }),
+        advice: forStaff.said("job.resumeAdvice"),
       };
     case sameNumberJob._tag:
       return { needs, title: forStaff.said("sameNumber.title", { number }) };
@@ -181,6 +187,7 @@ export const invoicesModule = defineModule(invoices, {
     doing(keepJob, (work) =>
       Effect.catchTag(keep(work), ["PrintFailed", "BucketDown"], Effect.die),
     ),
+    doing(resumeJob, resumeRegistration),
     doing(catchUpJob, () => Effect.catchTag(catchUp, "BucketDown", Effect.die)),
     doing(issueLaterJob, issueLater),
     doing(tidyJob, () => Effect.catchTag(tidy, "BucketDown", Effect.die)),

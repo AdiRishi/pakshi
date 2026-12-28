@@ -65,6 +65,8 @@ export const en = {
   "job.issue": "An invoice wasn't issued",
   "job.keep": "The PDF of {number} isn't made yet",
   "job.keepAdvice": "Check the archive and PDF service, then try again.",
+  "job.resume": "Registration of {number} could not resume",
+  "job.resumeAdvice": "Check the connection to the original tax office and try again.",
   "job.other": "Invoices need another try",
   "log.collects": "Collects tax in",
   "log.creditFormat": "Numbers of credit notes",

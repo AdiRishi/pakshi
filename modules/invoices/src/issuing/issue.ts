@@ -1,6 +1,6 @@
 import { dayOf, newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Database, Jobs, Refusal, tell } from "@repo/module/runtime";
+import { Database, Jobs, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -9,6 +9,7 @@ import { checkNumbers } from "../issuers/check.ts";
 import { issuerAt, readFormerIssuers, readIssuers } from "../issuers/rows.ts";
 import { takeNumber } from "../issuers/series.ts";
 import { keepJob } from "../jobs.ts";
+import { notifyAuthority } from "../keeping/fiscal.ts";
 import { writeDocument } from "../page/write.ts";
 import { findNamed, urlOf } from "../reading/named.ts";
 import { rulesOf } from "../rules/countries.ts";
@@ -122,21 +123,7 @@ export const write = Effect.fn("invoices.write")(function* (
   };
   const { id } = kept;
 
-  const answers = yield* tell(invoices, "issued", {
-    id,
-    once,
-    issuer: issuer.id,
-    source,
-    sourceId,
-    document,
-  });
-  const authorities = answers.flatMap(({ authority }) => authority ?? []);
-  if (authorities.length > 1)
-    return yield* new Refusal({
-      code: "condition",
-      message: "Only one authority can register a document.",
-    });
-  const [authority] = authorities;
+  const authority = yield* notifyAuthority(kept);
   const fiscal = authority
     ? JSON.stringify({ status: "pending", authority, submission: id, at: issuedAt })
     : null;

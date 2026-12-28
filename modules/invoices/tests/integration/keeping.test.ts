@@ -443,26 +443,74 @@ it("keeps a reserved serial when archival stops after an earlier invoice was del
   expect(await site.attach("third")).toMatchObject({ number: "RJ/26-27/I00003" });
 });
 
-it("looks up a submission that timed out before a restore under its original identity", async () => {
-  const site = await openSite({ registers: true });
+it("resumes an unanswered submission by its original reference after losing the local job", async () => {
+  const site = await openSite({ registers: "queued" });
   await site.saveIssuer();
+  await site.tick();
+  const restore = await site.backUp();
+  site.clock.now += 60_000;
+  site.office.losesReply = true;
   const invoice = await site.issue(orderOf("uncertain"));
   assert.isNotNull(invoice);
+  const submit = site.inTransit();
+  expect(await submit()).toBe(false);
   await site.settle();
-  const restore = await site.backUp();
-  const submitted = await site.begin(invoice.id);
-  await restore();
-  expect(await site.attach("uncertain")).toBeNull();
-  expect(await site.begin(invoice.id)).toEqual({
-    action: "reconcile",
-    submission: submitted.submission,
+  expect(await site.ask("invoices.get", { id: invoice.id }, site.asStaff)).toMatchObject({
+    fiscalisation: { status: "unknown" },
   });
-  await site.register(invoice.id);
-  await site.settle();
+  await restore();
+  site.office.losesReply = false;
+  site.clock.now += 86_400_000;
+  await site.tick();
   expect(await site.attach("uncertain")).toMatchObject({
     number: invoice.number,
     url: invoice.url,
   });
+  expect(await (await site.open(invoice.url)).text()).toContain(`IRN-${invoice.id}`);
+});
+
+it("resumes a pending registration only after staff confirm the restored numbers", async () => {
+  const site = await openSite({ registers: "queued" });
+  const { id } = await site.saveIssuer();
+  await site.settle();
+  const restore = await site.backUp();
+  site.clock.now += 60_000;
+  const invoice = await site.issue(orderOf("pending"));
+  assert.isNotNull(invoice);
+  expect(await site.attach("pending")).toBeNull();
+  const deliver = site.inTransit();
+  await restore();
+  await site.moveBucket(await site.files());
+  await site.attach("pending");
+  expect(await deliver()).toBe(false);
+  await site.settle();
+  expect(await site.ask("invoices.get", { id: invoice.id }, site.asStaff)).toMatchObject({
+    fiscalisation: { status: "pending" },
+  });
+  await site.ask(
+    "invoices.confirm_numbers",
+    { issuers: [{ id, invoice: 2, credit_note: 1 }] },
+    site.asStaff,
+  );
+  await site.settle();
+  expect(await site.attach("pending")).toMatchObject({ number: invoice.number });
+  expect(await deliver()).toBe(true);
+});
+
+it("retries a registration after the archive becomes available again", async () => {
+  const site = await openSite({ registers: "queued" });
+  await site.saveIssuer();
+  await site.settle();
+  const invoice = await site.issue(orderOf("held"));
+  assert.isNotNull(invoice);
+  const deliver = site.inTransit();
+  site.bucket.isDown = true;
+  expect(await deliver()).toBe(false);
+  expect(await site.attach("held")).toBeNull();
+  site.bucket.isDown = false;
+  expect(await deliver()).toBe(true);
+  await site.settle();
+  expect(await site.attach("held")).toMatchObject({ number: invoice.number });
 });
 
 it("can credit a recovered invoice whose issuer did not exist at backup time", async () => {
