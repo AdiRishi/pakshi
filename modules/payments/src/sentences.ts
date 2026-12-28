@@ -48,6 +48,7 @@ export const sayNote = Note.match({
   arrived: () => said("note.arrived"),
   at_the_door: () => said("note.at_the_door"),
   recorded: ({ staff, way }) => said(`note.recorded_${way}`, { staff }),
+  not_there: ({ staff, provider }) => said("note.not_there", { staff, provider }),
   warned: () => said("note.warned"),
   invoice_corrected: ({ staff, reason, number }) =>
     said("note.invoice_corrected", { name: staff, reason, number }),
@@ -198,6 +199,26 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
     not_compared: ({ provider }) => said("alert.not_compared", { provider }),
     payouts_unread: ({ provider, since }) =>
       said("alert.payouts_unread", { provider, day: { day: since, timeZone } }),
+    payout_failed: ({ reference, provider, amount, since, said: words, seenBy }) =>
+      together(
+        said("alert.payout_failed", {
+          amount,
+          provider,
+          reference,
+          day: { day: since, timeZone },
+        }),
+        inBrackets(words),
+        seenBy === null ? null : said("alert.payout_seen", { staff: seenBy }),
+        said("alert.payout_retry", { provider }),
+      ),
+    payout_missing: ({ reference, provider, amount, since, staff }) =>
+      said("alert.payout_missing", {
+        staff,
+        amount,
+        provider,
+        reference,
+        day: { day: since, timeZone },
+      }),
     compare_own_money: ({ since }) =>
       said("alert.compare_own_money", { day: { day: since, timeZone } }),
     compare_by_hand: ({ provider, since }) =>

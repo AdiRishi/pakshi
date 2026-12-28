@@ -7,6 +7,7 @@ import {
   type Action,
   FormDialog,
   useForm,
+  useFormat,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -15,27 +16,68 @@ import { useState } from "react";
 import { api, ask } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useCan } from "../shell/me.ts";
-import { alertsQuery, refreshShopAndMoney, type Alert, type Payment } from "./data.ts";
+import {
+  alertsQuery,
+  refreshShopAndMoney,
+  unresolvedQuery,
+  type Alert,
+  type Payment,
+} from "./data.ts";
+import { useBuyerName } from "./names.ts";
+import { words as ofPayment } from "./payment-words.ts";
 import { Refund } from "./refund.tsx";
 import { SecondStep } from "./second-step.tsx";
 import { words } from "./words.ts";
+
+/** So many leave the list of payments in sight. */
+const mostAtFirst = 5;
 
 /** Everything about money that needs a decision, before the list of payments. */
 export function AllAlerts() {
   const text = useWords(words);
   const solve = useSolve();
-  const { data = [] } = useQuery(alertsQuery);
+  const { showAll, unsure } = useWords(ofPayment);
+  const nameOf = useBuyerName();
+  const { number } = useFormat();
+  const { data: alerts = [] } = useQuery(alertsQuery);
+  const { data: unresolved } = useQuery(unresolvedQuery);
+  // Those that wait for a bank have no alert until it has been silent for hours.
+  const silent = (unresolved?.items ?? []).filter(
+    ({ id, isUnsure }) => isUnsure && !alerts.some(({ payment }) => payment === id),
+  );
+  const data = [
+    ...silent.map(({ id, title, buyer }) => ({
+      about: id,
+      payment: id,
+      subscription: null,
+      payout: null,
+      title: `${title}, ${nameOf(buyer)}`,
+      words: unsure,
+    })),
+    ...alerts,
+  ];
+  const [isWhole, setIsWhole] = useState(false);
   if (!data.length) return null;
+  const shown = isWhole ? data : data.slice(0, mostAtFirst);
   return (
-    <Section title={text.alerts}>
+    <Section
+      title={text.alerts}
+      action={
+        shown.length < data.length
+          ? { label: showAll(number(data.length)), onAction: () => setIsWhole(true) }
+          : undefined
+      }
+    >
       <ul aria-label={text.alerts} className="border-border divide-border divide-y border-y">
-        {data.map((alert) => {
-          const { about, payment, subscription, title, words: says } = alert;
+        {shown.map((alert) => {
+          const { about, payment, subscription, payout, title, words: says } = alert;
           const link =
             payment !== null ? (
               <Link to="/payments/$id" params={{ id: payment }} />
             ) : subscription !== null ? (
               <Link to="/payments/memberships/$id" params={{ id: subscription }} />
+            ) : payout !== null ? (
+              <Link to="/payments/payouts/$id" params={{ id: payout }} />
             ) : undefined;
           return (
             <li key={about} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-2.5">

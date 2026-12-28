@@ -32,6 +32,14 @@ export const isBill = Effect.map(
   ({ sql }) => sql`state = 'open' AND (for_id IS NOT NULL OR renewal = 1 OR bill IS NOT NULL)`,
 );
 
+/** A provider was asked for the money of these, and hasn't said what became of it. */
+export const unsurePayments = Effect.map(
+  Books,
+  ({ sql, payable }) => sql`SELECT payment_id AS id FROM payments_attempts
+    WHERE look_at IS NOT NULL AND silent_since IS NOT NULL AND ${payable}
+      AND payment_id IS NOT NULL`,
+);
+
 /** Where a payment stands, as SQL, so that a list can also be narrowed by it. */
 export const standing = `CASE
   WHEN state = 'paid' AND mistaken = 1 THEN 'mistaken'
@@ -48,6 +56,7 @@ const readStandings = rowsOf(
     id: Schema.String,
     standing: Schema.Literals(standings),
     isTest: Schema.BooleanFromBit,
+    isUnsure: Schema.BooleanFromBit,
   }),
 );
 
@@ -73,7 +82,9 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   const { sql } = yield* Books;
   const ids = payments.map(({ id }) => id);
   const found = yield* readStandings(sql`SELECT id, ${sql.literal(standing)} AS standing,
-    ${yield* isTestPayment} AS isTest FROM payments WHERE ${isOneOf(sql, "id", ids)}`);
+    ${yield* isTestPayment} AS isTest,
+    state IN ('open', 'processing') AND id IN (${yield* unsurePayments}) AS isUnsure
+    FROM payments WHERE ${isOneOf(sql, "id", ids)}`);
   const known = new Map(found.map((one) => [one.id, one]));
   const goingBack = yield* stillGoingBack(ids);
   const uncounted = yield* uncountedOf(ids);
@@ -81,7 +92,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
     const about = known.get(payment.id);
     return about ? [{ payment, ...about }] : [];
   });
-  return yield* Effect.forEach(lines, ({ payment, standing, isTest }) =>
+  return yield* Effect.forEach(lines, ({ payment, standing, isTest, isUnsure }) =>
     Effect.gen(function* () {
       const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
       return {
@@ -96,6 +107,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         subscription: payment.subscriptionId,
         dueOn: state === "open" ? payment.dueOn : null,
         link: state === "open" && !uncounted.has(id) ? yield* payUrl(payment) : null,
+        isUnsure,
         isTest,
       } satisfies PaymentLine;
     }),

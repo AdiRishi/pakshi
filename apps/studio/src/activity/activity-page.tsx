@@ -45,7 +45,7 @@ const abouts = {
     isHere: ({ shop }: Site) => shop !== null,
   },
   payments: {
-    kinds: ["payment", "subscription"],
+    kinds: ["payment", "subscription", "payout"],
     isHere: ({ payments }: Site) => payments,
   },
   people: { kinds: ["person"], isHere: ({ accounts }: Site) => accounts !== null },

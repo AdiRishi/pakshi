@@ -307,6 +307,8 @@ export const Attempt = Schema.Struct({
   /** When Pakshi asks how it stands. It says nothing else. */
   lookAt: Maybe,
   looks: Schema.Int,
+  /** The provider didn't answer the last question, and has been silent since then. */
+  silentSince: Maybe,
   createdAt: Time,
   paidAt: Maybe,
   /** When it last failed. Money can still come after that. */
@@ -374,6 +376,7 @@ export const newAttempt = (
     | "reference"
     | "expiresAt"
     | "looks"
+    | "silentSince"
     | "paidAt"
     | "failedAt"
   >,
@@ -386,6 +389,7 @@ export const newAttempt = (
   reference: null,
   expiresAt: null,
   looks: 0,
+  silentSince: null,
   paidAt: null,
   failedAt: null,
   ...attempt,

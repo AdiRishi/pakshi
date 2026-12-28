@@ -15,6 +15,7 @@ import type { money } from "../contract/staff.ts";
 import { doAt, remindJob } from "../jobs.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
+import { providerTitle } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
 import { askFirst } from "../refunding/ask-first.ts";
 import { readFacts } from "../refunding/facts.ts";
@@ -23,13 +24,14 @@ import { checkLeft, closeUnpaid, leftOf } from "../refunding/refund.ts";
 import { takenByHand, wayOf } from "../rules/by-hand.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
+import { settle } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
 import { readDue } from "../starting/due.ts";
 import { closePages } from "../starting/hold.ts";
 import { startBill } from "../starting/start.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { staffName } from "./lines.ts";
+import { paymentLines, staffName } from "./lines.ts";
 import { paymentOf } from "./payments.ts";
 
 /** An older day than this is a slip of the finger. */
@@ -84,6 +86,23 @@ const dealFor = Effect.fnUntraced(function* (payment: Payment, now: number) {
   return deal;
 });
 
+/** The provider that was asked for this and hasn't said what became of it. */
+const unsureAt = Effect.fnUntraced(function* (id: string) {
+  const { sql, attempts, payable } = yield* Books;
+  const last = (yield* attempts.find(sql`payment_id = ${id} AND ${payable}`)).at(-1);
+  return last ? yield* providerTitle(last.provider) : null;
+});
+
+/** Asks the provider now about everything that can still bring money. */
+export const lookAgain = Effect.fnUntraced(function* ({
+  payment: id,
+}: InputOf<typeof money, "look_again">) {
+  yield* paymentOf(id);
+  const { sql, attempts, watched } = yield* Books;
+  for (const attempt of yield* attempts.find(sql`payment_id = ${id} AND ${watched}`))
+    yield* settle(attempt.id);
+});
+
 /** What nobody has said about the buyer yet, although the tax or the invoice needs it. */
 export const prepareRecord = Effect.fnUntraced(function* ({
   payment: id,
@@ -91,12 +110,14 @@ export const prepareRecord = Effect.fnUntraced(function* ({
   const payment = yield* broughtFor(id);
   const missing = yield* missingOf(payment);
   const form = missing && placeForm(missing.country, yield* staffReader);
+  const [line] = yield* paymentLines([payment]);
   return {
     missing: missing && {
       ...missing,
       regions: (form?.regions ?? []).map(({ code, name }) => ({ code, name })),
     },
     place: payment.buyerPlace ?? (yield* lastPlace(payment)),
+    unsureAt: line?.isUnsure ? yield* unsureAt(id) : null,
   };
 });
 
@@ -139,6 +160,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
   way,
   day,
   buyer,
+  checked = false,
 }: InputOf<typeof money, "record">) {
   const at = yield* momentOf(day);
   const isWritten = Effect.fnUntraced(function* (payment: Payment) {
@@ -154,7 +176,14 @@ export const recordPayment = Effect.fnUntraced(function* ({
   // Before the page of the bank closes, because the buyer may be about to pay there.
   yield* whoPaid(payment, buyer);
   yield* dealFor(payment, yield* Clock.currentTimeMillis);
-  if ((yield* closePages(payment)) === "paid") return yield* refuse(said("record.paid"));
+  const outcome = yield* closePages(payment);
+  if (outcome === "paid") return yield* refuse(said("record.paid"));
+  // The buyer may have paid there, and would then have paid twice.
+  const silent = outcome === "unknown" ? yield* unsureAt(id) : null;
+  if (silent !== null && !checked)
+    return yield* staffRefusal("invalid", said("record.unsure", { provider: silent }), {
+      fields: ["checked"],
+    });
   yield* transaction(
     Effect.gen(function* () {
       const { sql, attempts, payments, note } = yield* Books;
@@ -183,7 +212,10 @@ export const recordPayment = Effect.fnUntraced(function* ({
         createdAt: now,
       });
       yield* attempts.insert(attempt);
-      yield* note({ payment: id }, { _tag: "recorded", staff: yield* staffName, way });
+      const staff = yield* staffName;
+      if (silent !== null)
+        yield* note({ payment: id }, { _tag: "not_there", staff, provider: silent });
+      yield* note({ payment: id }, { _tag: "recorded", staff, way });
       yield* deliver(latest, { attempt, at, reference: null, method: null }, deal).pipe(
         Effect.catchTag("NotAsAgreed", ({ because }) =>
           staffRefusal("condition", said("record.unusable", { why: unusable(because) })),

@@ -322,6 +322,41 @@ it("says what was in each payout that Stripe made by itself", async () => {
   expect(settled.reduce((sum, { amount, fee }) => sum + amount.minorUnits - fee, 0)).toBe(2755);
 });
 
+it("reports a payout that the bank returned after Stripe had called it paid", async () => {
+  const company = new PretendStripe();
+  const connection = new Connection(company);
+  const { payouts } = withKey(key);
+  if (!payouts) throw new Error("Stripe can say what it paid out.");
+  const payout = {
+    id: "po_1",
+    status: "paid",
+    reconciliation_status: "completed",
+    arrival_date: Date.parse("2026-12-09T00:00:00Z") / 1000,
+    automatic: true,
+  };
+  const charge = { id: "ch_1", object: "charge", payment_intent: "pi_1", metadata: {} };
+  const txn = { id: "txn_1", type: "charge", amount: 5000, fee: 95, currency: "gbp" };
+  company.payouts.push({ payout, had: [{ ...txn, description: null, source: charge }] });
+  const first = new Date("2026-12-08");
+  expect(await connection.run(payouts({ since: first, beyond: first }))).toMatchObject({
+    settled: [{ payment: "pi_1", payout: { id: "po_1" } }],
+    failed: [],
+  });
+
+  const said = "The bank account has been closed.";
+  Object.assign(payout, {
+    status: "failed",
+    failure_message: said,
+    failure_balance_transaction: { created: Date.parse("2026-12-16T08:00:00Z") / 1000 },
+  });
+  // By now Pakshi only asks for what arrived in the last days.
+  const later = new Date("2026-12-22");
+  expect(await connection.run(payouts({ since: later, beyond: later }))).toMatchObject({
+    settled: [],
+    failed: [{ id: "po_1", at: new Date("2026-12-16T08:00:00Z"), said }],
+  });
+});
+
 it("gets further with each reading, however many payouts there are a day", async () => {
   const company = new PretendStripe();
   const connection = new Connection(company);

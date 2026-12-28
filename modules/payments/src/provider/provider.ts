@@ -159,8 +159,22 @@ export interface Settled {
    */
   readonly payout: { readonly id: string; readonly at: Date | string };
 }
+/** A payout that the bank sent back, also if it was `settled` before. */
+export interface FailedPayout {
+  /** As in `Settled.payout`. */
+  readonly id: string;
+  /** When the money was the provider's again. `null` if it doesn't say. */
+  readonly at: Date | null;
+  /** Why, in the words of the provider. */
+  readonly said: string | null;
+}
 export interface Payouts {
   readonly settled: readonly Settled[];
+  /**
+   * Those that failed, going back far enough before `since` that none is missed which was paid first.
+   * Empty if the provider doesn't tell. Then only the bank statement says so.
+   */
+  readonly failed: readonly FailedPayout[];
   /** Everything up to then is in it. If that is long ago, there is more to ask for. */
   readonly until: Date;
 }

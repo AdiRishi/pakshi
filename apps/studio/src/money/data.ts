@@ -6,7 +6,21 @@ export type Payment = Answer<"money.payment">;
 export type PaymentLine = Answer<"money.payments">["items"][number];
 export type Membership = Answer<"money.membership">;
 export type MembershipLine = Answer<"money.memberships">["items"][number];
+export type Payout = Answer<"money.payout">;
+export type PayoutLine = Answer<"money.payouts">[number]["latest"][number];
 export type Alert = Answer<"money.alerts">[number];
+
+/** The payments that nobody can be sure of yet, or that need somebody. It counts all of them. */
+export const unresolvedQuery = {
+  ...ask("money.payments", {
+    search: null,
+    show: "unresolved",
+    cursor: null,
+    limit: 10,
+    total: true,
+  }),
+  refetchInterval: 60_000,
+};
 
 export const alertsQuery = { ...ask("money.alerts", {}), refetchInterval: 60_000 };
 
@@ -58,6 +72,7 @@ const changes = [
   "shop.sales",
   "shop.sales_over_time",
   "money.payouts",
+  "money.payout",
   "orders.slips",
   "couriers.of_order",
   "stock.history",

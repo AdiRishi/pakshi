@@ -76,6 +76,12 @@ const payouts = createRoute({
   component: lazyPage(() => import("./payouts-page.tsx"), "PayoutsPage"),
 });
 
+const payout = createRoute({
+  getParentRoute: () => root,
+  path: "payouts/$id",
+  component: lazyPage(() => import("./payout-page.tsx"), "PayoutPage"),
+});
+
 const invoices = createRoute({
   getParentRoute: () => root,
   path: "invoices",
@@ -94,6 +100,7 @@ export const moneyRoute = root.addChildren([
   memberships,
   membership,
   payouts,
+  payout,
   invoices,
   invoice,
   one,

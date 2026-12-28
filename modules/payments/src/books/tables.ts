@@ -87,7 +87,7 @@ export const migrations: Migrations = [
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),
       theirs TEXT, reference TEXT,
       expires_at INTEGER, look_at INTEGER, looks INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL, paid_at INTEGER, failed_at INTEGER,
+      silent_since INTEGER, created_at INTEGER NOT NULL, paid_at INTEGER, failed_at INTEGER,
       page TEXT, payer TEXT,
       CHECK ((kind = 'card') = (payment_id IS NULL) AND (payment_id IS NULL) = (terms IS NULL)),
       FOREIGN KEY (payment_id, terms) REFERENCES payments_terms(payment_id, terms),
@@ -167,6 +167,7 @@ export const migrations: Migrations = [
       took TEXT NOT NULL DEFAULT '[]') STRICT`,
     `CREATE INDEX payments_refunds_created ON payments_refunds (created_at)`,
     `CREATE INDEX payments_refunds_source ON payments_refunds (source)`,
+    `CREATE INDEX payments_refunds_disputes ON payments_refunds (source) WHERE kind = 'dispute'`,
     `CREATE INDEX payments_refunds_attempt ON payments_refunds (attempt_id)`,
     `CREATE INDEX payments_refunds_once ON payments_refunds (target, once) WHERE once IS NOT NULL`,
     `CREATE INDEX payments_refunds_due ON payments_refunds (look_at) WHERE look_at IS NOT NULL`,
@@ -202,13 +203,23 @@ export const migrations: Migrations = [
       provider TEXT NOT NULL, account TEXT NOT NULL, until INTEGER NOT NULL, payouts_until INTEGER,
       PRIMARY KEY (provider, account)) STRICT, WITHOUT ROWID`,
 
+    // What a provider says it paid out, and what its bank and staff say about that since.
+    `CREATE TABLE payments_payouts (
+      id TEXT PRIMARY KEY, provider TEXT NOT NULL, account TEXT NOT NULL, reference TEXT NOT NULL,
+      paid_out_at INTEGER NOT NULL, failed_at INTEGER,
+      checked TEXT CHECK (checked IN ('arrived', 'missing')), checked_by TEXT, checked_at INTEGER,
+      CHECK ((checked IS NULL) = (checked_at IS NULL)),
+      UNIQUE (provider, account, reference)) STRICT`,
+    `CREATE INDEX payments_payouts_at ON payments_payouts (paid_out_at)`,
+    `CREATE INDEX payments_payouts_failed ON payments_payouts (failed_at)
+      WHERE failed_at IS NOT NULL`,
     `CREATE TABLE payments_settled (
       provider TEXT NOT NULL, account TEXT NOT NULL, id TEXT NOT NULL,
       kind TEXT NOT NULL CHECK (kind IN ('payment', 'back', 'other')), payment TEXT, refund TEXT,
       amount INTEGER NOT NULL, fee INTEGER NOT NULL, currency TEXT NOT NULL, title TEXT,
-      payout TEXT NOT NULL, paid_out_at INTEGER NOT NULL,
+      payout TEXT NOT NULL REFERENCES payments_payouts(id),
       PRIMARY KEY (provider, account, id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX payments_settled_payment ON payments_settled (payment) WHERE payment IS NOT NULL`,
-    `CREATE INDEX payments_settled_at ON payments_settled (paid_out_at)`,
+    `CREATE INDEX payments_settled_payout ON payments_settled (payout)`,
   ],
 ];

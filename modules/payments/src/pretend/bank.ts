@@ -82,6 +82,8 @@ export const Mood = Schema.Struct({
   closes: Schema.Boolean,
   /** `false` if it never answers. */
   answers: Schema.Boolean,
+  /** The payouts that the owner's bank sent back, by their ID. */
+  failedPayouts: Schema.Array(Schema.String),
 });
 export type Mood = typeof Mood.Type;
 const calm: Mood = {
@@ -90,6 +92,7 @@ const calm: Mood = {
   refunds: "done",
   closes: true,
   answers: true,
+  failedPayouts: [],
 };
 
 const text = <Value>(schema: Schema.Codec<Value, unknown>) => {

@@ -35,6 +35,7 @@ export const giveUp = Effect.fnUntraced(function* (
     state: "failed",
     failedAt: yield* Clock.currentTimeMillis,
     lookAt: null,
+    silentSince: null,
   });
   yield* subscriptions.clearChanging(attempt.id);
   if (!payment || !isExpected(payment, attempt)) return;

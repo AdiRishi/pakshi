@@ -1,4 +1,5 @@
 import { DataTable, Page, useFormat, type Column } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { AllAlerts } from "./alerts.tsx";
 import { ChoosePeriod } from "./bookkeeper.tsx";
 import { useAskForMoney } from "./by-hand/ask.tsx";
 import { words as byHand } from "./by-hand/words.ts";
-import type { PaymentLine } from "./data.ts";
+import { unresolvedQuery, type PaymentLine } from "./data.ts";
 import { CannotPay } from "./getting-paid.tsx";
 import { useManyBills } from "./many.ts";
 import { PaymentMark } from "./marks.tsx";
@@ -31,6 +32,7 @@ function usePayments(columns: readonly Column<PaymentLine>[], team: TeamViews) {
   const text = useWords(words);
   const { ways: named } = useWords(byHand);
   const { past } = usePeriods();
+  const { data: unresolved } = useQuery(unresolvedQuery);
   const navigate = useNavigate();
   const search = getRouteApi("/studio/payments/").useSearch();
   const list = <const Show extends string>(show: Show & keyof typeof text.lists) => ({
@@ -43,9 +45,15 @@ function usePayments(columns: readonly Column<PaymentLine>[], team: TeamViews) {
     team,
     lists: [
       list("all"),
+      {
+        ...list("unresolved"),
+        count: unresolved?.total ?? undefined,
+        empty: { title: text.listDone.unresolved },
+      },
       { ...list("bills"), empty: { title: text.listDone.bills } },
       { ...list("failed"), empty: { title: text.listDone.failed } },
       list("refunded"),
+      { ...list("disputed"), empty: { title: text.listDone.disputed } },
     ],
     filters: [
       { name: "at", label: text.when, kind: "days", presets: past },

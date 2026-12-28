@@ -41,11 +41,13 @@ export async function runAction(
     inBackground(askAndRun(asks, onAction));
     return;
   }
+  const trigger = document.activeElement;
   try {
     await onAction();
   } catch (thrown) {
     toast.error(explain(toError(thrown)));
   }
+  focusPageIfLost(trigger);
 }
 
 /** Shows the questions of the whole app. `UiProvider` has it. */

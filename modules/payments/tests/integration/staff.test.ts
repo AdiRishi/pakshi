@@ -338,7 +338,7 @@ it("exports the whole April payout in euros including a March sale in pounds", a
             payout: april,
           },
         ];
-        return Effect.succeed({ settled, until: new Date("2027-04-02T00:00:00Z") });
+        return Effect.succeed({ settled, failed: [], until: new Date("2027-04-02T00:00:00Z") });
       },
     },
   });
@@ -370,11 +370,16 @@ it("exports the whole April payout in euros including a March sale in pounds", a
       currency: "EUR",
       received: euroMoney(5570),
       fees: euroMoney(170),
+      missing: euroMoney(0),
       count: 1,
+      unchecked: 1,
       overTime: [euroMoney(5570), euroMoney(0), euroMoney(0)],
       latest: [
         {
-          id: "PAYOUT-APRIL",
+          id: expect.any(String),
+          reference: "PAYOUT-APRIL",
+          state: "reported",
+          failedAt: null,
           provider: "pretend",
           at: april.at.getTime(),
           received: euroMoney(5570),
@@ -396,7 +401,7 @@ it("tells staff once the payouts can't be read for three days, until they can ag
       payouts: () =>
         isBroken
           ? Effect.fail(new ProviderUnclear({ message: "Not allowed.", keyRefused: false }))
-          : Effect.succeed({ settled: [], until: new Date("2027-03-20T00:00:00Z") }),
+          : Effect.succeed({ settled: [], failed: [], until: new Date("2027-03-20T00:00:00Z") }),
     },
   });
   await browserOf(site, "asha").buy({ title: "A course", amount: 5000 });

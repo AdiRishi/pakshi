@@ -50,6 +50,8 @@ const PaymentLine = Schema.Struct({
   link: Text,
   /** The last day to pay a bill of staff, such as "2027-03-04". */
   dueOn: Text,
+  /** The provider was asked for the money and hasn't said what became of it. */
+  isUnsure: Schema.Boolean,
   isTest,
 });
 export type PaymentLine = typeof PaymentLine.Type;
@@ -154,6 +156,8 @@ const Alerts = Schema.Array(
     subscription: Text,
     /** The money that should go back, for `money.refund_is_done` and `money.refund_again`. */
     refund: Text,
+    /** The payout that didn't arrive, for `money.payout`. */
+    payout: Text,
     /** A restored refund or a payment taken by hand needs staff verification instead of a retry. */
     canTryAgain: Schema.Boolean,
     /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */
@@ -177,13 +181,50 @@ export type Alerts = typeof Alerts.Type;
 export const PaymentsAsked = Schema.Struct({
   ...sortedListing,
   /** `where` goes by `at`, `standing`, and `way`, which is "online" or the way of money that staff took. */
-  show: Schema.Literals(["all", "bills", "failed", "refunded"]),
+  show: Schema.Literals([
+    "all",
+    /** Staff have to do something, or a bank has yet to say whether the money comes. */
+    "unresolved",
+    "bills",
+    "failed",
+    "refunded",
+    "disputed",
+  ]),
 });
 export const MembershipsAsked = Schema.Struct({
   ...sortedListing,
   /** `where` goes by `every` and `paidUntil`. `attention` waits for the buyer or for staff. */
   show: Schema.Literals(["attention", "running", "stopped", "over"]),
 });
+
+export const payoutStates = [
+  /** The provider says that it was paid, and nobody has looked at the bank statement. */
+  "reported",
+  /** Staff found it on the bank statement. */
+  "arrived",
+  /** Staff looked, and it isn't there. */
+  "missing",
+  /** The provider says that the bank sent it back. It counts whatever staff saw before. */
+  "failed",
+] as const;
+const PayoutLine = Schema.Struct({
+  id: Schema.String,
+  /** As the company calls it, such as "po_1RkX". */
+  reference: Schema.String,
+  /** Such as "Stripe". */
+  provider: Schema.String,
+  /** When the provider paid it out. */
+  at: Time,
+  /** When the bank sent it back. */
+  failedAt: Schema.NullOr(Time),
+  state: Schema.Literals(payoutStates),
+  /** Without the fees. */
+  received: WireMoney,
+  fees: WireMoney,
+  /** How many payments of buyers were in it. */
+  payments: Schema.Int,
+});
+export type PayoutLine = typeof PayoutLine.Type;
 
 const reading = { staff: { can: "payments.read" } } as const;
 const recording = { staff: { can: "payments.record" } } as const;
@@ -205,6 +246,64 @@ export const money = contract("money", {
       output: Schema.Struct({
         ...PaymentLine.fields,
         accountId: Text,
+        startedAt: Time,
+        paidAt: Schema.NullOr(Time),
+        /** The time of a membership that it pays for. */
+        period: Schema.NullOr(Schema.Struct({ from: Time, until: Time })),
+        /** What somebody said yes to on the payment page. `null` if nobody was there, as for a renewal. */
+        agreed: Schema.NullOr(
+          Schema.Struct({
+            at: Time,
+            by: Buyer,
+            title: Schema.String,
+            price: WireMoney,
+            firstPrice: Schema.NullOr(WireMoney),
+            every: Schema.NullOr(Subscription.fields.every),
+            /** It renews by itself with what they paid with, up to this amount. */
+            most: Schema.NullOr(WireMoney),
+          }),
+        ),
+        /** Each time that somebody or Pakshi tried to pay it, the oldest first. */
+        attempts: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            /** `scheduled`: the provider charged it by its own schedule. */
+            kind: Schema.Literals(["checkout", "charge", "scheduled"]),
+            /**
+             * `asked`: nobody knows yet whether the provider heard it. `late`: it is given up, and
+             * money can still come until `until`.
+             */
+            state: Schema.Literals(["asked", "open", "processing", "late", "paid", "failed"]),
+            /** Such as "Stripe", or `null` if staff took the money. */
+            provider: Text,
+            byHand: Schema.NullOr(Schema.Literals(ways)),
+            reference: Text,
+            amount: WireMoney,
+            startedAt: Time,
+            endedAt: Schema.NullOr(Time),
+            /** When Pakshi asks the provider again. */
+            looksAt: Schema.NullOr(Time),
+            /** The provider hasn't answered since then. */
+            silentSince: Schema.NullOr(Time),
+            until: Schema.NullOr(Time),
+          }),
+        ),
+        /** What the provider paid out of it, and what it took off for refunds. */
+        settled: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            kind: Schema.Literals(["payment", "back"]),
+            /** In the currency of the bank account. */
+            amount: WireMoney,
+            fee: WireMoney,
+            /** For `money.payout`. */
+            payout: Schema.String,
+            reference: Schema.String,
+            at: Time,
+            failedAt: Schema.NullOr(Time),
+            state: Schema.Literals(payoutStates),
+          }),
+        ),
         /** What can still go back, with the credit that it took from an older plan. */
         left: WireMoney,
         credit: WireMoney,
@@ -235,6 +334,14 @@ export const money = contract("money", {
             state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand", "won"]),
             why: Schema.String,
             at: Time,
+            /** When the money went back, as whoever sent it says. */
+            doneAt: Schema.NullOr(Time),
+            /** Who sends it, or `null` if staff do. */
+            provider: Text,
+            /** What to look for at the provider. */
+            reference: Text,
+            /** The other payment that this money was moved from or to. */
+            other: Text,
           }),
         ),
         alerts: Alerts,
@@ -362,6 +469,8 @@ export const money = contract("money", {
         ),
         /** What they said the last time. */
         place: Schema.NullOr(PlaceSchema),
+        /** Such as "Stripe", if it hasn't said whether this was paid there. Then `checked` is needed. */
+        unsureAt: Text,
       }),
       who: recording,
       reads: true,
@@ -373,6 +482,8 @@ export const money = contract("money", {
         way: Schema.Literals(ways),
         /** The day on which they got it, such as "2027-03-04", on the calendar of the site. */
         day: Schema.String,
+        /** Staff looked at the provider, which doesn't answer, and this wasn't paid there. */
+        checked: Schema.optionalKey(Schema.Boolean),
         /** What `money.prepare_record` says is missing. */
         buyer: Schema.NullOr(
           Schema.Struct({
@@ -383,6 +494,14 @@ export const money = contract("money", {
           }),
         ),
       },
+      output: Schema.Void,
+      who: recording,
+      thing: "payment",
+      waits: true,
+    }),
+    look_again: operation({
+      says: "Asks the provider now what became of a payment, which Pakshi does by itself from time to time.",
+      input: { payment: Schema.String },
       output: Schema.Void,
       who: recording,
       thing: "payment",
@@ -621,30 +740,57 @@ export const money = contract("money", {
       output: Schema.Array(
         Schema.Struct({
           currency: Schema.String,
-          /** What arrived, without the fees. */
+          /** What was paid out, without the fees. What is `missing` isn't in it. */
           received: WireMoney,
           fees: WireMoney,
+          /** What the bank sent back or staff didn't find. */
+          missing: WireMoney,
           count: Schema.Int,
-          /** What arrived in each step. */
+          /** Those that nobody has compared with the bank statement. */
+          unchecked: Schema.Int,
+          /** `received` in each step. */
           overTime: Schema.Array(WireMoney),
           /** The newest first, at most 100. */
-          latest: Schema.Array(
-            Schema.Struct({
-              /** As the company calls it, such as "po_1RkX". */
-              id: Schema.String,
-              /** Such as "Stripe". */
-              provider: Schema.String,
-              at: Time,
-              received: WireMoney,
-              fees: WireMoney,
-              /** How many payments of buyers were in it. */
-              payments: Schema.Int,
-            }),
-          ),
+          latest: Schema.Array(PayoutLine),
         }),
       ),
       who: reading,
       reads: true,
+    }),
+    payout: operation({
+      says: "One payout with the payments and refunds that were in it.",
+      input: { id: Schema.String },
+      output: Schema.Struct({
+        ...PayoutLine.fields,
+        checkedBy: Text,
+        checkedAt: Schema.NullOr(Time),
+        /** How many there are of `items`, which has at most 200. */
+        count: Schema.Int,
+        items: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            kind: Schema.Literals(["payment", "back", "other"]),
+            /** What was bought, or what the provider calls it. */
+            title: Text,
+            /** `null` if the books have no payment for it. */
+            payment: Text,
+            buyer: Schema.NullOr(Buyer),
+            /** Before the fee. Below zero for what was taken off. */
+            amount: WireMoney,
+            fee: WireMoney,
+          }),
+        ),
+        alerts: Alerts,
+      }),
+      who: reading,
+      reads: true,
+    }),
+    check_payout: operation({
+      says: "Says whether a payout is on the bank statement. No money moves.",
+      input: { payout: Schema.String, found: Schema.Boolean },
+      output: Schema.Void,
+      who: recording,
+      thing: "payout",
     }),
     export: operation({
       says: "Each payment and each refund of a time as a CSV file, for the bookkeeper, with what the bank account got for it. Tests stay out.",

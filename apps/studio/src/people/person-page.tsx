@@ -226,7 +226,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           </Notice>
         )}
         <OrdersOf person={{ id, name }} />
-        <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
+        <MoneyAbout about={{ accountId: id }} person={{ name: person.name, email }} />
         {join !== "app" && email && <MessagesFrom email={email} />}
         {collections
           .filter(({ owned, made }) => owned || (join === "app" && made === "form"))

@@ -186,11 +186,24 @@ export const en = {
   "export.paidOut": "Paid out on",
   "export.notInBooks": "Not in the books: {what}",
   "export.sum": "All of this payout",
+  "export.sentBack": "The bank sent this payout back",
   "alert.not_compared":
     "Something went wrong in Pakshi when it compared this payment with {provider}. It tries again, and all others are compared. Look at {provider} whether money of it went back, or whether the buyer objected.",
   "alert.payouts_unread":
     "Pakshi can't read what {provider} has paid out since {day}, so the bookkeeper's file doesn't have it. Check in Settings whether the key of {provider} may read payouts. Pakshi keeps trying.",
+  "alert.payout_failed":
+    "The bank sent {amount} back to {provider}, so it isn't in your account. It was {reference}, paid out on {day}.",
+  "alert.payout_seen": "{staff} had found it on the bank statement, so look there again.",
+  "alert.payout_retry":
+    "Check the bank account that {provider} pays into. The money is in your balance there until the next payout.",
+  "alert.payout_missing":
+    "{staff} didn't find {amount} on the bank statement. {provider} paid it out on {day}. Ask there about {reference}.",
+  "payout.failed": "{provider} says that the bank sent this one back, so it can't have arrived.",
+  "did.money.check_payout": "Compared {thing} with the bank statement",
+  "log.inBank": "On the bank statement",
+  "log.payout": "payout {reference} of {provider}",
   "kind.payout": "payout",
+  "kind.payoutBack": "payout sent back",
   "kind.payment": "payment",
   "kind.refund": "refund",
   "kind.other": "other",
@@ -288,6 +301,11 @@ export const en = {
   "pause.over": "It isn't paused any more.",
   "record.later": "Choose today or a day before.",
   "record.paid": "This is paid already, or the money is on its way.",
+  "record.unsure":
+    "{provider} doesn't answer, so Pakshi can't tell whether this was paid online. Try again in a few minutes, or look for the payment at {provider} first.",
+  "note.not_there":
+    "{staff} looked at {provider}, which didn't answer Pakshi, and found no payment there.",
+  "did.money.look_again": "Asked the provider about {thing}",
   "record.uncounted": "The money for this has arrived already. Pakshi still has to write it down.",
   "record.over": "Nobody can pay this any more.",
   "record.needsBuyer": "The buyer has to choose something for this membership. Send them the link.",

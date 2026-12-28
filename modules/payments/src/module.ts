@@ -87,6 +87,7 @@ import { moneyAbout } from "./staff/about.ts";
 import { findAttention, findWaiting, listAlerts, markSolved } from "./staff/alerts.ts";
 import {
   askForMoney,
+  lookAgain,
   prepareRecord,
   recordPayment,
   recordWasAMistake,
@@ -104,7 +105,7 @@ import {
   stopMembership,
 } from "./staff/memberships.ts";
 import { choosePayments, searchPayments, showPayment } from "./staff/payments.ts";
-import { showPayouts } from "./staff/payouts.ts";
+import { checkPayout, showPayout, showPayouts } from "./staff/payouts.ts";
 import { listProviders } from "./staff/providers.ts";
 import {
   prepareRefund,
@@ -114,7 +115,7 @@ import {
   refundIsDone,
   refundWasMarked,
 } from "./staff/refund.ts";
-import { paymentThing, subscriptionThing } from "./staff/things.ts";
+import { paymentThing, payoutThing, subscriptionThing } from "./staff/things.ts";
 import { cashNeverCame, takeCash } from "./starting/at-the-door.ts";
 import { remindOfBill } from "./starting/due.ts";
 import { nameOrder, preparePayment, startPayment } from "./starting/for-order.ts";
@@ -202,6 +203,7 @@ const forStudio = defineModule(money, {
     take_bill_back: takeBillBack,
     prepare_record: prepareRecord,
     record: recordPayment,
+    look_again: lookAgain,
     was_a_mistake: recordWasAMistake,
     prepare_refund: prepareRefund,
     refund: refundByStaff,
@@ -218,6 +220,8 @@ const forStudio = defineModule(money, {
     solved: markSolved,
     providers: () => listProviders,
     payouts: showPayouts,
+    payout: showPayout,
+    check_payout: checkPayout,
     export: exportPayments,
   },
 });
@@ -259,7 +263,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       subscriptions: listSubscriptions,
       cancel,
     },
-    things: { payment: paymentThing, subscription: subscriptionThing },
+    things: { payment: paymentThing, subscription: subscriptionThing, payout: payoutThing },
     jobs: [
       doing(settleJob, ({ id }) => Effect.asVoid(settle(id, { scheduled: true }))),
       doing(scheduleJob, ({ id }) => reconcileSchedule(id)),

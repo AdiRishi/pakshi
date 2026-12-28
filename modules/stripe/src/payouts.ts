@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/values";
 import { ProviderUnclear, type Payouts, type Settled } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -5,10 +6,12 @@ import * as Stream from "effect/Stream";
 
 import type { StripeApi } from "./api.ts";
 import { ours } from "./currencies.ts";
-import { BalanceTransaction, Payout } from "./objects.ts";
+import { BalanceTransaction, FailedPayout, Payout } from "./objects.ts";
 
 /** Each payout is a question of its own, so one run asks about so many, or more to get any further. */
 const mostAtOnce = 10;
+/** Stripe says that a bank has five working days to send a payout back, and some take longer. */
+const failsWithin = 30 * day;
 
 function settledIn(
   { id: payout, arrival_date }: typeof Payout.Type,
@@ -77,8 +80,20 @@ export const payouts = (api: StripeApi) =>
           Stream.runCollect,
         ),
     );
+    const failed = yield* Stream.runCollect(
+      api.list("payouts", FailedPayout, {
+        status: "failed",
+        "arrival_date[gte]": Math.floor((since.getTime() - failsWithin) / 1000),
+        "expand[]": "data.failure_balance_transaction",
+      }),
+    );
     return {
       settled: settled.flat(),
+      failed: failed.map(({ id, failure_message, failure_balance_transaction: back }) => ({
+        id,
+        at: back ? new Date(back.created * 1000) : null,
+        said: failure_message ?? null,
+      })),
       until: new Date(next.length < automatic.length ? last * 1000 : now),
     } satisfies Payouts;
   });
