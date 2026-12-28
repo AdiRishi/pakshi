@@ -247,7 +247,8 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     postcode: partOf("postcode"),
     withheld: answers.has("withheld"),
   };
-  const again = { ...(typed !== null && { email: typed }), place };
+  const mandateMethod = partOf("mandateMethod");
+  const again = { ...(typed !== null && { email: typed }), place, mandateMethod };
   const missing = yield* missingOf(buyer.payment);
   const { buyerName, buyerPlace } = buyer.payment;
   const said = missing
@@ -267,7 +268,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   const confirmed = yield* confirm(buyer.payment, {
     at: Number.isSafeInteger(at) ? at : 0,
     seen: textIn(answers, "seen"),
-    mandateMethod: textIn(answers, "mandateMethod"),
+    mandateMethod,
     payer: {
       ...payer,
       email: buyer.payment.buyerEmail === null ? typed : payer.email,

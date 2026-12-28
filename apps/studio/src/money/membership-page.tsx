@@ -1,5 +1,18 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { Facts, Loaded, Section, TextLink, useUi } from "@repo/ui";
+import {
+  Facts,
+  Figure,
+  Figures,
+  LinkList,
+  Loaded,
+  NextStep,
+  Notice,
+  Section,
+  TextLink,
+  toast,
+  useFormat,
+  useUi,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { CircleStop } from "lucide-react";
@@ -20,8 +33,8 @@ import { useClock, useSite } from "../shell/site.ts";
 import { OwnAlerts } from "./alerts.tsx";
 import { Buyer } from "./buyer.tsx";
 import type { Membership } from "./data.ts";
-import { PaymentLines } from "./lines.tsx";
-import { MembershipMark } from "./marks.tsx";
+import { MembershipMark, PaymentMark } from "./marks.tsx";
+import { words as ofMemberships } from "./membership-words.ts";
 import { useBuyerName, useMoney, useNames } from "./names.ts";
 import { usePausing } from "./pausing/use-pausing.tsx";
 import { StopMembership } from "./stop.tsx";
@@ -54,19 +67,21 @@ export function MembershipPage() {
 }
 
 function OneMembership({ membership }: { membership: Membership }) {
-  const { id, title, buyer, amount, every, state, card, record, parts, replacedBy } = membership;
+  const { id, title, buyer, amount, every, state, record, parts, replacedBy, card } = membership;
   const names = usePageNames();
   const text = useWords(words);
+  const own = useWords(ofMemberships);
   const { language } = useUi();
+  const days = useDays();
   const money = useMoney();
   const name = useBuyerName()(buyer);
   const back = useBack();
-  const next = useNext(membership);
   const { titles, opened } = useNames(record ? [record] : [], membership.opens);
   const canStop = useCan()("payments.record") && state !== "over";
   const [isStopping, setIsStopping] = useState(false);
   const pausing = usePausing(membership);
   const history = useHistoryOf({ kind: "subscription", collection: null, id, name: title });
+  const { consent, provider, renewal } = membership;
   return (
     <Page
       title={title}
@@ -86,47 +101,71 @@ function OneMembership({ membership }: { membership: Membership }) {
       }
       more={[pausing.actions, history]}
       aside={
-        <Section title={text.details}>
-          <Facts
-            items={[
-              [text.who, <Buyer key="buyer" {...membership} />],
-              [text.comesNext, next],
-              [text.parts, parts && text.partsOf(parts.paid, parts.of)],
-              [
-                text.replaced,
-                replacedBy !== null && (
-                  <TextLink
-                    link={<Link to="/payments/memberships/$id" params={{ id: replacedBy }} />}
-                  >
-                    {text.seeIt}
-                  </TextLink>
-                ),
-              ],
-              [text.card, canStop && state !== "held" && (card ?? text.noCard)],
-              [
-                text.for,
-                record && (
-                  <Reference collection={record.collection} id={record.id} titles={titles} />
-                ),
-              ],
-              [text.opens, opened.length > 0 && new Intl.ListFormat(language).format(opened)],
-            ]}
-          />
-        </Section>
+        <>
+          <Section title={own.buyer}>
+            <Buyer {...membership} />
+          </Section>
+          <Section title={own.agreement}>
+            <Facts
+              items={[
+                [own.renews, state !== "over" && own.renewal[renewal](provider ?? "Pakshi")],
+                [own.paysWith, card],
+                [
+                  own.allowed,
+                  consent && own.allowedUpTo(money(consent.most), days.format(consent.at)),
+                ],
+                [text.parts, parts && text.partsOf(parts.paid, parts.of)],
+                [
+                  text.replaced,
+                  replacedBy !== null && (
+                    <TextLink
+                      link={<Link to="/payments/memberships/$id" params={{ id: replacedBy }} />}
+                    >
+                      {text.seeIt}
+                    </TextLink>
+                  ),
+                ],
+                [
+                  text.for,
+                  record && (
+                    <Reference collection={record.collection} id={record.id} titles={titles} />
+                  ),
+                ],
+                [text.opens, opened.length > 0 && new Intl.ListFormat(language).format(opened)],
+              ]}
+            />
+          </Section>
+        </>
       }
     >
-      <OwnAlerts alerts={membership.alerts} />
+      <OwnAlerts alerts={membership.alerts.filter(({ payment }) => payment === null)} />
+      {membership.alerts.map(
+        ({ about, words: says, payment }) =>
+          payment !== null && (
+            <Notice
+              key={about}
+              tone="waiting"
+              actions={[
+                {
+                  label: own.seePayment,
+                  link: <Link to="/payments/$id" params={{ id: payment }} />,
+                },
+              ]}
+            >
+              <span className="wrap-anywhere">{says}</span>
+            </Notice>
+          ),
+      )}
+      <Next membership={membership} />
+      <Glance membership={membership} />
       <Section title={names.payments}>
         {membership.payments.length ? (
-          <PaymentLines label={names.payments} payments={membership.payments} />
+          <Periods label={names.payments} payments={membership.payments} />
         ) : (
           <p className="text-muted-foreground">{text.noPayments}</p>
         )}
       </Section>
-      <Story
-        story={membership.story}
-        about={{ kind: "subscription", collection: null, id: membership.id }}
-      />
+      <Story story={membership.story} about={{ kind: "subscription", collection: null, id }} />
       {pausing.dialog}
       {isStopping && (
         <StopMembership membership={membership} onClose={() => setIsStopping(false)} />
@@ -135,21 +174,106 @@ function OneMembership({ membership }: { membership: Membership }) {
   );
 }
 
-/** What Pakshi does by itself from here. */
-function useNext({ next, state, amount, card }: Membership) {
-  const text = useWords(words);
+/** Writes a day without its weekday, on the clock of the site. */
+function useDays() {
+  const { locale, timeZone } = useClock();
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone });
+}
+
+/** What happens from here, and whose turn it is. */
+function Next({ membership }: { membership: Membership }) {
+  const { next, state, amount, card, provider, paidUntil, payments } = membership;
+  const own = useWords(ofMemberships);
   const clock = useClock();
   const money = useMoney();
   const now = useNow();
+  const { texts } = useUi();
   if (!next) return null;
-  const isFailing = state === "failing";
-  const says = {
-    go_on: text.next.go_on,
-    warn: text.next.warn,
-    charge: isFailing ? text.next.chargeAgain : text.next.charge,
-    remind: text.next.remind,
-    end: isFailing ? text.next.endFailing : text.next.end,
-    start: text.next.start,
-  }[next.what];
-  return says(nameDay(Math.max(next.at, now), clock), money(amount), card ?? "");
+  const { title, text } = own.next[next.what];
+  const known = {
+    amount: money(amount),
+    provider: provider ?? "Pakshi",
+    card: card ?? "",
+    when: nameDay(Math.max(next.at ?? paidUntil, now), clock),
+    paidUntil: nameDay(paidUntil, clock),
+    isFailing: state === "failing",
+    isOver: state === "over",
+  };
+  const link = payments.find((payment) => payment.link !== null)?.link;
+  return (
+    <NextStep
+      title={title(known)}
+      action={
+        link
+          ? {
+              label: own.copyLink,
+              onAction: async () => {
+                await navigator.clipboard.writeText(link);
+                toast.success(texts.copied);
+              },
+            }
+          : undefined
+      }
+    >
+      {text(known)}
+    </NextStep>
+  );
+}
+
+/** The two dates that people mix up: how long it is paid, and how long it is open. */
+function Glance({ membership }: { membership: Membership }) {
+  const { paidUntil, access, state } = membership;
+  const own = useWords(ofMemberships);
+  const days = useDays();
+  const day = (at: number) => days.format(at);
+  const says = own.accessOf;
+  return (
+    <Figures>
+      {state !== "paid_up" && <Figure label={own.paidUntil} value={day(paidUntil)} />}
+      {access && access.state === "open" && (
+        <Figure label={own.access} value={access.until === null ? says.open : day(access.until)}>
+          {access.until !== null && (
+            <p className="text-muted-foreground">
+              {access.unlessPaid ? says.unlessPaid : says.thenCloses}
+            </p>
+          )}
+        </Figure>
+      )}
+      {access && access.state !== "open" && (
+        <Figure label={own.access} value={access.state === "not_yet" ? says.notYet : says.closed}>
+          {access.until !== null && (
+            <p className="text-muted-foreground">
+              {(access.state === "closed" ? says.since : says.opens)(day(access.until))}
+            </p>
+          )}
+        </Figure>
+      )}
+    </Figures>
+  );
+}
+
+/** Its payments, each with the time that it pays for. */
+function Periods({ label, payments }: { label: string; payments: Membership["payments"] }) {
+  const money = useMoney();
+  const { moment } = useFormat();
+  const days = useDays();
+  return (
+    <LinkList
+      label={label}
+      rows={payments.map((payment) => ({
+        id: payment.id,
+        label: payment.period
+          ? days.formatRange(payment.period.from, payment.period.until)
+          : payment.title,
+        link: <Link to="/payments/$id" params={{ id: payment.id }} />,
+        detail: (
+          <span className="flex flex-wrap gap-x-3">
+            <PaymentMark payment={payment} />
+            {moment(payment.at)}
+          </span>
+        ),
+        end: money(payment.amount),
+      }))}
+    />
+  );
 }

@@ -1,4 +1,5 @@
 import { day, dayOf, isDay } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
 import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import { Call, isOneOf, staffRefusal, transaction } from "@repo/module/runtime";
@@ -6,11 +7,10 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { recordOf } from "../books/rows.ts";
+import { dealOf, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import type { MembershipsAsked, money } from "../contract/staff.ts";
-import { knownRenewal, stepOf } from "../renewing/calendar.ts";
 import { cancelRenewal, endAtOnce } from "../renewing/cancel.ts";
-import { goOn, pausePlan } from "../renewing/pause.ts";
+import { canPause, goOn, pausePlan } from "../renewing/pause.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
@@ -28,16 +28,18 @@ import { membershipsTable } from "./lists.ts";
 import { missing } from "./payments.ts";
 
 /** All of them, for whoever chooses many. */
-export const chooseMemberships = Effect.fnUntraced(function* (
-  asked: typeof MembershipsAsked.Type,
-  holds: typeof heldMemberships = heldMemberships,
-) {
+export const chooseMemberships = Effect.fnUntraced(function* (asked: typeof MembershipsAsked.Type) {
   const { sql } = yield* Books;
-  const held = sql`(paused = 0 AND paused_until IS NULL AND ${yield* holds})`;
+  const held = sql`(paused = 0 AND paused_until IS NULL AND ${yield* heldMemberships})`;
   const shown = {
+    attention: sql`(EXISTS (SELECT 1 FROM payments_attention a
+        LEFT JOIN payments p ON p.id = a.payment_id
+        WHERE a.solved_at IS NULL
+          AND payments_subscriptions.id IN (a.subscription_id, p.subscription_id))
+      OR (state IN ('active', 'waiting') AND replaced_by IS NULL AND (paused = 1
+        OR (renews = 1 AND (failed_at IS NOT NULL OR owed_since IS NOT NULL OR reminders > 0
+          OR ${held})))))`,
     running: sql`state IN ('active', 'waiting')`,
-    failing: sql`failed_at IS NOT NULL AND state = 'active' AND renews = 1
-      AND replaced_by IS NULL AND NOT ${held}`,
     stopped: sql`state = 'active' AND (times IS NULL OR times_paid < times)
       AND (renews = 0 OR replaced_by IS NOT NULL OR ${held})`,
     over: sql`state IN ('ended', 'replaced')`,
@@ -56,11 +58,35 @@ export const searchMemberships = Effect.fnUntraced(function* (
 ) {
   const { sql, subscriptions } = yield* Books;
   const { search, show, where = {} } = asked;
-  const holds = yield* Effect.cached(heldMemberships);
-  const chosen = yield* chooseMemberships(asked, holds);
+  const chosen = yield* chooseMemberships(asked);
   const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
   const rows = inOrderOf(ids, yield* subscriptions.find(isOneOf(sql, "id", ids)));
-  return { items: yield* membershipLines(rows, holds), nextCursor, total, seen };
+  return { items: yield* membershipLines(rows), nextCursor, total, seen };
+});
+
+/** What the buyer agreed to when they gave the card or the account that is charged now. */
+const consentTo = Effect.fnUntraced(function* ({ approvedBy }: Subscription) {
+  const attempt = yield* (yield* Books).attempts.one(approvedBy);
+  const agreement = attempt?.asked && "agreement" in attempt.asked ? attempt.asked.agreement : null;
+  if (!attempt || !agreement) return null;
+  const { minorUnits, currency } = agreement.most;
+  return { at: attempt.paidAt ?? attempt.createdAt, most: wireMoney(minorUnits, currency) };
+});
+
+/** Which time each payment pays for. */
+const periodsOf = Effect.fnUntraced(function* (payments: readonly Payment[]) {
+  const { sql, attempts } = yield* Books;
+  const ids = payments.flatMap(({ paidBy }) => paidBy ?? []);
+  const paying = new Map(
+    (yield* attempts.find(isOneOf(sql, "id", ids))).map((attempt) => [attempt.id, attempt]),
+  );
+  return new Map(
+    payments.flatMap((payment) => {
+      const attempt = paying.get(payment.paidBy ?? "");
+      const deal = attempt ? dealOf(payment, attempt) : payment.deal;
+      return deal ? [[payment.id, { from: deal.starts, until: deal.until }] as const] : [];
+    }),
+  );
 });
 
 export const showMembership = Effect.fnUntraced(function* ({
@@ -69,27 +95,26 @@ export const showMembership = Effect.fnUntraced(function* ({
   const { sql, payments, subscriptions } = yield* Books;
   const one = yield* subscriptions.one(id);
   if (!one) return yield* missing();
-  const isOver = one.state === "ended" || one.state === "replaced";
-  const { madeRecord, opens, replacedBy } = one;
-  // Without the keys of the provider nobody is charged, and the clock looks again.
-  const renewal = yield* knownRenewal(one);
+  const line = yield* membershipLine(one);
+  const chargesItself = ["automatic", "provider", "enrolling"].includes(line.renewal);
+  const paid = (yield* payments.find(sql`subscription_id = ${id}`)).toReversed();
+  const periods = yield* periodsOf(paid);
   return {
-    ...membershipLine(one, renewal.kind === "held"),
+    ...line,
     accountId: yield* accountOfBuyer(one),
-    renewal: renewal.kind,
-    card:
-      renewal.kind === "automatic" || renewal.kind === "provider"
-        ? (one.method?.label ?? null)
-        : null,
+    card: chargesItself ? (one.method?.label ?? null) : null,
+    consent: chargesItself ? yield* consentTo(one) : null,
     record: recordOf(one),
-    madeRecord,
-    opens,
-    next: isOver ? null : stepOf(one, renewal),
-    replacedBy,
-    payments: yield* paymentLines(
-      (yield* payments.find(sql`subscription_id = ${id}`)).toReversed(),
-    ),
-    alerts: yield* alertsAbout(sql`a.subscription_id = ${id}`),
+    madeRecord: one.madeRecord,
+    opens: one.opens,
+    canPause: line.state === "active" && (yield* canPause(one, yield* Clock.currentTimeMillis)),
+    replacedBy: one.replacedBy,
+    payments: (yield* paymentLines(paid)).map((payment) => ({
+      ...payment,
+      period: periods.get(payment.id) ?? null,
+    })),
+    // Staff decide about disputed money on the page of its payment.
+    alerts: yield* alertsAbout(sql`${id} IN (a.subscription_id, p.subscription_id)`),
     story: yield* storyOf(sql`subscription_id = ${id}`),
   };
 });

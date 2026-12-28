@@ -3,20 +3,21 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
+import * as Struct from "effect/Struct";
 
-import { Charge, Checkout, Refund, type PretendBank } from "./bank.ts";
+import { Charge, Checkout, Refund, Schedule, type PretendBank } from "./bank.ts";
 
 export const address = "https://bank.invalid/";
 export const secret = "pretend";
 
-const { id, minorUnits, currency, title, returnUrl, email, expiresAt, saves, quotedAt } =
-  Checkout.fields;
+const { id, minorUnits, currency } = Checkout.fields;
 const NewCheckout = Schema.fromJsonString(
-  Schema.Struct({ id, minorUnits, currency, title, returnUrl, email, expiresAt, saves, quotedAt }),
+  Checkout.mapFields(Struct.omit(["madeAt", "closed", "paidAt", "arrivesAt", "bounces"])),
 );
 const NewCharge = Schema.fromJsonString(
   Schema.Struct({ id, minorUnits, currency, method: Charge.fields.method }),
 );
+const NewSchedule = Schema.fromJsonString(Schedule.mapFields(Struct.omit(["stopped"])));
 const NewRefund = Schema.fromJsonString(
   Schema.Struct({ id, payment: Refund.fields.payment, minorUnits, currency }),
 );
@@ -61,6 +62,30 @@ export const answer = Effect.fn("PretendBank.answer")(function* (
     }
     case "GET charges":
       return Response.json(yield* bank.findCharge(first));
+    case "POST schedules": {
+      if (second === "stop") yield* bank.stopSchedule(first);
+      else yield* bank.openSchedule({ ...(yield* read(NewSchedule)), stopped: false });
+      return Response.json({});
+    }
+    // Nothing happens by itself here, so a period is charged when somebody asks after its beginning.
+    case "GET schedules": {
+      const schedule = yield* bank.findSchedule(first);
+      if (!schedule) return Response.json(null);
+      const due = Number(second);
+      const charge = `${first}.${due}`;
+      if (!schedule.stopped && due >= schedule.firstDue && due <= now)
+        yield* bank.makeCharge({
+          id: charge,
+          minorUnits: schedule.minorUnits,
+          currency: schedule.currency,
+          method: schedule.method,
+          madeAt: now,
+          arrivesAt: now + mood.chargeDays * day,
+          outcome: mood.charges,
+          scheduled: true,
+        });
+      return Response.json({ schedule, charge: yield* bank.findCharge(charge) });
+    }
     case "POST refunds": {
       const asked = yield* read(NewRefund);
       if (mood.refunds === "refused") return no("This card is closed.");

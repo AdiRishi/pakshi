@@ -18,6 +18,11 @@ export const mfe = translation<typeof en>()({
     "Apre sa {amount} {every}, apartir {day}, ziska ki ou aret li. Ou kapav aret li ninport kan avek lien ki dan ou resi.",
   afterByLink:
     "Apre sa {amount} {every}, apartir {day}. Nou pou avoy ou enn lien par imel sak fwa, ek nou pa pran nanye san ou dakor.",
+  mandateAsk: "Kouma ou anvi peye sak fwa?",
+  mandate_card: "Par kart",
+  mandate_upi: "Par UPI",
+  mandate:
+    "Ou labank pou demann ou lotorizasion pou ki sa sit-la kapav pran ziska {amount} sak fwa, pou {years} an maximum. Li fini kan ou aret labonnman-la.",
   once_week:
     "Sa pey enn semenn. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin semenn.",
   once_week_for:
@@ -110,6 +115,7 @@ export const mfe = translation<typeof en>()({
   starts: "Li koumanse le {day}.",
   paused: "Pou lemoman nou pa pe pran nanye pou sa.",
   renews: "Nou pou pran {amount} le {day} avek {card}.",
+  triesAgain: "Nou pou sey {card} ankor dan bann prosin zour.",
   renewsByLink: "Prosin peyman {amount} bizin peye le {day}. Nou pou avoy ou enn lien par imel.",
   off: "Li fini le {day}. Nou pa pou pran nanye ankor.",
   failed: "Dernie peyman-la pa finn marse.",
@@ -122,11 +128,14 @@ export const mfe = translation<typeof en>()({
   keep: "Gard li finalman",
   enrolling: "Fourniser peyman bizin ankor konfirme ki renouvleman pou otomatik.",
   stopping: "Fourniser peyman bizin ankor konfirme ki li finn anil renouvleman.",
+  stopAsked:
+    "Li pa pou renouvle, ek li fini le {day}. Nou pe atann ki konpagni peyman konfirme sa. Si enn peyman pase kanmem, ou gagn ou larzan back.",
   held: "Renouvleman otomatik an atant. Zis dimounn ki finn aste kapav donn so lakor pou prosin peyman.",
   authorize: "Otorize pou renouvle otomatikman pou {amount} {every}",
   card: "Servi enn lot kart",
-  cardOnce: "Servi enn lot kart prosin fwa",
-  cardOnceWhy: "Nou pou avoy ou enn lien par imel pou prosin peyman, ek laba ou swazir kart-la.",
+  cardOnce: "Pey enn lot fason prosin fwa",
+  cardOnceWhy:
+    "Nou pou avoy ou enn lien par imel pou prosin peyman, ek laba ou swazir kouma ou pou peye.",
   cardSaved: "Ou kart finn sanze.",
   onBreak: "Li an poz ziska {day}. Nou pa pou pran nanye avan sa.",
   stopped: "Li pa pou renouvle.",
@@ -161,7 +170,7 @@ export const mfe = translation<typeof en>()({
   "mail.due": "Pou peye",
   "mail.goesBack": "Pe retourn kot ou",
   "mail.takenBack": "Ou labank finn repran",
-  "mail.manage": "Aret li, ouswa sanz ou kart",
+  "mail.manage": "Get li, ouswa aret li",
   "mail.startsHeading": "Li koumanse le {day}",
   "mail.backHeading": "Ou larzan pe retourne",
   "mail.disputedHeading": "Ou labank finn repran larzan-la",

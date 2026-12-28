@@ -6,6 +6,7 @@ import { nameDay } from "../format/dates.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import { refreshShopAndMoney, type Membership } from "./data.ts";
+import { words as ofMemberships } from "./membership-words.ts";
 import { useNames } from "./names.ts";
 import { words } from "./words.ts";
 
@@ -18,17 +19,20 @@ interface StopMembershipProps {
 export function StopMembership({ membership, onClose }: StopMembershipProps) {
   const text = useWords(words);
   const client = useQueryClient();
-  const { id, title, state, record, madeRecord, at } = membership;
+  const own = useWords(ofMemberships);
+  const { id, title, state, record, madeRecord, paidUntil, renewal, provider } = membership;
   const { titleOf, labelOf } = useNames(record ? [record] : [], null);
-  const lastDay = nameDay(at, useClock());
+  const lastDay = nameDay(paidUntil, useClock());
   // The others end by themselves, or nothing is paid any more.
-  const canWait = state === "active" || state === "waiting" || state === "held";
+  const canWait = ["active", "waiting", "held", "on_a_break"].includes(state);
+  const asksProvider = provider !== null && (renewal === "provider" || renewal === "enrolling");
   const form = useForm<{ when: "end" | "now" | null }>({
     saved: { when: canWait ? "end" : "now" },
     required: ["when"],
     save: async ({ when }) => {
       await api.call("money.stop", { membership: id, now: when === "now" });
-      toast.success(when === "now" ? text.ended : text.stopped(lastDay));
+      const later = asksProvider ? own.asked(provider, lastDay) : text.stopped(lastDay);
+      toast.success(when === "now" ? text.ended : later);
       onClose();
       await refreshShopAndMoney(client);
     },
@@ -50,7 +54,10 @@ export function StopMembership({ membership, onClose }: StopMembershipProps) {
       form={form}
       title={text.stopTitle(title)}
       submit={text.stopConfirm}
-      needsPerson={{ kind: "stop", consequence: text.stopWhy }}
+      needsPerson={{
+        kind: "stop",
+        consequence: asksProvider ? own.providerEnds(provider) : text.stopWhy,
+      }}
     >
       <RadioField
         label={text.whenEnds}

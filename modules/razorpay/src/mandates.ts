@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import type { RazorpayApi } from "./api.ts";
 import { type Payment, Token, TokenIds } from "./objects.ts";
 
+export const mandateYears = 10;
+
 /**
  * A mandate belongs to a customer. The first payment is in the reference because it knows the phone
  * number, which Pakshi doesn't keep and every later charge must name.

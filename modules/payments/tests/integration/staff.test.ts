@@ -423,12 +423,16 @@ it("shows the paid end of a held renewal on the membership and the buyer's accou
   const held = { id: plan.id, state: "held", at };
   const list = await site.staff("money.memberships", { ...all, show: "running" });
   expect(list.items).toMatchObject([held]);
-  const ending = await site.staff("money.memberships", { ...all, show: "stopped" });
-  expect(ending.items).toMatchObject([held]);
+  for (const show of ["stopped", "attention"] as const) {
+    const { items } = await site.staff("money.memberships", { ...all, show });
+    expect(items).toMatchObject([held]);
+  }
   expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
     ...held,
-    next: { what: "end", at },
+    next: { what: "approve", at, by: "buyer" },
+    access: { state: "open", until: at, unlessPaid: false },
     card: null,
+    consent: null,
   });
   expect(await site.staff("money.about", { about: { accountId: "asha" } })).toMatchObject({
     memberships: [held],

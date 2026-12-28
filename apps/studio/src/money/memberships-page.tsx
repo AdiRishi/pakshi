@@ -2,14 +2,16 @@ import { DataTable, Page, type Column } from "@repo/ui";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 
 import { api } from "../api.ts";
+import { nameDay } from "../format/dates.ts";
 import { useWords } from "../i18n/words.ts";
 import { usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
 import { TeamViews } from "../lists/team-views.tsx";
-import { useSite } from "../shell/site.ts";
+import { useClock, useSite } from "../shell/site.ts";
 import type { MembershipLine } from "./data.ts";
 import { useManyMemberships } from "./many.ts";
 import { MembershipMark } from "./marks.tsx";
+import { words as ofMemberships } from "./membership-words.ts";
 import { useBuyerName, useMoney } from "./names.ts";
 import { MoneyTabs } from "./tabs.tsx";
 import { useMoneyList } from "./use-list.ts";
@@ -28,22 +30,37 @@ export function MembershipsPage() {
 
 function Memberships({ team }: { team: TeamViews }) {
   const text = useWords(words);
+  const own = useWords(ofMemberships);
+  const clock = useClock();
   const money = useMoney();
   const nameOf = useBuyerName();
   const navigate = useNavigate();
   const { any } = usePeriods();
   const canSort = useSite().currencies.length === 1;
   const columns: readonly Column<MembershipLine>[] = [
-    { name: "title", label: text.what, isText: true, cell: ({ title }) => title },
+    { name: "title", label: own.plan, isText: true, cell: ({ title }) => title },
     {
       name: "state",
-      label: text.comesNext,
+      label: own.status,
       onPhone: "below",
       cell: (membership) => <MembershipMark membership={membership} />,
     },
     {
+      name: "turn",
+      label: own.turn,
+      onPhone: "below",
+      cell: ({ next, provider, state }) =>
+        next ? own.turns[next.what](provider ?? "", state === "failing") : own.nobody,
+    },
+    {
+      name: "paidUntil",
+      label: own.paidUntil,
+      onPhone: "hidden",
+      cell: ({ paidUntil }) => nameDay(paidUntil, clock),
+    },
+    {
       name: "amount",
-      label: text.price,
+      label: own.price,
       isNumber: true,
       isSortable: canSort,
       onPhone: "beside",
@@ -51,15 +68,25 @@ function Memberships({ team }: { team: TeamViews }) {
     },
   ];
   const search = getRouteApi("/studio/payments/memberships").useSearch();
-  const list = <const Show extends keyof typeof text.membershipLists>(show: Show) => ({
+  const list = <const Show extends keyof typeof own.lists>(show: Show) => ({
     id: show,
     show,
-    name: text.membershipLists[show],
+    name: own.lists[show],
     view: {},
   });
   const { table, known, show, asked } = useMoneyList({
     team,
-    lists: [list("running"), list("failing"), list("stopped"), list("over")],
+    lists: [
+      {
+        ...list("attention"),
+        empty: { title: own.nobodyWaits, text: own.nobodyWaitsWhy },
+      },
+      list("running"),
+      list("stopped"),
+      list("over"),
+    ],
+    opens: "running",
+    everything: "running",
     filters: [
       {
         name: "every",
@@ -72,7 +99,7 @@ function Memberships({ team }: { team: TeamViews }) {
           { value: "year", label: text.perYear },
         ],
       },
-      { name: "paidUntil", label: text.paidUntil, kind: "days", presets: any },
+      { name: "paidUntil", label: own.paidUntil, kind: "days", presets: any },
     ],
     fields: {
       every: { kind: "select", options: ["week", "month", "quarter", "year"] },
@@ -92,7 +119,7 @@ function Memberships({ team }: { team: TeamViews }) {
         label={text.memberships}
         title={{
           name: "buyer",
-          label: text.who,
+          label: own.buyer,
           textOf: ({ buyer }) => nameOf(buyer),
           saysMore: ({ title, amount }) => [title, money(amount)].join(", "),
           linkTo: ({ id }) => <Link to="/payments/memberships/$id" params={{ id }} />,

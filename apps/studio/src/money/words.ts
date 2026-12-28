@@ -4,32 +4,17 @@ import { words as ofLists } from "../lists/words.ts";
 import type { Membership } from "./data.ts";
 
 type State = Readonly<Record<Membership["state"], (when: string) => string>>;
-type Next = "go_on" | "warn" | "charge" | "chargeAgain" | "remind" | "end" | "endFailing" | "start";
-/** What Pakshi does next, and what it takes from which card. */
-type SayNext = (when: string, amount: string, card: string) => string;
-
 const states: State = {
   waiting: (when) => `Starts: ${when}`,
   active: (when) => `Renews: ${when}`,
-  held: (when) => `Renewal on hold. Paid until ${when}`,
-  failing: (when) => `Payment failed. Ends unless paid: ${when}`,
+  held: (when) => `On hold. Paid until ${when}`,
+  failing: (when) => `Payment failed. Ends: ${when}`,
   paused: () => "Waits for your decision",
   on_a_break: (when) => `Paused until ${when}`,
   paid_up: () => "All paid",
   stopped: (when) => `Ends: ${when}`,
   over: (when) => `Ended: ${when}`,
 };
-const next: Readonly<Record<Next, SayNext>> = {
-  charge: (when, amount, card) => `${amount} is charged to ${card}: ${when}`,
-  chargeAgain: (when, _, card) => `The card failed. Pakshi tries ${card} again: ${when}`,
-  go_on: (when) => `The pause is over: ${when}`,
-  warn: (when, amount) => `They get an email that ${amount} will be charged: ${when}`,
-  remind: (when, amount) => `They get a link to pay ${amount}: ${when}`,
-  end: (when) => `It ends: ${when}`,
-  endFailing: (when) => `It ends if nobody pays: ${when}`,
-  start: (when) => `It starts: ${when}`,
-};
-
 export const words = inLanguages({
   en: {
     payouts: {
@@ -64,7 +49,6 @@ export const words = inLanguages({
     perMonth: "Every month",
     perQuarter: "Every three months",
     perYear: "Every year",
-    paidUntil: "Paid until",
     state: "Status",
     when: "When",
     unknown: "No name yet",
@@ -222,31 +206,21 @@ export const words = inLanguages({
       "This needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
     stepAction: "Set it up",
 
-    memberships: "Memberships",
-    membershipsNone: "Nobody has a membership",
+    memberships: "Subscriptions",
+    membershipsNone: "Nobody has a subscription",
     membershipsNoneWhy: "When somebody buys something that renews, it shows up here.",
     searchMemberships: "Search by name, email or title",
-    membershipLists: {
-      running: "Running",
-      failing: "Payment failed",
-      stopped: "Ending",
-      over: "Over",
-    },
     every: {
       week: (amount: string) => `${amount} a week`,
       month: (amount: string) => `${amount} a month`,
       quarter: (amount: string) => `${amount} every three months`,
       year: (amount: string) => `${amount} a year`,
     },
-    price: "Price",
     parts: "Parts paid",
     partsOf: (paid: number, of: number) => `${paid} of ${of}`,
     membershipState: states,
-    next,
-    replaced: "Another membership takes its place",
+    replaced: "Another subscription takes its place",
     seeIt: "See it",
-    card: "Card",
-    noCard: "None. They pay each time with a link.",
     for: "For",
     noPayments: "Nothing was paid yet.",
     stop: "End it…",
@@ -263,7 +237,7 @@ export const words = inLanguages({
       "They lose at once what they paid for, and no money goes back. You can refund the last payment of each on its own page.",
     whenEnds: "When?",
     atEnd: "When what is paid is over",
-    atEndHint: (when: string) => `${when}. It doesn't renew.`,
+    atEndHint: (when: string) => `${when}. Nothing more is charged, and they keep it until then.`,
     now: "Now",
     nowHint: "They lose it at once.",
     nowHintRecord: (title: string, list: string) =>
@@ -326,7 +300,6 @@ export const words = inLanguages({
     perMonth: "Chaque mois",
     perQuarter: "Tous les trois mois",
     perYear: "Chaque année",
-    paidUntil: "Payé jusqu'au",
     state: "État",
     when: "Date",
     unknown: "Pas encore de nom",
@@ -487,46 +460,27 @@ export const words = inLanguages({
     membershipsNone: "Personne n'a d'abonnement",
     membershipsNoneWhy: "Les achats qui se renouvellent s'affichent ici.",
     searchMemberships: "Rechercher par nom, e-mail ou titre",
-    membershipLists: {
-      running: "En cours",
-      failing: "Paiement échoué",
-      stopped: "Bientôt finis",
-      over: "Terminés",
-    },
     every: {
       week: (amount) => `${amount} par semaine`,
       month: (amount) => `${amount} par mois`,
       quarter: (amount) => `${amount} tous les trois mois`,
       year: (amount) => `${amount} par an`,
     },
-    price: "Prix",
     parts: "Parts payées",
     partsOf: (paid, of) => `${paid} sur ${of}`,
     membershipState: {
       waiting: (when) => `Début : ${when}`,
       active: (when) => `Renouvellement : ${when}`,
-      held: (when) => `Renouvellement suspendu. Payé jusqu’au ${when}`,
-      failing: (when) => `Paiement échoué. Fin sans paiement : ${when}`,
+      held: (when) => `Suspendu. Payé jusqu’au ${when}`,
+      failing: (when) => `Paiement échoué. Fin : ${when}`,
       paused: () => "Attend votre décision",
       on_a_break: (when) => `En pause jusqu'au ${when}`,
       paid_up: () => "Tout est payé",
       stopped: (when) => `Fin : ${when}`,
       over: (when) => `Terminé : ${when}`,
     },
-    next: {
-      charge: (when, amount, card) => `${amount} débités sur ${card} : ${when}`,
-      chargeAgain: (when, _, card) => `La carte n'a pas marché. Pakshi réessaie ${card} : ${when}`,
-      go_on: (when) => `La pause se termine : ${when}`,
-      warn: (when, amount) => `Un e-mail annonce le débit de ${amount} : ${when}`,
-      remind: (when, amount) => `Un lien pour payer ${amount} est envoyé : ${when}`,
-      end: (when) => `Fin : ${when}`,
-      endFailing: (when) => `Fin si personne ne paie : ${when}`,
-      start: (when) => `Début : ${when}`,
-    },
     replaced: "Un autre abonnement prend sa place",
     seeIt: "Voir",
-    card: "Carte",
-    noCard: "Aucune. Chaque paiement se fait avec un lien.",
     for: "Pour",
     noPayments: "Rien n'a encore été payé.",
     stop: "Mettre fin…",
@@ -543,7 +497,7 @@ export const words = inLanguages({
       "L'accès s'arrête tout de suite, et rien n'est remboursé. Vous pouvez rembourser le dernier paiement de chacun sur sa propre page.",
     whenEnds: "Quand ?",
     atEnd: "À la fin de ce qui est payé",
-    atEndHint: (when) => `${when}. Il n'est pas renouvelé.`,
+    atEndHint: (when) => `${when}. Rien d'autre n'est débité, et l'accès reste jusque-là.`,
     now: "Maintenant",
     nowHint: "L'accès s'arrête tout de suite.",
     nowHintRecord: (title, list) =>

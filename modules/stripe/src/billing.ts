@@ -1,4 +1,5 @@
 import {
+  type Amount,
   type ProviderSchedules,
   ProviderRefused,
   ProviderUnclear,
@@ -66,10 +67,13 @@ const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 const ended = ({ status }: typeof Subscription.Type) =>
   status === "canceled" || status === "incomplete_expired";
 
+export const schedules = {
+  allows: ({ minorUnits, currency }: Amount) => currency !== "INR" && minorUnits >= least(currency),
+  timeZone: "UTC",
+};
+
 const supports = ({ amount, method }: RenewalMethod) =>
-  amount.currency !== "INR" &&
-  amount.minorUnits >= least(amount.currency) &&
-  /^cus_\w+\/pm_\w+$/u.test(method.reference);
+  schedules.allows(amount) && /^cus_\w+\/pm_\w+$/u.test(method.reference);
 
 function isRenewalLine(line: typeof Line.Type, subscription: string) {
   const details = line.parent?.subscription_item_details;
@@ -229,7 +233,7 @@ export function billing(api: StripeApi): ProviderSchedules {
 
   return {
     supports,
-    timeZone: "UTC",
+    timeZone: schedules.timeZone,
     start: Effect.fn("Stripe.startSubscription")(
       function* (schedule) {
         if (!supports(schedule))

@@ -243,6 +243,8 @@ export interface PaymentProvider {
         readonly allowsCharge?: (renewal: RenewalMethod) => boolean;
         /** Registration choices in display order. The first is the default. */
         readonly mandateMethods?: readonly MandateMethod[];
+        /** How long a registered authorization lasts, for the buyer who approves it. */
+        readonly mandateYears?: number;
         readonly most: ((currency: string) => number | null) | null;
         /** Whether it can keep a card when there is nothing to pay yet. */
         readonly savesForNothing: boolean;

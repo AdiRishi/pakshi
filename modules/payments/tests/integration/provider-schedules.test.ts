@@ -1,102 +1,12 @@
-import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 
-import {
-  ProviderUnclear,
-  ProviderRefused,
-  type Refund,
-  type ProviderSchedules,
-  type Schedule,
-  type ScheduledPayment,
-} from "../../src/provider/index.ts";
-import { browserOf, createRecord, notify } from "../people.ts";
-import { day, money, openSite } from "../site.ts";
+import { createRecord, notify } from "../people.ts";
+import { april, may, openScheduledSchool, paid } from "../schedules.ts";
+import { day, money } from "../site.ts";
 import { at, charged, club, eventsOf } from "../subscriptions.ts";
 
-const april = at("2027-04-10T08:00");
-const may = at("2027-05-10T08:00");
-const paid = {
-  state: "paid",
-  starts: new Date(april),
-  until: new Date(may),
-  amount: { minorUnits: 1200, currency: "GBP" },
-  at: new Date(april),
-  reference: "payment-april",
-} as const;
-
-async function school(onStart?: (id: string) => Promise<void>) {
-  const bank = {
-    series: new Map<string, Schedule>(),
-    payments: new Map<number, ScheduledPayment>(),
-    stopped: new Set<string>(),
-    cannotStop: false,
-    unreadableInvoice: false,
-    refunds: new Map<string, Refund>(),
-    refuseStart: false,
-    loseStart: false,
-    loseStop: false,
-    payOnClose: false,
-    eligible: true,
-  };
-  const lost = new ProviderUnclear({ message: "Connection lost", keyRefused: false });
-  const schedules: ProviderSchedules = {
-    supports: ({ amount }) => bank.eligible && amount.currency === "GBP",
-    start: (schedule) =>
-      Effect.gen(function* () {
-        if (bank.refuseStart) return yield* new ProviderRefused({ message: "Mandate declined" });
-        if (onStart) yield* Effect.promise(() => onStart(schedule.id));
-        bank.series.set(schedule.id, schedule);
-        if (bank.loseStart) return yield* lost;
-        return `series-${schedule.id}`;
-      }),
-    read: ({ id, due }) => {
-      if (bank.unreadableInvoice)
-        return new ProviderUnclear({ message: "Unexpected invoice lines", keyRefused: false });
-      return Effect.succeed(
-        bank.series.has(id)
-          ? {
-              state: bank.stopped.has(`series-${id}`) ? "stopped" : "active",
-              reference: `series-${id}`,
-              payment: bank.payments.get(due.getTime()) ?? null,
-            }
-          : null,
-      );
-    },
-    stop: (reference) =>
-      Effect.gen(function* () {
-        if (bank.cannotStop) return yield* lost;
-        bank.stopped.add(reference);
-        if (bank.loseStop) return yield* lost;
-        if (bank.payments.get(april)?.state === "retrying") {
-          if (bank.payOnClose) bank.payments.set(april, paid);
-          else bank.payments.delete(april);
-        }
-      }),
-  };
-  const site = await openSite({
-    bankIs: {
-      schedules,
-      refund: (refund) =>
-        Effect.gen(function* () {
-          if (refund.payment !== paid.reference)
-            return yield* new ProviderRefused({ message: "Wrong payment" });
-          bank.refunds.set(refund.id, refund);
-          return { state: "done", amount: refund.amount, at: new Date(april) } as const;
-        }),
-    },
-  });
-  const asha = browserOf(site, "asha");
-  const join = async () => {
-    await asha.buy(club);
-    const [plan] = await asha.plans();
-    if (!plan) throw new Error("Missing membership");
-    return plan;
-  };
-  return { site, asha, bank, join };
-}
-
 it("leaves retries to the provider and credits a late, repeated invoice once", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   const plan = await join();
   expect(plan.renewal).toBe("provider");
   expect(bank.series.get(plan.id)).toMatchObject({
@@ -114,6 +24,10 @@ it("leaves retries to the provider and credits a late, repeated invoice once", a
     },
   ]);
   expect(await site.has("asha", "videos")).toBe(true);
+  const { text } = await asha.get(plan.manageUrl);
+  expect(text).toContain("Without a payment, it ends on 17 April 2027.");
+  expect(text).toContain("We'll try Pretend 4242 again");
+  expect(text).not.toContain("will be charged on");
   bank.payments.set(april, paid);
   await notify(site, { id: plan.id });
   await site.settleDown();
@@ -137,7 +51,7 @@ it("leaves retries to the provider and credits a late, repeated invoice once", a
 });
 
 it("recovers lost enrollment and cancellation replies without restoring a cancelled schedule", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   bank.loseStart = true;
   const plan = await join();
   await site.advance(day);
@@ -148,6 +62,9 @@ it("recovers lost enrollment and cancellation replies without restoring a cancel
   const cancelled = await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
   expect(cancelled.renewal).toBe("stopping");
   site.emails.length = 0;
+  const { text } = await asha.get(plan.manageUrl);
+  expect(text).toContain("it ends on 10 April 2027");
+  expect(text).not.toContain("Stop the subscription");
   await site.advance(day);
   expect(site.emails).toHaveLength(1);
   expect(site.emails[0]?.text).toContain("10 April 2027");
@@ -164,7 +81,7 @@ it("recovers lost enrollment and cancellation replies without restoring a cancel
 });
 
 it("keeps provider renewal on the original account even if Pakshi can charge the new one", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   await join();
   bank.eligible = false;
   site.useAccount("second");
@@ -181,7 +98,7 @@ it("keeps provider renewal on the original account even if Pakshi can charge the
 });
 
 it("ends access after seven days without a paid provider invoice", async () => {
-  const { site, bank, join } = await school();
+  const { site, bank, join } = await openScheduledSchool();
   const plan = await join();
   site.emails.length = 0;
   bank.payments.set(april, { state: "retrying" });
@@ -208,7 +125,7 @@ it("ends access after seven days without a paid provider invoice", async () => {
 });
 
 it("honors the grace deadline when the provider stops retrying early", async () => {
-  const { site, bank, join } = await school();
+  const { site, bank, join } = await openScheduledSchool();
   const plan = await join();
   site.emails.length = 0;
   bank.payments.set(april, { state: "retrying" });
@@ -233,7 +150,7 @@ it("honors the grace deadline when the provider stops retrying early", async () 
 });
 
 it("credits an invoice paid during grace after the provider stopped the series", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   const plan = await join();
   bank.payments.set(april, { state: "retrying" });
   await site.advanceTo(april + day);
@@ -254,7 +171,7 @@ it("credits an invoice paid during grace after the provider stopped the series",
 });
 
 it("enrolls only the revised £120 annual agreement, with no local debit after a month", async () => {
-  const { site, asha, bank } = await school();
+  const { site, asha, bank } = await openScheduledSchool();
   const id = await createRecord(site, "stays", { name: "Asha" });
   const monthly = { ...club, for: { stays: id }, email: "asha@home.example" };
   await asha.start(monthly);
@@ -271,7 +188,7 @@ it("enrolls only the revised £120 annual agreement, with no local debit after a
 });
 
 it("waits for the old provider schedule to stop before enrolling a replacement", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   const monthly = await join();
   bank.cannotStop = true;
   await site.advance(day);
@@ -288,7 +205,7 @@ it("waits for the old provider schedule to stop before enrolling a replacement",
 });
 
 it("holds mismatched invoices until the provider confirms the exact period and currency", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   await join();
   bank.payments.set(april, { ...paid, amount: { minorUnits: 1200, currency: "USD" } });
   await site.advanceTo(april);
@@ -303,7 +220,7 @@ it("holds mismatched invoices until the provider confirms the exact period and c
 });
 
 it("recovers two paid periods from the provider after losing local observations", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   await join();
   const restore = await site.backUp();
   bank.payments.set(april, paid);
@@ -325,7 +242,7 @@ it("recovers two paid periods from the provider after losing local observations"
 });
 
 it("returns a provider debit that settles after cancellation without reopening access", async () => {
-  const { site, bank, asha, join } = await school();
+  const { site, bank, asha, join } = await openScheduledSchool();
   const plan = await join();
   bank.payments.set(april, { state: "processing" });
   await site.advanceTo(april - 60_000);
@@ -344,7 +261,7 @@ it("returns a provider debit that settles after cancellation without reopening a
 });
 
 it("does not switch to local debits after a provider refuses registration", async () => {
-  const { site, bank, join } = await school();
+  const { site, bank, join } = await openScheduledSchool();
   bank.refuseStart = true;
   const plan = await join();
   expect(plan.renewal).toBe("off");
@@ -356,7 +273,7 @@ it("does not switch to local debits after a provider refuses registration", asyn
 });
 
 it("rejects local pause and card replacement for a provider-managed subscription", async () => {
-  const { site, asha, join } = await school();
+  const { site, asha, join } = await openScheduledSchool();
   const plan = await join();
   await expect(
     site.staff("money.pause", { membership: plan.id, until: "2027-03-27" }),
@@ -368,7 +285,7 @@ it("rejects local pause and card replacement for a provider-managed subscription
 it.each(["refund", "dispute"] as const)(
   "keeps the same provider series when staff leave a partial %s in place",
   async (why) => {
-    const { site, asha, bank, join } = await school();
+    const { site, asha, bank, join } = await openScheduledSchool();
     await join();
     const [payment] = await site.bank.payments();
     if (!payment) throw new Error("Missing first payment");
@@ -390,7 +307,7 @@ it.each(["refund", "dispute"] as const)(
 it("stops a provider series approved after cancellation even if the enrollment reply is lost", async () => {
   let enrolling: string | undefined;
   const accepted = Promise.withResolvers<void>();
-  const { site, asha, bank } = await school((id) => {
+  const { site, asha, bank } = await openScheduledSchool((id) => {
     enrolling = id;
     return accepted.promise;
   });
@@ -427,7 +344,7 @@ it.each([
 ] as const)(
   "warns once before the next provider debit on an $term plan",
   async ({ offer, notice, amount }) => {
-    const { site, asha } = await school();
+    const { site, asha } = await openScheduledSchool();
     await asha.buy(offer);
     const [plan] = await asha.plans();
     if (!plan) throw new Error("No subscription");
@@ -453,7 +370,7 @@ it.each([
     refunds: [{ payment: "payment-april", amount: { minorUnits: 1200, currency: "GBP" } }],
   },
 ])("$outcome after losing the provider stop reply", async ({ payOnClose, refunds }) => {
-  const { site, bank, asha, join } = await school();
+  const { site, bank, asha, join } = await openScheduledSchool();
   const plan = await join();
   bank.payments.set(april, { state: "retrying" });
   await site.advanceTo(april);
@@ -472,7 +389,7 @@ it.each([
 });
 
 it("stops future debits while a renewal invoice still needs reconciliation", async () => {
-  const { site, asha, bank, join } = await school();
+  const { site, asha, bank, join } = await openScheduledSchool();
   const plan = await join();
   await site.advanceTo(april - 1);
   bank.payments.set(april, paid);

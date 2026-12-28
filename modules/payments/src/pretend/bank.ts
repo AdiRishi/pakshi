@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { mandateMethods } from "../provider/index.ts";
+import { periods } from "../rules/periods.ts";
 import type { Store } from "./store.ts";
 
 /** What the pretend bank writes down. Times are milliseconds since 1970. */
@@ -17,6 +19,7 @@ export const Checkout = Schema.Struct({
   expiresAt: Schema.Int,
   /** Keeps the card for later. */
   saves: Schema.Boolean,
+  mandateMethod: Schema.optionalKey(Schema.Literals(mandateMethods)),
   quotedAt: Schema.optionalKey(Schema.Int),
   madeAt: Schema.Int,
   closed: Schema.Boolean,
@@ -36,8 +39,23 @@ export const Charge = Schema.Struct({
   madeAt: Schema.Int,
   arrivesAt: Schema.Int,
   outcome: Schema.Literals(["paid", "declined", "wants_buyer", "revoked"]),
+  /** The bank made it by itself, so it has no name of Pakshi's. */
+  scheduled: Schema.optionalKey(Schema.Boolean),
 });
 export type Charge = typeof Charge.Type;
+
+/** A plan that the bank charges by itself. */
+export const Schedule = Schema.Struct({
+  id: Schema.String,
+  minorUnits: Schema.Int,
+  currency: Schema.String,
+  method: Schema.String,
+  every: Schema.Literals(periods),
+  firstDue: Schema.Int,
+  timeZone: Schema.String,
+  stopped: Schema.Boolean,
+});
+export type Schedule = typeof Schedule.Type;
 
 export const Refund = Schema.Struct({
   id: Schema.String,
@@ -82,6 +100,7 @@ const text = <Value>(schema: Schema.Codec<Value, unknown>) => {
 const checkouts = text(Checkout);
 const charges = text(Charge);
 const refunds = text(Refund);
+const schedules = text(Schedule);
 const moods = text(Mood);
 
 /** A bank that exists only here. It keeps its own books, so a test can compare them with Pakshi's. */
@@ -93,6 +112,9 @@ export function pretendBank(store: Store) {
     Effect.map(store.get("checkout", id), (found) => found && checkouts.read(found));
   const findCharge = (id: string) =>
     Effect.map(store.get("charge", id), (found) => found && charges.read(found));
+
+  const findSchedule = (id: string) =>
+    Effect.map(store.get("schedule", id), (found) => found && schedules.read(found));
 
   /** Changes a checkout, and looks again if somebody was faster. */
   const changeCheckout = (
@@ -179,6 +201,19 @@ export function pretendBank(store: Store) {
         checkout.paidAt === null && !checkout.closed ? { ...checkout, closed: true } : null,
       ),
     makeCharge: (charge: Charge) => store.add("charge", charge.id, charges.write(charge)),
+    findSchedule,
+    openSchedule: (schedule: Schedule) =>
+      store.add("schedule", schedule.id, schedules.write(schedule)),
+    stopSchedule: Effect.fnUntraced(function* (id: string) {
+      const one = yield* findSchedule(id);
+      if (one)
+        yield* store.change(
+          "schedule",
+          id,
+          schedules.write(one),
+          schedules.write({ ...one, stopped: true }),
+        );
+    }),
     paymentsMade,
     refundsMade,
     refund,

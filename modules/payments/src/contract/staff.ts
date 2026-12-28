@@ -54,6 +54,37 @@ const PaymentLine = Schema.Struct({
 });
 export type PaymentLine = typeof PaymentLine.Type;
 
+/** What happens next to a membership. */
+export const nextSteps = [
+  /** The older plan ends, and this one takes its place. */
+  "start",
+  /** Pakshi charges the saved card or account. */
+  "charge",
+  /** Pakshi emails that a charge is coming. */
+  "warn",
+  /** Pakshi emails a link, and the buyer pays there. */
+  "remind",
+  /** The buyer has the link and hasn't paid. */
+  "pay",
+  /** The buyer has to allow automatic charges again. */
+  "approve",
+  /** The provider charges by its own schedule. */
+  "collect",
+  /** Its charge failed, and it tries again when it decides to. */
+  "collect_again",
+  /** The provider has yet to confirm its schedule. */
+  "enroll",
+  /** The provider has yet to confirm that its schedule is over. */
+  "cancel",
+  /** The money is on its way, and the bank has yet to answer. */
+  "confirm",
+  /** Staff decide about money that was taken back. */
+  "decide",
+  /** A pause is over. */
+  "go_on",
+  "end",
+] as const;
+
 const MembershipLine = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
@@ -79,6 +110,30 @@ const MembershipLine = Schema.Struct({
   buyer: Buyer,
   /** When it starts, renews or ends next, or when it ended. */
   at: Time,
+  paidUntil: Time,
+  /** Who collects each payment. `off` and `paid` collect nothing more. */
+  renewal: Subscription.fields.renewal,
+  /** Such as "Stripe", or `null` if nobody has paid online. */
+  provider: Text,
+  /** `null` if nothing is left to happen. */
+  next: Schema.NullOr(
+    Schema.Struct({
+      what: Schema.Literals(nextSteps),
+      /** For `pay`, `approve` and `collect_again`, when it ends without that. `null` if nobody knows. */
+      at: Schema.NullOr(Time),
+      by: Schema.Literals(["pakshi", "provider", "buyer", "staff", "nobody"]),
+    }),
+  ),
+  /** `null` if it opens nothing and is for no record. */
+  access: Schema.NullOr(
+    Schema.Struct({
+      state: Schema.Literals(["not_yet", "open", "paused", "closed"]),
+      /** When that changes, or when it closed. `null` if nothing is known to change it. */
+      until: Schema.NullOr(Time),
+      /** It goes on after `until` if the next payment arrives. */
+      unlessPaid: Schema.Boolean,
+    }),
+  ),
   isTest,
 });
 export type MembershipLine = typeof MembershipLine.Type;
@@ -126,8 +181,8 @@ export const PaymentsAsked = Schema.Struct({
 });
 export const MembershipsAsked = Schema.Struct({
   ...sortedListing,
-  /** `where` goes by `every` and `paidUntil`. */
-  show: Schema.Literals(["running", "failing", "stopped", "over"]),
+  /** `where` goes by `every` and `paidUntil`. `attention` waits for the buyer or for staff. */
+  show: Schema.Literals(["attention", "running", "stopped", "over"]),
 });
 
 const reading = { staff: { can: "payments.read" } } as const;
@@ -201,24 +256,32 @@ export const money = contract("money", {
       output: Schema.Struct({
         ...MembershipLine.fields,
         accountId: Text,
-        /** Such as "Visa 4242", or `null` if the buyer pays each time. */
+        /** What the next charge goes to, such as "Visa 4242". `null` if nothing is charged by itself. */
         card: Text,
-        renewal: Subscription.fields.renewal,
+        /** What the buyer allowed for the charges that nobody asks them about. */
+        consent: Schema.NullOr(
+          Schema.Struct({
+            at: Time,
+            /** The bank asks them again above this. */
+            most: WireMoney,
+          }),
+        ),
         /** The record that it is for. */
         record: Schema.NullOr(RecordName),
         /** The record goes when the membership ends. */
         madeRecord: Schema.Boolean,
         opens: Opens,
-        /** What Pakshi does by itself, or `null` if it is over or paused. */
-        next: Schema.NullOr(
-          Schema.Struct({
-            what: Schema.Literals(["go_on", "charge", "warn", "remind", "end", "start"]),
-            at: Time,
-          }),
-        ),
+        /** Whether `money.pause` works now. A provider's own schedule can't be paused. */
+        canPause: Schema.Boolean,
         /** The one that takes its place. */
         replacedBy: Text,
-        payments: Schema.Array(PaymentLine),
+        payments: Schema.Array(
+          Schema.Struct({
+            ...PaymentLine.fields,
+            /** The time that it pays for, or `null` for a part of a price. */
+            period: Schema.NullOr(Schema.Struct({ from: Time, until: Time })),
+          }),
+        ),
         alerts: Alerts,
         story: Story,
       }),

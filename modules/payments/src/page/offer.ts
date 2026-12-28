@@ -37,7 +37,10 @@ export interface Offer {
   readonly after: { readonly at: number; readonly amount: number } | null;
   /** Whether the provider charges the next ones by itself. */
   readonly isAutomatic: boolean;
+  /** How the buyer can approve later charges with their bank, if it wants that. */
   readonly mandateMethods: readonly MandateMethod[];
+  /** How long that approval lasts at most. */
+  readonly mandateYears: number | null;
   /** They pay once for the plan of somebody else, and nobody keeps their card. */
   readonly isForAnother: boolean;
 }
@@ -78,6 +81,7 @@ export const offerFor = Effect.fnUntraced(function* (
     after: null,
     isAutomatic,
     mandateMethods: payment.every && !forAnother ? (alone?.mandateMethods ?? []) : [],
+    mandateYears: alone?.mandateYears ?? null,
     isForAnother: forAnother,
   };
   const access = yield* Access;

@@ -13,6 +13,8 @@ import {
 } from "./provider/index.ts";
 import { siteAddress } from "./site.ts";
 
+type AutomaticRenewals = Extract<PaymentProvider["renewals"], { kind: "automatic" }>;
+
 /** What staff read about a company before anybody has its keys. */
 export interface AboutProvider {
   /** Such as "Stripe". */
@@ -23,6 +25,13 @@ export interface AboutProvider {
   readonly wantsAddress: boolean;
   /** Whether it can charge a card again without the buyer. */
   readonly renewals: PaymentProvider["renewals"]["kind"];
+  /** How it charges later without the buyer, for the simulator to do the same. */
+  readonly charging?: Omit<AutomaticRenewals, "kind" | "allowsCharge">;
+  /** Which amounts it renews by its own schedule, and on which calendar. */
+  readonly schedules?: {
+    readonly allows: (amount: Amount) => boolean;
+    readonly timeZone: string;
+  };
   /** Whether Pakshi can give money back with it. If not, staff do it by hand. */
   readonly refunds: boolean;
 }
@@ -138,6 +147,7 @@ function automaticTerms({ renewals }: PaymentProvider, currency: string) {
   return {
     allowsCharge: renewals.allowsCharge,
     mandateMethods: renewals.mandateMethods,
+    mandateYears: renewals.mandateYears,
     most: renewals.most?.(currency) ?? null,
     takesHours: renewals.takesHours(currency),
     savesForNothing: renewals.savesForNothing,

@@ -15,13 +15,17 @@ import {
   type Checkout,
   type History,
   type PaymentProvider,
+  type ProviderSchedules,
   ProviderRefused,
   type ProviderUnclear,
   type Payouts,
   type RefundStanding,
+  type ScheduledPayment,
   type Settled,
   type Standing,
 } from "../provider/index.ts";
+import type { AboutProvider } from "../providers.ts";
+import { endOf } from "../rules/periods.ts";
 import { address, answer, secret } from "./api.ts";
 import * as Bank from "./bank.ts";
 
@@ -35,12 +39,22 @@ const AllCheckouts = Schema.Struct({
   refunds: Schema.Array(Bank.Refund),
 });
 
+/** The reference says which kind it is, so that each charge has the same label. */
+const savedMethod = (reference: string) => ({
+  reference,
+  label: reference.startsWith("upi-") ? "Pretend UPI" : "Pretend 4242",
+});
+
+const Scheduled = Schema.NullOr(
+  Schema.Struct({ schedule: Bank.Schedule, charge: Schema.NullOr(Bank.Charge) }),
+);
+
 function standingOf(checkout: Bank.Checkout, now: number): Standing {
   const { id, paidAt, arrivesAt, bounces, saves, closed, expiresAt } = checkout;
   if (paidAt !== null && arrivesAt !== null) {
     if (arrivesAt > now) return { state: "processing" };
     if (bounces) return { state: "failed", reason: { because: "declined", said: null } };
-    const method = saves ? { reference: `card-of-${id}`, label: "Pretend 4242" } : null;
+    const method = saves ? savedMethod(`${checkout.mandateMethod ?? "card"}-of-${id}`) : null;
     const amount = { minorUnits: checkout.minorUnits, currency: checkout.currency };
     return { state: "paid", amount, at: new Date(paidAt), reference: `checkout/${id}`, method };
   }
@@ -57,15 +71,33 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   if (arrivesAt > now) return { state: "processing" };
   if (outcome === "declined")
     return { state: "failed", reason: { because: "declined", said: null } };
-  const saved = { reference: method, label: "Pretend 4242" };
   const amount = { minorUnits: charge.minorUnits, currency: charge.currency };
   return {
     state: "paid",
     amount,
     at: new Date(madeAt),
     reference: `charge/${id}`,
-    method: saved,
+    method: savedMethod(method),
   };
+}
+
+/** What became of one period of a schedule. */
+function scheduledPayment(
+  { schedule, charge }: NonNullable<typeof Scheduled.Type>,
+  due: Date,
+  now: number,
+): ScheduledPayment | null {
+  if (!charge) return null;
+  const standing = chargeStandingOf(charge, now);
+  if (standing.state === "processing") return { state: "processing" };
+  // Once it has stopped, nobody asks for an unpaid one again.
+  if (standing.state !== "paid") return schedule.stopped ? null : { state: "retrying" };
+  const { every, firstDue: from, timeZone } = schedule;
+  let periods = 1;
+  while (endOf({ from, periods }, every, timeZone) <= due.getTime()) periods += 1;
+  const { amount, at, reference } = standing;
+  const until = new Date(endOf({ from, periods }, every, timeZone));
+  return { state: "paid", starts: due, until, amount, at, reference };
 }
 
 const refundStandingOf = ({ minorUnits, currency, at, fails }: Bank.Refund): RefundStanding =>
@@ -78,6 +110,9 @@ interface PretendOptions {
   readonly bank?: Bank.PretendBank;
   /** `true` for the kind of provider where the buyer pays each renewal themselves. */
   readonly byLink?: boolean;
+  /** How the real provider charges later, and what it renews by itself. */
+  readonly charging?: AboutProvider["charging"];
+  readonly schedules?: AboutProvider["schedules"];
   readonly key?: string;
 }
 
@@ -85,6 +120,8 @@ interface PretendOptions {
 export function pretendProvider({
   bank,
   byLink = false,
+  charging,
+  schedules,
   key = secret,
 }: PretendOptions = {}): PaymentProvider {
   const send = (request: HttpClientRequest.HttpClientRequest) => {
@@ -118,13 +155,46 @@ export function pretendProvider({
     return found && standingOf(found, yield* Clock.currentTimeMillis);
   });
 
+  const scheduling = ({
+    allows,
+    timeZone,
+  }: NonNullable<AboutProvider["schedules"]>): ProviderSchedules => ({
+    timeZone,
+    supports: ({ amount }) => allows(amount),
+    start: Effect.fn("Pretend.startSchedule")(function* (schedule) {
+      const { id, amount, method, every, firstDue } = schedule;
+      const { minorUnits, currency } = amount;
+      const body = { id, minorUnits, currency, method: method.reference, every, timeZone };
+      yield* post("schedules", { ...body, firstDue: firstDue.getTime() }, Schema.Struct({}));
+      return id;
+    }),
+    read: Effect.fn("Pretend.readSchedule")(function* ({ id, due }) {
+      const found = yield* get(`schedules/${id}/${due.getTime()}`, Scheduled);
+      if (!found) return null;
+      const payment = scheduledPayment(found, due, yield* Clock.currentTimeMillis);
+      return { reference: id, state: found.schedule.stopped ? "stopped" : "active", payment };
+    }),
+    stop: (reference) =>
+      post(`schedules/${reference}/stop`, {}, Schema.Struct({})).pipe(
+        Effect.catchTag("ProviderRefused", Effect.die),
+        Effect.asVoid,
+      ),
+  });
+
   return {
     name: "Pretend",
     account: pretendAccount,
     least: () => 30,
     renewals: byLink
       ? { kind: "by_link" }
-      : { kind: "automatic", most: null, savesForNothing: true, takesHours: () => 0 },
+      : {
+          kind: "automatic",
+          most: null,
+          savesForNothing: true,
+          takesHours: () => 0,
+          ...charging,
+        },
+    ...(schedules && { schedules: scheduling(schedules) }),
     refunds: true,
     open: Effect.fn("Pretend.open")(function* (checkout: Checkout) {
       const { id, amount, lines, buyer, returnUrl, expiresAt, agreement } = checkout;
@@ -138,6 +208,7 @@ export function pretendProvider({
         expiresAt: expiresAt.getTime(),
         ...(checkout.quotedAt !== undefined && { quotedAt: checkout.quotedAt }),
         saves: agreement !== null,
+        ...(checkout.mandateMethod && { mandateMethod: checkout.mandateMethod }),
       };
       yield* post("checkouts", body, Bank.Checkout);
       const url = new URL(`/pakshi/pretend/${id}`, returnUrl).href;
@@ -215,9 +286,9 @@ export function pretendProvider({
               ]
             : [];
         }),
-        ...charges.flatMap(({ id, minorUnits, currency, madeAt, outcome }) => {
+        ...charges.flatMap(({ id, minorUnits, currency, madeAt, outcome, scheduled }) => {
           const amount = { minorUnits, currency };
-          return outcome === "paid" && madeAt >= from
+          return outcome === "paid" && madeAt >= from && !scheduled
             ? [{ id, reference: null, amount, email: null, payment: `charge/${id}` }]
             : [];
         }),

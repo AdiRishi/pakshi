@@ -15,9 +15,15 @@ export const pretendProviders = Layer.effect(
       about,
       missing: () => Effect.succeed([]),
       get: Effect.fnUntraced(function* (name) {
-        const { title = name, renewals = "by_link", refunds = false } = (yield* about(name)) ?? {};
+        const {
+          title = name,
+          renewals = "by_link",
+          refunds = false,
+          charging,
+          schedules,
+        } = (yield* about(name)) ?? {};
         return {
-          ...pretendProvider({ bank, byLink: renewals === "by_link" }),
+          ...pretendProvider({ bank, byLink: renewals === "by_link", charging, schedules }),
           name: title,
           refunds,
         };

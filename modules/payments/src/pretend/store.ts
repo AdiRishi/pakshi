@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
-type Kind = "checkout" | "charge" | "refund" | "mood";
+type Kind = "checkout" | "charge" | "refund" | "schedule" | "mood";
 
 /** Where the pretend bank writes things down. Each is JSON under a name. */
 export interface Store {

@@ -5,6 +5,7 @@ import { nameDay } from "../format/dates.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import type { MembershipLine, PaymentLine } from "./data.ts";
+import { words as ofMemberships } from "./membership-words.ts";
 import { useMoney } from "./names.ts";
 import { words } from "./words.ts";
 
@@ -54,16 +55,28 @@ const membershipTones: Record<MembershipLine["state"], Tone> = {
 };
 
 interface MembershipMarkProps {
-  membership: Pick<MembershipLine, "state" | "at" | "isTest">;
+  membership: Pick<MembershipLine, "state" | "at" | "isTest" | "renewal" | "next">;
 }
 
 /** Where a membership stands, and the day when that changes. */
-export function MembershipMark({ membership: { state, at, isTest } }: MembershipMarkProps) {
+export function MembershipMark({
+  membership: { state, at, isTest, renewal, next },
+}: MembershipMarkProps) {
   const text = useWords(words);
+  const own = useWords(ofMemberships);
   const clock = useClock();
+  const when = nameDay(at, clock);
+  const isUnpaid = state === "active" && next?.what === "pay" && next.at !== null;
+  const waits = isUnpaid || renewal === "enrolling" || renewal === "stopping";
   return (
     <Tested isTest={isTest}>
-      <Mark tone={membershipTones[state]}>{text.membershipState[state](nameDay(at, clock))}</Mark>
+      <Mark tone={waits ? "waiting" : membershipTones[state]}>
+        {isUnpaid
+          ? own.unpaid(nameDay(next.at, clock))
+          : renewal === "enrolling" && state === "active"
+            ? own.unconfirmed(when)
+            : text.membershipState[state](when)}
+      </Mark>
     </Tested>
   );
 }
