@@ -1,8 +1,7 @@
-/**
- * What `<Form>` and `<ActionForm>` add to the inputs of the site, to tell people from programs. No
- * field can have such a name.
- */
+/** What Pakshi adds to the inputs of the site. */
 export const formInputs = {
+  /** The revision of the staff questions shown in `<Form>`. */
+  questions: "pakshi.question-revision",
   /** Nobody sees it, so only a program writes something in it. */
   trap: "pakshi.website",
   /** Milliseconds since 1970 when the server made the page. */

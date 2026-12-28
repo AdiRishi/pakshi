@@ -214,7 +214,9 @@ it("shows the staff's questions in a form that also works without JavaScript", a
     ),
     async () => null,
   );
-  const questions = [{ id: "q1", field: { kind: "text", label: "Your phone", format: "phone" } }];
+  const questions = [
+    { id: "q1", revision: "r1", field: { kind: "text", label: "Your phone", format: "phone" } },
+  ];
   let thanks: string | null = null;
   const { open, calls } = openSite(site, {
     answer: ({ call }) => (call === "forms.thanks" ? thanks : { enquiries: questions }),
@@ -226,6 +228,9 @@ it("shows the staff's questions in a form that also works without JavaScript", a
   // Later parts of a page are in a hidden element, which only a script brings to their place.
   expect(html.slice(0, html.indexOf("<form"))).not.toContain("hidden");
   expect(html).toMatch(/<form[^>]* action="\/pakshi\/forms\/enquiries"[^>]* method="post"/iu);
+  expect(html).toMatch(
+    /<input[^>]*type="hidden"[^>]*name="pakshi\.question-revision"[^>]*value="r1"/u,
+  );
   expect(html).toMatch(/Your phone(?:<!-- -->)? <input[^>]*type="tel"/u);
   expect(html.indexOf("Your phone")).toBeLessThan(html.indexOf("<button>Send"));
   expect(calls).toMatchObject([{ call: "forms.questions", input: { forms: ["enquiries"] } }]);

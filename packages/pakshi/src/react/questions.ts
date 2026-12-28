@@ -1,10 +1,7 @@
-import type { FieldDefinition } from "@repo/definition";
+import type { CallResult } from "../calling/calls.ts";
 
 /** A question that staff added to a form in Studio. */
-export interface Question {
-  readonly id: string;
-  readonly field: FieldDefinition;
-}
+export type Question = CallResult<"forms.questions">[string][number];
 
 /** Where a form goes. The Runtime answers there, also with the form's questions. */
 export const formPath = (form: string) => `/pakshi/forms/${encodeURIComponent(form)}`;
