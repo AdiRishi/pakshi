@@ -137,10 +137,20 @@ it("opens a second warehouse, fills it with a transfer and sells a set from both
   await add.fill("Harbour coat, S");
   await page.getByRole("option", { name: "Harbour coat, S" }).click();
   await recipe.getByRole("textbox", { name: "Pieces for one: Harbour coat, S" }).fill("2");
+  const created = Promise.withResolvers<void>();
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes("stock.create_item")) await created.promise;
+    await route.continue();
+  });
   await add.fill("Gift box");
   await page.getByRole("option", { name: "Add “Gift box”" }).click();
   await recipe.getByRole("button", { name: "Leave out Winter set, S" }).click();
-  await recipe.getByRole("button", { name: "Save what it uses" }).click();
+  const save = recipe.getByRole("button", { name: "Save what it uses" });
+  await expect(save).toBeDisabled();
+  created.resolve();
+  await expect(recipe.getByRole("button", { name: "Leave out Gift box" })).toBeVisible();
+  await expect(recipe.getByRole("button", { name: "Leave out Winter set, S" })).toHaveCount(0);
+  await save.click();
   await saved(page);
 
   await openInventory(page);
