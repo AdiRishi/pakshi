@@ -1,35 +1,25 @@
-import { placeForm } from "@repo/addresses/world";
+import { countries as countryCodes, placeForm } from "@repo/addresses/world";
 import { readerOf, type Said } from "@repo/definition/texts";
-import {
-  Call,
-  Database,
-  type ReadThing,
-  rowsOf,
-  staffRefusal,
-  transaction,
-} from "@repo/module/runtime";
+import { Call, Database, type ReadThing, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { StaffInput } from "../contract/staff.ts";
+import type { DeliveryInput } from "../contract/staff/deliveries.ts";
 import { listZones, writeZone } from "../delivery/rows.ts";
 import { markets } from "../prices/markets.ts";
 import { readPostcodes } from "../rules/postcodes.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { idIn } from "./thing.ts";
 
-export const showZones = Effect.fnUntraced(function* () {
-  return yield* listZones;
-});
-
-const wrong = (field: keyof StaffInput<"shop.save_zone">, says: Said) =>
+const wrong = (field: keyof DeliveryInput<"save_zone">, says: Said) =>
   staffRefusal("invalid", says, { fields: [field] });
 
-export const saveZone = Effect.fnUntraced(function* (input: StaffInput<"shop.save_zone">) {
+export const saveZone = Effect.fnUntraced(function* (input: DeliveryInput<"save_zone">) {
   const { sql } = yield* Database;
   const deliverTo = (yield* markets()).flatMap((market) => market.countries);
   const { id, countries, regions } = input;
   const name = input.name.trim();
+  if (countryCodes.includes(id)) return yield* wrong("id", forStaff.said("zone.id"));
   if (!name) return yield* wrong("name", forStaff.said("zone.name"));
   const [country = "", ...others] = countries;
   if (!country || !countries.every((one) => deliverTo.includes(one)))
@@ -54,7 +44,7 @@ export const saveZone = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
 
 const readDelivery = rowsOf(Schema.Struct({ name: Schema.NullOr(Schema.String) }));
 
-export const deleteZone = Effect.fnUntraced(function* ({ id }: StaffInput<"shop.delete_zone">) {
+export const deleteZone = Effect.fnUntraced(function* ({ id }: DeliveryInput<"delete_zone">) {
   const { sql } = yield* Database;
   const [language] = (yield* Call).release.definition.languages;
   const [used] = yield* readDelivery(sql`SELECT name ->> ${language} AS name FROM shop_deliveries
@@ -67,7 +57,7 @@ export const deleteZone = Effect.fnUntraced(function* ({ id }: StaffInput<"shop.
     );
   yield* sql`DELETE FROM shop_zones WHERE id = ${id}`;
   return null;
-}, transaction);
+});
 
 export const zoneThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
   const zone = (yield* listZones).find(({ id }) => id === idIn(input));

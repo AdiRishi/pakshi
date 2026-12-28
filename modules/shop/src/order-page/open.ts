@@ -86,7 +86,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     goingBack: wireMoney(goingBack, order.currency),
     collect: order.collects
       ? {
-          place: yield* placeOf(order, costOf(lines).delivery.title),
+          place: placeOf(order, costOf(lines).delivery.title),
           isReady: order.fulfilment_state === "packed",
         }
       : null,

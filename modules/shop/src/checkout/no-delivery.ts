@@ -19,6 +19,7 @@ export function whyNone({ deliveries, notTaken, isTooMuch, asksForPlace, goesToC
 export function sayNone(quote: Quote, reader: Reader): Said {
   const { said } = forVisitors;
   if (quote.missingTax) return said("missingTax");
+  if (quote.pending.length) return said("missingPostage");
   switch (whyNone(quote)) {
     case "not_taken":
       return said("notTaken", { things: { all: quote.notTaken } });

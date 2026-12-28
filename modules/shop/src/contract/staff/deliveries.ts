@@ -1,6 +1,8 @@
 import { WireMoney } from "@repo/definition/schema";
-import { call, calls } from "@repo/module/contract";
+import { contract, operation, type InputOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
+
+import { Carrier } from "../couriers.ts";
 
 /** A text by language, such as `{ "en-GB": "Royal Mail", fr: "Par la poste" }`. */
 const Translated = Schema.Record(Schema.String, Schema.String);
@@ -45,6 +47,10 @@ const Delivery = Schema.Struct({
   notTo: Schema.Array(Schema.String),
   /** The buyer comes for it, so it needs no address and goes nowhere. */
   collects: Schema.Boolean,
+  /** Stock location ID for pickup or dispatch. Without a link, pickup uses the seller's tax location. */
+  location: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
+  /** Only offer the service when the courier quotes it. Charge the quote or the merchant tariff. */
+  carrier: Schema.optionalKey(Schema.NullOr(Carrier)),
   price: Price,
   /** Free if the things cost this much, after a discount. */
   freeFrom: Schema.NullOr(WireMoney),
@@ -68,56 +74,66 @@ const Zone = Schema.Struct({
 });
 
 /** How orders reach their buyers, and what that costs. */
-export const DeliveryCalls = calls(
-  /** All ways of delivery. The one that begins with the lowest price is first. */
-  call("shop.deliveries", {
-    input: { market: Schema.optionalKey(Schema.String) },
-    output: Schema.Array(Delivery),
-    staff: { can: "settings.edit" },
-    reads: true,
-  }),
-  /** Orders that are there keep the price that their buyer paid. */
-  call("shop.save_delivery", {
-    input: { ...Delivery.fields, market: Schema.optionalKey(Schema.String) },
-    output: Schema.Null,
-    staff: { can: "settings.edit" },
-    thing: "delivery",
-  }),
-  call("shop.delete_delivery", {
-    input: { id: Schema.String },
-    output: Schema.Null,
-    staff: { can: "settings.edit" },
-    thing: "delivery",
-  }),
-  /**
-   * How many published products have each of these tags, in the same order. It counts up to 1,000. A tag
-   * that no product has is mostly a typing mistake.
-   */
-  call("shop.count_tagged", {
-    input: { tags: Schema.Array(Schema.String).check(Schema.isMaxLength(50)) },
-    output: Schema.Array(Schema.Struct({ tag: Schema.String, products: Schema.Int })),
-    staff: { can: "settings.edit" },
-    reads: true,
-  }),
-  /** Places that staff name once, to use them for several ways of delivery. By their names. */
-  call("shop.zones", {
-    input: {},
-    output: Schema.Array(Zone),
-    staff: { can: "settings.edit" },
-    reads: true,
-  }),
-  /** Takes postcodes as somebody types them, such as "bt" or "400001 to 400099", and tidies them. */
-  call("shop.save_zone", {
-    input: Zone.fields,
-    output: Schema.Null,
-    staff: { can: "settings.edit" },
-    thing: "zone",
-  }),
-  /** Refused as long as a way of delivery names it. */
-  call("shop.delete_zone", {
-    input: { id: Schema.String },
-    output: Schema.Null,
-    staff: { can: "settings.edit" },
-    thing: "zone",
-  }),
-);
+const editing = { business: true, staff: { can: "settings.edit" } } as const;
+export const deliverySettings = contract("shop", {
+  operations: {
+    deliveries: operation({
+      says: "List delivery methods for a market, lowest starting price first.",
+      input: { market: Schema.optionalKey(Schema.String) },
+      output: Schema.Array(Delivery),
+      who: editing,
+      reads: true,
+    }),
+    save_delivery: operation({
+      says: "Save a delivery method. Existing orders keep the accepted price.",
+      input: { ...Delivery.fields, market: Schema.optionalKey(Schema.String) },
+      output: Schema.Null,
+      who: editing,
+      thing: "delivery",
+    }),
+    delete_delivery: operation({
+      says: "Stop offering a delivery method.",
+      input: { id: Schema.String },
+      output: Schema.Null,
+      who: editing,
+      thing: "delivery",
+    }),
+    /**
+     * How many published products have each of these tags, in the same order. It counts up to 1,000. A tag
+     * that no product has is mostly a typing mistake.
+     */
+    count_tagged: operation({
+      says: "Count up to 1,000 published products for each tag.",
+      input: { tags: Schema.Array(Schema.String).check(Schema.isMaxLength(50)) },
+      output: Schema.Array(Schema.Struct({ tag: Schema.String, products: Schema.Int })),
+      who: editing,
+      reads: true,
+    }),
+    zones: operation({
+      says: "List the named delivery zones.",
+      input: {},
+      output: Schema.Array(Zone),
+      who: editing,
+      reads: true,
+    }),
+    save_zone: operation({
+      says: "Save a zone with countries, regions or postcode ranges.",
+      input: Zone.fields,
+      output: Schema.Null,
+      who: editing,
+      thing: "zone",
+    }),
+    delete_zone: operation({
+      says: "Remove a zone after taking it off all delivery methods.",
+      input: { id: Schema.String },
+      output: Schema.Null,
+      who: editing,
+      thing: "zone",
+    }),
+  },
+});
+
+export type DeliveryInput<Name extends keyof typeof deliverySettings.operations> = InputOf<
+  typeof deliverySettings,
+  Name
+>;

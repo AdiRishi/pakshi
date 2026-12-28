@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { StaffInput } from "../../src/contract/staff.ts";
+import type { DeliveryInput } from "../../src/contract/staff/deliveries.ts";
 import { addProduct, browserOf } from "../buyer.ts";
 import { openShop, pounds, type Shop } from "../site.ts";
 
@@ -47,7 +47,7 @@ it("asks a buyer in a zone for its price before they pay, and takes no other", a
     id: string,
     name: string,
     price: number,
-    places: Partial<StaffInput<"shop.save_delivery">>,
+    places: Partial<DeliveryInput<"save_delivery">>,
   ) =>
     shop.staff("shop.save_delivery", {
       ...way,
@@ -61,7 +61,10 @@ it("asks a buyer in a zone for its price before they pay, and takes no other", a
   await save("north", "Northern Carrier", 1200, { goesTo: ["highlands"] });
 
   const { asha, url, page } = await openCheckout(shop);
-  expect(page.text).toContain("Pay £21.95");
+  expect(await onOwnPage(shop, url)).toMatchObject({ deliveries: [], noDelivery: "say_where" });
+  expect(await onOwnPage(shop, url, { postcode: "LS1 1AA" })).toMatchObject({
+    deliveries: [{ id: "post", total: pounds(2195) }],
+  });
   expect(page.text).not.toContain("Northern Carrier");
   const north = { postcode: "iv23aa", city: "Inverness" };
   const seen = await asha.fill(url, page, { ...north, delivery: "post" });
@@ -75,6 +78,23 @@ it("asks a buyer in a zone for its price before they pay, and takes no other", a
   const id = await asha.orderAt(back);
   expect(await asha.order(id)).toMatchObject({ delivery: pounds(1200), total: pounds(3000) });
 
+  await expect(
+    shop.staff("orders.change_buyer", {
+      id,
+      name: "Asha",
+      email: "asha@home.example",
+      phone: null,
+      address: {
+        line1: "1 Mill Street",
+        line2: "",
+        region: "",
+        country: "GB",
+        city: "Leeds",
+        postcode: "LS1 1AA",
+      },
+    }),
+  ).rejects.toMatchObject({ code: "condition", fields: ["address"] });
+  expect(await asha.order(id)).toMatchObject({ address: { postcode: "IV2 3AA" } });
   await expect(shop.staff("shop.delete_zone", { id: "highlands" })).rejects.toMatchObject({
     code: "condition",
   });
@@ -107,7 +127,7 @@ it("asks where somebody is if nothing goes to all of their country, and says if 
 it("lets whoever can collect an order find a carrier to their address, also after a typing mistake", async () => {
   const shop = await openShop();
   await shop.staff("shop.save_zone", highlands);
-  const save = (id: string, name: string, change: Partial<StaffInput<"shop.save_delivery">>) =>
+  const save = (id: string, name: string, change: Partial<DeliveryInput<"save_delivery">>) =>
     shop.staff("shop.save_delivery", {
       ...way,
       id,
@@ -167,6 +187,31 @@ it("asks again if a delivery to the door has become one to collect", async () =>
   const seen = await asha.fill(url, page, { delivery: "free" });
   expect(seen.location).toBeNull();
   expect(seen.text).toContain("Something in your order has changed");
+});
+
+it("keeps delivery methods in their own market even when the currency and destination match", async () => {
+  const shop = await openShop();
+  await shop.staff("pricing.save_market", {
+    id: "trade",
+    name: "Trade",
+    currency: "GBP",
+    countries: ["GB"],
+    revision: 0,
+  });
+  await shop.staff("shop.save_delivery", {
+    ...way,
+    id: "pallet",
+    market: "trade",
+    goesTo: ["GB"],
+    name: { "en-GB": "Pallet" },
+    price: { by: "order", price: pounds(5000) },
+  });
+  expect(await shop.staff("shop.deliveries", { market: "trade" })).toMatchObject([
+    { id: "pallet" },
+  ]);
+  expect(await shop.staff("shop.deliveries", {})).toEqual([]);
+  const { url } = await openCheckout(shop);
+  expect(await onOwnPage(shop, url)).toMatchObject({ deliveries: [] });
 });
 
 it("prices by weight, also for a thing whose weight nobody wrote down, and says if it is too much", async () => {
@@ -284,4 +329,59 @@ it("tidies the postcodes of a zone, and says which one it can't read", async () 
     fields: ["postcodes"],
   });
   await expect(save({ countries: ["GB", "IE"] })).rejects.toMatchObject({ fields: ["countries"] });
+});
+
+it("uses the selected pickup province for tax and asks again when the pickup address changes", async () => {
+  const shop = await openShop({ deliverTo: ["CA"], seller: false });
+  const place = {
+    country: "CA",
+    region: "ON",
+    line1: "1 King Street",
+    line2: "",
+    city: "Toronto",
+    postcode: "M5H 1A1",
+  };
+  await shop.saveSeller({
+    place,
+    collects: [
+      { place: "CA", ratesOf: { country: "CA", region: "" }, taxNumber: null, goodsUpTo: null },
+    ],
+  });
+  const location = await shop.staff("stock.save_location", {
+    id: "shop",
+    name: "Store",
+    active: true,
+    pickup: true,
+    revision: 0,
+    instructions: null,
+    address: {
+      name: "Store",
+      phone: "",
+      country: "CA",
+      region: "AB",
+      line1: "1 Centre Street",
+      line2: "",
+      city: "Calgary",
+      postcode: "T2P 1J9",
+    },
+  });
+  await shop.staff("shop.save_delivery", {
+    ...way,
+    id: "collect",
+    collects: true,
+    location: location.id,
+    name: { "en-GB": "Collect" },
+    goesTo: [],
+    price: { by: "order", price: pounds(0) },
+  });
+  const { asha, url, page } = await openCheckout(shop);
+  expect(page.text).toContain("£0.86");
+  await shop.staff("stock.save_location", {
+    ...location,
+    address: { ...place, name: "Store", phone: "" },
+  });
+  const review = await asha.fill(url, page, { country: "CA", delivery: "collect" });
+  expect(review.location).toBeNull();
+  expect(review.text).toContain("Toronto");
+  expect(review.text).toContain("£2.07");
 });

@@ -55,6 +55,9 @@ it("keeps an order without its buyer once they are erased, and not while it is o
   expect((await phone.cart()).lines).toEqual([]);
   const after = await shop.staff("orders.get", { order: before.number ?? "" });
   expect(after).toMatchObject({ id, total: before.total, address: null, phone: null });
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    seller: { place: { line1: "12 Weaver Lane", city: "Kendal" } },
+  });
   const left = await shop.rows("SELECT * FROM shop_orders");
   const lines = await shop.rows("SELECT * FROM shop_order_lines");
   const terms = await shop.rows("SELECT term FROM shop_order_terms");

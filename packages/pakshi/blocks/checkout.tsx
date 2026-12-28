@@ -186,7 +186,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                 )}
               </div>
               {now.noDelivery && (
-                <output className={notice}>{now.taxProblem ?? whyNone(now)[now.noDelivery]}</output>
+                <output className={notice}>
+                  {now.taxProblem ?? now.carrierProblem ?? whyNone(now)[now.noDelivery]}
+                </output>
               )}
               {way && (
                 <fieldset className="m-0 grid gap-2 border-0 p-0">

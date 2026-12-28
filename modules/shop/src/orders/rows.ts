@@ -9,8 +9,10 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { OptionsText } from "../catalogue/options.ts";
+import { Postage } from "../contract/couriers.ts";
 import type { Order } from "../contract/index.ts";
 import type { ListedOrder } from "../contract/orders.ts";
+import { Location } from "../contract/stock.ts";
 import { Components, RateSource, TaxTerms } from "../contract/taxes.ts";
 import type { Pool } from "../rules/books.ts";
 import { fulfilmentStates } from "../rules/order.ts";
@@ -25,6 +27,10 @@ export const writeAddress = Schema.encodeSync(AddressText);
 export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
   place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
+const PostageText = Schema.fromJsonString(Postage);
+export const writePostage = Schema.encodeSync(PostageText);
+const LocationText = Schema.fromJsonString(Location);
+export const writeLocation = Schema.encodeSync(LocationText);
 const TaxTermsText = Schema.fromJsonString(TaxTerms);
 const RateText = Schema.fromJsonString(RateSource);
 export const writeTaxTerms = Schema.encodeSync(TaxTermsText);
@@ -57,7 +63,11 @@ export const OrderRow = Schema.Struct({
   country: Text,
   issuer_id: Text,
   tax_terms: Schema.NullOr(TaxTermsText),
+  market: Schema.String,
   delivery_id: Text,
+  delivery_location: Schema.NullOr(LocationText),
+  delivery_help: Text,
+  postage: Schema.NullOr(PostageText),
   collects: Schema.BooleanFromBit,
   currency: Schema.String,
   code: Text,

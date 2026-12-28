@@ -84,8 +84,8 @@ export const migrations: Migrations = [
       regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_deliveries (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, goes_to TEXT NOT NULL,
-      not_to TEXT NOT NULL, collects INTEGER NOT NULL, currency TEXT NOT NULL,
-      priced_by TEXT NOT NULL, steps TEXT NOT NULL, grams_without INTEGER NOT NULL,
+      not_to TEXT NOT NULL, collects INTEGER NOT NULL, market TEXT NOT NULL, currency TEXT NOT NULL,
+      location TEXT REFERENCES shop_locations(id), carrier TEXT, priced_by TEXT NOT NULL, steps TEXT NOT NULL, grams_without INTEGER NOT NULL,
       free_from INTEGER, not_for TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_ways (
       way TEXT NOT NULL, currency TEXT NOT NULL, is_on INTEGER NOT NULL, fee INTEGER NOT NULL,
@@ -128,7 +128,7 @@ export const migrations: Migrations = [
       follows_browser INTEGER NOT NULL DEFAULT 0,
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
-      delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0,
+      delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0, delivery_location TEXT, delivery_help TEXT, postage TEXT,
       quote_id TEXT, quoted_at INTEGER, promotion_discount INTEGER NOT NULL DEFAULT 0 CHECK (promotion_discount >= 0),
       market TEXT NOT NULL DEFAULT 'default', currency TEXT NOT NULL, code TEXT, promotion_id TEXT REFERENCES shop_codes(id),
       fulfilment_state TEXT NOT NULL DEFAULT 'unsent',

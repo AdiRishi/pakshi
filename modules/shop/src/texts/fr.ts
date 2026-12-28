@@ -36,6 +36,8 @@ export const fr = translation<typeof en>()({
   addressOnly: "Seulement si nous la livrons.",
   none: "Nous ne livrons pas pour le moment dans ce pays : {country}. Choisissez un autre pays, ou écrivez-nous.",
   includedTax: "Taxe comprise",
+  missingPostage:
+    "Le transporteur ne propose aucun tarif pour cette adresse. Vérifiez-la ou réessayez plus tard.",
   missingTax:
     "Nous ne pouvons pas calculer la taxe pour cette adresse. Contactez la boutique pour vérifier le taux.",
   noneHere:

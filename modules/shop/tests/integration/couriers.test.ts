@@ -364,3 +364,107 @@ it("keeps cash collection with staff when the courier only ships prepaid orders"
     { tracking: "RM1", collect: pounds(1300) },
   ]);
 });
+
+it("reconfirms changed courier prices and keeps postage apart from free delivery", async () => {
+  let postage = 425;
+  const courier = Layer.succeed(Couriers, {
+    missing: () => Effect.succeed([]),
+    ask: (_id, question) => {
+      if (question.ask === "check") return Effect.succeed("ready");
+      if (question.ask !== "offers") return Effect.die("Only a rate was requested");
+      const { to, from, box, grams } = question.about;
+      if (
+        to.postcode !== "LS1 1AA" ||
+        from.postcode !== "YO1 7HH" ||
+        box.length !== 30 ||
+        grams !== 350
+      )
+        return Effect.succeed({ refused: "No service for this route or package" });
+      if (postage === 0) return Effect.fail(new CourierUnclear({ message: "No response" }));
+      return Effect.succeed([
+        { id: "foreign", service: "Express", price: { minorUnits: 1, currency: "USD" } },
+        { id: "other", service: "Economy", price: { minorUnits: 100, currency: "GBP" } },
+        {
+          id: crypto.randomUUID(),
+          service: "Express",
+          price: { minorUnits: postage, currency: "GBP" },
+        },
+      ]);
+    },
+    loadLabel: () => Effect.die("Not booked"),
+  });
+  const shop = await openShop({ courier });
+  await shop.staff("couriers.save", sending);
+  await shop.staff("stock.save_location", {
+    id: "north",
+    name: "York",
+    pickup: false,
+    active: true,
+    revision: 0,
+    instructions: null,
+    address: {
+      name: "Dispatch",
+      line1: "1 High Street",
+      line2: "",
+      city: "York",
+      region: "",
+      postcode: "YO1 7HH",
+      country: "GB",
+      phone: "",
+    },
+  });
+  const method = {
+    id: "express",
+    location: "north",
+    name: { "en-GB": "Express" },
+    help: {},
+    goesTo: ["GB"],
+    notTo: [],
+    notFor: [],
+    collects: false,
+    price: { by: "order", price: pounds(300) } as const,
+    freeFrom: null,
+    carrier: {
+      courier: "post",
+      service: "Express",
+      box: "small",
+      gramsWithout: 600,
+      charge: "carrier",
+    } as const,
+  };
+  await shop.staff("shop.save_delivery", method);
+  const { ids } = await addProduct(shop, { sizes: { S: [1000, 5] }, grams: 300 });
+  const buyer = browserOf(shop, "guest");
+  await buyer.add(ids["S"] ?? "");
+  const url = await buyer.checkout();
+  const page = await buyer.get(url);
+  expect(page.text).not.toContain("Express");
+  const review = () => buyer.fill(url, page, { looks: "yes" });
+  const quoted = await review();
+  expect(quoted.text).toContain("Pay £14.25");
+  postage = 500;
+  const changed = await buyer.fill(url, quoted, { delivery: "express" });
+  expect(changed.location).toBeNull();
+  expect(changed.text).toContain("Pay £15.00");
+  postage = 0;
+  const unavailable = await review();
+  expect(unavailable.text).not.toContain("Express");
+  expect(unavailable.text).toContain("try again later");
+  postage = 500;
+  await shop.staff("shop.save_delivery", {
+    ...method,
+    carrier: { ...method.carrier, charge: "tariff" },
+  });
+  expect((await review()).text).toContain("Pay £13.00");
+  await shop.staff("shop.save_delivery", { ...method, freeFrom: pounds(1000) });
+  const free = await review();
+  expect(free.text).toContain("Pay £10.00");
+  const { bank, url: payment } = await buyer.pressPay(url, free, { delivery: "express" });
+  await shop.pay(bank ?? "");
+  const order = await buyer.orderAt(await buyer.comeBack(payment));
+  expect(await shop.staff("couriers.of_order", { order })).toMatchObject({
+    buyerCharge: pounds(0),
+    quote: { courier: "post", service: "Express", price: pounds(500), grams: 350 },
+    bookings: [],
+  });
+});

@@ -339,6 +339,7 @@ const OpenedCheckout = Schema.Struct({
   ),
   /** Show this message instead of the generic delivery reason when a required tax rate is missing. */
   taxProblem: Text,
+  carrierProblem: Text,
   /** The names of the things that aren't taken. */
   notTaken: Schema.Array(Schema.String),
   /** Pakshi's page for the same order, which works without scripts. */

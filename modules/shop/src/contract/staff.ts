@@ -2,20 +2,19 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { CodeCalls } from "./staff/codes.ts";
-import { DeliveryCalls } from "./staff/deliveries.ts";
 import { PriceCalls } from "./staff/prices.ts";
 import { ProductsFileCalls } from "./staff/products-file.ts";
 import { ProductCalls } from "./staff/products.ts";
 import { SalesCalls } from "./staff/sales.ts";
 
 export { ProductsFileCalls };
+export { deliverySettings } from "./staff/deliveries.ts";
 
 /** What staff can ask the shop. Each part of it has a file of its own. */
 export const ShopStaffCalls = ProductCalls.merge(
   ProductsFileCalls,
   PriceCalls,
   CodeCalls,
-  DeliveryCalls,
   SalesCalls,
 );
 

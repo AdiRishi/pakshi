@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { Connection, type couriers } from "../contract/couriers.ts";
 import { weightsOf } from "../delivery/rows.ts";
-import { linesOf, orderById, toSendOf } from "../orders/rows.ts";
+import { costOf, linesOf, orderById, toSendOf } from "../orders/rows.ts";
 import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { askCourier } from "./ask.ts";
@@ -114,11 +114,14 @@ export const showBookings = Effect.fnUntraced(function* ({ order: id }: Input<"o
     sql`b.id = (SELECT id FROM shop_bookings WHERE state = 'booked' ORDER BY at DESC LIMIT 1)`,
   );
   const order = yield* orderById(id);
-  const lines = order ? toSendOf(order, (yield* linesOf([id])).get(id) ?? []) : [];
+  const all = (yield* linesOf([id])).get(id) ?? [];
+  const lines = order ? toSendOf(order, all) : [];
   const weightOf = yield* weightsOf(lines.flatMap(({ variant }) => variant ?? []));
   const [lastService] = yield* readBookedServices(sql`SELECT service FROM shop_bookings
     WHERE delivery_id = ${order?.delivery_id ?? null} AND state = 'booked' ORDER BY at DESC LIMIT 1`);
   return {
+    buyerCharge: order && all.length ? wireMoney(costOf(all).delivery.price, order.currency) : null,
+    quote: order?.postage ?? null,
     bookings: yield* Effect.forEach(rows, presentBooking),
     weights: Object.fromEntries(lines.map(({ id, variant }) => [id, weightOf(variant ?? "")])),
     usual: lastService?.service ?? null,

@@ -116,6 +116,8 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
     pakshiPage: new URL(pageOf(checkout), (yield* Site).address).href,
     noDelivery,
     taxProblem: noDelivery && quote.missingTax ? forVisitors.in(reader)("missingTax") : null,
+    carrierProblem:
+      noDelivery && quote.pending.length ? forVisitors.in(reader)("missingPostage") : null,
     notTaken: noDelivery === "not_taken" ? quote.notTaken : [],
     typed: { ...Struct.omit(typed, ["delivery", "payBy"]), country },
   } satisfies OpenedCheckout;

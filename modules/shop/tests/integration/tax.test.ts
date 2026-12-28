@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
-import { openShop, pounds, type Shop } from "../site.ts";
+import { mira, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
 const vat = (percent: number) => [{ name: "VAT", percent }];
@@ -38,6 +38,9 @@ it("taxes each thing by its kind, and says so on the receipt and to staff", asyn
   ]);
   expect((await shop.staff("orders.get", { order })).tax).toEqual(pounds(1400));
   expect(shop.emails[0]?.text).toContain("The total includes £14.00 VAT (20%).");
+  await expect(
+    shop.staff("taxes.of_order", { order }, { staff: { ...mira, permissions: ["orders.read"] } }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
   const { issuer } = await shop.staff("taxes.of_order", { order });
   expect(await shop.staff("taxes.places", {})).toMatchObject({ issuer });
 });

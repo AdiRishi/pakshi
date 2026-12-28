@@ -284,8 +284,7 @@ export function checkoutForm(shown: Shown) {
                   : [],
               ),
               ofChosen && html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`,
-              // Whoever can collect it may find a way to their address too.
-              whyNone(quote) !== null &&
+              (whyNone(quote) !== null || quote.asksForPlace || quote.pending.length > 0) &&
                 quote.goesToCountry &&
                 html`<button${attributes({ class: ofChosen && "second", name: "looks", value: "yes" })}>
                   ${say("showDeliveries")}

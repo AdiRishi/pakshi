@@ -19,6 +19,12 @@ const en = {
   "log.postcodes": "Postcodes",
   "log.price": "Price",
   "log.regions": "States",
+  "zone.id": "Use a zone ID distinct from a country code.",
+  "delivery.market": "Choose a delivery ID that belongs to this market.",
+  "log.location": "Stock location",
+  "delivery.location":
+    "Choose an active location with an address. For collection, enable pickup there first.",
+  "delivery.carrier": "Choose a delivery service with a configured courier, sender and box.",
   "zone.country": "Choose at least one country that the shop delivers to.",
   "zone.name": "Give it a name.",
   "zone.one": "A zone with states or postcodes has only one country.",
@@ -46,6 +52,13 @@ const fr = translation<typeof en>()({
   "log.postcodes": "Codes postaux",
   "log.price": "Prix",
   "log.regions": "Régions",
+  "zone.id": "Choisissez un identifiant différent du code d’un pays.",
+  "delivery.market": "Choisissez un identifiant de livraison pour ce marché.",
+  "log.location": "Lieu de stockage",
+  "delivery.location":
+    "Choisissez un lieu actif avec une adresse. Pour le retrait, activez-le d’abord sur ce site.",
+  "delivery.carrier":
+    "Choisissez une livraison avec un transporteur, un expéditeur et un colis configurés.",
   "zone.country": "Choisissez au moins un pays où la boutique livre.",
   "zone.name": "Donnez-lui un nom.",
   "zone.one": "Une zone avec des régions ou des codes postaux n'a qu'un seul pays.",

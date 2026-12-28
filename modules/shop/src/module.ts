@@ -97,6 +97,7 @@ export const shopModule: Module<
   operations: [
     ...orders.operations,
     ...(merchantPricing.operations ?? []),
+    ...(deliveries.operations ?? []),
     ...ways.operations,
     ...(couriers.operations ?? []),
     ...(stock.operations ?? []),
@@ -212,6 +213,5 @@ export const shopLayer = Layer.mergeAll(
   products.layer,
   prices.layer,
   codes.layer,
-  deliveries.layer,
   sales.layer,
 );

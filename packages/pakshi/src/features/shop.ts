@@ -22,6 +22,7 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
+import { deliveryClient, type Delivery } from "./delivery.ts";
 import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
 import { stockClient, type Stock } from "./stock.ts";
 import { taxClient, type Taxes } from "./taxes.ts";
@@ -363,6 +364,7 @@ export interface OpenedCheckout {
     | null;
   /** Show this message instead of the delivery reason when a required tax rate is missing. */
   readonly taxProblem: string | null;
+  readonly carrierProblem: string | null;
   /** The names of the things that keep it from being brought, for `"not_taken"`. */
   readonly notTaken: readonly string[];
   /** Pakshi's page for the same order. Link to it for browsers without JavaScript. */
@@ -476,6 +478,7 @@ type CancelParcel = Pick<TakeBack, "once" | "refund"> & { readonly parcel: numbe
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly pricing: Pricing;
+  readonly delivery: Delivery;
   readonly taxes: Taxes;
   readonly stock: Stock;
   readonly orders: {
@@ -619,6 +622,7 @@ export function shopClient(scope: Scope) {
     );
   return {
     pricing: pricingClient(scope),
+    delivery: deliveryClient(scope),
     taxes: taxClient(scope),
     markets: () => ask("pricing.markets", {}),
     stock: stockClient(scope),

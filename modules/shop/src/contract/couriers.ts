@@ -1,5 +1,5 @@
 import { AddressSchema } from "@repo/addresses/schema";
-import { StaffMoney } from "@repo/definition/schema";
+import { StaffMoney, WireMoney } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -10,6 +10,27 @@ const Text = Schema.NullOr(Schema.String);
 const Positive = Schema.Finite.check(Schema.isGreaterThan(0));
 /** The outside of a box, in centimetres. */
 export const Box = Schema.Struct({ length: Positive, width: Positive, height: Positive });
+
+export const Carrier = Schema.Struct({
+  courier: Schema.NonEmptyString,
+  service: Schema.NonEmptyString,
+  box: Schema.NonEmptyString,
+  gramsWithout: Schema.Int.check(Schema.isGreaterThan(0)),
+  charge: Schema.Literals(["carrier", "tariff"]),
+});
+
+export const Postage = Schema.Struct({
+  request: Schema.String,
+  courier: Schema.String,
+  service: Schema.String,
+  offer: Schema.String,
+  grams: Positive,
+  box: Box,
+  price: WireMoney,
+  days: Schema.NullOr(Schema.Finite),
+  at: Schema.Int,
+});
+export type Postage = typeof Postage.Type;
 
 export const Boxes = Schema.Array(
   Schema.Struct({
@@ -89,7 +110,7 @@ export const couriers = contract("couriers", {
         sender: Schema.NullOr(Sender),
         boxes: Boxes,
       }),
-      who: { staff: { can: "any staff" } },
+      who: { business: true, staff: { can: "any staff" } },
       waits: true,
       reads: true,
     }),
@@ -97,12 +118,14 @@ export const couriers = contract("couriers", {
       says: "Says from where the shop sends its parcels.",
       input: { sender: Sender, boxes: Boxes },
       output: Schema.Void,
-      who: { staff: { can: "settings.edit" } },
+      who: { business: true, staff: { can: "settings.edit" } },
     }),
     of_order: operation({
       says: "The parcels of an order that were booked with a courier, the latest first, and what a new one probably weighs.",
       input: { order: Schema.String },
       output: Schema.Struct({
+        buyerCharge: Schema.NullOr(StaffMoney),
+        quote: Schema.NullOr(Schema.Struct({ ...Postage.fields, price: StaffMoney })),
         bookings: Schema.Array(Booking),
         /** Grams per piece, by order line. */
         weights: Schema.Record(Schema.String, Schema.NullOr(Schema.Finite)),
@@ -111,7 +134,7 @@ export const couriers = contract("couriers", {
         /** The one of the last parcel. */
         box: Schema.NullOr(Box),
       }),
-      who: sending,
+      who: { ...sending, business: true },
       reads: true,
     }),
     offers: operation({

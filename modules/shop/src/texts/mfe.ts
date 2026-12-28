@@ -35,6 +35,7 @@ export const mfe = translation<typeof en>()({
   addressOnly: "Zis si nou livre li.",
   none: "Pou lemoman nou pa livre dan sa pei-la: {country}. Swazir enn lot pei, ouswa ekrir nou.",
   includedTax: "Tax inklir",
+  missingPostage: "Kourye-la pena enn pri pou sa ladres-la. Verifie ladres-la ouswa reesey plitar.",
   missingTax: "Nou pa kapav kalkil tax pou sa ladres-la. Kontakte boutik-la pou verifie to-la.",
   noneHere: "Pou lemoman nou pa livre dan sa ladres-la. Esey enn lot ladres, ouswa ekrir nou.",
   tooMuch: "Nou pa kapav livre enn komann sa gro-la. Tir kiksoz dan ou panie, ouswa ekrir nou.",

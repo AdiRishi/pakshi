@@ -49,6 +49,8 @@ const en = {
   "order.name": "Write the name of whoever gets it.",
   "order.slipChanged": "What you can send has changed. Check the parcel and print a new slip.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
+  "order.route":
+    "The accepted delivery or tax terms do not cover that address. Keep the original address or agree a new order with the buyer.",
   "order.country":
     "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",
   "order.email": "Write an email address, such as asha@example.com.",
@@ -172,6 +174,8 @@ const fr = translation<typeof en>()({
   "order.slipChanged":
     "Les articles disponibles ont changé. Vérifiez le colis et imprimez un nouveau bon.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
+  "order.route":
+    "Les conditions de livraison ou de taxe acceptées ne couvrent pas cette adresse. Gardez l’adresse initiale ou convenez d’une nouvelle commande avec le client.",
   "order.country":
     "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",
   "order.email": "Indiquez une adresse e-mail, comme asha@example.com.",
