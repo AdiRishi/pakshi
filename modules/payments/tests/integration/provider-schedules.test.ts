@@ -138,7 +138,11 @@ it("recovers lost enrollment and cancellation replies without restoring a cancel
   bank.loseStop = true;
   const cancelled = await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
   expect(cancelled.renewal).toBe("stopping");
+  site.emails.length = 0;
   await site.advance(day);
+  expect(site.emails).toHaveLength(1);
+  expect(site.emails[0]?.text).toContain("10 April 2027");
+  expect(site.emails[0]?.text).not.toContain(plan.manageUrl);
   expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
   expect(await asha.plans()).toMatchObject([{ renewal: "off" }]);
   await restore();
@@ -192,6 +196,52 @@ it("ends access after seven days without a paid provider invoice", async () => {
   expect(site.emails.at(-1)?.subject).toContain("has ended");
   const history = await site.staff("money.membership", { id: plan.id });
   expect(history.story.at(-1)?.words).toContain("payment never came");
+});
+
+it("honors the grace deadline when the provider stops retrying early", async () => {
+  const { site, bank, join } = await school();
+  const plan = await join();
+  site.emails.length = 0;
+  bank.payments.set(april, { state: "retrying" });
+  await site.advanceTo(april + 3 * day);
+  expect(site.emails[0]?.text).toContain("17 April 2027");
+  bank.stopped.add(`series-${plan.id}`);
+  await site.advanceTo(april + 4 * day);
+  expect(await site.has("asha", "videos")).toBe(true);
+  bank.payments.delete(april);
+  await site.advanceTo(april + 7 * day - 1);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(site.emails).toHaveLength(1);
+  await site.advanceTo(april + 7 * day);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(eventsOf(site).filter((name) => name.startsWith("subscription."))).toEqual([
+    "subscription.payment_failed",
+    "subscription.ended",
+  ]);
+  expect(site.emails.at(-1)?.subject).toContain("has ended");
+  const history = await site.staff("money.membership", { id: plan.id });
+  expect(history.story.at(-1)?.words).toContain("payment never came");
+});
+
+it("credits an invoice paid during grace after the provider stopped the series", async () => {
+  const { site, asha, bank, join } = await school();
+  const plan = await join();
+  bank.payments.set(april, { state: "retrying" });
+  await site.advanceTo(april + day);
+  bank.stopped.add(`series-${plan.id}`);
+  await site.advanceTo(april + 4 * day);
+  expect(eventsOf(site)).not.toContain("subscription.cancelled");
+  bank.payments.set(april, { ...paid, at: new Date(site.now()) });
+  await notify(site, { id: plan.id });
+  await site.settleDown();
+  await site.advanceTo(april + 8 * day);
+  expect(await asha.plans()).toMatchObject([
+    { renewal: "off", lastPaymentFailed: false, paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+  ]);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(eventsOf(site).filter((event) => event === "subscription.renewed")).toHaveLength(1);
+  expect(eventsOf(site)).not.toContain("subscription.ended");
+  expect(await site.bank.charges()).toEqual([]);
 });
 
 it("enrolls only the revised £120 annual agreement, with no local debit after a month", async () => {

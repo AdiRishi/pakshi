@@ -152,11 +152,12 @@ const applyObservation = Effect.fnUntraced(function* (
   if (found && found.reference !== one.scheduleReference)
     yield* saveSubscription(id, { scheduleReference: found.reference });
   const invoice = found?.payment;
+  const stopping = mustStopSchedule(one);
   if (found && invoice?.state === "paid") {
     yield* credit(one, found.reference, invoice);
-    if (!mustStopSchedule(one)) return yield* checkAgain(id, now);
+    if (!stopping) return yield* checkAgain(id, now);
   }
-  if (invoice?.state === "retrying" && one.failedAt === null && !mustStopSchedule(one)) {
+  if (invoice?.state === "retrying" && one.failedAt === null && !stopping) {
     const about = { subscription: id };
     yield* subscriptions.update(id, { failedAt: now });
     yield* note(about, { _tag: "not_paid", reason: { because: "declined", said: null } });
@@ -165,11 +166,15 @@ const applyObservation = Effect.fnUntraced(function* (
       due: one.paidUntil,
     });
   }
+  const unpaid = one.failedAt !== null || invoice?.state === "retrying";
+  const deadline = endsUnpaid(one);
+  if (!stopping && unpaid && now < deadline)
+    return yield* checkAgain(id, Math.min(now + hour, deadline));
+
   if (!found || (found.state === "stopped" && invoice?.state !== "processing")) {
     yield* subscriptions.update(id, { scheduleCheck: null });
     if (one.state === "active" && one.replacedBy === null) {
-      if (!mustStopSchedule(one) && now >= endsUnpaid(one))
-        return yield* endNow(one, "payment_failed");
+      if (!stopping && now >= deadline) return yield* endNow(one, "payment_failed");
       if (one.renews) yield* stopRenewing(one);
       yield* announce("cancelled", [id, "provider"], { subscription: id });
     }

@@ -410,10 +410,14 @@ const sendEmail = Effect.fnUntraced(
         return yield* tell(breakEmail, { title, day: on(pausedUntil), ...next, manage }, sending);
       }
       case "cancelled":
-        if (!one || manage === null) return;
+        if (!one) return;
         return yield* tell(
           stoppedEmail,
-          { title, ends: on(yield* endOfPlan(one)), manage },
+          {
+            title,
+            ends: on(yield* endOfPlan(one)),
+            resume: one.scheduleZone === null ? manage : null,
+          },
           sending,
         );
       case "ended":

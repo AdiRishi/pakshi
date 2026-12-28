@@ -658,14 +658,17 @@ export const stoppedEmail = defineEmail({
   says: forVisitors,
   texts: { subject: "mail.stopped", heading: "mail.stoppedHeading", opening: "mail.stoppedWhy" },
   labels: { ...labels, day: forStaff.said("value.endsOn") },
-  write: ({ title, ends, manage }: { title: string; ends: Day; manage: string }, reader) => ({
+  write: (
+    { title, ends, resume }: { title: string; ends: Day; resume: string | null },
+    reader,
+  ) => ({
     values: { title, day: ends },
-    parts: links(forVisitors.in(reader)("mail.stoppedKeep"), manage),
+    parts: links(forVisitors.in(reader)("mail.stoppedKeep"), resume),
   }),
   example: Effect.map(example, ({ title, nextMonth, link }) => ({
     title,
     ends: nextMonth,
-    manage: link,
+    resume: link,
   })),
 });
 
