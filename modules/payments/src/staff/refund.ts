@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { keptOnce, manualRefundName } from "../books/names.ts";
-import type { Attempt } from "../books/rows.ts";
+import type { Attempt, Refund } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
@@ -194,9 +194,12 @@ const markDone = Effect.fnUntraced(function* (id: string) {
   yield* note({ payment: refund.source }, { _tag: "given_by_hand", staff: yield* staffName });
 });
 
-const sendAgain = Effect.fnUntraced(function* (id: string) {
+const sendAgain = Effect.fnUntraced(function* ({ id, state }: Refund) {
   const { refunds } = yield* Books;
-  yield* refunds.update(id, { state: "asked", lookAt: yield* Clock.currentTimeMillis });
+  yield* refunds.update(id, {
+    state: state === "processing" ? state : "asked",
+    lookAt: yield* Clock.currentTimeMillis,
+  });
   yield* doAt(sendRefundJob, id);
 });
 
@@ -210,7 +213,7 @@ export const refundAgain = Effect.fnUntraced(function* (
       "condition",
       forStaff.said("alert.refund_restored", { amount: sumOf(refund) }),
     );
-  yield* sendAgain(refund.id);
+  yield* sendAgain(refund);
 });
 
 const resolveTransfer = Effect.fnUntraced(function* (
@@ -279,7 +282,7 @@ export const refundWasMarked = Effect.fnUntraced(function* ({
   yield* refunds.update(taken.id, { took, countsAt: marked.countsAt ?? taken.countsAt });
   yield* refunds.update(marked.id, { countsAt: null });
   if (found.restored) yield* holdRestored(owed);
-  else yield* sendAgain(owed.id);
+  else yield* sendAgain(owed);
   yield* noLongerInDoubt(marked.id);
   yield* note(
     { payment: found.payment },

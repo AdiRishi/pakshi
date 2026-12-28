@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
+import { ProviderUnclear } from "../../src/provider/index.ts";
 import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
@@ -1185,9 +1186,91 @@ it("keeps its tries for a bank that refuses, however often the provider doesn't 
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
+it.each(["interrupted", "lost"] as const)(
+  "recovers one £12 bank transfer when the refund response is %s",
+  async (response) => {
+    const site = await openSite({
+      bankIs: (bank) => ({
+        refund: (asked) =>
+          bank
+            .refund(asked)
+            .pipe(
+              Effect.andThen(
+                response === "interrupted"
+                  ? Effect.interrupt
+                  : new ProviderUnclear({ message: "Connection closed", keyRefused: false }),
+              ),
+            ),
+      }),
+    });
+    const id = await browserOf(site, "asha").buy({ title: "Pottery course", amount: 3600 });
+    await refund(site, id, { amount: 1200, once: "late" });
+    expect(await wentBack(site)).toEqual([1200]);
+    expect(await site.staff("money.payment", { id })).toMatchObject({
+      refunds: [{ state: "asked" }],
+      alerts: [],
+    });
+    await site.advance(day);
+    expect(await site.staff("money.payment", { id })).toMatchObject({
+      refunds: [{ state: "done" }],
+      alerts: [],
+    });
+    expect(await wentBack(site)).toEqual([1200]);
+    expect(await reported(site)).toEqual({ file: ["12.00"], refunds: [money(1200)] });
+  },
+);
+
+it("tells staff immediately when a missing provider key blocks a refund", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, "asha").buy({ title: "Pottery course", amount: 1200 });
+  site.retireProvider("pretend");
+  await refund(site, id);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    refunds: [{ state: "asked" }],
+    alerts: [{ words: expect.stringContaining("Keys removed") }],
+  });
+  expect(await wentBack(site)).toEqual([]);
+});
+
+it("keeps an accepted refund pending while the bank cannot find it", async () => {
+  let visible = false;
+  const site = await openSite({
+    bankIs: (bank) => ({
+      refund: (asked) => Effect.as(bank.refund(asked), { state: "processing" } as const),
+      lookRefund: (asked) => (visible ? bank.lookRefund(asked) : Effect.succeed(null)),
+      takenBack: (payment) => (visible ? bank.takenBack(payment) : Effect.succeed([])),
+      history: null,
+    }),
+  });
+  const id = await browserOf(site, "asha").buy({ title: "Pottery course", amount: 3600 });
+  await refund(site, id, { amount: 1200, once: "late" });
+  await site.bank.feel({ refunds: "refused" });
+  await site.advance(day / 24);
+  const payment = await site.staff("money.payment", { id });
+  expect(payment).toMatchObject({ refunds: [{ state: "processing" }], alerts: [] });
+  const [pending] = payment.refunds;
+  assert(pending);
+  await site.staff("money.refund_again", { refund: pending.id });
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    refunds: [{ state: "processing" }],
+    alerts: [],
+  });
+  visible = true;
+  await site.advance(day);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    refunds: [{ state: "done" }],
+    alerts: [],
+  });
+  expect(await wentBack(site)).toEqual([1200]);
+});
+
 it("tells staff once about a refund that the provider holds for a week", async () => {
   const site = await openSite({
-    bankIs: { refund: () => Effect.succeed({ state: "processing" }) },
+    bankIs: {
+      refund: () => Effect.succeed({ state: "processing" }),
+      lookRefund: () => Effect.succeed({ state: "processing" }),
+    },
   });
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
   await refund(site, id);

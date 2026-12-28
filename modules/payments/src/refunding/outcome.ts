@@ -8,7 +8,7 @@ import { nameFor } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
-import type { Amount, Reason, RefundStanding } from "../provider/index.ts";
+import type { Amount, ProviderUnclear, Reason, RefundStanding } from "../provider/index.ts";
 import { refundCurrencyError } from "../providers.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { refundAlert } from "./link.ts";
@@ -68,11 +68,13 @@ export const retryReturnCheck = (row: Refund) =>
     ? retryLookup(row, lookAfter(row.tries - 1))
     : watchForReturn(row);
 
-/** Nobody knows yet. Staff hear of it once that goes on. */
-export const later = Effect.fnUntraced(function* (row: Refund, said: string) {
+export const later = Effect.fnUntraced(function* (
+  row: Refund,
+  { message: said, keyRefused }: Pick<ProviderUnclear, "message" | "keyRefused">,
+) {
   if (row.state === "done") return yield* retryReturnCheck(row);
   yield* retryLookup(row, lookAfter(row.tries));
-  if (row.tries >= 3)
+  if (keyRefused || row.tries >= 3)
     yield* (yield* Books).alertStaff(
       refundAlert(row.id),
       { payment: row.source },
@@ -131,7 +133,7 @@ export const record = Effect.fnUntraced(function* (
   }
   const gave = standing.amount;
   const error = refundCurrencyError(provider, amount.currency, gave);
-  if (error) return yield* later(row, error.message);
+  if (error) return yield* later(row, error);
   if (row.state === "done" && gave.minorUnits === amount.minorUnits)
     return yield* watchForReturn(row);
   const doneAt = row.state === "done" ? row.doneAt : standing.at.getTime();
