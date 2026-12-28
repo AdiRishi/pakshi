@@ -31,7 +31,7 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["old_address", () => ({ to: "/old-addresses" })],
   ["member", () => ({ to: "/settings/team" })],
   ["role", (id) => ({ to: "/settings/roles/$id", params: { id } })],
-  ["ways_to_pay", () => ({ to: "/settings/ways/cash" })],
+  ["ways_to_pay", (id) => ({ to: id === "deposit" ? "/settings/ways" : "/settings/ways/cash" })],
   ["delivery", (id) => ({ to: "/settings/delivery/$id", params: { id } })],
   ["market", (id) => ({ to: "/settings/markets/$id", params: { id } })],
   ["price_list", (id) => ({ to: "/shop/price-lists/$id", params: { id } })],
