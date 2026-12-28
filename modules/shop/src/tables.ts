@@ -1,5 +1,7 @@
 import type { Migrations } from "@repo/module/runtime";
 
+import { stockTables } from "./stock/tables.ts";
+
 export const migrations: Migrations = [
   [
     // Stock can go negative when buyers have paid for more units than the shop has.
@@ -59,6 +61,7 @@ export const migrations: Migrations = [
       number INTEGER PRIMARY KEY AUTOINCREMENT, product TEXT NOT NULL UNIQUE) STRICT`,
     `CREATE TABLE shop_terms_made_for (what TEXT NOT NULL) STRICT`,
 
+    ...stockTables,
     // Retries must match the original quantity even when stock is unlimited.
     `CREATE TABLE shop_stock_moves (
       id INTEGER PRIMARY KEY AUTOINCREMENT, variant TEXT NOT NULL, units INTEGER NOT NULL,

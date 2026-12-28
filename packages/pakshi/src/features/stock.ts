@@ -1,5 +1,7 @@
+import type { Input } from "@repo/module/contract";
 import type { ImageValue } from "@repo/module/site";
 
+import type { Answer, SiteCall } from "../calling/calls.ts";
 import { showPage } from "../data/pages.ts";
 import type { Page } from "../data/reads.ts";
 import type { Scope } from "../scope.ts";
@@ -90,6 +92,11 @@ interface FindStock<T extends boolean = boolean> {
 }
 
 export interface Stock {
+  locations(): Promise<Answer<"stock.locations">>;
+  /** Use revision zero to add a warehouse or pickup site. */
+  saveLocation(
+    location: Input<SiteCall, "stock.save_location">,
+  ): Promise<Answer<"stock.save_location">>;
   /** All sizes of up to 100 products, including sizes no longer on sale. */
   of(which: { readonly products: readonly string[] }): Promise<readonly Standing[]>;
   /** Sizes on sale. Search by name, SKU or barcode. */
@@ -115,6 +122,8 @@ export interface Stock {
 }
 
 export const stockClient = ({ ask }: Scope): Stock => ({
+  locations: () => ask("stock.locations", {}),
+  saveLocation: (location) => ask("stock.save_location", location),
   of: ({ products }) => ask("stock.of", { products }),
   list: async <T extends boolean>({
     show = "all",

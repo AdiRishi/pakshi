@@ -1,3 +1,4 @@
+import { AddressSchema } from "@repo/addresses/schema";
 import { WireImage } from "@repo/definition/schema";
 import { isDay } from "@repo/definition/values";
 import { contract, listing, operation, pageOf } from "@repo/module/contract";
@@ -11,6 +12,18 @@ const Day = Schema.String.check(Schema.makeFilter(isDay));
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 /** `null` for something that nobody counts and that never runs out. */
 const Units = Schema.NullOr(Schema.Int);
+
+const Name = Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(100));
+export const Location = Schema.Struct({
+  id: Name,
+  name: Name,
+  address: Schema.NullOr(AddressSchema),
+  pickup: Schema.Boolean,
+  instructions: Text,
+  active: Schema.Boolean,
+  revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+export type Location = typeof Location.Type;
 
 const Standing = Schema.Struct({
   product: Schema.String,
@@ -82,6 +95,19 @@ const ofStock = { thing: "stock" } as const;
  */
 export const stock = contract("stock", {
   operations: {
+    locations: operation({
+      says: "List stock locations and pickup sites, including inactive ones.",
+      input: {},
+      output: Schema.Array(Location),
+      who: editing,
+      reads: true,
+    }),
+    save_location: operation({
+      says: "Use revision zero to add a location. Pickup requires an address. The main location stays active.",
+      input: Location.fields,
+      output: Location,
+      who: editing,
+    }),
     of: operation({
       says: "The stock of all variants of some products, in the order that the product has them. One that was never published or counted isn't in it.",
       input: { products: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) },
