@@ -9,7 +9,7 @@ import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 
-import { readBuild } from "../src/index.ts";
+import { readBuild } from "../../src/index.ts";
 
 const read = (directory: string) =>
   Effect.runPromise(readBuild(directory).pipe(Effect.provide(NodeServices.layer)));

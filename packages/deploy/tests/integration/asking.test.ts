@@ -4,7 +4,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "vitest";
 
-import { backupCalls } from "../src/index.ts";
+import { backupCalls } from "../../src/index.ts";
 
 /** Asks a Runtime that gives these answers, the last one again and again, until the client is done. */
 const askFor = (...answers: readonly (() => Response)[]) => {

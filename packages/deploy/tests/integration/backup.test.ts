@@ -9,7 +9,7 @@ import { fakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it, onTestFinished } from "vitest";
 
-import { buildOf, openShop } from "./shop.ts";
+import { buildOf, openShop } from "../shop.ts";
 
 async function openFolder() {
   const parent = await mkdtemp(join(tmpdir(), "pakshi-backup-"));

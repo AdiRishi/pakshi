@@ -2,9 +2,9 @@ import type { Json } from "@repo/definition/wire";
 import { bindingOf, fakeAccount, type FakeAccount } from "@repo/testing/cloudflare";
 import { expect, it } from "vitest";
 
-import { describeLeftBehind } from "../src/index.ts";
-import { writeLabel } from "../src/site/versions/label.ts";
-import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
+import { describeLeftBehind } from "../../src/index.ts";
+import { writeLabel } from "../../src/site/versions/label.ts";
+import { address, buildOf, oneWorkflow, openShop } from "../shop.ts";
 
 const search = { articles: ["title"] };
 const withSearch = (page: string) => buildOf(page, { search });

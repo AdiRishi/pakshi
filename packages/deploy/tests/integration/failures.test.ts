@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { buildOf, openShop } from "./shop.ts";
+import { buildOf, openShop } from "../shop.ts";
 
 /** The clock of these tests begins here, and goes on a little with each wait. */
 const now = Date.UTC(2027, 0, 1);
