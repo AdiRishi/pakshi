@@ -14,6 +14,9 @@ export const words = inLanguages({
     joined: (one: string, other: string) => `${one} + ${other}`,
     upTo: (cheap: string, amount: string, usual: string) =>
       `${cheap} up to ${amount} a piece, ${usual} above`,
+    someLimit: "a limit",
+    noAmounts:
+      "This rate has a limit in an amount, and your role doesn't show amounts. Ask somebody who sees them to change it.",
     nobodySaid: "No rate yet",
     nothingSold: "Nobody can buy there until you write the rate that most goods have.",
     pakshis: "Pakshi's rate",
@@ -23,8 +26,14 @@ export const words = inLanguages({
     addKind: "Another kind of goods",
     kinds: "Kinds of goods",
     kindsWhy:
-      "Everything else has the rate of most goods. Pakshi knows a lower rate only if it holds for all goods of a kind, so not for food. You can write one yourself.",
-    word: (word: string) => `On a product: “${word}”`,
+      "Everything else has the rate of most goods. Pakshi knows a lower rate only if it holds for all goods of a kind, so not for food. You can write one yourself, and then choose that kind on a product, under Tax and delivery.",
+    onProducts: (count: number) => (count === 1 ? "1 product" : `${count} products`),
+    onNone: "No product has it yet",
+    writeRate: "Write the rate",
+    withoutTax: (countries: string) =>
+      `Buyers in these countries pay no tax, because your business isn't registered there: ${countries}. Ask your accountant whether it has to be.`,
+    limitElsewhere: (kind: string, currency: string) =>
+      `${kind}: buyers who pay in ${currency} can't order these. The lower rate has its limit in another currency, so the shop can't work out their tax. Write a rate without that limit, or with a limit in ${currency}.`,
     likeMost: "Like most goods",
     onlyFederal:
       "These are the taxes of all of Canada, GST and HST. For the tax of a province such as Quebec, add the province to the places.",
@@ -37,8 +46,25 @@ export const words = inLanguages({
     newKind: (place: string) => `Another kind of goods in ${place}`,
     kind: "Kind of goods",
     kindHint: "Such as “Food”. Write “Delivery” if the delivery isn't taxed like the goods.",
+    rates: "Its rates",
     now: "Now",
     later: "Later",
+    until: (day: string) => `Until ${day}`,
+    since: (from: string, until: string) => `${from} to ${until}`,
+    ended: "Rates that have ended",
+    endedWhy: "Orders from those days keep them.",
+    atOnce: "It counts at once, for new orders only.",
+    startsLater: (day: string, now: string) =>
+      `Up to that day, new orders have ${now}. From ${day} on, they have this one.`,
+    startsLaterAlone: (day: string) => `Nothing changes before ${day}.`,
+    replaces: (rate: string) => `It replaces ${rate}, which starts on the same day.`,
+    onlyBefore: (rate: string) =>
+      `${rate} has started since, so new orders go on with that one. Choose a later day to change them.`,
+    example: (price: string, tax: string) =>
+      `Of a price of ${price}, ${tax} is tax. The buyer still pays ${price}.`,
+    limitCurrency: "Currency of the limit",
+    limitOnly: (currency: string, others: string) =>
+      `The limit is in ${currency}. Buyers who pay in ${others} can't order these goods then.`,
     newRate: "Another rate",
     firstRate: "Its rate",
     newRateWhy: "Orders that are there keep the tax that they were made with.",
@@ -49,6 +75,7 @@ export const words = inLanguages({
     name: "Name of the tax",
     nameHint: "As invoices call it.",
     percent: "Rate",
+    percentHint: "0 for zero-rated goods.",
     second: "Add a second tax",
     secondWhy: "For places with two, such as Quebec.",
     takeSecond: "Leave the second tax out",
@@ -78,6 +105,9 @@ export const words = inLanguages({
     exempt: "Sans taxe",
     joined: (one, other) => `${one} + ${other}`,
     upTo: (cheap, amount, usual) => `${cheap} jusqu'à ${amount} la pièce, ${usual} au-delà`,
+    someLimit: "une limite",
+    noAmounts:
+      "Ce taux a une limite en montant, et votre rôle ne montre pas les montants. Demandez à une personne qui les voit de le changer.",
     nobodySaid: "Pas encore de taux",
     nothingSold:
       "Personne ne peut y acheter tant que vous n'avez pas écrit le taux de la plupart des articles.",
@@ -88,8 +118,14 @@ export const words = inLanguages({
     addKind: "Autre type d'article",
     kinds: "Types d'articles",
     kindsWhy:
-      "Tout le reste a le taux de la plupart des articles. Pakshi ne connaît un taux réduit que s'il vaut pour tous les articles d'un type, donc pas pour l'alimentation. Vous pouvez en écrire un vous-même.",
-    word: (word) => `Sur un article : « ${word} »`,
+      "Tout le reste a le taux de la plupart des articles. Pakshi ne connaît un taux réduit que s'il vaut pour tous les articles d'un type, donc pas pour l'alimentation. Vous pouvez en écrire un vous-même, puis choisir ce type sur un article, sous Taxe et livraison.",
+    onProducts: (count) => (count === 1 ? "1 article" : `${count} articles`),
+    onNone: "Aucun article ne l'a encore",
+    writeRate: "Écrire le taux",
+    withoutTax: (countries) =>
+      `Les acheteurs de ces pays ne paient aucune taxe, car votre entreprise n'y est pas enregistrée : ${countries}. Demandez à votre comptable si elle doit l'être.`,
+    limitElsewhere: (kind, currency) =>
+      `${kind} : les acheteurs qui paient en ${currency} ne peuvent pas les commander. La limite du taux réduit est dans une autre devise, la boutique ne peut donc pas calculer leur taxe. Écrivez un taux sans cette limite, ou avec une limite en ${currency}.`,
     likeMost: "Comme la plupart des articles",
     onlyFederal:
       "Ce sont les taxes de tout le Canada, TPS et TVH. Pour la taxe d'une province comme le Québec, ajoutez la province aux lieux.",
@@ -103,8 +139,25 @@ export const words = inLanguages({
     kind: "Type d'article",
     kindHint:
       "Par exemple « Alimentation ». Écrivez « Livraison » si la livraison n'est pas taxée comme les articles.",
+    rates: "Ses taux",
     now: "Maintenant",
     later: "Plus tard",
+    until: (day) => `Jusqu'au ${day}`,
+    since: (from, until) => `Du ${from} au ${until}`,
+    ended: "Taux qui ont pris fin",
+    endedWhy: "Les commandes de ces jours-là les gardent.",
+    atOnce: "Il s'applique tout de suite, aux nouvelles commandes seulement.",
+    startsLater: (day, now) =>
+      `Jusqu'à ce jour, les nouvelles commandes ont ${now}. À partir du ${day}, elles ont celui-ci.`,
+    startsLaterAlone: (day) => `Rien ne change avant le ${day}.`,
+    replaces: (rate) => `Il remplace ${rate}, qui commence le même jour.`,
+    onlyBefore: (rate) =>
+      `${rate} a commencé depuis, et les nouvelles commandes le gardent. Choisissez un jour plus tard pour les changer.`,
+    example: (price, tax) =>
+      `Sur un prix de ${price}, ${tax} sont la taxe. L'acheteur paie toujours ${price}.`,
+    limitCurrency: "Devise de la limite",
+    limitOnly: (currency, others) =>
+      `La limite est en ${currency}. Les acheteurs qui paient en ${others} ne peuvent alors pas commander ces articles.`,
     newRate: "Autre taux",
     firstRate: "Son taux",
     newRateWhy: "Les commandes existantes gardent la taxe avec laquelle elles ont été passées.",
@@ -115,6 +168,7 @@ export const words = inLanguages({
     name: "Nom de la taxe",
     nameHint: "Comme sur les factures.",
     percent: "Taux",
+    percentHint: "0 pour les articles à taux zéro.",
     second: "Ajouter une deuxième taxe",
     secondWhy: "Pour les lieux qui en ont deux, comme le Québec.",
     takeSecond: "Enlever la deuxième taxe",

@@ -8,6 +8,7 @@ import {
   Section,
   TextLink,
   useFormat,
+  useUi,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -16,9 +17,17 @@ import type { ComponentProps } from "react";
 
 import { Anchor } from "../../components/anchor.tsx";
 import { useWords } from "../../i18n/words.ts";
+import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
+import { useCountryName } from "../../shop/countries.ts";
 import { useBackToSettings } from "../back.tsx";
-import { placeId, taxPlacesQuery, type TaxPlace } from "./data.ts";
+import {
+  otherCurrencies,
+  placeId,
+  taxPlacesQuery,
+  type TaxPlace,
+  useCurrenciesIn,
+} from "./data.ts";
 import { useRateText } from "./rate-text.ts";
 import { words } from "./words.ts";
 
@@ -32,7 +41,15 @@ export function TaxSettings() {
   const query = useQuery(taxPlacesQuery);
   const { issuer, places = [] } = query.data ?? {};
   const [only, ...others] = places;
-  if (only && !others.length) return <PlacePage place={only} title={text.title} back={back} />;
+  if (only && !others.length)
+    return (
+      <PlacePage
+        place={only}
+        title={text.title}
+        back={back}
+        withoutTax={query.data?.withoutTax ?? []}
+      />
+    );
   const business = <Link to="/settings/invoices" />;
   return (
     <Page
@@ -44,9 +61,10 @@ export function TaxSettings() {
       })}
     >
       <Loaded from={query}>
-        {() =>
+        {({ withoutTax }) =>
           places.length ? (
-            <div className="max-w-3xl">
+            <div className="grid max-w-3xl gap-4">
+              <WithoutTax countries={withoutTax} />
               <LinkList
                 label={text.title}
                 rows={places.map((place) => {
@@ -60,7 +78,11 @@ export function TaxSettings() {
                       )
                       .join(". "),
                     end: usual ? rate(usual) : <Mark tone="bad">{text.nobodySaid}</Mark>,
-                    link: <Link to="/settings/tax/$place" params={{ place: placeId(place) }} />,
+                    link: usual ? (
+                      <Link to="/settings/tax/$place" params={{ place: placeId(place) }} />
+                    ) : (
+                      <Link to="/settings/tax/$place/rate" params={{ place: placeId(place) }} />
+                    ),
                   };
                 })}
               />
@@ -80,6 +102,16 @@ export function TaxSettings() {
       </Loaded>
     </Page>
   );
+}
+
+/** Not a mistake: a shop only charges tax where its business is registered. */
+function WithoutTax({ countries }: { countries: readonly string[] }) {
+  const text = useWords(words);
+  const { language } = useUi();
+  const countryName = useCountryName();
+  if (!countries.length) return null;
+  const names = new Intl.ListFormat(language).format(countries.map(countryName));
+  return <Notice>{text.withoutTax(names)}</Notice>;
 }
 
 export function useBackToTax() {
@@ -105,14 +137,22 @@ interface PlacePageProps {
   place: TaxPlace;
   title: string;
   back: ComponentProps<typeof Page>["back"];
+  /** Where buyers pay no tax, if no other page says it. */
+  withoutTax?: readonly string[];
 }
 
 /** The rates of one place, by the kind of goods. */
-function PlacePage({ place, title, back }: PlacePageProps) {
+function PlacePage({ place, title, back, withoutTax = [] }: PlacePageProps) {
   const text = useWords(words);
   const { day } = useFormat();
   const { rate, standing } = useRateText();
   const params = { place: placeId(place) };
+  const seesAmounts = useCan()("payments.read");
+  const currencies = useCurrenciesIn(place);
+  const countOf = ({ kind, products }: TaxPlace["kinds"][number]) => {
+    if (kind === null || kind === "delivery") return "";
+    return products ? text.onProducts(products) : text.onNone;
+  };
   return (
     <Page
       title={title}
@@ -129,10 +169,27 @@ function PlacePage({ place, title, back }: PlacePageProps) {
     >
       <div className="grid max-w-3xl gap-4">
         {!usualOf(place) && (
-          <Notice tone="bad" title={text.nobodySaid}>
+          <Notice
+            tone="bad"
+            title={text.nobodySaid}
+            actions={[
+              {
+                label: text.writeRate,
+                link: <Link to="/settings/tax/$place/rate" params={params} />,
+              },
+            ]}
+          >
             {text.nothingSold}
           </Notice>
         )}
+        {place.kinds.flatMap((one) =>
+          (seesAmounts ? otherCurrencies(one, currencies) : []).map((currency) => (
+            <Notice key={`${one.kind} ${currency}`} tone="bad">
+              {text.limitElsewhere(one.title, currency)}
+            </Notice>
+          )),
+        )}
+        <WithoutTax countries={withoutTax} />
         {place.country === "CA" && !place.region && <Notice>{text.onlyFederal}</Notice>}
         <Section title={title === place.name ? text.kinds : place.name} description={text.kindsWhy}>
           <LinkList
@@ -140,9 +197,7 @@ function PlacePage({ place, title, back }: PlacePageProps) {
             rows={place.kinds.map((one) => ({
               id: one.kind ?? "",
               label: one.title,
-              detail: [standing(one), one.kind !== null && text.word(one.kind)]
-                .filter(Boolean)
-                .join(". "),
+              detail: [standing(one), countOf(one)].filter(Boolean).join(". "),
               end: one.now ? (
                 rate(one.now)
               ) : one.kind === null ? (
