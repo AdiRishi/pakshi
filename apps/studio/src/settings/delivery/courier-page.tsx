@@ -3,6 +3,7 @@ import {
   AddressField,
   Fields,
   Form,
+  LinkList,
   Loaded,
   PhoneField,
   Section,
@@ -23,6 +24,7 @@ import { couriersQuery, type Couriers } from "../../shop/couriers/data.ts";
 import { CourierStanding } from "../connections-page.tsx";
 import { BoxesField, type BoxRow, sides } from "./boxes-field.tsx";
 import { words } from "./courier-words.ts";
+import { byMarketQuery } from "./data.ts";
 import { words as ofDelivery } from "./words.ts";
 
 /** What a shop says once, before its team books parcels: from where they leave, and in which boxes. */
@@ -47,12 +49,44 @@ export function CourierPage() {
                   <CourierStanding courier={courier} />
                 </Section>
               ))}
+              <Asking couriers={couriers} />
               <Sending couriers={couriers} />
             </>
           )}
         </Loaded>
       </div>
     </Page>
+  );
+}
+
+/** The methods whose offer depends on a courier. */
+function Asking({ couriers: { couriers } }: { couriers: Couriers }) {
+  const text = useWords(words);
+  const [language] = useSite().languages;
+  const { data: markets } = useQuery(byMarketQuery);
+  if (!markets) return null;
+  const rows = markets
+    .flatMap(({ deliveries }) => deliveries)
+    .flatMap(({ id, name, carrier }) => {
+      if (!carrier) return [];
+      const title = couriers.find((one) => one.id === carrier.courier)?.title ?? carrier.courier;
+      return [
+        {
+          id,
+          label: name[language] ?? "",
+          detail: text.asksFor(title, carrier.service),
+          link: <Link to="/settings/delivery/$id" params={{ id }} />,
+        },
+      ];
+    });
+  return (
+    <Section title={text.pricedBy}>
+      {rows.length ? (
+        <LinkList label={text.pricedBy} rows={rows} />
+      ) : (
+        <p className="text-muted-foreground">{text.noneAsk}</p>
+      )}
+    </Section>
   );
 }
 

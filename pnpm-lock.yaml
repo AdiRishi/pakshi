@@ -700,6 +700,12 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
+      '@repo/invoices':
+        specifier: workspace:*
+        version: link:../../modules/invoices
+      '@repo/shop':
+        specifier: workspace:*
+        version: link:../../modules/shop
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client

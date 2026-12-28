@@ -1,15 +1,20 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { api, ask, type Answer, loadPlaceForm } from "../../api.ts";
+import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
+import { couriersQuery } from "../../shop/couriers/data.ts";
 
+/** The methods of the usual market. */
 export const deliveriesQuery = ask("shop.deliveries", {});
 export const zonesQuery = ask("shop.zones", {});
+export const marketsQuery = ask("pricing.markets", {});
+const locationsQuery = ask("stock.locations", {});
 export type Delivery = Answer<"shop.deliveries">[number];
 export type Zone = Answer<"shop.zones">[number];
-
-type Market = Answer<"pricing.markets">[number];
-type MarketDeliveries = Market & { readonly deliveries: readonly Delivery[] };
+export type Location = Answer<"stock.locations">[number];
+export type Market = Answer<"pricing.markets">[number];
+export type MarketDeliveries = Market & { readonly deliveries: readonly Delivery[] };
 
 /** Every market with its methods. Its name begins like the others, so a change refreshes it too. */
 export const byMarketQuery = queryOptions({
@@ -26,7 +31,8 @@ export const byMarketQuery = queryOptions({
 });
 
 /** The one that a shop has from the start. An address leaves it out. */
-const usualMarket = "default";
+export const usualMarket = "default";
+export const inMarket = ({ id }: Pick<Market, "id">) => (id === usualMarket ? {} : { market: id });
 
 /** So many countries still read well as the name of a market. */
 const mostNamed = 3;
@@ -47,3 +53,14 @@ export const placeFormQuery = (country: string) =>
     queryFn: () => loadPlaceForm(country),
     staleTime: Infinity,
   });
+
+/** Where parcels leave from, and who takes them. Empty while it loads. */
+export function useShipping() {
+  const { shop } = useSite();
+  const { data: locations = [] } = useQuery(locationsQuery);
+  const { data: couriers } = useQuery({
+    ...couriersQuery,
+    enabled: Boolean(shop?.hasCouriers),
+  });
+  return { locations, couriers };
+}

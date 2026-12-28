@@ -1,39 +1,109 @@
-import { Empty, LinkList, Loaded, Mark, Notice, Page, Section, useFormat, useUi } from "@repo/ui";
+import {
+  type Action,
+  Empty,
+  LinkList,
+  Loaded,
+  Mark,
+  Notice,
+  Page,
+  PageTabs,
+  Section,
+  useFormat,
+  useUi,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
 import { useWords } from "../../i18n/words.ts";
+import { useMoney } from "../../money/names.ts";
+import { useCan } from "../../shell/me.ts";
+import { NotFound } from "../../shell/not-found.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { canBookWith, couriersQuery } from "../../shop/couriers/data.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
 import { words as courierWords } from "./courier-words.ts";
-import { deliveriesQuery, type Delivery, placeFormQuery, type Zone, zonesQuery } from "./data.ts";
+import { gapsIn } from "./coverage.ts";
+import {
+  byMarketQuery,
+  type Delivery,
+  inMarket,
+  type MarketDeliveries,
+  placeFormQuery,
+  useMarketName,
+  usualMarket,
+  useShipping,
+  type Zone,
+  zonesQuery,
+} from "./data.ts";
+import { useProblemOf } from "./problem.ts";
+import { TryAddress } from "./try-address.tsx";
 import { usePriceText } from "./use-price-text.ts";
 import { words } from "./words.ts";
 
 export function DeliveriesPage() {
   const text = useWords(words);
-  const deliveries = useQuery(deliveriesQuery);
+  const back = useBackToSettings();
+  const { market: chosen = usualMarket } = getRouteApi("/studio/settings/delivery/").useSearch();
+  const markets = useQuery(byMarketQuery);
   const zones = useQuery(zonesQuery);
+  if (!markets.data || !zones.data)
+    return (
+      <Page title={text.title} back={back}>
+        <Loaded from={markets.data ? zones : markets}>{() => null}</Loaded>
+      </Page>
+    );
+  const market = markets.data.find(({ id }) => id === chosen);
+  if (!market) return <NotFound />;
+  return <MarketPage key={market.id} markets={markets.data} market={market} zones={zones.data} />;
+}
+
+interface MarketPageProps {
+  markets: readonly MarketDeliveries[];
+  market: MarketDeliveries;
+  zones: readonly Zone[];
+}
+
+function MarketPage({ markets, market, zones }: MarketPageProps) {
+  const text = useWords(words);
+  const back = useBackToSettings();
+  const marketName = useMarketName();
+  const seesAmounts = useCan()("payments.read");
   const add = {
     label: text.add,
     icon: <Plus aria-hidden />,
-    link: <Link to="/settings/delivery/new" />,
+    link: <Link to="/settings/delivery/new" search={inMarket(market)} />,
   };
   return (
-    <Page title={text.title} back={useBackToSettings()} mainAction={add}>
-      <Loaded from={zones}>
-        {(named) => (
-          <div className="grid max-w-3xl gap-4">
-            <Loaded from={deliveries}>{(all) => <Ways deliveries={all} zones={named} />}</Loaded>
-            <Zones zones={named} />
-            <WithCourier />
-          </div>
-        )}
-      </Loaded>
+    <Page
+      title={text.title}
+      back={back}
+      {...(seesAmounts && { mainAction: add })}
+      {...(seesAmounts &&
+        market.deliveries.length > 0 && { aside: <TryAddress market={market} /> })}
+      {...(markets.length > 1 && {
+        tabs: (
+          <PageTabs
+            label={text.markets}
+            links={markets.map((one) => ({
+              label: marketName(one),
+              link: (
+                <Link
+                  to="/settings/delivery"
+                  search={inMarket(one)}
+                  activeOptions={{ exact: true, includeSearch: true }}
+                />
+              ),
+            }))}
+          />
+        ),
+      })}
+    >
+      <Ways market={market} zones={zones} />
+      <Zones markets={markets} zones={zones} />
+      <WithCourier />
     </Page>
   );
 }
@@ -49,43 +119,94 @@ function usePlaceNames(zones: readonly Zone[]) {
     );
 }
 
-function Ways({ deliveries, zones }: { deliveries: readonly Delivery[]; zones: readonly Zone[] }) {
+function Ways({ market, zones }: Omit<MarketPageProps, "markets">) {
   const text = useWords(words);
-  const { money } = useFormat();
-  const { shop, languages } = useSite();
+  const money = useMoney();
+  const seesAmounts = useCan()("payments.read");
+  const [language] = useSite().languages;
   const list = usePlaceNames(zones);
   const priceText = usePriceText();
+  const shipping = useShipping();
+  const problemOf = useProblemOf(shipping);
+  const { deliveries, countries } = market;
   if (!deliveries.length) return <Empty title={text.none}>{text.noneWhy}</Empty>;
-  const reached = new Set(
-    deliveries.flatMap(({ goesTo }) =>
-      goesTo.flatMap((place) => zones.find(({ id }) => id === place)?.countries ?? [place]),
-    ),
-  );
-  const missing = (shop?.deliverTo ?? []).filter((country) => !reached.has(country));
+
+  const working = deliveries.filter((one) => !problemOf(one));
+  const gaps = gapsIn(working, zones, countries);
+  const addFor = (place: string): Action => ({
+    label: text.addFor(list([place])),
+    link: <Link to="/settings/delivery/new" search={{ ...inMarket(market), to: place }} />,
+  });
+  const placeOf = ({ collects, location, goesTo, notTo }: Delivery) => {
+    if (!collects) return text.goesTo(list(goesTo), list(notTo));
+    const name = shipping.locations.find(({ id }) => id === location)?.name;
+    return name === undefined ? text.collected : text.collectedAt(name);
+  };
+  const courierOf = ({ carrier }: Delivery) => {
+    const courier = shipping.couriers?.couriers.find(({ id }) => id === carrier?.courier);
+    return carrier && courier && text.byCourier(courier.title, carrier.service);
+  };
   return (
-    <div className="grid gap-5">
-      {missing.length > 0 && <Notice tone="waiting">{text.missing(list(missing))}</Notice>}
+    <>
+      {gaps.countries.length > 0 && (
+        <Notice tone="waiting" actions={seesAmounts ? gaps.countries.slice(0, 1).map(addFor) : []}>
+          {text.missing(list(gaps.countries))}
+        </Notice>
+      )}
+      {gaps.zones.map(({ id, name, countries: [country = ""] }) => (
+        <Notice key={id} tone="waiting" actions={seesAmounts ? [addFor(id)] : []}>
+          {text.leftOut(name, list([country]))}
+        </Notice>
+      ))}
+      {gaps.partly.length > 0 && <Notice>{text.partly(list(gaps.partly))}</Notice>}
       <LinkList
         label={text.title}
-        rows={deliveries.map(({ id, name, collects, goesTo, notTo, price, freeFrom }) => ({
-          id,
-          label: name[languages[0]] ?? "",
-          detail: [
-            collects ? text.collected : text.goesTo(list(goesTo), list(notTo)),
-            freeFrom && text.freeFrom(money(...freeFrom.$money)),
-          ]
-            .filter(Boolean)
-            .join(". "),
-          end: priceText(price),
-          link: <Link to="/settings/delivery/$id" params={{ id }} />,
-        }))}
+        rows={deliveries.map((delivery) => {
+          const { id, name, freeFrom, carrier, price } = delivery;
+          const problem = problemOf(delivery);
+          return {
+            id,
+            label: name[language] ?? "",
+            detail: (
+              <>
+                {[
+                  placeOf(delivery),
+                  courierOf(delivery),
+                  seesAmounts && freeFrom && text.freeFrom(money(freeFrom)),
+                ]
+                  .filter(Boolean)
+                  .join(". ")}
+                {problem && (
+                  <span className="text-foreground mt-1 block whitespace-normal">
+                    <span className="sr-only">{text.isOff} </span>
+                    <Problem>{problem}</Problem>
+                  </span>
+                )}
+              </>
+            ),
+            end: carrier?.charge === "carrier" ? text.courierPrice : priceText(price),
+            link: <Link to="/settings/delivery/$id" params={{ id }} />,
+          };
+        })}
       />
-    </div>
+    </>
   );
 }
 
-function Zones({ zones }: { zones: readonly Zone[] }) {
+/** Longer than a mark may be, so it can take a second line. */
+const Problem = ({ children }: { children: string }) => (
+  <span className="flex items-start gap-1.5">
+    <span aria-hidden className="bg-destructive mt-1.5 size-2 shrink-0 rounded-full" />
+    <span className="min-w-0">{children}</span>
+  </span>
+);
+
+function Zones({ markets, zones }: Omit<MarketPageProps, "market">) {
   const text = useWords(words);
+  const uses = (zone: string) =>
+    markets
+      .flatMap(({ deliveries }) => deliveries)
+      .filter(({ goesTo, notTo }) => goesTo.includes(zone) || notTo.includes(zone)).length;
   return (
     <Section
       title={text.zones}
@@ -103,6 +224,7 @@ function Zones({ zones }: { zones: readonly Zone[] }) {
             id: zone.id,
             label: zone.name,
             detail: <WhatIsIn zone={zone} />,
+            end: text.used(uses(zone.id)),
             link: <Link to="/settings/delivery/zones/$id" params={{ id: zone.id }} />,
           }))}
         />
@@ -164,7 +286,7 @@ function WhatIsIn({ zone: { countries, regions, postcodes } }: { zone: Zone }) {
     new Intl.ListFormat(language).format(named.map(({ name }) => name)),
     postcodes.length > mostPostcodes
       ? text.postcodeCount(number(postcodes.length))
-      : postcodes.join(", "),
+      : postcodes.length > 0 && text.postcodes(postcodes.join(", ")),
   ]
     .filter(Boolean)
     .join(". ");

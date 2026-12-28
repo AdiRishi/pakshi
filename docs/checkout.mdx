@@ -56,14 +56,18 @@ This adds `pages` to [the shop](./shop.mdx). Keep its other settings. [Link the 
 ## Set up delivery in Studio
 
 1. Open **Settings**, then **Delivery**. Under **New way of delivery**, choose **We send it**. Name the service, choose the UK and enter the agreed charge. `deliverTo` alone creates no service.
-2. Add another way. Choose **They come for it**. Give the address, hours and price for collection. Staff mark the whole order ready before the buyer comes.
+2. Add another way. Choose **They come for it** and one of the locations with collection switched on. Without one, describe the address and hours yourself. Staff mark the whole order ready before the buyer comes.
 3. In **Ways to pay**, turn on **Cash on delivery** for the services whose drivers collect payment. Agree on the fee, rounding and limit with the owner. For exact payment without a surcharge or limit, leave both amounts empty and rounding off. Collection at the shop requires online payment. [Connect the provider](./payments.mdx) for online orders.
 
-For regional prices, make zones by state or postcode. Include or exclude them on each service. Set one price per order or rates by weight or value. A final weight limit still applies above the free delivery threshold. Staff can exclude products by tag. [Booking a courier](./orders.mdx) has a separate price.
+For regional prices, make zones by state or postcode. Include or exclude them on each service. Set one price per order or rates by weight or value. A final weight limit still applies above the free delivery threshold. Staff can exclude products by tag. If a zone is left out of every service and none names it, the page says so and offers to add one.
+
+A service can depend on a courier. Choose the courier, a box and one of the services it offers for a sample parcel. Then choose whether the buyer pays your price or the courier's. Buyers see the service only where the courier quotes it. [Booking the parcel](./orders.mdx) comes later and has a price of its own.
+
+**Try an address** shows what a buyer there is offered, what the courier asks for it, how much of the total is tax and why the other services are missing. Use it after every change. From code, call `site.system.shop.delivery.tryAddress`.
 
 ## Check the tax with the owner
 
-In **Settings**, fill in **Business and invoices** and check **Tax**. Record where the business collects tax. With no registrations the shop charges none. Prices include tax. The shop uses the destination, kind of goods and date. Check the displayed rates and set exceptions with their start dates. A missing standard rate can stop sales there. Set the kind of goods on each variant that needs another rate. `payments.tax` applies to direct payments outside the shop.
+In **Settings**, fill in **Business and invoices** and check **Tax**. Record where the business collects tax. With no registrations the shop charges none. Prices include tax. The shop uses the destination, kind of goods and date. Check the displayed rates and set exceptions with their start dates. A missing standard rate can stop sales there. To give goods another rate, add their kind under **Tax**. Then choose that kind on the product, under **Tax and delivery**, and publish it. `payments.tax` applies to direct payments outside the shop.
 
 ## Keep the total the buyer saw
 
