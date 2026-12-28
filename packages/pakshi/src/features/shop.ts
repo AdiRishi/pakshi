@@ -22,7 +22,7 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
-import { pricingClient, type Pricing } from "./pricing.ts";
+import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
 import { stockClient, type Stock } from "./stock.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
@@ -376,7 +376,7 @@ interface Among {
 /** What `site.shop` and `site.system.shop` both have. */
 interface Goods<S extends SiteDefinition> {
   /** Markets served by this shop. The initial selection is "default". */
-  markets(): Promise<CallResult<"pricing.markets">>;
+  markets(): Promise<Markets>;
   readonly products: {
     get(
       which: { readonly slug: string } | { readonly id: string },
