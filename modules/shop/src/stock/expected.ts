@@ -85,8 +85,7 @@ export const arrivals = Effect.fn("stock.arrive")(function* ({
   const { variant, note } = row;
   yield* sql`UPDATE shop_expected SET received = ${units} WHERE id = ${id}`;
   if (!units) return;
-  yield* sql`UPDATE shop_items SET counted = 1 WHERE id = ${variant}`;
-  yield* carryOut(yield* moveStock([{ variant, units }], { reason: "received", note }));
+  yield* carryOut(yield* moveStock([{ variant, units }], { reason: "received", note, source: id }));
 });
 
 const readBuyers = rowsOf(

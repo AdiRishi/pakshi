@@ -67,7 +67,10 @@ export const requireOwnItems = Effect.fnUntraced(function* (variants: readonly s
   const [shared] =
     yield* sql`SELECT 1 FROM shop_components WHERE ${isOneOf(sql, "variant", variants)}
     AND (variant<>item OR units<>1) LIMIT 1`;
-  if (shared)
+  const [otherLocation] =
+    yield* sql`SELECT 1 FROM shop_levels WHERE ${isOneOf(sql, "item", variants)}
+    AND location<>'main' AND on_shelf<>0 LIMIT 1`;
+  if (shared || otherLocation)
     return yield* new Refusal({
       code: "condition",
       message: "Count each stock item at its location.",

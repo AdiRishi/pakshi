@@ -28,6 +28,28 @@ export type Location = typeof Location.Type;
 const Components = Schema.Array(
   Schema.Struct({ item: Name, units: Count.check(Schema.isLessThanOrEqualTo(1000000)) }),
 ).check(Schema.isMinLength(1), Schema.isMaxLength(100));
+const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Level = Schema.Struct({
+  location: Name,
+  revision: Schema.Int,
+  isCounted: Schema.Boolean,
+  onShelf: Units,
+  committed: Schema.Int,
+  held: Schema.Int,
+  available: Units,
+  incoming: Schema.Int,
+});
+const Item = Schema.Struct({
+  id: Name,
+  name: Text,
+  free: Units,
+  held: Schema.Int,
+  promised: Schema.Int,
+  variants: Schema.Array(
+    Schema.Struct({ variant: Schema.String, product: Schema.String, units: Count }),
+  ),
+  levels: Schema.Array(Level),
+});
 const Standing = Schema.Struct({
   product: Schema.String,
   variant: Schema.String,
@@ -100,6 +122,25 @@ const ofStock = { thing: "stock" } as const;
  */
 export const stock = contract("stock", {
   operations: {
+    create_item: operation({
+      says: "Create a stock item that can be shared without listing it as a separate product.",
+      who: editing,
+      input: { name: Name, once },
+      output: Schema.Struct({ id: Name }),
+    }),
+    item: operation({
+      says: "Read this stock item, each location's physical count and the variants using it. Commitments and checkout holds draw from main first, then location ID.",
+      who: editing,
+      reads: true,
+      input: { item: Name },
+      output: Item,
+    }),
+    count_level: operation({
+      says: "Set the physical count of one item at one location. A stale level revision refuses the count.",
+      who: editing,
+      input: { once, item: Name, location: Name, revision: NonNegative, units: NonNegative, note },
+      output: Schema.Void,
+    }),
     components: operation({
       says: "Read the stock items needed for one unit of the variant.",
       input: { variant: Name },
@@ -226,7 +267,8 @@ export const stock = contract("stock", {
     history: operation({
       says: "Why there are as many of a variant as there are, the latest change first.",
       input: {
-        variant: Schema.String,
+        variant: Schema.optionalKey(Schema.String),
+        item: Schema.optionalKey(Name),
         /** `nextCursor` of the page before. */
         cursor: Schema.NullOr(Schema.Int),
       },
@@ -235,6 +277,8 @@ export const stock = contract("stock", {
           Schema.Struct({
             id: Schema.Int,
             item: Schema.String,
+            location: Text,
+            source: Text,
             reason: Schema.Literals(stockReasons),
             /** The change in free stock. Zero while stock remains unlimited. */
             units: Schema.Int,

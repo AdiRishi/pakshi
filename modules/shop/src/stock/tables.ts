@@ -7,9 +7,15 @@ export const stockTables = [
   `INSERT INTO shop_locations (id, name, pickup, active, revision) VALUES ('main', 'Main', 0, 1, 1)`,
   `CREATE TABLE shop_stock_actions (once TEXT PRIMARY KEY, request TEXT NOT NULL) STRICT, WITHOUT ROWID`,
   `CREATE TABLE shop_items (
-    id TEXT PRIMARY KEY, name TEXT, stock INTEGER DEFAULT 0,
+    id TEXT PRIMARY KEY, name TEXT, created_by TEXT UNIQUE REFERENCES shop_stock_actions(once), stock INTEGER DEFAULT 0,
     counted INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0
   ) STRICT, WITHOUT ROWID`,
+  `CREATE TABLE shop_levels (
+    item TEXT NOT NULL REFERENCES shop_items(id), location TEXT NOT NULL REFERENCES shop_locations(id),
+    on_shelf INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(item,location)
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE INDEX shop_levels_location ON shop_levels(location,item)`,
   `CREATE TABLE shop_components (
     variant TEXT NOT NULL REFERENCES shop_variants(id), item TEXT NOT NULL REFERENCES shop_items(id),
     units INTEGER NOT NULL CHECK (units > 0), PRIMARY KEY (variant, item)

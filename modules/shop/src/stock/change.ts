@@ -24,6 +24,8 @@ interface Because {
   readonly note?: string | null | undefined;
   /** Names what somebody did, so that the same again changes nothing. */
   readonly once?: string;
+  readonly location?: string;
+  readonly source?: string;
 }
 
 const readParts = rowsOf(Schema.Struct({ item: Schema.String, units: Schema.Int }));
@@ -31,7 +33,7 @@ const readParts = rowsOf(Schema.Struct({ item: Schema.String, units: Schema.Int 
 /** Adds to what there is, or takes off below zero. */
 export const moveStock = Effect.fnUntraced(function* (
   pieces: readonly Pieces[],
-  { reason, order, note, once }: Because,
+  { reason, order, note, once, location = "main", source }: Because,
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
@@ -55,14 +57,25 @@ export const moveStock = Effect.fnUntraced(function* (
     FROM json_each(${list}))`;
   const unlimited = sql`v.stock IS NULL AND ${reason} <> 'endless'`;
   return [
+    ...(order === undefined
+      ? [
+          sql<object>`INSERT INTO shop_levels (item,location,on_shelf,revision)
+        SELECT m.variant,${location},iif(i.stock IS NULL,0,m.units),1 FROM ${moved} m
+        JOIN shop_items i ON i.id=m.variant WHERE true
+        ON CONFLICT (item,location) DO UPDATE SET on_shelf=CASE
+          WHEN ${reason}='endless' THEN 0 ELSE on_shelf+excluded.on_shelf END,
+          revision=revision+1`,
+          sql<object>`UPDATE shop_items SET counted=1 WHERE id IN(SELECT variant FROM ${moved})`,
+        ]
+      : []),
     sql<object>`UPDATE shop_items SET stock = stock + m.units FROM ${moved} m
       WHERE id = m.variant`,
     ...(yield* refreshVariants(
       sql`id IN (SELECT variant FROM shop_components WHERE item IN (SELECT value ->> 0 FROM json_each(${list})))`,
     )),
     sql<object>`INSERT INTO shop_stock_moves
-        (item, units, free, reason, order_id, note, once, at, by)
-      SELECT v.id, iif(${unlimited}, 0, m.units),
+        (item,location,source, units, free, reason, order_id, note, once, at, by)
+      SELECT v.id, ${order === undefined ? location : null},${source ?? once ?? order ?? null}, iif(${unlimited}, 0, m.units),
         v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
         ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
       FROM ${moved} m JOIN shop_items v ON v.id = m.variant`,

@@ -7,6 +7,7 @@ import {
   isOneOf,
   pageSize,
   readPage,
+  Refusal,
   rowsOf,
 } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
@@ -98,6 +99,8 @@ const readMoves = rowsOf(
   Schema.Struct({
     id: Schema.Int,
     item: Schema.String,
+    location: Schema.NullOr(Schema.String),
+    source: Schema.NullOr(Schema.String),
     reason: Schema.Literals(stockReasons),
     units: Schema.Int,
     free: Schema.NullOr(Schema.Int),
@@ -111,14 +114,20 @@ const readMoves = rowsOf(
 
 export const stockHistory = Effect.fn("stock.history")(function* ({
   variant,
+  item,
   cursor,
 }: InputOf<typeof stock, "history">) {
   const { sql } = yield* Database;
+  if ((variant === undefined) === (item === undefined))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "Choose either a stock item or a variant.",
+    });
   const rows =
-    yield* readMoves(sql`SELECT m.id,m.item, m.reason, m.units, m.free, m.order_id, o.number,
+    yield* readMoves(sql`SELECT m.id,m.item,m.location,m.source, m.reason, m.units, m.free, m.order_id, o.number,
       m.note, m.at, m.by
     FROM shop_stock_moves m LEFT JOIN shop_orders o ON o.id = m.order_id
-    WHERE m.item IN (SELECT item FROM shop_components WHERE variant=${variant}) AND (${cursor} IS NULL OR m.id < ${cursor})
+    WHERE ${item !== undefined ? sql`m.item=${item}` : sql`m.item IN (SELECT item FROM shop_components WHERE variant=${variant ?? null})`} AND (${cursor} IS NULL OR m.id < ${cursor})
     ORDER BY m.id DESC LIMIT ${pageSize + 1}`);
   const items = rows.slice(0, pageSize);
   return {

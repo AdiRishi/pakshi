@@ -65,6 +65,7 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_stock_moves (
       id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL REFERENCES shop_items(id), units INTEGER NOT NULL,
       free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT REFERENCES shop_stock_actions(once),
+      location TEXT REFERENCES shop_locations(id), source TEXT,
       at INTEGER NOT NULL, by TEXT) STRICT`,
     `CREATE INDEX shop_stock_moves_item ON shop_stock_moves (item, id)`,
     `CREATE UNIQUE INDEX shop_stock_moves_once ON shop_stock_moves (once, item)
@@ -73,7 +74,7 @@ export const migrations: Migrations = [
     `INSERT INTO shop_stock_settings (low_at) VALUES (4)`,
     `CREATE TABLE shop_expected (
       id TEXT PRIMARY KEY, variant TEXT NOT NULL REFERENCES shop_items(id), units INTEGER NOT NULL, day TEXT NOT NULL,
-      sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
+      location TEXT NOT NULL DEFAULT 'main' REFERENCES shop_locations(id), sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_expected_variant ON shop_expected (variant, day, id) WHERE received IS NULL`,
     `CREATE INDEX shop_expected_day ON shop_expected (day) WHERE received IS NULL`,
 

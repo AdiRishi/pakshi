@@ -1,6 +1,6 @@
 import { orRefuse } from "@repo/data";
 import type { InputOf } from "@repo/module/contract";
-import { Database, isOneOf, staffRefusal } from "@repo/module/runtime";
+import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { takeVariants } from "../catalogue/variants.ts";
@@ -45,6 +45,8 @@ export const countStock = Effect.fn("stock.count")(function* ({
     const units = to === null ? -(free ?? 0) : to - (from ?? promised);
     if (to !== null && onShelf !== null && units < 0 && onShelf + units < 0)
       return yield* staffRefusal("condition", forStaff.said("stock.gone"));
+    if (from === null && to !== null)
+      yield* sql`UPDATE shop_levels SET on_shelf=${promised} WHERE item=${variant} AND location='main'`;
     yield* carryOut([
       sql`UPDATE shop_items SET stock = ${to === null ? null : (free ?? 0)}, counted = 1,
         revision = revision + 1 WHERE id = ${variant}`,
@@ -64,7 +66,6 @@ interface Moved extends Omit<InputOf<typeof stock, "receive">, "things"> {
 }
 
 const move = Effect.fnUntraced(function* ({ once, note, reason, things }: Moved) {
-  const { sql } = yield* Database;
   const sign = reason === "received" ? 1 : -1;
   const pieces = [...Map.groupBy(things, ({ variant }) => variant)].map(([variant, some]) => ({
     variant,
@@ -83,11 +84,7 @@ const move = Effect.fnUntraced(function* ({ once, note, reason, things }: Moved)
       if (now.onShelf !== null && now.onShelf + units < 0)
         return yield* staffRefusal("condition", forStaff.said("stock.gone"));
   }
-  yield* carryOut([
-    sql`UPDATE shop_items SET counted = 1
-      WHERE ${isOneOf(sql, "id", variants)}`,
-    ...(yield* moveStock(pieces, { reason, note, once })),
-  ]);
+  yield* carryOut(yield* moveStock(pieces, { reason, note, once }));
 });
 
 export const receiveStock = Effect.fn("stock.receive")((asked: InputOf<typeof stock, "receive">) =>

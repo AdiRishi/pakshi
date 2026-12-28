@@ -6,6 +6,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { add, type Pool, take } from "../rules/books.ts";
 import { parcelStates } from "../rules/order.ts";
+import { applyFulfilment } from "../stock/levels.ts";
 import { type LineRow, poolHere, poolOut, Taxes, writeHere, writeOut } from "./rows.ts";
 
 /*
@@ -152,6 +153,7 @@ export const countParcels = (sql: SqlClient, order: string): readonly Statement<
   sql<object>`UPDATE shop_order_lines SET to_send = iif(kind = 'item' AND EXISTS (
       SELECT 1 FROM shop_orders WHERE id = ${order} AND status = 'placed'),
       quantity - cancelled - sent - stranded, 0) WHERE order_id = ${order}`,
+  applyFulfilment(sql, order),
   sql<object>`UPDATE shop_orders SET fulfilment_state = CASE
       WHEN NOT EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order}
           AND kind = 'item' AND sent + stranded > 0)

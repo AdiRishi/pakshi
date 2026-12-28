@@ -57,6 +57,13 @@ interface FindStock<T extends boolean = boolean> {
 }
 
 export interface Stock {
+  createItem(options: Input<SiteCall, "stock.create_item">): Promise<Answer<"stock.create_item">>;
+  item(options: Input<SiteCall, "stock.item">): Promise<Answer<"stock.item">>;
+  countLevel(options: Input<SiteCall, "stock.count_level">): Promise<Answer<"stock.count_level">>;
+  expected(options: Input<SiteCall, "stock.expected">): Promise<Answer<"stock.expected">>;
+  expect(options: Input<SiteCall, "stock.expect">): Promise<Answer<"stock.expect">>;
+  reschedule(options: Input<SiteCall, "stock.reschedule">): Promise<Answer<"stock.reschedule">>;
+  arrive(options: Input<SiteCall, "stock.arrive">): Promise<Answer<"stock.arrive">>;
   components(which: Input<SiteCall, "stock.components">): Promise<Answer<"stock.components">>;
   setComponents(settings: Input<SiteCall, "stock.set_components">): Promise<void>;
   locations(): Promise<Answer<"stock.locations">>;
@@ -82,13 +89,24 @@ export interface Stock {
   /** Use "sold" for a sale elsewhere, even when it leaves fewer than zero. Loss or damage below zero is refused. */
   takeOut(change: TakenOut): Promise<void>;
   /** The latest changes first. Pass `nextCursor` as `cursor` for the rest. */
-  history(which: { readonly variant: string; readonly cursor?: number | null }): Promise<{
+  history(
+    which: ({ readonly variant: string } | { readonly item: string }) & {
+      readonly cursor?: number | null;
+    },
+  ): Promise<{
     readonly items: readonly Movement[];
     readonly nextCursor: number | null;
   }>;
 }
 
 export const stockClient = ({ ask }: Scope): Stock => ({
+  createItem: (options) => ask("stock.create_item", options),
+  item: (options) => ask("stock.item", options),
+  countLevel: (options) => ask("stock.count_level", options),
+  expected: (options) => ask("stock.expected", options),
+  expect: (options) => ask("stock.expect", options),
+  reschedule: (options) => ask("stock.reschedule", options),
+  arrive: (options) => ask("stock.arrive", options),
   components: (which) => ask("stock.components", which),
   setComponents: (settings) => ask("stock.set_components", settings),
   locations: () => ask("stock.locations", {}),
@@ -114,8 +132,8 @@ export const stockClient = ({ ask }: Scope): Stock => ({
   count: (count) => ask("stock.count", count),
   receive: (delivery) => ask("stock.receive", delivery),
   takeOut: (change) => ask("stock.take_out", change),
-  history: async ({ variant, cursor = null }) => {
-    const { items, nextCursor } = await ask("stock.history", { variant, cursor });
+  history: async ({ cursor = null, ...which }) => {
+    const { items, nextCursor } = await ask("stock.history", { ...which, cursor });
     return { items: items.map(({ at, ...move }) => ({ ...move, at: new Date(at) })), nextCursor };
   },
 });

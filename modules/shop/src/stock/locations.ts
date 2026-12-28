@@ -30,6 +30,16 @@ export const locationById = Effect.fnUntraced(function* (id: string) {
 export const saveLocation = Effect.fn("stock.saveLocation")(function* (input: Location) {
   const { sql } = yield* Database;
   const { id, revision, name, active, pickup, instructions } = input;
+  if (!active) {
+    const [busy] =
+      yield* sql`SELECT 1 WHERE EXISTS(SELECT 1 FROM shop_levels WHERE location=${id} AND on_shelf<>0)
+      OR EXISTS(SELECT 1 FROM shop_expected WHERE location=${id} AND received IS NULL)`;
+    if (busy)
+      return yield* new Refusal({
+        code: "condition",
+        message: "Move the stock and finish open deliveries before closing this location.",
+      });
+  }
   let { address } = input;
   if (id === "main" && !active)
     return yield* new Refusal({ code: "invalid", message: "Keep the main location active." });

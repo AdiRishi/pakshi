@@ -1,0 +1,106 @@
+import { assert, expect, it } from "vitest";
+
+import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
+import { openShop } from "../site.ts";
+
+async function twoLocations() {
+  const shop = await openShop();
+  const { id, ids } = await addProduct(shop, { sizes: { S: [1800, 4] } });
+  const item = ids["S"];
+  assert.isDefined(item);
+  const second = await shop.staff("stock.save_location", {
+    id: "north",
+    name: "North",
+    active: true,
+    pickup: false,
+    instructions: null,
+    address: null,
+    revision: 0,
+  });
+  const inventory = () => shop.staff("stock.item", { item });
+  const count = (once: string, revision: number, units: number) =>
+    shop.staff("stock.count_level", { once, location: second.id, item, revision, units });
+  return { shop, id, item, second, inventory, count };
+}
+
+it("counts a warehouse independently, rejects stale counts and keeps zero distinct from unknown", async () => {
+  const { shop, inventory, count, second } = await twoLocations();
+  expect((await inventory()).levels).toMatchObject([
+    { onShelf: 4 },
+    { location: "north", isCounted: false, onShelf: 0 },
+  ]);
+  await count("empty", 0, 0);
+  expect((await inventory()).levels).toMatchObject([
+    { onShelf: 4 },
+    { isCounted: true, onShelf: 0, revision: 1 },
+  ]);
+  await count("found", 1, 2);
+  await count("found", 1, 2);
+  await expect(count("stale", 1, 12)).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff("stock.save_location", { ...second, active: false }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await inventory()).toMatchObject({
+    free: 6,
+    levels: [{ onShelf: 4 }, { onShelf: 2, available: 2 }],
+  });
+});
+
+it("allocates held and committed pieces once across warehouses and consumes the assigned stock on dispatch", async () => {
+  const { shop, item, inventory, count } = await twoLocations();
+  await count("found", 0, 3);
+  await addDeliveries(shop);
+  const asha = browserOf(shop, "asha");
+  await asha.add(item, 5);
+  await asha.checkout();
+  expect((await inventory()).levels).toMatchObject([
+    { held: 4, available: 0 },
+    { held: 1, available: 2 },
+  ]);
+  const id = await asha.buy({ delivery: "post" });
+  expect((await inventory()).levels).toMatchObject([
+    { committed: 4, held: 0 },
+    { committed: 1, held: 0, available: 2 },
+  ]);
+  await shop.staff("orders.send", { id, tracking: null });
+  expect((await inventory()).levels).toMatchObject([
+    { committed: 0, onShelf: 0 },
+    { committed: 0, onShelf: 2 },
+  ]);
+});
+
+it("tracks components that are not sold separately and shows every affected variant", async () => {
+  const { shop, id, item } = await twoLocations();
+  const created = { once: "create", name: "Spare button" };
+  const button = await shop.staff("stock.create_item", created);
+  expect(await shop.staff("stock.create_item", created)).toEqual(button);
+  await shop.staff("stock.set_components", {
+    variant: item,
+    revision: 0,
+    components: [
+      { item, units: 1 },
+      { item: button.id, units: 2 },
+    ],
+  });
+  expect(await shop.staff("stock.of", { products: [id] })).toMatchObject([
+    { sellable: 0, isCounted: false },
+  ]);
+  await shop.staff("stock.count_level", {
+    location: "north",
+    item: button.id,
+    units: 5,
+    once: "buttons",
+    revision: 0,
+    note: "Box 84",
+  });
+  expect(await shop.staff("stock.of", { products: [id] })).toMatchObject([
+    { sellable: 2, isCounted: true },
+  ]);
+  expect(await shop.staff("stock.item", { item: button.id })).toMatchObject({
+    name: "Spare button",
+    variants: [{ product: id, variant: item, units: 2 }],
+  });
+  expect(await shop.staff("stock.history", { item: button.id, cursor: null })).toMatchObject({
+    items: [{ location: "north", units: 5, free: 5, note: "Box 84", by: "Mira" }],
+  });
+});

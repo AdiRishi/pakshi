@@ -12,6 +12,7 @@ import {
   expectedThing,
   expectedStock,
 } from "../stock/expected.ts";
+import { createItem, inventoryItem, countLevel } from "../stock/levels.ts";
 import { readLocations, saveLocation } from "../stock/locations.ts";
 import { listStock, stockHistory, stockOf } from "../stock/read.ts";
 import { stockThing, warningThing } from "../stock/thing.ts";
@@ -20,6 +21,9 @@ import { setWarnings } from "../stock/warnings.ts";
 const { operations } = defineModule(contract, {
   migrations: [],
   handlers: {
+    item: inventoryItem,
+    create_item: createItem,
+    count_level: countLevel,
     components,
     set_components: setComponents,
     locations: () => readLocations,
