@@ -16,7 +16,7 @@
     "./workers": "./src/workers.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p tests/node",
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p tests/tsconfig.node.json",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run"
   },
   "dependencies": {

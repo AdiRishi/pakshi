@@ -1,5 +1,5 @@
 {
   "extends": "@repo/typescript-config/tests.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["**/*.ts"]
+  "include": ["unit/**/*.ts", "integration/node/**/*.ts"]
 }

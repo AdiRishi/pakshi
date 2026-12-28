@@ -26,3 +26,10 @@ it("distinguishes a new confirmation field from a change in field order or descr
   expect(rosterVersion(reordered)).toBe(original);
   expect(rosterVersion(changed)).not.toBe(original);
 });
+
+it("prevents an installed module from claiming another module's job", () => {
+  const work = [doing(job("data.tidy", {}), () => Effect.void)];
+  expect(() => connect([{ id: "acme-rooms", migrations: [], work }])).toThrow(
+    /data\.tidy.*acme-rooms/u,
+  );
+});
