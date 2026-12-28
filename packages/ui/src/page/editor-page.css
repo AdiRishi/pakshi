@@ -1,0 +1,132 @@
+/* The page itself scrolls, so that what stays in place in a column stays on the screen. */
+.ui-editor {
+  position: relative;
+  min-height: calc(100dvh - var(--frame-top, 0px));
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+
+.ui-editor-fields {
+  padding: 0.75rem 0.75rem 0;
+  overflow: visible;
+
+  @media (width >= 48rem) {
+    padding: 1.25rem 2rem 0;
+  }
+  .ui-editor[data-shows="fields"] > & {
+    flex-basis: 100% !important;
+    max-width: 80rem;
+    margin-inline: auto;
+  }
+}
+
+.ui-editor-tools {
+  container-type: inline-size;
+  position: sticky;
+  z-index: 10;
+  top: var(--frame-top, 0px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-inline: -0.25rem;
+  padding: 0.375rem 0.25rem;
+  border-block-end: 1px solid var(--ui-border);
+  background: var(--ui-canvas);
+}
+
+.ui-editor-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: 1rem 4rem;
+
+  &:has(+ [data-save-bar]) {
+    padding-block-end: 0;
+  }
+  /* What somebody gets to with Tab stops between the tools and the save bar. */
+  * {
+    scroll-margin-block: 8rem;
+  }
+}
+
+.ui-editor > [data-slot="resizable-handle"] {
+  .ui-editor:not([data-shows="both"]) > & {
+    display: none;
+  }
+}
+
+.ui-editor-preview {
+  padding: 0;
+  overflow: visible;
+
+  > div {
+    position: sticky;
+    top: var(--frame-top, 0px);
+    height: calc(100dvh - var(--frame-top, 0px));
+    padding: 0.75rem;
+  }
+  /* Its page keeps its size and place while nobody sees it, so it doesn't have to be laid out again. */
+  .ui-editor[data-shows="fields"] > & {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    width: var(--resizable-panel-size);
+    visibility: hidden;
+  }
+}
+
+@media (width < 80rem) {
+  .ui-editor:not([data-shows="preview"]) > .ui-editor-preview {
+    width: 100%;
+
+    > div {
+      padding: 0.5rem 0.375rem 0;
+    }
+  }
+}
+
+/* In a narrow window, the page of the website has the screen, between the tools and the save bar. */
+.ui-editor[data-shows="preview"] {
+  flex-direction: column !important;
+  height: calc(100dvh - var(--frame-top, 0px));
+  padding-inline: 0.75rem;
+  overflow: clip;
+
+  > .ui-editor-fields {
+    display: contents;
+
+    > header,
+    > .ui-editor-content {
+      position: absolute;
+      inset-inline: 0.75rem;
+      visibility: hidden;
+    }
+    > [data-save-bar] {
+      order: 1;
+      margin-block: 0.5rem;
+
+      > [role="status"] {
+        display: none;
+      }
+    }
+  }
+  > .ui-editor-preview {
+    flex: 1 1 0 !important;
+    margin-inline: -0.375rem;
+
+    > div {
+      position: static;
+      height: 100%;
+      padding: 0.5rem 0 0;
+    }
+  }
+}
+
+@media print {
+  .ui-editor-tools,
+  .ui-editor-preview {
+    display: none;
+  }
+}

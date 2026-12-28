@@ -29,6 +29,12 @@ export const french: UiTexts = {
     return change.count === 1 ? "1 résultat" : `${write(change.count)} résultats`;
   },
   shell: { menu: "Menu", skip: "Aller au contenu" },
+  editor: {
+    preview: "Aperçu",
+    hidePreview: "Masquer l'aperçu",
+    write: "Écrire",
+    divider: "Largeur des champs",
+  },
   palette: {
     open: "Rechercher",
     search: "Trouver par un nom ou un numéro",

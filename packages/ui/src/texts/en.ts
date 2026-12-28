@@ -38,6 +38,12 @@ export const english = {
     return change.count === 1 ? "1 result" : `${write(change.count)} results`;
   },
   shell: { menu: "Menu", skip: "Skip to the content" },
+  editor: {
+    preview: "Preview",
+    hidePreview: "Hide preview",
+    write: "Write",
+    divider: "Width of the fields",
+  },
   palette: {
     open: "Find",
     search: "Find anything by its name or number",

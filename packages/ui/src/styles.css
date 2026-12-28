@@ -6,6 +6,7 @@
 @import "./tokens.css";
 @import "./parts.css" layer(components);
 @import "./page/panel.css" layer(components);
+@import "./page/editor-page.css" layer(components);
 @import "./table/table.css" layer(components);
 @import "./calendar/calendar.css" layer(components);
 @import "./print/print.css" layer(components);

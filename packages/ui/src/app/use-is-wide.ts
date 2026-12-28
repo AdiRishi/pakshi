@@ -1,16 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-const wide = () => matchMedia("(width >= 48rem)");
-const onWidth = (listener: () => void) => {
-  const query = wide();
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-};
+/** A hook that follows the size of the window. */
+export function windowHook(query: string) {
+  const media = () => matchMedia(query);
+  const onChange = (listener: () => void) => {
+    const now = media();
+    now.addEventListener("change", listener);
+    return () => now.removeEventListener("change", listener);
+  };
+  return () =>
+    useSyncExternalStore(
+      onChange,
+      () => media().matches,
+      () => true,
+    );
+}
 
 /** Whether there is room for the menu beside the page. */
-export const useIsWide = () =>
-  useSyncExternalStore(
-    onWidth,
-    () => wide().matches,
-    () => true,
-  );
+export const useIsWide = windowHook("(width >= 48rem)");

@@ -22,6 +22,7 @@ export { TextLink } from "./actions/text-link.tsx";
 export { Dialog, SidePanel } from "./overlay/dialog.tsx";
 
 export { Disclosure } from "./page/disclosure.tsx";
+export { EditorPage, useEditorView } from "./page/editor-page.tsx";
 export { Mark, type Tone } from "./page/mark.tsx";
 export { Facts, NextStep, Page, PageTabs, Section } from "./page/page.tsx";
 export { Empty, Failed, Loaded, Loading, Notice, ProgressBar } from "./page/states.tsx";
