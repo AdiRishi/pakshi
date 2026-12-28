@@ -191,7 +191,7 @@ it("requires another decision after a colleague changes the draft under review",
   const stale = { ...article, revision: asked.revision };
   const publish = { ...stale, languages: ["en"] };
   expect(edited.review).toMatchObject({ revision: live.draftRevision });
-  const conflict = { code: "condition" };
+  const conflict = { code: "condition", says: { key: "data.staff.draft.changed" } };
   await expect(staff("content.left_out", publish)).rejects.toMatchObject(conflict);
   await expect(staff("content.send_back", { ...stale, note: "Wrong date" })).rejects.toMatchObject(
     conflict,
@@ -211,6 +211,12 @@ it("requires another decision after a colleague changes the draft under review",
     note: "Check the dates",
   });
   expect(answer.review).toMatchObject({ kind: "sent_back", revision: edited.draftRevision });
+  await expect(
+    staff("content.withdraw_review", { ...article, revision: answer.revision }),
+  ).rejects.toMatchObject({
+    code: "condition",
+    says: { key: "data.staff.review.over" },
+  });
 });
 
 it("refuses stale cancellations and withdrawals after a publisher replaces a plan", async () => {

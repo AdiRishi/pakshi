@@ -7,14 +7,7 @@ import * as Schema from "effect/Schema";
 import { checkContent } from "../checks/content.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
-import {
-  findContent,
-  findRevision,
-  languagesWith,
-  unchanged,
-  type EntryName,
-  type SavedEntry,
-} from "./draft.ts";
+import { findContent, findRevision, languagesWith, unchanged, type SavedEntry } from "./draft.ts";
 import { finished } from "./finished.ts";
 import type { ToPublish } from "./publish.ts";
 
@@ -78,8 +71,12 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   ]);
 });
 
-const nobodyAsks = ({ collection }: EntryName) =>
-  staffRefusal("condition", forStaff.said("review.over"), { collection });
+const reviewConflict = Effect.fnUntraced(function* (entry: SavedEntry) {
+  yield* findRevision(entry);
+  return yield* staffRefusal("condition", forStaff.said("review.over"), {
+    collection: entry.collection,
+  });
+});
 
 /** For whoever asked, and for those who could answer. */
 export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry: SavedEntry) {
@@ -96,7 +93,7 @@ export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry:
   const [others] = yield* sql`SELECT id FROM pakshi_entries WHERE ${isOpen}`;
   return yield* others
     ? staffRefusal("not_allowed", forStaff.said("review.others"), { collection: entry.collection })
-    : nobodyAsks(entry);
+    : reviewConflict(entry);
 });
 
 const longest = 1000;
@@ -134,5 +131,5 @@ export const sendBack = Effect.fn("data.sendBack")(function* ({
       revision = ${crypto.randomUUID()}
     WHERE collection = ${entry.collection} AND id = ${entry.id} AND revision = ${entry.revision} AND ${sql.literal(isAsked)}
     RETURNING id`;
-  if (!found) return yield* nobodyAsks(entry);
+  if (!found) return yield* reviewConflict(entry);
 });
