@@ -88,16 +88,16 @@ const publish = (
   });
 
 const giveLink = Effect.fnUntraced(function* (website: string, address: string, email: string) {
-  // Opening the website applies the administrator invitation, even for an external address.
+  // The home page redirects before the first administrator's invitation has finished.
   yield* Effect.tryPromise({
     try: async (signal) => {
-      const response = await fetch(address, {
+      const response = await fetch(new URL("/sign-in", address), {
         signal,
         headers: { Origin: address },
         redirect: "manual",
       });
-      if (response.status >= 400) throw new Error();
-      await response.body?.cancel();
+      if (!response.ok) throw new Error();
+      await response.arrayBuffer();
     },
     catch: () =>
       new HostError({
