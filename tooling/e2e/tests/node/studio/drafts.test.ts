@@ -71,3 +71,30 @@ it("keeps the deposit and shows the revised balance after a price change during 
     quote: { dueNow: { $money: [500, "GBP"] }, dueLater: { $money: [2095, "GBP"] } },
   });
 });
+
+it("compares the promised and current stock dates for just the units on preorder", async () => {
+  const { medium } = await addJumper("Spring coat", 1);
+  const id = crypto.randomUUID();
+  await staff.call("stock.expect", {
+    id,
+    variant: medium,
+    day: "2099-03-11",
+    units: 2,
+    sells: true,
+  });
+  const page = await prepareDraft("Spring coat", "Julia Reed");
+  await page.getByRole("textbox", { name: "Quantity of Spring coat, M" }).fill("3");
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await expect(page.getByText(/2 of 3 on preorder/u)).toContainText("11 Mar");
+  await staff.call("stock.reschedule", {
+    id,
+    from: "2099-03-11",
+    day: "2099-03-17",
+    tellBuyers: false,
+  });
+  await page.getByRole("link", { name: "Review payment link" }).click();
+  await expect(page.getByText(/Previously.*2 of 3 on preorder/u)).toContainText("11 Mar");
+  await expect(page.getByText(/Now.*2 of 3 on preorder/u)).toContainText("17 Mar");
+  await expect(page.getByText("The total is still £57.95.", { exact: false })).toBeVisible();
+  await expect(page.getByText("New total")).toHaveCount(0);
+});

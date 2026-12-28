@@ -82,6 +82,30 @@ function Price({
   );
 }
 
+type Line = Quote["lines"][number];
+
+function Availability({ line, before }: { line: Line; before: Line | undefined }) {
+  const text = useWords(words);
+  const { day, number } = useFormat();
+  const describe = ({ quantity, waiting, comesOn }: Line) =>
+    waiting === 0
+      ? text.inStock
+      : text.preorder(number(waiting), number(quantity), comesOn && day(comesOn));
+  if (before && (before.waiting !== line.waiting || before.comesOn !== line.comesOn)) {
+    return (
+      <div className="mt-1 grid gap-1">
+        <p className="text-muted-foreground">
+          {text.previous} · {describe(before)}
+        </p>
+        <p className="font-medium">
+          {text.now} · {describe(line)}
+        </p>
+      </div>
+    );
+  }
+  return line.waiting > 0 && <p className="text-muted-foreground">{describe(line)}</p>;
+}
+
 function Lines({ quote, saved }: { quote: Quote; saved?: Quote }) {
   const order = useWords(orderWords);
   return (
@@ -93,6 +117,7 @@ function Lines({ quote, saved }: { quote: Quote; saved?: Quote }) {
             <li key={position} className="flex flex-wrap justify-between gap-3 py-2">
               <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
                 <div className="font-medium">{describeThing(line)}</div>
+                <Availability line={line} before={before} />
                 {line.note && <p className="text-muted-foreground">{line.note}</p>}
               </div>
               <Price amount={line.total} before={before?.total} />
@@ -133,7 +158,12 @@ function Amounts({ quote, cash, saved }: { quote: Quote; cash: boolean; saved?: 
         row(text.discount, quote.discount, saved?.discount)}
       {(quote.fee.$money[0] > 0 || !!saved?.fee.$money[0]) && row(text.fee, quote.fee, saved?.fee)}
       {(quote.tax || saved?.tax) && row(order.tax, quote.tax, saved?.tax)}
-      {row(saved ? text.revised : order.total, quote.total, saved?.total, true)}
+      {row(
+        saved && saved.total.$money[0] !== quote.total.$money[0] ? text.revised : order.total,
+        quote.total,
+        saved?.total,
+        true,
+      )}
       {row(text.today, quote.dueNow, saved?.dueNow)}
       {row(cash ? text.door : text.later, quote.dueLater, saved?.dueLater)}
     </dl>
@@ -340,7 +370,11 @@ function Confirmation({
   return (
     <>
       {changed && (
-        <Notice tone="waiting">{text.changed(money(saved.total), money(current.total))}</Notice>
+        <Notice tone="waiting">
+          {saved.total.$money[0] === current.total.$money[0]
+            ? text.sameTotal(money(current.total))
+            : text.changed(money(saved.total), money(current.total))}
+        </Notice>
       )}
       <Lines quote={current} {...previous} />
       <Section title={text.terms}>

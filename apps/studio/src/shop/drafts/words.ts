@@ -42,6 +42,10 @@ export const words = inLanguages({
     previous: "Previously",
     now: "Now",
     unlink: "Use guest details",
+    inStock: "In stock",
+    preorder: (waiting: string, count: string, day: string | null) =>
+      `${waiting} of ${count} on preorder · ${day ? `Expected ${day}` : "Date not confirmed"}`,
+    sameTotal: (total: string) => `Check the updated quote. The total is still ${total}.`,
     revised: "New total",
     discount: "Discount",
     fee: "Cash fee",
@@ -104,6 +108,10 @@ export const words = inLanguages({
     previous: "Auparavant",
     now: "Maintenant",
     unlink: "Saisir les coordonnées sans compte",
+    inStock: "En stock",
+    preorder: (waiting, count, day) =>
+      `${waiting} sur ${count} en précommande · ${day ? `Arrivage prévu le ${day}` : "Date à confirmer"}`,
+    sameTotal: (total) => `Vérifiez le devis actualisé. Le total reste de ${total}.`,
     revised: "Nouveau total",
     discount: "Remise",
     fee: "Frais de paiement en espèces",
