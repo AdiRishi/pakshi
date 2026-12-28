@@ -75,5 +75,13 @@ export const listClaims = Effect.gen(function* () {
   return new Map(claims.flat());
 });
 
-export const listOwnDomains = (project: Project) =>
-  Effect.map(listObjects(ownFolder(project)), (found) => found.map(({ key }) => key));
+/** Under the project lease, discard traces of lost claims and interrupted removals. */
+export const listOwnDomains = Effect.fnUntraced(function* (project: Project) {
+  const folder = ownFolder(project);
+  const owned: string[] = [];
+  for (const { key } of yield* listObjects(folder)) {
+    if (yield* hasDomain(project, key)) owned.push(key);
+    else yield* deleteObject(folder + key);
+  }
+  return owned;
+});

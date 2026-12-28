@@ -90,7 +90,7 @@ export const setDomain = Effect.fn("setDomain")(function* (
       });
     const isOurs = yield* hasDomain(project, hostname);
     if (isOurs === null) {
-      const others = (yield* listOwnDomains(project)).filter((own) => own !== hostname);
+      const others = yield* listOwnDomains(project);
       if (others.length >= mostDomains)
         return yield* new ProjectRefused({
           reason: `This project has ${others.length} domains, and Pakshi Cloud takes ${mostDomains}. Remove one first.`,
@@ -145,7 +145,5 @@ export const removeDomain = Effect.fn("removeDomain")(function* (
 
 /** For the deletion of a project, which already holds it. */
 export const removeAllDomains = Effect.fn("removeAllDomains")(function* (project: Project) {
-  for (const hostname of yield* listOwnDomains(project))
-    // A claim that another project has won leaves its trace here too.
-    if (yield* hasDomain(project, hostname)) yield* disconnect(project, hostname);
+  for (const hostname of yield* listOwnDomains(project)) yield* disconnect(project, hostname);
 });
