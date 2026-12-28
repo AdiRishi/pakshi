@@ -375,6 +375,36 @@ it("says when staff last published a change, and not when they only saved one", 
   expect(studio.queue).toMatchObject([{ payload: { input: { entry: changed } } }]);
 });
 
+it("sends the backdated article date and the actual time of the new translation", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const site = await openStudio(news);
+  const article = site.entry("articles", "one");
+  await article.save({ title: "Rain", intro: "Take a coat." }, "en");
+  const { revision } = await article.publish(["en"]);
+  const publishedAt = { $date: "2025-05-14T12:00:00.000Z" };
+  await site.staff("content.set_published_at", {
+    collection: "articles",
+    id: "one",
+    revision,
+    at: Date.parse(publishedAt.$date),
+  });
+  const updatedAt = { $date: "2027-01-03T09:00:00.000Z" };
+  vi.setSystemTime(new Date(updatedAt.$date));
+  await article.save({ title: "Pluie", intro: "Prenez un manteau." }, "fr");
+  await article.publish(["fr"]);
+  await site.settle();
+
+  const translated = { title: "Pluie", publishedAt, updatedAt };
+  expect(await article.read("fr")).toMatchObject(translated);
+  expect((await article.versions())[0]).toMatchObject({
+    languages: ["fr"],
+    at: Date.parse(updatedAt.$date),
+  });
+  expect(site.events.filter(({ event }) => event.language === "fr")).toMatchObject([
+    { name: "content.published", event: { first: true, entry: translated } },
+  ]);
+});
+
 it("publishes at its time, and leaves a draft with the reason if the hall is taken", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const studio = await openStudio(events);
