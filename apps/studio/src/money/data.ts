@@ -24,9 +24,9 @@ export const unresolvedQuery = {
 
 export const alertsQuery = { ...ask("money.alerts", {}), refetchInterval: 60_000 };
 
-/** Nobody can pay with it until somebody puts in the right keys. */
-export const isBroken = ({ state }: Answer<"money.providers">[number]) =>
-  state === "missing" || state === "refused";
+/** Nobody can pay with it until somebody changes its settings. */
+export const isBroken = ({ state, currencies }: Answer<"money.providers">[number]) =>
+  state === "missing" || state === "refused" || currencies.length === 0;
 
 /** Each question goes to the providers, and only the answer of a broken one is likely to change. */
 export const providersQuery = queryOptions({

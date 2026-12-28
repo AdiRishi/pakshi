@@ -112,21 +112,26 @@ function Online({ method, provider, unchecked }: OnlineProps) {
   const renewals = useRenewals(method);
   const lastPayment = useLastPayment(method, provider);
   const { currency, provider: company, least, refunds } = method;
+  const isUntaken = provider?.untaken.includes(currency) ?? false;
+  const problem = () => {
+    if (provider?.state === "missing") return text.missing(company, currency);
+    if (provider?.state === "refused") return text.refused(company, currency);
+    if (isUntaken) return text.untaken(company, currency);
+    return provider?.state === "test" ? text.onlyTests : undefined;
+  };
   return (
     <One
       title={text.online(currency)}
       status={
-        provider ? <Mark tone={tones[provider.state]}>{states[provider.state]}</Mark> : unchecked
+        !provider ? (
+          unchecked
+        ) : isUntaken && provider.state !== "refused" ? (
+          <Mark tone="bad">{text.notIn(currency)}</Mark>
+        ) : (
+          <Mark tone={tones[provider.state]}>{states[provider.state]}</Mark>
+        )
       }
-      problem={
-        provider?.state === "missing"
-          ? text.missing(company, currency)
-          : provider?.state === "refused"
-            ? text.refused(company, currency)
-            : provider?.state === "test"
-              ? text.onlyTests
-              : undefined
-      }
+      problem={problem()}
       setUp={{
         label: provider?.state === "missing" ? text.setUp : text.connection,
         link: <Link to="/settings/connections" />,
@@ -229,13 +234,16 @@ interface ByHandProps extends Pick<OnlineProps, "unchecked"> {
   providers: readonly Provider[] | undefined;
 }
 
-/** Staff write money down on a payment, and Pakshi starts none in a currency without keys. */
+/** What staff take themselves. */
 function ByHand({ online, providers, unchecked }: ByHandProps) {
   const text = useWords(words);
   const { language } = useUi();
   const list = new Intl.ListFormat(language);
-  const missing = (providers ?? []).filter(({ state }) => state === "missing");
-  const waiting = missing.flatMap(({ currencies }) => currencies);
+  /** Pakshi starts no payment in these, and staff write money down on one that is there. */
+  const waitingFor = ({ state, currencies, untaken }: Provider) =>
+    state === "missing" ? currencies : untaken;
+  const blocked = (providers ?? []).filter((one) => waitingFor(one).length > 0);
+  const waiting = blocked.flatMap(waitingFor);
   const open = online.flatMap(({ currency }) => (waiting.includes(currency) ? [] : [currency]));
   return (
     <One
@@ -251,7 +259,7 @@ function ByHand({ online, providers, unchecked }: ByHandProps) {
       }
       problem={
         waiting.length
-          ? text.byHandWaits(list.format(waiting), list.format(missing.map(({ title }) => title)))
+          ? text.byHandWaits(list.format(waiting), list.format(blocked.map(({ title }) => title)))
           : undefined
       }
       facts={[

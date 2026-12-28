@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { make } from "../../src/index.ts";
 import { PretendMips } from "../pretend-mips.ts";
 
-const withPassword = (password: string) =>
+const withPassword = (password: string, currencies = "MUR, eur") =>
   make({
     MIPS_MERCHANT_ID: Redacted.make("walks-merchant"),
     MIPS_ENTITY_ID: Redacted.make("walks-entity"),
@@ -17,7 +17,7 @@ const withPassword = (password: string) =>
     MIPS_PASSWORD: Redacted.make(password),
     MIPS_SALT: Redacted.make("salt"),
     MIPS_CIPHER_KEY: Redacted.make("cipher"),
-    MIPS_CURRENCIES: Redacted.make("MUR, eur"),
+    MIPS_CURRENCIES: Redacted.make(currencies),
   });
 const provider = withPassword("right-password");
 
@@ -182,4 +182,18 @@ it("can't tell whether a notice is genuine while mIPS doesn't answer", async () 
   expect(await connection.fail(provider.readNotice({ headers, body }))).toMatchObject({
     _tag: "ProviderUnclear",
   });
+});
+
+it("asks mIPS for no payment in a currency that the merchant's settings leave out", async () => {
+  const { mips, run, fail } = start();
+  const onlyRupees = withPassword("right-password", "MUR");
+  await run(onlyRupees.check);
+  expect(["MUR", "EUR"].map((currency) => onlyRupees.takes?.(currency))).toEqual([true, false]);
+  expect(await fail(onlyRupees.open(checkoutOf("EUR")))).toMatchObject({
+    _tag: "ProviderRefused",
+    message: "The settings for mIPS don't include EUR.",
+  });
+  expect(mips.orders).toEqual([]);
+  await run(onlyRupees.open(checkoutOf("MUR")));
+  expect(mips.orders).toHaveLength(1);
 });

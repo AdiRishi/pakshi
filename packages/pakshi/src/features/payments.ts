@@ -362,7 +362,7 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
    * If they own it but still pay for a bigger plan, `url` is a page that offers to stop that plan. A
    * sale that `creates` something for nothing needs an email, from the account or from `buyer`. From
    * `site.system`, the buyer signs in at the `url` if they must. Refusals: "invalid", also for
-   * a zero amount with `every`, "cannot_pay" while the live site has no keys of the payment provider,
+   * a zero amount with `every`, "cannot_pay" while the live site has no keys of the payment provider or its account doesn't take the currency,
    * and from `creates` "duplicate" and "full".
    */
   start(

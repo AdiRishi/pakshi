@@ -151,7 +151,7 @@ interface BeforeSellingProps {
 export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   const text = useWords(words);
   const mayOpen = useMayOpen();
-  const { languages, payments } = useSite();
+  const { languages, payments, shop } = useSite();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasDelivery = mayOpen("/settings/delivery");
   const hasPayments = payments && mayOpen("/settings/connections");
@@ -191,7 +191,11 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
       id: "payments",
       label: text.payments,
       detail: text.paymentsWhy,
-      end: state(providers.data && providers.data.some((provider) => !isBroken(provider))),
+      end: state(
+        providers.data?.some(
+          (provider) => !isBroken(provider) && provider.currencies.includes(shop?.currency ?? ""),
+        ),
+      ),
       link: <Link to="/settings/connections" />,
     });
   }

@@ -174,12 +174,19 @@ function useWays(enabled: boolean): Line {
   const few = useFew();
   const { shop } = useSite();
   const { data: methods } = useQuery({ ...methodsQuery, enabled });
+  const { data: providers = [] } = useQuery({ ...providersQuery, enabled });
   const { data: ways } = useQuery({ ...waysQuery, enabled: enabled && shop !== null });
+  const nobodyIn = providers.flatMap((one) =>
+    isBroken(one) ? [...one.currencies, ...one.untaken] : one.untaken,
+  );
   const names = [
     ...(methods ?? []).map(({ currency, provider }) => text.with(currency, provider)),
     ...(ways?.cash.isOn ? [text.cash] : []),
   ];
-  return { detail: names.length ? few(names) : undefined };
+  return {
+    detail: names.length ? few(names) : undefined,
+    end: nobodyIn.length ? <Mark tone="bad">{text.nobodyIn(few(nobodyIn))}</Mark> : undefined,
+  };
 }
 
 function useDelivery(enabled: boolean): Line {

@@ -1,7 +1,7 @@
-import { decimalsOf } from "@repo/definition/values";
 import {
   type Checkout,
   type Opened,
+  type PaymentProvider,
   ProviderRefused,
   ProviderUnclear,
   type Standing,
@@ -59,7 +59,7 @@ const standingOf = Effect.fnUntraced(function* (
   }
 });
 
-export function checkouts(api: MipsApi, currencies: readonly string[]) {
+export function checkouts(api: MipsApi, takes: NonNullable<PaymentProvider["takes"]>) {
   const { find, cancel } = orders(api);
 
   const look = Effect.fn("Mips.look")(function* ({ id, amount }: Checkout) {
@@ -104,14 +104,12 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
       const reference = referenceOf(id);
       if (reference === null)
         return yield* new ProviderRefused({ message: "mIPS needs a UUID for a payment." });
-      if (
-        decimalsOf(amount.currency) !== 2 ||
-        !currencies.includes(amount.currency) ||
-        amount.minorUnits < least
-      )
+      if (!takes(amount.currency))
         return yield* new ProviderRefused({
-          message: `mIPS takes at least 1.00 in ${currencies.join(", ")} here.`,
+          message: `The settings for mIPS don't include ${amount.currency}.`,
         });
+      if (amount.minorUnits < least)
+        return yield* new ProviderRefused({ message: "mIPS takes at least 1.00." });
       const answer = yield* api(
         "load_payment_zone",
         {

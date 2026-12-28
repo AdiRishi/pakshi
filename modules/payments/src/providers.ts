@@ -2,6 +2,7 @@ import type { SiteDefinition } from "@repo/definition";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { moneyText } from "./money-text.ts";
 import { hashedAccount } from "./provider-tools/account.ts";
@@ -189,12 +190,28 @@ export const automaticRenewals = Effect.fnUntraced(function* (name: string, curr
   return terms && { account: current.success.account, ...terms };
 });
 
-/** A site goes online before its owner has the keys. Until then nothing starts and no place is held. */
+/** Whether the owner's account takes a currency. Without its keys nobody knows, and `missing` says so. */
+export const takesCurrency = Effect.fnUntraced(function* (name: string, currency: string) {
+  const provider = yield* Effect.option((yield* Providers).get(name));
+  return Option.isNone(provider) || (provider.value.takes?.(currency) ?? true);
+});
+
+/**
+ * A site goes online before its owner has the keys, or with a currency that their account doesn't take.
+ * Until then nothing starts and no place is held.
+ */
 export const checkKeys = Effect.fnUntraced(function* (currency: string) {
   const name = yield* providerNameFor(currency);
   const missing = yield* (yield* Providers).missing(name);
-  if (!missing.length) return;
   const title = yield* providerTitle(name);
+  if (!missing.length) {
+    if (yield* takesCurrency(name, currency)) return;
+    return yield* new Refusal({
+      code: "cannot_pay",
+      message: `Nobody can pay in ${currency}, because the settings for ${title} don't include it.`,
+      fix: `If the owner's account takes ${currency}, add it to the settings of ${title} with \`npx pakshi secret set\`. Otherwise take it out of payments.currencies in src/site.ts, or give it to another provider.`,
+    });
+  }
   return yield* new Refusal({
     code: "cannot_pay",
     message: `Nobody can pay in ${currency} yet, because Pakshi has no keys for ${title}.`,

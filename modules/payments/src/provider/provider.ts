@@ -249,6 +249,8 @@ export interface PaymentProvider {
   readonly account: string;
   /** Less than this can't be charged. */
   readonly least: (currency: string) => number;
+  /** Whether the owner's account takes a currency. Without it, nobody knows before the provider says. */
+  readonly takes?: (currency: string) => boolean;
   /**
    * `automatic`: a charge without the buyer works up to `most`, if there is one.
    * `by_link`: the buyer pays each renewal themselves.

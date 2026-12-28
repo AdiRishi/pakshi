@@ -44,6 +44,8 @@ export const words = inLanguages({
       `People can pay in ${currencies}. The money goes to your own account at ${provider}.`,
     test: (_: string, provider: string) =>
       `People can try to pay, and no real money moves. For real payments, ask whoever looks after your website to put in the live keys from ${provider}.`,
+    untaken: (currencies: string, provider: string) =>
+      `Nobody can pay in ${currencies}. The settings for ${provider} only name other currencies. If your account there takes more, ask whoever looks after your website to add them.`,
     missing: (currencies: string, provider: string) =>
       `Nobody can pay in ${currencies} yet. Pakshi still needs this from your account at ${provider}:`,
     refused: (currencies: string, provider: string) =>
@@ -176,6 +178,8 @@ export const words = inLanguages({
       `On peut payer en ${currencies}. L'argent va sur votre propre compte chez ${provider}.`,
     test: (_, provider) =>
       `On peut essayer de payer, et aucun argent réel ne circule. Pour de vrais paiements, demandez à la personne qui s'occupe de votre site de mettre les clés réelles de ${provider}.`,
+    untaken: (currencies, provider) =>
+      `Personne ne peut payer en ${currencies}. Les réglages de ${provider} ne nomment que d'autres devises. Si votre compte en accepte plus, demandez à la personne qui s'occupe de votre site de les ajouter.`,
     missing: (currencies, provider) =>
       `Personne ne peut encore payer en ${currencies}. Il manque encore ceci de votre compte chez ${provider} :`,
     refused: (currencies, provider) =>

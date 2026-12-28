@@ -455,3 +455,34 @@ it("doesn't take money from earlier keys as proof that people can pay with the p
   site.useAccount("second");
   expect(await lastIn("GBP")).toBeNull();
 });
+
+it("starts nothing in a currency that the owner's account doesn't take, although its keys work", async () => {
+  const site = await openSite({ bankIs: { takes: (currency) => currency === "GBP" } });
+  const providers = await site.staff("money.providers", {});
+  expect(providers.find(({ title }) => title === "pretend")).toEqual({
+    title: "pretend",
+    state: "ready",
+    currencies: ["GBP"],
+    untaken: ["INR"],
+    missing: [],
+    said: null,
+    noticesTo: null,
+  });
+  const bill = (currency: string) =>
+    site.staff("money.ask", {
+      title: "Violin, December",
+      amount: money(150_000, currency),
+      buyer: { name: null, email },
+      language: null,
+      due: "2027-03-20",
+      sends: false,
+      once: currency,
+    });
+  const refused = { code: "cannot_pay", message: expect.stringContaining("Nobody can pay in INR") };
+  await expect(bill("INR")).rejects.toMatchObject(refused);
+  await expect(
+    browserOf(site, "asha").start({ title: "Pottery", amount: 90_000, currency: "INR" }),
+  ).rejects.toMatchObject(refused);
+  await bill("GBP");
+  expect((await site.staff("money.payments", { ...all, limit: 5 })).items).toHaveLength(1);
+});

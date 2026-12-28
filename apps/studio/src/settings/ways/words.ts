@@ -4,6 +4,7 @@ export const words = inLanguages({
   en: {
     title: "Payment methods",
     why: "What people can pay with, and what each method can do.",
+    nobodyIn: (currencies: string) => `Nobody can pay in ${currencies}`,
     online: (currency: string) => `Online in ${currency}`,
     with: (currency: string, provider: string) => `${currency} with ${provider}`,
     collects: "Collected by",
@@ -42,6 +43,9 @@ export const words = inLanguages({
     refused: (provider: string, currency: string) =>
       `Nobody can pay in ${currency} at the moment. ${provider} doesn't accept the keys that Pakshi has.`,
     onlyTests: "People can try to pay, and no real money moves.",
+    untaken: (provider: string, currency: string) =>
+      `Nobody can pay in ${currency}, because the settings for ${provider} don't include it.`,
+    notIn: (currency: string) => `Not set up for ${currency}`,
     askOwner: "Ask somebody who can change the settings.",
     setUp: "Set up",
     change: "Change",
@@ -51,7 +55,7 @@ export const words = inLanguages({
     inCurrencies: (currencies: string) => `In ${currencies}`,
     notYet: "Not yet",
     byHandWaits: (currencies: string, provider: string) =>
-      `Pakshi starts no payment in ${currencies} before it has the keys for ${provider}, not even for cash.`,
+      `Pakshi can't start a payment in ${currencies} yet, not even for cash. That needs ${provider} first.`,
     whoDelivers: "Whoever brings the order",
     on: "On",
     off: "Off",
@@ -80,6 +84,7 @@ export const words = inLanguages({
   fr: {
     title: "Moyens de paiement",
     why: "Avec quoi on peut payer, et ce que chaque moyen permet.",
+    nobodyIn: (currencies) => `Personne ne peut payer en ${currencies}`,
     online: (currency) => `En ligne en ${currency}`,
     with: (currency, provider) => `${currency} avec ${provider}`,
     collects: "Encaissé par",
@@ -119,6 +124,9 @@ export const words = inLanguages({
     refused: (provider, currency) =>
       `Personne ne peut payer en ${currency} en ce moment. ${provider} n'accepte pas les clés que Pakshi possède.`,
     onlyTests: "On peut essayer de payer, et aucun argent réel ne circule.",
+    untaken: (provider, currency) =>
+      `Personne ne peut payer en ${currency}, car les réglages de ${provider} ne l'incluent pas.`,
+    notIn: (currency) => `Pas configuré pour ${currency}`,
     askOwner: "Demandez à une personne qui peut modifier les réglages.",
     setUp: "Configurer",
     change: "Modifier",
@@ -128,7 +136,7 @@ export const words = inLanguages({
     inCurrencies: (currencies) => `En ${currencies}`,
     notYet: "Pas encore",
     byHandWaits: (currencies, provider) =>
-      `Pakshi ne commence aucun paiement en ${currencies} avant d'avoir les clés de ${provider}, même en espèces.`,
+      `Pakshi ne peut pas encore commencer un paiement en ${currencies}, même en espèces. Il faut d'abord ${provider}.`,
     whoDelivers: "La personne qui apporte la commande",
     on: "Activé",
     off: "Désactivé",

@@ -722,6 +722,8 @@ export const money = contract("money", {
         Schema.Struct({
           title: Schema.String,
           currencies: Schema.Array(Schema.String),
+          /** Those that the site names and the owner's account doesn't take. Nobody can pay in them. */
+          untaken: Schema.Array(Schema.String),
           state: Schema.Literals([
             "ready",
             "test",

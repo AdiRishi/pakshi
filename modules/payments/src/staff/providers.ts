@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { isTestAccount, pretendAccount } from "../provider-tools/account.ts";
-import { noticesTo, Providers, providersIn, whoRenews } from "../providers.ts";
+import { noticesTo, Providers, providersIn, takesCurrency, whoRenews } from "../providers.ts";
 
 /**
  * What staff can't see otherwise: whether anybody can pay, and what is missing for it. The keys and
@@ -26,11 +26,14 @@ const describe = Effect.fnUntraced(function* (name: string) {
   const theirs = yield* staffReader;
   const { title = name, settings = {}, wantsAddress = false } = (yield* about(name)) ?? {};
   const names = yield* missing(name);
+  const named = Object.entries(payments?.currencies ?? {}).flatMap(([currency, by]) =>
+    by === name ? [currency] : [],
+  );
+  const currencies = yield* Effect.filter(named, (currency) => takesCurrency(name, currency));
   return {
     title,
-    currencies: Object.entries(payments?.currencies ?? {}).flatMap(([currency, by]) =>
-      by === name ? [currency] : [],
-    ),
+    currencies,
+    untaken: named.filter((currency) => !currencies.includes(currency)),
     missing: names.map((setting) => ({
       name: setting,
       help: write(settings[setting] ?? "", theirs),
