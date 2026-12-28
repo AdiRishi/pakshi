@@ -340,7 +340,10 @@ export class PretendStripe implements PretendCompany {
         amount_total:
           form.get("mode") === "setup"
             ? null
-            : lines.reduce((sum, [, amount]) => sum + Number(amount), 0),
+            : lines.reduce((sum, [name, amount]) => {
+                const quantity = form.get(name.replace("[price_data][unit_amount]", "[quantity]"));
+                return sum + Number(amount) * Number(quantity);
+              }, 0),
         currency: form.get("currency") ?? form.get("line_items[0][price_data][currency]") ?? "",
         form,
         payment: null,
@@ -355,6 +358,13 @@ export class PretendStripe implements PretendCompany {
       return Response.json(session);
     }
     if (kind === "payment_intents") {
+      if (
+        form.get("customer") !== "cus_1" ||
+        form.get("payment_method") !== "pm_1" ||
+        form.get("off_session") !== "true" ||
+        form.get("confirm") !== "true"
+      )
+        return no(400, "invalid_request_error");
       const code = this.declineCode;
       const payment: Payment = {
         ...this.#item("pi", form),
