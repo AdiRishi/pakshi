@@ -176,7 +176,7 @@ export const membershipLine = Effect.fnUntraced(function* (one: Subscription) {
     renewal: renewal.kind,
     provider: one.provider === null ? null : yield* providerTitle(one.provider),
     next: nextOf(one, renewal, bank),
-    access: accessOf(one, renewal, bank.isOnItsWay),
+    access: accessOf(one, renewal, bank.isOnItsWay || bank.mayBePaid),
     isTest: one.account !== null && isTestAccount(one.account),
   } satisfies MembershipLine;
 });

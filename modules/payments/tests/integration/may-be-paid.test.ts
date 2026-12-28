@@ -5,7 +5,7 @@ import { orderMoney } from "../../src/contract/orders.ts";
 import { browserOf } from "../people.ts";
 import { openMarket } from "../seller.ts";
 import { day, minute, money, openSite, type TestSite } from "../site.ts";
-import { at, charged, club, linkIn } from "../subscriptions.ts";
+import { at, charged, club, eventsOf, linkIn } from "../subscriptions.ts";
 
 const nine = at("2027-03-12T09:00");
 const subjects = ({ emails }: TestSite) => emails.map(({ subject }) => subject);
@@ -110,10 +110,11 @@ it.each([
 
 it("ends a membership once the bank says that nobody paid, without asking after the last day", async () => {
   const { site, asha, id } = await aprilInSilence({ from: "2027-04-09T08:00", pays: false });
-  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await site.has("asha", "videos")).toBe(true);
   await site.bank.feel({ answers: true });
   await site.advance(day);
   await site.advance(day);
+  expect(await site.has("asha", "videos")).toBe(false);
   expect(await asha.plans()).toEqual([]);
   expect(subjects(site).slice(1)).toEqual([link, '"The club" has ended']);
   expect(linksIn(await site.staff("money.membership", { id }))).toHaveLength(1);
@@ -167,6 +168,20 @@ it("says that a debit is with the bank, and not that it will be charged on a day
   const { text } = await asha.get(plan?.manageUrl ?? "");
   expect(text).toContain("Your bank needs some time for it.");
   expect(text).not.toMatch(/will be charged|Pay £/u);
+});
+
+it("keeps a subscriber's access while nobody knows whether they paid", async () => {
+  const { site, id } = await aprilInSilence({ from: "2027-04-11T08:00", pays: true });
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(eventsOf(site)).not.toContain("access.ended");
+  expect(await site.staff("money.membership", { id })).toMatchObject({
+    access: { state: "open", until: null },
+  });
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(eventsOf(site)).not.toContain("access.ended");
+  expect(await charged(site)).toEqual([1200, 1200]);
 });
 
 it("names the wrong amount instead of a silent bank, and still asks nobody to pay again", async () => {

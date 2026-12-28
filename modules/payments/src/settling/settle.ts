@@ -210,11 +210,22 @@ const writeDown = (attempt: Attempt, heard: Heard, scheduled: boolean) => {
   );
 };
 
+/**
+ * Nobody loses what they may have paid for. It stays open for as long as for money that is on its way,
+ * and closes at once when the plan ends.
+ */
+const keepOpen = Effect.fnUntraced(function* ({ subscriptionId, paymentId }: Attempt) {
+  const one = yield* (yield* Books).subscriptions.one(subscriptionId);
+  if (one?.state === "active" && one.renews && one.nextPayment === paymentId)
+    yield* changeAccess(one, periodWhileCharging(one, one.paidUntil));
+});
+
 const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.Cause<unknown>) {
   const { attempts, alertStaff } = yield* Books;
   yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
   if (!(yield* attempts.isStill(attempt))) return null;
   yield* lookLater(attempt, { silentSince: null });
+  yield* keepOpen(attempt);
   const amount = { minorUnits: attempt.amount, currency: attempt.currency };
   yield* alertStaff(
     uncountedAlert(attempt),
@@ -236,6 +247,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   if (heard.state === "unknown") {
     const silentSince = attempt.silentSince ?? (yield* Clock.currentTimeMillis);
     yield* lookLater(attempt, { silentSince });
+    yield* keepOpen(attempt);
     if (heard.alert) yield* alertStaff(troubleWith, about, heard.alert);
     return "unknown";
   }
@@ -243,6 +255,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     const asked = { minorUnits: attempt.amount, currency: attempt.currency };
     const { has, provider } = heard;
     yield* lookLater(attempt, { silentSince: null });
+    yield* keepOpen(attempt);
     yield* alertOnce(wrongMoney, about, { _tag: "wrong_amount", provider, has, asked });
     return "unknown";
   }

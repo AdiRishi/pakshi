@@ -46,7 +46,7 @@ export function nextOf(
 export function accessOf(
   one: Subscription,
   renewal: Renewal,
-  isOnItsWay: boolean,
+  isUndecided: boolean,
 ): MembershipLine["access"] {
   if (one.recordId === null && (!one.opens || one.accountId === null)) return null;
   const open = (until: number | null, unlessPaid = false) =>
@@ -56,7 +56,7 @@ export function accessOf(
   if (isOver(one)) return shut("closed", one.endedAt ?? one.paidUntil);
   if (one.state === "waiting") return shut("not_yet", one.startsAt);
   if (one.pausedUntil !== null) return shut("paused", one.pausedUntil);
-  if (isPaidUp(one) || isPaused(one) || isOnItsWay) return open(null);
+  if (isPaidUp(one) || isPaused(one) || isUndecided) return open(null);
   if (!one.renews || one.replacedBy !== null || renewal.kind === "held") return open(one.paidUntil);
   return open(endsUnpaid(one), true);
 }
