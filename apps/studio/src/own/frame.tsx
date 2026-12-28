@@ -13,6 +13,12 @@ declare const pakshiPage: { component: React.ComponentType<object> };
 
 export interface Start {
   readonly code: string;
+  readonly fonts: readonly {
+    readonly family: string;
+    readonly weight: string;
+    readonly unicodeRange: string;
+    readonly bytes: ArrayBuffer;
+  }[];
   readonly language: "en" | "fr";
   readonly locale: string;
   readonly timeZone: string;
@@ -35,6 +41,8 @@ function startPage(start: Start, port: MessagePort) {
   window.addEventListener("unhandledrejection", failed);
   document.documentElement.lang = language;
   document.documentElement.style.colorScheme = start.scheme;
+  for (const { family, bytes, weight, unicodeRange } of start.fonts)
+    document.fonts.add(new FontFace(family, bytes, { weight, unicodeRange }));
 
   function ask(kind: "query" | "module", key: string, input: Json) {
     const { port1, port2 } = new MessageChannel();

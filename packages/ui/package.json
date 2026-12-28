@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit && tsc -p tests && tsc -p showcase"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "catalog:",
     "@repo/addresses": "workspace:*",
     "@repo/definition": "workspace:*",
     "@ui-sdk/core": "catalog:",
